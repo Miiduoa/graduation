@@ -30,6 +30,8 @@ import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
 import type { PreAuthStackParamList } from './preAuthTypes';
 import { NuniCourses } from './nuni/NuniCourses';
 import { NuniMerchant } from './nuni/NuniMerchant';
@@ -49,15 +51,15 @@ function Action({
 }) {
   const s = useThemeStyleSheet(createStyles);
   return (
-    <Pressable
+    <ActionPressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[s.button, disabled && s.disabled]}
+      style={({ pressed }) => [s.button, pressed && !disabled && s.buttonPressed, disabled && s.disabled]}
     >
       <Text style={s.buttonText}>{label}</Text>
-    </Pressable>
+    </ActionPressable>
   );
 }
 
@@ -337,7 +339,7 @@ function SignedInWorkspace({
             accessibilityLabel={label}
             accessibilityState={{ selected: tab === key }}
             onPress={() => setTab(key)}
-            style={[s.tab, tab === key && s.selectedTab]}
+            style={({ pressed }) => [s.tab, tab === key && s.selectedTab, pressed && s.tabPressed]}
           >
             <Text style={[s.tabText, tab === key && s.selectedTabText]}>{label}</Text>
           </Pressable>
@@ -402,6 +404,7 @@ export function NuniWorkspaceScreen({
   };
 } = {}) {
   const auth = useNuniSession();
+  const haptics = useHaptics();
   const s = useThemeStyleSheet(createStyles);
   const params = route?.params;
   const courseAccountChanged = params?.assistantAccountId !== undefined &&
@@ -598,7 +601,15 @@ export function NuniWorkspaceScreen({
                   : '學生可加入老師的課程與繳交作業。教師可建立課程，或進入獲授權的課班。'}
         </Text>
         {capability.available ? (
-          <Action label="使用 Google 繼續" onPress={() => void run('正在登入…', auth.signIn)} />
+          <Action
+            label="使用 Google 繼續"
+            onPress={() =>
+              void run('正在登入…', async () => {
+                // Success is felt only once the provider has verified and stored the session.
+                if ((await auth.signIn()) === 'signed-in' && mounted.current) haptics.success();
+              })
+            }
+          />
         ) : (
           <>
             <Text style={s.body}>
@@ -664,6 +675,7 @@ const createStyles = () =>
       borderRadius: 8,
       padding: 14,
     },
+    buttonPressed: { backgroundColor: theme.colors.accentHover },
     buttonText: { color: theme.colors.onAccent, fontSize: 15, fontWeight: '600' },
     disabled: { opacity: 0.5 },
     tabs: {
@@ -681,6 +693,7 @@ const createStyles = () =>
       borderBottomColor: 'transparent',
     },
     selectedTab: { borderBottomColor: theme.colors.accent },
+    tabPressed: { backgroundColor: theme.colors.surfaceInteractive },
     tabText: { color: theme.colors.textSecondary, fontSize: 15 },
     selectedTabText: { color: theme.colors.text, fontWeight: '600' },
     courseAction: { paddingHorizontal: 16, paddingVertical: 8 },

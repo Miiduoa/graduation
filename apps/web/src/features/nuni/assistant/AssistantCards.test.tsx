@@ -20,13 +20,26 @@ const eventCard = (id: string, title: string): V2Card => ({
 });
 
 const verifiedState = (card: V2Card) => ({
-  status: 'verified' as const, local: 'ready' as const,
+  status: 'verified' as const,
+  local: 'ready' as const,
   receipt: createAssistantCalendarReceipt({
-    schoolId: card.schoolId, mutationId: card.mutationId, event: card.args, storage: 'synced',
-    revision: 1, verifiedAt: '2026-11-04T11:00:00.000Z',
-    record: { ...card.args, id: card.mutationId, batchId: card.mutationId, kind: 'events',
-      schoolId: card.schoolId, academicYear: '', semester: '', importedAt: '2026-11-04T10:59:00.000Z',
-      source: { type: 'paste', line: 1, rawText: '', name: '助理確認' } },
+    schoolId: card.schoolId,
+    mutationId: card.mutationId,
+    event: card.args,
+    storage: 'synced',
+    revision: 1,
+    verifiedAt: '2026-11-04T11:00:00.000Z',
+    record: {
+      ...card.args,
+      id: card.mutationId,
+      batchId: card.mutationId,
+      kind: 'events',
+      schoolId: card.schoolId,
+      academicYear: '',
+      semester: '',
+      importedAt: '2026-11-04T10:59:00.000Z',
+      source: { type: 'paste', line: 1, rawText: '', name: '助理確認' },
+    },
   }),
 });
 
@@ -104,7 +117,9 @@ it('keeps confirmed calendar copy and page link after write-in', () => {
     />,
   );
   expect(screen.getByText('已核對並加入個人行事曆')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '開啟這筆行程' }).getAttribute('href')).toBe('/calendar?schoolId=pu&eventId=calendar-event-1');
+  expect(screen.getByRole('link', { name: '開啟這筆行程' }).getAttribute('href')).toBe(
+    '/calendar?schoolId=pu&eventId=calendar-event-1',
+  );
   expect(screen.queryByText('確認')).toBeNull();
 });
 
@@ -132,7 +147,9 @@ it('only links food and confirmed pages through in-app hrefs', () => {
   rerender(
     <AssistantCardStack
       cards={[eventCard('m1', '精確作業安排')]}
-      states={{ m1: { status: 'handoff', href: 'https://evil.test/done', message: '外部連結未核對' } }}
+      states={{
+        m1: { status: 'handoff', href: 'https://evil.test/done', message: '外部連結未核對' },
+      }}
       pending={false}
       onConfirm={vi.fn()}
       onCancel={vi.fn()}
@@ -171,40 +188,88 @@ it('keeps pending batch confirm disabled without hiding the label', () => {
 
 it('offers read-only recovery for uncertain results and blocks the dependent batch', () => {
   const onReconcile = vi.fn();
-  const cards = [eventCard('calendar-event-1', '英文'), eventCard('calendar-event-2', '程式'), eventCard('calendar-event-3', '資料庫')];
-  render(<AssistantCardStack cards={cards}
-    states={{ [cards[0].mutationId]: { status: 'unknown', message: '尚未核對執行結果' } }}
-    pending={false} onConfirm={vi.fn()} onCancel={vi.fn()} onReconcile={onReconcile} />);
+  const cards = [
+    eventCard('calendar-event-1', '英文'),
+    eventCard('calendar-event-2', '程式'),
+    eventCard('calendar-event-3', '資料庫'),
+  ];
+  render(
+    <AssistantCardStack
+      cards={cards}
+      states={{ [cards[0].mutationId]: { status: 'unknown', message: '尚未核對執行結果' } }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+      onReconcile={onReconcile}
+    />,
+  );
   fireEvent.click(screen.getByRole('button', { name: '重新核對結果' }));
   expect(onReconcile).toHaveBeenCalledWith(cards[0]);
   expect(screen.getAllByRole('button', { name: '確認' })).toHaveLength(2);
-  expect(screen.getAllByRole('button', { name: '確認' }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
-  expect((screen.getByRole('button', { name: '依序確認 2 筆個人行程' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(
+    screen
+      .getAllByRole('button', { name: '確認' })
+      .every((button) => (button as HTMLButtonElement).disabled),
+  ).toBe(true);
+  expect(
+    (screen.getByRole('button', { name: '依序確認 2 筆個人行程' }) as HTMLButtonElement).disabled,
+  ).toBe(true);
   expect(screen.getByLabelText('行程執行進度').textContent).toContain('待核對 1 項');
 });
 
 it('keeps service handoff distinct from verified calendar completion', () => {
-  render(<AssistantCardStack cards={[foodCard]}
-    states={{ [foodCard.mutationId]: { status: 'handoff', href: '/food?tenant=fixture-realm', message: '請到點餐頁完成確認與付款。' } }}
-    pending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  render(
+    <AssistantCardStack
+      cards={[foodCard]}
+      states={{
+        [foodCard.mutationId]: {
+          status: 'handoff',
+          href: '/food?tenant=fixture-realm',
+          message: '請到點餐頁完成確認與付款。',
+        },
+      }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.getByText('請到點餐頁完成確認與付款。')).toBeTruthy();
   expect(screen.queryByText('已送出訂單')).toBeNull();
   expect(screen.queryByLabelText('行程執行回執')).toBeNull();
 });
 
-
 it('offers only separate ordered confirmations when the owner requires individual decisions', () => {
-  const cards = [eventCard('selected-first', '保留項目一'), eventCard('selected-second', '保留項目二')];
-  const onConfirm = vi.fn(), onCancel = vi.fn();
-  const view = render(<AssistantCardStack cards={cards} states={{}} pending={false}
-    allowBatchConfirmation={false} onConfirm={onConfirm} onCancel={onCancel} />);
+  const cards = [
+    eventCard('selected-first', '保留項目一'),
+    eventCard('selected-second', '保留項目二'),
+  ];
+  const onConfirm = vi.fn(),
+    onCancel = vi.fn();
+  const view = render(
+    <AssistantCardStack
+      cards={cards}
+      states={{}}
+      pending={false}
+      allowBatchConfirmation={false}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />,
+  );
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
   const buttons = screen.getAllByRole('button', { name: '確認' });
   expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(buttons[0]);
   expect(onConfirm).toHaveBeenCalledExactlyOnceWith([cards[0]]);
-  view.rerender(<AssistantCardStack cards={cards} states={{ [cards[0].mutationId]: verifiedState(cards[0]) }}
-    pending={false} allowBatchConfirmation={false} onConfirm={onConfirm} onCancel={onCancel} />);
+  view.rerender(
+    <AssistantCardStack
+      cards={cards}
+      states={{ [cards[0].mutationId]: verifiedState(cards[0]) }}
+      pending={false}
+      allowBatchConfirmation={false}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />,
+  );
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '確認' }));
   expect(onConfirm.mock.calls).toEqual([[[cards[0]]], [[cards[1]]]]);
@@ -213,9 +278,15 @@ it('offers only separate ordered confirmations when the owner requires individua
 it('does not combine calendar writes and food-order review into one batch confirmation', () => {
   const onConfirm = vi.fn();
   const calendar = eventCard('calendar-mixed-valid-1', '讀書：程式設計');
-  const { rerender } = render(<AssistantCardStack
-    cards={[calendar, foodCard]} states={{}} pending={false}
-    onConfirm={onConfirm} onCancel={vi.fn()} />);
+  const { rerender } = render(
+    <AssistantCardStack
+      cards={[calendar, foodCard]}
+      states={{}}
+      pending={false}
+      onConfirm={onConfirm}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
   expect(screen.getByText(/點餐也不會和行程一起批次確認/)).toBeTruthy();
   const confirm = screen.getAllByRole('button', { name: '確認' });
@@ -226,21 +297,37 @@ it('does not combine calendar writes and food-order review into one batch confir
   fireEvent.click(confirm[0]);
   expect(onConfirm).toHaveBeenLastCalledWith([calendar]);
   expect(onConfirm).toHaveBeenCalledTimes(1);
-  rerender(<AssistantCardStack cards={[calendar, foodCard]}
-    states={{ [calendar.mutationId]: verifiedState(calendar) }} pending={false}
-    onConfirm={onConfirm} onCancel={vi.fn()} />);
+  rerender(
+    <AssistantCardStack
+      cards={[calendar, foodCard]}
+      states={{ [calendar.mutationId]: verifiedState(calendar) }}
+      pending={false}
+      onConfirm={onConfirm}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.queryByText(/前一筆個人行程尚未確認建立/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '確認' }));
   expect(onConfirm).toHaveBeenLastCalledWith([foodCard]);
   expect(onConfirm).toHaveBeenCalledTimes(2);
 
   const page: V2Card = {
-    tool: 'propose_open_page', token: 'page-token', mutationId: 'page-1',
-    schoolId: 'pu', destination: '/map?schoolId=pu', args: { page: 'map' },
+    tool: 'propose_open_page',
+    token: 'page-token',
+    mutationId: 'page-1',
+    schoolId: 'pu',
+    destination: '/map?schoolId=pu',
+    args: { page: 'map' },
   };
-  rerender(<AssistantCardStack
-    cards={[calendar, page]} states={{}} pending={false}
-    onConfirm={onConfirm} onCancel={vi.fn()} />);
+  rerender(
+    <AssistantCardStack
+      cards={[calendar, page]}
+      states={{}}
+      pending={false}
+      onConfirm={onConfirm}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
   expect(screen.getAllByRole('button', { name: '確認' })).toHaveLength(2);
 });
@@ -249,9 +336,19 @@ it('holds a mixed action until its uncertain prerequisite is read back', () => {
   const calendar = eventCard('calendar-pending-readback', '準備英文');
   const onConfirm = vi.fn();
   const onReconcile = vi.fn();
-  const states = { [calendar.mutationId]: { status: 'unknown' as const, message: '行程結果尚未讀回' } };
-  const view = render(<AssistantCardStack cards={[calendar, foodCard]} pending={false}
-    states={states} onConfirm={onConfirm} onCancel={vi.fn()} onReconcile={onReconcile} />);
+  const states = {
+    [calendar.mutationId]: { status: 'unknown' as const, message: '行程結果尚未讀回' },
+  };
+  const view = render(
+    <AssistantCardStack
+      cards={[calendar, foodCard]}
+      pending={false}
+      states={states}
+      onConfirm={onConfirm}
+      onCancel={vi.fn()}
+      onReconcile={onReconcile}
+    />,
+  );
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
   const food = screen.getByRole('button', { name: '確認' }) as HTMLButtonElement;
   expect(food.disabled).toBe(true);
@@ -261,8 +358,16 @@ it('holds a mixed action until its uncertain prerequisite is read back', () => {
   expect(onReconcile).toHaveBeenCalledWith(calendar);
   expect(onConfirm).not.toHaveBeenCalled();
 
-  view.rerender(<AssistantCardStack cards={[calendar, foodCard]} pending
-    states={states} onConfirm={onConfirm} onCancel={vi.fn()} onReconcile={onReconcile} />);
+  view.rerender(
+    <AssistantCardStack
+      cards={[calendar, foodCard]}
+      pending
+      states={states}
+      onConfirm={onConfirm}
+      onCancel={vi.fn()}
+      onReconcile={onReconcile}
+    />,
+  );
   const recheck = screen.getByRole('button', { name: '重新核對前一步行程' }) as HTMLButtonElement;
   expect(recheck.disabled).toBe(true);
   fireEvent.click(recheck);
@@ -272,12 +377,23 @@ it('holds a mixed action until its uncertain prerequisite is read back', () => {
 it('refuses to render a confirmation button for an unknown model tool', () => {
   const onConfirm = vi.fn();
   const unsupported: V2Card = {
-    tool: 'unrecognized_write', token: 'unused', mutationId: 'm2', schoolId: 'pu',
-    destination: '不應信任', args: { href: 'https://outside.example' },
+    tool: 'unrecognized_write',
+    token: 'unused',
+    mutationId: 'm2',
+    schoolId: 'pu',
+    destination: '不應信任',
+    args: { href: 'https://outside.example' },
   };
   const valid = eventCard('m1', '讀書準備');
-  render(<AssistantCardStack cards={[valid, unsupported]}
-    states={{}} pending={false} onConfirm={onConfirm} onCancel={vi.fn()} />);
+  render(
+    <AssistantCardStack
+      cards={[valid, unsupported]}
+      states={{}}
+      pending={false}
+      onConfirm={onConfirm}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.getByLabelText('無法確認的任務')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
   expect(screen.getAllByRole('button', { name: '確認' })).toHaveLength(1);
@@ -288,8 +404,15 @@ it('refuses to render a confirmation button for an unknown model tool', () => {
 
 it('warns that order-mode confirmation may submit an order and does not expose a page shortcut', () => {
   const order = { ...foodCard, args: { ...foodCard.args, mode: 'order' } };
-  render(<AssistantCardStack cards={[order]} states={{}} pending={false}
-    onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  render(
+    <AssistantCardStack
+      cards={[order]}
+      states={{}}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.getByText(/確認可能直接送出訂單/)).toBeTruthy();
   expect(screen.getByText('合計 80 元')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '前往點餐頁' })).toBeNull();
@@ -300,14 +423,29 @@ it('warns that order-mode confirmation may submit an order and does not expose a
 it('reports cross-service progress without treating a handoff as a finished order', () => {
   const calendar = eventCard('calendar-mixed-1', '資料庫複習');
   const page: V2Card = {
-    tool: 'propose_open_page', token: 'page-mixed-1', mutationId: 'page-mixed-1',
-    schoolId: 'pu', destination: '/map?schoolId=pu', args: { page: 'map' },
+    tool: 'propose_open_page',
+    token: 'page-mixed-1',
+    mutationId: 'page-mixed-1',
+    schoolId: 'pu',
+    destination: '/map?schoolId=pu',
+    args: { page: 'map' },
   };
-  const { rerender } = render(<AssistantCardStack
-    cards={[calendar, foodCard, page]}
-    states={{ [calendar.mutationId]: verifiedState(calendar),
-      [foodCard.mutationId]: { status: 'handoff', href: '/food?tenant=fixture-realm', message: '點餐頁已備妥' } }}
-    pending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  const { rerender } = render(
+    <AssistantCardStack
+      cards={[calendar, foodCard, page]}
+      states={{
+        [calendar.mutationId]: verifiedState(calendar),
+        [foodCard.mutationId]: {
+          status: 'handoff',
+          href: '/food?tenant=fixture-realm',
+          message: '點餐頁已備妥',
+        },
+      }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   const status = screen.getByLabelText('跨功能任務進度');
   expect(status.textContent).toContain('個人行程已讀回核對 1/1 項');
   expect(status.textContent).toContain('服務入口已備妥 1 項');
@@ -316,21 +454,44 @@ it('reports cross-service progress without treating a handoff as a finished orde
   expect(screen.queryByText('已完成 3/3 項')).toBeNull();
   expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
 
-  rerender(<AssistantCardStack cards={[calendar, foodCard, page]}
-    states={{ [calendar.mutationId]: { status: 'unknown', message: '回執尚未核對' },
-      [foodCard.mutationId]: { status: 'handoff', href: '/food?tenant=fixture-realm', message: '入口已備妥' } }}
-    pending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  rerender(
+    <AssistantCardStack
+      cards={[calendar, foodCard, page]}
+      states={{
+        [calendar.mutationId]: { status: 'unknown', message: '回執尚未核對' },
+        [foodCard.mutationId]: {
+          status: 'handoff',
+          href: '/food?tenant=fixture-realm',
+          message: '入口已備妥',
+        },
+      }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.getByLabelText('跨功能任務進度').textContent).toContain('待核對或有衝突 1 項');
   expect(screen.getByLabelText('跨功能任務進度').textContent).toContain('其他 1 項尚未確認完成');
 });
 
 it('does not show an irrelevant zero-calendar count for multiple service-only actions', () => {
   const page: V2Card = {
-    tool: 'propose_open_page', token: 'service-entry', mutationId: 'service-entry',
-    schoolId: 'pu', destination: '/map?schoolId=pu', args: { page: 'map' },
+    tool: 'propose_open_page',
+    token: 'service-entry',
+    mutationId: 'service-entry',
+    schoolId: 'pu',
+    destination: '/map?schoolId=pu',
+    args: { page: 'map' },
   };
-  render(<AssistantCardStack cards={[foodCard, page]} states={{}} pending={false}
-    onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  render(
+    <AssistantCardStack
+      cards={[foodCard, page]}
+      states={{}}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   const status = screen.getByLabelText('跨功能任務進度');
   expect(status.textContent).not.toContain('0/0');
   expect(status.textContent).toContain('服務入口已備妥 0 項');
@@ -339,11 +500,18 @@ it('does not show an irrelevant zero-calendar count for multiple service-only ac
 });
 
 it.each(['cancelled', 'superseded'] as const)(
-  'does not encourage retrying downstream cards after a %s prerequisite', (status) => {
+  'does not encourage retrying downstream cards after a %s prerequisite',
+  (status) => {
     const first = eventCard('calendar-aborted-plan', '報告準備');
-    render(<AssistantCardStack cards={[first, foodCard]}
-      states={{ [first.mutationId]: { status } }} pending={false}
-      onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    render(
+      <AssistantCardStack
+        cards={[first, foodCard]}
+        states={{ [first.mutationId]: { status } }}
+        pending={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
     expect(screen.getByText(/舊計畫不能繼續，請重新規劃後續步驟/)).toBeTruthy();
     expect((screen.getByRole('button', { name: '確認' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: /依序確認/ })).toBeNull();
@@ -352,15 +520,88 @@ it.each(['cancelled', 'superseded'] as const)(
 
 it('distinguishes an uncertain prior write from a confirmed failure and blocks automatic continuation', () => {
   const first = eventCard('calendar-unknown-step', '程式複習');
-  const { rerender } = render(<AssistantCardStack cards={[first, foodCard]}
-    states={{ [first.mutationId]: { status: 'unknown', message: '讀回中斷' } }}
-    pending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  const { rerender } = render(
+    <AssistantCardStack
+      cards={[first, foodCard]}
+      states={{ [first.mutationId]: { status: 'unknown', message: '讀回中斷' } }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.getByText(/前一筆個人行程結果尚未核對/)).toBeTruthy();
   expect(screen.getByText(/不會自動繼續或重新送出/)).toBeTruthy();
-  rerender(<AssistantCardStack cards={[first, foodCard]}
-    states={{ [first.mutationId]: { status: 'conflict', message: '來源已改變' } }}
-    pending={false} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  rerender(
+    <AssistantCardStack
+      cards={[first, foodCard]}
+      states={{ [first.mutationId]: { status: 'conflict', message: '來源已改變' } }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
   expect(screen.getByText(/前一筆個人行程與現有紀錄不一致/)).toBeTruthy();
   expect(screen.getByText(/避免重複建立/)).toBeTruthy();
   expect((screen.getByRole('button', { name: '確認' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('labels each card state with a chip and keeps 已完成 for a verified receipt only', () => {
+  const card = eventCard('calendar-event-chip', '專題討論');
+  const chip = () =>
+    screen
+      .getByRole('article', { name: '行程確認卡' })
+      .querySelector('[data-card-phase]:not(article)')!;
+  const view = render(
+    <AssistantCardStack
+      cards={[card]}
+      states={{}}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(chip().textContent).toBe('待確認');
+  // Nothing is written before confirmation and no push reminder follows: both stay visible.
+  expect(screen.getByText('確認後才會寫入帳號的個人行事曆，不會發送推播提醒。')).toBeTruthy();
+  expect(screen.getByText('詳細說明')).toBeTruthy();
+  const states: Array<[Parameters<typeof AssistantCardStack>[0]['states'][string], string]> = [
+    [{ status: 'executing' }, '處理中'],
+    [{ status: 'checking' }, '核對中'],
+    [{ status: 'unknown', message: '結果不明，請重新核對。' }, '結果不明'],
+    [{ status: 'conflict', message: '帳號中的行程與提議不同。' }, '結果不明'],
+    [{ status: 'cancelled' }, '已取消'],
+    [{ status: 'superseded' }, '已取消'],
+    [verifiedState(card), '已完成'],
+  ];
+  for (const [state, label] of states) {
+    view.rerender(
+      <AssistantCardStack
+        cards={[card]}
+        states={{ [card.mutationId]: state }}
+        pending={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    // The outgoing label fades from an attribute; the card's text is only the current state.
+    expect(chip().textContent).toBe(label);
+    if (label !== '已完成') expect(screen.queryByText('已完成')).toBeNull();
+    expect(screen.queryByText('確認後才會寫入帳號的個人行事曆，不會發送推播提醒。')).toBeNull();
+  }
+  expect(screen.getByLabelText('行程執行回執').textContent).toContain('已核對並加入個人行事曆');
+});
+
+it('never shows a service handoff as completed', () => {
+  render(
+    <AssistantCardStack
+      cards={[foodCard]}
+      states={{ 'food-1': { status: 'handoff', href: '/food', message: '已備妥點餐頁。' } }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText('已完成')).toBeNull();
+  expect(screen.getByText('入口已備妥')).toBeTruthy();
+  expect(screen.getByText('只會帶到點餐頁，不會送出訂單或付款。')).toBeTruthy();
 });

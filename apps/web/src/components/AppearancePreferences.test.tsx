@@ -2,7 +2,11 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppearancePreferences } from './AppearancePreferences';
 import { appearanceBootstrap } from '@/lib/appearanceBootstrap';
-import { defaultWebPreferences, webPreferencesStorageKey } from '@/lib/webPreferences';
+import {
+  defaultWebPreferences,
+  resolveAccentPalette,
+  webPreferencesStorageKey,
+} from '@/lib/webPreferences';
 
 let systemDark = false;
 let change: (() => void) | undefined;
@@ -21,6 +25,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('style');
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-reduced-motion');
+  document.documentElement.removeAttribute('data-density');
   vi.stubGlobal('matchMedia', () => ({
     get matches() {
       return systemDark;
@@ -61,7 +66,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
     const meta = document.createElement('meta');
     meta.name = 'theme-color';
     meta.media = `(prefers-color-scheme: ${mode})`;
-    meta.content = '#ffffff';
+    meta.content = '#123456';
     document.head.append(meta);
     return meta;
   });
@@ -69,7 +74,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
     setPreferences({ theme: 'dark' });
     render(<AppearancePreferences />);
     for (const meta of metas) {
-      expect(meta.content).toBe('#1a1a1a');
+      expect(meta.content).toBe('#000000');
       expect(meta.hasAttribute('media')).toBe(false);
     }
     act(() => {
@@ -82,7 +87,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       setPreferences({ theme: 'system' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#1a1a1a')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#000000')).toBe(true);
     act(() => {
       systemDark = false;
       change?.();
@@ -136,15 +141,59 @@ it.each([
   { fontSize: 'medium', body: '1rem', secondary: '0.875rem' },
   { fontSize: 'large', body: '1.125rem', secondary: '1rem' },
   { fontSize: 'invalid', body: '1rem', secondary: '0.875rem' },
-])('keeps $fontSize text stable from first paint through hydration', ({ fontSize, body, secondary }) => {
-  setPreferences({ fontSize });
+])(
+  'keeps $fontSize text stable from first paint through hydration',
+  ({ fontSize, body, secondary }) => {
+    setPreferences({ fontSize });
+    new Function(appearanceBootstrap)();
+    const root = document.documentElement.style;
+    expect(root.getPropertyValue('--font-body-size')).toBe(body);
+    expect(root.getPropertyValue('--font-body-sm-size')).toBe(secondary);
+    const beforeHydration = root.cssText;
+    render(<AppearancePreferences />);
+    expect(root.cssText).toBe(beforeHydration);
+  },
+);
+
+it.each([
+  { label: 'a light system theme', theme: 'system', systemDark: false },
+  { label: 'a dark system theme', theme: 'system', systemDark: true },
+  { label: 'an explicit dark theme', theme: 'dark', systemDark: false },
+  { label: 'an explicit light theme', theme: 'light', systemDark: true },
+])(
+  'paints a custom accent before hydration with $label and keeps it stable',
+  ({ theme, systemDark: dark }) => {
+    systemDark = dark;
+    setPreferences({ theme, themeColor: '#ff6b35', fontSize: 'large' });
+    new Function(appearanceBootstrap)();
+    const root = document.documentElement.style;
+    const usesDark = theme === 'dark' || (theme === 'system' && dark);
+    const palette = resolveAccentPalette('#FF6B35', usesDark);
+    expect(root.getPropertyValue('--brand')).toBe(palette.brand);
+    expect(root.getPropertyValue('--brand2')).toBe(palette.brand2);
+    expect(root.getPropertyValue('--on-brand')).toBe(palette.onBrand);
+    const beforeHydration = root.cssText;
+    render(<AppearancePreferences />);
+    expect(root.cssText).toBe(beforeHydration);
+  },
+);
+
+it('leaves the shared palette alone before hydration for the default or an invalid accent', () => {
+  for (const themeColor of [defaultWebPreferences.appearance.themeColor, 'blue', '#12345', 42]) {
+    document.documentElement.removeAttribute('style');
+    setPreferences({ themeColor });
+    new Function(appearanceBootstrap)();
+    for (const token of ['--brand', '--brand2', '--on-brand'])
+      expect(document.documentElement.style.getPropertyValue(token)).toBe('');
+  }
+});
+
+it('restores compact density before hydration', () => {
+  setPreferences({ compactMode: true });
   new Function(appearanceBootstrap)();
-  const root = document.documentElement.style;
-  expect(root.getPropertyValue('--font-body-size')).toBe(body);
-  expect(root.getPropertyValue('--font-body-sm-size')).toBe(secondary);
-  const beforeHydration = root.cssText;
+  expect(document.documentElement.dataset.density).toBe('compact');
   render(<AppearancePreferences />);
-  expect(root.cssText).toBe(beforeHydration);
+  expect(document.documentElement.dataset.density).toBe('compact');
 });
 
 it('restores disabled animations before hydration and keeps the setting after mounting', () => {
@@ -155,10 +204,13 @@ it('restores disabled animations before hydration and keeps the setting after mo
   expect(document.documentElement.dataset.reducedMotion).toBe('true');
 });
 
-it.each([true, 'false', null])('normalizes the saved animation setting %s before hydration', (animations) => {
-  setPreferences({ animations });
-  new Function(appearanceBootstrap)();
-  expect(document.documentElement.dataset.reducedMotion).toBe('false');
-  render(<AppearancePreferences />);
-  expect(document.documentElement.dataset.reducedMotion).toBe('false');
-});
+it.each([true, 'false', null])(
+  'normalizes the saved animation setting %s before hydration',
+  (animations) => {
+    setPreferences({ animations });
+    new Function(appearanceBootstrap)();
+    expect(document.documentElement.dataset.reducedMotion).toBe('false');
+    render(<AppearancePreferences />);
+    expect(document.documentElement.dataset.reducedMotion).toBe('false');
+  },
+);

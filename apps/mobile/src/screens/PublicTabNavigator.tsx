@@ -9,7 +9,6 @@ import {
 } from '../app/publicShell';
 import { useShellTabMemory } from '../app/shellTabMemory';
 import { ShellTabBar } from '../components/ShellTabBar';
-import { TAB_BAR_SCROLL_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { PreAuthStack } from './PreAuthStack';
 
@@ -61,10 +60,7 @@ export function PublicTabNavigator() {
       tabBar={(props) => <PublicTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        sceneStyle: {
-          backgroundColor: theme.colors.bg,
-          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
-        },
+        sceneStyle: { backgroundColor: theme.colors.bg },
       }}
     >
       <Tab.Screen name="PublicToday" component={PublicTodayStack} />

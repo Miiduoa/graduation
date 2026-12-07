@@ -1,15 +1,8 @@
 appId: ${APP_ID}
 
 ---
-# 控制剛露出時可能壓在底部分頁列或 home indicator 區（舊版 04_events 曾點在
-# y≈822 而沒開啟選單）。從捲動區內起手往上抬一小段，不置中（置中曾讓 Maestro
-# 找不到控制）；起點必須在分頁列上方，否則這一下不會捲動。
-- swipe:
-    start: 50%, 78%
-    end: 50%, 58%
-    duration: 400
-- waitForAnimationToEnd:
-    timeout: 3000
+# The landing keeps the campus pill in its sticky masthead, clear of the
+# home-indicator band, so it is tapped where it is without scrolling.
 - extendedWaitUntil:
     visible:
       id: school-picker-open
@@ -43,19 +36,16 @@ appId: ${APP_ID}
     timeout: 20000
 - tapOn:
     id: school-picker-option-nthu
-# The school change can return the landing scroll view to its top. The
-# failed iOS artifact shows NTHU in the hero with the picker below the viewport.
-# First require the modal to close, then find the actual selected-campus control.
+# First require the modal to close, then check the selected-campus control
+# itself (it stays in the masthead whatever the scroll position).
 - extendedWaitUntil:
     notVisible:
       id: school-picker-search
     timeout: 15000
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: school-picker-open
       text: '目前瀏覽國立清華大學，選擇其他學校'
-    direction: DOWN
-    centerElement: false
     timeout: 20000
 - assertVisible:
     id: school-picker-open

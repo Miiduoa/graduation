@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   AppState,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -19,8 +19,15 @@ import { publishAgentCourseworkReading } from '../services/agentPerception/readi
 import { usePersonalImportScope } from '../state/personalImportScope';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { CampusPersonalization } from '../components/CampusPersonalization';
-import { getMobileActionsForDestinations, type MobileQuickAction } from '../services/quickCampusActions';
-import { TODAY_SERVICE_SHORTCUTS, TODAY_TIMETABLE_SETUP_DETAIL } from '@campus/shared/src/todayServiceShortcuts';
+import { DisclosureChevron } from '../components/DisclosureChevron';
+import {
+  getMobileActionsForDestinations,
+  type MobileQuickAction,
+} from '../services/quickCampusActions';
+import {
+  TODAY_SERVICE_SHORTCUTS,
+  TODAY_TIMETABLE_SETUP_DETAIL,
+} from '@campus/shared/src/todayServiceShortcuts';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useAuth } from '../state/auth';
 import { loadStudentHome } from '../data/studentHome';
@@ -28,8 +35,19 @@ import type { InboxTask } from '../data/types';
 import { todayClassRowKey, todayClassTimeLabels } from '../utils/scheduleDisplayDays';
 import { safeNavigate } from '../utils/safeNavigate';
 import { rootNavigateNested } from '../app/rootNavigation';
-import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import {
+  FadeIn,
+  SkeletonPulse,
+  motionDuration,
+  motionEasing,
+  useAnimateNextLayout,
+  useStagger,
+} from '../ui/motion';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useAnimatedValue } from '../hooks/useAnimatedValue';
+import { taipeiParts } from '@campus/shared/src/taipeiTime';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { navigateFromInboxTask, resolveInboxAction } from '../services/inboxActions';
@@ -66,6 +84,8 @@ type HomeState =
       tasksComplete: boolean;
       updatedAt: Date | null;
       lmsConnected: boolean | null;
+      /** A silent re-check is in flight; facts stay hidden until it answers. */
+      checking?: boolean;
     };
 
 type TodoRow = TodayTodo & { task?: InboxTask };
@@ -79,6 +99,22 @@ const shortcutIcons: Record<
   '/cafeteria': 'restaurant-outline',
   '/library': 'library-outline',
 };
+
+/** One short greeting by Taipei time; the composer below says what nuni can do. */
+export function todayGreeting(now: Date): string {
+  const hour = taipeiParts(now)?.hour24 ?? 12;
+  const part =
+    hour >= 5 && hour < 11
+      ? '早安'
+      : hour >= 11 && hour < 14
+        ? '午安'
+        : hour >= 14 && hour < 18
+          ? '下午好'
+          : hour >= 18 && hour < 23
+            ? '晚上好'
+            : '夜深了';
+  return `${part}，想先處理什麼？`;
+}
 
 function todosFromInbox(tasks: InboxTask[]): TodoRow[] {
   return tasks.flatMap((task) => {
@@ -103,7 +139,7 @@ export default function StudentTodayScreen() {
   const s = useThemeStyleSheet(createStyles);
   const auth = useAuth();
   const navigation = useNavigation();
-  const bottom = useTabBarContentBottomPadding();
+  const animateNext = useAnimateNextLayout();
   const uid = auth.user?.uid;
   const profile = auth.profile?.uid === uid ? auth.profile : null;
   const schoolId = profile?.schoolId;
@@ -120,9 +156,7 @@ export default function StudentTodayScreen() {
   const [now, setNow] = useState(() => new Date());
   const [refreshState, setRefreshState] = useState<{ scope: string; request: number } | null>(null);
   const refreshGeneration = useRef(0);
-  const [leavingIds, setLeavingIds] = useState<string[]>([]);
   const [expandedTodoScope, setExpandedTodoScope] = useState<string | null>(null);
-  const previousTodos = useRef<string[]>([]);
   const scrollY = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
   const generation = useRef(0);
@@ -148,13 +182,22 @@ export default function StudentTodayScreen() {
   const load = useCallback(
     async (silent = false) => {
       const request = ++generation.current;
-      setState(previous => silent && previous.scope === scope && previous.status === 'ready'
-        ? { ...previous, tasksComplete: false }
-        : { scope, status: 'loading' });
+      setState((previous) =>
+        silent && previous.scope === scope && previous.status === 'ready'
+          ? { ...previous, tasksComplete: false, checking: true }
+          : { scope, status: 'loading' },
+      );
       try {
         if (!uid) {
           if (request === generation.current && currentScope.current === scope)
-            setState({ scope, status: 'ready', tasks: [], tasksComplete: false, updatedAt: null, lmsConnected: null });
+            setState({
+              scope,
+              status: 'ready',
+              tasks: [],
+              tasksComplete: false,
+              updatedAt: null,
+              lmsConnected: null,
+            });
           return;
         }
         const [{ tasks, tasksComplete }, connected] = await Promise.all([
@@ -198,16 +241,20 @@ export default function StudentTodayScreen() {
         scrollRef.current?.scrollTo({ y, animated: false });
       });
       let day = new Date();
-      let foreground = AppState.currentState !== 'inactive' && AppState.currentState !== 'background';
+      let foreground =
+        AppState.currentState !== 'inactive' && AppState.currentState !== 'background';
       setNow(day);
       if (foreground) void load(true);
-      const subscription = AppState.addEventListener('change', state => {
+      const subscription = AppState.addEventListener('change', (state) => {
         if (state !== 'active') {
           if (foreground) {
             foreground = false;
             generation.current += 1;
-            setState(previous => previous.status === 'ready' && previous.tasksComplete
-              ? { ...previous, tasksComplete: false } : previous);
+            setState((previous) =>
+              previous.status === 'ready' && previous.tasksComplete
+                ? { ...previous, tasksComplete: false }
+                : previous,
+            );
           }
           return;
         }
@@ -238,40 +285,66 @@ export default function StudentTodayScreen() {
   );
 
   const todos = useMemo(() => todosFromInbox(data?.tasks ?? []), [data?.tasks]);
-  useEffect(() => {
-    const ids = todos.map((item) => item.id);
-    const gone = previousTodos.current.filter((id) => !ids.includes(id));
-    previousTodos.current = ids;
-    if (!gone.length) return;
-    setLeavingIds(gone);
-    const timer = setTimeout(() => setLeavingIds([]), 200);
-    return () => clearTimeout(timer);
-  }, [todos]);
 
   const classRows = sortTodayClasses(classes, now);
-  const pulling = refreshState?.scope === scope && refreshState.request === refreshGeneration.current;
+  const pulling =
+    refreshState?.scope === scope && refreshState.request === refreshGeneration.current;
   const workAction = pickNextAction([], todos, now);
   const nextTodo = 'todo' in workAction ? workAction.todo : null;
-  const firstTodo = todos.find(item => item.id === nextTodo?.id && item.courseId === nextTodo.courseId);
-  const verifiedCoursework = uid && schoolId && profile?.role === 'student' &&
-    !auth.loading && !auth.profileLoading && !auth.tokenExpired && !auth.tokenError && !auth.error &&
+  const firstTodo = todos.find(
+    (item) => item.id === nextTodo?.id && item.courseId === nextTodo.courseId,
+  );
+  const verifiedCoursework =
+    uid &&
+    schoolId &&
+    profile?.role === 'student' &&
+    !auth.loading &&
+    !auth.profileLoading &&
+    !auth.tokenExpired &&
+    !auth.tokenError &&
+    !auth.error &&
     timetableScope?.owner === `firebase:${uid}` &&
     toPublicSchoolId(timetableScope.schoolId) === toPublicSchoolId(schoolId) &&
-    data?.tasksComplete && !pulling;
-  const reminder = verifiedCoursework && workAction.type === 'assignment' && firstTodo?.title.trim() &&
-    firstTodo.task?.assignmentId?.trim() && firstTodo.task.groupId.trim() ? firstTodo : undefined;
-  const priority = reminder && !timetableRefreshing && timetableStatus === 'ready' &&
-    isCurrentPriorityTerm(termKey, now) ? pickTodayPriority(classes, [reminder], now) : null;
+    data?.tasksComplete &&
+    !pulling;
+  const reminder =
+    verifiedCoursework &&
+    workAction.type === 'assignment' &&
+    firstTodo?.title.trim() &&
+    firstTodo.task?.assignmentId?.trim() &&
+    firstTodo.task.groupId.trim()
+      ? firstTodo
+      : undefined;
+  const priority =
+    reminder &&
+    !timetableRefreshing &&
+    timetableStatus === 'ready' &&
+    isCurrentPriorityTerm(termKey, now)
+      ? pickTodayPriority(classes, [reminder], now)
+      : null;
   const conflict = priority?.kind === 'deadline-during-class' ? priority : null;
   const reminderGeneration = generation.current;
   const activeReminder = useRef({ row: reminder, hasConflict: !!conflict });
   activeReminder.current = { row: reminder, hasConflict: !!conflict };
-  const todoRows = firstTodo ? [firstTodo, ...todos.filter(item => item.id !== firstTodo.id)] : todos;
+  const todoRows = firstTodo
+    ? [firstTodo, ...todos.filter((item) => item.id !== firstTodo.id)]
+    : todos;
   const todosExpanded = expandedTodoScope === scope;
   const firstLoad = unsigned
     ? timetableStatus === 'loading'
     : !updatedAt && (loading || timetableStatus === 'loading');
   const lmsUnconnected = !unsigned && !error && lmsConnected === false && todos.length === 0;
+  // First appearance only: the sections that replace the skeleton enter once, staggered.
+  const stagger = useStagger(!firstLoad);
+  const showHero = Boolean(reminder?.task && updatedAt);
+  // While a shown card is re-verified, hold its space without repeating unverified facts.
+  const heroSeen = useRef<string | null>(null);
+  const heroFirst = showHero && heroSeen.current !== scope;
+  const heroChecking =
+    !showHero && heroSeen.current === scope && !error && Boolean(pulling || data?.checking);
+  useEffect(() => {
+    if (showHero) heroSeen.current = scope;
+  });
 
   const openCourse = (
     item: TodayClass & { courseWorkNav?: TimetableClassroomDestination; courseCode?: string },
@@ -289,11 +362,13 @@ export default function StudentTodayScreen() {
         scrollToSubmit,
       });
     }
-    const target = todayCourseWorkNavigateTarget(resolveTimetableClassroomNav({
-      // Inbox tasks already carry the real course/group ID; never infer it from a title.
-      linkedCourseId: row.courseId,
-      courseName: row.courseName,
-    }));
+    const target = todayCourseWorkNavigateTarget(
+      resolveTimetableClassroomNav({
+        // Inbox tasks already carry the real course/group ID; never infer it from a title.
+        linkedCourseId: row.courseId,
+        courseName: row.courseName,
+      }),
+    );
     return safeNavigate(navigation, target.screen, target.params);
   };
   const openWeek = () =>
@@ -315,10 +390,17 @@ export default function StudentTodayScreen() {
     }
   };
 
-  const urgentWorkFirst = todos.some(todo => isDueWithinHours(todo, now, 24) || isTodoOverdue(todo, now));
+  const urgentWorkFirst = todos.some(
+    (todo) => isDueWithinHours(todo, now, 24) || isTodoOverdue(todo, now),
+  );
   const scheduleSection = (
     <TodayClassList
-      key={JSON.stringify([timetableScope?.owner, timetableScope?.schoolId, termKey, formatTodayHeaderDate(now)])}
+      key={JSON.stringify([
+        timetableScope?.owner,
+        timetableScope?.schoolId,
+        termKey,
+        formatTodayHeaderDate(now),
+      ])}
       classes={classRows}
       nextDay={nextDay}
       unplacedCount={unplacedCount}
@@ -339,14 +421,14 @@ export default function StudentTodayScreen() {
       unsigned={unsigned}
       error={error}
       lmsUnconnected={lmsUnconnected}
-      leavingIds={leavingIds}
       now={now}
       styles={s}
       onOpen={openTodo}
       onOpenCalendar={() => safeNavigate(navigation, 'SmartCalendarScreen')}
-      onToggleExpanded={() =>
-        setExpandedTodoScope((previous) => (previous === scope ? null : scope))
-      }
+      onToggleExpanded={() => {
+        animateNext();
+        setExpandedTodoScope((previous) => (previous === scope ? null : scope));
+      }}
       onRetry={() => void load()}
     />
   );
@@ -356,7 +438,7 @@ export default function StudentTodayScreen() {
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[s.content, { paddingBottom: bottom + 24 }]}
+        contentContainerStyle={s.content}
         onScroll={(event) => {
           scrollY.current = event.nativeEvent.contentOffset.y;
         }}
@@ -369,51 +451,16 @@ export default function StudentTodayScreen() {
           />
         }
       >
-        <View style={s.dayHeader}>
-          <View style={s.dayTitleBlock}>
-            <Text style={s.date}>{formatTodayHeaderDate(now)}</Text>
-            <Text accessibilityRole="header" style={s.heading}>今天</Text>
-            {updatedAt ? <Text style={s.updated}>{formatUpdatedAt(updatedAt)}</Text> : null}
-          </View>
-          {profile?.role === 'student' && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="開啟數位學生證"
-              onPress={() => rootNavigateNested('我的', 'StudentCard')}
-              style={({ pressed }) => [s.studentCard, pressed && s.rowPressed]}
-            >
-              <Ionicons name="id-card-outline" size={17} color={theme.colors.accent} />
-              <Text style={s.studentCardLabel}>學生證</Text>
-            </Pressable>
-          )}
-        </View>
-        {reminder?.task && updatedAt ? (
-          <View style={s.reminder}>
-            <Text accessibilityRole="header" style={s.reminderTitle}>
-              {conflict ? 'nuni 提醒' : 'nuni 提醒 · 最近到期'}
-            </Text>
-            <Text style={s.reminderHeading}>{conflict ? reminder.title : `先看「${reminder.title}」`}</Text>
-            <Text style={s.reminderReason}>
-              {conflict?.reason ?? [reminder.courseName, formatUpcomingDueLine(reminder)].filter(Boolean).join('｜')}
-            </Text>
-            <Text style={s.reminderReason}>
-              依據{conflict ? '你的課表與' : ''}課程待辦 · {formatUpdatedAt(updatedAt)}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`查看提醒的${reminder.task.kind === 'quiz' ? '測驗' : '作業'}，${reminder.title}`}
-              onPress={() => {
-                if (generation.current === reminderGeneration && activeReminder.current.row === reminder &&
-                  activeReminder.current.hasConflict === !!conflict && isDueWithinHours(reminder, new Date(), 24)) {
-                  openTodo(reminder, true);
-                }
-              }}
-              style={({ pressed }) => [s.reminderAction, pressed && s.reminderActionPressed]}
-            >
-              <Text style={s.reminderActionText}>{reminder.task.kind === 'quiz' ? '查看測驗' : '查看作業'}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        <TodayHeader
+          now={now}
+          updatedAt={updatedAt}
+          styles={s}
+          onOpenStudentCard={
+            profile?.role === 'student'
+              ? () => rootNavigateNested('我的', 'StudentCard')
+              : undefined
+          }
+        />
         <AgentNoticedCard
           placement="today"
           nav="school"
@@ -425,38 +472,93 @@ export default function StudentTodayScreen() {
           uid={uid}
           schoolId={schoolId}
           presentation="workspace"
+          greeting={todayGreeting(now)}
           navigation={navigation}
           onOpen={openQuickAction}
           onOpenAssistantRoute={(route) => safeNavigate(navigation, route)}
           onExplore={() => safeNavigate(navigation, 'Explore', { workContext: 'student' })}
         />
-        {uid && schoolId && !auth.loading && !auth.profileLoading && !auth.tokenExpired && !auth.tokenError && !auth.error &&
+        {showHero && reminder?.task && updatedAt ? (
+          <FadeIn delay={stagger(0).delay} disabled={!heroFirst}>
+            <View style={s.reminder} testID="today-next-up">
+              <Text accessibilityRole="header" style={s.reminderTitle}>
+                {conflict ? '下一件事' : '下一件事 · 最近到期'}
+              </Text>
+              <Text style={s.reminderHeading}>
+                {conflict ? reminder.title : `先看「${reminder.title}」`}
+              </Text>
+              <Text style={s.reminderReason}>
+                {conflict?.reason ??
+                  [reminder.courseName, formatUpcomingDueLine(reminder)].filter(Boolean).join('｜')}
+              </Text>
+              <Text style={s.reminderSource}>
+                依據{conflict ? '你的課表與' : ''}課程待辦 · {formatUpdatedAt(updatedAt)}
+              </Text>
+              <ActionPressable
+                accessibilityRole="button"
+                accessibilityLabel={`查看提醒的${reminder.task.kind === 'quiz' ? '測驗' : '作業'}，${reminder.title}`}
+                onPress={() => {
+                  if (
+                    generation.current === reminderGeneration &&
+                    activeReminder.current.row === reminder &&
+                    activeReminder.current.hasConflict === !!conflict &&
+                    isDueWithinHours(reminder, new Date(), 24)
+                  ) {
+                    openTodo(reminder, true);
+                  }
+                }}
+                style={({ pressed }) => [s.reminderAction, pressed && s.reminderActionPressed]}
+              >
+                <Text style={s.reminderActionText}>
+                  {reminder.task.kind === 'quiz' ? '查看測驗' : '查看作業'}
+                </Text>
+                <Ionicons name="arrow-forward" size={16} color={theme.colors.onAccent} />
+              </ActionPressable>
+            </View>
+          </FadeIn>
+        ) : heroChecking ? (
+          <HeroPlaceholder styles={s} />
+        ) : null}
+        {uid &&
+          schoolId &&
+          !auth.loading &&
+          !auth.profileLoading &&
+          !auth.tokenExpired &&
+          !auth.tokenError &&
+          !auth.error &&
           profile?.role === 'student' &&
           personalSchedule?.scope.owner === `firebase:${uid}` &&
           toPublicSchoolId(personalSchedule.scope.schoolId) === toPublicSchoolId(schoolId) && (
-          <TodayClassCalendarOverlap
-            records={personalSchedule.records}
-            schoolId={personalSchedule.scope.schoolId}
-            now={now}
-            onOpenEvent={(eventId) => rootNavigateNested('學習', 'PersonalCalendar', {
-              eventId, eventScope: JSON.stringify(personalSchedule.scope),
-            })}
-          />
-        )}
+            <TodayClassCalendarOverlap
+              records={personalSchedule.records}
+              schoolId={personalSchedule.scope.schoolId}
+              now={now}
+              onOpenEvent={(eventId) =>
+                rootNavigateNested('學習', 'PersonalCalendar', {
+                  eventId,
+                  eventScope: JSON.stringify(personalSchedule.scope),
+                })
+              }
+            />
+          )}
         {firstLoad ? (
           <TodaySkeleton styles={s} />
         ) : (
-          <>
-            {urgentWorkFirst && todoSection}
-            {scheduleSection}
-            {!urgentWorkFirst && todoSection}
-          </>
+          (urgentWorkFirst ? (['todo', 'schedule'] as const) : (['schedule', 'todo'] as const)).map(
+            (section, index) => (
+              <FadeIn key={section} {...stagger(index + 1)}>
+                {section === 'todo' ? todoSection : scheduleSection}
+              </FadeIn>
+            ),
+          )
         )}
         <View style={s.section} testID="today-service-shortcuts">
-          <Text accessibilityRole="header" style={s.sectionTitle}>校園服務</Text>
+          <Text accessibilityRole="header" style={s.sectionTitle}>
+            校園服務
+          </Text>
           <View style={s.shortcutGrid}>
-            {TODAY_SERVICE_SHORTCUTS.map(item => (
-              <Pressable
+            {TODAY_SERVICE_SHORTCUTS.map((item) => (
+              <ActionPressable
                 key={item.destination}
                 accessibilityRole="button"
                 accessibilityLabel={`校園服務：${item.label}`}
@@ -465,13 +567,17 @@ export default function StudentTodayScreen() {
                   const action = getMobileActionsForDestinations([item.destination])[0];
                   if (action) openQuickAction(action);
                 }}
-                style={({ pressed }) => [s.shortcut, pressed && s.pressed]}
+                style={({ pressed }) => [s.shortcut, pressed && s.shortcutPressed]}
               >
-                <Ionicons name={shortcutIcons[item.destination]} size={22} color={theme.colors.accent} />
+                <Ionicons
+                  name={shortcutIcons[item.destination]}
+                  size={22}
+                  color={theme.colors.accent}
+                />
                 <View style={s.rowBody}>
                   <Text style={s.rowTitle}>{item.label}</Text>
                 </View>
-              </Pressable>
+              </ActionPressable>
             ))}
           </View>
         </View>
@@ -481,13 +587,224 @@ export default function StudentTodayScreen() {
   );
 }
 
+/** Date, the 今天 title and when coursework was last read. Shared with the loading screen. */
+function TodayHeader({
+  now,
+  updatedAt,
+  title = '今天',
+  styles: s,
+  onOpenStudentCard,
+}: {
+  now: Date;
+  updatedAt?: Date | null;
+  title?: string;
+  styles: ReturnType<typeof createStyles>;
+  onOpenStudentCard?: () => void;
+}) {
+  return (
+    <View style={s.dayHeader}>
+      <View style={s.dayTitleBlock}>
+        <Text style={s.date}>{formatTodayHeaderDate(now)}</Text>
+        <Text accessibilityRole="header" style={s.heading}>
+          {title}
+        </Text>
+        {/* The update line keeps its height while coursework loads, so nothing below shifts. */}
+        {updatedAt ? (
+          <Text style={s.updated}>{formatUpdatedAt(updatedAt)}</Text>
+        ) : (
+          <View
+            style={s.updatedPlaceholder}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        )}
+      </View>
+      {onOpenStudentCard ? (
+        <ActionPressable
+          accessibilityRole="button"
+          accessibilityLabel="開啟數位學生證"
+          onPress={onOpenStudentCard}
+          style={({ pressed }) => [s.studentCard, pressed && s.studentCardPressed]}
+        >
+          <Ionicons name="id-card-outline" size={17} color={theme.colors.accent} />
+          <Text style={s.studentCardLabel}>學生證</Text>
+        </ActionPressable>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Today while the account role is still being confirmed: the same header and the same
+ * skeleton the student screen shows, so nothing jumps when it resolves.
+ */
+export function TodayLoadingScreen({ title = '今天' }: { title?: string }) {
+  const s = useThemeStyleSheet(createStyles);
+  const [now] = useState(() => new Date());
+  return (
+    <SafeAreaView style={s.page} edges={['top']} testID="today-loading">
+      <ScrollView contentContainerStyle={s.content} scrollEnabled={false}>
+        <TodayHeader now={now} title={title} styles={s} />
+        <View accessible accessibilityLabel="正在確認帳號身分" accessibilityState={{ busy: true }}>
+          <SkeletonPulse style={s.loadingBody}>
+            {/* Greeting, composer, starter chips and the footnote line, as QuickCampusEntry lays them out. */}
+            <View style={s.skeletonWorkspace}>
+              <View style={[s.skeletonBar, s.skeletonGreeting]} />
+              <View style={s.skeletonComposer} />
+              <View style={s.skeletonChips}>
+                <View style={[s.skeletonChip, { width: 128 }]} />
+                <View style={[s.skeletonChip, { width: 168 }]} />
+                <View style={[s.skeletonChip, { width: 112 }]} />
+                <View style={[s.skeletonChip, { width: 100 }]} />
+              </View>
+              <View style={[s.skeletonBar, s.skeletonFootnote]} />
+            </View>
+            <SkeletonSections styles={s} />
+          </SkeletonPulse>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+/** Same shape as the 下一件事 card: label, title, two facts and the action. */
+function HeroPlaceholder({ styles: s }: { styles: ReturnType<typeof createStyles> }) {
+  return (
+    <View
+      style={s.reminder}
+      testID="today-next-up-checking"
+      accessible
+      accessibilityLabel="正在重新確認下一件事"
+      accessibilityState={{ busy: true }}
+    >
+      <SkeletonPulse style={s.heroSkeleton}>
+        <View style={[s.skeletonBar, s.skeletonEyebrow]} />
+        <View style={[s.skeletonBar, s.skeletonHeadingBar]} />
+        <View style={[s.skeletonBar, s.skeletonFact, { width: '82%' }]} />
+        <View style={[s.skeletonBar, s.skeletonFact, { width: '58%' }]} />
+        <View style={[s.skeletonBar, s.skeletonButton]} />
+      </SkeletonPulse>
+    </View>
+  );
+}
+
+/** Section header plus rows, matching TodayClassList / TodoList. */
+function SkeletonSections({
+  styles: s,
+  rows = [3, 2],
+}: {
+  styles: ReturnType<typeof createStyles>;
+  rows?: number[];
+}) {
+  return (
+    <>
+      {rows.map((count, section) => (
+        <View key={section} style={s.section}>
+          <View style={s.sectionHeader}>
+            <View style={[s.skeletonBar, s.skeletonSectionTitle]} />
+            <View style={[s.skeletonBar, s.skeletonLink]} />
+          </View>
+          <SkeletonRows count={count} styles={s} />
+        </View>
+      ))}
+    </>
+  );
+}
+
+function SkeletonRows({
+  count,
+  styles: s,
+}: {
+  count: number;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <View style={s.list}>
+      {Array.from({ length: count }, (_, index) => (
+        <View key={index} style={[s.row, index > 0 && s.rowBorder]}>
+          <View style={s.timeColumn}>
+            <View style={[s.skeletonBar, s.skeletonTime]} />
+          </View>
+          <View style={s.rowBody}>
+            <View
+              style={[s.skeletonBar, s.skeletonRowTitle, { width: index % 2 ? '54%' : '68%' }]}
+            />
+            <View style={[s.skeletonBar, s.skeletonRowMeta]} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Text action: dims while pressed (platform convention), never scales. */
+function LinkButton({
+  label,
+  onPress,
+  styles: s,
+}: {
+  label: string;
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <ActionPressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      pressScale={1}
+      hitSlop={{ left: 8, right: 8 }}
+      style={({ pressed }) => [s.textButton, pressed && s.linkPressed]}
+    >
+      <Text style={s.link}>{label}</Text>
+    </ActionPressable>
+  );
+}
+
+/** Expand / collapse with a chevron that turns over; the reflow is animated by the caller. */
+function ExpandButton({
+  label,
+  expanded,
+  onPress,
+  styles: s,
+  bordered = false,
+}: {
+  label: string;
+  expanded: boolean;
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+  bordered?: boolean;
+}) {
+  return (
+    <ActionPressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded }}
+      onPress={onPress}
+      pressScale={1}
+      style={({ pressed }) => [
+        bordered ? s.more : s.textButton,
+        s.expandButton,
+        pressed && s.linkPressed,
+      ]}
+    >
+      <Text style={s.link}>{label}</Text>
+      <DisclosureChevron expanded={expanded} color={theme.colors.accent} />
+    </ActionPressable>
+  );
+}
+
 function TodaySkeleton({ styles: s }: { styles: ReturnType<typeof createStyles> }) {
   return (
-    <View accessibilityState={{ busy: true }} testID="today-skeleton">
-      <View style={s.skeletonHeading} />
-      <View style={s.skeletonLine} />
-      <View style={s.skeletonLine} />
-      <View style={s.skeletonLine} />
+    <View
+      accessible
+      accessibilityLabel="正在讀取今天的課表與待辦"
+      accessibilityState={{ busy: true }}
+      testID="today-skeleton"
+    >
+      <SkeletonPulse style={s.skeletonStack}>
+        <SkeletonSections styles={s} />
+      </SkeletonPulse>
     </View>
   );
 }
@@ -508,47 +825,49 @@ function TodayClassList({
   nextDay: ReturnType<typeof useTodayTimetableData>['nextDay'];
   unplacedCount: number;
   timetableScope: ReturnType<typeof useTodayTimetableData>['scope'];
-  classes: Array<TodayClass & { courseWorkNav?: TimetableClassroomDestination; courseCode?: string }>;
+  classes: Array<
+    TodayClass & { courseWorkNav?: TimetableClassroomDestination; courseCode?: string }
+  >;
   status: string;
   now: Date;
   styles: ReturnType<typeof createStyles>;
-  onOpenClass: (item: TodayClass & { courseWorkNav?: TimetableClassroomDestination; courseCode?: string }) => void;
+  onOpenClass: (
+    item: TodayClass & { courseWorkNav?: TimetableClassroomDestination; courseCode?: string },
+  ) => void;
   onRetry: () => void;
   onImport: () => void;
   onOpenTimetable: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const animateNext = useAnimateNextLayout();
   const visible = expanded ? classes : classes.slice(0, 4);
-  const nextStart = classes.find(item => item.startAt > now.getTime())?.startAt;
+  const nextStart = classes.find((item) => item.startAt > now.getTime())?.startAt;
   return (
     <View style={s.section}>
       <View style={s.sectionHeader}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>今天課表</Text>
-        <Pressable accessibilityRole="button" onPress={onOpenTimetable} style={s.textButton}>
-          <Text style={s.link}>{TODAY_COPY.viewFullTimetable}</Text>
-        </Pressable>
+        <Text accessibilityRole="header" style={s.sectionTitle}>
+          今天課表
+        </Text>
+        <LinkButton label={TODAY_COPY.viewFullTimetable} onPress={onOpenTimetable} styles={s} />
       </View>
       {status === 'loading' ? (
-        <>
-          <View style={s.skeletonLine} />
-          <View style={s.skeletonLine} />
-        </>
+        <View accessible accessibilityLabel="正在讀取今天課表" accessibilityState={{ busy: true }}>
+          <SkeletonPulse>
+            <SkeletonRows count={2} styles={s} />
+          </SkeletonPulse>
+        </View>
       ) : status === 'error' ? (
         <>
           <Text accessibilityRole="alert" style={s.empty}>
             {TODAY_COPY.timetableUnavailable}
           </Text>
-          <Pressable accessibilityRole="button" onPress={onRetry} style={s.textButton}>
-            <Text style={s.link}>{TODAY_COPY.retry}</Text>
-          </Pressable>
+          <LinkButton label={TODAY_COPY.retry} onPress={onRetry} styles={s} />
         </>
       ) : status === 'empty' ? (
         <>
           <Text style={s.rowTitle}>{TODAY_COPY.noTimetable}</Text>
           <Text style={s.rowMeta}>{TODAY_TIMETABLE_SETUP_DETAIL}</Text>
-          <Pressable accessibilityRole="button" onPress={onImport} style={s.textButton}>
-            <Text style={s.link}>{TODAY_COPY.importTimetable}</Text>
-          </Pressable>
+          <LinkButton label={TODAY_COPY.importTimetable} onPress={onImport} styles={s} />
         </>
       ) : visible.length === 0 && !unplacedCount ? (
         <Text style={s.empty}>今天沒有排課。</Text>
@@ -572,19 +891,24 @@ function TodayClassList({
                   : '';
             return (
               <View key={todayClassRowKey(item)} style={[s.classActions, index > 0 && s.rowBorder]}>
-                <Pressable
+                <ActionPressable
                   accessibilityRole="button"
                   accessibilityLabel={[
                     label,
                     item.title,
                     time.start + ' 至 ' + time.end,
                     item.location || '教室未填',
-                  ].filter(Boolean).join('，')}
+                  ]
+                    .filter(Boolean)
+                    .join('，')}
                   accessibilityHint={item.courseId ? TODAY_COPY.viewCourse : TODAY_COPY.findCourse}
                   onPress={() => onOpenClass(item)}
+                  pressScale={1}
                   style={({ pressed }) => [
-                    s.row, s.courseAction,
-                    pressed && s.pressed,
+                    s.row,
+                    s.pressableRow,
+                    s.courseAction,
+                    pressed && s.rowPressed,
                   ]}
                 >
                   <View style={s.timeColumn}>
@@ -604,16 +928,21 @@ function TodayClassList({
                     <Text style={s.rowMeta}>{item.location || '教室未填'}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={s.rowMeta.color} />
-                </Pressable>
+                </ActionPressable>
                 {!ended && <ClassroomMapButton location={item.location} scope={timetableScope} />}
               </View>
             );
           })}
           {classes.length > 4 && (
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-              onPress={() => setExpanded(!expanded)} style={s.textButton}>
-              <Text style={s.link}>{expanded ? '收合課程' : `再看 ${classes.length - visible.length} 堂課`}</Text>
-            </Pressable>
+            <ExpandButton
+              label={expanded ? '收合課程' : `再看 ${classes.length - visible.length} 堂課`}
+              expanded={expanded}
+              styles={s}
+              onPress={() => {
+                animateNext();
+                setExpanded(!expanded);
+              }}
+            />
           )}
         </View>
       )}
@@ -627,7 +956,6 @@ function TodoList({
   unsigned,
   error,
   lmsUnconnected,
-  leavingIds,
   now,
   styles: s,
   onOpen,
@@ -640,7 +968,6 @@ function TodoList({
   unsigned: boolean;
   error: boolean;
   lmsUnconnected: boolean;
-  leavingIds: string[];
   now: Date;
   styles: ReturnType<typeof createStyles>;
   onOpen: (todo: TodoRow, scrollToSubmit?: boolean) => void;
@@ -650,18 +977,49 @@ function TodoList({
 }) {
   const visible = expanded ? todos : todos.slice(0, 3);
   const extra = Math.max(0, todos.length - 3);
-  const leaving = new Set(leavingIds);
+  const reducedMotion = useReducedMotion();
+  const animateNext = useAnimateNextLayout();
+  // A to-do that a verified reload no longer lists fades out, then its row collapses.
+  // Errors, sign-out and collapsing the list never count as finishing work.
+  const listing = !unsigned && !error;
+  const signature = JSON.stringify([listing, visible.map((item) => item.id)]);
+  const [shown, setShown] = useState({ signature, rows: visible, listing });
+  const [finished, setFinished] = useState<Array<{ row: TodoRow; index: number }>>([]);
+  if (shown.signature !== signature) {
+    const remaining = new Set(todos.map((item) => item.id));
+    const gone =
+      shown.listing && listing && !reducedMotion
+        ? shown.rows.flatMap((row, index) => (remaining.has(row.id) ? [] : [{ row, index }]))
+        : [];
+    setShown({ signature, rows: visible, listing });
+    if (gone.length || (!listing && finished.length)) {
+      setFinished((previous) =>
+        listing
+          ? [...previous.filter((item) => !gone.some((g) => g.row.id === item.row.id)), ...gone]
+          : [],
+      );
+    }
+  }
+  const visibleIds = new Set(visible.map((item) => item.id));
+  const leaving = listing ? finished.filter((item) => !visibleIds.has(item.row.id)) : [];
+  const rows: Array<{ row: TodoRow; leaving: boolean }> = visible.map((row) => ({
+    row,
+    leaving: false,
+  }));
+  for (const item of [...leaving].sort((a, b) => a.index - b.index)) {
+    rows.splice(Math.min(item.index, rows.length), 0, { row: item.row, leaving: true });
+  }
+  const removeFinished = (id: string) => {
+    animateNext();
+    setFinished((previous) => previous.filter((item) => item.row.id !== id));
+  };
   return (
     <View style={s.section}>
       <View style={s.sectionHeader}>
         <Text accessibilityRole="header" style={s.sectionTitle}>
           待處理
         </Text>
-        {!unsigned && (
-          <Pressable accessibilityRole="button" onPress={onOpenCalendar} style={s.textButton}>
-            <Text style={s.link}>查看行事曆</Text>
-          </Pressable>
-        )}
+        {!unsigned && <LinkButton label="查看行事曆" onPress={onOpenCalendar} styles={s} />}
       </View>
       {unsigned ? (
         <Text style={s.empty}>{TODAY_COPY.unsigned}</Text>
@@ -670,73 +1028,139 @@ function TodoList({
           <Text accessibilityRole="alert" style={s.empty}>
             無法讀取校務課程。請確認登入狀態與網路連線後重試。
           </Text>
-          <Pressable accessibilityRole="button" onPress={onRetry} style={s.textButton}>
-            <Text style={s.link}>{TODAY_COPY.retry}</Text>
-          </Pressable>
+          <LinkButton label={TODAY_COPY.retry} onPress={onRetry} styles={s} />
         </>
-      ) : lmsUnconnected && todos.length === 0 ? (
+      ) : lmsUnconnected && todos.length === 0 && !leaving.length ? (
         <Text style={s.empty}>{TODAY_COPY.lmsUnconnected}</Text>
-      ) : visible.length === 0 ? (
+      ) : rows.length === 0 ? (
         <Text style={s.empty}>已載入的課程目前沒有待處理的作業或測驗。</Text>
       ) : (
         <View style={s.list}>
-          {visible.map((item, index) => {
+          {rows.map(({ row: item, leaving: finishing }, index) => {
             const overdue = isTodoOverdue(item, now);
             const soon = isDueWithinHours(item, now, 6);
-            const due = item.dueAt !== null && !overdue && !isSameTaipeiDay(item.dueAt, now.getTime())
-              ? formatUpcomingDueLine(item)
-              : formatTodoDueLine(item, now);
+            const due =
+              item.dueAt !== null && !overdue && !isSameTaipeiDay(item.dueAt, now.getTime())
+                ? formatUpcomingDueLine(item)
+                : formatTodoDueLine(item, now);
             const direct = item.task ? resolveInboxAction(item.task) : null;
+            const body = (
+              <>
+                <View
+                  style={[
+                    s.todoMarker,
+                    overdue ? s.todoMarkerOverdue : soon ? s.todoMarkerSoon : undefined,
+                  ]}
+                  accessibilityElementsHidden
+                />
+                <View style={s.rowBody}>
+                  <Text style={s.rowTitle}>{item.title}</Text>
+                  {!!item.courseName && <Text style={s.rowMeta}>{item.courseName}</Text>}
+                  <Text style={[s.rowMeta, overdue ? s.overdue : soon ? s.dueSoon : undefined]}>
+                    {due}
+                  </Text>
+                </View>
+              </>
+            );
+            if (finishing) {
+              // The row looks exactly as it did, so the exit is a plain fade: it never
+              // restyles the work as done, since the reload only says it is no longer listed.
+              return (
+                <FinishedTodo
+                  key={'finished:' + item.id}
+                  onDone={() => removeFinished(item.id)}
+                  style={[s.todoRow, index > 0 && s.rowBorder]}
+                >
+                  <View style={[s.row, s.pressableRow, s.todoBody]}>{body}</View>
+                  {direct ? (
+                    <View style={s.inlineAction}>
+                      <Text style={s.inlineActionText}>{direct.label}</Text>
+                    </View>
+                  ) : null}
+                </FinishedTodo>
+              );
+            }
             return (
-              <View key={item.id} style={[s.todoRow, index > 0 && s.rowBorder, leaving.has(item.id) && s.leaving]}>
-                <Pressable
+              <View key={item.id} style={[s.todoRow, index > 0 && s.rowBorder]}>
+                <ActionPressable
                   accessibilityRole="button"
                   accessibilityLabel={`${item.title}，${item.courseName}`}
                   accessibilityValue={{ text: due }}
                   onPress={() => onOpen(item)}
-                  style={({ pressed }) => [s.row, s.todoBody, pressed && s.rowPressed]}
+                  pressScale={1}
+                  style={({ pressed }) => [
+                    s.row,
+                    s.pressableRow,
+                    s.todoBody,
+                    pressed && s.rowPressed,
+                  ]}
                 >
-                  <View
-                    style={[
-                      s.todoMarker,
-                      overdue ? s.todoMarkerOverdue : soon ? s.todoMarkerSoon : undefined,
-                    ]}
-                    accessibilityElementsHidden
-                  />
-                  <View style={s.rowBody}>
-                    <Text style={s.rowTitle}>{item.title}</Text>
-                    {!!item.courseName && <Text style={s.rowMeta}>{item.courseName}</Text>}
-                    <Text style={[s.rowMeta, overdue ? s.overdue : soon ? s.dueSoon : undefined]}>{due}</Text>
-                  </View>
-                </Pressable>
+                  {body}
+                </ActionPressable>
                 {direct && (
-                  <Pressable
+                  <ActionPressable
                     accessibilityRole="button"
                     accessibilityLabel={`${direct.label}，${item.title}`}
                     onPress={() => onOpen(item, true)}
                     style={({ pressed }) => [s.inlineAction, pressed && s.rowPressed]}
                   >
                     <Text style={s.inlineActionText}>{direct.label}</Text>
-                  </Pressable>
+                  </ActionPressable>
                 )}
               </View>
             );
           })}
           {extra > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
+            <ExpandButton
+              label={expanded ? '收合待辦' : TODAY_COPY.moreTodos(extra)}
+              expanded={expanded}
               onPress={onToggleExpanded}
-              style={s.more}
-            >
-              <Text style={s.link}>
-                {expanded ? '收合待辦' : TODAY_COPY.moreTodos(extra)}
-              </Text>
-            </Pressable>
+              styles={s}
+              bordered
+            />
           ) : null}
         </View>
       )}
     </View>
+  );
+}
+
+/** A to-do the reload no longer lists: fades out (160ms exit), then the caller collapses its row. Not focusable. */
+function FinishedTodo({
+  children,
+  style,
+  onDone,
+}: {
+  children: React.ReactNode;
+  style: React.ComponentProps<typeof View>['style'];
+  onDone: () => void;
+}) {
+  const opacity = useAnimatedValue(1);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const animation = Animated.timing(opacity, {
+      toValue: 0,
+      duration: motionDuration.exit,
+      easing: motionEasing.exit,
+      useNativeDriver: true,
+      isInteraction: false,
+    });
+    animation.start(({ finished }) => {
+      if (finished) done.current();
+    });
+    return () => animation.stop();
+  }, [opacity]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="today-finished-todo"
+      style={[style, { opacity }]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 
@@ -750,6 +1174,8 @@ const createStyles = () =>
       maxWidth: 680,
       alignSelf: 'center',
       gap: 26,
+      // The tab bar sits below the screen now; only modest breathing room is needed.
+      paddingBottom: theme.space.xl,
     },
     dayHeader: {
       flexDirection: 'row',
@@ -776,6 +1202,7 @@ const createStyles = () =>
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
     },
+    studentCardPressed: { backgroundColor: theme.colors.surfaceInteractive },
     studentCardLabel: {
       fontSize: 13,
       fontWeight: '600',
@@ -794,7 +1221,7 @@ const createStyles = () =>
       fontSize: 32,
       lineHeight: 40,
       fontWeight: '700',
-      letterSpacing: -0.6,
+      letterSpacing: 0,
     },
     updated: {
       color: theme.colors.muted,
@@ -803,23 +1230,31 @@ const createStyles = () =>
       fontVariant: ['tabular-nums'],
       marginTop: 2,
     },
+    updatedPlaceholder: { height: 18, marginTop: 2 },
     section: { gap: 6 },
     shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
     shortcut: {
-      flexBasis: '46%', flexGrow: 1, minHeight: 52, minWidth: 0,
-      flexDirection: 'row', alignItems: 'center', gap: 8,
-      padding: 12, borderRadius: 8, borderWidth: 1,
-      borderColor: theme.colors.border, backgroundColor: theme.colors.surface,
-    },
-    reminder: {
-      gap: 6,
-      paddingVertical: 14,
-      paddingHorizontal: 16,
-      borderRadius: 8,
+      flexBasis: '46%',
+      flexGrow: 1,
+      minHeight: 52,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      padding: 12,
+      borderRadius: theme.radius.md,
       borderWidth: 1,
       borderColor: theme.colors.border,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.accent,
+      backgroundColor: theme.colors.surface,
+    },
+    shortcutPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    reminder: {
+      gap: 6,
+      paddingVertical: 16,
+      paddingHorizontal: 16,
+      borderRadius: theme.radius.lg,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
     },
     reminderTitle: {
@@ -830,9 +1265,15 @@ const createStyles = () =>
     },
     reminderHeading: {
       color: theme.colors.text,
-      fontSize: 17,
-      lineHeight: 24,
+      fontSize: 20,
+      lineHeight: 26,
       fontWeight: '700',
+    },
+    reminderSource: {
+      color: theme.colors.muted,
+      fontSize: 12,
+      lineHeight: 18,
+      fontVariant: ['tabular-nums'],
     },
     reminderReason: {
       color: theme.colors.textSecondary,
@@ -843,6 +1284,9 @@ const createStyles = () =>
     reminderAction: {
       minHeight: 44,
       alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
       justifyContent: 'center',
       paddingHorizontal: 16,
       paddingVertical: 10,
@@ -869,7 +1313,7 @@ const createStyles = () =>
       fontSize: 16,
       lineHeight: 23,
       fontWeight: '700',
-      letterSpacing: -0.2,
+      letterSpacing: 0,
     },
     list: {
       borderTopWidth: StyleSheet.hairlineWidth,
@@ -883,6 +1327,11 @@ const createStyles = () =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
+    },
+    pressableRow: {
+      marginHorizontal: -8,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
     },
     classActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8 },
     courseAction: { flexGrow: 1, flexShrink: 1, flexBasis: 210 },
@@ -982,7 +1431,6 @@ const createStyles = () =>
     dueSoon: { color: theme.colors.accent, fontWeight: '600' },
     overdue: { color: theme.colors.danger, fontWeight: '600' },
     endedTitle: { color: theme.colors.muted },
-    leaving: { opacity: 0 },
     more: {
       minHeight: 44,
       justifyContent: 'center',
@@ -1006,19 +1454,40 @@ const createStyles = () =>
       fontSize: 13,
       lineHeight: 19,
     },
-    skeletonHeading: {
-      width: '32%',
-      height: 18,
-      borderRadius: 4,
-      backgroundColor: theme.colors.surface2,
-      marginBottom: 16,
+    linkPressed: { opacity: 0.6 },
+    expandButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-start',
+      gap: 4,
     },
-    skeletonLine: {
-      height: 44,
-      borderRadius: 4,
+    // Skeleton: the same section header, list rules and row heights as the final layout.
+    skeletonStack: { gap: 26 },
+    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.surface2 },
+    skeletonSectionTitle: { width: 88, height: 16, marginVertical: 3.5 },
+    skeletonLink: { width: 64, height: 12, marginVertical: 16 },
+    skeletonTime: { width: 40, height: 14, marginVertical: 3.5 },
+    skeletonRowTitle: { height: 16, marginVertical: 3.5 },
+    skeletonRowMeta: { width: '36%', height: 12, marginVertical: 3.5 },
+    heroSkeleton: { gap: 6 },
+    skeletonEyebrow: { width: 112, height: 12, marginVertical: 3 },
+    skeletonHeadingBar: { width: '66%', height: 20, marginVertical: 3 },
+    skeletonFact: { height: 14, marginVertical: 3 },
+    skeletonButton: { width: 112, height: 44, marginTop: 6, borderRadius: 8 },
+    loadingBody: { gap: 26 },
+    skeletonWorkspace: { gap: 12 },
+    skeletonGreeting: { width: '62%', height: 20, marginVertical: 3 },
+    skeletonComposer: {
+      height: 52,
+      borderRadius: theme.radius.lg,
       backgroundColor: theme.colors.surface2,
-      marginBottom: 12,
     },
+    skeletonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    skeletonChip: {
+      height: 36,
+      borderRadius: theme.radius.full,
+      backgroundColor: theme.colors.surface2,
+    },
+    skeletonFootnote: { width: 168, height: 13, marginVertical: 15.5 },
     rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
-    pressed: { opacity: 0.65 },
   });

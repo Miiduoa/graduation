@@ -461,3 +461,262 @@
   transition: none;
   animation: none;
 }
+
+/* AssistantWorkspaceEntry (home composer, ported from interface v2 with entry-prefixed names): one field that grows with the question, a send button, and
+   starters that only prefill. */
+
+.entry {
+  display: grid;
+  /* A shrinkable column: the phone starter row scrolls inside it instead of
+     widening the composer past the screen. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.entryComposer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.entryComposer:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+.entryField {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 40vh;
+  max-height: min(40vh, 12lh);
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body-size);
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+  field-sizing: content;
+}
+
+.entryField:focus,
+.entryField:focus-visible {
+  outline: none;
+}
+
+.entryField::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.entryField:disabled {
+  cursor: progress;
+}
+
+.entrySubmit {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: calc(var(--radius-lg) - 6px);
+  background: var(--brand);
+  color: var(--on-brand);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+/* The page shell resets every `button` font with `.page button`; these
+   font-only rules keep the entry's buttons at their intended type. */
+.entry .entrySubmit {
+  font-size: var(--font-body-sm-size);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.entry .entrySuggestions button {
+  font-size: var(--font-body-sm-size);
+  line-height: 1.4;
+}
+
+.entrySubmit:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.entrySubmit svg {
+  flex-shrink: 0;
+}
+
+.entryFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding-inline: 4px;
+}
+
+.entryHint {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--font-body-sm-size) - 0.0625rem);
+  line-height: 1.6;
+}
+
+.entryExploreLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-size: calc(var(--font-body-sm-size) - 0.0625rem);
+  font-weight: 600;
+}
+
+/* Starters keep one row of space whether or not they are shown, so typing
+   never moves the page. */
+.entrySuggestionSlot {
+  min-block-size: 44px;
+  min-inline-size: 0;
+}
+
+.entrySuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.entrySuggestionsAside {
+  visibility: hidden;
+}
+
+.entrySuggestions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+.entry :is(a, button):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .entrySubmit:hover:not(:disabled) {
+    background: var(--brand2);
+  }
+  .entrySuggestions button:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-soft);
+  }
+  .entryExploreLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.entrySubmit:active:not(:disabled),
+.entrySuggestions button:active {
+  transform: scale(0.97);
+}
+
+.entrySuggestions button:active {
+  background: var(--panel2);
+}
+
+@media (max-width: 560px) {
+  /* One scrollable row on phones keeps the reserved height exact. */
+  .entrySuggestions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -4px;
+    padding-inline: 4px;
+    scrollbar-width: none;
+  }
+
+  .entrySuggestions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .entrySubmitLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .entrySubmit {
+    padding-inline: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entryComposer,
+  .entrySubmit,
+  .entrySuggestions button {
+    transition: none;
+  }
+  .entrySubmit:active:not(:disabled),
+  .entrySuggestions button:active {
+    transform: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) :is(.entryComposer, .entrySubmit, .entrySuggestions button) {
+  transition: none;
+}
+
+:global(:root[data-reduced-motion='true']) :is(.entrySubmit, .entrySuggestions button):active {
+  transform: none;
+}
+
+@media (forced-colors: active) {
+  .entryComposer,
+  .entrySuggestions button {
+    border-color: ButtonText;
+  }
+  .entryComposer:focus-within {
+    outline: 2px solid Highlight;
+  }
+  .entrySubmit {
+    border: 1px solid ButtonText;
+  }
+}

@@ -1,5 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useContext, useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import type { AgentInsightRecord } from '@campus/shared/src/agentInsights';
@@ -220,10 +227,12 @@ function WorkspaceStage() {
 }
 
 function workspaceTree() {
-  return <AssistantWorkspaceProvider>
-    <Page />
-    {state.pathname === '/ai-assistant' && <WorkspaceStage />}
-  </AssistantWorkspaceProvider>;
+  return (
+    <AssistantWorkspaceProvider>
+      <Page />
+      {state.pathname === '/ai-assistant' && <WorkspaceStage />}
+    </AssistantWorkspaceProvider>
+  );
 }
 
 // Next commits navigation with History during the layout phase. It does not
@@ -311,48 +320,51 @@ it.each([
   { audience: 'signed-in', opened: false },
   { audience: 'guest', opened: true },
   { audience: 'guest', opened: false },
-])('keeps an unsent $audience draft through the first campus selection, opened=$opened', async ({ audience, opened }) => {
-  if (audience === 'guest') {
-    state.uid = null;
-    state.context = null;
-  }
-  state.schoolId = null;
-  state.campusStatus = 'unselected';
-  state.search = 'campus=all';
-  window.history.replaceState({}, '', '/?campus=all');
-  const view = render(tree());
-  fireEvent.change(screen.getByRole('textbox', { name: '入口草稿' }), {
-    target: { value: '請幫我找今天開放的圖書館' },
-  });
-  if (opened) await openWorkspace();
-  const oldDraftSetter = state.workspace!.setDraft;
-  const oldScope = state.workspace!.scopeKey;
-  const selectionControl = screen.getByRole('textbox', { name: '頁面編輯' });
-  selectionControl.focus();
-  state.campusStatus = 'loading';
-  view.rerender(tree());
-  expect(state.workspace!.paused).toBe(true);
-  state.campusStatus = 'ready';
-  state.schoolId = 'pu';
-  state.search = 'schoolId=pu&campus=pu';
-  window.history.replaceState({}, '', '/?' + state.search);
-  view.rerender(tree());
-  expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
-  expect(state.workspace!.scopeKey).not.toBe(oldScope);
-  expect(state.workspace!.open).toBe(opened);
-  expect(state.workspace!.hasStarted).toBe(opened);
-  expect(document.activeElement).toBe(selectionControl);
-  act(() => oldDraftSetter('前一個未選校工作區的遲來修改'));
-  expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
-  expect(state.resolveReplies).toHaveLength(0);
-  expect(state.mounts).toBe(opened ? 2 : 0);
-  expect(state.unmounts).toBe(opened ? 1 : 0);
-  if (opened) {
-    expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe(
-      '請幫我找今天開放的圖書館',
-    );
-  }
-});
+])(
+  'keeps an unsent $audience draft through the first campus selection, opened=$opened',
+  async ({ audience, opened }) => {
+    if (audience === 'guest') {
+      state.uid = null;
+      state.context = null;
+    }
+    state.schoolId = null;
+    state.campusStatus = 'unselected';
+    state.search = 'campus=all';
+    window.history.replaceState({}, '', '/?campus=all');
+    const view = render(tree());
+    fireEvent.change(screen.getByRole('textbox', { name: '入口草稿' }), {
+      target: { value: '請幫我找今天開放的圖書館' },
+    });
+    if (opened) await openWorkspace();
+    const oldDraftSetter = state.workspace!.setDraft;
+    const oldScope = state.workspace!.scopeKey;
+    const selectionControl = screen.getByRole('textbox', { name: '頁面編輯' });
+    selectionControl.focus();
+    state.campusStatus = 'loading';
+    view.rerender(tree());
+    expect(state.workspace!.paused).toBe(true);
+    state.campusStatus = 'ready';
+    state.schoolId = 'pu';
+    state.search = 'schoolId=pu&campus=pu';
+    window.history.replaceState({}, '', '/?' + state.search);
+    view.rerender(tree());
+    expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
+    expect(state.workspace!.scopeKey).not.toBe(oldScope);
+    expect(state.workspace!.open).toBe(opened);
+    expect(state.workspace!.hasStarted).toBe(opened);
+    expect(document.activeElement).toBe(selectionControl);
+    act(() => oldDraftSetter('前一個未選校工作區的遲來修改'));
+    expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
+    expect(state.resolveReplies).toHaveLength(0);
+    expect(state.mounts).toBe(opened ? 2 : 0);
+    expect(state.unmounts).toBe(opened ? 1 : 0);
+    if (opened) {
+      expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe(
+        '請幫我找今天開放的圖書館',
+      );
+    }
+  },
+);
 
 it('replaces the unselected engine and rejects its late reply when the first campus is chosen', async () => {
   state.schoolId = null;
@@ -478,11 +490,15 @@ it('moves one mounted conversation into the main page and back while its read is
   expect(panel.getAttribute('data-assistant-presentation')).toBe('workspace');
   expect(state.workspace?.presentation).toBe('workspace');
   expect(screen.getByRole('textbox', { name: '助理輸入' })).toBe(field);
-  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe('/classroom?campus=pu&tab=assignments');
+  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe(
+    '/classroom?campus=pu&tab=assignments',
+  );
   expect(state.mounts).toBe(1);
   expect(state.unmounts).toBe(0);
 
-  await act(async () => { state.resolveReplies[0]('展開前啟動的查詢已完成'); });
+  await act(async () => {
+    state.resolveReplies[0]('展開前啟動的查詢已完成');
+  });
   expect(screen.getByText('展開前啟動的查詢已完成')).toBeTruthy();
   state.pathname = '/classroom';
   state.search = 'campus=pu&tab=assignments';
@@ -517,7 +533,9 @@ it('keeps the page presentation during a same-owner pause and clears the old eng
   const next = await screen.findByRole('textbox', { name: '助理輸入' });
   expect(next).not.toBe(field);
   expect(next).toHaveProperty('value', '');
-  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe('/?campus=pu');
+  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe(
+    '/?campus=pu',
+  );
   expect(state.unmounts).toBe(1);
 });
 
@@ -799,6 +817,21 @@ it('uses Escape to collapse, but does not interrupt IME composition', async () =
   expect(document.activeElement).toBe(screen.getByRole('button', { name: '開啟助理' }));
 });
 
+it('animates only the opening, and is hidden and inert as soon as it collapses', async () => {
+  render(tree());
+  await openWorkspace();
+  const panel = document.getElementById(ASSISTANT_WORKSPACE_ID)!;
+  expect(panel.className).toMatch(/wsEntering/);
+  expect(panel.hasAttribute('inert')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '收合' }));
+  expect(panel.hidden).toBe(true);
+  expect(panel.hasAttribute('inert')).toBe(true);
+  await openWorkspace('接續任務');
+  expect(panel.hidden).toBe(false);
+  expect(panel.hasAttribute('inert')).toBe(false);
+  expect(panel.className).toMatch(/wsEntering/);
+});
+
 it('restores focus to a current page trigger when the original one has unmounted', async () => {
   const view = render(tree());
   await openWorkspace();
@@ -948,22 +981,63 @@ it('keeps drafts in memory without writing localStorage or sessionStorage', asyn
 
 it('surfaces a verified followthrough before the first chat and closes only current-tab source navigation', async () => {
   state.context = 'a'.repeat(43);
-  const event = { title: '準備資料庫報告', date: '2099-12-05', allDay: false, startTime: '18:00', endTime: '18:30' };
+  const event = {
+    title: '準備資料庫報告',
+    date: '2099-12-05',
+    allDay: false,
+    startTime: '18:00',
+    endTime: '18:30',
+  };
   const scope = { owner: 'platform:' + state.accountId, schoolId: 'pu' };
   const key = todayAgentFollowupStorageKey(scope);
   const checkedAt = new Date().toISOString();
-  localStorage.setItem(key, JSON.stringify({ version: 1, ...scope, entries: [{
-    issuedContext: state.context, conversationId: 'original-conversation', verifiedAt: checkedAt,
-    card: { tool: 'propose_personal_event', args: event, schoolId: 'pu', mutationId: 'tracked-calendar-001',
-      token: 'signed-tracking-token', destination: '個人行事曆' },
-  }] }));
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      version: 1,
+      ...scope,
+      entries: [
+        {
+          issuedContext: state.context,
+          conversationId: 'original-conversation',
+          verifiedAt: checkedAt,
+          card: {
+            tool: 'propose_personal_event',
+            args: event,
+            schoolId: 'pu',
+            mutationId: 'tracked-calendar-001',
+            token: 'signed-tracking-token',
+            destination: '個人行事曆',
+          },
+        },
+      ],
+    }),
+  );
   const workspaceId = 'cw_12345678-1234-1234-1234-123456789abc';
-  const fetcher = vi.fn(async () => new Response(JSON.stringify({
-    version: 1, operation: 'coursework.followup', schoolId: 'pu', mutationId: 'tracked-calendar-001',
-    checkedAt, status: 'source_changed', calendar: 'matching', event,
-    task: { workspaceId, taskId: 'assignment-one', kind: 'assignment' },
-    source: { title: '資料庫報告', courseName: '資料庫', dueAt: '2099-12-06T15:59:00Z', state: 'open', submitted: false },
-  }), { headers: { 'Content-Type': 'application/json' } }));
+  const fetcher = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          version: 1,
+          operation: 'coursework.followup',
+          schoolId: 'pu',
+          mutationId: 'tracked-calendar-001',
+          checkedAt,
+          status: 'source_changed',
+          calendar: 'matching',
+          event,
+          task: { workspaceId, taskId: 'assignment-one', kind: 'assignment' },
+          source: {
+            title: '資料庫報告',
+            courseName: '資料庫',
+            dueAt: '2099-12-06T15:59:00Z',
+            state: 'open',
+            submitted: false,
+          },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      ),
+  );
   vi.stubGlobal('fetch', fetcher);
   try {
     render(tree());
@@ -973,7 +1047,9 @@ it('surfaces a verified followthrough before the first chat and closes only curr
     await screen.findByRole('textbox', { name: '助理輸入' });
     fireEvent.click(screen.getByText('持續留意'));
     const source = screen.getByRole('link', { name: '查看作業：資料庫報告' });
-    expect(source.getAttribute('href')).toBe(`/classroom/course/${workspaceId}?schoolId=pu#assignment-assignment-one`);
+    expect(source.getAttribute('href')).toBe(
+      `/classroom/course/${workspaceId}?schoolId=pu#assignment-assignment-one`,
+    );
     fireEvent.click(source, { ctrlKey: true });
     expect(state.workspace?.open).toBe(true);
     fireEvent.click(source);

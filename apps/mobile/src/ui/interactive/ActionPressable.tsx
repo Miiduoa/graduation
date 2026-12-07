@@ -1,28 +1,58 @@
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Easing,
   Pressable,
   StyleSheet,
   View,
   type PressableProps,
+  type PressableStateCallbackType,
 } from 'react-native';
 import { useAnimatedValue } from '../../hooks/useAnimatedValue';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { theme } from '../theme';
+import { useHaptics } from '../haptics';
+import { motionDuration, motionEasing, motionPressScale } from '../motion/tokens';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-// The press squeeze, and the smallest rendered side (px) a squeeze may leave a control at.
-const PRESS_SQUEEZE = 0.985;
+// The smallest rendered side (px) a squeeze may leave a control at.
 const PRESS_MIN_TARGET = 44;
 
+export type ActionPressableProps = PressableProps & {
+  /**
+   * Scale while pressed. Button-like controls use the shared 0.97
+   * (`motionPressScale.button`); large cards use 0.985 (`motionPressScale.card`).
+   * 1 turns movement off, for full-width rows and tabs that only change colour.
+   * The squeeze never takes a control below PRESS_MIN_TARGET.
+   */
+  pressScale?: number;
+  /**
+   * Haptic played with the press, in the same frame as the action. `selection` for
+   * changing a choice, `commit` for sending or submitting. Never a success haptic:
+   * success belongs to a verified server receipt.
+   */
+  haptic?: 'selection' | 'commit';
+};
+
 /** A short press response without dimming labels, changing layout or delaying the action. */
-export const ActionPressable = forwardRef<View, PressableProps>(function ActionPressable(
-  { children, disabled, onPress, onPressIn, onPressOut, onLayout, style, accessible, accessibilityRole, ...props },
+export const ActionPressable = forwardRef<View, ActionPressableProps>(function ActionPressable(
+  {
+    children,
+    disabled,
+    onPress,
+    onPressIn,
+    onPressOut,
+    onLayout,
+    style,
+    accessible,
+    accessibilityRole,
+    pressScale: requestedPressScale = motionPressScale.button,
+    haptic,
+    ...props
+  },
   ref,
 ) {
   const reducedMotion = useReducedMotion();
+  const haptics = useHaptics();
   const scale = useAnimatedValue(1);
   const animation = useRef<Animated.CompositeAnimation | null>(null);
   const [pressed, setPressed] = useState(false);
@@ -30,9 +60,11 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
   const [shorterSide, setShorterSide] = useState(0);
   // A squeeze shrinks every edge, so it stops before the control would fall below PRESS_MIN_TARGET.
   // A control already at that size is not squeezed at all.
-  const pressScale = shorterSide > 0
-    ? Math.min(1, Math.max(PRESS_SQUEEZE, PRESS_MIN_TARGET / shorterSide))
-    : PRESS_SQUEEZE;
+  const pressScale =
+    requestedPressScale !== 1 && shorterSide > 0
+      ? Math.min(1, Math.max(requestedPressScale, PRESS_MIN_TARGET / shorterSide))
+      : requestedPressScale;
+  const moves = pressScale !== 1;
 
   useEffect(() => {
     if (disabled || reducedMotion) {
@@ -45,21 +77,25 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
 
   const move = (toValue: number) => {
     animation.current?.stop();
-    if (disabled || reducedMotion) {
+    if (disabled || reducedMotion || !moves) {
       scale.setValue(1);
       return;
     }
     animation.current = Animated.timing(scale, {
       toValue,
-      duration: theme.animation.fast,
-      easing: Easing.out(Easing.quad),
+      duration: motionDuration.instant,
+      easing: motionEasing.standard,
       useNativeDriver: true,
       isInteraction: false,
     });
     animation.current.start();
   };
 
-  const currentStyle = StyleSheet.flatten(typeof style === 'function' ? style({ pressed }) : style);
+  // Web adds `hovered` to the callback state; the shared layer reports press only.
+  const callbackState = { pressed, hovered: false } as PressableStateCallbackType;
+  const currentStyle = StyleSheet.flatten(
+    typeof style === 'function' ? style(callbackState) : style,
+  );
   const existingTransform = currentStyle?.transform;
 
   return (
@@ -69,7 +105,14 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
       disabled={disabled}
       accessible={accessible !== false}
       accessibilityRole={accessibilityRole ?? (onPress ? 'button' : undefined)}
-      onPress={onPress}
+      onPress={
+        onPress && haptic
+          ? (event) => {
+              haptics[haptic]();
+              onPress(event);
+            }
+          : onPress
+      }
       onPressIn={(event) => {
         if (disabled) return;
         setPressed(true);
@@ -93,7 +136,7 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
           : { transform: [...(existingTransform ?? []), { scale }] },
       ]}
     >
-      {typeof children === 'function' ? children({ pressed }) : children}
+      {typeof children === 'function' ? children(callbackState) : children}
     </AnimatedPressable>
   );
 });

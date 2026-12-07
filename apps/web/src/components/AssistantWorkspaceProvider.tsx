@@ -473,6 +473,15 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [ownerKey, generation, setSaved],
   );
 
+  // The companion panel enters when it opens (not when its portal host moves);
+  // closing keeps `hidden` immediate and lets CSS fade the panel out.
+  const [entering, setEntering] = useState(false);
+  const [seenOpen, setSeenOpen] = useState(state.open);
+  if (seenOpen !== state.open) {
+    setSeenOpen(state.open);
+    setEntering(state.open);
+  }
+
   const focusedRequest = useRef('');
   useLayoutEffect(() => {
     const request = `${scopeKey}:${state.focusRequest}`;
@@ -569,9 +578,18 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
         <section
           ref={panel}
           id={ASSISTANT_WORKSPACE_ID}
-          className={`${styles.wsPanel} ${pagePresentation ? styles.wsPagePanel : ''}`}
+          className={[
+            styles.wsPanel,
+            pagePresentation ? styles.wsPagePanel : entering ? styles.wsEntering : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           data-assistant-presentation={presentation}
           hidden={!state.open}
+          inert={!state.open || undefined}
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setEntering(false);
+          }}
           role="region"
           aria-labelledby="campus-assistant-workspace-title"
           tabIndex={-1}

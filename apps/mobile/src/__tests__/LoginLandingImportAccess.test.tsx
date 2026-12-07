@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, ScrollView } from 'react-native';
+import { Linking } from 'react-native';
 import { fireEventAsync, renderAsync } from '@testing-library/react-native';
 import type { useNuniSession } from '../state/nuniSession';
 import LoginLandingScreen from '../screens/LoginLandingScreen';
@@ -102,8 +102,17 @@ function workEvidence({
   });
 }
 
+// Import, school portals, staff and demo entries sit behind the 更多入口 disclosure.
+async function openMoreEntries(view: Awaited<ReturnType<typeof landing>>) {
+  const more = view.getByRole('button', { name: '更多入口' });
+  if (!more.props.accessibilityState?.expanded) await fireEventAsync.press(more);
+  expect(view.getByRole('button', { name: '更多入口' }).props.accessibilityState.expanded).toBe(true);
+}
+
 // A missing entry must not accidentally pass an order assertion (indexOf returns -1).
-function expectGuestSchoolEntryOrder(view: Awaited<ReturnType<typeof landing>>, lmsEnabled: boolean) {
+// One primary action leads: the Google account, then the school's own entries, then manual import.
+async function expectGuestSchoolEntryOrder(view: Awaited<ReturnType<typeof landing>>, lmsEnabled: boolean) {
+  await openMoreEntries(view);
   const tree = JSON.stringify(view.toJSON());
   const position = (id: string) => {
     expect(view.getAllByTestId(id)).toHaveLength(1);
@@ -113,13 +122,15 @@ function expectGuestSchoolEntryOrder(view: Awaited<ReturnType<typeof landing>>, 
   };
   const school = position('school-login-start');
   const account = position('login-start');
-  expect(account).toBeLessThan(position('school-import-start'));
+  const manualImport = position('school-import-start');
+  expect(account).toBeLessThan(school);
+  expect(school).toBeLessThan(manualImport);
   if (lmsEnabled) {
-    expect(position('school-tronclass-connect')).toBeLessThan(account);
-    expect(school).toBeGreaterThan(account);
+    const connect = position('school-tronclass-connect');
+    expect(connect).toBeGreaterThan(account);
+    expect(connect).toBeLessThan(manualImport);
   } else {
     expect(view.queryByTestId('school-tronclass-connect')).toBeNull();
-    expect(school).toBeLessThan(account);
   }
 }
 
@@ -132,6 +143,8 @@ it('checks the newly selected school without keeping the previous school entry',
   await view.rerenderAsync(<LoginLandingScreen />);
   expect(loadSchoolLoginProviderKinds).toHaveBeenLastCalledWith('nthu');
   expect(view.queryByTestId('school-login-start')).toBeNull();
+  expect(view.getByTestId('school-login-hint')).toBeTruthy();
+  await openMoreEntries(view);
   expect(view.getByTestId('school-import-start')).toBeTruthy();
 });
 
@@ -139,7 +152,7 @@ it.each([false, true])('offers a retry after a failed availability check without
   mockTronClassEnabled = lmsEnabled;
   mockAvailabilityState = 'error';
   const view = await landing();
-  expect(view.queryByText('尚未開放學號登入，可手動匯入。')).toBeNull();
+  expect(view.queryByText('尚未開放學號登入，可在「更多入口」手動匯入。')).toBeNull();
   expect(view.queryByTestId('school-login-start')).toBeNull();
   jest.mocked(loadSchoolLoginProviderKinds).mockImplementationOnce(async () => {
     mockAvailabilityState = undefined;
@@ -149,8 +162,8 @@ it.each([false, true])('offers a retry after a failed availability check without
   await fireEventAsync.press(view.getByTestId('school-login-check-retry'));
   expect(view.queryByTestId('school-login-check-retry')).toBeNull();
   expect(view.getAllByTestId('school-login-start')).toHaveLength(1);
+  await expectGuestSchoolEntryOrder(view, lmsEnabled);
   expect(view.getAllByTestId('school-import-start')).toHaveLength(1);
-  expectGuestSchoolEntryOrder(view, lmsEnabled);
   expect(safeNavigate).not.toHaveBeenCalled();
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
@@ -164,8 +177,10 @@ it('lets the school picker handle the first result tap while its keyboard is ope
   expect(view.getByLabelText('想交給 nuni 的事').props.scrollEnabled).toBe(false);
 });
 
-it('offers guest shortcuts before account setup and keeps school imports after the account entry', async () => {
+it('leads with the one account action, then guest shortcuts, and keeps school imports one tap further', async () => {
   const view = await landing();
+  expect(view.queryByTestId('school-import-start')).toBeNull();
+  await openMoreEntries(view);
   const tree = JSON.stringify(view.toJSON());
   const importIndex = tree.indexOf('"testID":"school-import-start"');
   const accountIndex = tree.indexOf('"testID":"login-start"');
@@ -174,7 +189,8 @@ it('offers guest shortcuts before account setup and keeps school imports after t
   expect(accountIndex).toBeGreaterThanOrEqual(0);
   expect(importIndex).toBeGreaterThan(accountIndex);
   expect(servicesIndex).toBeGreaterThanOrEqual(0);
-  expect(servicesIndex).toBeLessThan(accountIndex);
+  expect(servicesIndex).toBeGreaterThan(accountIndex);
+  expect(importIndex).toBeGreaterThan(servicesIndex);
   expect(view.getAllByTestId('public-Map')).toHaveLength(1);
   expect(view.getAllByTestId('public-BusSchedule')).toHaveLength(1);
   expect(view.getAllByTestId('public-Library')).toHaveLength(1);
@@ -188,7 +204,7 @@ it.each([false, true])('prioritizes the available course entry without moving ma
   mockTronClassEnabled = lmsEnabled;
   mockProviderAvailable = true;
   const view = await landing();
-  expectGuestSchoolEntryOrder(view, lmsEnabled);
+  await expectGuestSchoolEntryOrder(view, lmsEnabled);
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(view.queryByText('學號登入（尚未開放）')).toBeNull();
   await fireEventAsync.press(view.getByTestId('school-login-start'));
@@ -212,8 +228,10 @@ it.each([
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
 
-it('provides a named header shortcut to the platform workspace without starting sign-in', async () => {
+it('provides a named shortcut to the platform workspace under 更多入口 without starting sign-in', async () => {
   const view = await landing();
+  expect(view.queryByTestId('platform-workspace-start')).toBeNull();
+  await openMoreEntries(view);
   const shortcut = view.getByTestId('platform-workspace-start');
   expect(shortcut.props.accessibilityRole).toBe('button');
   expect(shortcut.props.accessibilityLabel).toBe('開啟課程與作業');
@@ -227,6 +245,7 @@ it.each([false, true])('keeps manual import independent of provider availability
   const view = await landing();
   expect(Boolean(view.queryByTestId('school-login-start'))).toBe(available);
   expect(Boolean(view.queryByTestId('school-login-hint'))).toBe(!available);
+  await openMoreEntries(view);
   await fireEventAsync.press(view.getByTestId('school-import-start'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'PersonalImport', {
     kind: 'timetable',
@@ -273,11 +292,15 @@ it('opens a task-specific login without asking for school credentials or grantin
   try {
     const view = await landing();
     expect(view.queryByTestId('account-work')).toBeNull();
-    const work = view.getByRole('button', { name: '其他身分與工作入口' });
+    const work = view.getByRole('button', { name: '更多入口' });
     expect(work.props.accessibilityState.expanded).toBe(false);
+    expect(view.queryByRole('button', { name: '店家進駐與門市管理' })).toBeNull();
     await fireEventAsync.press(work);
     await fireEventAsync.press(view.getByRole('button', { name: '店家進駐與門市管理' }));
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'merchant' });
+    // Students' coursework and teachers' courses share one destination and one entry.
+    await fireEventAsync.press(view.getByRole('button', { name: '開啟課程與作業' }));
+    expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
     await fireEventAsync.press(view.getByRole('button', { name: '教師課程' }));
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
     await fireEventAsync.press(view.getByRole('link', { name: '校方人員登入（網頁）' }));
@@ -339,9 +362,11 @@ it('a verified Google account resumes named tasks before setup without querying 
   expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
   expect(view.getAllByTestId('today-timetable-panel')).toHaveLength(1);
   expect(view.getAllByTestId('public-PersonalCalendar')).toHaveLength(1);
+  await openMoreEntries(view);
   const tree = JSON.stringify(view.toJSON());
   expect(view.getAllByTestId('school-login-start')).toHaveLength(1);
   expect(tree.indexOf('"testID":"login-start"')).toBeLessThan(tree.indexOf('"testID":"school-login-start"'));
+  expect(tree.indexOf('today-timetable-panel')).toBeGreaterThanOrEqual(0);
   expect(tree.indexOf('today-timetable-panel')).toBeLessThan(tree.indexOf('school-import-start'));
   for (const [label, tab] of [['回到我的課程', 'courses'], ['點餐與訂單', 'food'], ['帳號與資格', 'account']]) {
     await fireEventAsync.press(view.getByText(label));
@@ -426,7 +451,7 @@ it('keeps the school credential action available without duplicating the primary
   mockTronClassEnabled = true;
   mockProviderAvailable = true;
   const view = await landing();
-  expectGuestSchoolEntryOrder(view, true);
+  await expectGuestSchoolEntryOrder(view, true);
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(view.queryByText('學號登入（尚未開放）')).toBeNull();
   await fireEventAsync.press(view.getByTestId('school-login-start'));
@@ -538,7 +563,7 @@ describe('我的工作 from confirmed account evidence', () => {
     mockAuth.request = workEvidence({ stores: [store] });
     const view = await landing();
     await view.findByTestId('account-work-merchant');
-    await fireEventAsync.press(view.getByTestId('account-work-guide'));
+    await openMoreEntries(view);
     expect(view.queryByRole('button', { name: '店家進駐與門市管理' })).toBeNull();
     expect(view.getByRole('button', { name: '教師課程' })).toBeTruthy();
     expect(view.getByRole('link', { name: '校方人員登入（網頁）' })).toBeTruthy();

@@ -6,24 +6,22 @@ import { useOfflineSyncToasts } from './src/app/useOfflineSyncToasts';
 import { useSubmittedAssignmentReminders } from './src/app/useSubmittedAssignmentReminders';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CommonActions, NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
-import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { AppActionIcon } from './src/ui/AppActionIcon';
-import { SchoolSessionExpiredNotice } from './src/components/SchoolSessionExpiredNotice';
 import {
-  View,
-  Text,
-  AppState,
-  AppStateStatus,
-  Pressable,
-} from 'react-native';
+  CommonActions,
+  NavigationContainer,
+  DefaultTheme,
+  DarkTheme,
+} from '@react-navigation/native';
+import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { SchoolSessionExpiredNotice } from './src/components/SchoolSessionExpiredNotice';
+import { View, AppState, AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 
 import { useThemeVersion } from './src/ui/useThemeStyleSheet';
 import { theme } from './src/ui/theme';
-import { TAB_BAR_SCROLL_BOTTOM_PADDING } from './src/ui/navigationTheme';
+import { HapticsPreferenceSync } from './src/ui/haptics';
 import { SchoolProvider, useSchool } from './src/state/school';
 import { FavoritesProvider } from './src/state/favorites';
 import { DemoProvider } from './src/state/demo';
@@ -90,8 +88,6 @@ import { useProactiveAIReporter } from './src/app/useProactiveAIReporter';
 import { useProactiveAIAgentLoop } from './src/app/useProactiveAIAgentLoop';
 import { useWebLearningSync } from './src/app/useWebLearningSync';
 import { initializeRuntimeDataSource } from './src/config/runtime';
-import { usePermissions } from './src/hooks/usePermissions';
-import { useUnreadMessagingCount } from './src/hooks/useUnreadMessagingCount';
 import {
   markSchoolNavigationReady,
   markSchoolNavigationUnready,
@@ -116,7 +112,11 @@ import { initCrossModuleConnections } from './src/services/crossModuleConnector'
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
 import { resolveDeprecatedRouteRedirect } from './src/app/deprecatedRouteRedirect';
+import { usePermissions } from './src/hooks/usePermissions';
+import { useUnreadMessagingCount } from './src/hooks/useUnreadMessagingCount';
 import { tabsWithMessages } from './src/app/tabsWithMessages';
+import { getTabsForRole, type AppRole } from './src/services/permissions';
+import { AppErrorBoundary } from './src/app/AppErrorBoundary';
 
 /**
  * 主導覽：今天｜課務｜生活｜交流｜我的。
@@ -245,7 +245,10 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
   }, []);
   const platform = useNuniSession();
   const guestIdentity = JSON.stringify([
-    auth.user?.uid, platform.session?.platformAccountId, platform.session?.context, platform.pendingLogout,
+    auth.user?.uid,
+    platform.session?.platformAccountId,
+    platform.session?.context,
+    platform.pendingLogout,
   ]);
   const userId = schoolSessionReady ? auth.user!.uid : null;
   const appState = useRef(AppState.currentState);
@@ -329,12 +332,7 @@ function AppTabNavigator() {
       tabBar={(props) => <CampusTabBar {...props} />}
       screenOptions={() => ({
         headerShown: false,
-        sceneStyle: {
-          backgroundColor: theme.colors.bg,
-          // Custom tab bar is overlaid; keep tab scenes above it so bottom
-          // rows like「使用設定」receive the tap instead of the 課務 tab.
-          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
-        },
+        sceneStyle: { backgroundColor: theme.colors.bg },
       })}
     >
       <Tab.Screen name="Today" component={HomeStack} />
@@ -612,7 +610,12 @@ function SchoolNavigation() {
               { text: '取消', style: 'cancel' },
               hint
                 ? {
-                    text: `前往${hint === 'Today' ? '首頁' : hint}`,
+                    // Name the tab the way the tab bar shows it (今天／探索／課務／交流).
+                    text: `前往${
+                      tabsWithMessages(
+                        getTabsForRole((authRoleRef.current ?? 'student') as AppRole),
+                      ).find((tab) => tab.key === hint)?.label ?? '今天'
+                    }`,
                     onPress: () => {
                       try {
                         rootNavigateNested(hint as any, targetName);
@@ -683,7 +686,6 @@ function AppInner() {
     AsyncStorage.setItem('campus.demoMode.v1', 'normal').catch(() => void 0);
   }, []);
 
-
   return (
     <SchoolProvider>
       <NuniSessionProvider>
@@ -716,92 +718,6 @@ function AppInner() {
   );
 }
 
-class AppErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error: Error | null }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('[AppErrorBoundary] Caught error:', error, errorInfo);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: theme.colors.bg,
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: 32,
-          }}
-        >
-          <View
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 24,
-              backgroundColor: theme.colors.dangerSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 20,
-            }}
-          >
-            <AppActionIcon name="ic_warning_triangle" size={36} />
-          </View>
-          <Text
-            style={{
-              color: theme.colors.text,
-              fontSize: 20,
-              fontWeight: '700',
-              textAlign: 'center',
-              marginBottom: 10,
-            }}
-          >
-            應用程式發生錯誤
-          </Text>
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 14,
-              textAlign: 'center',
-              lineHeight: 22,
-              marginBottom: 28,
-            }}
-          >
-            {this.state.error?.message ?? '未知錯誤'}
-          </Text>
-          <Pressable
-            onPress={() => this.setState({ hasError: false, error: null })}
-            style={({ pressed }) => ({
-              paddingHorizontal: 24,
-              paddingVertical: 13,
-              borderRadius: theme.radius.md,
-              backgroundColor: theme.colors.accent,
-              opacity: pressed ? 0.85 : 1,
-            })}
-          >
-            <Text style={{ color: theme.colors.onAccent, fontSize: 15, fontWeight: '700' }}>
-              重新嘗試
-            </Text>
-          </Pressable>
-        </View>
-      );
-    }
-
-    return this.props.children;
-  }
-}
-
 function AppStatusBar() {
   const { mode } = useThemeMode();
   return <StatusBar style={mode === 'dark' ? 'light' : 'dark'} translucent />;
@@ -816,6 +732,7 @@ export default function App() {
           <ThemeProvider>
             <AppStatusBar />
             <AccessibilityProvider>
+              <HapticsPreferenceSync />
               <PreferencesProvider>
                 <I18nProvider>
                   <AppInner />

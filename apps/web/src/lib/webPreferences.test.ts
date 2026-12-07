@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  accentPaletteSource,
   applyWebAppearancePreferences,
   defaultThemeColor,
   defaultWebPreferences,
@@ -8,6 +11,7 @@ import {
   resolveStoredWebPreferences,
   colorContrast,
   resolveAccentPalette,
+  themeChromeColors,
 } from './webPreferences';
 
 describe('webPreferences', () => {
@@ -87,30 +91,24 @@ describe('webPreferences', () => {
       label: '0.9375rem',
       labelSm: '0.75rem',
     },
-  ])('writes rem font tokens for $fontSize preserving the saved size steps', ({
-    fontSize,
-    body,
-    bodySm,
-    h1,
-    h2,
-    h3,
-    label,
-    labelSm,
-  }) => {
-    applyWebAppearancePreferences(document, {
-      ...defaultWebPreferences.appearance,
-      fontSize,
-    });
+  ])(
+    'writes rem font tokens for $fontSize preserving the saved size steps',
+    ({ fontSize, body, bodySm, h1, h2, h3, label, labelSm }) => {
+      applyWebAppearancePreferences(document, {
+        ...defaultWebPreferences.appearance,
+        fontSize,
+      });
 
-    const root = document.documentElement.style;
-    expect(root.getPropertyValue('--font-body-size')).toBe(body);
-    expect(root.getPropertyValue('--font-body-sm-size')).toBe(bodySm);
-    expect(root.getPropertyValue('--font-h1-size')).toBe(h1);
-    expect(root.getPropertyValue('--font-h2-size')).toBe(h2);
-    expect(root.getPropertyValue('--font-h3-size')).toBe(h3);
-    expect(root.getPropertyValue('--font-label-size')).toBe(label);
-    expect(root.getPropertyValue('--font-label-sm-size')).toBe(labelSm);
-  });
+      const root = document.documentElement.style;
+      expect(root.getPropertyValue('--font-body-size')).toBe(body);
+      expect(root.getPropertyValue('--font-body-sm-size')).toBe(bodySm);
+      expect(root.getPropertyValue('--font-h1-size')).toBe(h1);
+      expect(root.getPropertyValue('--font-h2-size')).toBe(h2);
+      expect(root.getPropertyValue('--font-h3-size')).toBe(h3);
+      expect(root.getPropertyValue('--font-label-size')).toBe(label);
+      expect(root.getPropertyValue('--font-label-sm-size')).toBe(labelSm);
+    },
+  );
 
   it('resets to system theme when requested', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -156,5 +154,69 @@ describe('accent readability', () => {
     applyWebAppearancePreferences(document, defaultWebPreferences.appearance);
     for (const token of ['--brand', '--brand2', '--on-brand'])
       expect(document.documentElement.style.getPropertyValue(token)).toBe('');
+  });
+});
+
+describe('first paint', () => {
+  it('computes the same custom accent before hydration as after', () => {
+    const prePaint = new Function('return ' + accentPaletteSource)() as (
+      color: string,
+      dark: boolean,
+    ) => ReturnType<typeof resolveAccentPalette>;
+    for (const dark of [false, true]) {
+      for (const color of [
+        '#000000',
+        '#FFFFFF',
+        '#007AFF',
+        '#386146',
+        '#8B631E',
+        '#FF6B35',
+        '#BF5AF2',
+        '#983F32',
+        '#32ADE6',
+        '#FFD60A',
+        '#0A0A0A',
+      ]) {
+        expect(prePaint(color, dark)).toEqual(resolveAccentPalette(color, dark));
+      }
+    }
+  });
+
+  it('keeps the browser chrome, install manifest and offline page on the page background', () => {
+    expect(themeChromeColors).toEqual({ light: '#ffffff', dark: '#000000' });
+    const publicDir = path.join(process.cwd(), 'public');
+    const manifest = JSON.parse(readFileSync(path.join(publicDir, 'manifest.json'), 'utf8')) as {
+      background_color: string;
+      theme_color: string;
+    };
+    expect(manifest.background_color).toBe(themeChromeColors.light);
+    expect(manifest.theme_color).toBe(themeChromeColors.light);
+    const offline = readFileSync(path.join(publicDir, 'offline.html'), 'utf8');
+    expect(offline).toContain(`<meta name="theme-color" content="${themeChromeColors.light}" />`);
+    expect(offline).toContain(`dark ? '${themeChromeColors.dark}' : '${themeChromeColors.light}'`);
+    expect(offline).toContain(
+      `--bg: var(--light, ${themeChromeColors.light}) var(--dark, ${themeChromeColors.dark});`,
+    );
+  });
+
+  it('points theme-color at the page background for the active theme', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.media = '(prefers-color-scheme: light)';
+    document.head.append(meta);
+    try {
+      applyWebAppearancePreferences(document, {
+        ...defaultWebPreferences.appearance,
+        theme: 'light',
+      });
+      expect(meta.content).toBe(themeChromeColors.light);
+      applyWebAppearancePreferences(document, {
+        ...defaultWebPreferences.appearance,
+        theme: 'dark',
+      });
+      expect(meta.content).toBe(themeChromeColors.dark);
+    } finally {
+      meta.remove();
+    }
   });
 });

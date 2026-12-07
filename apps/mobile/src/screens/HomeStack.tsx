@@ -42,7 +42,7 @@ import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
 import { CampusGameScreen } from './CampusGameScreen';
 
 import { useThemeMode } from '../state/theme';
-import { createStackScreenOptions } from '../ui/navigationTheme';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 import type { CampusActorRole } from '../data';
 
 const Stack = createNativeStackNavigator<any, undefined>();
@@ -68,13 +68,10 @@ export function getHomeRouteRoleRequirements(routeName: string): CampusActorRole
 
 export function HomeStack() {
   useThemeMode();
+  const screenOptions = useStackScreenOptions();
 
   return (
-    <Stack.Navigator
-      id={undefined}
-      initialRouteName="TodayHome"
-      screenOptions={createStackScreenOptions()}
-    >
+    <Stack.Navigator id={undefined} initialRouteName="TodayHome" screenOptions={screenOptions}>
       <Stack.Screen
         name="TodayHome"
         component={RoleAwareTodayScreen}
@@ -127,7 +124,11 @@ export function HomeStack() {
       />
       <Stack.Screen name="BoardDetail" component={BoardDetailScreen} options={{ title: '看板' }} />
       {/* Separate route keeps the general anonymous draft mounted and untouched. */}
-      <Stack.Screen name="CreatorPostCompose" component={PostComposeScreen} options={{ title: '發表貼文' }} />
+      <Stack.Screen
+        name="CreatorPostCompose"
+        component={PostComposeScreen}
+        options={{ title: '發表貼文' }}
+      />
       <Stack.Screen name="PostCompose" component={PostComposeScreen} options={{ title: '發文' }} />
       <Stack.Screen
         name="StoryCompose"
@@ -135,7 +136,11 @@ export function HomeStack() {
         options={{ title: '發 Story' }}
       />
       <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: '貼文' }} />
-      <Stack.Screen name="CreatorProfile" component={CreatorProfileScreen} options={{ title: '校園個人頁' }} />
+      <Stack.Screen
+        name="CreatorProfile"
+        component={CreatorProfileScreen}
+        options={{ title: '校園個人頁' }}
+      />
       <Stack.Screen
         name="SmartCalendarScreen"
         component={UnifiedCalendarScreen}

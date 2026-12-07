@@ -43,6 +43,18 @@ jest.mock('../services/release', () => ({
 jest.mock('expo-constants', () => ({ expoConfig: { version: '2.3.4' } }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+const mockHaptics = {
+  enabled: true,
+  selection: jest.fn(),
+  commit: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  destructive: jest.fn(),
+};
+jest.mock('../ui/haptics', () => ({
+  ...jest.requireActual('../ui/haptics'),
+  useHaptics: () => mockHaptics,
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -256,6 +268,8 @@ test('school logout clearly scopes the action and leaves the platform account in
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
   await act(async () => alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress?.());
   expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
+  // Felt only once the sign-out has actually completed.
+  expect(mockHaptics.success).toHaveBeenCalledTimes(1);
   mockAuth.user = null;
   mockAuth.profile = null;
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
@@ -278,9 +292,11 @@ test('logout invokes real auth once, and cancellation never changes navigation',
   });
   expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
   expect(view.getByText('正在登出…')).toBeTruthy();
+  expect(mockHaptics.success).not.toHaveBeenCalled();
   await act(async () => pending.resolve(false));
   expect(view.getByText('登出學校帳號')).toBeTruthy();
   expect(navigation.navigate).not.toHaveBeenCalled();
+  expect(mockHaptics.success).not.toHaveBeenCalled();
 });
 
 test('a stale logout confirmation cannot sign out a newly selected account', async () => {

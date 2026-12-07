@@ -7,6 +7,8 @@ import { PRIVATE_FILE_UPLOADS_PER_MINUTE, PRIVATE_FILE_UPLOAD_RATE_MESSAGE } fro
 import { privateFilesEnabled, privateGroupAssignmentPath, uploadPrivateFile, claimPrivateFile } from '@/lib/privateFiles';
 import { PrivateAttachment } from '@/components/PrivateAttachment';
 import { SiteShell } from '@/components/SiteShell';
+import { ServiceBreadcrumbs } from '@/components/ServiceBreadcrumbs';
+import { StatusView } from '@/components/ui/StatusView';
 import { useAuth } from '@/components/AuthGuard';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import {
@@ -30,9 +32,16 @@ import { describeMaterial, markMaterialRead } from '@/lib/courseMaterials';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { gradeReadOwner, markPublishedGradeReadByLanding } from '@/lib/lmsStudentGrades';
 import { useClientHydrated } from '@/lib/useClientHydrated';
+import { useMinuteClock } from '@/lib/useMinuteClock';
 import { materialBrowserStorage, useMaterialReadIds } from '@/lib/useMaterialClientState';
 import { formatTaipeiDateTime, parseTaipeiInstant,
   taipeiParts, } from '@campus/shared/src/taipeiTime';
+import {
+  CourseHeader,
+  CourseJumpNav,
+  CourseSignInPrompt,
+  CourseSkeleton,
+} from '@/features/nuni/CourseChrome';
 import styles from '../../home.module.css';
 import courseStyles from './courseWorkspace.module.css';
 
@@ -53,13 +62,8 @@ function Assignment({
   canTeach: boolean;
   onSaved: () => void;
 }) {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  // One shared minute clock for every assignment (deadlines are set to the minute).
+  const now = useMinuteClock();
   const [files, setFiles] = useState<File[]>([]);
   const uploadedFiles = useRef<string[]>([]);
   const [savedAttachments, setSavedAttachments] = useState<string[]>([]);
@@ -146,8 +150,9 @@ function Assignment({
       <div className={styles.sectionHeading}>
         <h2 id={`assignment-title-${assignment.id}`}>{assignment.title}</h2>
         <span>
+          {/* Minute precision, matching the shared minute clock and the week list. */}
           {assignment.dueAt
-            ? new Date(assignment.dueAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })
+            ? formatTaipeiDateTime(assignment.dueAt, { seconds: false })
             : '未設截止時間'}
         </span>
       </div>
@@ -254,6 +259,20 @@ function Assignment({
   );
 }
 
+/**
+ * Loading keeps the loaded page's shape: the breadcrumb row, then the course
+ * header, shortcuts and rows. No interim page title, so nothing jumps on arrival.
+ * A plain element (not a component), so the shell stays mounted when content arrives.
+ */
+function courseLoading(label: string) {
+  return (
+    <SiteShell>
+      <ServiceBreadcrumbs title="課程內容" />
+      <CourseSkeleton label={label} />
+    </SiteShell>
+  );
+}
+
 export default function CoursePage({ params }: { params: Promise<{ courseId: string }> }) {
   const { courseId } = use(params);
   const hydrated = useClientHydrated();
@@ -264,17 +283,16 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
   const campusSearch = buildCampusNavigationSearch(useSearchParams());
   const returnPath = campusServiceHref(coursePageReturnPath(courseId, hash), campusSearch);
 
-  if (scopeLoading || !user) {
+  if (scopeLoading) return courseLoading('正在確認登入與校園…');
+  if (!user) {
     return (
       <SiteShell title="課程內容">
-        {scopeLoading ? (
-          <p role="status">確認登入與校園…</p>
-        ) : (
-          <section className={styles.section}>
-            <h2>登入後查看課程</h2>
-            <p>使用這門課的學校帳號登入，即可查看教材與繳交作業。</p>
+        <CourseSignInPrompt
+          title="登入後查看課程"
+          description="使用這門課的學校帳號登入，即可查看教材與繳交作業。"
+          action={
             <LoginLink
-              className={styles.primary}
+              className="btn primary"
               returnPath={returnPath}
               liveReturnPath={() => campusServiceHref(
                 coursePageReturnPath(courseId, window.location.hash),
@@ -283,8 +301,8 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
             >
               登入帳號
             </LoginLink>
-          </section>
-        )}
+          }
+        />
       </SiteShell>
     );
   }
@@ -440,63 +458,67 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
     void load();
   }
   const dueThisWeek = course ? weekAssignments(course.assignments) : [];
+  if (!course) {
+    if (!error) return courseLoading('正在讀取課程…');
+    return (
+      <SiteShell title="課程內容">
+        <StatusView
+          kind="error"
+          title="無法讀取課程"
+          description="請確認連線與課程成員資格後重試。"
+          retryLabel="重試"
+          onRetry={refresh}
+        />
+      </SiteShell>
+    );
+  }
   return (
-    <SiteShell
-      title={course?.name ?? '課程內容'}
-      subtitle={course?.description || undefined}
-    >
+    <SiteShell>
+      <ServiceBreadcrumbs title={course.name} />
+      <CourseHeader
+        title={course.name}
+        source="學校帳號課程"
+        role={course.canTeach ? '教師檢視' : '學生檢視'}
+        description={course.description || undefined}
+        actions={
+          <>
+            {/* A document navigation applies the attendance page's camera policy. */}
+            <a href={`/course/${encodeURIComponent(courseId)}/attendance`} className="btn">
+              {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
+            </a>
+            {course.canTeach ? (
+              // 批改、成績公布與題庫在教師工作台；從修課檢視也要能直接過去。
+              <Link href={`/teacher/course/${encodeURIComponent(courseId)}`} className="btn">
+                批改與成績
+              </Link>
+            ) : null}
+            <button type="button" className="btn" onClick={refresh} disabled={refreshing}>
+              更新課程
+            </button>
+          </>
+        }
+        status={refreshing ? '更新課程中，未送出的內容會保留。' : null}
+      />
       {error && (
-        <div role="alert">
-          {error}
-          <button type="button" onClick={refresh} disabled={refreshing}>
+        <div role="alert" className={courseStyles.notice}>
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={refresh} disabled={refreshing}>
             重試
           </button>
         </div>
       )}
-      {!course && !error && <p role="status">讀取課程…</p>}
-      {course && refreshing && <p role="status">更新課程中，未送出的內容會保留。</p>}
-      {course && (
-        <>
-          <div className={courseStyles.toolbar}>
-            <span className={courseStyles.role}>{course.canTeach ? '教師檢視' : '學生檢視'}</span>
-            <div className={courseStyles.tools}>
-              {/* A document navigation applies the attendance page's camera policy. */}
-              <a
-                href={`/course/${encodeURIComponent(courseId)}/attendance`}
-                className={styles.secondary}
-              >
-                {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
-              </a>
-              {course.canTeach ? (
-                // 批改、成績公布與題庫在教師工作台；從修課檢視也要能直接過去。
-                <Link
-                  href={`/teacher/course/${encodeURIComponent(courseId)}`}
-                  className={styles.secondary}
-                >
-                  批改與成績
-                </Link>
-              ) : null}
-              <button type="button" className={styles.secondary} onClick={refresh}
-                disabled={refreshing}
-              >
-                更新課程
-              </button>
-            </div>
-          </div>
-          <nav className={courseStyles.jumpNavigation} aria-label="課程內容捷徑">
-            <a href="#week" onClick={(event) => revisitTarget(event, 'week')}>
-              <span>本週到期</span>
-              <span className={courseStyles.count}>{dueThisWeek.length} 項</span>
-            </a>
-            <a href="#course-materials-title" onClick={(event) => revisitTarget(event, 'course-materials-title')}>
-              <span>課程教材</span>
-              <span className={courseStyles.count}>{course.modules.length} 項</span>
-            </a>
-            <a href="#assignments" onClick={(event) => revisitTarget(event, 'assignments')}>
-              <span>作業與評量</span>
-              <span className={courseStyles.count}>{course.assignments.length} 項</span>
-            </a>
-          </nav>
+      <div className={courseStyles.content}>
+          <CourseJumpNav
+            label="課程內容捷徑"
+            items={[
+              { href: '#week', label: '本週到期', count: dueThisWeek.length,
+                onClick: (event) => revisitTarget(event, 'week') },
+              { href: '#course-materials-title', label: '課程教材', count: course.modules.length,
+                onClick: (event) => revisitTarget(event, 'course-materials-title') },
+              { href: '#assignments', label: '作業與評量', count: course.assignments.length,
+                onClick: (event) => revisitTarget(event, 'assignments') },
+            ]}
+          />
           <section
             className={`${styles.section} ${styles.courseWorkTarget}`}
             id="week"
@@ -524,7 +546,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                 ))}
               </ul>
             ) : (
-              <p>本週沒有到期的作業。</p>
+              <StatusView kind="empty" size="inline" headingLevel={3} title="本週沒有到期的作業" />
             )}
           </section>
           <section className={styles.section} aria-labelledby="course-materials-title">
@@ -570,6 +592,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                         }}
                       >
                         {module.resourceLabel || described.open.label}
+                        <span aria-hidden="true">↗</span>
                       </a>
                     ) : (
                       <p>這則單元沒有可開啟的連結。</p>
@@ -578,7 +601,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                 );
               })
             ) : (
-              <p>尚未發布課程單元。</p>
+              <StatusView kind="empty" size="inline" headingLevel={3} title="尚未發布課程單元" />
             )}
           </section>
           <h2 id="assignments" className={`${styles.section} ${styles.courseWorkTarget}`} tabIndex={-1}>
@@ -603,10 +626,9 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
               />
             ))
           ) : (
-            <p>尚未發布作業。</p>
+            <StatusView kind="empty" size="inline" headingLevel={3} title="尚未發布作業" />
           )}
-        </>
-      )}
+      </div>
     </SiteShell>
   );
 }

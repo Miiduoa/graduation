@@ -47,8 +47,8 @@ function stubCloud(answer: (body: Record<string, unknown>, index: number) => obj
 async function send(text: string) {
   const question = await screen.findByLabelText('問題');
   fireEvent.change(question, { target: { value: text } });
-  await waitFor(() => expect((screen.getByText('送出') as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(screen.getByText('送出'));
+  await waitFor(() => expect((screen.getByRole('button', { name: '送出' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
 }
 
 beforeEach(() => {
@@ -196,9 +196,9 @@ it('changes nothing for a sentence the device has no part in', async () => {
   const question = await screen.findByLabelText('問題');
   fireEvent.change(question, { target: { value: '附近餐廳有哪些' } });
   // Without consent there is still nobody to answer it.
-  expect((screen.getByText('送出') as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: '送出' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('checkbox'));
-  fireEvent.click(screen.getByText('送出'));
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
   await screen.findByText('雲端回覆');
   expect(device.ask).not.toHaveBeenCalled();
   expect(bodies).toHaveLength(1);

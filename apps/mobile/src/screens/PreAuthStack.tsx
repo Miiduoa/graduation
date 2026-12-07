@@ -19,7 +19,10 @@ import LibraryAiFirstScreen from './LibraryAiFirstScreen';
 import LibraryCatalogScreen from './LibraryCatalogScreen';
 import SchoolInfoScreen from './SchoolInfoScreen';
 import {
-  CampusAnnouncementsScreen, CampusAnnouncementDetailScreen, CampusEventsScreen, CampusEventDetailScreen,
+  CampusAnnouncementsScreen,
+  CampusAnnouncementDetailScreen,
+  CampusEventsScreen,
+  CampusEventDetailScreen,
 } from './CampusContentScreens';
 import { SSOLoginScreen } from './SSOLoginScreen';
 import { NuniWorkspaceScreen } from './NuniWorkspaceScreen';
@@ -32,11 +35,10 @@ import { DormitoryScreen } from './DormitoryScreen';
 import { PlatformLostFoundScreen } from './PlatformLostFoundScreen';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import type { PreAuthStackParamList } from './preAuthTypes';
-import { createStackScreenOptions } from '../ui/navigationTheme';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 import { AIButton } from '../ui/aiFirst';
 import { useNuniSession } from '../state/nuniSession';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
-import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useSchool } from '../state/school';
 import { useThemeMode } from '../state/theme';
 
@@ -66,7 +68,11 @@ function PublicCareerScreen(props: ServiceScreenProps) {
   return <CareerScreen navigation={props.navigation} />;
 }
 
-function PublicSchoolRoute({ children, route, onCancel }: {
+function PublicSchoolRoute({
+  children,
+  route,
+  onCancel,
+}: {
   children: React.ReactNode;
   route: RouteProp<PreAuthStackParamList>;
   onCancel: () => void;
@@ -74,17 +80,27 @@ function PublicSchoolRoute({ children, route, onCancel }: {
   const { school, selectionReady } = useSchool();
   const handoff = useGuestCampusHandoff();
   // When the canonical scope did not remount navigation, this route already resumed in place.
-  React.useEffect(() => { if (school.id) handoff?.clear(); }, [school.id, handoff]);
+  React.useEffect(() => {
+    if (school.id) handoff?.clear();
+  }, [school.id, handoff]);
   if (selectionReady === false) return <ActivityIndicator accessibilityLabel="正在讀取選校設定" />;
   if (school.id) return <>{children}</>;
-  return <SchoolBrowsingControl destination={{
-    title: schoolRouteTitle(route.name),
-    onChoose: (schoolId) => handoff?.remember({
-      route: { name: route.name, params: route.params },
-      schoolId,
-    }),
-    onCancel: () => { handoff?.clear(); onCancel(); },
-  }} />;
+  return (
+    <SchoolBrowsingControl
+      destination={{
+        title: schoolRouteTitle(route.name),
+        onChoose: (schoolId) =>
+          handoff?.remember({
+            route: { name: route.name, params: route.params },
+            schoolId,
+          }),
+        onCancel: () => {
+          handoff?.clear();
+          onCancel();
+        },
+      }}
+    />
+  );
 }
 
 /**
@@ -99,22 +115,31 @@ export function PreAuthStack({
   initialRouteName?: keyof PreAuthStackParamList;
 } = {}) {
   useThemeMode();
-  const reducedMotion = useReducedMotion();
+  const screenOptions = useStackScreenOptions();
   const platform = useNuniSession();
-  const platformReady = !!platform.session && !platform.loading && !platform.error && !platform.pendingLogout;
+  const platformReady =
+    !!platform.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
     <Stack.Navigator
       initialRouteName={initialRouteName}
       screenLayout={({ children, route, navigation }) =>
-        SCHOOL_INDEPENDENT_ROUTES.has(route.name) ? <>{children}</> : (
+        SCHOOL_INDEPENDENT_ROUTES.has(route.name) ? (
+          <>{children}</>
+        ) : (
           <PublicSchoolRoute
             route={route}
-            onCancel={() => navigation.canGoBack() ? navigation.goBack() : navigation.dispatch(CommonActions.navigate({ name: initialRouteName }))}
-          >{children}</PublicSchoolRoute>
+            onCancel={() =>
+              navigation.canGoBack()
+                ? navigation.goBack()
+                : navigation.dispatch(CommonActions.navigate({ name: initialRouteName }))
+            }
+          >
+            {children}
+          </PublicSchoolRoute>
         )
       }
-      screenOptions={{ ...createStackScreenOptions(), ...(reducedMotion ? { animation: 'none' as const } : {}) }}
+      screenOptions={screenOptions}
       id={undefined}
     >
       <Stack.Screen
@@ -133,13 +158,32 @@ export function PreAuthStack({
       >
         {(props) => <ExploreScreen {...props} nativeHeaderShown={!isStackRoot(props.navigation, props.route.key)} />}
       </Stack.Screen>
-      <Stack.Screen name="AIChat" getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }} />
+      <Stack.Screen
+        name="AIChat"
+        getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
+        options={{ title: '校園助理', headerShown: false }}
+      />
       <Stack.Screen name="Map" component={GoogleMapsLikeScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Library" component={LibraryAiFirstScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="LibraryCatalog" component={LibraryCatalogScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="StudentCard" getComponent={() => require('./StudentCardScreen').default} options={{ title: '數位學生證' }} />
-      <Stack.Screen name="SchoolInfo" component={SchoolInfoScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="Library"
+        component={LibraryAiFirstScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="LibraryCatalog"
+        component={LibraryCatalogScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="StudentCard"
+        getComponent={() => require('./StudentCardScreen').default}
+        options={{ title: '數位學生證' }}
+      />
+      <Stack.Screen
+        name="SchoolInfo"
+        component={SchoolInfoScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="BusSchedule"
         component={BusAiFirstScreen}
@@ -181,9 +225,17 @@ export function PreAuthStack({
         component={PublicCareerScreen}
         options={{ headerShown: false, title: '職涯' }}
       />
-      <Stack.Screen name="PlatformLostFound" component={PlatformLostFoundScreen} options={{ title: '失物招領' }} />
+      <Stack.Screen
+        name="PlatformLostFound"
+        component={PlatformLostFoundScreen}
+        options={{ title: '失物招領' }}
+      />
       <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入' }} />
-      <Stack.Screen name="TronClassWorkspace" getComponent={() => require('./TronClassWorkspaceScreen').TronClassWorkspaceScreen} options={{ title: 'TronClass 課務' }} />
+      <Stack.Screen
+        name="TronClassWorkspace"
+        getComponent={() => require('./TronClassWorkspaceScreen').TronClassWorkspaceScreen}
+        options={{ title: 'TronClass 課務' }}
+      />
       <Stack.Screen
         name="OralExamDemo"
         getComponent={() => require('./OralExamDemoScreen').default}
@@ -199,8 +251,16 @@ export function PreAuthStack({
         getComponent={() => require('./AgentPerceptionSettingsScreen').AgentPerceptionSettingsScreen}
         options={{ title: 'nuni 注意到', headerShown: false }}
       />
-      <Stack.Screen name="PersonalImport" component={PersonalImportScreen} options={{ title: '匯入我的資料' }} />
-      <Stack.Screen name="PersonalTimetable" component={PublicPersonalTimetable} options={{ title: '我的課表' }} />
+      <Stack.Screen
+        name="PersonalImport"
+        component={PersonalImportScreen}
+        options={{ title: '匯入我的資料' }}
+      />
+      <Stack.Screen
+        name="PersonalTimetable"
+        component={PublicPersonalTimetable}
+        options={{ title: '我的課表' }}
+      />
       <Stack.Screen
         name="PersonalCalendar"
         component={PublicPersonalCalendar}
@@ -211,10 +271,16 @@ export function PreAuthStack({
         component={NuniWorkspaceScreen}
         options={({ navigation }) => ({
           title: 'nuni',
-          headerRight: platformReady ? () => (
-            <AIButton label="問課表" variant="ghost" style={{ minHeight: 44 }}
-              onPress={() => navigation.navigate('NuniTimetableAssistant')} />
-          ) : undefined,
+          headerRight: platformReady
+            ? () => (
+                <AIButton
+                  label="問課表"
+                  variant="ghost"
+                  style={{ minHeight: 44 }}
+                  onPress={() => navigation.navigate('NuniTimetableAssistant')}
+                />
+              )
+            : undefined,
         })}
       />
     </Stack.Navigator>

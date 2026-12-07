@@ -130,3 +130,35 @@ test('the native stack owns the guest heading and top inset while a headerless t
     insets.mockRestore();
   }
 });
+
+test('who you ask as sits behind one disclosure pill in the same row as the categories', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  expect(view.getByRole('header', { name: '可以請 nuni 做的事' })).toBeTruthy();
+  const disclosure = view.getByRole('button', { name: '選擇用法情境：學生與個人' });
+  // The trigger names the current context; it is not a second selected category.
+  expect(disclosure.props.accessibilityState).toEqual({ expanded: false });
+  expect(view.queryByRole('button', { name: '用法情境：店家' })).toBeNull();
+  fireEvent.press(disclosure);
+  expect(view.getByRole('button', { name: '選擇用法情境：學生與個人' }).props.accessibilityState)
+    .toMatchObject({ expanded: true });
+  expect(view.getByRole('button', { name: '用法情境：學生與個人' }).props.accessibilityState)
+    .toMatchObject({ selected: true });
+  expect(view.queryByText('查看門市營運')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '用法情境：店家' }));
+  // Choosing closes the list and the pill now names the chosen context.
+  expect(view.queryByRole('button', { name: '用法情境：店家' })).toBeNull();
+  expect(view.getByRole('button', { name: '選擇用法情境：店家' }).props.accessibilityState)
+    .toEqual({ expanded: false });
+  expect(view.getByText('查看門市營運')).toBeTruthy();
+  expect(view.getByRole('button', { name: '全部用法' }).props.accessibilityState)
+    .toMatchObject({ selected: true });
+});
+
+test('a web-only related service is marked as leaving the app without changing its name', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  const link = view.getByLabelText('開啟校園活動網頁，查近期活動');
+  expect(link.props.accessibilityRole).toBe('link');
+  expect(link.props.accessibilityHint).toBe('在瀏覽器開啟');
+  expect(view.queryByText(/（網頁）/)).toBeNull();
+  expect(view.getAllByText('↗').length).toBeGreaterThan(0);
+});

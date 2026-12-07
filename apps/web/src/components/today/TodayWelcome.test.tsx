@@ -5,25 +5,27 @@ import { TodayWelcome } from './TodayWelcome';
 const importHref = '/import?kind=timetable&campus=ntu';
 const timetableHref = '/timetable?campus=ntu';
 
-it('starts with the actual timetable task and keeps four campus services navigable', () => {
+it('opens a guest campus overview with public services first and the timetable as an option', () => {
   const { container } = render(
     <TodayWelcome importHref={importHref} timetableHref={timetableHref} />,
   );
-  const hero = screen.getByRole('region', { name: '建立第一份課表' });
-  expect(within(hero).getByRole('heading', { level: 2 }).textContent).toBe('建立第一份課表');
-  expect(within(hero).getByText('課表與公開資訊可先看；作業與通知請登入後查看。')).toBeTruthy();
+  // Without a selected school record the overview falls back to a plain title.
+  const overview = screen.getByRole('region', { name: '校園服務' });
+  expect(within(overview).getAllByRole('heading', { level: 2 })[0].textContent).toBe('校園服務');
+  expect(screen.queryByRole('heading', { name: '建立第一份課表' })).toBeNull();
   expect(screen.queryByText('你的校園日常')).toBeNull();
   expect(screen.queryByText('免登入')).toBeNull();
-  expect(within(hero).getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(
+  expect(
+    within(overview).getByRole('link', { name: '查看所有校園服務' }).getAttribute('href'),
+  ).toBe('/explore?campus=ntu');
+  expect(within(overview).getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(
     importHref,
   );
-  expect(within(hero).getByRole('link', { name: '手動建立課表' }).getAttribute('href')).toBe(
-    timetableHref,
-  );
-  const shortcuts = within(hero).getByRole('navigation', { name: '常用校園服務' });
+  expect(within(overview).getAllByRole('link', { name: '登入查看作業與通知' })).toHaveLength(1);
+  const shortcuts = within(overview).getByRole('navigation', { name: '常用校園服務' });
   const anchors = within(shortcuts).getAllByRole('link');
   // The directory link sits beside the four everyday services, not inside their list.
-  const directory = within(hero).getByRole('link', { name: '全部校園服務' });
+  const directory = within(overview).getByRole('link', { name: '全部校園服務' });
   expect(shortcuts.contains(directory)).toBe(false);
   expect(directory.getAttribute('href')).toBe('/life?campus=ntu');
   expect(anchors.map((anchor) => anchor.getAttribute('aria-label'))).toEqual([
@@ -41,6 +43,18 @@ it('starts with the actual timetable task and keeps four campus services navigab
   expect(container.querySelectorAll('a a').length).toBe(0);
   anchors[0]?.focus();
   expect(document.activeElement).toBe(anchors[0]);
+});
+
+it('starts a signed-in account with the actual timetable task', () => {
+  render(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
+  const setup = screen.getByRole('region', { name: '建立第一份課表' });
+  expect(within(setup).getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(
+    importHref,
+  );
+  expect(within(setup).getByRole('link', { name: '手動建立課表' }).getAttribute('href')).toBe(
+    timetableHref,
+  );
+  expect(screen.queryByRole('link', { name: /登入/ })).toBeNull();
 });
 
 it('opens an existing timetable instead of starting setup again', () => {
@@ -61,19 +75,16 @@ it('guides an unselected guest to choose a campus while keeping public services 
       timetableHref="/timetable?campus=all"
     />,
   );
-  expect(screen.getByRole('heading', { name: '選擇課表所屬校園' })).toBeTruthy();
+  // A guest's first visit is a single step: choose the school.
+  expect(screen.getByRole('heading', { name: '選擇你的學校' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '選校園、整理課表' }).getAttribute('href')).toBe(
     '/timetable?campus=all',
   );
-  // The services list already links to the directory; the setup card has no second entrance.
-  expect(screen.queryByRole('link', { name: '先看生活服務' })).toBeNull();
-  expect(screen.getByRole('link', { name: '全部校園服務' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '先看生活服務' }).getAttribute('href')).toBe(
     '/life?campus=all',
   );
-  expect(screen.getByRole('link', { name: '找教室，校園地圖' }).getAttribute('href')).toBe(
-    '/map?campus=all',
-  );
   expect(screen.queryByRole('link', { name: '匯入我的課表' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /登入/ })).toBeNull();
 });
 
 it('preserves explicit school context in guest shortcuts and login return URL', () => {
@@ -98,8 +109,11 @@ it('preserves explicit school context in guest shortcuts and login return URL', 
 
 it('leaves searching to the header and links to the directory with only the browsing campus', () => {
   const { rerender } = render(
-    <TodayWelcome importHref={importHref} timetableHref={timetableHref}
-      campusSearch="campus=pu&schoolId=pu&school=PU&category=old&q=previous" />,
+    <TodayWelcome
+      importHref={importHref}
+      timetableHref={timetableHref}
+      campusSearch="campus=pu&schoolId=pu&school=PU&category=old&q=previous"
+    />,
   );
   // The shell's 「搜尋與所有服務」 is the only service search on the page.
   expect(screen.queryByRole('search')).toBeNull();
@@ -132,9 +146,7 @@ it('gives a signed-in account a course entry without asking it to sign in again'
   expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom?campus=ntu',
   );
-  rerender(
-    <TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />,
-  );
+  rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
 });
 
@@ -149,9 +161,8 @@ it('keeps timetable destinations separate from the browsing campus used by publi
     />,
   );
   expect(screen.getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(importHref);
-  const navigation = screen.getByRole('navigation', { name: '常用校園服務' });
   for (const link of [
-    ...within(navigation).getAllByRole('link'),
+    screen.getByRole('link', { name: '查看行事曆' }),
     screen.getByRole('link', { name: '加入 nuni 課程' }),
   ]) {
     const destination = new URL(link.getAttribute('href')!, 'https://fixture.invalid');

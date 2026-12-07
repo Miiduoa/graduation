@@ -1,40 +1,82 @@
 'use client';
 import Link from 'next/link';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { answerPublicCourseQuestion } from '@campus/shared/src/publicCourseAssistantClient';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
-import { parseAssistantTaskPlan, type AssistantTaskPlan } from '@campus/shared/src/assistantTaskPlan';
-import { isAssistantTaskRetryQuestion, parseAssistantTaskRetry } from '@campus/shared/src/assistantTaskRetry';
-import { parseCampusMapCommand, type CampusMapCommand } from '@/lib/nuni/assistantV2/campusMapRequest';
+import {
+  parseAssistantTaskPlan,
+  type AssistantTaskPlan,
+} from '@campus/shared/src/assistantTaskPlan';
+import {
+  isAssistantTaskRetryQuestion,
+  parseAssistantTaskRetry,
+} from '@campus/shared/src/assistantTaskRetry';
+import {
+  parseCampusMapCommand,
+  type CampusMapCommand,
+} from '@/lib/nuni/assistantV2/campusMapRequest';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowthroughContext';
-import { assistantFollowthroughAnswer, isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
+import {
+  assistantFollowthroughAnswer,
+  isAssistantFollowthroughQuestion,
+} from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
-import { agentChatDefersToConversation, agentChatForgetTargets, agentChatRoute } from '@/components/agentPerception/chatRoute';
+import {
+  agentChatDefersToConversation,
+  agentChatForgetTargets,
+  agentChatRoute,
+} from '@/components/agentPerception/chatRoute';
 import { AssistantPerceptionReply } from './assistant/AssistantPerceptionReply';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
-import { forgetAssistantConsent, rememberAssistantConsent, useRememberedAssistantConsent } from '@/lib/assistantConsentPreference';
+import {
+  forgetAssistantConsent,
+  rememberAssistantConsent,
+  useRememberedAssistantConsent,
+} from '@/lib/assistantConsentPreference';
 import { rememberAssistantQuestion } from '@/lib/assistantRecentQuestions';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
 import { readAssistantResponse, type AssistantLiveStep } from './assistant/stepStreamClient';
 import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
 import { AssistantPlanRevision } from './assistant/AssistantPlanRevision';
-import { AssistantPrecisePlanRevision, AssistantPrecisePlanComparison } from './assistant/AssistantPrecisePlanRevision';
-import { buildPrecisePlanRevision, type PrecisePlanRevisionChange } from './assistant/precisePlanRevision';
-import { AssistantPlanSelection, AssistantPlanSelectionComparison } from './assistant/AssistantPlanSelection';
+import {
+  AssistantPrecisePlanRevision,
+  AssistantPrecisePlanComparison,
+} from './assistant/AssistantPrecisePlanRevision';
+import {
+  buildPrecisePlanRevision,
+  type PrecisePlanRevisionChange,
+} from './assistant/precisePlanRevision';
+import {
+  AssistantPlanSelection,
+  AssistantPlanSelectionComparison,
+} from './assistant/AssistantPlanSelection';
 import { buildPlanSelection } from './assistant/planSelection';
 import { AssistantPlanShift, AssistantPlanShiftComparison } from './assistant/AssistantPlanShift';
 import { buildShiftPlanRevision, type PlanShiftChange } from './assistant/shiftPlanRevision';
-import { AssistantPlanDraftRecovery } from './assistant/AssistantPlanDraftRecovery';
+import {
+  AssistantDraftRecoveryGroup,
+  AssistantPlanDraftRecovery,
+} from './assistant/AssistantPlanDraftRecovery';
 import { usePlanRevisionDraft } from './assistant/usePlanRevisionDraft';
 import { usePrecisePlanDraft } from './assistant/usePrecisePlanDraft';
 import { useShiftPlanDraft } from './assistant/useShiftPlanDraft';
@@ -44,26 +86,68 @@ import { AssistantPrecisePlanDraftRecovery } from './assistant/AssistantPreciseP
 import { precisePlanDraftSourceMatch } from '@/lib/assistantPrecisePlanDraft';
 import { revisionDraftContentMatches, revisionDraftSource } from '@/lib/assistantPlanRevisionDraft';
 import { AssistantPlanComparison } from './assistant/AssistantPlanComparison';
-import { createPlanProtection, validatePlanProtection, type PlanProtection } from '@/lib/assistantPlanProtection';
-import { buildPlanRevisionQuestion, getPlanRevisionEvents, hasUnresolvedAssistantAction, isUnattemptedCalendarPlan, type PlanRevisionEvent } from './assistant/planRevision';
+import {
+  createPlanProtection,
+  validatePlanProtection,
+  type PlanProtection,
+} from '@/lib/assistantPlanProtection';
+import {
+  buildPlanRevisionQuestion,
+  getPlanRevisionEvents,
+  hasUnresolvedAssistantAction,
+  isUnattemptedCalendarPlan,
+  type PlanRevisionEvent,
+} from './assistant/planRevision';
 import type { V2ActionState, V2ActionStates, V2Card, V2Turn } from './assistant/types';
-import { assistantAnswerWithExecution, calendarExpectation, canConfirmAction, priorCalendarActionsVerified, withAssistantRequestDeadline } from './assistant/execution';
+import {
+  assistantAnswerWithExecution,
+  calendarExpectation,
+  canConfirmAction,
+  priorCalendarActionsVerified,
+  withAssistantRequestDeadline,
+} from './assistant/execution';
 import { assistantPermissionMessage, inAppHref } from './assistant/copy';
-import { parseAssistantCalendarEvent, parseAssistantCalendarExecutionResult } from '@campus/shared/src/assistantExecution';
-import { assertAssistantCalendarLocalReady, mirrorAssistantCalendarReceipt } from '@/lib/assistantCalendarExecution';
-import { readAssistantExecutionJournal, saveAssistantExecutionJournal, removeAssistantExecutionJournal } from '@/lib/assistantExecutionJournal';
+import {
+  parseAssistantCalendarEvent,
+  parseAssistantCalendarExecutionResult,
+} from '@campus/shared/src/assistantExecution';
+import {
+  assertAssistantCalendarLocalReady,
+  mirrorAssistantCalendarReceipt,
+} from '@/lib/assistantCalendarExecution';
+import {
+  readAssistantExecutionJournal,
+  saveAssistantExecutionJournal,
+  removeAssistantExecutionJournal,
+} from '@/lib/assistantExecutionJournal';
 import { assertTodayAgentFollowupCapacity } from '@/lib/todayAgentFollowups';
-import { needsCourseworkTracking, retainAssistantCourseworkTracking } from '@/lib/assistantCourseworkTracking';
-import { accountDemoAssistantIntent, prepareAccountDemoAssistant } from '@/lib/accountDemoAssistant';
+import {
+  needsCourseworkTracking,
+  retainAssistantCourseworkTracking,
+} from '@/lib/assistantCourseworkTracking';
+import {
+  accountDemoAssistantIntent,
+  prepareAccountDemoAssistant,
+} from '@/lib/accountDemoAssistant';
 import { answerAssistantLocally, localScheduleFollowup } from '@/lib/assistantLocalActions';
 import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
 import {
-  assistantCourseworkSourcePath, courseworkLocationQuestion, courseworkStudyFollowup,
-  courseworkStudyTarget, parseAssistantCourseworkTargets, type AssistantCourseworkSelection,
+  assistantCourseworkSourcePath,
+  courseworkLocationQuestion,
+  courseworkStudyFollowup,
+  courseworkStudyTarget,
+  parseAssistantCourseworkTargets,
+  type AssistantCourseworkSelection,
 } from '@/lib/assistantCoursework';
-import { campusEventIdentity, campusEventPreviewIssue, campusEventTargetKey, parseAssistantCampusEventTargets,
-  parseCampusEventCommand, selectCampusEventTarget,
-  type AssistantCampusEventTarget } from '@/lib/assistantCampusEvent';
+import {
+  campusEventIdentity,
+  campusEventPreviewIssue,
+  campusEventTargetKey,
+  parseAssistantCampusEventTargets,
+  parseCampusEventCommand,
+  selectCampusEventTarget,
+  type AssistantCampusEventTarget,
+} from '@/lib/assistantCampusEvent';
 import { AssistantServiceLinks } from '@/components/AssistantServiceLinks';
 import { ASSISTANT_SERVICES } from '@campus/shared/src/assistantServices';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
@@ -73,12 +157,25 @@ import {
   type AssistantWorkContextOptions,
 } from '@campus/shared/src/accountWork';
 import { useAssistantWorkContexts } from '@/lib/useAssistantWorkContexts';
-import { canAnswerTronClassQuestion, tronClassCompoundClauses, tronClassDisabledNavigationQuestion, tronClassExplicitNavigationQuestion } from '@/lib/tronClassAgentIntent';
-import { createTronClassAgentClient, isTronClassAuthorityError, type TronClassAgentQuestion } from '@/lib/tronClassAgentClient';
+import {
+  canAnswerTronClassQuestion,
+  tronClassCompoundClauses,
+  tronClassDisabledNavigationQuestion,
+  tronClassExplicitNavigationQuestion,
+} from '@/lib/tronClassAgentIntent';
+import {
+  createTronClassAgentClient,
+  isTronClassAuthorityError,
+  type TronClassAgentQuestion,
+} from '@/lib/tronClassAgentClient';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { AssistantTronClassResult } from './assistant/AssistantTronClassResult';
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
-import { assistantRoleToolAllowed, getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
+import {
+  assistantRoleToolAllowed,
+  getAssistantRoleProfile,
+  type AssistantRoleProfileId,
+} from '@campus/shared/src/assistantRoleProfiles';
 type Step = {
   intent: AssistantIntent;
   confirmation: string;
@@ -91,9 +188,13 @@ class AssistantPermissionFailure extends Error {}
 
 // The server replays only selected reads and their original dependencies.
 // Do not retire unrelated source steps or render a substituted service as a retry.
-function matchesAssistantRetryScope(source: AssistantTaskPlan | null, result: AssistantTaskPlan | null, selectedIds: readonly string[]): boolean {
+function matchesAssistantRetryScope(
+  source: AssistantTaskPlan | null,
+  result: AssistantTaskPlan | null,
+  selectedIds: readonly string[],
+): boolean {
   if (!source || !result) return false;
-  const original = new Map(source.steps.map(step => [step.id, step]));
+  const original = new Map(source.steps.map((step) => [step.id, step]));
   const expected = new Set<string>();
   function include(id: string): boolean {
     if (expected.has(id)) return true;
@@ -103,15 +204,32 @@ function matchesAssistantRetryScope(source: AssistantTaskPlan | null, result: As
     return step.dependsOn.every(include);
   }
   if (!selectedIds.every(include) || result.steps.length !== expected.size) return false;
-  return result.steps.every(step => {
+  return result.steps.every((step) => {
     const before = original.get(step.id);
-    return expected.has(step.id) && before !== undefined && step.serviceId === before.serviceId &&
-      step.status !== 'ready' && !step.cardIds?.length &&
+    return (
+      expected.has(step.id) &&
+      before !== undefined &&
+      step.serviceId === before.serviceId &&
+      step.status !== 'ready' &&
+      !step.cardIds?.length &&
       step.dependsOn.length === before.dependsOn.length &&
-      before.dependsOn.every(id => step.dependsOn.includes(id));
+      before.dependsOn.every((id) => step.dependsOn.includes(id))
+    );
   });
 }
-export function Conversation({ context, schoolId, accountId, cloudEnabled = true, inlineDraft, onFreeformReady, initialDraft = '', preferredWorkContext, initialTaskProfile = 'student', schoolUid, platformOperator }: {
+export function Conversation({
+  context,
+  schoolId,
+  accountId,
+  cloudEnabled = true,
+  inlineDraft,
+  onFreeformReady,
+  initialDraft = '',
+  preferredWorkContext,
+  initialTaskProfile = 'student',
+  schoolUid,
+  platformOperator,
+}: {
   initialDraft?: string;
   initialTaskProfile?: AssistantRoleProfileId;
   context: string;
@@ -126,7 +244,13 @@ export function Conversation({ context, schoolId, accountId, cloudEnabled = true
   /** 目前平台 session 的 isPlatformOperator；undefined 是還不知道。 */
   platformOperator?: boolean;
 }) {
-  const workContexts = useAssistantWorkContexts({ context, accountId, schoolId, schoolUid, platformOperator });
+  const workContexts = useAssistantWorkContexts({
+    context,
+    accountId,
+    schoolId,
+    schoolUid,
+    platformOperator,
+  });
   const [v2, setV2] = useState(false);
   const [ready, setReady] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
@@ -141,30 +265,34 @@ export function Conversation({ context, schoolId, accountId, cloudEnabled = true
   const [error, setError] = useState('');
   const controller = useRef(new AbortController());
   async function request(action: string, input?: object) {
-    return withAssistantRequestDeadline(controller.current.signal, action === 'ask' ? 65000 : 15000, async (signal) => {
-    const response = await fetch('/api/nuni/assistant/' + action, {
-      method: input ? 'POST' : 'GET',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      signal,
-      headers: {
-        'X-Campus-Session': context,
-        ...(input ? { 'Content-Type': 'application/json' } : {}),
+    return withAssistantRequestDeadline(
+      controller.current.signal,
+      action === 'ask' ? 65000 : 15000,
+      async (signal) => {
+        const response = await fetch('/api/nuni/assistant/' + action, {
+          method: input ? 'POST' : 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          redirect: 'error',
+          signal,
+          headers: {
+            'X-Campus-Session': context,
+            ...(input ? { 'Content-Type': 'application/json' } : {}),
+          },
+          ...(input ? { body: JSON.stringify(input) } : {}),
+        });
+        if (!response.ok) {
+          throw new Error(
+            response.status === 404
+              ? '雲端助理尚未啟用。'
+              : response.status === 429
+                ? '查詢次數已達上限，請稍後再試。'
+                : '目前無法查詢，請重新選擇或稍後再試。',
+          );
+        }
+        return response.json();
       },
-      ...(input ? { body: JSON.stringify(input) } : {}),
-    });
-    if (!response.ok) {
-      throw new Error(
-        response.status === 404
-            ? '雲端助理尚未啟用。'
-            : response.status === 429
-              ? '查詢次數已達上限，請稍後再試。'
-              : '目前無法查詢，請重新選擇或稍後再試。',
-      );
-    }
-    return response.json();
-    });
+    );
   }
   useEffect(() => {
     if (!cloudEnabled) return;
@@ -226,95 +354,131 @@ export function Conversation({ context, schoolId, accountId, cloudEnabled = true
     }
   }
   if (!capabilityChecked) return <p role="status">正在確認助理是否啟用…</p>;
-  if (v2 || capabilityUnavailable) return <>
-    {capabilityUnavailable && <p role="status">{error || '雲端助理尚未啟用。'}</p>}
-    <V2Conversation context={context} schoolId={schoolId} initialDraft={initialDraft} accountId={accountId} inlineDraft={inlineDraft} ready={ready && providerReady} fallback={fallback}
-      preferredWorkContext={preferredWorkContext} initialTaskProfile={initialTaskProfile} workContexts={workContexts}
-      foodPickupEnabled={planning && !!accountId && !!context} />
-  </>;
+  if (v2 || capabilityUnavailable)
+    return (
+      <>
+        {capabilityUnavailable && <p role="status">{error || '雲端助理尚未啟用。'}</p>}
+        <V2Conversation
+          context={context}
+          schoolId={schoolId}
+          initialDraft={initialDraft}
+          accountId={accountId}
+          inlineDraft={inlineDraft}
+          ready={ready && providerReady}
+          fallback={fallback}
+          preferredWorkContext={preferredWorkContext}
+          initialTaskProfile={initialTaskProfile}
+          workContexts={workContexts}
+          foodPickupEnabled={planning && !!accountId && !!context}
+        />
+      </>
+    );
   return (
     <section aria-label="公開校園助理">
-      <V2Conversation context={context} schoolId={schoolId} initialDraft={initialDraft} accountId={accountId}
-        preferredWorkContext={preferredWorkContext} initialTaskProfile={initialTaskProfile} workContexts={workContexts}
-        inlineDraft={inlineDraft} ready={false} fallback={false} />
+      <V2Conversation
+        context={context}
+        schoolId={schoolId}
+        initialDraft={initialDraft}
+        accountId={accountId}
+        preferredWorkContext={preferredWorkContext}
+        initialTaskProfile={initialTaskProfile}
+        workContexts={workContexts}
+        inlineDraft={inlineDraft}
+        ready={false}
+        fallback={false}
+      />
       <details>
-      <summary>公開校園資訊查詢</summary>
-      {!ready && <p role="status">{error || '正在確認助理是否啟用…'}</p>}
-      {!ready && <AssistantServiceLinks serviceIds={ASSISTANT_SERVICES.map((service) => service.id)} schoolId={schoolId} audience="platform" />}
-      {ready && (
-        <>
-          <nav aria-label="公開服務入口">
-            <AssistantReplyLink href={'/map?schoolId=' + encodeURIComponent(schoolId)}>直接開啟校園地圖</AssistantReplyLink> ·{' '}
-            <AssistantReplyLink href={'/bus?schoolId=' + encodeURIComponent(schoolId)}>直接開啟公車資訊</AssistantReplyLink> ·{' '}
-            <AssistantReplyLink href={'/cafeteria?schoolId=' + encodeURIComponent(schoolId)}>
-              直接開啟餐廳資訊
-            </AssistantReplyLink>
-          </nav>
-          {!providerReady && <p role="status">模型目前無法使用，可直接開啟公開服務入口。</p>}
-          <p>請選擇公開服務。確認摘要後才會將公開服務資料傳送給模型。</p>
-          {(
-            [
-              ['map', '校園地圖'],
-              ['bus', '公車資訊'],
-              ['cafeteria', '餐廳資訊'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              disabled={pending}
-              onClick={() => {
-                setStep(null);
-                void run('preview', id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-          {schoolId === 'pu' && (
-            <button
-              disabled={pending}
-              onClick={() => {
-                setStep(null);
-                void run('preview', 'pu-library');
-              }}
-            >
-              蓋夏圖書館
-            </button>
-          )}
-          {step && (
-            <div role="log">
-              {step.simulation && <p>模擬模式：無網路模型查詢。</p>}
-              <p>{step.answer || step.summary}</p>
-              {!step.answer ? (
-                <button
-                  disabled={pending || !providerReady}
-                  onClick={() => void run('ask', step.intent)}
-                >
-                  同意外送上述公開資料並查詢
-                </button>
-              ) : (
-                <button disabled={pending} onClick={() => void run('route', step.intent)}>
-                  確認服務，取得站內入口
-                </button>
-              )}
-            </div>
-          )}
-          {href && <AssistantReplyLink href={href}>開啟服務頁面</AssistantReplyLink>}
-          {source && (
-            <AssistantReplyAnchor href={source} target="_blank" rel="noopener noreferrer">
-              學校官方公開導覽
-            </AssistantReplyAnchor>
-          )}
-          {error && <p role="alert">{error}</p>}
-          {pending && <p role="status">查詢中…</p>}
-        </>
-      )}
+        <summary>公開校園資訊查詢</summary>
+        {!ready && <p role="status">{error || '正在確認助理是否啟用…'}</p>}
+        {!ready && (
+          <AssistantServiceLinks
+            serviceIds={ASSISTANT_SERVICES.map((service) => service.id)}
+            schoolId={schoolId}
+            audience="platform"
+          />
+        )}
+        {ready && (
+          <>
+            <nav aria-label="公開服務入口">
+              <AssistantReplyLink href={'/map?schoolId=' + encodeURIComponent(schoolId)}>
+                直接開啟校園地圖
+              </AssistantReplyLink>{' '}
+              ·{' '}
+              <AssistantReplyLink href={'/bus?schoolId=' + encodeURIComponent(schoolId)}>
+                直接開啟公車資訊
+              </AssistantReplyLink>{' '}
+              ·{' '}
+              <AssistantReplyLink href={'/cafeteria?schoolId=' + encodeURIComponent(schoolId)}>
+                直接開啟餐廳資訊
+              </AssistantReplyLink>
+            </nav>
+            {!providerReady && <p role="status">模型目前無法使用，可直接開啟公開服務入口。</p>}
+            <p>請選擇公開服務。確認摘要後才會將公開服務資料傳送給模型。</p>
+            {(
+              [
+                ['map', '校園地圖'],
+                ['bus', '公車資訊'],
+                ['cafeteria', '餐廳資訊'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                disabled={pending}
+                onClick={() => {
+                  setStep(null);
+                  void run('preview', id);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+            {schoolId === 'pu' && (
+              <button
+                disabled={pending}
+                onClick={() => {
+                  setStep(null);
+                  void run('preview', 'pu-library');
+                }}
+              >
+                蓋夏圖書館
+              </button>
+            )}
+            {step && (
+              <div role="log">
+                {step.simulation && <p>模擬模式：無網路模型查詢。</p>}
+                <p>{step.answer || step.summary}</p>
+                {!step.answer ? (
+                  <button
+                    disabled={pending || !providerReady}
+                    onClick={() => void run('ask', step.intent)}
+                  >
+                    同意外送上述公開資料並查詢
+                  </button>
+                ) : (
+                  <button disabled={pending} onClick={() => void run('route', step.intent)}>
+                    確認服務，取得站內入口
+                  </button>
+                )}
+              </div>
+            )}
+            {href && <AssistantReplyLink href={href}>開啟服務頁面</AssistantReplyLink>}
+            {source && (
+              <AssistantReplyAnchor href={source} target="_blank" rel="noopener noreferrer">
+                學校官方公開導覽
+              </AssistantReplyAnchor>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {pending && <p role="status">查詢中…</p>}
+          </>
+        )}
       </details>
     </section>
   );
 }
 const ASSISTANT_PENDING_STATUS = {
   ask: '正在整理回覆',
+  read: '正在讀取已接通的資料',
+  publicCourse: '正在查詢公開課程資料',
   retry: '正在重查未完成的資料',
   event: '正在重新核對活動並準備行程預覽',
   map: '正在核對教室與校園地點',
@@ -323,12 +487,22 @@ const ASSISTANT_PENDING_STATUS = {
   cancel: '正在確認撤銷結果',
 } as const;
 
-function eventPreparationBlockReason(turns: V2Turn[], states: V2ActionStates, journalReady: boolean): string {
+function eventPreparationBlockReason(
+  turns: V2Turn[],
+  states: V2ActionStates,
+  journalReady: boolean,
+): string {
   if (!journalReady) return '正在核對先前操作，完成後才能準備活動行程。';
-  if (hasUnresolvedAssistantAction(states) || turns.some(turn => turn.reply.cards.some(card => {
-    const state = states[card.mutationId];
-    return !state || !['verified', 'cancelled', 'superseded', 'handoff'].includes(state.status);
-  }))) return '請先確認或取消原本的待確認項目；尚未核對完成的操作請先重新核對。原確認卡會保留，不會被活動預覽取代。';
+  if (
+    hasUnresolvedAssistantAction(states) ||
+    turns.some((turn) =>
+      turn.reply.cards.some((card) => {
+        const state = states[card.mutationId];
+        return !state || !['verified', 'cancelled', 'superseded', 'handoff'].includes(state.status);
+      }),
+    )
+  )
+    return '請先確認或取消原本的待確認項目；尚未核對完成的操作請先重新核對。原確認卡會保留，不會被活動預覽取代。';
   return '';
 }
 
@@ -362,7 +536,8 @@ function V2Conversation({
   // Device memories the user took back from a receipt in this conversation.
   const [forgottenMemories, setForgottenMemories] = useState<ReadonlySet<string>>(() => new Set());
   const conversation = useRef(crypto.randomUUID());
-  const [requestedTaskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
+  const [requestedTaskProfile, setTaskProfile] =
+    useState<AssistantRoleProfileId>(initialTaskProfile);
   // 只採用帳號實際擁有的情境。證據查詢中或失敗時先用學生與個人，保留原本帶入的情境；
   // 確認後有資格才套用，確認沒有資格（或之後失去資格）就退回預設。
   const taskProfile = assistantTaskProfileWithin(requestedTaskProfile, workContexts.contexts);
@@ -398,7 +573,9 @@ function V2Conversation({
   const routeToken = useRef<string | undefined>(undefined);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
   const revisionConsent = useRef(consent);
-  useLayoutEffect(() => { revisionConsent.current = consent; }, [consent]);
+  useLayoutEffect(() => {
+    revisionConsent.current = consent;
+  }, [consent]);
   const revisionTurns = useRef(new Set<V2Turn>());
   const preciseRevisionTurns = useRef(new Set<V2Turn>());
   const selectionRevisionTurns = useRef(new Set<V2Turn>());
@@ -409,10 +586,25 @@ function V2Conversation({
   // Selection and group-shift per-card policies follow their revision descendants,
   // independently of comparison indices or any restored draft content.
   const individualConfirmationTurns = useRef(new WeakSet<V2Turn>());
-  const planComparisons = useRef(new WeakMap<V2Turn, { before: PlanRevisionEvent[]; after: PlanRevisionEvent[]; preciseIndex?: number; retainedIndices?: number[]; shiftedIndices?: number[]; offsetMinutes?: number }>());
+  const planComparisons = useRef(
+    new WeakMap<
+      V2Turn,
+      {
+        before: PlanRevisionEvent[];
+        after: PlanRevisionEvent[];
+        preciseIndex?: number;
+        retainedIndices?: number[];
+        shiftedIndices?: number[];
+        offsetMinutes?: number;
+      }
+    >(),
+  );
   const controller = useRef<AbortController | null>(null);
   const localScope = { owner: 'platform:' + accountId, schoolId };
-  const tronClassAgent = useMemo(() => createTronClassAgentClient({ kind: 'platform', context }), [context]);
+  const tronClassAgent = useMemo(
+    () => createTronClassAgentClient({ kind: 'platform', context }),
+    [context],
+  );
   const journalScope = { ...localScope, context };
   const active = () => !!controller.current && !controller.current.signal.aborted;
   /** What this device can do with the sentence by itself: carry out an instruction, or answer from what it noticed. */
@@ -423,11 +615,26 @@ function V2Conversation({
     const reply = perception ? await perception.ask(current).catch(() => null) : null;
     if (!active() || controller.current !== scope) return 'stale';
     if (!reply?.text) return 'empty';
-    setTurns(previous => [...previous, { question: current, taskProfile,
-      reply: { answer: note ? note + '\n' + reply.text : reply.text, steps: [], cards: [], dataRead: true },
-      perception: { links: reply.links, suggestions: reply.suggestions, basis: reply.basis,
-        saved: reply.saved.map(memory => ({ id: memory.id, text: memory.text })) } }]);
-    setRecoverableQuestion(previous => previous === current ? '' : previous);
+    setTurns((previous) => [
+      ...previous,
+      {
+        question: current,
+        taskProfile,
+        reply: {
+          answer: note ? note + '\n' + reply.text : reply.text,
+          steps: [],
+          cards: [],
+          dataRead: true,
+        },
+        perception: {
+          links: reply.links,
+          suggestions: reply.suggestions,
+          basis: reply.basis,
+          saved: reply.saved.map((memory) => ({ id: memory.id, text: memory.text })),
+        },
+      },
+    ]);
+    setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     return 'done';
   }
   async function answerOnDevice(current: string, keepDraft = false) {
@@ -438,7 +645,7 @@ function V2Conversation({
     setError('');
     if (!keepDraft) setQuestion('');
     try {
-      if (await deviceReply(current) === 'empty') {
+      if ((await deviceReply(current)) === 'empty') {
         setError('這台裝置上的留意紀錄目前讀不到，請再試一次。');
         if (!keepDraft) setRecoverableQuestion(current);
       }
@@ -464,15 +671,32 @@ function V2Conversation({
     try {
       const entries = readAssistantExecutionJournal(journalScope);
       if (entries.length) {
-        const cards: V2Card[] = entries.map((entry) => ({ ...entry.card, conversationId: entry.conversationId }));
-        restoredCalendarCards.current = new Set(cards.map(card => card.mutationId));
-        actionStates.current = Object.fromEntries(cards.map((card) => [card.mutationId, {
-          status: 'unknown' as const, message: '已找回先前操作，等待核對原行程；不會重新送出。',
-        }]));
+        const cards: V2Card[] = entries.map((entry) => ({
+          ...entry.card,
+          conversationId: entry.conversationId,
+        }));
+        restoredCalendarCards.current = new Set(cards.map((card) => card.mutationId));
+        actionStates.current = Object.fromEntries(
+          cards.map((card) => [
+            card.mutationId,
+            {
+              status: 'unknown' as const,
+              message: '已找回先前操作，等待核對原行程；不會重新送出。',
+            },
+          ]),
+        );
         setStates(actionStates.current);
-        setTurns(cards.map((card) => ({ question: '核對先前送出的行程',
-          reply: { answer: '已保留原確認內容，這次先查核執行結果。', steps: [], cards: [card],
-            ...(card.sourceBound !== undefined ? { dataRead: true } : {}) } })));
+        setTurns(
+          cards.map((card) => ({
+            question: '核對先前送出的行程',
+            reply: {
+              answer: '已保留原確認內容，這次先查核執行結果。',
+              steps: [],
+              cards: [card],
+              ...(card.sourceBound !== undefined ? { dataRead: true } : {}),
+            },
+          })),
+        );
         busy.current = true;
         setPendingAction('reconcile');
         setPending(true);
@@ -500,7 +724,9 @@ function V2Conversation({
         setJournalReady(true);
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : '先前操作紀錄暫時讀不到，請保留目前頁面再試。');
+      setError(
+        error instanceof Error ? error.message : '先前操作紀錄暫時讀不到，請保留目前頁面再試。',
+      );
     }
     return () => lifetime.abort();
     // This component is keyed by the authenticated session, account and school.
@@ -511,8 +737,12 @@ function V2Conversation({
   const shiftDrafts = useShiftPlanDraft({ accountId, schoolId, context }, active);
   function sourceForTurn(turn: V2Turn) {
     if (turn.reply.campusEventPreview) return null;
-    if (turn.reply.cards.some(card => card.schoolId !== schoolId)) return null;
-    try { return revisionDraftSource(turn.reply.cards); } catch { return null; }
+    if (turn.reply.cards.some((card) => card.schoolId !== schoolId)) return null;
+    try {
+      return revisionDraftSource(turn.reply.cards);
+    } catch {
+      return null;
+    }
   }
   function clearTurnDraft(turn: V2Turn): { ok: boolean; message?: string } {
     const source = sourceForTurn(turn);
@@ -526,79 +756,138 @@ function V2Conversation({
     return shiftDrafts.clearSource(source.key, true);
   }
   function canEditPlanDraft(turn: V2Turn) {
-    return !turn.reply.campusEventPreview && active() && !busy.current && journalReadyRef.current &&
-      turns.includes(turn) && !hasUnresolvedAssistantAction(actionStates.current) &&
+    return (
+      !turn.reply.campusEventPreview &&
+      active() &&
+      !busy.current &&
+      journalReadyRef.current &&
+      turns.includes(turn) &&
+      !hasUnresolvedAssistantAction(actionStates.current) &&
       isUnattemptedCalendarPlan(turn, actionStates.current) &&
-      !revisionTurns.current.has(turn) && !preciseRevisionTurns.current.has(turn) && !selectionRevisionTurns.current.has(turn) && !shiftRevisionTurns.current.has(turn);
+      !revisionTurns.current.has(turn) &&
+      !preciseRevisionTurns.current.has(turn) &&
+      !selectionRevisionTurns.current.has(turn) &&
+      !shiftRevisionTurns.current.has(turn)
+    );
   }
   function changeProtectedSelection(turn: V2Turn, indices: readonly number[]) {
-    if (!active() || busy.current || !turns.includes(turn) || hasUnresolvedAssistantAction(actionStates.current)) return;
-    const registered = [revisionTurns, preciseRevisionTurns, selectionRevisionTurns, shiftRevisionTurns]
-      .some(attempts => attempts.current.has(turn));
-    const retrying = registered && turn.reply.cards.every(card =>
-      actionStates.current[card.mutationId] === undefined || actionStates.current[card.mutationId]?.status === 'cancelled');
-    if ((!isUnattemptedCalendarPlan(turn, actionStates.current) && !retrying) ||
+    if (
+      !active() ||
+      busy.current ||
+      !turns.includes(turn) ||
+      hasUnresolvedAssistantAction(actionStates.current)
+    )
+      return;
+    const registered = [
+      revisionTurns,
+      preciseRevisionTurns,
+      selectionRevisionTurns,
+      shiftRevisionTurns,
+    ].some((attempts) => attempts.current.has(turn));
+    const retrying =
+      registered &&
+      turn.reply.cards.every(
+        (card) =>
+          actionStates.current[card.mutationId] === undefined ||
+          actionStates.current[card.mutationId]?.status === 'cancelled',
+      );
+    if (
+      (!isUnattemptedCalendarPlan(turn, actionStates.current) && !retrying) ||
       new Set(indices).size !== indices.length ||
-      indices.some(index => !Number.isInteger(index) || index < 0 || index >= turn.reply.cards.length)) return;
+      indices.some(
+        (index) => !Number.isInteger(index) || index < 0 || index >= turn.reply.cards.length,
+      )
+    )
+      return;
     // This changes only the current editing constraint. It never restores old
     // signatures, changes a signed card or sends an operation.
     protectedSelections.current.set(turn, [...indices]);
-    refreshProtectedSelections(value => value + 1);
+    refreshProtectedSelections((value) => value + 1);
   }
-  async function send(action: string, input: object, askSignal?: AbortSignal, onStep?: (step: AssistantLiveStep) => void) {
+  async function send(
+    action: string,
+    input: object,
+    askSignal?: AbortSignal,
+    onStep?: (step: AssistantLiveStep) => void,
+  ) {
     const scopeSignal = controller.current!.signal;
     const signal = askSignal ?? scopeSignal;
-    return withAssistantRequestDeadline(signal, action === 'ask' || action === 'retry' ? 65000 : action === 'event-preview' ? 25000 : action === 'map-read' ? 20000 : 15000, async (requestSignal) => {
-    const response = await fetch('/api/nuni/assistant/' + action, {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      signal: requestSignal,
-      headers: { 'Content-Type': 'application/json', 'X-Campus-Session': context,
-        ...(onStep ? { Accept: 'text/event-stream, application/json' } : {}) },
-      body: JSON.stringify({ schoolId, conversationId: conversation.current, ...input }),
-    });
-    const { status, ok, body } = await readAssistantResponse(response, onStep);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the reply contract is validated by each caller
-    const result = body as any;
-    const permissionMessage = assistantPermissionMessage(result.error);
-    if (!ok && permissionMessage) throw new AssistantPermissionFailure(permissionMessage);
-    if (!ok)
-      throw new Error(
-        typeof result.message === 'string' && result.message
-            ? result.message
-            : status === 409
-            ? '資料或登入狀態已變更，請重新提議。'
-            : status === 429
-              ? '已達查詢預算，請稍後再試。'
-              : '查詢未完成，請稍後再試。',
-      );
-    if (signal.aborted || scopeSignal.aborted) throw new Error('已取消');
-    return result;
-    });
+    return withAssistantRequestDeadline(
+      signal,
+      action === 'ask' || action === 'retry'
+        ? 65000
+        : action === 'event-preview'
+          ? 25000
+          : action === 'map-read'
+            ? 20000
+            : 15000,
+      async (requestSignal) => {
+        const response = await fetch('/api/nuni/assistant/' + action, {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          redirect: 'error',
+          signal: requestSignal,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Campus-Session': context,
+            ...(onStep ? { Accept: 'text/event-stream, application/json' } : {}),
+          },
+          body: JSON.stringify({ schoolId, conversationId: conversation.current, ...input }),
+        });
+        const { status, ok, body } = await readAssistantResponse(response, onStep);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the reply contract is validated by each caller
+        const result = body as any;
+        const permissionMessage = assistantPermissionMessage(result.error);
+        if (!ok && permissionMessage) throw new AssistantPermissionFailure(permissionMessage);
+        if (!ok)
+          throw new Error(
+            typeof result.message === 'string' && result.message
+              ? result.message
+              : status === 409
+                ? '資料或登入狀態已變更，請重新提議。'
+                : status === 429
+                  ? '已達查詢預算，請稍後再試。'
+                  : '查詢未完成，請稍後再試。',
+          );
+        if (signal.aborted || scopeSignal.aborted) throw new Error('已取消');
+        return result;
+      },
+    );
   }
   function sendCard(action: 'confirm' | 'cancel' | 'reconcile', card: V2Card) {
-    return send(action, { token: card.token, args: card.args,
-      conversationId: card.conversationId || conversation.current });
+    return send(action, {
+      token: card.token,
+      args: card.args,
+      conversationId: card.conversationId || conversation.current,
+    });
   }
   function rememberCalendar(card: V2Card) {
-    saveAssistantExecutionJournal(journalScope, {
-      conversationId: card.conversationId || conversation.current, card,
-    }, active);
+    saveAssistantExecutionJournal(
+      journalScope,
+      {
+        conversationId: card.conversationId || conversation.current,
+        card,
+      },
+      active,
+    );
   }
   function forgetCalendar(card: V2Card) {
     try {
       removeAssistantExecutionJournal(journalScope, card.mutationId, active);
     } catch {
-      if (active()) setError('行程結果已核對，待核對清單暫時無法更新；再次開啟時只會查核，不會重複建立。');
+      if (active())
+        setError('行程結果已核對，待核對清單暫時無法更新；再次開啟時只會查核，不會重複建立。');
     }
   }
   function invalidateTronClassAuthority(currentRequest?: AbortController) {
     tronClassAuthorityEpoch.current += 1;
     if (tronClassAskRequest.current !== currentRequest) tronClassAskRequest.current?.abort();
-    setTurns(previous => previous.map(item => item.tronClass
-      ? { ...item, tronClass: { ...item.tronClass, inactive: true } } : item));
+    setTurns((previous) =>
+      previous.map((item) =>
+        item.tronClass ? { ...item, tronClass: { ...item.tronClass, inactive: true } } : item,
+      ),
+    );
   }
   // 情境因資格確認或失去資格而改變時，與手動切換一樣停止原情境的 TronClass 查詢。
   const appliedTaskProfile = useRef(taskProfile);
@@ -611,22 +900,32 @@ function V2Conversation({
     const retry = parseAssistantTaskRetry(turn.reply.taskRetry, turn.reply.taskPlan);
     if (!retry) return null;
     const retired = retriedTaskSteps.current.get(turn);
-    const stepIds = retry.stepIds.filter(stepId => !retired?.has(stepId));
+    const stepIds = retry.stepIds.filter((stepId) => !retired?.has(stepId));
     return stepIds.length ? { ...retry, stepIds } : null;
   }
   async function retryTasks(turn: V2Turn, stepIds: string[], prompt?: string) {
     if (!active() || busy.current || !journalReadyRef.current || !turns.includes(turn)) return;
     const retry = taskRetryForTurn(turn);
     const now = Date.now();
-    if (!retry || !Number.isFinite(now) || retry.expiresAt <= now || !stepIds.length ||
-        new Set(stepIds).size !== stepIds.length || stepIds.some(stepId => !retry.stepIds.includes(stepId))) {
+    if (
+      !retry ||
+      !Number.isFinite(now) ||
+      retry.expiresAt <= now ||
+      !stepIds.length ||
+      new Set(stepIds).size !== stepIds.length ||
+      stepIds.some((stepId) => !retry.stepIds.includes(stepId))
+    ) {
       setError('這份查詢已無法接續，請重新描述要查的資料。');
       return;
     }
     const sourceConversation = turn.conversationId || conversation.current;
-    const current = prompt || (stepIds.length === 1
-      ? '重新查詢' + (parseAssistantTaskPlan(turn.reply.taskPlan)?.steps.find(step => step.id === stepIds[0])?.label || '未完成項目')
-      : '重查未完成項目');
+    const current =
+      prompt ||
+      (stepIds.length === 1
+        ? '重新查詢' +
+          (parseAssistantTaskPlan(turn.reply.taskPlan)?.steps.find((step) => step.id === stepIds[0])
+            ?.label || '未完成項目')
+        : '重查未完成項目');
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -640,33 +939,65 @@ function V2Conversation({
     setError('');
     if (prompt) setQuestion('');
     try {
-      const reply = await send('retry', { token: retry.token, stepIds,
-        conversationId: sourceConversation }, pendingAsk.signal);
+      const reply = await send(
+        'retry',
+        { token: retry.token, stepIds, conversationId: sourceConversation },
+        pendingAsk.signal,
+      );
       if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
       const taskPlan = parseAssistantTaskPlan(reply?.taskPlan);
-      if (reply?.version !== 2 || typeof reply.answer !== 'string' || !Array.isArray(reply.steps) ||
-          !Array.isArray(reply.cards) || reply.cards.length || !taskPlan ||
-          !matchesAssistantRetryScope(parseAssistantTaskPlan(turn.reply.taskPlan), taskPlan, stepIds) ||
-          (reply.taskRetry !== undefined && !parseAssistantTaskRetry(reply.taskRetry, taskPlan)))
+      if (
+        reply?.version !== 2 ||
+        typeof reply.answer !== 'string' ||
+        !Array.isArray(reply.steps) ||
+        !Array.isArray(reply.cards) ||
+        reply.cards.length ||
+        !taskPlan ||
+        !matchesAssistantRetryScope(
+          parseAssistantTaskPlan(turn.reply.taskPlan),
+          taskPlan,
+          stepIds,
+        ) ||
+        (reply.taskRetry !== undefined && !parseAssistantTaskRetry(reply.taskRetry, taskPlan))
+      )
         throw new Error('重查結果尚未通過核對，請稍後再試。');
-      if (turn.reply.roleBriefing && (!isAssistantRoleBriefingReply(reply, turn.reply.roleBriefing.profileId) ||
-          reply.roleBriefing.date !== turn.reply.roleBriefing.date))
+      if (
+        turn.reply.roleBriefing &&
+        (!isAssistantRoleBriefingReply(reply, turn.reply.roleBriefing.profileId) ||
+          reply.roleBriefing.date !== turn.reply.roleBriefing.date)
+      )
         throw new Error('這次工作整理的情境或日期尚未通過核對，原本的結果仍保留。');
       // This response is read-only. It cannot replace, retire or reissue any
       // signed calendar/food card from the original turn.
       const retired = new Set(retriedTaskSteps.current.get(turn));
-      for (const step of taskPlan.steps)
-        if (retry.stepIds.includes(step.id)) retired.add(step.id);
+      for (const step of taskPlan.steps) if (retry.stepIds.includes(step.id)) retired.add(step.id);
       retriedTaskSteps.current.set(turn, retired);
-      setTurns(previous => [...previous, { question: current, conversationId: sourceConversation, taskProfile: turn.taskProfile,
-        reply: { ...reply, taskPlan, cards: [], dataRead: true,
-          eventTargets: parseAssistantCampusEventTargets(reply.eventTargets, schoolId),
-          courseworkTargets: parseAssistantCourseworkTargets(reply.courseworkTargets) } }]);
-      setRecoverableQuestion(previous => previous === current ? '' : previous);
+      setTurns((previous) => [
+        ...previous,
+        {
+          question: current,
+          conversationId: sourceConversation,
+          taskProfile: turn.taskProfile,
+          reply: {
+            ...reply,
+            taskPlan,
+            cards: [],
+            dataRead: true,
+            eventTargets: parseAssistantCampusEventTargets(reply.eventTargets, schoolId),
+            courseworkTargets: parseAssistantCourseworkTargets(reply.courseworkTargets),
+          },
+        },
+      ]);
+      setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
       if (!scopeSignal.aborted)
-        setError(pendingAsk.signal.aborted ? '已停止這次重查，原本的結果與確認內容仍保留。'
-          : e instanceof Error ? e.message : '重查未完成，請稍後再試。');
+        setError(
+          pendingAsk.signal.aborted
+            ? '已停止這次重查，原本的結果與確認內容仍保留。'
+            : e instanceof Error
+              ? e.message
+              : '重查未完成，請稍後再試。',
+        );
     } finally {
       scopeSignal.removeEventListener('abort', abortForScope);
       if (askRequest.current === pendingAsk) askRequest.current = null;
@@ -677,11 +1008,19 @@ function V2Conversation({
       }
     }
   }
-  async function previewCampusEvent(turn: V2Turn, selected: AssistantCampusEventTarget, prompt?: string) {
+  async function previewCampusEvent(
+    turn: V2Turn,
+    selected: AssistantCampusEventTarget,
+    prompt?: string,
+  ) {
     if (!active() || busy.current || !turns.includes(turn) || turn.reply.campusEventPreview) return;
-    const target = parseAssistantCampusEventTargets(turn.reply.eventTargets, schoolId)
-      .find(item => campusEventTargetKey(item) === campusEventTargetKey(selected));
-    if (!target) { setError('這筆活動來源尚未通過核對，請重新查詢活動。'); return; }
+    const target = parseAssistantCampusEventTargets(turn.reply.eventTargets, schoolId).find(
+      (item) => campusEventTargetKey(item) === campusEventTargetKey(selected),
+    );
+    if (!target) {
+      setError('這筆活動來源尚未通過核對，請重新查詢活動。');
+      return;
+    }
     await requestCampusEventPreview({ target }, prompt);
   }
   async function requestCampusMap(task: CampusMapCommand, current: string) {
@@ -702,46 +1041,107 @@ function V2Conversation({
     try {
       // This independent read does not bootstrap or replace the chat route and
       // cannot retire any pending or unresolved calendar/food confirmation.
-      const reply = await send('map-read', { task, conversationId: sourceConversation }, pendingAsk.signal);
+      const reply = await send(
+        'map-read',
+        { task, conversationId: sourceConversation },
+        pendingAsk.signal,
+      );
       if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
       const taskPlan = parseAssistantTaskPlan(reply?.taskPlan);
-      const taskRetry = reply?.taskRetry === undefined ? undefined : parseAssistantTaskRetry(reply.taskRetry, taskPlan);
-      if (reply?.version !== 2 || reply.modelCalls !== 0 || reply.dataRead !== true ||
-          typeof reply.answer !== 'string' || reply.answer.length > 18000 ||
-          !Array.isArray(reply.cards) || reply.cards.length || !taskPlan || taskPlan.steps.length > 2 ||
-          taskPlan.steps.some(step => !['map', 'timetable'].includes(step.serviceId) || step.cardIds?.length ||
-            !['completed', 'partial', 'blocked'].includes(step.status)) ||
-          !Array.isArray(reply.steps) || reply.steps.length > 2 || reply.steps.some((step: unknown) =>
-            !step || typeof step !== 'object' || !['get_schedule', 'get_campus_map'].includes((step as Record<string, unknown>).name as string) ||
-            !['ok', 'cached', 'error'].includes((step as Record<string, unknown>).status as string) ||
-            typeof (step as Record<string, unknown>).summary !== 'string') ||
-          (reply.taskRetry !== undefined && !taskRetry))
+      const taskRetry =
+        reply?.taskRetry === undefined
+          ? undefined
+          : parseAssistantTaskRetry(reply.taskRetry, taskPlan);
+      if (
+        reply?.version !== 2 ||
+        reply.modelCalls !== 0 ||
+        reply.dataRead !== true ||
+        typeof reply.answer !== 'string' ||
+        reply.answer.length > 18000 ||
+        !Array.isArray(reply.cards) ||
+        reply.cards.length ||
+        !taskPlan ||
+        taskPlan.steps.length > 2 ||
+        taskPlan.steps.some(
+          (step) =>
+            !['map', 'timetable'].includes(step.serviceId) ||
+            step.cardIds?.length ||
+            !['completed', 'partial', 'blocked'].includes(step.status),
+        ) ||
+        !Array.isArray(reply.steps) ||
+        reply.steps.length > 2 ||
+        reply.steps.some(
+          (step: unknown) =>
+            !step ||
+            typeof step !== 'object' ||
+            !['get_schedule', 'get_campus_map'].includes(
+              (step as Record<string, unknown>).name as string,
+            ) ||
+            !['ok', 'cached', 'error'].includes(
+              (step as Record<string, unknown>).status as string,
+            ) ||
+            typeof (step as Record<string, unknown>).summary !== 'string',
+        ) ||
+        (reply.taskRetry !== undefined && !taskRetry)
+      )
         throw new Error('地點查詢結果尚未通過核對，請重新查詢。');
-      setTurns(previous => [...previous, { question: current, conversationId: sourceConversation,
-        reply: { answer: reply.answer, steps: reply.steps, cards: [], dataRead: true, taskPlan,
-          ...(taskRetry ? { taskRetry } : {}), ...(reply.simulation === true ? { simulation: true } : {}) } }]);
-      setRecoverableQuestion(previous => previous === current ? '' : previous);
+      setTurns((previous) => [
+        ...previous,
+        {
+          question: current,
+          conversationId: sourceConversation,
+          reply: {
+            answer: reply.answer,
+            steps: reply.steps,
+            cards: [],
+            dataRead: true,
+            taskPlan,
+            ...(taskRetry ? { taskRetry } : {}),
+            ...(reply.simulation === true ? { simulation: true } : {}),
+          },
+        },
+      ]);
+      setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (cause) {
       if (!scopeSignal.aborted) {
-        setError(pendingAsk.signal.aborted ? '已停止這次地點查詢，原本的結果與確認內容仍保留。'
-          : cause instanceof Error ? cause.message : '地點查詢未完成，請稍後再試。');
+        setError(
+          pendingAsk.signal.aborted
+            ? '已停止這次地點查詢，原本的結果與確認內容仍保留。'
+            : cause instanceof Error
+              ? cause.message
+              : '地點查詢未完成，請稍後再試。',
+        );
         setRecoverableQuestion(current);
       }
     } finally {
       scopeSignal.removeEventListener('abort', abortForScope);
       if (askRequest.current === pendingAsk) askRequest.current = null;
       busy.current = false;
-      if (!scopeSignal.aborted) { setAsking(false); setPending(false); }
+      if (!scopeSignal.aborted) {
+        setAsking(false);
+        setPending(false);
+      }
     }
   }
-  async function requestCampusEventPreview(input: { target: AssistantCampusEventTarget } | { discovery: { index: number } }, prompt?: string) {
+  async function requestCampusEventPreview(
+    input: { target: AssistantCampusEventTarget } | { discovery: { index: number } },
+    prompt?: string,
+  ) {
     if (!active() || busy.current) return;
     const target = 'target' in input ? input.target : undefined;
-    const problem = eventPreparationBlockReason(turns, actionStates.current, journalReadyRef.current) ||
+    const problem =
+      eventPreparationBlockReason(turns, actionStates.current, journalReadyRef.current) ||
       (target ? campusEventPreviewIssue(target, Date.now()) : null);
-    if (problem) { setError(problem); return; }
-    const current = prompt || (target ? `將「${target.title}」加入個人行事曆` : '查近期活動並準備個人行程');
-    const sourceInput = 'discovery' in input ? { discovery: input.discovery } : { event: campusEventIdentity(input.target) };
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    const current =
+      prompt || (target ? `將「${target.title}」加入個人行事曆` : '查近期活動並準備個人行程');
+    const sourceInput =
+      'discovery' in input
+        ? { discovery: input.discovery }
+        : { event: campusEventIdentity(input.target) };
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -757,64 +1157,139 @@ function V2Conversation({
     try {
       // Event previews have an independent issuance route. Never replace the
       // ordinary conversation or invalidate one of its existing confirmations.
-      const bootstrap = await send('event-preview', { conversationId: crypto.randomUUID(), ...sourceInput }, pendingAsk.signal);
+      const bootstrap = await send(
+        'event-preview',
+        { conversationId: crypto.randomUUID(), ...sourceInput },
+        pendingAsk.signal,
+      );
       if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
-      if (bootstrap?.bootstrap !== true || typeof bootstrap.conversationId !== 'string' ||
-        !/^[A-Za-z0-9_-]{1,100}$/.test(bootstrap.conversationId) || bootstrap.conversationId === conversation.current ||
-        typeof bootstrap.routeToken !== 'string' || !bootstrap.routeToken || bootstrap.routeToken.length > 2048)
+      if (
+        bootstrap?.bootstrap !== true ||
+        typeof bootstrap.conversationId !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,100}$/.test(bootstrap.conversationId) ||
+        bootstrap.conversationId === conversation.current ||
+        typeof bootstrap.routeToken !== 'string' ||
+        !bootstrap.routeToken ||
+        bootstrap.routeToken.length > 2048
+      )
         throw new Error('活動預覽尚未取得有效的確認路徑，請重新查詢後再試。');
       const eventConversation = bootstrap.conversationId;
-      const reply = await send('event-preview', { conversationId: eventConversation,
-        routeToken: bootstrap.routeToken, ...sourceInput }, pendingAsk.signal);
+      const reply = await send(
+        'event-preview',
+        { conversationId: eventConversation, routeToken: bootstrap.routeToken, ...sourceInput },
+        pendingAsk.signal,
+      );
       if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
       const freshTargets = parseAssistantCampusEventTargets(reply?.eventTargets, schoolId);
       const selectionRequired = 'discovery' in input && reply?.campusEventPreview === false;
-      if (reply?.version !== 2 || (!selectionRequired && reply.campusEventPreview !== true) || typeof reply.answer !== 'string' ||
-        !Array.isArray(reply.steps) || reply.steps.length > 16 || reply.steps.some((step: unknown) =>
-          !step || typeof step !== 'object' || !['name', 'status', 'summary'].every(key => typeof (step as Record<string, unknown>)[key] === 'string')) ||
-        !Array.isArray(reply.cards) || reply.cards.length > (selectionRequired ? 0 : 1) ||
+      if (
+        reply?.version !== 2 ||
+        (!selectionRequired && reply.campusEventPreview !== true) ||
+        typeof reply.answer !== 'string' ||
+        !Array.isArray(reply.steps) ||
+        reply.steps.length > 16 ||
+        reply.steps.some(
+          (step: unknown) =>
+            !step ||
+            typeof step !== 'object' ||
+            !['name', 'status', 'summary'].every(
+              (key) => typeof (step as Record<string, unknown>)[key] === 'string',
+            ),
+        ) ||
+        !Array.isArray(reply.cards) ||
+        reply.cards.length > (selectionRequired ? 0 : 1) ||
         freshTargets.length > (selectionRequired ? 5 : 1) ||
-        (target && freshTargets.some(item => campusEventTargetKey(item) !== campusEventTargetKey(target))) ||
-        (reply.eventTargets !== undefined && (!Array.isArray(reply.eventTargets) || reply.eventTargets.length !== freshTargets.length)))
+        (target &&
+          freshTargets.some(
+            (item) => campusEventTargetKey(item) !== campusEventTargetKey(target),
+          )) ||
+        (reply.eventTargets !== undefined &&
+          (!Array.isArray(reply.eventTargets) || reply.eventTargets.length !== freshTargets.length))
+      )
         throw new Error('活動預覽尚未通過核對，原本的確認內容仍保留。');
       const cards: V2Card[] = reply.cards.map((raw: V2Card) => {
-        if (!raw || raw.tool !== 'propose_personal_event' || raw.schoolId !== schoolId ||
-          typeof raw.token !== 'string' || !raw.token || raw.token.length > 4096 ||
-          typeof raw.mutationId !== 'string' || !/^av2_[a-f0-9]{32}$/.test(raw.mutationId) ||
-          turns.some(previous => previous.reply.cards.some(card => card.mutationId === raw.mutationId)) ||
-          typeof raw.destination !== 'string' || !raw.destination || raw.destination.length > 300 || freshTargets.length !== 1)
+        if (
+          !raw ||
+          raw.tool !== 'propose_personal_event' ||
+          raw.schoolId !== schoolId ||
+          typeof raw.token !== 'string' ||
+          !raw.token ||
+          raw.token.length > 4096 ||
+          typeof raw.mutationId !== 'string' ||
+          !/^av2_[a-f0-9]{32}$/.test(raw.mutationId) ||
+          turns.some((previous) =>
+            previous.reply.cards.some((card) => card.mutationId === raw.mutationId),
+          ) ||
+          typeof raw.destination !== 'string' ||
+          !raw.destination ||
+          raw.destination.length > 300 ||
+          freshTargets.length !== 1
+        )
           throw new Error('活動確認卡尚未通過核對，請重新查詢後再試。');
-        const args = parseAssistantCalendarEvent(raw.args), fresh = freshTargets[0];
+        const args = parseAssistantCalendarEvent(raw.args),
+          fresh = freshTargets[0];
         if (campusEventPreviewIssue(fresh, Date.now()))
           throw new Error('活動確認內容尚無法由目前來源完整核對，請重新查詢後再試。');
         const start = new Date(Date.parse(fresh.startsAt) + 28_800_000).toISOString();
         const end = new Date(Date.parse(fresh.endsAt ?? '') + 28_800_000).toISOString();
-        if (args.allDay || args.title !== fresh.title || args.location !== undefined ||
-          args.date !== start.slice(0, 10) || args.startTime !== start.slice(11, 16) || args.endTime !== end.slice(11, 16) ||
-          (args.endDate || args.date) !== end.slice(0, 10))
+        if (
+          args.allDay ||
+          args.title !== fresh.title ||
+          args.location !== undefined ||
+          args.date !== start.slice(0, 10) ||
+          args.startTime !== start.slice(11, 16) ||
+          args.endTime !== end.slice(11, 16) ||
+          (args.endDate || args.date) !== end.slice(0, 10)
+        )
           throw new Error('活動確認內容與重新核對的來源不一致，尚未建立行程。');
-        return { tool: raw.tool, args: { ...args }, token: raw.token, mutationId: raw.mutationId,
-          schoolId, destination: raw.destination, conversationId: eventConversation,
-          ...(typeof raw.coursework === 'boolean' ? { coursework: raw.coursework } : {}) };
+        return {
+          tool: raw.tool,
+          args: { ...args },
+          token: raw.token,
+          mutationId: raw.mutationId,
+          schoolId,
+          destination: raw.destination,
+          conversationId: eventConversation,
+          ...(typeof raw.coursework === 'boolean' ? { coursework: raw.coursework } : {}),
+        };
       });
-      setTurns(previous => [...previous, { question: current,
-        ...('discovery' in input ? { campusEventDiscovery: true as const } : {}),
-        conversationId: eventConversation, reply: { answer: reply.answer, steps: reply.steps, cards,
-          campusEventPreview: !selectionRequired, dataRead: true, eventTargets: freshTargets,
-          ...(reply.simulation === true ? { simulation: true } : {}) } }]);
-      setRecoverableQuestion(previous => previous === current ? '' : previous);
+      setTurns((previous) => [
+        ...previous,
+        {
+          question: current,
+          ...('discovery' in input ? { campusEventDiscovery: true as const } : {}),
+          conversationId: eventConversation,
+          reply: {
+            answer: reply.answer,
+            steps: reply.steps,
+            cards,
+            campusEventPreview: !selectionRequired,
+            dataRead: true,
+            eventTargets: freshTargets,
+            ...(reply.simulation === true ? { simulation: true } : {}),
+          },
+        },
+      ]);
+      setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
       if (!scopeSignal.aborted) {
-        setError(pendingAsk.signal.aborted
-          ? '已停止這次活動預覽，原本的結果與確認內容仍保留。'
-          : e instanceof Error ? e.message : '活動預覽未完成，請稍後再試。');
+        setError(
+          pendingAsk.signal.aborted
+            ? '已停止這次活動預覽，原本的結果與確認內容仍保留。'
+            : e instanceof Error
+              ? e.message
+              : '活動預覽未完成，請稍後再試。',
+        );
         if (prompt) setRecoverableQuestion(current);
       }
     } finally {
       scopeSignal.removeEventListener('abort', abortForScope);
       if (askRequest.current === pendingAsk) askRequest.current = null;
       busy.current = false;
-      if (!scopeSignal.aborted) { setAsking(false); setPending(false); }
+      if (!scopeSignal.aborted) {
+        setAsking(false);
+        setPending(false);
+      }
     }
   }
   function stopAsk() {
@@ -830,7 +1305,10 @@ function V2Conversation({
     const current = question.trim();
     if (accountId && current && !busy.current) rememberAssistantQuestion(accountId, current);
     if (parseAgentAwarenessIntent(current) || deviceRoute(current) === 'instruction') return ask();
-    const clauses = taskProfile === 'student' && current && !busy.current ? tronClassCompoundClauses(current) : [];
+    const clauses =
+      taskProfile === 'student' && current && !busy.current
+        ? tronClassCompoundClauses(current)
+        : [];
     if (!clauses.length) return ask();
     const scope = controller.current;
     const stops = askStops.current;
@@ -841,18 +1319,37 @@ function V2Conversation({
     for (const clause of clauses) {
       // Stop after a user stop, a scope change or any change in TronClass authority
       // (disabled, disconnected or permission required is reported at most once).
-      if (!active() || controller.current !== scope || askStops.current !== stops ||
-        tronClassAuthorityEpoch.current !== epoch || busy.current) return;
-      const resultRevision = await ask(undefined, { question: clause, compoundQuestion: current,
-        ...(revision === undefined ? {} : { revision }) });
+      if (
+        !active() ||
+        controller.current !== scope ||
+        askStops.current !== stops ||
+        tronClassAuthorityEpoch.current !== epoch ||
+        busy.current
+      )
+        return;
+      const resultRevision = await ask(undefined, {
+        question: clause,
+        compoundQuestion: current,
+        ...(revision === undefined ? {} : { revision }),
+      });
       revision ??= resultRevision;
     }
   }
-  async function ask(selection?: AssistantCourseworkSelection, tronClassSelection?: TronClassAgentQuestion) {
-    const current = tronClassSelection?.question ?? (selection
-      ? `幫「${selection.target.title}」${selection.date ? '在 ' + selection.date + ' ' : ''}找 30 分鐘準備時間`
-      : question.trim());
-    if (!current || busy.current || ((selection || tronClassSelection) && taskProfile !== 'student')) return;
+  async function ask(
+    selection?: AssistantCourseworkSelection,
+    tronClassSelection?: TronClassAgentQuestion,
+  ) {
+    const current =
+      tronClassSelection?.question ??
+      (selection
+        ? `幫「${selection.target.title}」${selection.date ? '在 ' + selection.date + ' ' : ''}找 30 分鐘準備時間`
+        : question.trim());
+    if (
+      !current ||
+      busy.current ||
+      ((selection || tronClassSelection) && taskProfile !== 'student')
+    )
+      return;
     // Whatever is said next closes a question the device left open ("要什麼時候提醒你？"), unless it answers it.
     perception?.heard(current);
     const awareness = !selection && !tronClassSelection ? parseAgentAwarenessIntent(current) : null;
@@ -876,14 +1373,23 @@ function V2Conversation({
       setError('');
       setQuestion('');
       try {
-        const answer = await answerAgentAwarenessQuestion(current, { accountId, context, schoolId }, pendingAsk.signal);
+        const answer = await answerAgentAwarenessQuestion(
+          current,
+          { accountId, context, schoolId },
+          pendingAsk.signal,
+        );
         if (pendingAsk.signal.aborted || scopeSignal.aborted || !answer) return;
         // The account's memory and this device's own notes are two stores: a question about,
         // or a clean-up of, "everything you remember" covers both.
         const deviceMemories = perception?.state?.memories ?? [];
         let text = answer;
         if (awareness.kind === 'memories' && deviceMemories.length)
-          text += '\n\n這台裝置另外記下的（不會同步到其他裝置）：\n' + deviceMemories.slice(-20).map(memory => '• ' + memory.text).join('\n');
+          text +=
+            '\n\n這台裝置另外記下的（不會同步到其他裝置）：\n' +
+            deviceMemories
+              .slice(-20)
+              .map((memory) => '• ' + memory.text)
+              .join('\n');
         if (awareness.kind === 'clear-memory' && deviceMemories.length) {
           perception?.forget('all');
           text += '\n這台裝置上記下的也一併清除了。';
@@ -891,26 +1397,55 @@ function V2Conversation({
         // "忘記：…" also reaches the copy this device keeps of the same thing, and only says so when there is one.
         // The line does not say "also": the account may have found nothing to delete. Several notes that only
         // hold the words are listed instead of forgotten: the account goes by the whole text, and so does this.
-        const named = awareness.kind === 'forget' && perception ? agentChatForgetTargets(perception, current) : null;
+        const named =
+          awareness.kind === 'forget' && perception
+            ? agentChatForgetTargets(perception, current)
+            : null;
         if (named?.forget.length) {
-          perception?.forget(named.forget.map(memory => memory.id));
-          text += '\n這台裝置上記下的' + named.forget.map(memory => '「' + memory.text + '」').join('、') + '已經忘掉了。';
+          perception?.forget(named.forget.map((memory) => memory.id));
+          text +=
+            '\n這台裝置上記下的' +
+            named.forget.map((memory) => '「' + memory.text + '」').join('、') +
+            '已經忘掉了。';
         } else if (named?.unsure.length) {
-          text += '\n這台裝置上記下的內容有 ' + named.unsure.length + ' 筆相近（' +
-            named.unsure.slice(0, 5).map(memory => '「' + memory.text + '」').join('、') + (named.unsure.length > 5 ? '等' : '') +
+          text +=
+            '\n這台裝置上記下的內容有 ' +
+            named.unsure.length +
+            ' 筆相近（' +
+            named.unsure
+              .slice(0, 5)
+              .map((memory) => '「' + memory.text + '」')
+              .join('、') +
+            (named.unsure.length > 5 ? '等' : '') +
             '），沒有刪除；要刪的話，請說出其中一筆的完整內容。';
         }
-        setTurns(previous => [...previous, { question: current, taskProfile,
-          reply: { answer: text, steps: [], cards: [], dataRead: true } }]);
-        setRecoverableQuestion(previous => previous === current ? '' : previous);
+        setTurns((previous) => [
+          ...previous,
+          {
+            question: current,
+            taskProfile,
+            reply: { answer: text, steps: [], cards: [], dataRead: true },
+          },
+        ]);
+        setRecoverableQuestion((previous) => (previous === current ? '' : previous));
       } catch (error) {
         if (!scopeSignal.aborted) {
           // The account side cannot be reached: do what this device can do alone and say so,
           // rather than leave the request undone. Editing an account memory has no device counterpart.
-          const handled = !pendingAsk.signal.aborted && awareness.kind !== 'update-memory' && deviceRoute(current) !== null &&
-            await deviceReply(current, '帳號端目前連不上，帳號記憶沒有變動；以下是這台裝置上的結果。') === 'done';
+          const handled =
+            !pendingAsk.signal.aborted &&
+            awareness.kind !== 'update-memory' &&
+            deviceRoute(current) !== null &&
+            (await deviceReply(
+              current,
+              '帳號端目前連不上，帳號記憶沒有變動；以下是這台裝置上的結果。',
+            )) === 'done';
           if (!handled && !scopeSignal.aborted) {
-            setError(pendingAsk.signal.aborted ? '已停止這次查詢；若剛剛送出記憶變更，請先查看最新記憶確認結果。' : agentAwarenessErrorMessage(error));
+            setError(
+              pendingAsk.signal.aborted
+                ? '已停止這次查詢；若剛剛送出記憶變更，請先查看最新記憶確認結果。'
+                : agentAwarenessErrorMessage(error),
+            );
             setRecoverableQuestion(current);
           }
         }
@@ -918,50 +1453,100 @@ function V2Conversation({
         scopeSignal.removeEventListener('abort', abort);
         if (askRequest.current === pendingAsk) askRequest.current = null;
         busy.current = false;
-        if (!scopeSignal.aborted) { setAsking(false); setPending(false); }
+        if (!scopeSignal.aborted) {
+          setAsking(false);
+          setPending(false);
+        }
       }
       return;
     }
     // An instruction to the assistant itself ("提醒我…", "幫我留意…", "記住…") is carried out on this
     // device before a data route can read it as a question about coursework or the calendar.
-    if (!selection && !tronClassSelection && deviceRoute(current) === 'instruction' &&
-      !accountDemoAssistantIntent(current) && !parseCampusMapCommand(current) && !parseCampusEventCommand(current) &&
-      !isAssistantTaskRetryQuestion(current) && parseAssistantFoodPickupIntent(current) === null) {
+    if (
+      !selection &&
+      !tronClassSelection &&
+      deviceRoute(current) === 'instruction' &&
+      !accountDemoAssistantIntent(current) &&
+      !parseCampusMapCommand(current) &&
+      !parseCampusEventCommand(current) &&
+      !isAssistantTaskRetryQuestion(current) &&
+      parseAssistantFoodPickupIntent(current) === null
+    ) {
       await answerOnDevice(current);
       return;
     }
     // Finding time and ordering work are given to the cloud conversation first. Without it, only the
     // student routes below fall back to the device; for any other profile the device answers here,
     // rather than leaving the sentence unanswered or giving the generic role guide.
-    if (!selection && !tronClassSelection && (!consent || !ready) && taskProfile !== 'student' &&
-      agentChatDefersToConversation(perception, current) && !accountDemoAssistantIntent(current) &&
-      !parseCampusMapCommand(current) && !parseCampusEventCommand(current)) {
+    if (
+      !selection &&
+      !tronClassSelection &&
+      (!consent || !ready) &&
+      taskProfile !== 'student' &&
+      agentChatDefersToConversation(perception, current) &&
+      !accountDemoAssistantIntent(current) &&
+      !parseCampusMapCommand(current) &&
+      !parseCampusEventCommand(current)
+    ) {
       await answerOnDevice(current);
       return;
     }
-    const sourceKind = taskProfile === 'student' && !selection && !tronClassSelection && courseworkLocationQuestion(current);
+    const sourceKind =
+      taskProfile === 'student' &&
+      !selection &&
+      !tronClassSelection &&
+      courseworkLocationQuestion(current);
     if (sourceKind) {
       // Only the immediately preceding local read in this conversation can resolve "this one".
       const previous = turns.at(-1)?.reply.local;
       const candidate = previous?.kind === 'personal' ? previous.sourceCoursework : undefined;
-      const source = candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate) ? candidate : undefined;
-      const courseworkTargets = source ? parseAssistantCourseworkTargets(previous?.courseworkTargets).filter(task =>
-        task.workspaceId === source.workspaceId && task.taskId === source.taskId &&
-        task.kind === source.kind && Date.parse(task.dueAt) > Date.now()) : [];
+      const source =
+        candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate)
+          ? candidate
+          : undefined;
+      const courseworkTargets = source
+        ? parseAssistantCourseworkTargets(previous?.courseworkTargets).filter(
+            (task) =>
+              task.workspaceId === source.workspaceId &&
+              task.taskId === source.taskId &&
+              task.kind === source.kind &&
+              Date.parse(task.dueAt) > Date.now(),
+          )
+        : [];
       const content = source
         ? `打開「${source.courseTitle}」的「${source.title}」，就能查看${sourceKind === 'quiz' ? '作答方式與紀錄' : '繳交方式與紀錄'}。`
         : '我還不能確定是哪一份。你可以先問「今天先做什麼？」，或從「課程與作業」選擇。';
-      setTurns(previousTurns => [...previousTurns, { question: current,
-        reply: { answer: content, steps: [], cards: [], courseworkTargets, local: {
-          kind: 'personal', content, serviceIds: source ? [] : ['classroom'], sourceCoursework: source, courseworkTargets,
-        } } }]);
+      setTurns((previousTurns) => [
+        ...previousTurns,
+        {
+          question: current,
+          reply: {
+            answer: content,
+            steps: [],
+            cards: [],
+            courseworkTargets,
+            local: {
+              kind: 'personal',
+              content,
+              serviceIds: source ? [] : ['classroom'],
+              sourceCoursework: source,
+              courseworkTargets,
+            },
+          },
+        },
+      ]);
       setQuestion('');
       setError('');
       return;
     }
     const compoundQuestion = tronClassSelection?.compoundQuestion;
-    const navigationQuestion = !selection && !tronClassSelection ? tronClassExplicitNavigationQuestion(current) : null;
-    const tronClass = taskProfile === 'student' && !selection && !navigationQuestion && (!!tronClassSelection || canAnswerTronClassQuestion(current));
+    const navigationQuestion =
+      !selection && !tronClassSelection ? tronClassExplicitNavigationQuestion(current) : null;
+    const tronClass =
+      taskProfile === 'student' &&
+      !selection &&
+      !navigationQuestion &&
+      (!!tronClassSelection || canAnswerTronClassQuestion(current));
     const tronClassEpoch = tronClassAuthorityEpoch.current;
     if (!tronClass && !selection && accountDemoAssistantIntent(current)) {
       busy.current = true;
@@ -970,15 +1555,29 @@ function V2Conversation({
       setError('');
       setQuestion('');
       try {
-        const demo = await prepareAccountDemoAssistant(current, { context, accountId, schoolId }, undefined, active);
+        const demo = await prepareAccountDemoAssistant(
+          current,
+          { context, accountId, schoolId },
+          undefined,
+          active,
+        );
         if (!active() || !demo) return;
-        setTurns((previous) => [...previous, { question: current, taskProfile,
-          reply: { answer: demo.answer, steps: [], cards: [], demo } }]);
-        setRecoverableQuestion((previous) => previous === current ? '' : previous);
+        setTurns((previous) => [
+          ...previous,
+          {
+            question: current,
+            taskProfile,
+            reply: { answer: demo.answer, steps: [], cards: [], demo },
+          },
+        ]);
+        setRecoverableQuestion((previous) => (previous === current ? '' : previous));
       } catch (failure) {
         if (active()) {
-          setError(failure instanceof Error && !/^[A-Z_]+$/.test(failure.message)
-            ? failure.message : '展示資料目前讀不到，請稍後再試。');
+          setError(
+            failure instanceof Error && !/^[A-Z_]+$/.test(failure.message)
+              ? failure.message
+              : '展示資料目前讀不到，請稍後再試。',
+          );
           setRecoverableQuestion(current);
         }
       } finally {
@@ -988,8 +1587,11 @@ function V2Conversation({
       return;
     }
     const mapCommand = !tronClass && !selection ? parseCampusMapCommand(current) : null;
-    if (mapCommand && assistantRoleToolAllowed(taskProfile, 'get_campus_map') &&
-      (mapCommand.kind === 'place' || assistantRoleToolAllowed(taskProfile, 'get_schedule'))) {
+    if (
+      mapCommand &&
+      assistantRoleToolAllowed(taskProfile, 'get_campus_map') &&
+      (mapCommand.kind === 'place' || assistantRoleToolAllowed(taskProfile, 'get_schedule'))
+    ) {
       await requestCampusMap(mapCommand, current);
       return;
     }
@@ -999,8 +1601,15 @@ function V2Conversation({
         await requestCampusEventPreview({ discovery: { index: eventCommand.index } }, current);
         return;
       }
-      const problem = eventPreparationBlockReason(turns, actionStates.current, journalReadyRef.current);
-      if (problem) { setError(problem); return; }
+      const problem = eventPreparationBlockReason(
+        turns,
+        actionStates.current,
+        journalReadyRef.current,
+      );
+      if (problem) {
+        setError(problem);
+        return;
+      }
       // An unqualified "second one" belongs to the latest displayed context.
       // Explicit activity references can find the last activity list, but an
       // empty/invalid newer list never falls back to a previous successful one.
@@ -1016,25 +1625,36 @@ function V2Conversation({
         eligible.push(turn);
       }
       const source = eventCommand.explicitActivity
-        ? eligible.find(turn => Object.hasOwn(turn.reply, 'eventTargets'))
-        : eligible[0] && Object.hasOwn(eligible[0].reply, 'eventTargets') ? eligible[0] : undefined;
+        ? eligible.find((turn) => Object.hasOwn(turn.reply, 'eventTargets'))
+        : eligible[0] && Object.hasOwn(eligible[0].reply, 'eventTargets')
+          ? eligible[0]
+          : undefined;
       const targets = parseAssistantCampusEventTargets(source?.reply.eventTargets, schoolId);
       const choice = selectCampusEventTarget(targets, eventCommand.selection);
       if (source && 'target' in choice) {
         await previewCampusEvent(source, choice.target, current);
         return;
       }
-      setTurns(previous => [...previous, { question: current, reply: {
-        answer: 'message' in choice ? choice.message : '請先選擇要加入的活動。', steps: [], cards: [],
-        dataRead: true, eventTargets: targets,
-      } }]);
+      setTurns((previous) => [
+        ...previous,
+        {
+          question: current,
+          reply: {
+            answer: 'message' in choice ? choice.message : '請先選擇要加入的活動。',
+            steps: [],
+            cards: [],
+            dataRead: true,
+            eventTargets: targets,
+          },
+        },
+      ]);
       setQuestion('');
       setError('');
-      setRecoverableQuestion(previous => previous === current ? '' : previous);
+      setRecoverableQuestion((previous) => (previous === current ? '' : previous));
       return;
     }
     if (!tronClass && !selection && isAssistantTaskRetryQuestion(current)) {
-      const source = [...turns].reverse().find(turn => {
+      const source = [...turns].reverse().find((turn) => {
         const retry = taskRetryForTurn(turn);
         return retry && retry.expiresAt > Date.now();
       });
@@ -1045,12 +1665,24 @@ function V2Conversation({
       await retryTasks(source, taskRetryForTurn(source)!.stepIds, current);
       return;
     }
-    const publicCompound = !tronClass && !selection && publicCourseCompoundRequest(current, schoolId);
-    const publicCourseIntent = !tronClass && !publicCompound && !selection && resolvePublicCourseAssistantIntent(current, schoolId);
-    const followup = taskProfile === 'student' && !tronClass && !publicCompound && !publicCourseIntent && !selection ? courseworkStudyFollowup(current) : null;
+    const publicCompound =
+      !tronClass && !selection && publicCourseCompoundRequest(current, schoolId);
+    const publicCourseIntent =
+      !tronClass &&
+      !publicCompound &&
+      !selection &&
+      resolvePublicCourseAssistantIntent(current, schoolId);
+    const followup =
+      taskProfile === 'student' &&
+      !tronClass &&
+      !publicCompound &&
+      !publicCourseIntent &&
+      !selection
+        ? courseworkStudyFollowup(current)
+        : null;
     // TronClass supplements of a multi-clause request follow the planner turn
     // and must not hide the coursework it listed.
-    const contextTurn = [...turns].reverse().find(turn => !turn.tronClass?.compoundQuestion);
+    const contextTurn = [...turns].reverse().find((turn) => !turn.tronClass?.compoundQuestion);
     const targets = parseAssistantCourseworkTargets(contextTurn?.reply.courseworkTargets);
     const studyDate = followup?.date ?? contextTurn?.reply.courseworkDate;
     let studySelection = selection;
@@ -1059,10 +1691,20 @@ function V2Conversation({
         const content = targets.length
           ? '要替哪一份安排？請選下方作業或測驗，我會重新核對來源與時段，再列出確認內容。'
           : '請先查詢未交作業，或從剛才的作業清單選擇一份，再幫你找 30 分鐘的準備空堂。';
-        setTurns((previous) => [...previous, { question: current, reply: {
-          answer: content, steps: [], cards: [], dataRead: true,
-          courseworkTargets: targets, courseworkDate: studyDate,
-        } }]);
+        setTurns((previous) => [
+          ...previous,
+          {
+            question: current,
+            reply: {
+              answer: content,
+              steps: [],
+              cards: [],
+              dataRead: true,
+              courseworkTargets: targets,
+              courseworkDate: studyDate,
+            },
+          },
+        ]);
         setQuestion('');
         setError('');
         return;
@@ -1071,39 +1713,96 @@ function V2Conversation({
     }
     // Only the shared, complete pickup request can use the model-free server
     // planner. Its account/session still comes from the authenticated route.
-    const localQuestion = navigationQuestion ?? localScheduleFollowup(current, turns.at(-1)?.reply.local);
-    const readRoute = !tronClass && !publicCompound && !studySelection ? assistantQuestionReadRoute(taskProfile, localQuestion) : null;
+    const localQuestion =
+      navigationQuestion ?? localScheduleFollowup(current, turns.at(-1)?.reply.local);
+    const readRoute =
+      !tronClass && !publicCompound && !studySelection
+        ? assistantQuestionReadRoute(taskProfile, localQuestion)
+        : null;
     const roleBriefing = readRoute?.roleBriefing;
     const roleGuide = readRoute?.roleGuide;
     if (roleGuide) {
-      setTurns(previous => [...previous, { question: current, taskProfile,
-        reply: { answer: roleGuide.answer, roleGuide: roleGuide.profileId,
-          serviceIds: roleGuide.serviceIds, dataRead: true, steps: [], cards: [] } }]);
+      setTurns((previous) => [
+        ...previous,
+        {
+          question: current,
+          taskProfile,
+          reply: {
+            answer: roleGuide.answer,
+            roleGuide: roleGuide.profileId,
+            serviceIds: roleGuide.serviceIds,
+            dataRead: true,
+            steps: [],
+            cards: [],
+          },
+        },
+      ]);
       setQuestion('');
       setError('');
       return;
     }
-    const foodPickup = !tronClass && !studySelection && taskProfile === 'student' && parseAssistantFoodPickupIntent(current) !== null;
+    const foodPickup =
+      !tronClass &&
+      !studySelection &&
+      taskProfile === 'student' &&
+      parseAssistantFoodPickupIntent(current) !== null;
     if (foodPickup && !foodPickupEnabled) return;
-    const local = !publicCompound && !studySelection && !foodPickup && readRoute?.local && answerAssistantLocally(localQuestion, { owner: accountId ? 'platform:' + accountId : '', schoolId }, { deferMissingSchedule: ready && consent, preferCampusReads: readRoute.preferCampusReads });
+    const local =
+      !publicCompound &&
+      !studySelection &&
+      !foodPickup &&
+      readRoute?.local &&
+      answerAssistantLocally(
+        localQuestion,
+        { owner: accountId ? 'platform:' + accountId : '', schoolId },
+        { deferMissingSchedule: ready && consent, preferCampusReads: readRoute.preferCampusReads },
+      );
     if (local && !publicCourseIntent) {
-      setTurns((previous) => [...previous, { question: current,
-        reply: { answer: local.content, steps: [], cards: [], local } }]);
+      setTurns((previous) => [
+        ...previous,
+        { question: current, reply: { answer: local.content, steps: [], cards: [], local } },
+      ]);
       setQuestion('');
       setError('');
       return;
     }
     const personalRead = !publicCompound && !studySelection && !foodPickup && readRoute?.personal;
-    const followthroughRead = taskProfile === 'student' && !tronClass && !studySelection && isAssistantFollowthroughQuestion(current);
+    const followthroughRead =
+      taskProfile === 'student' &&
+      !tronClass &&
+      !studySelection &&
+      isAssistantFollowthroughQuestion(current);
     // Nothing else claims the sentence: answer from what this device has noticed when it has
     // really read the sources involved, or when no cloud answer is possible anyway.
-    if (taskProfile === 'student' && !selection && !tronClassSelection && !tronClass && !publicCompound && !publicCourseIntent &&
-      !personalRead && !studySelection && !foodPickup && !roleBriefing && !followthroughRead &&
-      deviceRoute(current) === 'read' && (!consent || !ready || perception?.grounded(current))) {
+    if (
+      taskProfile === 'student' &&
+      !selection &&
+      !tronClassSelection &&
+      !tronClass &&
+      !publicCompound &&
+      !publicCourseIntent &&
+      !personalRead &&
+      !studySelection &&
+      !foodPickup &&
+      !roleBriefing &&
+      !followthroughRead &&
+      deviceRoute(current) === 'read' &&
+      (!consent || !ready || perception?.grounded(current))
+    ) {
       await answerOnDevice(current);
       return;
     }
-    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup && !roleBriefing && !followthroughRead) return;
+    if (
+      (!consent || !ready) &&
+      !tronClass &&
+      !publicCourseIntent &&
+      !personalRead &&
+      !studySelection &&
+      !foodPickup &&
+      !roleBriefing &&
+      !followthroughRead
+    )
+      return;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -1113,7 +1812,14 @@ function V2Conversation({
     if (scopeSignal.aborted) pendingAsk.abort();
     else scopeSignal.addEventListener('abort', abortForScope, { once: true });
     setAsking(true);
-    setPendingAction('ask');
+    // Name the phase only when the route is already known here; otherwise stay generic.
+    setPendingAction(
+      tronClass || personalRead || followthroughRead
+        ? 'read'
+        : publicCourseIntent
+          ? 'publicCourse'
+          : 'ask',
+    );
     setPending(true);
     setLiveSteps([]);
     // A compound clause follows the planner's reply and must not hide its error.
@@ -1124,66 +1830,136 @@ function V2Conversation({
     let planWithMain = false;
     try {
       if (followthroughRead) {
-        const result = followthrough ? await followthrough.refresh() : {
-          items: [], checkedAt: null, error: '目前尚未啟用這個帳號與校園的持續追蹤，請從首頁核對先前安排。',
-        };
+        const result = followthrough
+          ? await followthrough.refresh()
+          : {
+              items: [],
+              checkedAt: null,
+              error: '目前尚未啟用這個帳號與校園的持續追蹤，請從首頁核對先前安排。',
+            };
         if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
-        setTurns(previous => [...previous, { question: current, taskProfile, reply: {
-          answer: assistantFollowthroughAnswer(result), steps: [], cards: [], dataRead: true,
-        } }]);
-        setRecoverableQuestion(previous => previous === current ? '' : previous);
+        setTurns((previous) => [
+          ...previous,
+          {
+            question: current,
+            taskProfile,
+            reply: {
+              answer: assistantFollowthroughAnswer(result),
+              steps: [],
+              cards: [],
+              dataRead: true,
+            },
+          },
+        ]);
+        setRecoverableQuestion((previous) => (previous === current ? '' : previous));
         return;
       }
       if (tronClass) {
         try {
           const sourceRevision = tronClassObservedGrant.current?.revision;
-          const result = await tronClassAgent.ask(tronClassSelection ?? {
-            question: current, ...(sourceRevision === undefined ? {} : { revision: sourceRevision }),
-          }, pendingAsk.signal);
-          if (pendingAsk.signal.aborted || scopeSignal.aborted || tronClassEpoch !== tronClassAuthorityEpoch.current) return;
+          const result = await tronClassAgent.ask(
+            tronClassSelection ?? {
+              question: current,
+              ...(sourceRevision === undefined ? {} : { revision: sourceRevision }),
+            },
+            pendingAsk.signal,
+          );
+          if (
+            pendingAsk.signal.aborted ||
+            scopeSignal.aborted ||
+            tronClassEpoch !== tronClassAuthorityEpoch.current
+          )
+            return;
           const observed = tronClassObservedGrant.current;
-          if (observed && (observed.revision !== result.revision || observed.version !== result.grantVersion))
+          if (
+            observed &&
+            (observed.revision !== result.revision || observed.version !== result.grantVersion)
+          )
             invalidateTronClassAuthority(pendingAsk);
-          tronClassObservedGrant.current = { revision: result.revision, version: result.grantVersion };
-          setTurns(previous => [...previous, { question: current,
-            reply: { answer: result.answer, steps: [], cards: [], dataRead: true },
-            tronClass: { result, ...(compoundQuestion ? { compoundQuestion } : {}) } }]);
-          setRecoverableQuestion(previous => previous === current ? '' : previous);
+          tronClassObservedGrant.current = {
+            revision: result.revision,
+            version: result.grantVersion,
+          };
+          setTurns((previous) => [
+            ...previous,
+            {
+              question: current,
+              reply: { answer: result.answer, steps: [], cards: [], dataRead: true },
+              tronClass: { result, ...(compoundQuestion ? { compoundQuestion } : {}) },
+            },
+          ]);
+          setRecoverableQuestion((previous) => (previous === current ? '' : previous));
           return result.revision;
         } catch (reason) {
           if (tronClassEpoch !== tronClassAuthorityEpoch.current) return;
-          if (pendingAsk.signal.aborted || scopeSignal.aborted || !(reason instanceof TronClassRequestError)) throw reason;
+          if (
+            pendingAsk.signal.aborted ||
+            scopeSignal.aborted ||
+            !(reason instanceof TronClassRequestError)
+          )
+            throw reason;
           if (isTronClassAuthorityError(reason)) invalidateTronClassAuthority(pendingAsk);
-          if (reason.sourceRevision && tronClassObservedGrant.current?.revision !== reason.sourceRevision)
+          if (
+            reason.sourceRevision &&
+            tronClassObservedGrant.current?.revision !== reason.sourceRevision
+          )
             tronClassObservedGrant.current = { revision: reason.sourceRevision, version: null };
           // The planner already answered the whole request, including any LMS handoff.
-          if (compoundQuestion && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED') return;
-          if (!tronClassSelection && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED') {
+          if (compoundQuestion && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED')
+            return;
+          if (
+            !tronClassSelection &&
+            reason.status === 503 &&
+            reason.code === 'TRONCLASS_DISABLED'
+          ) {
             const navigationQuestion = tronClassDisabledNavigationQuestion(current);
-            const readRoute = navigationQuestion && assistantQuestionReadRoute(taskProfile, navigationQuestion);
-            const navigation = navigationQuestion && readRoute && readRoute.local &&
-              answerAssistantLocally(navigationQuestion, localScope, { preferCampusReads: readRoute.preferCampusReads });
+            const readRoute =
+              navigationQuestion && assistantQuestionReadRoute(taskProfile, navigationQuestion);
+            const navigation =
+              navigationQuestion &&
+              readRoute &&
+              readRoute.local &&
+              answerAssistantLocally(navigationQuestion, localScope, {
+                preferCampusReads: readRoute.preferCampusReads,
+              });
             if (navigation) {
-              setTurns(previous => [...previous, { question: current, taskProfile,
-                reply: { answer: navigation.content, steps: [], cards: [], local: navigation } }]);
-              setRecoverableQuestion(previous => previous === current ? '' : previous);
+              setTurns((previous) => [
+                ...previous,
+                {
+                  question: current,
+                  taskProfile,
+                  reply: { answer: navigation.content, steps: [], cards: [], local: navigation },
+                },
+              ]);
+              setRecoverableQuestion((previous) => (previous === current ? '' : previous));
               return;
             }
             // Queries the Agent cannot serve when the flag is off go back to the
             // original planner, matching merge-base behaviour.
             planWithMain = true;
           } else {
-          setTurns(previous => [...previous, { question: current,
-            reply: { answer: reason.message, steps: [], cards: [], dataRead: true },
-            tronClass: {
-              sourceRevision: tronClassSelection?.revision ?? reason.sourceRevision ?? tronClassObservedGrant.current?.revision,
-              accessRequired: reason.code.includes('AGENT_PERMISSION'),
-              unconnected: reason.status === 401 || /RECONNECT_REQUIRED|NOT_CONNECTED|BINDING_CHANGED/.test(reason.code),
-              ...(compoundQuestion ? { compoundQuestion } : {}),
-            } }]);
+            setTurns((previous) => [
+              ...previous,
+              {
+                question: current,
+                reply: { answer: reason.message, steps: [], cards: [], dataRead: true },
+                tronClass: {
+                  sourceRevision:
+                    tronClassSelection?.revision ??
+                    reason.sourceRevision ??
+                    tronClassObservedGrant.current?.revision,
+                  accessRequired: reason.code.includes('AGENT_PERMISSION'),
+                  unconnected:
+                    reason.status === 401 ||
+                    /RECONNECT_REQUIRED|NOT_CONNECTED|BINDING_CHANGED/.test(reason.code),
+                  ...(compoundQuestion ? { compoundQuestion } : {}),
+                },
+              },
+            ]);
           }
         }
         if (!planWithMain) return;
+        setPendingAction('ask');
       }
       if (publicCourseIntent) {
         const result = await answerPublicCourseQuestion({
@@ -1194,64 +1970,148 @@ function V2Conversation({
           isCurrent: () => !pendingAsk.signal.aborted,
         });
         if (pendingAsk.signal.aborted || !result) return;
-        setTurns((t) => [...t, {
-          question: current,
-          reply: { answer: result.content, steps: [], cards: [] },
-          publicCourse: { read: result.read },
-        }]);
+        setTurns((t) => [
+          ...t,
+          {
+            question: current,
+            reply: { answer: result.content, steps: [], cards: [] },
+            publicCourse: { read: result.read },
+          },
+        ]);
         return;
       }
       if (personalRead) {
         const direct = await withAssistantRequestDeadline(pendingAsk.signal, 45000, (signal) =>
           answerAssistantPersonalQuestion(current, localScope, {
-            context, signal, fallbackOnMissing: ready && consent,
-          }));
+            context,
+            signal,
+            fallbackOnMissing: ready && consent,
+          }),
+        );
         if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
         if (direct) {
-          setTurns((previous) => [...previous, { question: current,
-            reply: { answer: direct.content, steps: [], cards: [], local: direct,
-              courseworkTargets: parseAssistantCourseworkTargets(direct.courseworkTargets) } }]);
-          setRecoverableQuestion((previous) => previous === current ? '' : previous);
+          setTurns((previous) => [
+            ...previous,
+            {
+              question: current,
+              reply: {
+                answer: direct.content,
+                steps: [],
+                cards: [],
+                local: direct,
+                courseworkTargets: parseAssistantCourseworkTargets(direct.courseworkTargets),
+              },
+            },
+          ]);
+          setRecoverableQuestion((previous) => (previous === current ? '' : previous));
           return;
         }
+        // Nothing to answer from the read alone; any cloud answer is the next phase.
+        setPendingAction('ask');
       }
       if ((!ready || !consent) && !studySelection && !foodPickup && !roleBriefing) {
         // The live reader had nothing to give: what this device noticed may still answer it.
-        if (taskProfile === 'student' && !selection && !tronClassSelection && deviceRoute(current) === 'read') await deviceReply(current);
+        if (
+          taskProfile === 'student' &&
+          !selection &&
+          !tronClassSelection &&
+          deviceRoute(current) === 'read'
+        )
+          await deviceReply(current);
         return;
       }
-      const history = studySelection || foodPickup || roleBriefing ? [] : turns.filter((turn) => (turn.taskProfile ?? 'student') === taskProfile &&
-        !turn.tronClass && !turn.publicCourse && !turn.reply.local && !turn.reply.demo && !turn.reply.dataRead && turn.reply.publicCourseResults === undefined &&
-        turn.reply.eventTargets === undefined && !turn.reply.campusEventPreview &&
-        !turn.reply.steps.some((step) => step.name === 'get_imported_academics')).slice(-6).flatMap((t) => [
-        { role: 'user', content: t.question },
-        { role: 'assistant', content: assistantAnswerWithExecution(t, actionStates.current) },
-      ]);
+      const history =
+        studySelection || foodPickup || roleBriefing
+          ? []
+          : turns
+              .filter(
+                (turn) =>
+                  (turn.taskProfile ?? 'student') === taskProfile &&
+                  !turn.tronClass &&
+                  !turn.publicCourse &&
+                  !turn.reply.local &&
+                  !turn.reply.demo &&
+                  !turn.reply.dataRead &&
+                  turn.reply.publicCourseResults === undefined &&
+                  turn.reply.eventTargets === undefined &&
+                  !turn.reply.campusEventPreview &&
+                  !turn.reply.steps.some((step) => step.name === 'get_imported_academics'),
+              )
+              .slice(-6)
+              .flatMap((t) => [
+                { role: 'user', content: t.question },
+                {
+                  role: 'assistant',
+                  content: assistantAnswerWithExecution(t, actionStates.current),
+                },
+              ]);
       const studyTarget = studySelection ? courseworkStudyTarget(studySelection) : undefined;
       // Progress belongs to this ask only; a stop or scope change ignores later events.
       const onStep = (step: AssistantLiveStep) => {
         if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
-        setLiveSteps(previous => [...previous, step].slice(-12));
+        setLiveSteps((previous) => [...previous, step].slice(-12));
       };
       // With consent, the model also gets this device's short picture of the user's moment, as quoted data.
-      const situation = consent && perception?.enabled && !studySelection && !foodPickup && !roleBriefing ? perception.situation() : '';
-      let reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
-        ...(studyTarget ? { studyTarget } : {}), ...(situation ? { situation } : {}) }, pendingAsk.signal, onStep);
+      const situation =
+        consent && perception?.enabled && !studySelection && !foodPickup && !roleBriefing
+          ? perception.situation()
+          : '';
+      let reply = await send(
+        'ask',
+        {
+          question: current,
+          history,
+          consent,
+          taskProfile,
+          routeToken: routeToken.current,
+          ...(studyTarget ? { studyTarget } : {}),
+          ...(situation ? { situation } : {}),
+        },
+        pendingAsk.signal,
+        onStep,
+      );
       if (reply.bootstrap) {
         conversation.current = reply.conversationId;
         routeToken.current = reply.routeToken;
-        reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
-          ...(studyTarget ? { studyTarget } : {}), ...(situation ? { situation } : {}) }, pendingAsk.signal, onStep);
+        reply = await send(
+          'ask',
+          {
+            question: current,
+            history,
+            consent,
+            taskProfile,
+            routeToken: routeToken.current,
+            ...(studyTarget ? { studyTarget } : {}),
+            ...(situation ? { situation } : {}),
+          },
+          pendingAsk.signal,
+          onStep,
+        );
       }
       if (roleBriefing && !isAssistantRoleBriefingReply(reply, taskProfile))
         throw new Error('這次工作整理的來源或情境尚未通過核對，請重新查詢。');
-      reply = { ...reply, demo: undefined, cards: reply.cards.map((card: V2Card) => ({ ...card, conversationId: conversation.current })) };
-      if (publicCompound || reply.publicCourseResults !== undefined || reply.eventTargets !== undefined ||
-        reply.campusEventPreview || parseAssistantTaskPlan(reply.taskPlan)) reply.dataRead = true;
-      if (reply.eventTargets !== undefined) reply.eventTargets = parseAssistantCampusEventTargets(reply.eventTargets, schoolId);
+      reply = {
+        ...reply,
+        demo: undefined,
+        cards: reply.cards.map((card: V2Card) => ({
+          ...card,
+          conversationId: conversation.current,
+        })),
+      };
+      if (
+        publicCompound ||
+        reply.publicCourseResults !== undefined ||
+        reply.eventTargets !== undefined ||
+        reply.campusEventPreview ||
+        parseAssistantTaskPlan(reply.taskPlan)
+      )
+        reply.dataRead = true;
+      if (reply.eventTargets !== undefined)
+        reply.eventTargets = parseAssistantCampusEventTargets(reply.eventTargets, schoolId);
       // The last selected source stays an untrusted hint for a fresh read, never a model-history fact.
       reply.courseworkTargets = parseAssistantCourseworkTargets(
-        reply.courseworkTargets ?? (studySelection ? [studySelection.target] : undefined));
+        reply.courseworkTargets ?? (studySelection ? [studySelection.target] : undefined),
+      );
       if (studySelection) {
         reply.dataRead = true;
         reply.courseworkDate = studySelection.date;
@@ -1259,22 +2119,53 @@ function V2Conversation({
       if (foodPickup) reply.dataRead = true;
       if (reply.cards.length) {
         for (const card of turns.flatMap((turn) => turn.reply.cards)) {
-          if ((card.conversationId || conversation.current) === conversation.current && canConfirmAction(actionStates.current[card.mutationId]))
+          if (
+            (card.conversationId || conversation.current) === conversation.current &&
+            canConfirmAction(actionStates.current[card.mutationId])
+          )
             setAction(card, { status: 'superseded' });
         }
       }
       // What the sentence says about the user is noted on this device, with a receipt that can take it back.
-      const learned = consent && !selection && !tronClassSelection && !studySelection && !foodPickup && !roleBriefing
-        ? perception?.learn(current) ?? [] : [];
-      setTurns((t) => [...t, { question: current, reply, taskProfile, conversationId: conversation.current,
-        ...(learned.length ? { perception: { links: [], suggestions: [], basis: '',
-          saved: learned.map(memory => ({ id: memory.id, text: memory.text })) } } : {}) }]);
-      setRecoverableQuestion((previous) => previous === current ? '' : previous);
+      const learned =
+        consent &&
+        !selection &&
+        !tronClassSelection &&
+        !studySelection &&
+        !foodPickup &&
+        !roleBriefing
+          ? (perception?.learn(current) ?? [])
+          : [];
+      setTurns((t) => [
+        ...t,
+        {
+          question: current,
+          reply,
+          taskProfile,
+          conversationId: conversation.current,
+          ...(learned.length
+            ? {
+                perception: {
+                  links: [],
+                  suggestions: [],
+                  basis: '',
+                  saved: learned.map((memory) => ({ id: memory.id, text: memory.text })),
+                },
+              }
+            : {}),
+        },
+      ]);
+      setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
       if (tronClass && tronClassEpoch !== tronClassAuthorityEpoch.current) return;
       if (!controller.current?.signal.aborted) {
-        setError(pendingAsk.signal.aborted ? '已停止這次回答。原問題已保留，沒有執行任何確認操作。'
-          : e instanceof Error ? e.message : '查詢失敗');
+        setError(
+          pendingAsk.signal.aborted
+            ? '已停止這次回答。原問題已保留，沒有執行任何確認操作。'
+            : e instanceof Error
+              ? e.message
+              : '查詢失敗',
+        );
         if (!selection && !tronClassSelection) setRecoverableQuestion(current);
       }
     } finally {
@@ -1292,7 +2183,8 @@ function V2Conversation({
   async function applyCalendarResult(card: V2Card, raw: unknown): Promise<boolean> {
     if (card.schoolId !== schoolId) throw new Error('校園已切換，請重新開啟確認卡。');
     const lifetime = controller.current;
-    const operationActive = () => !!lifetime && controller.current === lifetime && !lifetime.signal.aborted;
+    const operationActive = () =>
+      !!lifetime && controller.current === lifetime && !lifetime.signal.aborted;
     if (!operationActive()) return false;
     const result = parseAssistantCalendarExecutionResult(raw, calendarExpectation(card));
     if (result.status === 'verified') {
@@ -1304,35 +2196,56 @@ function V2Conversation({
         localMessage = error instanceof Error ? error.message : '此裝置尚未更新，請重新核對。';
       }
       if (!operationActive()) return false;
-      if (!localMessage && needsCourseworkTracking(card, restoredCalendarCards.current.has(card.mutationId))) {
+      if (
+        !localMessage &&
+        needsCourseworkTracking(card, restoredCalendarCards.current.has(card.mutationId))
+      ) {
         try {
-          const followup = await retainAssistantCourseworkTracking({ scope: localScope, context,
-            conversationId: card.conversationId || conversation.current, card, receipt: result,
-            active: operationActive, read: input => send('followup', input) });
+          const followup = await retainAssistantCourseworkTracking({
+            scope: localScope,
+            context,
+            conversationId: card.conversationId || conversation.current,
+            card,
+            receipt: result,
+            active: operationActive,
+            read: (input) => send('followup', input),
+          });
           if (followup && followup.calendar !== 'matching')
-            verificationWarning = '行程的最新狀態仍需確認，原安排與追蹤紀錄已保留。請重新核對或查看行事曆。';
+            verificationWarning =
+              '行程的最新狀態仍需確認，原安排與追蹤紀錄已保留。請重新核對或查看行事曆。';
         } catch (error) {
-          verificationWarning = '行程已核對，但安排追蹤尚未接續。' +
+          verificationWarning =
+            '行程已核對，但安排追蹤尚未接續。' +
             (error instanceof Error ? error.message : '請重新核對原操作。');
         }
       }
       if (!operationActive()) return false;
-      setAction(card, { status: 'verified', receipt: result,
-        local: localMessage ? 'unavailable' : 'ready', ...(localMessage ? { localMessage } : {}),
-        ...(verificationWarning ? { verificationWarning } : {}) });
+      setAction(card, {
+        status: 'verified',
+        receipt: result,
+        local: localMessage ? 'unavailable' : 'ready',
+        ...(localMessage ? { localMessage } : {}),
+        ...(verificationWarning ? { verificationWarning } : {}),
+      });
       if (!localMessage && !verificationWarning) forgetCalendar(card);
       return !localMessage && !verificationWarning;
     }
     if (result.status === 'revoked') {
       setAction(card, { status: 'cancelled' });
       if (active()) forgetCalendar(card);
-    }
-    else if (result.status === 'conflict')
-      setAction(card, { status: 'conflict', message: '這筆紀錄已變更，與確認內容不同；現有資料已保留，請開啟行事曆核對。' });
-    else setAction(card, { status: 'absent', retryable: result.retryable,
-      message: result.retryable
-        ? '查核時尚未找到這筆行程。可以用原確認重試，系統會防止重複建立。'
-        : '查核時尚未找到相符行程，原確認目前不能再執行。若先前曾送出，請再次核對結果。' });
+    } else if (result.status === 'conflict')
+      setAction(card, {
+        status: 'conflict',
+        message: '這筆紀錄已變更，與確認內容不同；現有資料已保留，請開啟行事曆核對。',
+      });
+    else
+      setAction(card, {
+        status: 'absent',
+        retryable: result.retryable,
+        message: result.retryable
+          ? '查核時尚未找到這筆行程。可以用原確認重試，系統會防止重複建立。'
+          : '查核時尚未找到相符行程，原確認目前不能再執行。若先前曾送出，請再次核對結果。',
+      });
     return false;
   }
   async function checkCalendar(card: V2Card): Promise<boolean> {
@@ -1345,10 +2258,16 @@ function V2Conversation({
       return await applyCalendarResult(card, await sendCard('reconcile', card));
     } catch {
       if (previous?.status === 'verified') {
-        setAction(card, { ...previous, verificationWarning: '這次查核未完成，以下保留上次已核對的結果與時間。' });
+        setAction(card, {
+          ...previous,
+          verificationWarning: '這次查核未完成，以下保留上次已核對的結果與時間。',
+        });
         return false;
       }
-      setAction(card, { status: 'unknown', message: '尚未核對執行結果。請重新核對同一筆操作，避免重複新增；後續安排已暫停。' });
+      setAction(card, {
+        status: 'unknown',
+        message: '尚未核對執行結果。請重新核對同一筆操作，避免重複新增；後續安排已暫停。',
+      });
       return false;
     }
   }
@@ -1356,9 +2275,16 @@ function V2Conversation({
     if (busy.current) return;
     // Selection previews promise a separate decision for every retained item.
     // Keep this guard even when a caller bypasses the presentation controls.
-    if (cards.length > 1 && cards.some(card => turns.some(turn =>
-      turn.reply.cards.some(item => item.mutationId === card.mutationId) &&
-      individualConfirmationTurns.current.has(turn)))) {
+    if (
+      cards.length > 1 &&
+      cards.some((card) =>
+        turns.some(
+          (turn) =>
+            turn.reply.cards.some((item) => item.mutationId === card.mutationId) &&
+            individualConfirmationTurns.current.has(turn),
+        ),
+      )
+    ) {
       if (active()) setError('請逐張核對並確認保留項目；這次沒有送出任何行程。');
       return;
     }
@@ -1369,21 +2295,36 @@ function V2Conversation({
     try {
       for (const card of cards) {
         if (!active()) break;
-        const turn = turns.find((value) => value.reply.cards.some((item) => item.mutationId === card.mutationId));
-        const index = turn?.reply.cards.findIndex((item) => item.mutationId === card.mutationId) ?? -1;
-        if (!turn || index < 0 || card.schoolId !== schoolId ||
+        const turn = turns.find((value) =>
+          value.reply.cards.some((item) => item.mutationId === card.mutationId),
+        );
+        const index =
+          turn?.reply.cards.findIndex((item) => item.mutationId === card.mutationId) ?? -1;
+        if (
+          !turn ||
+          index < 0 ||
+          card.schoolId !== schoolId ||
           !canConfirmAction(actionStates.current[card.mutationId]) ||
-          !priorCalendarActionsVerified(turn.reply.cards, index, actionStates.current)) break;
+          !priorCalendarActionsVerified(turn.reply.cards, index, actionStates.current)
+        )
+          break;
         if (card.tool === 'propose_personal_event') {
           const cleared = clearTurnDraft(turn);
-          if (!cleared.ok) { setError(cleared.message || '草稿尚未確認清除，這次操作尚未送出。'); break; }
+          if (!cleared.ok) {
+            setError(cleared.message || '草稿尚未確認清除，這次操作尚未送出。');
+            break;
+          }
           try {
             if (card.coursework === true)
               assertTodayAgentFollowupCapacity(localScope, card.mutationId);
             await assertAssistantCalendarLocalReady(card.args, localScope, active);
             rememberCalendar(card);
           } catch (error) {
-            setAction(card, { status: 'blocked', message: error instanceof Error ? error.message : '目前無法核對這台裝置的行程，尚未送出。' });
+            setAction(card, {
+              status: 'blocked',
+              message:
+                error instanceof Error ? error.message : '目前無法核對這台裝置的行程，尚未送出。',
+            });
             break;
           }
         }
@@ -1393,13 +2334,20 @@ function V2Conversation({
         try {
           const result = await sendCard('confirm', card);
           if (card.tool === 'propose_personal_event') {
-            if (!await applyCalendarResult(card, result)) break;
+            if (!(await applyCalendarResult(card, result))) break;
           } else {
-            const expectedHref = card.tool === 'propose_open_page' ? card.destination : card.args.href;
+            const expectedHref =
+              card.tool === 'propose_open_page' ? card.destination : card.args.href;
             const href = typeof result.href === 'string' ? inAppHref(result.href) : null;
             if (!href || href !== expectedHref) throw new Error('服務結果尚未核對。');
-            setAction(card, { status: 'handoff', href,
-              message: card.tool === 'propose_food_order' ? '點餐內容已備妥，請到點餐頁完成確認與付款。' : '服務入口已備妥。' });
+            setAction(card, {
+              status: 'handoff',
+              href,
+              message:
+                card.tool === 'propose_food_order'
+                  ? '點餐內容已備妥，請到點餐頁完成確認與付款。'
+                  : '服務入口已備妥。',
+            });
           }
         } catch (error) {
           if (!active()) break;
@@ -1412,9 +2360,12 @@ function V2Conversation({
           }
           // A lost response may follow a committed write. Recovery is read-only.
           if (card.tool === 'propose_personal_event') {
-            if (!await checkCalendar(card)) break;
+            if (!(await checkCalendar(card))) break;
           } else {
-            setAction(card, { status: 'unknown', message: '服務結果尚未核對，請到服務頁確認，避免重複送出。' });
+            setAction(card, {
+              status: 'unknown',
+              message: '服務結果尚未核對，請到服務頁確認，避免重複送出。',
+            });
             break;
           }
         }
@@ -1427,41 +2378,72 @@ function V2Conversation({
       if (!controller.current?.signal.aborted) setPending(false);
     }
   }
-  async function revisePlan(turn: V2Turn, instruction: string, protectedIndices: readonly number[] = []): Promise<{ ok: boolean; message: string }> {
-    if (turn.reply.campusEventPreview) return { ok: false, message: '這是活動來源行程，請重新查詢來源後再準備。' };
+  async function revisePlan(
+    turn: V2Turn,
+    instruction: string,
+    protectedIndices: readonly number[] = [],
+  ): Promise<{ ok: boolean; message: string }> {
+    if (turn.reply.campusEventPreview)
+      return { ok: false, message: '這是活動來源行程，請重新查詢來源後再準備。' };
     if (busy.current || !active() || !ready || !revisionConsent.current)
       return { ok: false, message: '請先等目前操作完成，並同意模型處理後再重新預覽。' };
-    const continuing = revisionTurns.current.has(turn) && turn.reply.cards.every(card =>
-      actionStates.current[card.mutationId] === undefined || actionStates.current[card.mutationId]?.status === 'cancelled');
-    if (!turns.includes(turn) || turn.reply.cards.some(card => card.schoolId !== schoolId) ||
+    const continuing =
+      revisionTurns.current.has(turn) &&
+      turn.reply.cards.every(
+        (card) =>
+          actionStates.current[card.mutationId] === undefined ||
+          actionStates.current[card.mutationId]?.status === 'cancelled',
+      );
+    if (
+      !turns.includes(turn) ||
+      turn.reply.cards.some((card) => card.schoolId !== schoolId) ||
       hasUnresolvedAssistantAction(actionStates.current) ||
-      (!isUnattemptedCalendarPlan(turn, actionStates.current) && !continuing))
+      (!isUnattemptedCalendarPlan(turn, actionStates.current) && !continuing)
+    )
       return { ok: false, message: '原提議尚未完成核對，請先核對原操作結果；這次沒有產生新安排。' };
     let current: string;
     let before: PlanRevisionEvent[];
     let protection: PlanProtection | undefined;
     try {
       before = getPlanRevisionEvents(turn);
-      protection = createPlanProtection(turn.reply.cards.map(card => card.args), protectedIndices);
+      protection = createPlanProtection(
+        turn.reply.cards.map((card) => card.args),
+        protectedIndices,
+      );
       if (protection && protection.protectedIndices.length === protection.originalEvents.length)
-        return { ok: false, message: isUnattemptedCalendarPlan(turn, actionStates.current)
-          ? '已選擇全部保留原樣，不需要重新預覽；原確認卡保持原狀。'
-          : '已選擇全部保留原樣，但原提議已撤銷，不能恢復舊確認卡；這次沒有送出新的要求。' };
+        return {
+          ok: false,
+          message: isUnattemptedCalendarPlan(turn, actionStates.current)
+            ? '已選擇全部保留原樣，不需要重新預覽；原確認卡保持原狀。'
+            : '已選擇全部保留原樣，但原提議已撤銷，不能恢復舊確認卡；這次沒有送出新的要求。',
+        };
       current = buildPlanRevisionQuestion(turn, instruction, protectedIndices);
+    } catch (cause) {
+      return {
+        ok: false,
+        message: cause instanceof Error ? cause.message : '請核對修改條件後再試。',
+      };
     }
-    catch (cause) { return { ok: false, message: cause instanceof Error ? cause.message : '請核對修改條件後再試。' }; }
 
     const cleared = clearTurnDraft(turn);
-    if (!cleared.ok) return { ok: false, message: cleared.message || '草稿尚未確認清除，這次操作尚未送出。' };
+    if (!cleared.ok)
+      return { ok: false, message: cleared.message || '草稿尚未確認清除，這次操作尚未送出。' };
 
     // Keep the original signed cards intact. A failed cancellation is never
     // permission to create another operation with the same intended outcome.
     revisionTurns.current.add(turn);
-    if (turn.reply.cards.some(card => actionStates.current[card.mutationId] === undefined))
+    if (turn.reply.cards.some((card) => actionStates.current[card.mutationId] === undefined))
       await cancel(turn, 0);
     if (!active()) return { ok: false, message: '已離開原對話，沒有加入新預覽。' };
-    if (!turn.reply.cards.every(card => actionStates.current[card.mutationId]?.status === 'cancelled'))
-      return { ok: false, message: '原提議尚未全部撤銷。請先重新核對原操作結果，已儲存的行程不會被重新建立。' };
+    if (
+      !turn.reply.cards.every(
+        (card) => actionStates.current[card.mutationId]?.status === 'cancelled',
+      )
+    )
+      return {
+        ok: false,
+        message: '原提議尚未全部撤銷。請先重新核對原操作結果，已儲存的行程不會被重新建立。',
+      };
     if (!revisionConsent.current)
       return { ok: false, message: '舊提議已撤銷；模型同意已關閉，這次沒有送出新的預覽要求。' };
 
@@ -1488,44 +2470,95 @@ function V2Conversation({
       if (!active() || !revisionConsent.current)
         return { ok: false, message: '模型同意已關閉或對話已變更，這次回覆沒有加入新預覽。' };
       if (!Array.isArray(reply.cards) || reply.cards.length === 0)
-        return { ok: false, message: '尚未取得新預覽，舊提議已撤銷。請補充明確日期、時段或其他條件後再試。'
-          + (typeof reply.answer === 'string' ? ' ' + reply.answer.slice(0, 400) : '') };
-      const previousIds = new Set([...rejectedProposalIds.current, ...turns.flatMap(value => value.reply.cards.map(card => card.mutationId))]);
-      if (new Set(reply.cards.map((card: V2Card) => card.mutationId)).size !== reply.cards.length ||
-        reply.cards.some((card: V2Card) => card.tool !== 'propose_personal_event' || card.schoolId !== schoolId ||
-        typeof card.mutationId !== 'string' || !card.mutationId || previousIds.has(card.mutationId) ||
-        typeof card.token !== 'string' || !card.token))
-        return { ok: false, message: '尚未取得新的純行程預覽。舊提議已撤銷，其他服務請另外提出並分開確認。' };
+        return {
+          ok: false,
+          message:
+            '尚未取得新預覽，舊提議已撤銷。請補充明確日期、時段或其他條件後再試。' +
+            (typeof reply.answer === 'string' ? ' ' + reply.answer.slice(0, 400) : ''),
+        };
+      const previousIds = new Set([
+        ...rejectedProposalIds.current,
+        ...turns.flatMap((value) => value.reply.cards.map((card) => card.mutationId)),
+      ]);
+      if (
+        new Set(reply.cards.map((card: V2Card) => card.mutationId)).size !== reply.cards.length ||
+        reply.cards.some(
+          (card: V2Card) =>
+            card.tool !== 'propose_personal_event' ||
+            card.schoolId !== schoolId ||
+            typeof card.mutationId !== 'string' ||
+            !card.mutationId ||
+            previousIds.has(card.mutationId) ||
+            typeof card.token !== 'string' ||
+            !card.token,
+        )
+      )
+        return {
+          ok: false,
+          message: '尚未取得新的純行程預覽。舊提議已撤銷，其他服務請另外提出並分開確認。',
+        };
       if (protection) {
-        const preservation = validatePlanProtection(protection, reply.cards.map((card: V2Card) => card.args));
+        const preservation = validatePlanProtection(
+          protection,
+          reply.cards.map((card: V2Card) => card.args),
+        );
         if (!preservation.ok) {
           for (const card of reply.cards) rejectedProposalIds.current.add(card.mutationId);
-          return { ok: false, message: '新預覽不符合保留條件，沒有提供新的可確認提議。' + preservation.message + ' 修改條件與保留選擇已保留，請調整後再試。' };
+          return {
+            ok: false,
+            message:
+              '新預覽不符合保留條件，沒有提供新的可確認提議。' +
+              preservation.message +
+              ' 修改條件與保留選擇已保留，請調整後再試。',
+          };
         }
       }
       const after = getPlanRevisionEvents({ question: current, reply });
-      reply = { ...reply, demo: undefined, cards: reply.cards.map((card: V2Card) => ({ ...card, conversationId: conversation.current })) };
-      for (const card of turns.flatMap(value => value.reply.cards)) {
-        if ((card.conversationId || conversation.current) === conversation.current && canConfirmAction(actionStates.current[card.mutationId]))
+      reply = {
+        ...reply,
+        demo: undefined,
+        cards: reply.cards.map((card: V2Card) => ({
+          ...card,
+          conversationId: conversation.current,
+        })),
+      };
+      for (const card of turns.flatMap((value) => value.reply.cards)) {
+        if (
+          (card.conversationId || conversation.current) === conversation.current &&
+          canConfirmAction(actionStates.current[card.mutationId])
+        )
           setAction(card, { status: 'superseded' });
       }
       const revisedTurn = { question: '修改原先安排：' + instruction.trim(), reply };
-      const protectedEvents = protection.protectedIndices.map(index => protection.originalEvents[index]);
+      const protectedEvents = protection.protectedIndices.map(
+        (index) => protection.originalEvents[index],
+      );
       const sameEvent = (left: PlanRevisionEvent, right: PlanRevisionEvent) =>
-        ['title', 'date', 'endDate', 'allDay', 'startTime', 'endTime'].every(field =>
-          Object.hasOwn(left, field) === Object.hasOwn(right, field) &&
-          left[field as keyof PlanRevisionEvent] === right[field as keyof PlanRevisionEvent]);
-      protectedSelections.current.set(revisedTurn, after.flatMap((event, index) =>
-        protectedEvents.some(locked => sameEvent(event, locked)) ? [index] : []));
-      if (individualConfirmationTurns.current.has(turn)) individualConfirmationTurns.current.add(revisedTurn);
+        ['title', 'date', 'endDate', 'allDay', 'startTime', 'endTime'].every(
+          (field) =>
+            Object.hasOwn(left, field) === Object.hasOwn(right, field) &&
+            left[field as keyof PlanRevisionEvent] === right[field as keyof PlanRevisionEvent],
+        );
+      protectedSelections.current.set(
+        revisedTurn,
+        after.flatMap((event, index) =>
+          protectedEvents.some((locked) => sameEvent(event, locked)) ? [index] : [],
+        ),
+      );
+      if (individualConfirmationTurns.current.has(turn))
+        individualConfirmationTurns.current.add(revisedTurn);
       // Comparison is local presentation data, never a replacement for signed cards.
       planComparisons.current.set(revisedTurn, { before, after });
-      setTurns(previous => [...previous, revisedTurn]);
+      setTurns((previous) => [...previous, revisedTurn]);
       revisionTurns.current.delete(turn);
       return { ok: true, message: '這次重新預覽沒有寫入行程。請核對下方新卡，再決定是否確認。' };
     } catch (cause) {
-      return { ok: false, message: '尚未取得新預覽，舊提議已撤銷，修改條件已保留。'
-        + (cause instanceof Error ? ' ' + cause.message : '請稍後重試。') };
+      return {
+        ok: false,
+        message:
+          '尚未取得新預覽，舊提議已撤銷，修改條件已保留。' +
+          (cause instanceof Error ? ' ' + cause.message : '請稍後重試。'),
+      };
     } finally {
       busy.current = false;
       if (active()) setPending(false);
@@ -1540,75 +2573,149 @@ function V2Conversation({
   async function reviseShift(turn: V2Turn, change: PlanShiftChange) {
     return reviseDirectPlan(turn, { kind: 'shift', change });
   }
-  async function reviseDirectPlan(turn: V2Turn, request:
-    | { kind: 'time'; change: PrecisePlanRevisionChange }
-    | { kind: 'selection'; keepMutationIds: string[] }
-    | { kind: 'shift'; change: PlanShiftChange },
+  async function reviseDirectPlan(
+    turn: V2Turn,
+    request:
+      | { kind: 'time'; change: PrecisePlanRevisionChange }
+      | { kind: 'selection'; keepMutationIds: string[] }
+      | { kind: 'shift'; change: PlanShiftChange },
   ): Promise<{ ok: boolean; message: string }> {
-    if (turn.reply.campusEventPreview) return { ok: false, message: '這是活動來源行程，請重新查詢來源後再準備。' };
-    const selecting = request.kind === 'selection', shifting = request.kind === 'shift';
-    const attempts = selecting ? selectionRevisionTurns.current : shifting ? shiftRevisionTurns.current : preciseRevisionTurns.current;
+    if (turn.reply.campusEventPreview)
+      return { ok: false, message: '這是活動來源行程，請重新查詢來源後再準備。' };
+    const selecting = request.kind === 'selection',
+      shifting = request.kind === 'shift';
+    const attempts = selecting
+      ? selectionRevisionTurns.current
+      : shifting
+        ? shiftRevisionTurns.current
+        : preciseRevisionTurns.current;
     if (busy.current || !active() || !journalReadyRef.current)
-      return { ok: false, message: selecting
-        ? '請先等目前操作與原結果核對完成，再選擇要建立的行程。'
-        : '請先等目前操作與原結果核對完成，再調整時間。' };
-    const continuing = attempts.has(turn) && turn.reply.cards.every(card =>
-      actionStates.current[card.mutationId] === undefined || actionStates.current[card.mutationId]?.status === 'cancelled');
-    if (!turns.includes(turn) || turn.reply.cards.some(card => card.schoolId !== schoolId) ||
+      return {
+        ok: false,
+        message: selecting
+          ? '請先等目前操作與原結果核對完成，再選擇要建立的行程。'
+          : '請先等目前操作與原結果核對完成，再調整時間。',
+      };
+    const continuing =
+      attempts.has(turn) &&
+      turn.reply.cards.every(
+        (card) =>
+          actionStates.current[card.mutationId] === undefined ||
+          actionStates.current[card.mutationId]?.status === 'cancelled',
+      );
+    if (
+      !turns.includes(turn) ||
+      turn.reply.cards.some((card) => card.schoolId !== schoolId) ||
       hasUnresolvedAssistantAction(actionStates.current) ||
-      (!isUnattemptedCalendarPlan(turn, actionStates.current) && !continuing))
-      return { ok: false, message: '原提議尚未完成核對，這次不會建立新預覽；已寫入的行程不能由此修改。' };
-    let edit: { before: PlanRevisionEvent[]; after: PlanRevisionEvent[]; changed: boolean;
-      label: string; preciseIndex?: number; retainedIndices?: number[]; shiftedIndices?: number[]; offsetMinutes?: number };
+      (!isUnattemptedCalendarPlan(turn, actionStates.current) && !continuing)
+    )
+      return {
+        ok: false,
+        message: '原提議尚未完成核對，這次不會建立新預覽；已寫入的行程不能由此修改。',
+      };
+    let edit: {
+      before: PlanRevisionEvent[];
+      after: PlanRevisionEvent[];
+      changed: boolean;
+      label: string;
+      preciseIndex?: number;
+      retainedIndices?: number[];
+      shiftedIndices?: number[];
+      offsetMinutes?: number;
+    };
     try {
       if (request.kind === 'time') {
         const time = buildPrecisePlanRevision(turn, request.change);
         edit = { ...time, preciseIndex: time.index };
       } else if (request.kind === 'shift') {
-        const shift = buildShiftPlanRevision(turn, request.change, protectedSelections.current.get(turn) ?? []);
+        const shift = buildShiftPlanRevision(
+          turn,
+          request.change,
+          protectedSelections.current.get(turn) ?? [],
+        );
         edit = { ...shift, shiftedIndices: shift.selectedIndices };
       } else {
         const selected = buildPlanSelection(turn, request.keepMutationIds);
-        edit = { ...selected, retainedIndices: selected.keptIndices,
-          label: `保留 ${selected.after.length} 項，不建立 ${selected.before.length - selected.after.length} 項` };
+        edit = {
+          ...selected,
+          retainedIndices: selected.keptIndices,
+          label: `保留 ${selected.after.length} 項，不建立 ${selected.before.length - selected.after.length} 項`,
+        };
       }
     } catch (cause) {
-      return { ok: false, message: cause instanceof Error ? cause.message : '請核對要調整的原提議。' };
+      return {
+        ok: false,
+        message: cause instanceof Error ? cause.message : '請核對要調整的原提議。',
+      };
     }
     if (!edit.changed)
-      return { ok: false, message: selecting
-        ? '尚未排除任何項目，這次不會重新預覽；請查看原確認卡的狀態。'
-        : '日期與時間沒有變更，這次不會重新預覽；請查看原確認卡的狀態。' };
+      return {
+        ok: false,
+        message: selecting
+          ? '尚未排除任何項目，這次不會重新預覽；請查看原確認卡的狀態。'
+          : '日期與時間沒有變更，這次不會重新預覽；請查看原確認卡的狀態。',
+      };
     const cancellingAll = selecting && edit.after.length === 0;
     if (!cancellingAll && !routeToken.current)
       return { ok: false, message: '原提議來源已失效，請重新取得有效的行程預覽。' };
     const input = {
       routeToken: routeToken.current,
-      originalCards: turn.reply.cards.map(card => ({ token: card.token, args: card.args })),
-      ...(request.kind === 'time' ? { change: request.change }
-        : request.kind === 'shift' ? { shift: { mutationIds: edit.shiftedIndices!.map(index => turn.reply.cards[index].mutationId),
-          offsetMinutes: request.change.offsetMinutes,
-          protectedMutationIds: (protectedSelections.current.get(turn) ?? []).map(index => turn.reply.cards[index].mutationId) } }
-        : { keepMutationIds: edit.retainedIndices!.map(index => turn.reply.cards[index].mutationId) }),
+      originalCards: turn.reply.cards.map((card) => ({ token: card.token, args: card.args })),
+      ...(request.kind === 'time'
+        ? { change: request.change }
+        : request.kind === 'shift'
+          ? {
+              shift: {
+                mutationIds: edit.shiftedIndices!.map(
+                  (index) => turn.reply.cards[index].mutationId,
+                ),
+                offsetMinutes: request.change.offsetMinutes,
+                protectedMutationIds: (protectedSelections.current.get(turn) ?? []).map(
+                  (index) => turn.reply.cards[index].mutationId,
+                ),
+              },
+            }
+          : {
+              keepMutationIds: edit.retainedIndices!.map(
+                (index) => turn.reply.cards[index].mutationId,
+              ),
+            }),
     };
     // No source is truncated or modified. The empty selection only cancels;
     // it never sends a revision request or attempts to create an empty plan.
-    const bytes = new TextEncoder().encode(JSON.stringify({ schoolId, conversationId: conversation.current, ...input })).byteLength;
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ schoolId, conversationId: conversation.current, ...input }),
+    ).byteLength;
     if (!cancellingAll && bytes > 16384)
-      return { ok: false, message: '這份提議超過可完整核對的大小，原確認卡未變更。請重新取得較少項目的預覽後再調整。' };
+      return {
+        ok: false,
+        message: '這份提議超過可完整核對的大小，原確認卡未變更。請重新取得較少項目的預覽後再調整。',
+      };
     const cleared = clearTurnDraft(turn);
-    if (!cleared.ok) return { ok: false, message: cleared.message || '原草稿尚未確認清除，這次尚未送出。' };
+    if (!cleared.ok)
+      return { ok: false, message: cleared.message || '原草稿尚未確認清除，這次尚未送出。' };
     attempts.add(turn);
-    if (turn.reply.cards.some(card => actionStates.current[card.mutationId] === undefined))
+    if (turn.reply.cards.some((card) => actionStates.current[card.mutationId] === undefined))
       await cancel(turn, 0);
     if (!active()) return { ok: false, message: '已離開原對話，沒有加入新預覽。' };
-    if (!turn.reply.cards.every(card => actionStates.current[card.mutationId]?.status === 'cancelled'))
-      return { ok: false, message: selecting
-        ? '原提議尚未全部確認撤銷，不能宣稱已排除或提供新卡。請先核對原操作結果；不會刪除已存在的行程。'
-        : '原提議尚未全部確認撤銷。請先核對原操作結果，再調整時間。' };
+    if (
+      !turn.reply.cards.every(
+        (card) => actionStates.current[card.mutationId]?.status === 'cancelled',
+      )
+    )
+      return {
+        ok: false,
+        message: selecting
+          ? '原提議尚未全部確認撤銷，不能宣稱已排除或提供新卡。請先核對原操作結果；不會刪除已存在的行程。'
+          : '原提議尚未全部確認撤銷。請先核對原操作結果，再調整時間。',
+      };
     if (cancellingAll) {
       attempts.delete(turn);
-      return { ok: true, message: '整份待確認提議已確認撤銷，這次不建立任何項目。沒有呼叫模型、建立新預覽或刪除既有行程。' };
+      return {
+        ok: true,
+        message:
+          '整份待確認提議已確認撤銷，這次不建立任何項目。沒有呼叫模型、建立新預覽或刪除既有行程。',
+      };
     }
     busy.current = true;
     setPending(true);
@@ -1618,56 +2725,115 @@ function V2Conversation({
       // includes a model question/history or reuses any original signed card.
       let reply = await send('revise', input);
       if (!active()) return { ok: false, message: '對話已變更，這次回覆沒有加入新預覽。' };
-      const previousIds = new Set([...rejectedProposalIds.current, ...turns.flatMap(value => value.reply.cards.map(card => card.mutationId))]);
-      if (!Array.isArray(reply.cards) || reply.cards.length !== edit.after.length ||
+      const previousIds = new Set([
+        ...rejectedProposalIds.current,
+        ...turns.flatMap((value) => value.reply.cards.map((card) => card.mutationId)),
+      ]);
+      if (
+        !Array.isArray(reply.cards) ||
+        reply.cards.length !== edit.after.length ||
         new Set(reply.cards.map((card: V2Card) => card.mutationId)).size !== reply.cards.length ||
-        reply.cards.some((card: V2Card) => card.tool !== 'propose_personal_event' || card.schoolId !== schoolId ||
-          typeof card.mutationId !== 'string' || !card.mutationId || previousIds.has(card.mutationId) ||
-          typeof card.token !== 'string' || !card.token))
+        reply.cards.some(
+          (card: V2Card) =>
+            card.tool !== 'propose_personal_event' ||
+            card.schoolId !== schoolId ||
+            typeof card.mutationId !== 'string' ||
+            !card.mutationId ||
+            previousIds.has(card.mutationId) ||
+            typeof card.token !== 'string' ||
+            !card.token,
+        )
+      )
         return { ok: false, message: '新預覽無法完整核對，沒有提供新的確認卡。修改欄位已保留。' };
-      const after = createPlanProtection(reply.cards.map((card: V2Card) => card.args), []).originalEvents;
-      const exact = (events: PlanRevisionEvent[]) => JSON.stringify(events.map(event =>
-        Object.entries(event).sort(([left], [right]) => left.localeCompare(right))));
+      const after = createPlanProtection(
+        reply.cards.map((card: V2Card) => card.args),
+        [],
+      ).originalEvents;
+      const exact = (events: PlanRevisionEvent[]) =>
+        JSON.stringify(
+          events.map((event) =>
+            Object.entries(event).sort(([left], [right]) => left.localeCompare(right)),
+          ),
+        );
       if (exact(after) !== exact(edit.after)) {
         for (const card of reply.cards) rejectedProposalIds.current.add(card.mutationId);
-        return { ok: false, message: selecting
-          ? '新預覽與指定保留項目的內容或順序不一致，沒有提供可確認的安排。'
-          : '新預覽與指定的時間或其他原項目不一致，沒有提供可確認的安排。' };
+        return {
+          ok: false,
+          message: selecting
+            ? '新預覽與指定保留項目的內容或順序不一致，沒有提供可確認的安排。'
+            : '新預覽與指定的時間或其他原項目不一致，沒有提供可確認的安排。',
+        };
       }
-      reply = { ...reply, demo: undefined, cards: reply.cards.map((card: V2Card) => ({ ...card, conversationId: conversation.current })) };
-      for (const card of turns.flatMap(value => value.reply.cards)) {
-        if ((card.conversationId || conversation.current) === conversation.current && canConfirmAction(actionStates.current[card.mutationId]))
+      reply = {
+        ...reply,
+        demo: undefined,
+        cards: reply.cards.map((card: V2Card) => ({
+          ...card,
+          conversationId: conversation.current,
+        })),
+      };
+      for (const card of turns.flatMap((value) => value.reply.cards)) {
+        if (
+          (card.conversationId || conversation.current) === conversation.current &&
+          canConfirmAction(actionStates.current[card.mutationId])
+        )
           setAction(card, { status: 'superseded' });
       }
-      const revisedTurn = { question: (selecting ? '選擇要建立的行程：' : shifting ? '整組調整時間：' : '精確調整時間：') + edit.label, reply };
-      if (selecting || shifting || individualConfirmationTurns.current.has(turn)) individualConfirmationTurns.current.add(revisedTurn);
+      const revisedTurn = {
+        question:
+          (selecting ? '選擇要建立的行程：' : shifting ? '整組調整時間：' : '精確調整時間：') +
+          edit.label,
+        reply,
+      };
+      if (selecting || shifting || individualConfirmationTurns.current.has(turn))
+        individualConfirmationTurns.current.add(revisedTurn);
       const sourceLocks = protectedSelections.current.get(turn) ?? [];
-      protectedSelections.current.set(revisedTurn, selecting
-        ? edit.retainedIndices!.flatMap((sourceIndex, index) => sourceLocks.includes(sourceIndex) ? [index] : [])
-        : [...sourceLocks]);
-      planComparisons.current.set(revisedTurn, { before: edit.before, after,
-        ...(selecting ? { retainedIndices: edit.retainedIndices }
-          : shifting ? { shiftedIndices: edit.shiftedIndices, offsetMinutes: edit.offsetMinutes }
-          : { preciseIndex: edit.preciseIndex }) });
-      setTurns(previous => [...previous, revisedTurn]);
+      protectedSelections.current.set(
+        revisedTurn,
+        selecting
+          ? edit.retainedIndices!.flatMap((sourceIndex, index) =>
+              sourceLocks.includes(sourceIndex) ? [index] : [],
+            )
+          : [...sourceLocks],
+      );
+      planComparisons.current.set(revisedTurn, {
+        before: edit.before,
+        after,
+        ...(selecting
+          ? { retainedIndices: edit.retainedIndices }
+          : shifting
+            ? { shiftedIndices: edit.shiftedIndices, offsetMinutes: edit.offsetMinutes }
+            : { preciseIndex: edit.preciseIndex }),
+      });
+      setTurns((previous) => [...previous, revisedTurn]);
       attempts.delete(turn);
-      return { ok: true, message: selecting
-        ? '已依原順序重新預覽保留項目，內容保持原樣；沒有呼叫模型或寫入行程。請核對後逐張確認。'
-        : shifting ? '整組時間調整已供預覽，沒有呼叫模型或寫入行程。請核對前後差異後逐張確認。'
-        : '時間調整已供預覽，沒有呼叫模型或寫入行程。請核對後逐張確認。' };
+      return {
+        ok: true,
+        message: selecting
+          ? '已依原順序重新預覽保留項目，內容保持原樣；沒有呼叫模型或寫入行程。請核對後逐張確認。'
+          : shifting
+            ? '整組時間調整已供預覽，沒有呼叫模型或寫入行程。請核對前後差異後逐張確認。'
+            : '時間調整已供預覽，沒有呼叫模型或寫入行程。請核對後逐張確認。',
+      };
     } catch (cause) {
-      return { ok: false, message: (selecting
-        ? '尚未取得所選行程的預覽；原提議已撤銷，保留選擇仍在此頁。'
-        : shifting ? '整組時間預覽未完成，沒有提供部分新卡；原提議已撤銷，選取範圍與分鐘數仍保留。'
-        : '尚未取得時間調整預覽；原提議已撤銷，修改欄位已保留。')
-        + (cause instanceof Error ? ' ' + cause.message : '請核對後再試。') };
+      return {
+        ok: false,
+        message:
+          (selecting
+            ? '尚未取得所選行程的預覽；原提議已撤銷，保留選擇仍在此頁。'
+            : shifting
+              ? '整組時間預覽未完成，沒有提供部分新卡；原提議已撤銷，選取範圍與分鐘數仍保留。'
+              : '尚未取得時間調整預覽；原提議已撤銷，修改欄位已保留。') +
+          (cause instanceof Error ? ' ' + cause.message : '請核對後再試。'),
+      };
     } finally {
       busy.current = false;
       if (active()) setPending(false);
     }
   }
   async function reconcile(card: V2Card) {
-    if (busy.current || card.tool !== 'propose_personal_event' || card.schoolId !== schoolId) return;
+    if (busy.current || card.tool !== 'propose_personal_event' || card.schoolId !== schoolId)
+      return;
     busy.current = true;
     setPendingAction('reconcile');
     setPending(true);
@@ -1691,16 +2857,34 @@ function V2Conversation({
         card.tool === 'propose_personal_event' ? turn.reply.cards.slice(cardIndex) : [card];
       for (const current of affected) {
         const state = actionStates.current[current.mutationId];
-        if (state?.status === 'cancelled' || state?.status === 'superseded' ||
-          state?.status === 'verified' || state?.status === 'handoff') continue;
+        if (
+          state?.status === 'cancelled' ||
+          state?.status === 'superseded' ||
+          state?.status === 'verified' ||
+          state?.status === 'handoff'
+        )
+          continue;
         if (!active() || current.schoolId !== schoolId) break;
-        if (state?.status === 'unknown' || state?.status === 'checking' || state?.status === 'executing') break;
+        if (
+          state?.status === 'unknown' ||
+          state?.status === 'checking' ||
+          state?.status === 'executing'
+        )
+          break;
         if (current.tool === 'propose_personal_event') {
           const cleared = clearTurnDraft(turn);
-          if (!cleared.ok) { setError(cleared.message || '草稿尚未確認清除，這次操作尚未送出。'); break; }
-          try { rememberCalendar(current); }
-          catch (error) {
-            setAction(current, { status: 'blocked', message: error instanceof Error ? error.message : '操作紀錄尚未保存，這次沒有送出撤銷。' });
+          if (!cleared.ok) {
+            setError(cleared.message || '草稿尚未確認清除，這次操作尚未送出。');
+            break;
+          }
+          try {
+            rememberCalendar(current);
+          } catch (error) {
+            setAction(current, {
+              status: 'blocked',
+              message:
+                error instanceof Error ? error.message : '操作紀錄尚未保存，這次沒有送出撤銷。',
+            });
             break;
           }
         }
@@ -1709,7 +2893,10 @@ function V2Conversation({
           const result = await sendCard('cancel', current);
           if (current.tool === 'propose_personal_event') {
             await applyCalendarResult(current, result);
-            if (!['cancelled', 'verified'].includes(actionStates.current[current.mutationId]?.status)) break;
+            if (
+              !['cancelled', 'verified'].includes(actionStates.current[current.mutationId]?.status)
+            )
+              break;
           } else {
             if (result.revoked !== true) throw new Error('撤銷結果尚未核對。');
             setAction(current, { status: 'cancelled' });
@@ -1717,7 +2904,11 @@ function V2Conversation({
         } catch {
           if (!active()) break;
           if (current.tool === 'propose_personal_event') await checkCalendar(current);
-          else setAction(current, { status: 'unknown', message: '撤銷結果尚未核對，請到服務頁確認。' });
+          else
+            setAction(current, {
+              status: 'unknown',
+              message: '撤銷結果尚未核對，請到服務頁確認。',
+            });
           break;
         }
       }
@@ -1738,196 +2929,388 @@ function V2Conversation({
   }
   return (
     <>
-    <AssistantPlanDraftRecovery draft={drafts.draft} restored={drafts.restored} status={drafts.status}
-      blocked={!journalReady || pending || hasUnresolvedAssistantAction(states)}
-      onRestore={drafts.restore} onDiscard={drafts.discard} onChange={drafts.changeRecovered} />
-    <AssistantPrecisePlanDraftRecovery draft={timeDrafts.draft} restored={timeDrafts.restored} status={timeDrafts.status}
-      blocked={!journalReady || pending || hasUnresolvedAssistantAction(states)}
-      onRestore={timeDrafts.restore} onDiscard={timeDrafts.discard} />
-    <AssistantShiftPlanDraftRecovery draft={shiftDrafts.draft} restored={shiftDrafts.restored} status={shiftDrafts.status}
-      blocked={!journalReady || pending || hasUnresolvedAssistantAction(states)}
-      onRestore={shiftDrafts.restore} onDiscard={shiftDrafts.discard} />
-    <AssistantThread
-      preferredWorkContext={preferredWorkContext}
-      inline={!!inlineDraft}
-      schoolId={schoolId}
-      taskProfile={taskProfile}
-      workContexts={workContexts}
-      onTaskProfile={next => {
-        if (!active() || busy.current || hasUnresolvedAssistantAction(actionStates.current) ||
-          turns.some(turn => turn.reply.cards.some(card => canConfirmAction(actionStates.current[card.mutationId])))) return;
-        const profile = getAssistantRoleProfile(next);
-        if (profile && profile.id !== requestedTaskProfile) {
-          invalidateTronClassAuthority();
-          appliedTaskProfile.current = assistantTaskProfileWithin(profile.id, workContexts.contexts);
-          setTaskProfile(profile.id);
-        }
-      }}
-      taskProfileLocked={pending || hasUnresolvedAssistantAction(states) ||
-        turns.some(turn => turn.reply.cards.some(card => canConfirmAction(states[card.mutationId])))}
-      ready={ready}
-      foodPickupEnabled={foodPickupEnabled}
-      fallback={fallback}
-      consent={consent}
-      onConsent={value => { revisionConsent.current = value; setConsentChoice(value); }}
-      consentRemembered={accountId ? rememberedConsent : undefined}
-      onRememberConsent={accountId ? remember => {
-        if (remember) {
-          if (rememberAssistantConsent(accountId, fallback)) setConsentChoice(true);
-          return;
-        }
-        forgetAssistantConsent(accountId);
-        revisionConsent.current = false;
-        setConsentChoice(false);
-      } : undefined}
-      question={question}
-      onQuestion={setQuestion}
-      turns={turns}
-      states={states}
-      pending={pending}
-      pendingLabel={ASSISTANT_PENDING_STATUS[pendingAction]}
-      asking={asking}
-      liveSteps={liveSteps}
-      onStopAsk={stopAsk}
-      error={error}
-      recoverableQuestion={recoverableQuestion}
-      onRecoverQuestion={recoverQuestion}
-      onAsk={() => void askQuestion()}
-      onStudyTarget={(target, date) => void ask({ target, date })}
-      onEventTarget={(turn, target) => void previewCampusEvent(turn, target)}
-      eventBlockedReason={eventPreparationBlockReason(turns, states, journalReady)}
-      onTaskRetry={(turn, stepIds) => void retryTasks(turn, stepIds)}
-      taskRetryForTurn={taskRetryForTurn}
-      onStop={inlineDraft && asking ? stopAsk : undefined}
-      onConfirm={(cards) => void execute(cards)}
-      allowBatchConfirmation={turn => !individualConfirmationTurns.current.has(turn)}
-      onCancel={(turn, index) => void cancel(turn, index)}
-      onReconcile={(card) => void reconcile(card)}
-      demoScope={{ context, accountId, schoolId }}
-      deviceAnswerable={text => {
-        const route = deviceRoute(text);
-        return route === 'instruction' || (route === 'read' && (taskProfile === 'student' || agentChatDefersToConversation(perception, text)));
-      }}
-      deviceSituationShared={!!perception?.enabled}
-      renderPerception={turn => {
-        if (!turn.perception) return null;
-        const saved = turn.perception.saved.filter(memory => !forgottenMemories.has(memory.id));
-        return <AssistantPerceptionReply
-          perception={{ ...turn.perception, saved, ...(saved.length < turn.perception.saved.length ? { undone: true as const } : {}) }}
-          disabled={pending}
-          onSuggest={turn === turns.at(-1) ? askSuggested : undefined}
-          onUndo={perception && saved.length ? () => {
-            perception.forget(saved.map(memory => memory.id));
-            setForgottenMemories(previous => new Set([...previous, ...saved.map(memory => memory.id)]));
-          } : undefined} />;
-      }}
-      renderTronClass={turn => taskProfile === 'student' && turn.tronClass ? <AssistantTronClassResult
-        key={turn.tronClass.result?.requestId ?? turn.question} data={turn.tronClass} question={turn.question}
-        client={tronClassAgent} owner={localScope.owner} pending={pending}
-        onAuthorityChanged={() => invalidateTronClassAuthority()}
-        onGrantRead={(grant, acceptedCurrent) => {
-          if (acceptedCurrent || !tronClassObservedGrant.current)
-            tronClassObservedGrant.current = { revision: grant.revision, version: grant.version };
+      <AssistantDraftRecoveryGroup>
+        <AssistantPlanDraftRecovery
+          draft={drafts.draft}
+          restored={drafts.restored}
+          status={drafts.status}
+          blocked={!journalReady || pending || hasUnresolvedAssistantAction(states)}
+          onRestore={drafts.restore}
+          onDiscard={drafts.discard}
+          onChange={drafts.changeRecovered}
+        />
+        <AssistantPrecisePlanDraftRecovery
+          draft={timeDrafts.draft}
+          restored={timeDrafts.restored}
+          status={timeDrafts.status}
+          blocked={!journalReady || pending || hasUnresolvedAssistantAction(states)}
+          onRestore={timeDrafts.restore}
+          onDiscard={timeDrafts.discard}
+        />
+        <AssistantShiftPlanDraftRecovery
+          draft={shiftDrafts.draft}
+          restored={shiftDrafts.restored}
+          status={shiftDrafts.status}
+          blocked={!journalReady || pending || hasUnresolvedAssistantAction(states)}
+          onRestore={shiftDrafts.restore}
+          onDiscard={shiftDrafts.discard}
+        />
+      </AssistantDraftRecoveryGroup>
+      <AssistantThread
+        preferredWorkContext={preferredWorkContext}
+        inline={!!inlineDraft}
+        schoolId={schoolId}
+        taskProfile={taskProfile}
+        workContexts={workContexts}
+        onTaskProfile={(next) => {
+          if (
+            !active() ||
+            busy.current ||
+            hasUnresolvedAssistantAction(actionStates.current) ||
+            turns.some((turn) =>
+              turn.reply.cards.some((card) =>
+                canConfirmAction(actionStates.current[card.mutationId]),
+              ),
+            )
+          )
+            return;
+          const profile = getAssistantRoleProfile(next);
+          if (profile && profile.id !== requestedTaskProfile) {
+            invalidateTronClassAuthority();
+            appliedTaskProfile.current = assistantTaskProfileWithin(
+              profile.id,
+              workContexts.contexts,
+            );
+            setTaskProfile(profile.id);
+          }
         }}
-        onAsk={input => void ask(undefined, input.question === turn.question && turn.tronClass?.compoundQuestion
-          ? { ...input, compoundQuestion: turn.tronClass.compoundQuestion } : input)} /> : null}
-      renderPlanComparison={turn => {
-        const comparison = planComparisons.current.get(turn);
-        return comparison ? comparison.shiftedIndices !== undefined
-          ? <AssistantPlanShiftComparison before={comparison.before} after={comparison.after} selectedIndices={comparison.shiftedIndices} offsetMinutes={comparison.offsetMinutes!} />
-          : comparison.retainedIndices !== undefined
-          ? <AssistantPlanSelectionComparison before={comparison.before} retainedIndices={comparison.retainedIndices} />
-          : comparison.preciseIndex !== undefined
-          ? <AssistantPrecisePlanComparison before={comparison.before} after={comparison.after} index={comparison.preciseIndex} />
-          : <AssistantPlanComparison {...comparison} /> : null;
-      }}
-      renderPlanRevision={turn => {
-        if (turn.reply.campusEventPreview) return null;
-        if (turn.reply.cards.some(card => card.sourceBound !== undefined)) return null;
-        const source = sourceForTurn(turn);
-        return <>
-          <AssistantPlanSelection turn={turn} states={states} pending={pending}
-            enabled={journalReady} onPreview={ids => reviseSelection(turn, ids)} />
-          <AssistantPlanShift turn={turn} states={states} pending={pending} enabled={journalReady}
-            protectedIndices={protectedSelections.current.get(turn) ?? []} onPreview={change => reviseShift(turn, change)}
-            onReleaseProtection={index => changeProtectedSelection(turn,
-              (protectedSelections.current.get(turn) ?? []).filter(value => value !== index))}
-            draft={source ? {
-              status: shiftDrafts.editorStatuses[source.key],
-              pendingRecovery: !!shiftDrafts.draft,
-              recovery: shiftDrafts.restored && shiftDrafts.draft ? {
-                id: shiftDrafts.draft.id,
-                match: shiftPlanDraftSourceMatch(shiftDrafts.draft, source, protectedSelections.current.get(turn) ?? []),
-              } : undefined,
-              onChange: content => {
-                if (canEditPlanDraft(turn)) shiftDrafts.saveEditor(source, content);
-              },
-              onReplace: content => {
-                if (!canEditPlanDraft(turn))
-                  return { ok: false, message: '目前提議或原操作仍待核對，尚未取代平移草稿。' };
-                return shiftDrafts.replaceEditor(source, content);
-              },
-              onClear: () => shiftDrafts.clearSource(source.key),
-              onApply: () => {
-                if (!canEditPlanDraft(turn))
-                  return { ok: false, message: '請先取得有效且未執行的提議，並核對原操作後再套用平移草稿。' };
-                return shiftDrafts.apply(source, protectedSelections.current.get(turn) ?? []);
-              },
-            } : undefined} />
-          <AssistantPrecisePlanRevision turn={turn} states={states} pending={pending}
-            enabled={journalReady} onPreview={change => reviseTime(turn, change)}
-            draft={source ? {
-              status: timeDrafts.editorStatuses[source.key],
-              pendingRecovery: !!timeDrafts.draft,
-              recovery: timeDrafts.restored && timeDrafts.draft ? {
-                id: timeDrafts.draft.id, match: precisePlanDraftSourceMatch(timeDrafts.draft, source),
-              } : undefined,
-              onChange: content => {
-                if (canEditPlanDraft(turn)) timeDrafts.saveEditor(source, content);
-              },
-              onReplace: content => {
-                if (!canEditPlanDraft(turn))
-                  return { ok: false, message: '目前提議或原操作仍待核對，尚未取代時間草稿。' };
-                return timeDrafts.replaceEditor(source, content);
-              },
-              onClear: () => timeDrafts.clearSource(source.key),
-              onApply: () => {
-                if (!canEditPlanDraft(turn))
-                  return { ok: false, message: '請先取得有效且未執行的提議，並核對原操作後再套用時間草稿。' };
-                return timeDrafts.apply(source);
-              },
-            } : undefined} />
-          <AssistantPlanRevision turn={turn} states={states} pending={pending}
-          protectedSelection={protectedSelections.current.get(turn) ?? []}
-          onProtectedSelectionChange={indices => changeProtectedSelection(turn, indices)}
-          enabled={ready && consent} onPreview={(instruction, indices) => revisePlan(turn, instruction, indices)}
-          draft={source ? {
-            status: drafts.editorStatuses[source.key],
-            recovery: drafts.restored && drafts.draft ? {
-              id: drafts.draft.id, sameContent: revisionDraftContentMatches(drafts.draft, source),
-            } : undefined,
-            onChange: (instruction, indices) => {
-              if (active() && isUnattemptedCalendarPlan(turn, actionStates.current) && !revisionTurns.current.has(turn) &&
-                !preciseRevisionTurns.current.has(turn) && !selectionRevisionTurns.current.has(turn) && !shiftRevisionTurns.current.has(turn))
-                drafts.saveEditor(source, { instruction, protectedIndices: [...indices] });
-            },
-            onClear: () => drafts.clearSource(source.key),
-            onApply: () => {
-              if (!active() || busy.current || !journalReadyRef.current || !ready || !revisionConsent.current ||
-                hasUnresolvedAssistantAction(actionStates.current) || !turns.includes(turn) ||
-                !isUnattemptedCalendarPlan(turn, actionStates.current) || revisionTurns.current.has(turn) ||
-                preciseRevisionTurns.current.has(turn) || selectionRevisionTurns.current.has(turn) || shiftRevisionTurns.current.has(turn))
-                return { ok: false, message: '目前提議或舊操作尚未完成核對，請先核對後再套用草稿。' };
-              return drafts.apply(source);
-            },
-          } : undefined} />
-        </>;
-      }}
-    />
+        taskProfileLocked={
+          pending ||
+          hasUnresolvedAssistantAction(states) ||
+          turns.some((turn) =>
+            turn.reply.cards.some((card) => canConfirmAction(states[card.mutationId])),
+          )
+        }
+        ready={ready}
+        foodPickupEnabled={foodPickupEnabled}
+        fallback={fallback}
+        consent={consent}
+        onConsent={(value) => {
+          revisionConsent.current = value;
+          setConsentChoice(value);
+        }}
+        consentRemembered={accountId ? rememberedConsent : undefined}
+        onRememberConsent={
+          accountId
+            ? (remember) => {
+                if (remember) {
+                  if (rememberAssistantConsent(accountId, fallback)) setConsentChoice(true);
+                  return;
+                }
+                forgetAssistantConsent(accountId);
+                revisionConsent.current = false;
+                setConsentChoice(false);
+              }
+            : undefined
+        }
+        question={question}
+        onQuestion={setQuestion}
+        turns={turns}
+        states={states}
+        pending={pending}
+        pendingLabel={ASSISTANT_PENDING_STATUS[pendingAction]}
+        asking={asking}
+        liveSteps={liveSteps}
+        onStopAsk={stopAsk}
+        error={error}
+        recoverableQuestion={recoverableQuestion}
+        onRecoverQuestion={recoverQuestion}
+        onAsk={() => void askQuestion()}
+        onStudyTarget={(target, date) => void ask({ target, date })}
+        onEventTarget={(turn, target) => void previewCampusEvent(turn, target)}
+        eventBlockedReason={eventPreparationBlockReason(turns, states, journalReady)}
+        onTaskRetry={(turn, stepIds) => void retryTasks(turn, stepIds)}
+        taskRetryForTurn={taskRetryForTurn}
+        onStop={inlineDraft && asking ? stopAsk : undefined}
+        onConfirm={(cards) => void execute(cards)}
+        allowBatchConfirmation={(turn) => !individualConfirmationTurns.current.has(turn)}
+        onCancel={(turn, index) => void cancel(turn, index)}
+        onReconcile={(card) => void reconcile(card)}
+        demoScope={{ context, accountId, schoolId }}
+        deviceAnswerable={(text) => {
+          const route = deviceRoute(text);
+          return (
+            route === 'instruction' ||
+            (route === 'read' &&
+              (taskProfile === 'student' || agentChatDefersToConversation(perception, text)))
+          );
+        }}
+        deviceSituationShared={!!perception?.enabled}
+        renderPerception={(turn) => {
+          if (!turn.perception) return null;
+          const saved = turn.perception.saved.filter((memory) => !forgottenMemories.has(memory.id));
+          return (
+            <AssistantPerceptionReply
+              perception={{
+                ...turn.perception,
+                saved,
+                ...(saved.length < turn.perception.saved.length ? { undone: true as const } : {}),
+              }}
+              disabled={pending}
+              onSuggest={turn === turns.at(-1) ? askSuggested : undefined}
+              onUndo={
+                perception && saved.length
+                  ? () => {
+                      perception.forget(saved.map((memory) => memory.id));
+                      setForgottenMemories(
+                        (previous) => new Set([...previous, ...saved.map((memory) => memory.id)]),
+                      );
+                    }
+                  : undefined
+              }
+            />
+          );
+        }}
+        renderTronClass={(turn) =>
+          taskProfile === 'student' && turn.tronClass ? (
+            <AssistantTronClassResult
+              key={turn.tronClass.result?.requestId ?? turn.question}
+              data={turn.tronClass}
+              question={turn.question}
+              client={tronClassAgent}
+              owner={localScope.owner}
+              pending={pending}
+              onAuthorityChanged={() => invalidateTronClassAuthority()}
+              onGrantRead={(grant, acceptedCurrent) => {
+                if (acceptedCurrent || !tronClassObservedGrant.current)
+                  tronClassObservedGrant.current = {
+                    revision: grant.revision,
+                    version: grant.version,
+                  };
+              }}
+              onAsk={(input) =>
+                void ask(
+                  undefined,
+                  input.question === turn.question && turn.tronClass?.compoundQuestion
+                    ? { ...input, compoundQuestion: turn.tronClass.compoundQuestion }
+                    : input,
+                )
+              }
+            />
+          ) : null
+        }
+        renderPlanComparison={(turn) => {
+          const comparison = planComparisons.current.get(turn);
+          return comparison ? (
+            comparison.shiftedIndices !== undefined ? (
+              <AssistantPlanShiftComparison
+                before={comparison.before}
+                after={comparison.after}
+                selectedIndices={comparison.shiftedIndices}
+                offsetMinutes={comparison.offsetMinutes!}
+              />
+            ) : comparison.retainedIndices !== undefined ? (
+              <AssistantPlanSelectionComparison
+                before={comparison.before}
+                retainedIndices={comparison.retainedIndices}
+              />
+            ) : comparison.preciseIndex !== undefined ? (
+              <AssistantPrecisePlanComparison
+                before={comparison.before}
+                after={comparison.after}
+                index={comparison.preciseIndex}
+              />
+            ) : (
+              <AssistantPlanComparison {...comparison} />
+            )
+          ) : null;
+        }}
+        renderPlanRevision={(turn) => {
+          if (turn.reply.campusEventPreview) return null;
+          if (turn.reply.cards.some((card) => card.sourceBound !== undefined)) return null;
+          const source = sourceForTurn(turn);
+          return (
+            <>
+              <AssistantPlanSelection
+                turn={turn}
+                states={states}
+                pending={pending}
+                enabled={journalReady}
+                onPreview={(ids) => reviseSelection(turn, ids)}
+              />
+              <AssistantPlanShift
+                turn={turn}
+                states={states}
+                pending={pending}
+                enabled={journalReady}
+                protectedIndices={protectedSelections.current.get(turn) ?? []}
+                onPreview={(change) => reviseShift(turn, change)}
+                onReleaseProtection={(index) =>
+                  changeProtectedSelection(
+                    turn,
+                    (protectedSelections.current.get(turn) ?? []).filter(
+                      (value) => value !== index,
+                    ),
+                  )
+                }
+                draft={
+                  source
+                    ? {
+                        status: shiftDrafts.editorStatuses[source.key],
+                        pendingRecovery: !!shiftDrafts.draft,
+                        recovery:
+                          shiftDrafts.restored && shiftDrafts.draft
+                            ? {
+                                id: shiftDrafts.draft.id,
+                                match: shiftPlanDraftSourceMatch(
+                                  shiftDrafts.draft,
+                                  source,
+                                  protectedSelections.current.get(turn) ?? [],
+                                ),
+                              }
+                            : undefined,
+                        onChange: (content) => {
+                          if (canEditPlanDraft(turn)) shiftDrafts.saveEditor(source, content);
+                        },
+                        onReplace: (content) => {
+                          if (!canEditPlanDraft(turn))
+                            return {
+                              ok: false,
+                              message: '目前提議或原操作仍待核對，尚未取代平移草稿。',
+                            };
+                          return shiftDrafts.replaceEditor(source, content);
+                        },
+                        onClear: () => shiftDrafts.clearSource(source.key),
+                        onApply: () => {
+                          if (!canEditPlanDraft(turn))
+                            return {
+                              ok: false,
+                              message: '請先取得有效且未執行的提議，並核對原操作後再套用平移草稿。',
+                            };
+                          return shiftDrafts.apply(
+                            source,
+                            protectedSelections.current.get(turn) ?? [],
+                          );
+                        },
+                      }
+                    : undefined
+                }
+              />
+              <AssistantPrecisePlanRevision
+                turn={turn}
+                states={states}
+                pending={pending}
+                enabled={journalReady}
+                onPreview={(change) => reviseTime(turn, change)}
+                draft={
+                  source
+                    ? {
+                        status: timeDrafts.editorStatuses[source.key],
+                        pendingRecovery: !!timeDrafts.draft,
+                        recovery:
+                          timeDrafts.restored && timeDrafts.draft
+                            ? {
+                                id: timeDrafts.draft.id,
+                                match: precisePlanDraftSourceMatch(timeDrafts.draft, source),
+                              }
+                            : undefined,
+                        onChange: (content) => {
+                          if (canEditPlanDraft(turn)) timeDrafts.saveEditor(source, content);
+                        },
+                        onReplace: (content) => {
+                          if (!canEditPlanDraft(turn))
+                            return {
+                              ok: false,
+                              message: '目前提議或原操作仍待核對，尚未取代時間草稿。',
+                            };
+                          return timeDrafts.replaceEditor(source, content);
+                        },
+                        onClear: () => timeDrafts.clearSource(source.key),
+                        onApply: () => {
+                          if (!canEditPlanDraft(turn))
+                            return {
+                              ok: false,
+                              message: '請先取得有效且未執行的提議，並核對原操作後再套用時間草稿。',
+                            };
+                          return timeDrafts.apply(source);
+                        },
+                      }
+                    : undefined
+                }
+              />
+              <AssistantPlanRevision
+                turn={turn}
+                states={states}
+                pending={pending}
+                protectedSelection={protectedSelections.current.get(turn) ?? []}
+                onProtectedSelectionChange={(indices) => changeProtectedSelection(turn, indices)}
+                enabled={ready && consent}
+                onPreview={(instruction, indices) => revisePlan(turn, instruction, indices)}
+                draft={
+                  source
+                    ? {
+                        status: drafts.editorStatuses[source.key],
+                        recovery:
+                          drafts.restored && drafts.draft
+                            ? {
+                                id: drafts.draft.id,
+                                sameContent: revisionDraftContentMatches(drafts.draft, source),
+                              }
+                            : undefined,
+                        onChange: (instruction, indices) => {
+                          if (
+                            active() &&
+                            isUnattemptedCalendarPlan(turn, actionStates.current) &&
+                            !revisionTurns.current.has(turn) &&
+                            !preciseRevisionTurns.current.has(turn) &&
+                            !selectionRevisionTurns.current.has(turn) &&
+                            !shiftRevisionTurns.current.has(turn)
+                          )
+                            drafts.saveEditor(source, {
+                              instruction,
+                              protectedIndices: [...indices],
+                            });
+                        },
+                        onClear: () => drafts.clearSource(source.key),
+                        onApply: () => {
+                          if (
+                            !active() ||
+                            busy.current ||
+                            !journalReadyRef.current ||
+                            !ready ||
+                            !revisionConsent.current ||
+                            hasUnresolvedAssistantAction(actionStates.current) ||
+                            !turns.includes(turn) ||
+                            !isUnattemptedCalendarPlan(turn, actionStates.current) ||
+                            revisionTurns.current.has(turn) ||
+                            preciseRevisionTurns.current.has(turn) ||
+                            selectionRevisionTurns.current.has(turn) ||
+                            shiftRevisionTurns.current.has(turn)
+                          )
+                            return {
+                              ok: false,
+                              message: '目前提議或舊操作尚未完成核對，請先核對後再套用草稿。',
+                            };
+                          return drafts.apply(source);
+                        },
+                      }
+                    : undefined
+                }
+              />
+            </>
+          );
+        }}
+      />
     </>
   );
 }
-function AssistantRoute({ cloudEnabled, schoolUid }: { cloudEnabled: boolean; schoolUid?: string | null }) {
+function AssistantRoute({
+  cloudEnabled,
+  schoolUid,
+}: {
+  cloudEnabled: boolean;
+  schoolUid?: string | null;
+}) {
   const auth = useNuniSession();
   const search = useSearchParams();
   const campus = useCampusBrowseContext({
@@ -1936,19 +3319,29 @@ function AssistantRoute({ cloudEnabled, schoolUid }: { cloudEnabled: boolean; sc
     school: search.get('school') ?? undefined,
   });
   const initialDraft = (search.get('q') || '').slice(0, 1000);
-  const initialTaskProfile = getAssistantRoleProfile(search.get('taskProfile'))?.id ??
+  const initialTaskProfile =
+    getAssistantRoleProfile(search.get('taskProfile'))?.id ??
     (auth.session?.isPlatformOperator ? 'platform' : 'student');
   if (auth.loading) return <p role="status">正在確認登入狀態…</p>;
   if (auth.pendingLogout || auth.error)
     return <p role="alert">登入狀態尚未確認，請先完成登入或登出。</p>;
   if (!auth.session) {
     const returnTo = '/ai-assistant' + (search.size ? `?${search.toString()}` : '');
-    return <Link href={'/login?returnTo=' + encodeURIComponent(returnTo)}>請先登入以使用校園助理</Link>;
+    return (
+      <Link href={'/login?returnTo=' + encodeURIComponent(returnTo)}>請先登入以使用校園助理</Link>
+    );
   }
   if (campus.status !== 'ready' || !campus.schoolId) return <p role="status">請先選擇學校。</p>;
   return (
     <Conversation
-      key={JSON.stringify([auth.session.context, auth.session.platformAccountId, campus.schoolId, cloudEnabled, initialDraft, initialTaskProfile])}
+      key={JSON.stringify([
+        auth.session.context,
+        auth.session.platformAccountId,
+        campus.schoolId,
+        cloudEnabled,
+        initialDraft,
+        initialTaskProfile,
+      ])}
       context={auth.session.context}
       accountId={auth.session.platformAccountId}
       cloudEnabled={cloudEnabled}
@@ -1960,7 +3353,11 @@ function AssistantRoute({ cloudEnabled, schoolUid }: { cloudEnabled: boolean; sc
     />
   );
 }
-export function Assistant({ children, cloudEnabled = true, schoolUid }: {
+export function Assistant({
+  children,
+  cloudEnabled = true,
+  schoolUid,
+}: {
   children?: ReactNode;
   cloudEnabled?: boolean;
   /** 學校連線的帳號，只用來確認本校的校方工作；null 是沒有學校連線，undefined 是還不知道。 */

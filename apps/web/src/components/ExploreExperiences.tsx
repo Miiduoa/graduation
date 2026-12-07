@@ -12,7 +12,6 @@ import {
 import {
   ASSISTANT_ROLE_WORKFLOWS,
   assistantTaskProfileForWorkContext,
-  getAssistantRoleWorkflow,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
@@ -20,17 +19,22 @@ import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  serviceAccessConditions,
-  flattenCampusServices,
+  EVERYDAY_SERVICE_HREFS,
+  SERVICE_CATEGORIES,
   campusLmsServicePath,
+  flattenCampusServices,
   presentCampusService,
   searchCampusServices,
+  serviceAccessConditions,
+  type ServiceCategory,
 } from '@/lib/campusServices';
+import { isImeComposing } from '@/lib/imeSafeEnter';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { useDirectoryVisit } from './DirectoryVisit';
-import { TodayServiceShortcuts } from './today/TodayWelcome';
+import { Skeleton } from './ui/Skeleton';
+import { StatusView } from './ui/StatusView';
 import styles from './ExploreExperiences.module.css';
 
 type Filters = {
@@ -46,6 +50,36 @@ const categoryIcons: Record<AssistantExperienceCategory, CampusIconName> = {
   connect: 'people',
   work: 'services',
 };
+
+const serviceCategoryIcons: Record<ServiceCategory, CampusIconName> = {
+  study: 'course',
+  campus: 'map',
+  connect: 'announcements',
+  account: 'profile',
+};
+
+/** Short chip labels; the three everyday roles come first. */
+const roleLabels: Record<AssistantWorkContext, string> = {
+  student: '學生',
+  teacher: '老師',
+  staff: '職員',
+  merchant: '店家',
+  club: '社團幹部',
+  operator: '平台管理',
+};
+const primaryRoles: readonly AssistantWorkContext[] = ['student', 'teacher', 'staff'];
+const moreRoles: readonly AssistantWorkContext[] = ASSISTANT_ROLE_WORKFLOWS.map(
+  (workflow) => workflow.id,
+).filter((role) => !primaryRoles.includes(role));
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !==
+      null
+  );
+}
 
 function readFilters(search: URLSearchParams): Filters {
   const category = search.get('category');
@@ -64,8 +98,19 @@ function readFilters(search: URLSearchParams): Filters {
   };
 }
 
-function experienceWorkContext(experience: AssistantExperience, context: Filters['workContext']): AssistantWorkContext {
-  return experience.workContext === 'all' ? context === 'all' ? 'student' : context : experience.workContext;
+function experienceWorkContext(
+  experience: AssistantExperience,
+  context: Filters['workContext'],
+): AssistantWorkContext {
+  return experience.workContext === 'all'
+    ? context === 'all'
+      ? 'student'
+      : context
+    : experience.workContext;
+}
+
+function directoryStatusText(service: Parameters<typeof serviceAccessConditions>[0]) {
+  return serviceAccessConditions(service).join(' · ');
 }
 
 function experienceHref(
@@ -86,13 +131,22 @@ export function ExploreExperiences() {
   const queryString = params?.toString() ?? '';
   const campusSearch = useCampusNavigationSearch(params);
   const lmsMode = useCampusLmsMode(campusSearch);
-  const campus = useCampusBrowseContext({ schoolId: params?.get('schoolId') ?? undefined,
-    campus: params?.get('campus') ?? undefined, school: params?.get('school') ?? undefined });
+  const campus = useCampusBrowseContext({
+    schoolId: params?.get('schoolId') ?? undefined,
+    campus: params?.get('campus') ?? undefined,
+    school: params?.get('school') ?? undefined,
+  });
   const workspace = useOptionalAssistantWorkspace();
   const visit = useDirectoryVisit();
   const content = useRef<HTMLDivElement>(null);
   const id = useId();
   const searchInput = useRef<HTMLInputElement>(null);
+  // Text an input method is still composing; filtering waits for the final characters.
+  const [composing, setComposing] = useState<string | null>(null);
+  const composingNow = useRef(false);
+  const [showMoreRoles, setShowMoreRoles] = useState(false);
+  const focusMoreRoles = useRef(false);
+  const firstMoreRole = useRef<HTMLButtonElement>(null);
   const [selection, setSelection] = useState(() => ({
     queryString,
     filters: readFilters(new URLSearchParams(queryString)),
@@ -114,6 +168,8 @@ export function ExploreExperiences() {
   useEffect(() => {
     function restoreFilters() {
       const source = window.location.search.slice(1);
+      composingNow.current = false;
+      setComposing(null);
       setSelection((current) => ({
         ...current,
         filters: readFilters(new URLSearchParams(source)),
@@ -123,6 +179,34 @@ export function ExploreExperiences() {
     window.addEventListener('popstate', restoreFilters);
     return () => window.removeEventListener('popstate', restoreFilters);
   }, []);
+
+  // Rows that arrive after the first paint fade in; the first render stays still.
+  useEffect(() => {
+    content.current?.setAttribute('data-settled', '');
+  }, []);
+
+  useEffect(() => {
+    if (!showMoreRoles || !focusMoreRoles.current) return;
+    focusMoreRoles.current = false;
+    firstMoreRole.current?.focus();
+  }, [showMoreRoles]);
+
+  // '/' focuses the search, except while typing or while the assistant is open.
+  const assistantOpen = Boolean(workspace?.open);
+  useEffect(() => {
+    if (assistantOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || isImeComposing(event)) return;
+      if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return;
+      // Never pull focus out from under an open dialog.
+      if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      event.preventDefault();
+      searchInput.current?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [assistantOpen]);
 
   function updateFilters(next: Filters) {
     const search = new URLSearchParams(queryString);
@@ -154,13 +238,26 @@ export function ExploreExperiences() {
   const experiences = filterAssistantExperiences(filters);
   const services = flattenCampusServices(lmsMode).map(presentCampusService);
   const term = filters.query.trim();
-  const experienceDestinations = new Set(experiences.map((item) => campusLmsServicePath(getAssistantService(item.serviceId)?.href ?? '', lmsMode)));
+  const experienceDestinations = new Set(
+    experiences.map((item) =>
+      campusLmsServicePath(getAssistantService(item.serviceId)?.href ?? '', lmsMode),
+    ),
+  );
   const matches = term
-    ? searchCampusServices(term, 'all', lmsMode).filter((item) => !experienceDestinations.has(item.href))
+    ? searchCampusServices(term, 'all', lmsMode).filter(
+        (item) => !experienceDestinations.has(item.href),
+      )
     : [];
-  const directoryHref = campusServiceHref(term ? `/search?${new URLSearchParams({ q: term })}` : '/search', campusSearch);
-  const filtering =
-    filters.category !== 'all' || filters.workContext !== 'all' || Boolean(term);
+  const directoryHref = campusServiceHref(
+    term ? `/search?${new URLSearchParams({ q: term })}` : '/search',
+    campusSearch,
+  );
+  const filtering = filters.category !== 'all' || filters.workContext !== 'all' || Boolean(term);
+  const visibleRoles =
+    showMoreRoles || moreRoles.includes(filters.workContext as AssistantWorkContext)
+      ? [...primaryRoles, ...moreRoles]
+      : primaryRoles;
+  const hintId = `${id}-hint`;
 
   function rememberService(event: MouseEvent<HTMLAnchorElement>, row: string) {
     if (!isCurrentTabNavigationClick(event, event.currentTarget)) return;
@@ -169,7 +266,9 @@ export function ExploreExperiences() {
     if (filters.workContext !== 'all') back.set('workContext', filters.workContext);
     if (filters.query) back.set('q', filters.query);
     visit?.remember({
-      journey: 'life', source: 'explore', serviceHref: row,
+      journey: 'life',
+      source: 'explore',
+      serviceHref: row,
       destination: event.currentTarget.pathname + event.currentTarget.search,
       returnHref: `/explore${back.size ? `?${back}` : ''}`,
     });
@@ -177,214 +276,404 @@ export function ExploreExperiences() {
 
   useLayoutEffect(() => {
     if (!visit?.restoreRow) return;
-    const target = Array.from(content.current?.querySelectorAll<HTMLAnchorElement>('[data-experience-return]') ?? [])
-      .find((link) => link.dataset.experienceReturn === visit.restoreRow);
+    const target = Array.from(
+      content.current?.querySelectorAll<HTMLAnchorElement>('[data-experience-return]') ?? [],
+    ).find((link) => link.dataset.experienceReturn === visit.restoreRow);
     if (!target) return;
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     visit.finishReturn();
   }, [visit]);
 
+  // A search that finds nothing at all says so once, above the groups. The
+  // chips stay visible, so the reader can still widen the category or role.
+  const nothingFound = Boolean(term) && experiences.length === 0 && matches.length === 0;
+  const narrowed = filters.category !== 'all' || filters.workContext !== 'all';
+
   return (
     <div ref={content} className={styles.explore}>
-      <section className={styles.finder} aria-label="篩選探索內容">
-        <div className={styles.finderRow}>
-          <label className={styles.searchField}>
-            <CampusIcon name="search" size={20} />
-            <span className={styles.srOnly}>尋找想做的事</span>
-            <input
-              ref={searchInput}
-              type="search"
-              value={filters.query}
-              placeholder="試試作業、午餐、活動…"
-              maxLength={100}
-              onChange={(event) => updateFilters({ ...filters, query: event.target.value })}
-            />
-          </label>
-          <label className={styles.roleField}>
-            <span>工作情境</span>
-            <span className={styles.selectWrap}>
-              <select
-                value={filters.workContext}
-                onChange={(event) =>
-                  updateFilters({
-                    ...filters,
-                    workContext: event.target.value as Filters['workContext'],
-                  })
-                }
-              >
-                <option value="all">所有情境</option>
-                {ASSISTANT_ROLE_WORKFLOWS.map((workflow) => (
-                  <option key={workflow.id} value={workflow.id}>
-                    {workflow.label}
-                  </option>
-                ))}
-              </select>
-              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
-                <path
-                  d="m4 6 4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-          </label>
-        </div>
-        <div className={styles.categories} role="group" aria-label="助理範例分類">
-          <button
-            type="button"
-            aria-pressed={filters.category === 'all'}
-            onClick={() => updateFilters({ ...filters, category: 'all' })}
-          >
-            全部
-          </button>
-          {ASSISTANT_EXPERIENCE_CATEGORIES.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              aria-pressed={filters.category === category.id}
-              onClick={() => updateFilters({ ...filters, category: category.id })}
-            >
-              {category.label}
-            </button>
-          ))}
-        </div>
+      <section className={styles.finder} aria-label="搜尋探索內容">
+        <label className={styles.searchField}>
+          <CampusIcon name="search" size={20} />
+          <span className={styles.srOnly}>尋找想做的事</span>
+          <input
+            ref={searchInput}
+            type="search"
+            value={composing ?? filters.query}
+            placeholder="搜尋服務或想做的事…"
+            maxLength={100}
+            enterKeyHint="search"
+            aria-keyshortcuts="/"
+            onCompositionStart={(event) => {
+              composingNow.current = true;
+              setComposing(event.currentTarget.value);
+            }}
+            onCompositionEnd={(event) => {
+              composingNow.current = false;
+              setComposing(null);
+              updateFilters({ ...filters, query: event.currentTarget.value });
+            }}
+            onChange={(event) => {
+              if (composingNow.current || (event.nativeEvent as InputEvent).isComposing === true) {
+                setComposing(event.target.value);
+                return;
+              }
+              setComposing(null);
+              updateFilters({ ...filters, query: event.target.value });
+            }}
+          />
+          <kbd className={styles.slash} aria-hidden="true">
+            /
+          </kbd>
+        </label>
         <div className={styles.resultsSummary}>
           <p role="status">
-            {experiences.length} 個助理範例{matches.length > 0 && ` · ${matches.length} 項相關服務`}
+            <span key={`${experiences.length}:${matches.length}`} className={styles.count}>
+              {experiences.length} 個助理範例
+              {matches.length > 0 && ` · ${matches.length} 項服務`}
+            </span>
           </p>
-          {/* 沒有關鍵字時，下方「校園服務」已連到全部服務；頁首也有「所有服務」。 */}
-          {term && (
+          <div className={styles.summaryActions}>
+            {filtering && (
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => {
+                  composingNow.current = false;
+                  setComposing(null);
+                  updateFilters({ category: 'all', workContext: 'all', query: '' });
+                  searchInput.current?.focus({ preventScroll: true });
+                }}
+              >
+                清除篩選
+              </button>
+            )}
             <Link className={styles.serviceLink} href={directoryHref}>
-              在服務目錄搜尋
+              {term ? '在服務目錄搜尋' : '查看所有服務'}
+              <span aria-hidden="true"> →</span>
             </Link>
-          )}
-          {filtering && (
-            <button
-              type="button"
-              onClick={() => {
-                updateFilters({ category: 'all', workContext: 'all', query: '' });
-                searchInput.current?.focus({ preventScroll: true });
-              }}
-            >
-              清除篩選
-            </button>
-          )}
+          </div>
         </div>
       </section>
 
-      {/* 與 App 的「探索」一致：先給校園服務，再給助理用法。 */}
-      {!term && (
-        <div className={styles.campusServices}>
-          <TodayServiceShortcuts campusSearch={campusSearch} standalone headingLevel="h2" />
-        </div>
+      {nothingFound && (
+        <StatusView
+          kind="empty"
+          headingLevel={2}
+          size="compact"
+          title="換個關鍵字試試看"
+          description={
+            narrowed
+              ? '也可以放寬下方的分類或身分，或直接到服務目錄尋找。'
+              : '可以試試「課表」「餐廳」或「社團」，也能直接到服務目錄尋找。'
+          }
+        />
       )}
-
-      {matches.length > 0 && (
-        <section className={styles.category} aria-labelledby={`${id}-services`}>
-          <div className={styles.categoryHeading}><h2 id={`${id}-services`}>相關服務</h2></div>
-          <ul className={styles.serviceResults}>
-            {matches.slice(0, 4).map((service) => {
-              const status = serviceAccessConditions(service).join(' · ');
-              return (
-                <li key={service.href}>
-                  <Link
-                    href={campusServiceHref(service.href, campusSearch)}
-                    data-experience-return={service.href}
-                    onClick={(event) => rememberService(event, service.href)}
-                  >
-                    <strong>{service.name}</strong>
-                    {status && <small>{status}</small>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {experiences.length === 0 && matches.length === 0 ? (
-        <section className={styles.empty} aria-labelledby={`${id}-empty`}>
-          <h2 id={`${id}-empty`}>換個關鍵字試試看</h2>
-          <p>可以試試「課表」「餐廳」或「社團」，也能直接到服務目錄尋找。</p>
-        </section>
-      ) : (
-        ASSISTANT_EXPERIENCE_CATEGORIES.map((category) => {
-          const items = experiences.filter((experience) => experience.category === category.id);
-          if (!items.length) return null;
-          return (
-            <section
-              key={category.id}
-              className={styles.category}
-              aria-labelledby={`${id}-${category.id}`}
-            >
-              <div className={styles.categoryHeading}>
-                <CampusIcon name={categoryIcons[category.id]} size={24} />
-                <h2 id={`${id}-${category.id}`}>{category.label}</h2>
-              </div>
-              <div className={styles.entries}>
-                {items.map((experience) => {
-                  const service = getAssistantService(experience.serviceId);
-                  const availableService = service
-                    ? services.find((item) => item.href === campusLmsServicePath(service.href, lmsMode))
-                    : undefined;
-                  const status = availableService ? serviceAccessConditions(availableService).join(' · ') : undefined;
-                  const statusId = `${id}-${experience.id}-access`;
-                  return (
-                    <article
-                      key={experience.id}
-                      className={styles.entry}
-                      aria-labelledby={`${id}-${experience.id}`}
+      {(!term || matches.length > 0) && (
+        <section className={styles.group} aria-labelledby={`${id}-services`}>
+          <h2 id={`${id}-services`} className={styles.groupTitle}>
+            服務
+          </h2>
+          {term ? (
+            <ul className={styles.serviceResults}>
+              {matches.slice(0, 6).map((service) => {
+                const status = directoryStatusText(service);
+                return (
+                  <li key={service.href} className={styles.reveal}>
+                    <Link
+                      href={campusServiceHref(service.href, campusSearch)}
+                      data-experience-return={service.href}
+                      onClick={(event) => rememberService(event, service.href)}
                     >
-                      <div className={styles.subject}>
-                        {filters.workContext === 'all' && experience.workContext !== 'all' && (
-                          <span className={styles.context}>{getAssistantRoleWorkflow(experience.workContext).label}</span>
-                        )}
-                        <h3>
-                          <Link
-                            className={styles.tryLink}
-                            href={experienceHref(experience, campusSearch, filters.workContext)}
-                            aria-label={`試著問 nuni：${experience.title}`}
-                            onClick={(event) => {
-                              if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
-                              if (workspace.requestEntry({ prompt: experience.prompt,
-                                workContext: experienceWorkContext(experience, filters.workContext), schoolId: campus.schoolId }))
-                                event.preventDefault();
-                            }}
-                          >
-                            <span id={`${id}-${experience.id}`}>{experience.title}</span>
-                            <CampusIcon name="arrow" size={16} />
-                          </Link>
-                        </h3>
-                      </div>
-                      {availableService && (
-                        <div className={styles.destination}>
-                          <Link
-                            className={styles.directLink}
-                            href={campusServiceHref(availableService.href, campusSearch)}
-                            aria-label={`開啟相關服務：${availableService.name}`}
-                            aria-describedby={status ? statusId : undefined}
-                            data-experience-return={experience.id}
-                            onClick={(event) => rememberService(event, experience.id)}
-                          >
-                            {availableService.name}
-                          </Link>
-                          {status && <p id={statusId} className={styles.access}>{status}</p>}
-                        </div>
+                      <strong>{service.name}</strong>
+                      {status && <small>{status}</small>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <ul className={styles.serviceCategories}>
+              {SERVICE_CATEGORIES.map((category) => {
+                const preview = EVERYDAY_SERVICE_HREFS[category.id]
+                  .flatMap((href) => services.filter((service) => service.href === href))
+                  .slice(0, 3);
+                return (
+                  <li key={category.id}>
+                    <Link
+                      href={campusServiceHref(
+                        `/search?${new URLSearchParams({ category: category.id })}`,
+                        campusSearch,
                       )}
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })
+                    >
+                      <span className={styles.tileIcon} aria-hidden="true">
+                        <CampusIcon name={serviceCategoryIcons[category.id]} size={20} />
+                      </span>
+                      <span className={styles.tileText}>
+                        <strong>{category.label}</strong>
+                        <small>
+                          {preview.map((service, index) => (
+                            <span key={service.href} className={styles.previewName}>
+                              {service.name}
+                              {index < preview.length - 1 && '、'}
+                            </span>
+                          ))}
+                        </small>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       )}
-      {experiences.length > 0 && <p className={styles.footnote}>
-        範例會先放進問題欄，送出前可以修改。需要的資料與權限，會在接續操作時確認。
-      </p>}
+
+      <section className={styles.group} aria-labelledby={`${id}-assistant`}>
+        <div className={styles.groupHeading}>
+          <h2 id={`${id}-assistant`} className={styles.groupTitle}>
+            可以請助理做的事
+          </h2>
+          <p id={hintId} className={styles.hint}>
+            範例只會放進問題欄，送出前可以修改；需要的資料與權限會在之後確認。
+          </p>
+        </div>
+        <div className={styles.chipRows}>
+          <div className={styles.chips} role="group" aria-label="助理範例分類">
+            <button
+              type="button"
+              aria-pressed={filters.category === 'all'}
+              onClick={() => updateFilters({ ...filters, category: 'all' })}
+            >
+              全部
+            </button>
+            {ASSISTANT_EXPERIENCE_CATEGORIES.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={filters.category === category.id}
+                onClick={() => updateFilters({ ...filters, category: category.id })}
+              >
+                {category.label}
+              </button>
+            ))}
+          </div>
+          <div className={styles.chips} role="group" aria-label="身分">
+            <button
+              type="button"
+              aria-pressed={filters.workContext === 'all'}
+              onClick={() => updateFilters({ ...filters, workContext: 'all' })}
+            >
+              所有身分
+            </button>
+            {visibleRoles.map((role) => (
+              <button
+                key={role}
+                ref={role === moreRoles[0] ? firstMoreRole : undefined}
+                type="button"
+                aria-pressed={filters.workContext === role}
+                onClick={() => updateFilters({ ...filters, workContext: role })}
+              >
+                {roleLabels[role]}
+              </button>
+            ))}
+            {visibleRoles.length < primaryRoles.length + moreRoles.length && (
+              <button
+                type="button"
+                className={styles.moreChip}
+                onClick={() => {
+                  // The button leaves with this click; focus the first role it reveals.
+                  focusMoreRoles.current = true;
+                  setShowMoreRoles(true);
+                }}
+              >
+                更多身分
+              </button>
+            )}
+          </div>
+        </div>
+
+        {experiences.length === 0 ? (
+          nothingFound ? null : (
+            <StatusView
+              kind="empty"
+              size="inline"
+              headingLevel={3}
+              title="這個分類沒有符合的範例"
+              description={
+                term && matches.length > 0
+                  ? '換個分類或身分，或改用上方的服務。'
+                  : '換個分類或身分再看看。'
+              }
+            />
+          )
+        ) : (
+          ASSISTANT_EXPERIENCE_CATEGORIES.map((category) => {
+            const items = experiences.filter((experience) => experience.category === category.id);
+            if (!items.length) return null;
+            return (
+              <section
+                key={category.id}
+                className={styles.category}
+                aria-labelledby={`${id}-${category.id}`}
+              >
+                <div className={styles.categoryHeading}>
+                  <CampusIcon name={categoryIcons[category.id]} size={20} />
+                  <h3 id={`${id}-${category.id}`}>{category.label}</h3>
+                </div>
+                <div className={styles.entries}>
+                  {items.map((experience) => {
+                    const service = getAssistantService(experience.serviceId);
+                    const availableService = service
+                      ? services.find(
+                          (item) => item.href === campusLmsServicePath(service.href, lmsMode),
+                        )
+                      : undefined;
+                    const status = availableService
+                      ? directoryStatusText(availableService)
+                      : undefined;
+                    const statusId = `${id}-${experience.id}-access`;
+                    return (
+                      <article
+                        key={experience.id}
+                        className={`${styles.entry} ${styles.reveal}`}
+                        aria-labelledby={`${id}-${experience.id}`}
+                      >
+                        <div className={styles.subject}>
+                          {filters.workContext === 'all' && experience.workContext !== 'all' && (
+                            <span className={styles.context}>
+                              {roleLabels[experience.workContext]}
+                            </span>
+                          )}
+                          <h4>
+                            <Link
+                              className={styles.tryLink}
+                              href={experienceHref(experience, campusSearch, filters.workContext)}
+                              aria-describedby={hintId}
+                              onClick={(event) => {
+                                if (
+                                  !workspace ||
+                                  !isCurrentTabNavigationClick(event, event.currentTarget)
+                                )
+                                  return;
+                                if (
+                                  workspace.requestEntry({
+                                    prompt: experience.prompt,
+                                    workContext: experienceWorkContext(
+                                      experience,
+                                      filters.workContext,
+                                    ),
+                                    schoolId: campus.schoolId,
+                                  })
+                                )
+                                  event.preventDefault();
+                              }}
+                            >
+                              <span id={`${id}-${experience.id}`}>{experience.title}</span>
+                              <CampusIcon name="arrow" size={16} />
+                            </Link>
+                          </h4>
+                        </div>
+                        {availableService && (
+                          <div className={styles.destination}>
+                            <Link
+                              className={styles.directLink}
+                              href={campusServiceHref(availableService.href, campusSearch)}
+                              aria-label={`開啟相關服務：${availableService.name}`}
+                              aria-describedby={status ? statusId : undefined}
+                              data-experience-return={experience.id}
+                              onClick={(event) => rememberService(event, experience.id)}
+                            >
+                              {availableService.name}
+                            </Link>
+                            {status && (
+                              <p id={statusId} className={styles.access}>
+                                {status}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Same shape as the loaded page: search, summary, service tiles, then example rows. */
+export function ExploreExperiencesSkeleton({ label = '正在準備探索內容…' }: { label?: string }) {
+  return (
+    <div className={styles.explore} role="status" aria-live="polite">
+      <span className={styles.srOnly}>{label}</span>
+      <div className={styles.finder} aria-hidden="true">
+        <span className={`${styles.searchField} ${styles.skeletonField}`}>
+          <Skeleton width="min(16rem, 60%)" height="1rem" />
+        </span>
+        <span className={styles.resultsSummary}>
+          <Skeleton width="7rem" height="0.875rem" />
+          <Skeleton width="5.5rem" height="0.875rem" />
+        </span>
+      </div>
+      <div className={styles.group} aria-hidden="true">
+        <Skeleton width="3.5rem" height="1.5rem" />
+        <span className={styles.serviceCategories}>
+          {[0, 1, 2, 3].map((key) => (
+            <span key={key} className={styles.skeletonTile}>
+              <Skeleton
+                width="var(--tile-icon-size)"
+                height="var(--tile-icon-size)"
+                borderRadius="var(--radius-pill)"
+              />
+              <span className={styles.tileText}>
+                <Skeleton width="5.5rem" height="1rem" />
+                <Skeleton width="8rem" height="0.75rem" className={styles.skeletonPreview} />
+              </span>
+            </span>
+          ))}
+        </span>
+      </div>
+      <div className={styles.group} aria-hidden="true">
+        <span className={styles.groupHeading}>
+          <Skeleton width="9rem" height="1.5rem" />
+          <Skeleton width="min(26rem, 90%)" height="0.875rem" />
+        </span>
+        {/* Two chip rows, as loaded: categories, then roles. */}
+        <span className={styles.chipRows}>
+          {[
+            [3, 4.5, 4.5, 4.5, 4.5, 4.5],
+            [4.5, 3, 3, 3, 4.5],
+          ].map((row, rowKey) => (
+            <span key={rowKey} className={styles.chips}>
+              {row.map((width, key) => (
+                <Skeleton
+                  key={key}
+                  width={`${width}rem`}
+                  height="36px"
+                  borderRadius="var(--radius-pill)"
+                  className={styles.skeletonChip}
+                />
+              ))}
+            </span>
+          ))}
+        </span>
+        <span className={styles.category}>
+          <Skeleton width="5.5rem" height="1.25rem" />
+          <span className={styles.entries}>
+            {[0, 1, 2].map((key) => (
+              <span key={key} className={`${styles.entry} ${styles.skeletonEntry}`}>
+                <Skeleton width="min(14rem, 80%)" height="1.125rem" />
+                <Skeleton width="4rem" height="0.875rem" />
+              </span>
+            ))}
+          </span>
+        </span>
+      </div>
     </div>
   );
 }

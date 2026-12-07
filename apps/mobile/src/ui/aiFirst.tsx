@@ -18,6 +18,7 @@ import { getThemeVersion, subscribeToTheme, theme } from './theme';
 import { pageTitleFont } from './styles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionPressable } from './interactive/ActionPressable';
+import { motionPressScale } from './motion/tokens';
 
 export const aiTokens = {
   get bg() {
@@ -192,7 +193,9 @@ export function AIHero({
   return (
     <View style={styles.hero}>
       {eyebrow ? <Text style={styles.heroEyebrow}>{eyebrow}</Text> : null}
-      <Text accessibilityRole="header" style={styles.heroTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.heroTitle}>
+        {title}
+      </Text>
       {subtitle ? <Text style={styles.heroSub}>{subtitle}</Text> : null}
     </View>
   );
@@ -236,7 +239,9 @@ export function AISection({
     <View style={[{ marginTop: aiTokens.space.lg, paddingHorizontal: aiTokens.space.md }, style]}>
       <View style={styles.sectionHead}>
         <View style={{ flex: 1 }}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            {title}
+          </Text>
           {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
         </View>
         {action}
@@ -244,7 +249,7 @@ export function AISection({
       <View style={styles.sectionGroup}>
         {items.map((child, i) => (
           <AISectionContext.Provider
-            key={React.isValidElement(child) ? child.key ?? i : i}
+            key={React.isValidElement(child) ? (child.key ?? i) : i}
             value={{ inGroup: true, isFirst: i === 0, isLast: i === items.length - 1 }}
           >
             {child}
@@ -287,7 +292,9 @@ export function AICard({
 }) {
   const styles = useVisualStyles();
   const Container = onPress ? ActionPressable : View;
-  const containerProps = onPress ? { onPress, accessibilityRole: 'button' as const } : {};
+  const containerProps = onPress
+    ? { onPress, accessibilityRole: 'button' as const, pressScale: motionPressScale.card }
+    : {};
 
   const badgeMap = {
     ai: { bg: aiTokens.aiSoft, color: aiTokens.ai, isStatus: true },
@@ -316,7 +323,10 @@ export function AICard({
               accessibilityLabel={title}
               style={{ flex: 1 }}
             >
-              <Text accessible={false} style={[styles.cardTitle, titleTestID ? { flex: 0 } : undefined]}>
+              <Text
+                accessible={false}
+                style={[styles.cardTitle, titleTestID ? { flex: 0 } : undefined]}
+              >
                 {title}
               </Text>
             </View>
@@ -429,9 +439,11 @@ export function AIRow({
   const showTopHairline = sectionCtx.inGroup && !sectionCtx.isFirst;
 
   return (
-    <Pressable
+    // Full-width rows highlight their background instead of scaling.
+    <ActionPressable
       testID={testID}
       accessible
+      pressScale={1}
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
       accessibilityRole={actionable ? 'button' : undefined}
@@ -450,7 +462,9 @@ export function AIRow({
           accessible={false}
           style={{ width: 24, marginRight: 10, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Text accessible={false} style={{ fontSize: 16 }}>{icon}</Text>
+          <Text accessible={false} style={{ fontSize: 16 }}>
+            {icon}
+          </Text>
         </View>
       ) : null}
       <View
@@ -478,11 +492,24 @@ export function AIRow({
         </View>
         {tag ? (
           tagStyle.isStatus ? (
-            <View accessible={false} style={[styles.rowTag, { backgroundColor: tagStyle.bg, alignSelf: stackMetadata ? 'flex-start' : 'center' }]}>
-              <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color }]}>{tag}</Text>
+            <View
+              accessible={false}
+              style={[
+                styles.rowTag,
+                {
+                  backgroundColor: tagStyle.bg,
+                  alignSelf: stackMetadata ? 'flex-start' : 'center',
+                },
+              ]}
+            >
+              <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color }]}>
+                {tag}
+              </Text>
             </View>
           ) : (
-            <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color }]}>{tag}</Text>
+            <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color }]}>
+              {tag}
+            </Text>
           )
         ) : null}
         {right ?? null}
@@ -497,7 +524,7 @@ export function AIRow({
           />
         ) : null}
       </View>
-    </Pressable>
+    </ActionPressable>
   );
 }
 
@@ -556,9 +583,12 @@ export function AIButton({
       accessibilityState={!interactive ? { disabled: true } : undefined}
       style={({ pressed }) => [
         {
-          backgroundColor: pressed && interactive
-            ? variant === 'primary' ? theme.colors.accentHover : theme.colors.surface2
-            : v.bg,
+          backgroundColor:
+            pressed && interactive
+              ? variant === 'primary'
+                ? theme.colors.accentHover
+                : theme.colors.surface2
+              : v.bg,
           borderColor: v.border,
           borderWidth: 1,
           paddingHorizontal: sizing.paddingH,
@@ -578,8 +608,20 @@ export function AIButton({
         style,
       ]}
     >
-      {icon ? <Text accessible={false} style={{ fontSize: sizing.fs }}>{icon}</Text> : null}
-      <Text style={{ color: v.fg, fontSize: sizing.fs, fontWeight: '600', flexShrink: 1, textAlign: 'center' }}>
+      {icon ? (
+        <Text accessible={false} style={{ fontSize: sizing.fs }}>
+          {icon}
+        </Text>
+      ) : null}
+      <Text
+        style={{
+          color: v.fg,
+          fontSize: sizing.fs,
+          fontWeight: '600',
+          flexShrink: 1,
+          textAlign: 'center',
+        }}
+      >
         {label}
       </Text>
     </ActionPressable>
@@ -618,7 +660,11 @@ export function AIChip({
         borderRadius: aiTokens.radius.md,
         borderWidth: 1,
         borderColor: active ? aiTokens.ai : aiTokens.border,
-        backgroundColor: active ? aiTokens.aiSoft : pressed && chipInteractive ? aiTokens.panel : aiTokens.surface,
+        backgroundColor: active
+          ? aiTokens.aiSoft
+          : pressed && chipInteractive
+            ? aiTokens.panel
+            : aiTokens.surface,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
@@ -660,7 +706,7 @@ const createStyles = () =>
       lineHeight: theme.typography.overline.lineHeight,
       color: aiTokens.ai,
       fontWeight: '600',
-      letterSpacing: 0.6,
+      letterSpacing: theme.typography.overline.letterSpacing,
       textTransform: 'uppercase',
     } as TextStyle,
     heroTitle: {
@@ -668,7 +714,7 @@ const createStyles = () =>
       fontSize: theme.typography.hero.fontSize,
       fontWeight: theme.typography.hero.fontWeight ?? '700',
       color: aiTokens.text,
-      letterSpacing: theme.typography.hero.letterSpacing ?? -0.4,
+      letterSpacing: theme.typography.hero.letterSpacing ?? 0,
       marginTop: 4,
       lineHeight: theme.typography.hero.lineHeight,
     } as TextStyle,
@@ -821,28 +867,41 @@ export function AIDetailHeader({
       <View style={detailStyles.headerRow}>
         {onBack ? (
           // iOS Nav Bar Back Button：chevron-back + tint accent
-          <Pressable
+          <ActionPressable
             onPress={onBack}
             style={({ pressed }) => [
               detailStyles.backBtn,
-              { borderRadius: aiTokens.radius.sm, backgroundColor: pressed ? aiTokens.panel : 'transparent' },
+              {
+                borderRadius: aiTokens.radius.pill,
+                backgroundColor: pressed ? aiTokens.panel : 'transparent',
+              },
             ]}
             accessibilityLabel="返回"
             accessibilityRole="button"
           >
             <Ionicons name="chevron-back" size={26} color={aiTokens.ai} accessible={false} />
-          </Pressable>
+          </ActionPressable>
         ) : (
           <View style={detailStyles.backBtn} />
         )}
         <View style={detailStyles.heading}>
           {!hideHeading ? (
-            <Text style={detailStyles.title} accessibilityRole="header" numberOfLines={2}>
+            <Text
+              style={detailStyles.title}
+              accessibilityRole="header"
+              numberOfLines={2}
+              maxFontSizeMultiplier={1.3}
+            >
               {title}
             </Text>
           ) : null}
           {!hideHeading && subtitle ? (
-            <Text accessibilityLabel={subtitle} style={detailStyles.subtitle} numberOfLines={2}>
+            <Text
+              accessibilityLabel={subtitle}
+              style={detailStyles.subtitle}
+              numberOfLines={2}
+              maxFontSizeMultiplier={1.3}
+            >
               {subtitle}
             </Text>
           ) : null}
@@ -971,7 +1030,6 @@ export function AIInsightBanner({
             fontSize: theme.typography.overline.fontSize,
             color: aiTokens.ai,
             fontWeight: '600',
-            letterSpacing: 0.5,
           }}
         >
           摘要
@@ -1091,10 +1149,14 @@ const createDetailStyles = () =>
       paddingBottom: 8,
     },
     contentTitle: {
-      color: aiTokens.text, fontFamily: pageTitleFont, ...theme.typography.h1,
+      color: aiTokens.text,
+      fontFamily: pageTitleFont,
+      ...theme.typography.h1,
     },
     contentSubtitle: {
-      color: aiTokens.textSecondary, ...theme.typography.bodySmall, marginTop: 4,
+      color: aiTokens.textSecondary,
+      ...theme.typography.bodySmall,
+      marginTop: 4,
     },
     backBtn: {
       width: 44,
@@ -1108,7 +1170,7 @@ const createDetailStyles = () =>
       fontSize: 17,
       fontWeight: '600',
       color: aiTokens.text,
-      letterSpacing: -0.2,
+      letterSpacing: 0,
       textAlign: 'center',
     } as TextStyle,
     subtitle: {

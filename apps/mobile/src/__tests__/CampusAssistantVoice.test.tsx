@@ -89,7 +89,7 @@ test('nuni 思考時顯示存在感指示；此時語音內容只放進輸入框
   request.mockReturnValueOnce(pending.promise);
   const view = render(<CampusAssistantScreen />);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '第一題');
-  await act(async () => fireEvent.press(view.getByText('送出問題')));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(view.getByTestId('nuni-thinking')).toBeTruthy();
 
   fireEvent.press(view.getByRole('button', { name: '開啟語音模式' }));

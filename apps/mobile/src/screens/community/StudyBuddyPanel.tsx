@@ -328,7 +328,12 @@ const StudyGroupCard: React.FC<{
   };
 
   return (
-    <View style={[s.groupCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+    <View
+      style={[
+        s.groupCard,
+        { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+      ]}
+    >
       <View style={s.groupHeader}>
         <View style={{ flex: 1 }}>
           <Text style={s.groupName}>{group.name}</Text>
@@ -689,7 +694,12 @@ export function StudyBuddyPanel() {
         contentContainerStyle={{ paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + theme.space.lg }}
       >
         {profile && rosterLoadedFor === uid ? (
-          <View style={[s.profileCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+          <View
+            style={[
+              s.profileCard,
+              { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+            ]}
+          >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={s.profileBadge}>
                 <Ionicons name="person-circle-outline" size={28} color={theme.colors.accent} />
@@ -705,7 +715,10 @@ export function StudyBuddyPanel() {
                 <Text style={s.softLabel}>依成績整理的強科</Text>
                 <View style={[s.tagWrap, { marginTop: 4 }]}>
                   {strengths.map((tag, idx) => (
-                    <View key={idx} style={[s.tagPill, { backgroundColor: `${theme.colors.success}22` }]}>
+                    <View
+                      key={idx}
+                      style={[s.tagPill, { backgroundColor: `${theme.colors.success}22` }]}
+                    >
                       <Text style={[s.tagPillTxt, { color: theme.colors.success }]}>{tag}</Text>
                     </View>
                   ))}
@@ -1027,7 +1040,9 @@ const ReviewSummary: React.FC<{ reviews: CourseReviewDoc[]; agg: CourseReviewAgg
         <View style={[s.tagWrap, { marginTop: 8 }]}>
           {agg.topTags.map((t) => (
             <View key={t.tag} style={[s.tagPill, { backgroundColor: `${theme.colors.accent}22` }]}>
-              <Text style={[s.tagPillTxt, { color: theme.colors.accent }]}>{t.tag} · {t.count}</Text>
+              <Text style={[s.tagPillTxt, { color: theme.colors.accent }]}>
+                {t.tag} · {t.count}
+              </Text>
             </View>
           ))}
         </View>

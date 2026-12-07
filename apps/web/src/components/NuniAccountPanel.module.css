@@ -2,21 +2,44 @@
   display: grid;
   justify-items: start;
   gap: 12px;
-  padding: clamp(20px, 3vw, 32px);
+  padding: clamp(18px, 3vw, 24px);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .panel h2 {
   margin: 0;
-  font-size: var(--font-h2-size);
+  font-size: var(--font-h3-size);
+  line-height: var(--font-h3-line-height);
+  font-weight: 650;
 }
 .panel p {
   margin: 0;
   color: var(--muted);
-  line-height: 1.7;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+/* Everything past the first sentence waits behind 了解更多. */
+.more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.more > p {
+  max-width: 40em;
 }
 .actions {
   display: flex;
@@ -50,7 +73,8 @@
 }
 .membershipHeading h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-body-size);
+  font-weight: 650;
 }
 .membershipList {
   list-style: none;
@@ -84,14 +108,15 @@
 }
 .membershipForm h4 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-body-size);
 }
 .membershipForm input {
   width: min(100%, 420px);
   box-sizing: border-box;
+  min-height: 44px;
   padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;

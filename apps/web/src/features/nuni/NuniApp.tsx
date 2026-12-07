@@ -36,11 +36,14 @@ import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { platformDestination } from '@/lib/accountDestination';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
-import { useClientNow } from '@/lib/useMaterialClientState';
+import { useMinuteClock } from '@/lib/useMinuteClock';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useNuniSession } from './Session';
 import { CourseAccessBoundary, MutationForm, useClasses } from './CourseUI';
+import { CourseHeader, CourseSkeleton } from './CourseChrome';
+import { StatusView } from '@/components/ui/StatusView';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { CourseAssignments } from './CourseAssignments';
 import { WorkspaceList } from './WorkspaceList';
 import { courseRoleLabels } from './courseTasks';
@@ -120,11 +123,17 @@ function SchoolCourseworkEntry() {
         <div className={styles.actions}>
           <Link
             className={styles.button}
-            href={campusServiceHref(lmsMode === 'tronclass' ? '/tronclass' : '/school-courses', campusSearch)}
+            href={campusServiceHref(
+              lmsMode === 'tronclass' ? '/tronclass' : '/school-courses',
+              campusSearch,
+            )}
           >
             {lmsMode === 'tronclass' ? '開啟玩課雲課程與作業' : '查看學校課程與作業'}
           </Link>
-          <Link className={`${styles.button} ${styles.secondary}`} href={campusServiceHref('/timetable', campusSearch)}>
+          <Link
+            className={`${styles.button} ${styles.secondary}`}
+            href={campusServiceHref('/timetable', campusSearch)}
+          >
             開啟課表
           </Link>
         </div>
@@ -134,11 +143,18 @@ function SchoolCourseworkEntry() {
             <p role="status">正在確認所選校園…</p>
           ) : (
             <>
-              <p>{browse.status === 'error' ? '暫時無法讀取學校清單，請重新選擇校園。' : '選擇學校，開啟課程與作業。'}</p>
+              <p>
+                {browse.status === 'error'
+                  ? '暫時無法讀取學校清單，請重新選擇校園。'
+                  : '選擇學校，開啟課程與作業。'}
+              </p>
               <SchoolSelector />
             </>
           )}
-          <Link className={`${styles.button} ${styles.secondary}`} href={campusServiceHref('/timetable', campusSearch)}>
+          <Link
+            className={`${styles.button} ${styles.secondary}`}
+            href={campusServiceHref('/timetable', campusSearch)}
+          >
             開啟課表
           </Link>
         </>
@@ -159,12 +175,17 @@ function PublicCourseworkHome() {
 
   return (
     <>
-      <header className={styles.heading}><h1>課程與作業</h1></header>
+      <header className={styles.heading}>
+        <h1>課程與作業</h1>
+      </header>
       <SchoolCourseworkEntry />
       <section className={styles.panel} aria-labelledby="public-nuni-course-title">
         <h2 id="public-nuni-course-title">nuni 課程</h2>
         <p>老師在 nuni 開課時，登入後即可查看或加入課程。</p>
-        <Link className={`${styles.button} ${styles.secondary}`} href={`/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`}>
+        <Link
+          className={`${styles.button} ${styles.secondary}`}
+          href={`/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`}
+        >
           登入 nuni 課程
         </Link>
       </section>
@@ -215,7 +236,7 @@ function Workspace({ id }: { id: string }) {
   }, [id, session?.context, pendingLogout, requestedTab]);
   const [epoch, setEpoch] = useState(0);
   const [code, setCode] = useState(params.get('invite') || '');
-  const now = useClientNow();
+  const now = useMinuteClock();
   const [units, setUnits] = useState<NuniUnit[] | null>(null);
   const [unitsError, setUnitsError] = useState('');
   const [unitsEpoch, setUnitsEpoch] = useState(0);
@@ -316,14 +337,29 @@ function Workspace({ id }: { id: string }) {
   };
   if (error && !data)
     return (
-      <div role="alert" className={styles.notice}>
-        {error}{' '}
-        <button className={styles.button} onClick={reload}>
-          重試
-        </button>
-      </div>
+      <StatusView
+        kind="error"
+        title="無法開啟這門課程"
+        description={error}
+        retryLabel="重試"
+        onRetry={reload}
+        secondaryAction={{ label: '回到我的課程', href: courseListHref }}
+      />
     );
-  if (!data) return <PageLoadingCard message="正在讀取課程內容…" />;
+  // The way back is usable while the course loads, and keeps the loaded layout.
+  if (!data)
+    return (
+      <>
+        <Link
+          href={courseListHref}
+          className={workspaceStyles.backLink}
+          transitionTypes={['nav-back']}
+        >
+          <span aria-hidden>←</span> 我的課程
+        </Link>
+        <CourseSkeleton label="正在讀取課程內容…" />
+      </>
+    );
   const teacher = data.workspace.memberRole !== 'student';
   const tab = requestedTab === 'members' && !teacher ? 'assignments' : requestedTab;
   const tabs: Array<[CoursePanel, string]> = [
@@ -364,36 +400,41 @@ function Workspace({ id }: { id: string }) {
   };
   return (
     <>
-      <Link href={courseListHref} className={workspaceStyles.backLink}>
+      <Link
+        href={courseListHref}
+        className={workspaceStyles.backLink}
+        transitionTypes={['nav-back']}
+      >
         <span aria-hidden>←</span> 我的課程
       </Link>
-      <div className={`${styles.heading} ${workspaceStyles.courseHeading}`}>
-        <div>
-          <div className={workspaceStyles.context}>
-            <span className={workspaceStyles.role}>
-              {courseRoleLabels[data.workspace.memberRole]}
-            </span>
-            {data.workspace.state === 'archived' && (
-              <span className={workspaceStyles.archived}>已封存</span>
-            )}
-          </div>
-          <h1>{data.workspace.title}</h1>
-          <p className={styles.muted}>
-            {data.workspace.memberRole === 'owner-teacher'
-              ? '你負責這門課，可以邀請學生、發布內容與回覆繳交。'
-              : data.workspace.memberRole === 'co-teacher'
-                ? '你可以發布內容與回覆繳交；邀請學生由課程負責老師處理。'
-                : '教材、作業、測驗與簽到，都在這門課。'}
-          </p>
-        </div>
-        <button
-          className={`${styles.button} ${styles.secondary}`}
-          onClick={reload}
-          disabled={refreshing}
-        >
-          {refreshing ? '更新中…' : '更新內容'}
-        </button>
-      </div>
+      <CourseHeader
+        title={data.workspace.title}
+        source="nuni 課程"
+        role={courseRoleLabels[data.workspace.memberRole]}
+        badges={
+          data.workspace.state === 'archived' ? (
+            <span className={workspaceStyles.archived}>已封存</span>
+          ) : null
+        }
+        description={
+          data.workspace.memberRole === 'owner-teacher'
+            ? '你負責這門課，可以邀請學生、發布內容與回覆繳交。'
+            : data.workspace.memberRole === 'co-teacher'
+              ? '你可以發布內容與回覆繳交；邀請學生由課程負責老師處理。'
+              : '教材、作業、測驗與簽到，都在這門課。'
+        }
+        actions={
+          <button
+            type="button"
+            className={`${styles.button} ${styles.secondary}`}
+            onClick={reload}
+            disabled={refreshing}
+          >
+            更新內容
+          </button>
+        }
+        status={refreshing ? '正在更新課程內容，未送出的內容會保留。' : null}
+      />
       {error && (
         <p role="alert" className={styles.notice}>
           {error} 已保留目前內容，可再次更新。
@@ -417,7 +458,7 @@ function Workspace({ id }: { id: string }) {
             className={workspaceStyles.textButton}
             onClick={() => setTab('assignments')}
           >
-            查看全部作業 <span aria-hidden>↗</span>
+            查看全部作業 <span aria-hidden>→</span>
           </button>
         </div>
         <dl className={workspaceStyles.metrics} data-role={teacher ? 'teacher' : 'student'}>
@@ -754,7 +795,19 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const hydrated = useClientHydrated();
   const { session, loading, error, refresh, pendingLogout, logout } = useNuniSession();
   let content: ReactNode;
-  if (!hydrated || (loading && !session)) content = <PageLoadingCard message="正在確認登入狀態…" />;
+  const coursePath = /^\/classroom\/course\//.test(pathname);
+  if (!hydrated || (loading && !session))
+    content = coursePath ? (
+      <>
+        {/* Holds the place of the course's back link, so nothing moves once it loads. */}
+        <span className={workspaceStyles.backLink} aria-hidden="true">
+          <Skeleton width="5rem" height="1rem" />
+        </span>
+        <CourseSkeleton label="正在確認登入狀態…" />
+      </>
+    ) : (
+      <PageLoadingCard message="正在確認登入狀態…" />
+    );
   else if (!session && pathname === '/classroom') content = <PublicCourseworkHome />;
   else if (!session || pathname === '/classroom/login') content = <Login />;
   else if (pathname === '/classroom/account')

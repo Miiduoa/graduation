@@ -7,6 +7,7 @@ import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { Skeleton } from './ui/Skeleton';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
   serviceAccessConditions,
@@ -677,6 +678,53 @@ export function ServiceDirectory({
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+/** Same shape as the loaded directory: search, category chips, then grouped rows. */
+export function ServiceDirectorySkeleton({ label }: { label: string }) {
+  return (
+    <div className={styles.directory} role="status" aria-live="polite">
+      <span className={styles.searchLabel}>{label}</span>
+      <div className={styles.finder} aria-hidden="true">
+        <span className={`${styles.searchRow} ${styles.skeletonSearch}`}>
+          <span className={styles.searchField}>
+            <Skeleton width="min(14rem, 60%)" height="1rem" />
+          </span>
+        </span>
+        <span className={styles.filterBar}>
+          <span className={styles.categories}>
+            {[4, 6.5, 6.5, 5.5].map((width, key) => (
+              <Skeleton key={key} width={`${width}rem`} height="36px" borderRadius="var(--radius-pill)" />
+            ))}
+          </span>
+          {/* The 「只看免登入服務」 switch, which wraps below the chips on phones. */}
+          <span className={styles.publicFilter}>
+            <Skeleton width="20px" height="20px" borderRadius="var(--radius-sm)" />
+            <Skeleton width="6.5rem" height="0.875rem" />
+          </span>
+        </span>
+      </div>
+      <div className={styles.groups} aria-hidden="true">
+        <Skeleton width="7rem" height="1.25rem" />
+        {[3, 2].map((rows, group) => (
+          <span key={group} className={styles.group}>
+            <span className={styles.sectionHeading}>
+              <Skeleton width="5.5rem" height="1.25rem" />
+            </span>
+            <span className={styles.serviceList}>
+              {Array.from({ length: rows }, (_, row) => (
+                <span key={row} className={`${styles.serviceRow} ${styles.skeletonRow}`}>
+                  <Skeleton width="24px" height="24px" borderRadius="var(--radius-sm)" />
+                  <Skeleton width="min(9rem, 50%)" height="1rem" />
+                  <Skeleton width="4.5rem" height="0.75rem" />
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

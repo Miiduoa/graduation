@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { NuniAccountPanel } from '@/components/NuniAccountPanel';
+import { Skeleton, SkeletonAvatar } from '@/components/ui/Skeleton';
+import { StatusView } from '@/components/ui/StatusView';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useNuniSession } from '@/features/nuni/Session';
 import { getAuth, getDb } from '@/lib/firebase';
@@ -33,6 +35,44 @@ function readProfile(data: Record<string, unknown>): Profile {
     if (typeof data[key] === 'string') profile[key] = data[key].trim();
   }
   return profile;
+}
+
+const DETAIL_LABELS = ['學號', '系所', '年級', '電話'] as const;
+
+// Bones sit inside real line boxes, so each row keeps its final height.
+const INLINE_BONE = { display: 'inline-block', verticalAlign: 'middle' } as const;
+
+/** The summary card's final shape, so the account and profile reads resolve without a jump. */
+function ProfileSummarySkeleton({ label }: { label: string }) {
+  return (
+    <div className={styles.summary} role="status">
+      <span className={styles.srOnly}>{label}</span>
+      <div className={styles.identity} aria-hidden="true">
+        <SkeletonAvatar size={52} />
+        <span className={styles.skeletonText}>
+          <Skeleton width="30%" height="12px" />
+          <Skeleton width="55%" height="24px" />
+          <Skeleton width="45%" height="12px" />
+        </span>
+        <Skeleton width="128px" height="44px" />
+      </div>
+      <dl className={styles.details} aria-hidden="true">
+        {DETAIL_LABELS.map((detail) => (
+          <div key={detail}>
+            <dt>
+              <Skeleton width="36px" height="12px" style={INLINE_BONE} />
+            </dt>
+            <dd>
+              <Skeleton width="60%" height="14px" style={INLINE_BONE} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className={styles.note} aria-hidden="true">
+        <Skeleton width="85%" height="12px" style={INLINE_BONE} />
+      </p>
+    </div>
+  );
 }
 
 function PersonalProfile({ user, navigationSearch }: { user: User; navigationSearch: string }) {
@@ -61,62 +101,67 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
     };
   }, [user.uid, attempt]);
 
-  if (state.status === 'loading')
-    return (
-      <div className={styles.panel} role="status">
-        正在讀取個人資料…
-      </div>
-    );
+  if (state.status === 'loading') return <ProfileSummarySkeleton label="正在讀取個人資料…" />;
   if (state.status === 'error')
     return (
-      <section className={styles.panel} role="alert">
-        <h2>暫時無法讀取個人資料</h2>
-        <p>{loadFailureCopy(state.error, { online: navigator.onLine })}。這次未取得資料。</p>
-        <button
-          className="btn primary"
-          onClick={() => {
+      <div className={styles.summary}>
+        <StatusView
+          kind="error"
+          size="inline"
+          headingLevel={3}
+          className={styles.state}
+          title="暫時無法讀取個人資料"
+          description={`${loadFailureCopy(state.error, { online: navigator.onLine })}。這次未取得資料。`}
+          retryLabel="重新讀取"
+          onRetry={() => {
             setState({ status: 'loading' });
             setAttempt((value) => value + 1);
           }}
-        >
-          重新讀取
-        </button>
-      </section>
+        />
+      </div>
     );
   const profile = state.profile;
   const displayName = profile?.displayName || user.displayName || '我的帳號';
+  const details: Record<(typeof DETAIL_LABELS)[number], string | undefined> = {
+    學號: profile?.studentId,
+    系所: profile?.department,
+    年級: profile?.grade,
+    電話: profile?.phone,
+  };
   return (
-    <section className={styles.panel} aria-label="帳號資料">
+    <section className={styles.summary} aria-label="帳號資料">
       <div className={styles.identity}>
         <span className={styles.avatar} aria-hidden="true">
           {Array.from(displayName)[0]}
         </span>
-        <div>
+        <div className={styles.identityText}>
           <p className={styles.label}>學校帳號個人資料</p>
-          <h2>{displayName}</h2>
+          <h3>{displayName}</h3>
+          {user.email && <p className={styles.email}>{user.email}</p>}
         </div>
-        <Link href={campusServiceHref('/settings?section=account', navigationSearch)} className="btn">
+        <Link
+          href={campusServiceHref('/settings?section=account', navigationSearch)}
+          className="btn"
+          transitionTypes={['nav-forward']}
+        >
           編輯個人資料
         </Link>
       </div>
-      {!profile && <p>尚未填寫個人資料，可以到帳號設定補上。</p>}
+      {!profile && <p className={styles.note}>尚未填寫個人資料，可以到帳號設定補上。</p>}
       <dl className={styles.details}>
-        {[
-          ['電子郵件', user.email],
-          ['學號', profile?.studentId],
-          ['系所', profile?.department],
-          ['年級', profile?.grade],
-          ['電話', profile?.phone],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value || '未提供'}</dd>
-          </div>
-        ))}
+        {DETAIL_LABELS.map((label) => {
+          const value = details[label];
+          return (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd data-empty={value ? undefined : 'true'}>{value || '未提供'}</dd>
+            </div>
+          );
+        })}
       </dl>
       {profile?.bio && (
         <div className={styles.bio}>
-          <h3>關於我</h3>
+          <h4>關於我</h4>
           <p>{profile.bio}</p>
         </div>
       )}
@@ -127,12 +172,58 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
 
 type PersonalService = { href: string; label: string };
 
+function ChevronGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="m7.75 5.5 4.5 4.5-4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function PersonalServiceLink({ service, navigationSearch }: { service: PersonalService; navigationSearch: string }) {
   return (
-    <Link href={campusServiceHref(service.href, navigationSearch)} className={styles.service}>
-      <strong>{service.label}</strong>
-      <span aria-hidden="true">→</span>
+    <Link
+      href={campusServiceHref(service.href, navigationSearch)}
+      className={styles.service}
+      transitionTypes={['nav-forward']}
+    >
+      <span>{service.label}</span>
+      <ChevronGlyph />
     </Link>
+  );
+}
+
+type Tone = 'ok' | 'pending' | 'off' | 'error';
+
+/** One connected account: its real session state and at most one next step. */
+function StatusRow({
+  title,
+  state,
+  tone,
+  action,
+}: {
+  title: string;
+  state: string;
+  tone: Tone;
+  action?: ReactNode;
+}) {
+  return (
+    <li className={styles.statusRow} data-tone={tone}>
+      <span className={styles.statusText}>
+        <strong>{title}</strong>
+        <span className={styles.statusState}>
+          <span className={styles.statusDot} aria-hidden="true" />
+          {state}
+        </span>
+      </span>
+      {action}
+    </li>
   );
 }
 
@@ -165,7 +256,7 @@ export default function ProfilePage() {
   ];
   const preferences: PersonalService[] = [
     ...(hasSchoolAccount || hasCourseAccount ? [
-      { href: '/settings?section=assistant', label: 'AI 助理權限' },
+      { href: '/settings?section=assistant', label: '助理權限' },
     ] : []),
     ...(hasCourseAccount ? [
       { href: '/settings?section=platform', label: '平台服務權限' },
@@ -176,96 +267,151 @@ export default function ProfilePage() {
     { href: '/settings?section=appearance', label: '外觀與閱讀' },
     { href: '/settings?section=privacy', label: '隱私與資料' },
   ];
+  let googleRow: { state: string; tone: Tone; action?: ReactNode };
+  if (nuni.pendingLogout) googleRow = { state: '正在登出', tone: 'pending' };
+  else if (nuni.loading) googleRow = { state: '正在確認…', tone: 'pending' };
+  else if (nuni.error) googleRow = { state: '無法確認', tone: 'error' };
+  else if (nuni.session) googleRow = { state: '已登入', tone: 'ok' };
+  else
+    googleRow = {
+      state: '未登入',
+      tone: 'off',
+      action: hasSchoolAccount ? (
+        <Link className="btn" href={href(loginHref(profileReturn))}>
+          用 Google 登入平台服務
+        </Link>
+      ) : undefined,
+    };
+  let schoolRow: { state: string; tone: Tone; action?: ReactNode };
+  if (loading) schoolRow = { state: '正在確認…', tone: 'pending' };
+  else if (error) schoolRow = { state: '無法確認', tone: 'error' };
+  else if (user)
+    schoolRow = {
+      state: '已登入',
+      tone: 'ok',
+      action: (
+        <Link
+          className="btn"
+          href={href('/settings?section=account')}
+          transitionTypes={['nav-forward']}
+        >
+          管理學校帳號
+        </Link>
+      ),
+    };
+  else if (options.loading) schoolRow = { state: '正在確認登入方式…', tone: 'pending' };
+  else if (options.error)
+    schoolRow = {
+      state: '無法確認登入方式',
+      tone: 'error',
+      action: (
+        <button type="button" className="btn" onClick={options.retry}>
+          重新確認
+        </button>
+      ),
+    };
+  else if (options.studentId)
+    schoolRow = {
+      state: '未連線',
+      tone: 'off',
+      action: (
+        <Link className="btn" href={href(schoolLoginHref(profileReturn))}>
+          連線學校帳號
+        </Link>
+      ),
+    };
+  else if (!selection?.selectedSchoolId) schoolRow = { state: '尚未選擇學校', tone: 'off' };
+  else schoolRow = { state: '這個校園尚未開放', tone: 'off' };
   return (
     <SiteShell title="我的">
-      <nav className={styles.sectionNavigation} aria-label="個人中心分區">
-        <a href="#profile-personal">個人資料</a>
-        <a href="#profile-connections">帳號與連線</a>
-        <a href="#profile-preferences">偏好與權限</a>
-      </nav>
-      <Link href={href('/student-card')} className={styles.studentCard}>
-        <strong>數位學生證</strong>
-        <span className={styles.cardAction}>
-          {hasSchoolAccount ? '開啟' : '個人卡片需學校帳號'} <span aria-hidden="true">→</span>
-        </span>
-      </Link>
       <div className={styles.layout}>
         <div className={styles.accountStack}>
           <section id="profile-personal" className={styles.section} aria-labelledby="profile-personal-title">
-            <h2 id="profile-personal-title" className={styles.sectionTitle}>個人資料</h2>
+            <h2 id="profile-personal-title" className={styles.srOnly}>個人資料</h2>
             {loading ? (
-              <div className={styles.panel} role="status">正在確認帳號…</div>
+              <ProfileSummarySkeleton label="正在確認帳號…" />
             ) : user ? (
               <>
                 <PersonalProfile key={`profile:${user.uid}`} user={user} navigationSearch={campusSearch} />
                 <MySocialProfile key={`social:${user.uid}`} uid={user.uid} name={user.displayName?.trim() || '我的帳號'} navigationSearch={campusSearch} />
               </>
             ) : error ? (
-              <section className={styles.panel}>
-                <h3>暫時無法確認學校帳號</h3>
-                <p>{loadFailureCopy(error, { online: navigator.onLine })}。</p>
-              </section>
+              <div className={styles.summary}>
+                {/* Sign-in state is restored when the page loads; reloading is the retry. */}
+                <StatusView
+                  kind="error"
+                  size="inline"
+                  headingLevel={3}
+                  className={styles.state}
+                  title="暫時無法確認學校帳號"
+                  description={`${loadFailureCopy(error, { online: navigator.onLine })}。`}
+                  retryLabel="重新整理"
+                  onRetry={() => window.location.reload()}
+                />
+              </div>
             ) : hasCourseAccount ? (
-              <section className={styles.socialAccess}>
+              <section className={styles.summary}>
                 <h3>我的公開交流</h3>
-                <p>使用目前的 {ACCOUNT_TERMS.platformAccount}參與跨校話題。帳號資料與學校資格可在下方查看。</p>
-                <Link className="btn primary" href={href('/social')}>前往跨校交流</Link>
+                <p>使用目前的 {ACCOUNT_TERMS.platformAccount}參與跨校話題。</p>
+                {/* The Google account panel below owns this screen's primary action (查看我的課程). */}
+                <Link className="btn" href={href('/social')} transitionTypes={['nav-forward']}>
+                  前往跨校交流
+                </Link>
               </section>
             ) : needsSignIn ? (
-              <section className={styles.panel}>
+              <section className={styles.summary}>
                 <h3>登入後，查看你的資料</h3>
-                <p>用同一個帳號接續課程與公開交流，並管理自己的服務權限。課表匯入與外觀設定可以先使用。</p>
+                <p>用同一個帳號接續課程與公開交流；課表匯入與外觀設定可以先使用。</p>
                 <Link className="btn primary" href={href(loginHref(profileReturn))}>登入帳號</Link>
               </section>
             ) : (
               <p className={styles.sectionDescription}>帳號確認完成後，會顯示你的資料與常用入口。</p>
             )}
           </section>
+          <Link
+            href={href('/student-card')}
+            className={styles.studentCard}
+            transitionTypes={['nav-forward']}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <rect x="2" y="5" width="20" height="14" rx="3" stroke="currentColor" strokeWidth="1.5" />
+              <circle cx="8" cy="10" r="1.5" fill="currentColor" />
+              <path
+                d="M5.5 15c0-3 5-3 5 0M14 10h4M14 14h4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+            <strong>數位學生證</strong>
+            <span className={styles.cardAction}>{hasSchoolAccount ? '開啟卡片' : '需學校帳號'}</span>
+            <ChevronGlyph />
+          </Link>
           <section id="profile-connections" className={styles.section} aria-labelledby="profile-connections-title">
             <h2 id="profile-connections-title" className={styles.sectionTitle}>帳號與連線</h2>
+            <ul className={styles.statusList}>
+              <StatusRow title="Google 帳號" {...googleRow} />
+              <StatusRow title="學校帳號" {...schoolRow} />
+            </ul>
+            <p className={styles.sectionDescription}>
+              兩個帳號目前分別管理：學校帳號查看校務紀錄，{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務。
+            </p>
             <NuniAccountPanel />
-            {!loading && user ? (
-              <section className={styles.panel}>
-                <h3>學校帳號已登入</h3>
-                <p>學校帳號用來查看個人校務紀錄。{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務，兩個帳號目前分別管理。</p>
-                <div className={styles.connectionActions}>
-                  <Link className="btn" href={href('/settings?section=account')}>管理學校帳號</Link>
-                  {!nuni.loading && !nuni.error && !nuni.pendingLogout && !nuni.session && (
-                    <Link className="btn" href={href(loginHref(profileReturn))}>用 Google 登入平台服務</Link>
-                  )}
-                </div>
-              </section>
-            ) : !loading && !error && options.loading ? (
-              <p role="status">正在確認學校登入方式…</p>
-            ) : !loading && !error && options.error ? (
-              <section className={styles.panel} role="alert">
-                <h3>暫時無法確認學校登入方式</h3>
-                <button type="button" className="btn" onClick={options.retry}>重新確認</button>
-              </section>
-            ) : !loading && !error && options.studentId ? (
-              <section className={styles.panel}>
-                <h3>連線學校帳號，查看學校資料</h3>
-                <p>需要校務個人紀錄時，再使用學校帳號驗證。</p>
-                <Link className="btn" href={href(schoolLoginHref(profileReturn))}>連線學校帳號</Link>
-              </section>
-            ) : needsSignIn ? (
-              <p className={styles.sectionDescription}>{ACCOUNT_TERMS.platformAccount}可使用課程與公開交流。需要學校資料時，再依學校開放的方式連線。</p>
-            ) : null}
           </section>
         </div>
         <div className={styles.sideStack}>
-          <section className={styles.services} aria-labelledby="personal-services">
-            <h2 id="personal-services">常用入口</h2>
-            <div className={styles.links}>
-              {services.map((service) => <PersonalServiceLink key={service.href} service={service} navigationSearch={campusSearch} />)}
-            </div>
-          </section>
           <section id="profile-preferences" className={styles.section} aria-labelledby="profile-preferences-title">
             <h2 id="profile-preferences-title" className={styles.sectionTitle}>偏好與權限</h2>
             <div className={styles.links}>
               {preferences.map((service) => <PersonalServiceLink key={service.href} service={service} navigationSearch={campusSearch} />)}
+              <PersonalServiceLink service={{ href: '/settings', label: '所有設定' }} navigationSearch={campusSearch} />
             </div>
-            <Link className={styles.settings} href={href('/settings')}>所有設定 →</Link>
+          </section>
+          <section className={styles.section} aria-labelledby="personal-services">
+            <h2 id="personal-services" className={styles.sectionTitle}>常用入口</h2>
+            <div className={styles.links}>
+              {services.map((service) => <PersonalServiceLink key={service.href} service={service} navigationSearch={campusSearch} />)}
+            </div>
           </section>
         </div>
       </div>

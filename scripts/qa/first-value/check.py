@@ -246,7 +246,8 @@ async def check_journey(page, config, report):
     await expect(work).to_contain_text('alpha 的 ntu 合成作業')
     submit = work.get_by_role('link', name='去繳交', exact=True)
     await expect(submit).to_have_attribute('href', '/classroom/course/qa-alpha-ntu#assignment-qa-work')
-    assert await page.get_by_test_id('today-unified-flow').evaluate("node => node.firstElementChild?.getAttribute('data-testid') === 'today-work'")
+    # The known assignment is the 「下一件事」 card, the planner's first block.
+    assert await page.get_by_test_id('today-unified-flow').evaluate("node => node.firstElementChild?.getAttribute('data-testid') === 'next-action'")
     await expect(draft).to_have_value('合成草稿：等等再整理明天的安排。')
     await shortcuts(page, 'ntu', report)
     await geometry(page, report, 'known-work-first')

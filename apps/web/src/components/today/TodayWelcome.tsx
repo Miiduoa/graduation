@@ -23,6 +23,11 @@ const shortcutIcons: Record<
   '/library': 'library',
 };
 
+/**
+ * First use and setup. A guest without a school gets one step (choose a
+ * school); with a school, a campus overview whose primary action is public
+ * services, with the timetable and sign-in offered but never forced.
+ */
 export function TodayWelcome({
   importHref,
   timetableHref,
@@ -43,13 +48,52 @@ export function TodayWelcome({
   /** Public services follow the browsing campus, independently of the personal timetable. */
   campusSearch?: string;
   onSchoolChoose?: (schoolId: string | null) => void;
-  primaryActionRef?: Ref<HTMLAnchorElement>;
+  /** Receives focus after a school is chosen here. */
+  primaryActionRef?: Ref<HTMLElement>;
 }) {
   const selection = useOptionalSelectedSchool();
   const showPicker = needsSchool && Boolean(selection);
   const params = new URL(timetableHref, 'https://campus.local').searchParams;
   const campusSearch = serviceSearch ?? buildCampusNavigationSearch(params);
-  const title = needsSchool ? '選擇課表所屬校園' : hasTimetable ? '本週課表' : '建立第一份課表';
+  const login = loginHref(campusServiceHref('/', campusSearch));
+
+  if (unsigned && !needsSchool && !hasTimetable) {
+    return (
+      <section
+        className={styles.welcome + ' ' + styles.overview}
+        aria-labelledby="today-welcome-title"
+      >
+        <div className={styles.intro}>
+          <h2
+            id="today-welcome-title"
+            ref={primaryActionRef as Ref<HTMLHeadingElement>}
+            tabIndex={-1}
+          >
+            {selection?.selectedSchool?.name ?? '校園服務'}
+          </h2>
+          <p className={styles.lede}>公開的校園服務可以直接使用。</p>
+          <div className={styles.actions}>
+            <Link href={campusServiceHref('/explore', campusSearch)} className={styles.primary}>
+              查看所有校園服務
+            </Link>
+          </div>
+        </div>
+        <TodayServiceShortcuts campusSearch={campusSearch} />
+        <div className={styles.accountStep}>
+          <Link href={importHref}>匯入我的課表</Link>
+          <Link href={login}>登入查看作業與通知</Link>
+        </div>
+      </section>
+    );
+  }
+
+  const title = needsSchool
+    ? unsigned
+      ? '選擇你的學校'
+      : '選擇課表所屬校園'
+    : hasTimetable
+      ? '本週課表'
+      : '建立第一份課表';
 
   return (
     <section className={styles.welcome} aria-labelledby="today-welcome-title">
@@ -58,44 +102,43 @@ export function TodayWelcome({
         {!needsSchool && !hasTimetable && (
           <p className={styles.lead}>{TODAY_TIMETABLE_SETUP_DETAIL}</p>
         )}
-        {showPicker && (
-          <SchoolSelector variant="timetable" onChoose={onSchoolChoose} />
-        )}
-        {(!showPicker || !needsSchool) && (
-          <div className={styles.actions}>
-            {!showPicker && (
-              <Link
-                ref={primaryActionRef}
-                href={needsSchool || hasTimetable ? timetableHref : importHref}
-                className={styles.primary}
-              >
-                <CampusIcon name={needsSchool || hasTimetable ? 'timetable' : 'import'} size={18} />
-                {needsSchool ? '選校園、整理課表' : hasTimetable ? '查看這週課表' : '匯入我的課表'}
-              </Link>
-            )}
-            {/* 還沒選校園時，下方「校園服務」已連到全部服務，不再放第二個入口。 */}
-            {!needsSchool && (
-              <Link href={hasTimetable ? importHref : timetableHref} className={styles.secondary}>
-                {hasTimetable ? '更新匯入紀錄' : '手動建立課表'}
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
-      {unsigned ? (
-        <div className={styles.accountStep}>
-          <p>課表與公開資訊可先看；作業與通知請登入後查看。</p>
-          <Link href={loginHref(campusServiceHref('/', campusSearch))}>登入查看作業與通知</Link>
+        {showPicker && <SchoolSelector variant="timetable" onChoose={onSchoolChoose} />}
+        <div className={styles.actions}>
+          {!showPicker && (
+            <Link
+              ref={primaryActionRef as Ref<HTMLAnchorElement>}
+              href={needsSchool || hasTimetable ? timetableHref : importHref}
+              className={styles.primary}
+            >
+              <CampusIcon name={needsSchool || hasTimetable ? 'timetable' : 'import'} size={18} />
+              {needsSchool ? '選校園、整理課表' : hasTimetable ? '查看這週課表' : '匯入我的課表'}
+            </Link>
+          )}
+          <Link
+            href={
+              needsSchool
+                ? campusServiceHref('/life', campusSearch)
+                : hasTimetable
+                  ? importHref
+                  : timetableHref
+            }
+            className={styles.secondary}
+          >
+            {needsSchool ? '先看生活服務' : hasTimetable ? '更新匯入紀錄' : '手動建立課表'}
+          </Link>
         </div>
-      ) : needsCourse ? (
+      </div>
+      {unsigned && hasTimetable ? (
         <div className={styles.accountStep}>
-          <div className={styles.courseActions}>
-            <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
-            <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
-          </div>
+          <p>作業與通知需要登入。</p>
+          <Link href={login}>登入查看作業與通知</Link>
+        </div>
+      ) : !unsigned && needsCourse ? (
+        <div className={styles.accountStep}>
+          <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
+          <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
         </div>
       ) : null}
-      <TodayServiceShortcuts campusSearch={campusSearch} />
     </section>
   );
 }

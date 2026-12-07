@@ -18,7 +18,11 @@
   border: 1px solid var(--border);
   border-radius: 22px;
   box-shadow: 0 16px 64px rgb(0 0 0 / 0.16);
-  animation: wsAppear var(--motion-normal, 220ms) var(--ease-out, ease-out);
+}
+
+/* Opening: a short rise and fade, only when the panel is opened. */
+.wsEntering {
+  animation: wsAppear var(--duration-enter, 240ms) var(--ease-enter, ease-out) both;
 }
 
 .wsPanel,
@@ -28,6 +32,19 @@
 
 .wsPanel[hidden] {
   display: none;
+}
+
+/* Closing: `hidden` is set at once (and the panel is inert), the box fades
+   and sinks, then `display: none` lands when the transition ends. Browsers
+   without discrete display transitions hide it instantly. */
+.wsPanel:not(.wsPagePanel)[hidden] {
+  opacity: 0;
+  translate: 0 8px;
+  pointer-events: none;
+  transition:
+    opacity var(--duration-exit, 160ms) var(--ease-exit, ease-in),
+    translate var(--duration-exit, 160ms) var(--ease-exit, ease-in),
+    display var(--duration-exit, 160ms) allow-discrete;
 }
 
 .wsPanel:focus {
@@ -56,7 +73,7 @@
   font-size: var(--font-h2-size, 1.25rem);
   line-height: 1.3;
   font-weight: 600;
-  letter-spacing: -0.4px;
+  letter-spacing: 0;
 }
 
 .wsEyebrow {
@@ -83,12 +100,30 @@
   font-size: var(--font-body-sm-size, 13px);
   cursor: pointer;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast, 150ms) var(--ease-standard, ease),
+    color var(--duration-fast, 150ms) var(--ease-standard, ease),
+    transform var(--duration-instant, 100ms) var(--ease-standard, ease);
 }
 
-.wsClose:hover,
-.wsExpand:hover {
-  color: var(--text);
-  background: var(--panel2);
+@media (hover: hover) and (pointer: fine) {
+  .wsClose:hover,
+  .wsExpand:hover {
+    color: var(--text);
+    background: var(--panel2);
+  }
+
+  .wsHandoffActions button:hover {
+    background: var(--bg-soft);
+  }
+}
+
+.wsClose:active,
+.wsExpand:active,
+.wsHandoffActions button:active,
+.wsResume:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .wsClose:focus-visible,
@@ -135,12 +170,42 @@
   line-height: 1.6;
 }
 
-.wsHandoff h3 { margin: 0 0 8px; font-size: var(--font-body-size); }
-.wsHandoff p { margin: 8px 0; }
-.wsHandoff blockquote { margin: 12px 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--brand); overflow-wrap: anywhere; }
-.wsHandoffActions { display: flex; flex-wrap: wrap; gap: 8px; }
-.wsHandoffActions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
-.wsHandoffActions button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.wsHandoff h3 {
+  margin: 0 0 8px;
+  font-size: var(--font-body-size);
+}
+.wsHandoff p {
+  margin: 8px 0;
+}
+.wsHandoff blockquote {
+  margin: 12px 0;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--brand);
+  overflow-wrap: anywhere;
+}
+.wsHandoffActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wsHandoffActions button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast, 150ms) var(--ease-standard, ease),
+    transform var(--duration-instant, 100ms) var(--ease-standard, ease);
+}
+.wsHandoffActions button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
 
 .wsResume {
   position: fixed;
@@ -162,6 +227,9 @@
   font-size: var(--font-body-sm-size, 14px);
   font-weight: 500;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--duration-instant, 100ms) var(--ease-standard, ease);
+  animation: wsAppear var(--duration-enter, 240ms) var(--ease-enter, ease-out) backwards;
 }
 
 .wsResume svg {
@@ -211,13 +279,34 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wsPanel {
+  .wsPanel,
+  .wsResume {
     animation: none;
+  }
+
+  .wsPanel:not(.wsPagePanel)[hidden] {
+    transition: none;
+  }
+
+  .wsClose,
+  .wsExpand,
+  .wsHandoffActions button,
+  .wsResume {
+    transform: none !important;
   }
 }
 
-:global(html[data-reduced-motion='true']) .wsPanel {
+:global(html[data-reduced-motion='true']) :is(.wsPanel, .wsResume) {
   animation: none;
+}
+
+:global(html[data-reduced-motion='true']) .wsPanel:not(.wsPagePanel)[hidden] {
+  transition: none;
+}
+
+:global(html[data-reduced-motion='true'])
+  :is(.wsClose, .wsExpand, .wsHandoffActions button, .wsResume) {
+  transform: none !important;
 }
 
 /* A direct assistant visit is a real page region. The portal host moves here;
@@ -240,7 +329,10 @@
   z-index: auto;
   inset: auto;
   width: 100%;
-  height: max(240px, calc(100dvh - var(--assistant-stage-top, 104px) - var(--assistant-page-clearance)));
+  height: max(
+    240px,
+    calc(100dvh - var(--assistant-stage-top, 104px) - var(--assistant-page-clearance))
+  );
   max-height: none;
   margin: 0;
   border-radius: 20px;

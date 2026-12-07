@@ -92,6 +92,26 @@ test('changing school under the same account cannot keep previous school results
   expect(view.getByText('新學校課程')).toBeTruthy();
 });
 
+test('the first load shows the course skeleton, and the pull indicator only follows a pull', async () => {
+  const first = deferred<ReturnType<typeof result>>();
+  jest.mocked(loadTeacherHome).mockReturnValueOnce(first.promise);
+  const view = render(<TeacherTodayScreen />);
+  expect(view.getByLabelText('正在讀取教學資料')).toHaveAccessibilityState({ busy: true });
+  expect(view.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+  await act(async () => {
+    first.resolve(result());
+  });
+  expect(view.getByText('教師 A 的課程')).toBeTruthy();
+  const pulled = deferred<ReturnType<typeof result>>();
+  jest.mocked(loadTeacherHome).mockReturnValueOnce(pulled.promise);
+  fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
+  expect(view.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(true);
+  await act(async () => {
+    pulled.resolve(result());
+  });
+  expect(view.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+});
+
 test('a refresh permission failure removes old actions and offers a retry', async () => {
   const view = render(<TeacherTodayScreen />);
   await view.findByText('教師 A 的課程');
@@ -200,11 +220,10 @@ test('separates teaching todos from grading under matching section titles', asyn
   await view.findByRole('header', { name: '教學待辦' });
   expect(view.getByRole('header', { name: '待批改' })).toBeTruthy();
 
-  const labels = view
-    .UNSAFE_root.findAllByType(require('react-native').Text)
-    .map((node: { props: { children?: unknown } }) =>
+  const labels = view.UNSAFE_root.findAllByType(require('react-native').Text).map(
+    (node: { props: { children?: unknown } }) =>
       typeof node.props.children === 'string' ? node.props.children : null,
-    );
+  );
   const teachingIdx = labels.indexOf('教學待辦');
   const gradingIdx = labels.indexOf('待批改');
   const liveIdx = labels.indexOf('進行中點名');

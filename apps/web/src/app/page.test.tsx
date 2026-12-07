@@ -233,8 +233,17 @@ it('keeps authorized school coursework visible in a nuni teacher home and remove
   expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
 });
 
-it.each(['campus', 'selection-loading', 'catalog-loading', 'catalog-unconfirmed', 'session-loading', 'session-error', 'logout'])(
-  'removes platform coursework immediately at the %s boundary without falling back to Firebase', async boundary => {
+it.each([
+  'campus',
+  'selection-loading',
+  'catalog-loading',
+  'catalog-unconfirmed',
+  'session-loading',
+  'session-error',
+  'logout',
+])(
+  'removes platform coursework immediately at the %s boundary without falling back to Firebase',
+  async (boundary) => {
     state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
     state.campusCatalogStatus = 'ready';
     vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
@@ -254,7 +263,8 @@ it.each(['campus', 'selection-loading', 'catalog-loading', 'catalog-unconfirmed'
 );
 
 it.each(['session-error', 'catalog-loading'])(
-  'qualifies Firebase coursework emptiness when the school source is unavailable because of %s', async boundary => {
+  'qualifies Firebase coursework emptiness when the school source is unavailable because of %s',
+  async (boundary) => {
     state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
     state.sessionError = boundary === 'session-error' ? '暫時無法確認帳號' : '';
     state.campusCatalogStatus = boundary === 'catalog-loading' ? 'loading' : 'ready';
@@ -422,20 +432,29 @@ it('does not tell a teacher they have no homework and opens the teacher course w
 
 it('uses a confirmed platform operator context and drops its prepared task when that context ends', async () => {
   state.uid = null;
-  state.session = { context: 'session-operator', platformAccountId: 'operator-a', isPlatformOperator: true };
+  state.session = {
+    context: 'session-operator',
+    platformAccountId: 'operator-a',
+    isPlatformOperator: true,
+  };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   const view = render(<HomePage />);
   expect(await screen.findByRole('button', { name: '查學校資訊，查公開交流' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: '今天想完成的事' }), { target: { value: '管理情境的草稿' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '今天想完成的事' }), {
+    target: { value: '管理情境的草稿' },
+  });
   state.session = { ...state.session, isPlatformOperator: false };
   view.rerender(<HomePage />);
   expect(screen.queryByRole('button', { name: '查學校資訊，查公開交流' })).toBeNull();
   expect(screen.getByRole('button', { name: '這禮拜有什麼要交的' })).toBeTruthy();
-  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '今天想完成的事' }).value).toBe('');
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '今天想完成的事' }).value).toBe(
+    '',
+  );
 });
 
 it.each(['staff', 'department', 'school'])(
-  'uses confirmed %s school membership for work examples and clears them when membership is unavailable', async (role) => {
+  'uses confirmed %s school membership for work examples and clears them when membership is unavailable',
+  async (role) => {
     state.schoolRole = role;
     const view = render(<HomePage />);
     expect(await screen.findByRole('button', { name: '查校園公告，查學校電話' })).toBeTruthy();
@@ -508,7 +527,9 @@ it('keeps confirmed work visible while the same account refreshes in the backgro
   expect(loadNuniHomeSections).toHaveBeenCalledTimes(2);
   expect(screen.getAllByText('資料結構 作業').length).toBeGreaterThan(0);
   expect(screen.queryByTestId('today-skeleton')).toBeNull();
-  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('正在更新課程待辦…');
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(
+    '正在更新課程待辦…',
+  );
   await act(async () => finishRefresh(data('新作業')));
   expect(screen.getAllByText('新作業 作業').length).toBeGreaterThan(0);
   await waitFor(() => expect(screen.queryByText('資料結構 作業')).toBeNull());
@@ -551,9 +572,10 @@ it('keeps all-campuses navigation out of the private personal-storage namespace'
   for (const destination of destinations) {
     expect(destination.searchParams.get('campus')).not.toBe('personal');
   }
-  const map = destinations.find((destination) => destination.pathname === '/map');
-  expect(map?.searchParams.get('campus')).toBe('all');
-  const setup = within(screen.getByRole('region', { name: '選擇課表所屬校園' }));
+  // A guest without a school gets one step; its way out to public services stays on all campuses.
+  const life = destinations.find((destination) => destination.pathname === '/life');
+  expect(life?.searchParams.get('campus')).toBe('all');
+  const setup = within(screen.getByRole('region', { name: '選擇你的學校' }));
   expect(setup.getByRole('searchbox', { name: '搜尋校園' })).toBeTruthy();
   expect(setup.queryByRole('link', { name: '選校園、整理課表' })).toBeNull();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
@@ -578,7 +600,8 @@ it.each([
       },
     ];
     render(<HomePage />);
-    expect(screen.getByRole('heading', { name: '建立第一份課表' })).toBeTruthy();
+    // A guest without a timetable for this campus sees the campus overview, not this week.
+    expect(screen.getByRole('link', { name: '查看所有校園服務' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '本週課表' })).toBeNull();
     expect(screen.getAllByRole('link', { name: '匯入我的課表' })).toHaveLength(1);
   },
@@ -710,7 +733,9 @@ it('offers course joining for a verified empty nuni account', async () => {
   state.session = { context: 'test', platformAccountId: 'student' };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   render(<HomePage />);
-  expect((await screen.findByRole('link', { name: '加入 nuni 課程' })).getAttribute('href')).toBe('/classroom');
+  expect((await screen.findByRole('link', { name: '加入 nuni 課程' })).getAttribute('href')).toBe(
+    '/classroom',
+  );
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -720,7 +745,9 @@ it('waits for the assignment response after courses arrive before choosing an em
   let finish!: (value: HomeData) => void;
   vi.mocked(loadNuniHomeSections).mockImplementationOnce((_request, _account, onCourses) => {
     onCourses?.(data('剛讀到的課程', { tasks: [] }));
-    return new Promise((resolve) => { finish = resolve; });
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
   });
   render(<HomePage />);
   expect(await screen.findByText('正在確認作業與期限…')).toBeTruthy();
@@ -741,7 +768,9 @@ it('keeps confirmed setup and service links focused while a complete account sna
     .mockResolvedValueOnce(empty)
     .mockImplementationOnce((_request, _account, onCourses) => {
       onCourses?.(empty);
-      return new Promise((resolve) => { finish = resolve; });
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
     });
   render(<HomePage />);
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
@@ -858,7 +887,7 @@ it('publishes teaching navigation before work finishes and keeps the previous wo
   });
   render(<HomePage />);
   expect(await screen.findByRole('link', { name: /先到的授課/ })).toBeTruthy();
-  expect(screen.getByText(/課程還在讀取/)).toBeTruthy();
+  expect(screen.getByText(/課程讀取中/)).toBeTruthy();
   await act(async () => finish(data('完成來源')));
   expect(screen.getAllByText('完成來源 作業').length).toBeGreaterThan(0);
   await act(async () => window.dispatchEvent(new Event('pageshow')));
@@ -976,7 +1005,7 @@ it('does not offer error retry while course callbacks have arrived but work is p
   });
   vi.mocked(loadHomeData).mockImplementation(() => new Promise(() => {}));
   render(<HomePage />);
-  expect(await screen.findByText(/nuni課程還在讀取/)).toBeTruthy();
+  expect(await screen.findByText(/nuni 課程讀取中/)).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: /再試一次|重試.*課程/ })).toBeNull();
   await act(async () => finish(data('先到課程')));
@@ -1310,7 +1339,9 @@ it('does not revive the confirmed Today draft after PU reloads as the same campu
   view.rerender(<HomePage />);
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
   fireEvent.click(trigger);
-  expect((await screen.findByRole<HTMLInputElement>('searchbox', { name: '想做什麼？' })).value).toBe('');
+  expect(
+    (await screen.findByRole<HTMLInputElement>('searchbox', { name: '想做什麼？' })).value,
+  ).toBe('');
 });
 
 it.each(['account', 'campus'] as const)(

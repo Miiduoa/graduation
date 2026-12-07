@@ -30,6 +30,9 @@ export type StoredWebPreferences = {
 export const webPreferencesStorageKey = 'campus-web-preferences';
 export const defaultThemeColor = '#314D40';
 
+/** Browser chrome matches the page background: theme-color meta, manifest and offline page. */
+export const themeChromeColors = { light: '#ffffff', dark: '#000000' } as const;
+
 export const defaultWebPreferences: StoredWebPreferences = {
   general: {
     autoSync: true,
@@ -168,6 +171,41 @@ export function colorContrast(first: string, second: string): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+/**
+ * The same calculation as resolveAccentPalette, as a self-contained ES5
+ * function for the pre-paint bootstrap script. Expects a normalized `#RRGGBB`.
+ * webPreferences.test.ts keeps both versions in step.
+ */
+export const accentPaletteSource = `function (color, dark) {
+  function rgb(hex) { return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]; }
+  function hex(channels) {
+    return ('#' + channels.map(function (value) {
+      var text = Math.max(0, Math.min(255, Math.round(value))).toString(16);
+      return text.length < 2 ? '0' + text : text;
+    }).join('')).toUpperCase();
+  }
+  function luminance(value) {
+    var c = rgb(value).map(function (channel) {
+      var v = channel / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contrast(first, second) {
+    var a = luminance(first), b = luminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+  var background = dark ? '#232323' : '#FFFFFF';
+  var target = dark ? 255 : 0;
+  var source = rgb(color);
+  var brand = color;
+  function toward(step) { return hex(source.map(function (channel) { return channel + ((target - channel) * step) / 100; })); }
+  for (var step = 1; contrast(brand, background) < 4.5 && step <= 100; step++) brand = toward(step);
+  var onBrand = contrast(brand, '#0B140E') >= contrast(brand, '#FFFFFF') ? '#0B140E' : '#FFFFFF';
+  var secondary = hex(rgb(brand).map(function (channel) { return channel + (255 - channel) * 0.32; }));
+  return { brand: brand, brand2: contrast(secondary, onBrand) >= 4.5 ? secondary : brand, onBrand: onBrand };
+}`;
+
 // An accent is also used for text links. Keep it readable on the page and
 // choose its button foreground independently from the selected color scheme.
 export function resolveAccentPalette(color: string, dark: boolean) {
@@ -286,7 +324,7 @@ export function applyWebAppearancePreferences(
   root.style.setProperty('--font-label-size', fontScale.label);
   root.style.setProperty('--font-label-sm-size', fontScale.labelSm);
   doc.querySelectorAll?.('meta[name="theme-color"]').forEach((meta) => {
-    meta.setAttribute('content', dark ? '#1a1a1a' : '#ffffff');
+    meta.setAttribute('content', dark ? themeChromeColors.dark : themeChromeColors.light);
     meta.removeAttribute('media');
   });
 }

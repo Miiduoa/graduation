@@ -1,64 +1,455 @@
+/* Login: one column of choices in a stable order — Google (primary), school
+   account (disclosure), browse without signing in — then quiet supporting
+   disclosures and a visible way back. Rows press with a background change
+   only; no transforms on anything that wraps the fixed app shell. */
 .flow {
+  display: grid;
+  gap: 28px;
   width: 100%;
-  max-width: 42rem;
+  max-width: 34rem;
   margin-inline-end: auto;
+  min-width: 0;
 }
 
-.continuation {
-  margin: 0 0 16px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
+.methods {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 
-.flow .methods {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-/* The account sign-in is the page's main action, so it is the one raised card. */
-.flow .methods > section {
-  padding: clamp(20px, 3vw, 28px);
+/* ── School account disclosure ── */
+.school {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
 }
 
-.flow .methods > details {
-  background: transparent;
-}
-
-.flow .schoolEntry {
+.schoolSummary {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title chevron'
+    'meta chevron';
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 64px;
+  padding: 12px clamp(16px, 4vw, 24px);
+  border-radius: calc(var(--radius-lg) - 1px);
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.schoolSummary::-webkit-details-marker {
+  display: none;
+}
+
+.schoolSummary h2 {
+  grid-area: title;
+  margin: 0;
+  font-size: var(--font-h3-size);
+  line-height: var(--font-h3-line-height);
+  font-weight: 650;
+}
+
+.schoolMeta {
+  grid-area: meta;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.schoolSummary .disclosureChevron {
+  grid-area: chevron;
+}
+
+.school[open] > .schoolSummary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.schoolBody {
+  display: grid;
+  gap: 20px;
+  padding: 4px clamp(16px, 4vw, 24px) clamp(18px, 4vw, 24px);
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+
+.portal {
+  display: grid;
+  gap: 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.note,
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* Every sign-in state (checking, unavailable, error, form) starts on the same
+   line and keeps at least a button's height, so states swap without a jump. */
+.schoolState {
+  display: grid;
+  min-height: 48px;
+}
+
+/* Separate the sign-in state from the picker and portal above it, but never
+   draw a second rule right under the panel's own divider. */
+.schoolState:not(:first-child) {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.schoolState > [data-kind],
+.schoolState > [role='status'] > [data-kind] {
+  padding: 0;
+}
+
+.schoolState > [data-kind='loading'] {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+
+.schoolState > [data-kind='loading'] > p {
+  font-size: var(--font-body-sm-size);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.schoolState > [data-kind='loading'] > span {
+  width: 18px;
+  height: 18px;
+}
+
+/* Unavailable and error read as one row: tinted glyph, then title, reason, action. */
+.schoolState :is([data-kind='unavailable'], [data-kind='error']) {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: start;
+}
+
+.schoolState :is([data-kind='unavailable'], [data-kind='error']) > :first-child {
+  grid-row: 1 / span 3;
+  width: 32px;
+  height: 32px;
+}
+
+.schoolState :is([data-kind='unavailable'], [data-kind='error']) > :first-child svg {
+  width: 18px;
+  height: 18px;
+}
+
+.schoolState :is([data-kind='unavailable'], [data-kind='error']) > :not(:first-child) {
+  grid-column: 2;
+}
+
+.schoolState [data-kind] h3 {
+  font-size: var(--font-body-size);
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+/* Account confirmations sit between the credentials and the submit button. */
+.form > fieldset {
+  margin: 0;
+}
+
+.form :global(.btn) {
+  min-height: 48px;
+}
+
+.progress {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.importRoute {
+  display: grid;
+  gap: 6px;
+}
+
+/* ── Full-width row links (internal navigation, chevron on the right) ── */
+.rowLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  max-width: none;
-  margin-bottom: 16px;
-  padding: clamp(18px, 3vw, 24px);
-  border: 0;
+  min-height: 52px;
+  padding: 8px 12px;
+  margin-inline: -12px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.rowText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowText strong {
+  font-size: var(--font-body-size);
+  font-weight: 600;
+}
+
+.rowText span {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.rowChevron {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+/* ── Browse without signing in ── */
+.browse {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.browseHead {
+  display: grid;
+  gap: 4px;
+}
+
+.browseHead h2 {
+  margin: 0;
+  font-size: var(--font-h3-size);
+  line-height: var(--font-h3-line-height);
+  font-weight: 650;
+}
+
+.browseHead p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.services a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* ── Supporting disclosures ── */
+.more {
+  display: grid;
+  min-width: 0;
+}
+
+.more > details {
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.more > details:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 4px;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary strong {
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+}
+
+.disclosureBody {
+  display: grid;
+  gap: 8px;
+  padding: 0 4px 16px;
+}
+
+.disclosureBody h3 {
+  margin: 8px 0 0;
+  font-size: var(--font-body-sm-size);
+  font-weight: 650;
+}
+
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 4px;
+  padding-inline-start: 1.2em;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
+}
+
+.disclosureChevron {
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+details[open] > summary > .disclosureChevron {
+  transform: rotate(180deg);
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.footerLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Development-only emulator fixture ── */
+.emulator {
+  display: grid;
+  gap: 10px;
+  padding: 16px clamp(16px, 4vw, 24px);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--bg-soft);
 }
 
-.schoolEntry h2 {
-  margin-bottom: 0;
+.emulator h2 {
+  margin: 0;
+  font-size: var(--font-h3-size);
 }
 
-.schoolEntry label {
-  margin-block: 0;
+.emulator p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
 }
 
-.schoolEntry > div {
-  margin-top: 4px;
-}
-
-.schoolEntry > p:last-child {
-  margin-bottom: 0;
-}
-
-@media (forced-colors: active) {
-  .flow .methods > section,
-  .flow .schoolEntry {
-    border: 1px solid CanvasText;
+/* ── Press and hover feedback: background only ── */
+@media (hover: hover) {
+  .schoolSummary:hover,
+  .rowLink:hover,
+  .services a:hover,
+  .disclosure > summary:hover {
+    background: var(--panel);
   }
+}
+
+.schoolSummary:active,
+.rowLink:active,
+.services a:active,
+.disclosure > summary:active {
+  background: var(--panel2);
+}
+
+.footerLinks a:active {
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schoolSummary,
+  .rowLink,
+  .services a,
+  .disclosure > summary,
+  .disclosureChevron {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true'])
+  :is(.schoolSummary, .rowLink, .services a, .disclosure > summary, .disclosureChevron) {
+  transition: none;
+}
+
+/* ── Campus account sign-in (shown above the other methods when ready) ── */
+.campusAccount {
+  display: grid;
+  gap: 10px;
+  padding: 16px clamp(16px, 4vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.campusAccount h2 {
+  margin: 0;
+  font-size: var(--font-h3-size);
+}
+.campusAccount p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
 }

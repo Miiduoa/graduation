@@ -1,22 +1,69 @@
 'use client';
 
-import { useEffect, useId, useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
-  getAssistantRoleWorkflow, TEACHING_REVIEW_PLAN_PROMPT,
+  getAssistantRoleWorkflow,
+  TEACHING_REVIEW_PLAN_PROMPT,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
+import { ASSISTANT_ROLE_BRIEFING_PROMPT } from '@campus/shared/src/assistantRoleBriefing';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useNuniSession } from '@/features/nuni/Session';
+import { isImeComposing, shouldSubmitOnEnter } from '@/lib/imeSafeEnter';
+import {
+  useTodayAssistantSignals,
+  type TodayAssistantSignals,
+} from '@/components/today/todayAssistantContext';
 import { useAuth } from './AuthGuard';
-import { useClientHydrated } from '@/lib/useClientHydrated';
+import { CampusIcon } from './CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { GUIDE_STARTERS } from '@/features/guide/starters';
 import { queueGuideQuestion } from '@/features/guide/session';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
 import styles from './TodayCampusEntry.module.css';
+
+const GUEST_STARTERS = ['找圖書館', '查公車', '找校園活動'];
+
+/**
+ * Student starters that fit what Today already knows. They only prefill the
+ * draft. Without signals (outside Today) the workflow's first three are used.
+ */
+export function studentStarters(
+  suggestions: readonly string[],
+  signals: TodayAssistantSignals | null,
+): string[] {
+  if (!signals) return suggestions.slice(0, 3);
+  const { hour, hasClassAhead, hasWork } = signals;
+  const wanted = [
+    ASSISTANT_ROLE_BRIEFING_PROMPT,
+    hasClassAhead ? '下一堂課在哪，幾點' : null,
+    hasWork ? '這禮拜有什麼要交的' : null,
+    hour !== null && hour >= 10 && hour < 14 ? '中午吃什麼' : null,
+    hour !== null && hour >= 17 && hasWork ? '幫我排今晚寫作業' : null,
+  ].filter((text): text is string => text !== null && suggestions.includes(text));
+  for (const text of suggestions) {
+    if (wanted.length >= 3) break;
+    if (!wanted.includes(text)) wanted.push(text);
+  }
+  return wanted.slice(0, 4);
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !==
+      null
+  );
+}
+
+const fieldSizingSupported = () =>
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('field-sizing', 'content');
 
 /** A greeting is presentation only. It is derived after hydration from the
  * campus clock, so server and client never disagree about the first render. */
@@ -28,15 +75,6 @@ export function homeGreeting(now: Date): string {
   if (hour >= 5 && hour < 11) return '早安';
   if (hour >= 11 && hour < 18) return '午安';
   return '晚安';
-}
-
-function SendIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M12 19V5m-6 6 6-6 6 6" />
-    </svg>
-  );
 }
 
 /** The home composer is the same draft as the persistent workspace, never a second conversation. */
@@ -59,18 +97,23 @@ export function AssistantWorkspaceEntry({
   const campusSearch = useCampusNavigationSearch(search);
   const auth = useAuth();
   const nuni = useNuniSession();
+  const signals = useTodayAssistantSignals();
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
-  const hydrated = useClientHydrated();
-  const greeting = hydrated ? `${homeGreeting(new Date())}，` : '';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
-  const placeholder = !personal
-    ? '問任何校園的事，例如圖書館在哪'
-    : workflow.id === 'teacher'
+  const placeholder =
+    personal && workflow.id === 'teacher'
       ? TEACHING_REVIEW_PLAN_PROMPT
+      : personal && workflow.id !== 'student'
+        ? workflow.placeholder
+        : '問 nuni…';
+  // A visitor's starters each have a real answer from public campus data.
+  const suggestions = workspace.guest
+    ? GUIDE_STARTERS
+    : !personal
+      ? GUEST_STARTERS
       : workflow.id === 'student'
-        ? '問 nuni，例如這週有哪些作業'
-        : workflow.placeholder;
-  const suggestions = personal ? workflow.suggestions.slice(0, 3) : GUIDE_STARTERS;
+        ? studentStarters(workflow.suggestions, signals)
+        : workflow.suggestions.slice(0, 3);
   const open = () => {
     if (workspace.paused) return;
     // A visitor's question is answered right away from public campus data.
@@ -96,18 +139,48 @@ export function AssistantWorkspaceEntry({
     onOpenChange?.(workspace.open);
   }, [onOpenChange, workspace.open]);
 
+  // '/' focuses the composer from anywhere on Today, except while typing.
+  const canFocus = !workspace.paused && !workspace.open;
+  useEffect(() => {
+    if (!canFocus) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || isImeComposing(event)) return;
+      if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return;
+      event.preventDefault();
+      field.current?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [canFocus]);
+
+  // Browsers without `field-sizing: content` grow the field from its content.
+  useLayoutEffect(() => {
+    const node = field.current;
+    if (!node || fieldSizingSupported()) return;
+    node.style.height = 'auto';
+    if (node.scrollHeight > 0) node.style.height = `${node.scrollHeight}px`;
+  }, [workspace.draft]);
+
+  const hint = workspace.paused
+    ? '正在確認登入與校園…'
+    : workspace.guest
+      ? '不用登入，校園的事直接問'
+      : workspace.submitDraft
+        ? 'Enter 送出；需要時會先徵求同意，排程會先預覽'
+        : personal
+          ? '內容會先確認再送出'
+          : '個人課務需要登入；現在可先找公開服務。';
   const sends = Boolean(workspace.submitDraft && workspace.draft.trim());
   const label = sends ? '傳送給助理' : workspace.hasStarted ? '接續任務' : '開啟助理';
+
   return (
-    <section className={styles.starter} aria-labelledby={`${id}-title`}>
-      <div className={styles.starterHeading}>
-        <h2 id={`${id}-title`}>
-          <span className={styles.srOnly}>詢問助理：</span>
-          {greeting}想先處理什麼？
-        </h2>
-      </div>
+    <section className={styles.entry} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} className={styles.srOnly}>
+        問 nuni
+      </h2>
       <form
-        className={styles.starterComposer}
+        className={styles.entryComposer}
         aria-label="開始校園任務"
         data-presence={workspace.draft.trim() ? 'ready' : undefined}
         onSubmit={(event) => {
@@ -121,12 +194,15 @@ export function AssistantWorkspaceEntry({
         <textarea
           ref={field}
           id={`${id}-draft`}
+          className={styles.entryField}
           rows={1}
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
           placeholder={placeholder}
           aria-describedby={`${id}-hint`}
+          aria-keyshortcuts="/"
+          enterKeyHint="send"
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -135,36 +211,48 @@ export function AssistantWorkspaceEntry({
             composing.current = false;
           }}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey) return;
-            if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (composing.current || !shouldSubmitOnEnter(event)) return;
             event.preventDefault();
             submit();
           }}
         />
-        <div className={styles.composerFooter}>
-          <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
-            {workspace.paused ? '正在確認登入與校園…'
-              : workspace.guest ? '不用登入，校園的事直接問'
-              : workspace.submitDraft ? 'Enter 送出；需要時會先徵求同意，排程會先預覽'
-              : '內容會先確認再送出'}
-          </span>
-          <button
-            type="submit"
-            className={styles.sendButton}
-            disabled={workspace.paused}
-            aria-label={label}
-            title={label}
-            data-assistant-workspace-trigger="true"
-            aria-controls="campus-assistant-workspace"
-            aria-expanded={workspace.open}
-          >
-            <SendIcon />
-          </button>
-        </div>
+        <button
+          type="submit"
+          className={styles.entrySubmit}
+          disabled={workspace.paused}
+          data-assistant-workspace-trigger="true"
+          aria-controls="campus-assistant-workspace"
+          aria-expanded={workspace.open}
+        >
+          <span className={styles.entrySubmitLabel}>{label}</span>
+          <CampusIcon name="arrow" size={18} />
+        </button>
       </form>
-      <div className={styles.suggestions}>
-        {!workspace.paused && !workspace.draft && (
-          <div className={styles.suggestionChips} role="group" aria-label="可以從這些事情開始">
+      <div className={styles.entryFooter}>
+        <p
+          id={`${id}-hint`}
+          className={styles.entryHint}
+          role={workspace.paused ? 'status' : undefined}
+        >
+          {hint}
+        </p>
+        <Link href={campusServiceHref('/explore', campusSearch)} className={styles.entryExploreLink}>
+          探索用法
+        </Link>
+      </div>
+      <div className={styles.entrySuggestionSlot}>
+        {!workspace.paused && (
+          // While there is a draft the starters step aside but keep their
+          // space (even when they wrap), so typing never moves the page.
+          <div
+            className={
+              styles.entrySuggestions + (workspace.draft ? ' ' + styles.entrySuggestionsAside : '')
+            }
+            role="group"
+            aria-label="可以從這些事情開始"
+            aria-hidden={workspace.draft ? true : undefined}
+            inert={Boolean(workspace.draft)}
+          >
             {suggestions.map((text) => (
               <button
                 key={text}
@@ -184,7 +272,6 @@ export function AssistantWorkspaceEntry({
             ))}
           </div>
         )}
-        <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
       </div>
     </section>
   );

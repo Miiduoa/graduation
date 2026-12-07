@@ -51,7 +51,8 @@ async def geometry(page):
       const nodes = [...document.querySelectorAll('*')];
       const visible = node => { const rect = node.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
       const controls = nodes.filter(node => node.matches('[role="button"],[role="checkbox"],button') && visible(node))
-        .map(node => { const rect = node.getBoundingClientRect(); return {label:node.getAttribute('aria-label') || node.textContent, width:rect.width,height:rect.height}; });
+        // Layout size: a press animation scales the box for a moment, but never shrinks the touch target.
+        .map(node => { const rect = node.getBoundingClientRect(); return {label:node.getAttribute('aria-label') || node.textContent, width:Math.max(node.offsetWidth, rect.width),height:Math.max(node.offsetHeight, rect.height)}; });
       const clipped = nodes.filter(node => !['HTML','BODY','SCRIPT','STYLE'].includes(node.tagName) && visible(node))
         .filter(node => { const rect=node.getBoundingClientRect(); return rect.right > window.innerWidth + 1.5 || rect.left < -1.5 || node.scrollWidth > node.clientWidth + 1.5; })
         .map(node => {const rect=node.getBoundingClientRect();return {tag:node.tagName,text:node.textContent.slice(0,100),left:rect.left,right:rect.right,clientWidth:node.clientWidth,scrollWidth:node.scrollWidth};});

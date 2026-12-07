@@ -26,8 +26,6 @@ import {
   ActivityIndicator,
   Alert,
   LayoutAnimation,
-  UIManager,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,17 +59,17 @@ import {
   type AdminAnalytics,
 } from '../services/smartAttendanceEngine';
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-
 // ============================================================================
 // Sub-components
 // ============================================================================
 
 /** 出席率 → 即時 theme 語意色 */
 function rateTone(rate: number, good = 80, fair = 60): string {
-  return rate >= good ? theme.colors.success : rate >= fair ? theme.colors.warning : theme.colors.danger;
+  return rate >= good
+    ? theme.colors.success
+    : rate >= fair
+      ? theme.colors.warning
+      : theme.colors.danger;
 }
 
 function leaveTone(status: string): string {
@@ -159,25 +157,25 @@ const LEAVE_CATEGORIES: { id: LeaveCategory; label: string; icon: string }[] = [
 
 function isTronClassAttendanceSession(session: AttendanceSession): boolean {
   return (
-    session.sourceSystem === "tronclass" ||
-    session.attendanceMode === "TronClass" ||
-    session.groupId.startsWith("tc-")
+    session.sourceSystem === 'tronclass' ||
+    session.attendanceMode === 'TronClass' ||
+    session.groupId.startsWith('tc-')
   );
 }
 
 function toMetricValue(value?: number): string {
-  return typeof value === "number" && Number.isFinite(value) ? String(value) : "0";
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : '0';
 }
 
 function toAttendanceRate(rate?: number): string {
-  return typeof rate === "number" && Number.isFinite(rate) ? `${Math.round(rate)}%` : "未提供";
+  return typeof rate === 'number' && Number.isFinite(rate) ? `${Math.round(rate)}%` : '未提供';
 }
 
-function getAttendanceRateKind(rate?: number): "success" | "default" | "danger" | "muted" {
-  if (typeof rate !== "number" || !Number.isFinite(rate)) return "muted";
-  if (rate >= 90) return "success";
-  if (rate >= 75) return "default";
-  return "danger";
+function getAttendanceRateKind(rate?: number): 'success' | 'default' | 'danger' | 'muted' {
+  if (typeof rate !== 'number' || !Number.isFinite(rate)) return 'muted';
+  if (rate >= 90) return 'success';
+  if (rate >= 75) return 'default';
+  return 'danger';
 }
 
 export function AttendanceScreen(props: any) {
@@ -297,11 +295,16 @@ export function AttendanceScreen(props: any) {
           teacherName: auth.profile?.displayName || '教師',
           courseId: Number(selectedCourse.id) || 0,
           courseName: selectedCourse.name,
-          method: (selectedMode === 'rotating_qr' || selectedMode === 'number_code') ? selectedMode : 'rotating_qr',
+          method:
+            selectedMode === 'rotating_qr' || selectedMode === 'number_code'
+              ? selectedMode
+              : 'rotating_qr',
           classroomLocation: locationInput,
           studentUids: ['demo_student_kuchih'],
         });
-      } catch { /* swallow demo emit failures */ }
+      } catch {
+        /* swallow demo emit failures */
+      }
       nav?.navigate?.('AttendanceLive', { sessionId: session.id, isTeacher: true });
       earnXP('attend_class');
     } catch (e) {
@@ -436,7 +439,10 @@ export function AttendanceScreen(props: any) {
               <Ionicons name="arrow-back" size={22} color={theme.colors.text} />
             </Pressable>
             <View style={{ flex: 1 }}>
-              <Text accessibilityRole="header" style={{ fontSize: 22, fontWeight: '700', color: theme.colors.text }}>
+              <Text
+                accessibilityRole="header"
+                style={{ fontSize: 22, fontWeight: '700', color: theme.colors.text }}
+              >
                 智慧點名
               </Text>
               <Text style={{ fontSize: 12, color: theme.colors.textSecondary, marginTop: 2 }}>
@@ -454,9 +460,7 @@ export function AttendanceScreen(props: any) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={isTeacher ? '前往教師課堂點名' : '查看正式課堂簽到'}
-            onPress={() =>
-              nav?.navigate?.(isTeacher ? 'TeacherCockpit' : 'MyAttendanceHistory')
-            }
+            onPress={() => nav?.navigate?.(isTeacher ? 'TeacherCockpit' : 'MyAttendanceHistory')}
             style={{
               marginHorizontal: theme.space.lg,
               marginBottom: 12,
@@ -516,7 +520,11 @@ export function AttendanceScreen(props: any) {
               </>
             ) : (
               <>
-                <StatPill label="出席率" value={hasMeasuredAttendance ? `${overallRate}%` : '—'} color={hasMeasuredAttendance ? rateColor : theme.colors.muted} />
+                <StatPill
+                  label="出席率"
+                  value={hasMeasuredAttendance ? `${overallRate}%` : '—'}
+                  color={hasMeasuredAttendance ? rateColor : theme.colors.muted}
+                />
                 <View
                   style={{ width: 1, backgroundColor: theme.colors.separator, marginVertical: 12 }}
                 />
@@ -784,7 +792,14 @@ export function AttendanceScreen(props: any) {
             {/* ═══ TEACHER: High Risk Students ═══ */}
             {riskStudents.length > 0 && (
               <>
-                <SectionHeader title="高風險學生" trailing={<Text style={{ color: theme.colors.muted, fontSize: 12 }}>{riskStudents.length} 位低於 80%</Text>} />
+                <SectionHeader
+                  title="高風險學生"
+                  trailing={
+                    <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
+                      {riskStudents.length} 位低於 80%
+                    </Text>
+                  }
+                />
                 <GroupedCard>
                   {riskStudents.slice(0, 10).map((stu, idx) => {
                     const ratePercent = Math.round(stu.attendanceRate * 100);
@@ -838,7 +853,8 @@ export function AttendanceScreen(props: any) {
                               marginTop: 2,
                             }}
                           >
-                            {stu.courseName ?? '未知課程'} · 缺席 {stu.absences}/{stu.totalSessions} 次
+                            {stu.courseName ?? '未知課程'} · 缺席 {stu.absences}/{stu.totalSessions}{' '}
+                            次
                           </Text>
                         </View>
                         <View style={{ alignItems: 'flex-end' }}>
@@ -956,7 +972,9 @@ export function AttendanceScreen(props: any) {
                         <Text style={{ fontSize: 11, color: theme.colors.success }}>
                           出席 {course.attended}
                         </Text>
-                        <Text style={{ fontSize: 11, color: theme.colors.warning }}>遲到 {course.late}</Text>
+                        <Text style={{ fontSize: 11, color: theme.colors.warning }}>
+                          遲到 {course.late}
+                        </Text>
                         <Text style={{ fontSize: 11, color: theme.colors.danger }}>
                           缺席 {course.absent}
                         </Text>
@@ -1114,7 +1132,12 @@ export function AttendanceScreen(props: any) {
         {/* ═══ ADMIN: Department Analytics ═══ */}
         {(isAdmin || isDepartmentHead) && adminAnalytics && (
           <>
-            <SectionHeader title="全系出席總覽" trailing={<Text style={{ color: theme.colors.muted, fontSize: 12 }}>管理者儀表板</Text>} />
+            <SectionHeader
+              title="全系出席總覽"
+              trailing={
+                <Text style={{ color: theme.colors.muted, fontSize: 12 }}>管理者儀表板</Text>
+              }
+            />
             <GroupedCard>
               {/* 總覽數字 */}
               <View
@@ -1128,14 +1151,26 @@ export function AttendanceScreen(props: any) {
               >
                 {[
                   { label: '課程數', value: adminAnalytics.totalCourses, icon: 'book' as const },
-                  { label: '點名場次', value: adminAnalytics.totalSessions, icon: 'clipboard' as const },
-                  { label: '風險學生', value: adminAnalytics.riskStudentCount, icon: 'warning' as const },
+                  {
+                    label: '點名場次',
+                    value: adminAnalytics.totalSessions,
+                    icon: 'clipboard' as const,
+                  },
+                  {
+                    label: '風險學生',
+                    value: adminAnalytics.riskStudentCount,
+                    icon: 'warning' as const,
+                  },
                 ].map((item, i) => (
                   <View key={i} style={{ flex: 1, alignItems: 'center' }}>
                     <Ionicons
                       name={item.icon}
                       size={20}
-                      color={item.icon === 'warning' && item.value > 0 ? theme.colors.danger : theme.colors.accent}
+                      color={
+                        item.icon === 'warning' && item.value > 0
+                          ? theme.colors.danger
+                          : theme.colors.accent
+                      }
                     />
                     <Text
                       style={{
@@ -1154,8 +1189,21 @@ export function AttendanceScreen(props: any) {
                 ))}
               </View>
               {/* 全系平均出席率 */}
-              <View style={{ paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 0.5, borderBottomColor: theme.colors.separator }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View
+                style={{
+                  paddingVertical: 14,
+                  paddingHorizontal: 16,
+                  borderBottomWidth: 0.5,
+                  borderBottomColor: theme.colors.separator,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
                   <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
                     全系平均出席率
                   </Text>
@@ -1163,11 +1211,12 @@ export function AttendanceScreen(props: any) {
                     style={{
                       fontSize: 18,
                       fontWeight: '700',
-                      color: adminAnalytics.overallAttendanceRate >= 80
-                        ? theme.colors.success
-                        : adminAnalytics.overallAttendanceRate >= 60
-                          ? theme.colors.warning
-                          : theme.colors.danger,
+                      color:
+                        adminAnalytics.overallAttendanceRate >= 80
+                          ? theme.colors.success
+                          : adminAnalytics.overallAttendanceRate >= 60
+                            ? theme.colors.warning
+                            : theme.colors.danger,
                     }}
                   >
                     {adminAnalytics.overallAttendanceRate}%
@@ -1202,7 +1251,14 @@ export function AttendanceScreen(props: any) {
             {/* 課程排名 */}
             {adminAnalytics.courseRanking.length > 0 && (
               <>
-                <SectionHeader title="課程出席率排名" trailing={<Text style={{ color: theme.colors.muted, fontSize: 12 }}>{adminAnalytics.courseRanking.length} 門課</Text>} />
+                <SectionHeader
+                  title="課程出席率排名"
+                  trailing={
+                    <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
+                      {adminAnalytics.courseRanking.length} 門課
+                    </Text>
+                  }
+                />
                 <GroupedCard>
                   {adminAnalytics.courseRanking.slice(0, 8).map((course, idx) => {
                     const rateColor =
@@ -1219,7 +1275,8 @@ export function AttendanceScreen(props: any) {
                           alignItems: 'center',
                           paddingVertical: 12,
                           paddingHorizontal: 16,
-                          borderBottomWidth: idx < Math.min(adminAnalytics.courseRanking.length, 8) - 1 ? 0.5 : 0,
+                          borderBottomWidth:
+                            idx < Math.min(adminAnalytics.courseRanking.length, 8) - 1 ? 0.5 : 0,
                           borderBottomColor: theme.colors.separator,
                         }}
                       >
@@ -1228,7 +1285,8 @@ export function AttendanceScreen(props: any) {
                             width: 24,
                             height: 24,
                             borderRadius: 12,
-                            backgroundColor: idx < 3 ? theme.colors.accentSoft : theme.colors.surface2,
+                            backgroundColor:
+                              idx < 3 ? theme.colors.accentSoft : theme.colors.surface2,
                             alignItems: 'center',
                             justifyContent: 'center',
                             marginRight: 12,
@@ -1286,7 +1344,8 @@ export function AttendanceScreen(props: any) {
                         justifyContent: 'space-between',
                         paddingVertical: 12,
                         paddingHorizontal: 16,
-                        borderBottomWidth: idx < adminAnalytics.departmentSummary.length - 1 ? 0.5 : 0,
+                        borderBottomWidth:
+                          idx < adminAnalytics.departmentSummary.length - 1 ? 0.5 : 0,
                         borderBottomColor: theme.colors.separator,
                       }}
                     >
@@ -1302,7 +1361,12 @@ export function AttendanceScreen(props: any) {
                         style={{
                           fontSize: 15,
                           fontWeight: '700',
-                          color: dept.avgRate >= 80 ? theme.colors.success : dept.avgRate >= 60 ? theme.colors.warning : theme.colors.danger,
+                          color:
+                            dept.avgRate >= 80
+                              ? theme.colors.success
+                              : dept.avgRate >= 60
+                                ? theme.colors.warning
+                                : theme.colors.danger,
                         }}
                       >
                         {dept.avgRate}%
@@ -1352,7 +1416,9 @@ export function AttendanceScreen(props: any) {
         animationType="slide"
         onRequestClose={() => setShowCreateModal(false)}
       >
-        <View style={{ flex: 1, backgroundColor: theme.colors.overlay, justifyContent: 'flex-end' }}>
+        <View
+          style={{ flex: 1, backgroundColor: theme.colors.overlay, justifyContent: 'flex-end' }}
+        >
           <View
             style={{
               backgroundColor: theme.colors.bg,
@@ -1429,11 +1495,7 @@ export function AttendanceScreen(props: any) {
                     accessibilityRole="radio"
                     accessibilityState={{ selected: sel }}
                   >
-                    <Ionicons
-                      name={mode.icon as any}
-                      size={28}
-                      color={theme.colors.accent}
-                    />
+                    <Ionicons name={mode.icon as any} size={28} color={theme.colors.accent} />
                     <Text
                       style={{
                         fontSize: 13,
@@ -1497,7 +1559,9 @@ export function AttendanceScreen(props: any) {
                 opacity: pressed ? 0.85 : 1,
               })}
             >
-              <Text style={{ color: theme.colors.onAccent, fontSize: 16, fontWeight: '700' }}>啟動點名</Text>
+              <Text style={{ color: theme.colors.onAccent, fontSize: 16, fontWeight: '700' }}>
+                啟動點名
+              </Text>
             </Pressable>
 
             <Pressable
@@ -1517,7 +1581,9 @@ export function AttendanceScreen(props: any) {
         animationType="slide"
         onRequestClose={() => setShowLeaveModal(false)}
       >
-        <View style={{ flex: 1, backgroundColor: theme.colors.overlay, justifyContent: 'flex-end' }}>
+        <View
+          style={{ flex: 1, backgroundColor: theme.colors.overlay, justifyContent: 'flex-end' }}
+        >
           <View
             style={{
               backgroundColor: theme.colors.bg,
@@ -1687,7 +1753,9 @@ export function AttendanceScreen(props: any) {
                   opacity: pressed ? 0.85 : 1,
                 })}
               >
-                <Text style={{ color: theme.colors.onAccent, fontSize: 14, fontWeight: '700' }}>提交請假</Text>
+                <Text style={{ color: theme.colors.onAccent, fontSize: 14, fontWeight: '700' }}>
+                  提交請假
+                </Text>
               </Pressable>
 
               <Pressable

@@ -4,7 +4,7 @@ import { MessagesLandingScreen } from './MessagesLandingScreen';
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useThemeMode } from '../state/theme';
-import { createStackScreenOptions } from '../ui/navigationTheme';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 // 訊息 Tab 主入口（舊版 InboxScreen / MessagesHomeScreen /
 // AssignmentDetailScreen 已下架）
 import { GroupsScreen } from './GroupsScreen';
@@ -40,13 +40,10 @@ function GuardedMessagesAdminCourseVerify(props: any) {
 
 export function MessagesStack() {
   useThemeMode();
+  const screenOptions = useStackScreenOptions();
 
   return (
-    <Stack.Navigator
-      id={undefined}
-      initialRouteName="Inbox"
-      screenOptions={createStackScreenOptions()}
-    >
+    <Stack.Navigator id={undefined} initialRouteName="Inbox" screenOptions={screenOptions}>
       {/* landing 換新版 */}
       <Stack.Screen
         name="Inbox"

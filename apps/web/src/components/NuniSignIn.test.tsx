@@ -154,11 +154,15 @@ it('hides the prior account while its authority is being checked', () => {
   expect(screen.queryByRole('link', { name: '繼續使用' })).toBeNull();
   expect(screen.getByRole('status').textContent).toBe('正在確認帳號…');
 });
-it('recovers from unavailable login options and ignores an old request', async () => {
+it('recovers from a failed availability check and ignores an old request', async () => {
   let finish!: (v: unknown) => void;
   mocks.request.mockRejectedValueOnce(new Error('offline'));
   const view = render(<NuniSignIn />);
-  fireEvent.click(await screen.findByRole('button', { name: '重新確認' }));
+  // A failed check is an error, never reported as Google being unavailable.
+  expect((await screen.findByRole('alert')).getAttribute('data-kind')).toBe('error');
+  expect(screen.getByRole('heading', { name: '暫時無法確認登入服務' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '目前無法使用 Google 登入' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
   await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
   view.unmount();
   mocks.request.mockImplementationOnce(
@@ -177,8 +181,53 @@ it('recovers from unavailable login options and ignores an old request', async (
 it('shows the Google button only when the backend says Google is available', async () => {
   mocks.request.mockResolvedValue({ google: false, studentId: true });
   render(<NuniSignIn />);
-  expect(await screen.findByText('目前無法使用帳號登入，請稍後再試。')).toBeTruthy();
+  const title = await screen.findByRole('heading', { name: '目前無法使用 Google 登入' });
+  expect(title.closest('[data-kind]')?.getAttribute('data-kind')).toBe('unavailable');
+  expect(screen.getByText('請稍後再試，或先瀏覽不需登入的校園資訊。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '使用 Google 帳號繼續' })).toBeNull();
+});
+it('keeps the scope note beside the button and the rest in one disclosure', async () => {
+  const view = render(<NuniSignIn />);
+  await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+  expect(screen.getByText('Google 登入不會取得校籍或管理權限。')).toBeTruthy();
+  const disclosure = screen.getByText('登入會分享什麼？').closest('details')!;
+  expect(disclosure.open).toBe(false);
+  expect(disclosure.textContent).toContain('Google 會提供你的名稱、電子郵件與大頭貼');
+  expect(disclosure.querySelector('a[href="/privacy"]')).toBeTruthy();
+  view.rerender(<NuniSignIn showFacts={false} />);
+  expect(screen.queryByText('登入會分享什麼？')).toBeNull();
+  expect(screen.getByText('Google 登入不會取得校籍或管理權限。')).toBeTruthy();
+});
+it('shows checking, unavailable and error as distinct states', async () => {
+  let finish!: (v: unknown) => void;
+  mocks.request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = render(<NuniSignIn />);
+  expect(screen.getByRole('status').textContent).toBe('正在確認登入服務…');
+  await act(async () => finish({ google: false }));
+  expect(screen.getByRole('heading', { name: '目前無法使用 Google 登入' })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  mocks.error = '無法確認登入狀態，請重新連線後再試。';
+  view.rerender(<NuniSignIn />);
+  expect(screen.getByRole('alert').getAttribute('data-kind')).toBe('error');
+  expect(screen.getByRole('heading', { name: '暫時無法確認帳號' })).toBeTruthy();
+});
+it('does not recheck availability while another credential flow is running', async () => {
+  mocks.request.mockResolvedValue({ google: false });
+  const view = render(<NuniSignIn disabled />);
+  const recheck = await screen.findByRole('button', { name: '重新確認' });
+  // Disabled for assistive technology too, not just ignored.
+  expect(recheck.matches(':disabled')).toBe(true);
+  fireEvent.click(recheck);
+  expect(mocks.request).toHaveBeenCalledOnce();
+  view.rerender(<NuniSignIn />);
+  expect(recheck.matches(':disabled')).toBe(false);
+  fireEvent.click(recheck);
+  expect(mocks.request).toHaveBeenCalledTimes(2);
 });
 it('uses one Google flow for a first account and a returning account', async () => {
   render(<NuniSignIn />);

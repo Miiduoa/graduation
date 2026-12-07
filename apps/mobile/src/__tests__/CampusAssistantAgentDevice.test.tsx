@@ -91,7 +91,7 @@ function screenWith(perception: AgentPerceptionValue | null) {
 
 async function sendQuestion(view: ReturnType<typeof render>, text: string) {
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), text);
-  await act(async () => fireEvent.press(view.getByText('送出問題')));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
 }
 
 beforeEach(async () => {
@@ -176,7 +176,7 @@ test('a phone answer that arrives after the mind changed hands is dropped', asyn
   request.mockReturnValue(new Promise((done) => { resolve = done; }));
   const view = render(screenWith(perceptionFor('firebase:A')));
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '提醒我明天早上八點交報告');
-  fireEvent.press(view.getByText('送出問題'));
+  fireEvent.press(view.getByRole('button', { name: '送出問題' }));
   view.rerender(screenWith(perceptionFor('firebase:B')));
   await act(async () => resolve({ content: 'A 的提醒內容', hasActions: false, source: 'device', tool: 'agent-device',
     agentReply: { links: [], suggestions: [], basis: '', saved: [] } }));
