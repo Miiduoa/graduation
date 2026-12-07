@@ -26,6 +26,7 @@ import { currentReturnPath } from '@/lib/navigation';
 import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
+import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
@@ -358,6 +359,20 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                     <CampusIcon name="profile" size={18} />
                     我的帳號
                     <CampusIcon name="chevron" size={16} />
+                  </Link>
+                )}
+                {!checking && !!nuni.session?.schoolRoles?.length && (
+                  <Link
+                    href={SCHOOL_ADMIN_PATH}
+                    onClick={(event) => {
+                      if (isCurrentTabNavigationClick(event, event.currentTarget)) {
+                        if (accountMenu.current) accountMenu.current.open = false;
+                      }
+                    }}
+                  >
+                    <CampusIcon name="services" size={18} />
+                    學校管理
+                    <CampusIcon name="arrow" size={16} />
                   </Link>
                 )}
                 {!checking && nuni.session?.isPlatformOperator && (

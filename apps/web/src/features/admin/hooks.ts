@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { adminError, adminRequest } from './api';
+import { adminError, adminRequest, type ManagementRequester } from './api';
 import { NuniError } from '@campus/shared/src/nuni';
 
 export function useAdminResource<T>(
@@ -9,6 +9,8 @@ export function useAdminResource<T>(
   context: string,
   parse: (value: unknown) => T,
   enabled = true,
+  /** Which door to ask. Must be a stable function. */
+  request: ManagementRequester = adminRequest,
 ) {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
@@ -22,7 +24,7 @@ export function useAdminResource<T>(
     if (path === null || !enabled) return;
     const controller = new AbortController();
     let live = true;
-    adminRequest(path, context, undefined, controller.signal)
+    request(path, context, undefined, controller.signal)
       .then((value) => {
         const parsed = parse(value);
         if (live) setState({ path, context, revision, value: parsed });
@@ -46,7 +48,7 @@ export function useAdminResource<T>(
       live = false;
       controller.abort();
     };
-  }, [path, context, parse, revision, enabled]);
+  }, [path, context, parse, revision, enabled, request]);
   const current = state?.path === path && state.context === context ? state : null;
   return {
     value: current?.value,
@@ -56,7 +58,11 @@ export function useAdminResource<T>(
   };
 }
 
-export function useAdminMutation(context: string | undefined, enabled = true) {
+export function useAdminMutation(
+  context: string | undefined,
+  enabled = true,
+  request: ManagementRequester = adminRequest,
+) {
   const [busyOwner, setBusyOwner] = useState<object | null>(null);
   const [failure, setFailure] = useState<{ owner: object; message: string } | null>(null);
   const lock = useRef<object | null>(null);
@@ -88,11 +94,7 @@ export function useAdminMutation(context: string | undefined, enabled = true) {
       owner.keys.set(signature, idempotencyKey);
     }
     try {
-      const value = await adminRequest(
-        path,
-        context,
-        idempotent ? { ...input, idempotencyKey } : input,
-      );
+      const value = await request(path, context, idempotent ? { ...input, idempotencyKey } : input);
       if (scope.current !== owner) return undefined;
       owner.keys.delete(signature);
       return value;

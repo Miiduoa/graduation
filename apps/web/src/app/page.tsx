@@ -55,6 +55,7 @@ export default function HomePage() {
     pendingLogout,
     error: sessionError,
     isPlatformOperator,
+    schoolRoles,
     rawSchoolRole: role,
     campusRole,
     activeSources: sources,
@@ -187,6 +188,7 @@ export default function HomePage() {
         accountId={platformSession.accountId}
         variant="home"
         isPlatformOperator={isPlatformOperator}
+        schools={schoolRoles}
         includeTeaching={!teacherOnly}
         teaching={teachingIdentity}
       />

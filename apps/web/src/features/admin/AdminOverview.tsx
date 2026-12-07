@@ -51,7 +51,7 @@ function TaskQueue({
         <h3 id={`queue-${id}`}>{title}</h3>
         <span
           className={styles.queueCount}
-          aria-label={ready ? `已載入 ${items.length} 件` : '件數尚未確認'}
+          aria-label={ready ? `${items.length} 件待處理` : '件數尚未確認'}
         >
           {ready ? items.length : '—'}
         </span>
@@ -237,7 +237,7 @@ export function AdminOverview({
           empty="目前沒有待處理的社群檢舉。"
           resource={reports}
           items={pendingReports}
-          limit="本次最多載入最近 50 件"
+          limit="最多顯示最近 50 件"
           onOpen={() => onNavigate('reports', { reportState: 'open', reportId: null })}
         />
       </div>
@@ -245,9 +245,69 @@ export function AdminOverview({
         <div className={styles.stack}>
           <div className={styles.toolbar}>
             <div className={styles.sectionIntro}>
-              <h2 id="school-setup-heading">學校開通進度</h2>
-              <p className={styles.muted}>申請核准後，仍須完成管理員授權與服務設定。</p>
+              <h2 id="school-setup-heading">還沒開通的學校</h2>
+              <p className={styles.muted}>
+                學校資料已建立，但學生還看不到。指派學校管理員之後就能開通。
+              </p>
             </div>
+            <div className={styles.actions}>
+              <Button
+                size="sm"
+                onClick={() =>
+                  onNavigate('schools', { schoolId: null, schoolQuery: '', schoolLifecycle: 'all' })
+                }
+              >
+                所有學校
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => onNavigate('schools', { schoolId: null, schoolsCreate: true })}
+              >
+                新增學校
+              </Button>
+            </div>
+          </div>
+          {schools.loading ? <p role="status">正在讀取學校開通狀態…</p> : null}
+          {schools.error ? (
+            <div className={styles.queueFailure}>
+              <p role="alert">{schools.error}</p>
+              <Button onClick={schools.reload}>重試學校狀態</Button>
+            </div>
+          ) : null}
+          {schoolsReady && provisioned.length === 0 ? (
+            <p className={styles.muted}>沒有等待開通的學校。</p>
+          ) : null}
+          {schoolsReady && provisioned.length > 0 ? (
+            <ul className={styles.setupSchools}>
+              {provisioned.slice(0, 5).map((school) => (
+                <li key={school.tenantId}>
+                  <div>
+                    <strong>{school.displayName}</strong>
+                    <span className={styles.muted}>
+                      {school.peopleCount > 0
+                        ? `已有 ${school.peopleCount} 位校方人員`
+                        : '還沒有學校管理員'}
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    aria-label={`繼續開通${school.displayName}`}
+                    onClick={() =>
+                      onNavigate('schools', {
+                        schoolId: school.tenantId,
+                        schoolLifecycle: 'all',
+                        schoolQuery: '',
+                      })
+                    }
+                  >
+                    繼續開通
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {schoolsReady && provisioned.length > 5 ? (
             <button
               type="button"
               className={styles.linkButton}
@@ -259,82 +319,11 @@ export function AdminOverview({
                 })
               }
             >
-              查看待開通學校
+              還有 {provisioned.length - 5} 所，查看全部待開通學校
             </button>
-          </div>
-          <ol className={styles.setupSteps} aria-label="學校開通順序">
-            <li>
-              <span>1</span>審核申請
-            </li>
-            <li>
-              <span>2</span>指定管理員
-            </li>
-            <li>
-              <span>3</span>檢查服務設定
-            </li>
-            <li>
-              <span>4</span>確認開通
-            </li>
-          </ol>
-          {schools.loading ? <p role="status">正在讀取學校開通狀態…</p> : null}
-          {schools.error ? (
-            <div className={styles.queueFailure}>
-              <p role="alert">{schools.error}</p>
-              <Button onClick={schools.reload}>重試學校狀態</Button>
-            </div>
-          ) : null}
-          {schoolsReady && provisioned.length === 0 ? (
-            <p className={styles.muted}>本次載入沒有已建檔、待開通的學校。</p>
-          ) : null}
-          {schoolsReady && provisioned.length > 0 ? (
-            <ul className={styles.setupSchools}>
-              {provisioned.slice(0, 5).map((school) => (
-                <li key={school.tenantId}>
-                  <div>
-                    <strong>{school.displayName}</strong>
-                    <span className={styles.badge}>已建檔 · 待開通</span>
-                  </div>
-                  <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.linkButton}
-                      onClick={() => onNavigate('people', { schoolId: school.tenantId })}
-                      aria-label={`確認管理員：${school.displayName}`}
-                    >
-                      確認管理員
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.linkButton}
-                      onClick={() =>
-                        onNavigate('schools', {
-                          schoolId: school.tenantId,
-                          schoolLifecycle: 'all',
-                          schoolQuery: '',
-                        })
-                      }
-                      aria-label={`檢查服務與開通：${school.displayName}`}
-                    >
-                      檢查服務與開通
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {schoolsReady && provisioned.length > 5 ? (
-            <p className={styles.muted}>另有 {provisioned.length - 5} 所學校，請開啟待開通清單。</p>
           ) : null}
         </div>
       </section>
-      <div className={styles.quickActions} aria-label="常用管理作業">
-        <button type="button" className={styles.linkButton} onClick={() => onNavigate('people')}>
-          校方成員與授權
-        </button>
-        <button type="button" className={styles.linkButton} onClick={() => onNavigate('audit')}>
-          查閱操作紀錄
-        </button>
-      </div>
       <AdminResponsibilities onNavigate={onNavigate} />
     </div>
   );

@@ -20,6 +20,8 @@ export type CampusSpatialBenchmarkRow = {
   trialId: string;
   product: Product;
   task: Task;
+  /** Interface usability and physical route passability are separate tasks within accessibility. */
+  accessibilityMode?: 'interface' | 'physical-route';
   schoolId: 'pu';
   sceneId: string;
   deviceId: string;
@@ -49,7 +51,7 @@ export type CampusSpatialBenchmarkRow = {
 };
 
 const CONDITIONS = [
-  'schoolId', 'sceneId', 'task', 'deviceId', 'osVersion', 'network',
+  'schoolId', 'sceneId', 'task', 'accessibilityMode', 'deviceId', 'osVersion', 'network',
   'locationPermission', 'textScale', 'startState', 'destinationId',
   'groundTruthLevel', 'groundTruthUrl',
 ] as const;
@@ -194,6 +196,29 @@ export function validateCampusSpatialBenchmarkRows(rows: readonly unknown[]): Ca
       LEVELS.indexOf(row.groundTruthLevel as DestinationLevel) < LEVELS.indexOf(level));
     for (const level of unsupportedIndoorLevels) {
       issues.push(`${prefix}: ${level} correctness exceeds verified ground-truth evidence`);
+    }
+    // A screen-reader/keyboard result cannot certify stairs, slopes or gates.
+    // Separate these cohorts even if a collector accidentally reuses sceneId.
+    if (row.task === 'accessibility') {
+      if (row.accessibilityMode !== 'interface' && row.accessibilityMode !== 'physical-route') {
+        issues.push(`${prefix}: accessibility requires an explicit interface or physical-route mode`);
+      } else if (row.accessibilityMode === 'interface' && row.routeVerified !== null) {
+        issues.push(`${prefix}: interface accessibility cannot claim physical route verification`);
+      } else if (row.accessibilityMode === 'physical-route' && row.outcome !== 'unverified' &&
+          (row.groundTruthLevel === 'none' ||
+            row.routeVerified !== (row.outcome === 'correct'))) {
+        issues.push(`${prefix}: physical accessibility requires route ground truth and an explicit matching outcome`);
+      }
+    } else if (row.accessibilityMode !== undefined) {
+      issues.push(`${prefix}: accessibilityMode is only valid for accessibility tasks`);
+    }
+    // A failed route is a measurable result only when there is known ground truth
+    // and the route was explicitly unsuccessful. Unknown route evidence must
+    // remain unverified rather than inflating a product's failure count.
+    if (row.task === 'walking-route' && row.outcome !== 'unverified' &&
+        (row.groundTruthLevel === 'none' ||
+          (row.outcome === 'incorrect' && row.routeVerified !== false))) {
+      issues.push(`${prefix}: walking-route outcome requires ground truth and an explicit failed-route result`);
     }
     if (row.routeVerified === true && row.groundTruthLevel === 'none') {
       issues.push(`${prefix}: route verification exceeds verified ground-truth evidence`);

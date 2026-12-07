@@ -14,6 +14,7 @@ import {
   type IdentityPart,
   type TeachingIdentity,
 } from '@/lib/accountIdentity';
+import type { SchoolRole } from '@/lib/schoolRoles';
 import styles from './NuniAccountPanel.module.css';
 import { AccountWorkspaces } from './AccountWorkspaces';
 
@@ -22,6 +23,7 @@ type Props = {
   accountId: string;
   variant?: 'account' | 'home';
   isPlatformOperator?: boolean;
+  schools?: SchoolRole[];
   includeTeaching?: boolean;
   teaching?: IdentityPart<TeachingIdentity[]>;
 };
@@ -35,6 +37,7 @@ function IdentityReader({
   accountId,
   variant = 'account',
   isPlatformOperator = false,
+  schools,
   includeTeaching = true,
   teaching: confirmedTeaching,
 }: Props) {
@@ -96,6 +99,7 @@ function IdentityReader({
         }
         loading={loading && attempt > 0}
         isPlatformOperator={isPlatformOperator}
+        schools={schools}
         includeTeaching={includeTeaching}
         attempted={attempt > 0}
         onRetry={() => setAttempt((value) => value + 1)}

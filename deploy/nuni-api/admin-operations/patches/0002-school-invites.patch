@@ -1,0 +1,1529 @@
+diff --git a/apps/api/src/accounts/platform-account-service.ts b/apps/api/src/accounts/platform-account-service.ts
+index ea74d77..ed6e289 100644
+--- a/apps/api/src/accounts/platform-account-service.ts
++++ b/apps/api/src/accounts/platform-account-service.ts
+@@ -33,6 +33,22 @@ export interface PlatformActor {
+   expiresAt: number;
+ }
+ 
++/**
++ * 登入成功之後要接著做的事（例如讓保留給這個信箱的校方身分生效）。
++ * 登入本身已經完成才會呼叫；這裡丟出的錯誤不會讓登入失敗。
++ */
++export interface PlatformSignInObserver {
++  afterSignIn(input: {
++    platformAccountId: string;
++    /** 這次登入時登入方式給的信箱；沒有就是 null。 */
++    email: string | null;
++    /** 登入方式有沒有為這個信箱背書。沒有背書的信箱不能當成「這個人擁有這個信箱」。 */
++    emailVerified: boolean;
++    /** 這次登入是不是剛建立帳號。 */
++    created: boolean;
++  }): Promise<void>;
++}
++
+ interface ProviderRow {
+   kind: PlatformProviderKind;
+   issuer: string;
+@@ -56,6 +72,7 @@ export class PlatformAccountService {
+   constructor(
+     private readonly db: CampusDatabase,
+     private readonly verifier: PlatformIdentityVerifier,
++    private readonly signInObserver?: PlatformSignInObserver,
+   ) {}
+ 
+   /**
+@@ -232,6 +249,19 @@ export class PlatformAccountService {
+       );
+       return { accountId, credentialId, created };
+     });
++    if (this.signInObserver) {
++      try {
++        await this.signInObserver.afterSignIn({
++          platformAccountId: completed.accountId,
++          email: identity.email,
++          emailVerified: identity.emailVerified,
++          created: completed.created,
++        });
++      } catch {
++        // 登入已經成功、session 也建好了；接著做的事失敗，不該把人擋在門外。
++        // 要不要留紀錄由掛進來的那一方自己決定。
++      }
++    }
+     const projection = await this.projectCurrentSession({
+       platformAccountId: completed.accountId,
+       credentialId: completed.credentialId,
+diff --git a/apps/api/src/accounts/platform-ops-admin-operations.test.ts b/apps/api/src/accounts/platform-ops-admin-operations.test.ts
+index 1bd34cf..1856905 100644
+--- a/apps/api/src/accounts/platform-ops-admin-operations.test.ts
++++ b/apps/api/src/accounts/platform-ops-admin-operations.test.ts
+@@ -348,6 +348,7 @@ describe("platform ops admin operations", () => {
+       "merchant-onboarding",
+       "merchant-application-on-behalf",
+       "merchant-interest-leads",
++      "school-invites",
+     ]);
+   });
+   describe("reopening a closed school", () => {
+diff --git a/apps/api/src/accounts/platform-ops-service.ts b/apps/api/src/accounts/platform-ops-service.ts
+index e78fb9c..bd01c70 100644
+--- a/apps/api/src/accounts/platform-ops-service.ts
++++ b/apps/api/src/accounts/platform-ops-service.ts
+@@ -1237,7 +1237,7 @@ export class PlatformOpsService {
+         LIMIT 200`,
+       [tenantId ?? null],
+     );
+-    return rows.rows.map((row) => ({
++    const records = rows.rows.map((row) => ({
+       id: row.id,
+       action: row.action,
+       actionLabel: platformOpsAuditActionLabels[row.action] ?? row.action,
+@@ -1254,6 +1254,97 @@ export class PlatformOpsService {
+       targetTenantId: row.target_tenant_id,
+       targetSchoolName: row.target_school_name,
+     }));
++    return mergeAuditRecords(records, await this.loadSchoolInviteEvents(tenantId));
++  }
++
++  /**
++   * 「保留身分」與「取消保留」的紀錄。這兩件事記在保留的那一筆自己身上（誰、什麼時候），
++   * 這裡只是把它們排進紀錄清單；身分真的生效的那一刻另有一筆「加人」。
++   * 沒有人保留過身分時，清單和原本一模一樣。
++   */
++  private async loadSchoolInviteEvents(tenantId?: string): Promise<PlatformOpsAuditRow[]> {
++    const rows = await this.db.query<{
++      id: string;
++      tenant_id: string;
++      email: string;
++      role_key: SchoolOpsPersonRole;
++      state: string;
++      invited_at: string | Date;
++      invited_via: "proxy" | "school_admin";
++      expires_at: string | Date;
++      closed_at: string | Date | null;
++      closed_via: "proxy" | "school_admin" | null;
++      inviter_name: string | null;
++      inviter_email: string | null;
++      inviter_person_name: string | null;
++      closer_name: string | null;
++      closer_email: string | null;
++      closer_person_name: string | null;
++      tenant_name: string;
++    }>(
++      `SELECT invite.id, invite.tenant_id, invite.email, invite.role_key, invite.state,
++              invite.invited_at, invite.invited_via, invite.expires_at,
++              invite.closed_at, invite.closed_via,
++              inviter.display_name AS inviter_name, inviter.primary_email AS inviter_email,
++              inviter_person.display_name AS inviter_person_name,
++              closer.display_name AS closer_name, closer.primary_email AS closer_email,
++              closer_person.display_name AS closer_person_name,
++              tenant.display_name AS tenant_name
++         FROM platform_school_invites invite
++         JOIN tenants tenant ON tenant.id = invite.tenant_id
++         LEFT JOIN platform_accounts inviter ON inviter.id = invite.invited_by_platform_account_id
++         LEFT JOIN people inviter_person
++           ON inviter_person.tenant_id = invite.tenant_id AND inviter_person.id = invite.invited_by_person_id
++         LEFT JOIN platform_accounts closer ON closer.id = invite.closed_by_platform_account_id
++         LEFT JOIN people closer_person
++           ON closer_person.tenant_id = invite.tenant_id AND closer_person.id = invite.closed_by_person_id
++        WHERE ($1::text IS NULL OR invite.tenant_id = $1)
++        ORDER BY GREATEST(invite.invited_at, COALESCE(invite.closed_at, invite.invited_at)) DESC, invite.id DESC
++        LIMIT 200`,
++      [tenantId ?? null],
++    );
++    const events: PlatformOpsAuditRow[] = [];
++    for (const row of rows.rows) {
++      const shared = {
++        subjectType: "school-invite",
++        subjectId: row.id,
++        detail: `${row.email}:${row.role_key}`,
++        targetTenantId: row.tenant_id,
++        targetSchoolName: row.tenant_name,
++      };
++      const held = { email: row.email, role: row.role_key, state: "pending", expiresAt: asIso(row.expires_at) };
++      events.push({
++        ...shared,
++        id: `${row.id}:hold`,
++        action: "school-invite-hold",
++        actionLabel: platformOpsAuditActionLabels["school-invite-hold"] ?? "school-invite-hold",
++        actorName: row.inviter_name ?? row.inviter_person_name ?? "學校管理員",
++        actorEmail: row.inviter_email,
++        createdAt: asIso(row.invited_at)!,
++        proxy: row.invited_via === "proxy",
++        via: row.invited_via,
++        before: null,
++        after: held,
++      });
++      if (row.state === "revoked" && row.closed_at && row.closed_via) {
++        events.push({
++          ...shared,
++          id: `${row.id}:cancel`,
++          action: "school-invite-cancel",
++          actionLabel: platformOpsAuditActionLabels["school-invite-cancel"] ?? "school-invite-cancel",
++          actorName: row.closer_name ?? row.closer_person_name ?? "學校管理員",
++          actorEmail: row.closer_email,
++          createdAt: asIso(row.closed_at)!,
++          proxy: row.closed_via === "proxy",
++          via: row.closed_via,
++          before: held,
++          after: { email: row.email, role: row.role_key, state: "revoked" },
++        });
++      }
++    }
++    return events
++      .sort((left, right) => (left.createdAt < right.createdAt ? 1 : left.createdAt > right.createdAt ? -1 : 0))
++      .slice(0, 200);
+   }
+ 
+   private async requireOpsTenant(tenantId: string): Promise<void> {
+@@ -1547,6 +1638,24 @@ async function resolveSchoolPerson(
+     );
+   }
+ 
++  return {
++    personId: await ensureSchoolPersona(tx, tenantId, platformAccount),
++    email: platformAccount.primary_email ?? input.email,
++    auditDetail: input.email,
++    displayName: platformAccount.display_name,
++    platformAccountId: platformAccount.id,
++  };
++}
++
++/**
++ * 這個一般帳號在這所學校的校內人員代號；還沒有就建一個教職員身分。
++ * 加人和「保留的身分在對方登入後生效」都走這裡，兩條路建出來的是同一種人。
++ */
++export async function ensureSchoolPersona(
++  tx: SqlExecutor,
++  tenantId: string,
++  platformAccount: { id: string; display_name: string },
++): Promise<string> {
+   const mapped = await tx.query<{ person_id: string }>(
+     `SELECT person_id FROM platform_tenant_personas
+       WHERE platform_account_id = $1 AND tenant_id = $2`,
+@@ -1575,20 +1684,14 @@ async function resolveSchoolPerson(
+       [platformAccount.id, tenantId, personId],
+     );
+   }
+-  return {
+-    personId,
+-    email: platformAccount.primary_email ?? input.email,
+-    auditDetail: input.email,
+-    displayName: platformAccount.display_name,
+-    platformAccountId: platformAccount.id,
+-  };
++  return personId;
+ }
+ 
+ /**
+  * 用登入信箱找一般帳號：帳號的主要信箱，或任一個還有效、信箱驗證過的登入方式。
+  * 加人和代店家送件都靠這一個查法，所以「對方要先用 Google 登入一次」在兩邊是同一件事。
+  */
+-async function findActivePlatformAccountByEmail(
++export async function findActivePlatformAccountByEmail(
+   executor: { query: CampusDatabase["query"] },
+   email: string,
+ ): Promise<{ id: string; display_name: string; primary_email: string | null } | null> {
+@@ -1638,7 +1741,7 @@ async function ensureLegacySchoolPerson(
+   );
+ }
+ 
+-async function syncRoleAdmin(
++export async function syncRoleAdmin(
+   tx: SqlExecutor,
+   tenantId: string,
+   personId: string,
+diff --git a/apps/api/src/accounts/school-invite-service.ts b/apps/api/src/accounts/school-invite-service.ts
+new file mode 100644
+index 0000000..1136584
+--- /dev/null
++++ b/apps/api/src/accounts/school-invite-service.ts
+@@ -0,0 +1,384 @@
++import { randomUUID } from "node:crypto";
++import {
++  schoolInvitePendingLimit,
++  schoolInviteValidDays,
++  type PlatformOpsSchoolInvite,
++  type PlatformOpsSchoolInvites,
++  type SchoolOpsPersonRole,
++} from "@campus/contracts";
++import type { CampusDatabase, SqlExecutor } from "../database";
++import { DomainError } from "../domain-error";
++import type { PlatformActor } from "./platform-account-service";
++import {
++  ensureSchoolPersona,
++  findActivePlatformAccountByEmail,
++  syncRoleAdmin,
++} from "./platform-ops-service";
++import { grantSchoolIssuedStaff } from "./school-issued-identity";
++import {
++  assertCanBindSchoolPersonRole,
++  assertCanReadSchool,
++  assertCanWriteSchool,
++  assertOperatorOpenedSchoolProxy,
++  resolvePlatformSchoolOpsAccess,
++  type SchoolOpsAccess,
++} from "./school-ops-access";
++
++const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
++
++/** 一次登入最多處理幾筆保留的身分。同一個信箱被很多學校保留並不正常，剩下的留到下次登入。 */
++const redemptionsPerSignIn = 20;
++
++type Queryable = { query: CampusDatabase["query"] } | SqlExecutor;
++
++type PendingInviteRow = {
++  id: string;
++  email: string;
++  role_key: SchoolOpsPersonRole;
++  invited_at: string | Date;
++  expires_at: string | Date;
++};
++
++type RedeemableInviteRow = {
++  id: string;
++  tenant_id: string;
++  email: string;
++  role_key: SchoolOpsPersonRole;
++  invited_via: "proxy" | "school_admin";
++  invited_by_platform_account_id: string | null;
++  invited_by_person_id: string | null;
++};
++
++/**
++ * 校方身分保留：對方還沒登入過 nuni 時，先把「學校管理員／學校職員」留給一個信箱，
++ * 對方第一次用信箱驗證過的登入方式登入時才生效。
++ *
++ * 權限和「直接加人」完全一樣：平台營運可以對任何學校做（學校已開通時要先進代操作），
++ * 學校管理員只能對自己的學校做，學校職員不行。這裡不建帳號、不寄信；
++ * 通知對方來登入是保留的人自己的事。
++ */
++export class SchoolInviteService {
++  constructor(private readonly db: CampusDatabase) {}
++
++  /** 這所學校還在等對方登入的保留身分。只是讀，營運不需要先進代操作。 */
++  async list(actor: PlatformActor, tenantIdInput: string): Promise<PlatformOpsSchoolInvites> {
++    const tenantId = tenantIdInput.trim();
++    const access = await resolvePlatformSchoolOpsAccess(this.db, actor, tenantId);
++    assertCanReadSchool(access, tenantId);
++    await requireInviteTenant(this.db, tenantId);
++    return { tenantId, invites: await loadPendingInvites(this.db, tenantId) };
++  }
++
++  async create(
++    actor: PlatformActor,
++    input: { tenantId: string; email: string; role: SchoolOpsPersonRole; idempotencyKey: string },
++  ): Promise<PlatformOpsSchoolInvites> {
++    const tenantId = input.tenantId.trim();
++    const access = await this.writeAccess(actor, tenantId);
++    const email = input.email.trim().toLowerCase();
++    const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
++    const role: SchoolOpsPersonRole = input.role === "school_staff" ? "school_staff" : "school_admin";
++    if (email.length > 200 || !emailShape.test(email)) {
++      throw new DomainError("SCHOOL_INVITE_EMAIL_INVALID", "請填寫正確的信箱。", 422);
++    }
++
++    await this.db.transaction(async (tx) => {
++      // 和加人一樣先鎖住學校：同一所學校的保留、取消、生效一次只會有一個在進行。
++      await lockInviteTenant(tx, tenantId);
++      const replay = await tx.query<{ email: string; role_key: string }>(
++        `SELECT email, role_key FROM platform_school_invites
++          WHERE idempotency_actor_key = $1 AND tenant_id = $2 AND idempotency_key = $3`,
++        [access.actorKey, tenantId, idempotencyKey],
++      );
++      if (replay.rows[0]) {
++        if (replay.rows[0].email !== email || replay.rows[0].role_key !== role) {
++          throw new DomainError("IDEMPOTENCY_CONFLICT", "這個請求已經送過不同內容，請重新整理後再試。", 409);
++        }
++        return;
++      }
++
++      await tx.query(
++        `UPDATE platform_school_invites
++            SET state = 'expired', closed_at = now()
++          WHERE tenant_id = $1 AND state = 'pending' AND expires_at <= now()`,
++        [tenantId],
++      );
++      // 還沒有管理員的學校，第一位只能是管理員；保留身分不能繞過這條規則。
++      await assertCanBindSchoolPersonRole(tx, tenantId, role);
++      if (await findActivePlatformAccountByEmail(tx, email)) {
++        throw new DomainError(
++          "SCHOOL_INVITE_ACCOUNT_EXISTS",
++          "這個信箱已經登入過，可以直接新增，不需要先保留身分。",
++          409,
++        );
++      }
++      const pending = await tx.query<{ email: string }>(
++        `SELECT email FROM platform_school_invites WHERE tenant_id = $1 AND state = 'pending'`,
++        [tenantId],
++      );
++      if (pending.rows.some((row) => row.email === email)) {
++        throw new DomainError(
++          "SCHOOL_INVITE_ALREADY_PENDING",
++          "這個信箱已經保留了身分，還在等對方第一次登入。",
++          409,
++        );
++      }
++      if (pending.rows.length >= schoolInvitePendingLimit) {
++        throw new DomainError(
++          "SCHOOL_INVITE_LIMIT_REACHED",
++          "這所學校等待對方登入的名額已滿。請先取消不需要的，再保留新的。",
++          409,
++        );
++      }
++      await tx.query(
++        `INSERT INTO platform_school_invites
++           (id, tenant_id, email, role_key, invited_via,
++            invited_by_platform_account_id, invited_by_person_id,
++            expires_at, idempotency_actor_key, idempotency_key)
++         VALUES ($1,$2,$3,$4,$5,$6,$7, now() + ($8::integer * interval '1 day'), $9, $10)`,
++        [
++          `psi_${randomUUID()}`,
++          tenantId,
++          email,
++          role,
++          actedVia(access),
++          access.platformAccountId,
++          access.kind === "school" ? access.personId : null,
++          schoolInviteValidDays,
++          access.actorKey,
++          idempotencyKey,
++        ],
++      );
++    });
++
++    return { tenantId, invites: await loadPendingInvites(this.db, tenantId) };
++  }
++
++  /**
++   * 取消一筆還在等的保留。取消過的再取消一次不算錯（重送）；
++   * 已經生效或過期的就明講找不到，因為那已經不是取消得掉的東西了。
++   */
++  async revoke(
++    actor: PlatformActor,
++    tenantIdInput: string,
++    inviteId: string,
++    input: { idempotencyKey: string },
++  ): Promise<PlatformOpsSchoolInvites> {
++    const tenantId = tenantIdInput.trim();
++    const access = await this.writeAccess(actor, tenantId);
++    requireIdempotencyKey(input.idempotencyKey);
++
++    await this.db.transaction(async (tx) => {
++      await lockInviteTenant(tx, tenantId);
++      const found = await tx.query<{ state: string; live: boolean }>(
++        `SELECT state, (expires_at > now()) AS live FROM platform_school_invites
++          WHERE id = $1 AND tenant_id = $2
++          FOR UPDATE`,
++        [inviteId, tenantId],
++      );
++      const row = found.rows[0];
++      if (row?.state === "revoked") return;
++      if (!row || row.state !== "pending" || !row.live) {
++        throw new DomainError("SCHOOL_INVITE_NOT_FOUND", "這筆保留的身分已經生效、取消或過期。", 404);
++      }
++      await tx.query(
++        `UPDATE platform_school_invites
++            SET state = 'revoked', closed_at = now(), closed_via = $2,
++                closed_by_platform_account_id = $3, closed_by_person_id = $4
++          WHERE id = $1`,
++        [
++          inviteId,
++          actedVia(access),
++          access.platformAccountId,
++          access.kind === "school" ? access.personId : null,
++        ],
++      );
++    });
++
++    return { tenantId, invites: await loadPendingInvites(this.db, tenantId) };
++  }
++
++  /**
++   * 登入成功後，把保留給這個信箱的校方身分交給「正在登入的這個帳號」。
++   *
++   * 只認登入當下由登入方式驗證過的信箱，而且只給正在登入的帳號——不用信箱回頭去找帳號，
++   * 所以別的帳號就算資料上寫著同一個信箱，也拿不到這個身分。
++   * 生效的條件和直接加人一樣嚴：這個人在這所學校還不是校方人員、角色規則允許。
++   * 不符合的那一筆原樣留著等下次（或等到過期），不會只生效一半。
++   *
++   * 每一筆各自一個交易。回報做成了幾筆、留下幾筆、失敗的原因代碼；
++   * 這裡不丟錯，因為登入已經成功，不該因為後續處理把人擋在門外。
++   */
++  async redeemAtSignIn(input: {
++    platformAccountId: string;
++    verifiedEmail: string;
++  }): Promise<{ redeemed: number; left: number; failures: string[] }> {
++    const email = input.verifiedEmail.trim().toLowerCase();
++    const outcome = { redeemed: 0, left: 0, failures: [] as string[] };
++    if (!email) return outcome;
++    const waiting = await this.db.query<{ id: string; tenant_id: string }>(
++      `SELECT id, tenant_id FROM platform_school_invites
++        WHERE email = $1 AND state = 'pending' AND expires_at > now()
++          AND tenant_id <> 'campus-demo'
++        ORDER BY invited_at ASC, id ASC
++        LIMIT $2`,
++      [email, redemptionsPerSignIn],
++    );
++    for (const invite of waiting.rows) {
++      try {
++        if (await this.redeemOne(invite, input.platformAccountId, email)) outcome.redeemed += 1;
++        else outcome.left += 1;
++      } catch (error) {
++        outcome.left += 1;
++        outcome.failures.push(error instanceof DomainError ? error.code : "UNEXPECTED");
++      }
++    }
++    return outcome;
++  }
++
++  private async redeemOne(
++    invite: { id: string; tenant_id: string },
++    platformAccountId: string,
++    email: string,
++  ): Promise<boolean> {
++    return this.db.transaction(async (tx) => {
++      const tenant = await tx.query(`SELECT id FROM tenants WHERE id = $1 FOR UPDATE`, [invite.tenant_id]);
++      if (!tenant.rows[0]) return false;
++      const locked = await tx.query<RedeemableInviteRow>(
++        `SELECT id, tenant_id, email, role_key, invited_via,
++                invited_by_platform_account_id, invited_by_person_id
++           FROM platform_school_invites
++          WHERE id = $1 AND email = $2 AND state = 'pending' AND expires_at > now()
++          FOR UPDATE`,
++        [invite.id, email],
++      );
++      const row = locked.rows[0];
++      if (!row) return false;
++      const account = await tx.query<{ id: string; display_name: string; primary_email: string | null }>(
++        `SELECT id, display_name, primary_email FROM platform_accounts
++          WHERE id = $1 AND state = 'active'`,
++        [platformAccountId],
++      );
++      const platformAccount = account.rows[0];
++      if (!platformAccount) return false;
++
++      await assertCanBindSchoolPersonRole(tx, row.tenant_id, row.role_key);
++      const personId = await ensureSchoolPersona(tx, row.tenant_id, platformAccount);
++      const existing = await tx.query(
++        `SELECT 1 FROM platform_school_people
++          WHERE tenant_id = $1 AND person_id = $2
++          FOR UPDATE`,
++        [row.tenant_id, personId],
++      );
++      // 這個人在這所學校已經有校方紀錄（使用中、停用或撤銷）：那是別人明確做過的決定，
++      // 保留的身分不去蓋它。要改就走原本的改角色或恢復。
++      if (existing.rows[0]) return false;
++
++      await tx.query(
++        `INSERT INTO platform_school_people
++           (tenant_id, person_id, role_key, state, bound_email, updated_at)
++         VALUES ($1,$2,$3,'active',$4, now())`,
++        [row.tenant_id, personId, row.role_key, row.email],
++      );
++      await syncRoleAdmin(tx, row.tenant_id, personId, row.role_key === "school_admin");
++      await grantSchoolIssuedStaff(tx, {
++        tenantId: row.tenant_id,
++        personId,
++        displayName: platformAccount.display_name,
++        email: platformAccount.primary_email ?? row.email,
++        platformAccountId: platformAccount.id,
++      });
++      // 紀錄算在當初保留的人名下：是他決定把身分給這個信箱，登入只是讓它生效。
++      const bySchoolAdmin = row.invited_via === "school_admin";
++      await tx.query(
++        `INSERT INTO platform_ops_audit
++           (id, actor_platform_account_id, action, subject_type, subject_id, detail,
++            actor_kind, actor_person_id, actor_tenant_id, target_tenant_id, proxy,
++            via, before_state, after_state)
++         VALUES ($1,$2,'bind-school-person','tenant',$3,$4,$5,$6,$7,$3,$8,$9,$10::jsonb,$11::jsonb)`,
++        [
++          `poa_${randomUUID()}`,
++          row.invited_by_platform_account_id,
++          row.tenant_id,
++          `${row.email}:${row.role_key}:保留的身分在對方登入後生效`,
++          bySchoolAdmin ? "school_admin" : "operator",
++          bySchoolAdmin ? row.invited_by_person_id : null,
++          bySchoolAdmin ? row.tenant_id : null,
++          !bySchoolAdmin,
++          row.invited_via,
++          JSON.stringify({ personId, role: null, state: "absent" }),
++          JSON.stringify({ personId, role: row.role_key, state: "active", heldInviteId: row.id }),
++        ],
++      );
++      await tx.query(
++        `UPDATE platform_school_invites
++            SET state = 'redeemed', closed_at = now(),
++                redeemed_platform_account_id = $2, redeemed_person_id = $3
++          WHERE id = $1`,
++        [row.id, platformAccount.id, personId],
++      );
++      return true;
++    });
++  }
++
++  /**
++   * 能不能改這所學校的保留身分：和加人同一套規則。
++   * 示範校園先擋：它不管有沒有進代操作都不能改，不必先叫人去進代操作。
++   */
++  private async writeAccess(actor: PlatformActor, tenantId: string): Promise<SchoolOpsAccess> {
++    const access = await resolvePlatformSchoolOpsAccess(this.db, actor, tenantId);
++    assertCanWriteSchool(access, tenantId);
++    if (tenantId === "campus-demo") {
++      throw new DomainError("SCHOOL_TENANT_DEMO_FORBIDDEN", "示範校園不能用這台操作開通或關閉。", 409);
++    }
++    await assertOperatorOpenedSchoolProxy(this.db, access, tenantId);
++    return access;
++  }
++}
++
++function actedVia(access: SchoolOpsAccess): "proxy" | "school_admin" {
++  return access.kind === "operator" ? "proxy" : "school_admin";
++}
++
++function requireIdempotencyKey(value: string): string {
++  const idempotencyKey = value.trim();
++  if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
++    throw new DomainError("SCHOOL_ONBOARDING_IDEMPOTENCY_INVALID", "重試識別碼格式不正確。", 422);
++  }
++  return idempotencyKey;
++}
++
++async function requireInviteTenant(executor: Queryable, tenantId: string): Promise<void> {
++  const tenant = await executor.query(
++    `SELECT 1 FROM tenants WHERE id = $1 AND id <> 'campus-demo'`,
++    [tenantId],
++  );
++  if (!tenant.rows[0]) throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++}
++
++async function lockInviteTenant(tx: SqlExecutor, tenantId: string): Promise<void> {
++  const tenant = await tx.query(`SELECT id FROM tenants WHERE id = $1 FOR UPDATE`, [tenantId]);
++  if (!tenant.rows[0]) throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++}
++
++async function loadPendingInvites(executor: Queryable, tenantId: string): Promise<PlatformOpsSchoolInvite[]> {
++  const rows = await executor.query<PendingInviteRow>(
++    `SELECT id, email, role_key, invited_at, expires_at
++       FROM platform_school_invites
++      WHERE tenant_id = $1 AND state = 'pending' AND expires_at > now()
++      ORDER BY invited_at DESC, id DESC
++      LIMIT 200`,
++    [tenantId],
++  );
++  return rows.rows.map((row) => ({
++    inviteId: row.id,
++    email: row.email,
++    role: row.role_key,
++    invitedAt: asIso(row.invited_at),
++    expiresAt: asIso(row.expires_at),
++  }));
++}
++
++function asIso(value: string | Date): string {
++  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
++}
+diff --git a/apps/api/src/accounts/school-invites.test.ts b/apps/api/src/accounts/school-invites.test.ts
+new file mode 100644
+index 0000000..828938e
+--- /dev/null
++++ b/apps/api/src/accounts/school-invites.test.ts
+@@ -0,0 +1,638 @@
++import { SignJWT, exportJWK, generateKeyPair } from "jose";
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++import { platformOpsCapabilities, schoolInvitePendingLimit, schoolInviteValidDays } from "@campus/contracts";
++import { createApp } from "../app";
++import { createDatabase, type CampusDatabase } from "../database";
++
++const attendanceCodeSecret = "school-invites-test-secret-over-thirty-two-chars";
++
++type Session = {
++  headers: { authorization: string };
++  platformAccountId: string;
++  email: string;
++  schoolIssuedRoles: Array<{ tenantId: string; schoolName: string; personId: string; role: string }>;
++};
++
++type Invite = { inviteId: string; email: string; role: string; invitedAt: string; expiresAt: string };
++
++describe("holding a school role for someone who has not signed in yet", () => {
++  let db: CampusDatabase;
++  let app: Awaited<ReturnType<typeof createApp>>;
++  let privateKey: CryptoKey;
++  let operator: Session;
++  let plain: Session;
++  let alphaAdmin: Session;
++  let alphaStaff: Session;
++  let betaAdmin: Session;
++  let callCount = 0;
++  let keyCount = 0;
++
++  /** 每條路徑各自有「同一個來源每分鐘十次」的限制；每次呼叫換一個來源，測的才是被測的行為。 */
++  function nextRemoteAddress(): string {
++    callCount += 1;
++    return `198.51.${Math.floor(callCount / 250) % 250}.${(callCount % 250) + 1}`;
++  }
++
++  function nextKey(): string {
++    keyCount += 1;
++    return `invite-key-${String(keyCount).padStart(4, "0")}`;
++  }
++
++  async function call(
++    method: "GET" | "POST",
++    url: string,
++    session?: Session | null,
++    payload?: Record<string, unknown>,
++  ) {
++    return app.inject({
++      method,
++      url,
++      remoteAddress: nextRemoteAddress(),
++      ...(session ? { headers: session.headers } : {}),
++      ...(payload === undefined ? {} : { payload }),
++    });
++  }
++
++  /** 走真的登入路徑。`emailVerified` 是登入方式有沒有為這個信箱背書。 */
++  async function signIn(subject: string, email: string, displayName: string, emailVerified = true) {
++    const start = await call("POST", "/v1/auth/platform/login-transactions", null, { kind: "google-consumer" });
++    expect(start.statusCode).toBe(200);
++    const transaction = start.json() as { transactionId: string; nonce: string };
++    const idToken = await new SignJWT({ nonce: transaction.nonce, email, email_verified: emailVerified })
++      .setProtectedHeader({ alg: "RS256", kid: "school-invites-key", typ: "JWT" })
++      .setIssuer("https://accounts.google.com")
++      .setAudience("google-platform-client")
++      .setSubject(subject)
++      .setIssuedAt()
++      .setExpirationTime("10m")
++      .sign(privateKey);
++    return call("POST", "/v1/auth/platform/sessions", null, {
++      kind: "google-consumer",
++      transactionId: transaction.transactionId,
++      nonce: transaction.nonce,
++      idToken,
++      displayName,
++    });
++  }
++
++  async function login(subject: string, email: string, displayName: string, emailVerified = true): Promise<Session> {
++    const completed = await signIn(subject, email, displayName, emailVerified);
++    expect(completed.statusCode, completed.body).toBe(201);
++    const session = completed.json() as {
++      sessionHandle: string;
++      platformAccountId: string;
++      schoolIssuedRoles: Session["schoolIssuedRoles"];
++    };
++    return {
++      headers: { authorization: `Platform ${session.sessionHandle}` },
++      platformAccountId: session.platformAccountId,
++      email,
++      schoolIssuedRoles: session.schoolIssuedRoles,
++    };
++  }
++
++  async function createSchool(tenantId: string, displayName: string, state: "provisioned" | "open" | "suspended") {
++    await db.query(
++      `INSERT INTO tenants (id, display_name, state, directory_source) VALUES ($1,$2,$3,'manual')`,
++      [tenantId, displayName, state],
++    );
++  }
++
++  async function bindSchoolPerson(tenantId: string, session: Session, role: "school_admin" | "school_staff") {
++    const bound = await call("POST", "/v1/auth/platform/ops/people/bind", operator, {
++      tenantId,
++      email: session.email,
++      role,
++      idempotencyKey: nextKey(),
++    });
++    expect(bound.statusCode, bound.body).toBe(200);
++  }
++
++  function errorCode(response: { json: () => unknown }): string | undefined {
++    return (response.json() as { error?: { code?: string } }).error?.code;
++  }
++
++  const listUrl = (tenantId: string) => `/v1/auth/platform/ops/school-invites?tenantId=${tenantId}`;
++  const holdUrl = "/v1/auth/platform/ops/school-invites";
++  const revokeUrl = (tenantId: string, inviteId: string) =>
++    `/v1/auth/platform/ops/school-invites/${tenantId}/${inviteId}/revoke`;
++
++  async function hold(session: Session, tenantId: string, email: string, role: "school_admin" | "school_staff" = "school_admin") {
++    return call("POST", holdUrl, session, { tenantId, email, role, idempotencyKey: nextKey() });
++  }
++
++  async function pending(tenantId: string, session: Session = operator): Promise<Invite[]> {
++    const response = await call("GET", listUrl(tenantId), session);
++    expect(response.statusCode, response.body).toBe(200);
++    const body = response.json() as { tenantId: string; invites: Invite[] };
++    expect(body.tenantId).toBe(tenantId);
++    return body.invites;
++  }
++
++  async function people(tenantId: string) {
++    const response = await call("GET", `/v1/auth/platform/ops/people?tenantId=${tenantId}`, operator);
++    expect(response.statusCode, response.body).toBe(200);
++    return (response.json() as {
++      people: Array<{ personId: string; email: string | null; role: string; state: string }>;
++    }).people;
++  }
++
++  async function auditRecords(): Promise<Array<Record<string, unknown>>> {
++    const audit = await call("GET", "/v1/auth/platform/ops/audit", operator);
++    expect(audit.statusCode).toBe(200);
++    return (audit.json() as { records: Array<Record<string, unknown>> }).records;
++  }
++
++  async function inviteState(inviteId: string) {
++    const row = await db.query<{ state: string; redeemed_platform_account_id: string | null }>(
++      `SELECT state, redeemed_platform_account_id FROM platform_school_invites WHERE id = $1`,
++      [inviteId],
++    );
++    return row.rows[0];
++  }
++
++  beforeAll(async () => {
++    const pair = await generateKeyPair("RS256", { extractable: true });
++    privateKey = pair.privateKey;
++    const publicJwk = { ...(await exportJWK(pair.publicKey)), kid: "school-invites-key", alg: "RS256", use: "sig" };
++    db = await createDatabase({ attendanceCodeSecret, seedDemo: false });
++    await db.query(
++      `INSERT INTO platform_identity_providers
++         (kind, issuer, client_id, jwks_uri, authorization_endpoint, token_endpoint, state)
++       VALUES ('google-consumer','https://accounts.google.com','google-platform-client',
++               'https://www.googleapis.com/oauth2/v3/certs',
++               'https://accounts.google.com/o/oauth2/v2/auth',
++               'https://oauth2.googleapis.com/token','enabled')`,
++    );
++    app = await createApp(db, {
++      auth: { mode: "campus-account" },
++      campusAccountSessionSecret: "school-invites-session-secret-over-thirty-two-chars",
++      attendanceCodeSecret,
++      enableDemoAuth: false,
++      externalIdpJwksFetch: async () => new Response(JSON.stringify({ keys: [publicJwk] }), {
++        status: 200,
++        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
++      }),
++    });
++    operator = await login("inv-operator", "inv.operator@gmail.com", "平台營運");
++    await db.query(
++      `INSERT INTO platform_operator_assignments (platform_account_id, role_key, state)
++       VALUES ($1,'platform-operator','active')`,
++      [operator.platformAccountId],
++    );
++    plain = await login("inv-plain", "inv.plain@gmail.com", "一般帳號");
++    alphaAdmin = await login("inv-alpha-admin", "inv.alpha.admin@gmail.com", "阿爾法管理員");
++    alphaStaff = await login("inv-alpha-staff", "inv.alpha.staff@gmail.com", "阿爾法職員");
++    betaAdmin = await login("inv-beta-admin", "inv.beta.admin@gmail.com", "貝塔管理員");
++
++    // 阿爾法大學：一位管理員、一位職員。貝塔學院：一位管理員。兩所都還沒開通，營運不用先進代操作。
++    await createSchool("inv-alpha", "阿爾法大學", "provisioned");
++    await createSchool("inv-beta", "貝塔學院", "provisioned");
++    await bindSchoolPerson("inv-alpha", alphaAdmin, "school_admin");
++    await bindSchoolPerson("inv-alpha", alphaStaff, "school_staff");
++    await bindSchoolPerson("inv-beta", betaAdmin, "school_admin");
++  }, 120_000);
++
++  afterAll(async () => {
++    await app?.close();
++    await db?.close();
++  });
++
++  it("tells the console this build can hold a role", async () => {
++    const response = await call("GET", "/v1/auth/platform/ops/capabilities", plain);
++    expect(response.statusCode).toBe(200);
++    expect((response.json() as { capabilities: string[] }).capabilities).toContain("school-invites");
++    expect(platformOpsCapabilities).toContain("school-invites");
++  });
++
++  describe("who may hold, see and cancel", () => {
++    it("is closed to everyone but operators and the school's own admin", async () => {
++      const body = { tenantId: "inv-alpha", email: "nobody.yet@example.test", role: "school_admin", idempotencyKey: nextKey() };
++      const fakeInvite = "psi_00000000-0000-4000-8000-000000000000";
++      const attempts: Array<["GET" | "POST", string, Record<string, unknown> | undefined]> = [
++        ["GET", listUrl("inv-alpha"), undefined],
++        ["POST", holdUrl, body],
++        ["POST", revokeUrl("inv-alpha", fakeInvite), { idempotencyKey: nextKey() }],
++      ];
++      for (const [method, url, payload] of attempts) {
++        expect((await call(method, url, null, payload)).statusCode, url).toBe(401);
++        const outsider = await call(method, url, plain, payload);
++        expect(outsider.statusCode, url).toBe(403);
++        expect(errorCode(outsider)).toBe("PLATFORM_OPERATOR_REQUIRED");
++        const staff = await call(method, url, alphaStaff, payload);
++        expect(staff.statusCode, url).toBe(403);
++        expect(errorCode(staff)).toBe("SCHOOL_ADMIN_REQUIRED");
++        const otherSchool = await call(method, url, betaAdmin, payload);
++        expect(otherSchool.statusCode, url).toBe(403);
++        expect(errorCode(otherSchool)).toBe("SCHOOL_ADMIN_TENANT_LOCKED");
++      }
++      expect(await pending("inv-alpha")).toEqual([]);
++      const stored = await db.query(`SELECT 1 FROM platform_school_invites WHERE tenant_id = 'inv-alpha'`);
++      expect(stored.rows).toHaveLength(0);
++    });
++
++    it("lets the school's own admin hold and cancel for their school, and the operator sees the same list", async () => {
++      const held = await hold(alphaAdmin, "inv-alpha", "  New.Teacher@Example.Test ", "school_staff");
++      expect(held.statusCode, held.body).toBe(200);
++      const body = held.json() as { tenantId: string; invites: Invite[] };
++      expect(body.tenantId).toBe("inv-alpha");
++      expect(body.invites).toHaveLength(1);
++      const invite = body.invites[0]!;
++      expect(invite).toMatchObject({ email: "new.teacher@example.test", role: "school_staff" });
++      expect(invite.inviteId).toMatch(/^psi_[0-9a-f-]{36}$/u);
++      const days = (Date.parse(invite.expiresAt) - Date.parse(invite.invitedAt)) / 86_400_000;
++      expect(days).toBeCloseTo(schoolInviteValidDays, 3);
++
++      expect(await pending("inv-alpha", operator)).toEqual(body.invites);
++      expect(await pending("inv-alpha", alphaAdmin)).toEqual(body.invites);
++      // 保留不等於加人：對方登入之前，學校人員名單不變。
++      expect((await people("inv-alpha")).map((person) => person.email).sort())
++        .toEqual(["inv.alpha.admin@gmail.com", "inv.alpha.staff@gmail.com"]);
++
++      const cancelled = await call("POST", revokeUrl("inv-alpha", invite.inviteId), alphaAdmin, { idempotencyKey: nextKey() });
++      expect(cancelled.statusCode, cancelled.body).toBe(200);
++      expect(cancelled.json()).toEqual({ tenantId: "inv-alpha", invites: [] });
++      expect(await inviteState(invite.inviteId)).toMatchObject({ state: "revoked" });
++
++      const records = (await auditRecords()).filter((row) => row.subjectId === invite.inviteId);
++      expect(records.map((row) => row.action)).toEqual(["school-invite-cancel", "school-invite-hold"]);
++      expect(records[1]).toMatchObject({
++        actionLabel: "保留身分",
++        actorName: "阿爾法管理員",
++        subjectType: "school-invite",
++        detail: "new.teacher@example.test:school_staff",
++        via: "school_admin",
++        proxy: false,
++        targetTenantId: "inv-alpha",
++        targetSchoolName: "阿爾法大學",
++        before: null,
++      });
++      expect(records[0]).toMatchObject({
++        actionLabel: "取消保留身分",
++        actorName: "阿爾法管理員",
++        via: "school_admin",
++        after: { email: "new.teacher@example.test", role: "school_staff", state: "revoked" },
++      });
++    });
++
++    it("asks an operator to enter proxy mode before changing an open school, but not before reading", async () => {
++      await createSchool("inv-open", "已開通大學", "open");
++      expect(await pending("inv-open")).toEqual([]);
++      const blocked = await hold(operator, "inv-open", "open.admin@example.test");
++      expect(blocked.statusCode).toBe(403);
++      expect(errorCode(blocked)).toBe("SCHOOL_OPS_PROXY_REQUIRED");
++
++      const proxy = await call("POST", "/v1/auth/platform/ops/schools/inv-open/proxy/start", operator);
++      expect(proxy.statusCode, proxy.body).toBe(200);
++      const held = await hold(operator, "inv-open", "open.admin@example.test");
++      expect(held.statusCode, held.body).toBe(200);
++      const invite = (held.json() as { invites: Invite[] }).invites[0]!;
++      const record = (await auditRecords()).find((row) => row.subjectId === invite.inviteId);
++      expect(record).toMatchObject({ action: "school-invite-hold", via: "proxy", proxy: true, actorName: "平台營運" });
++
++      await call("POST", "/v1/auth/platform/ops/schools/inv-open/proxy/end", operator);
++      const cancelBlocked = await call("POST", revokeUrl("inv-open", invite.inviteId), operator, { idempotencyKey: nextKey() });
++      expect(cancelBlocked.statusCode).toBe(403);
++      expect(errorCode(cancelBlocked)).toBe("SCHOOL_OPS_PROXY_REQUIRED");
++      expect(await pending("inv-open")).toHaveLength(1);
++    });
++  });
++
++  describe("what can be held", () => {
++    it("refuses what direct adding would refuse, and says which rule", async () => {
++      const badEmail = await hold(operator, "inv-alpha", "not-an-email");
++      expect(badEmail.statusCode).toBe(422);
++      expect(errorCode(badEmail)).toBe("SCHOOL_INVITE_EMAIL_INVALID");
++      const tooLong = await hold(operator, "inv-alpha", `${"a".repeat(190)}@example.test`);
++      expect(tooLong.statusCode).toBe(422);
++      expect(errorCode(tooLong)).toBe("SCHOOL_INVITE_EMAIL_INVALID");
++
++      // 已經登入過的人不需要保留，直接加就好。
++      const known = await hold(operator, "inv-alpha", "INV.PLAIN@gmail.com");
++      expect(known.statusCode).toBe(409);
++      expect(errorCode(known)).toBe("SCHOOL_INVITE_ACCOUNT_EXISTS");
++
++      const missing = await hold(operator, "inv-nowhere", "someone@example.test");
++      expect(missing.statusCode).toBe(404);
++      expect(errorCode(missing)).toBe("SCHOOL_TENANT_NOT_FOUND");
++
++      const demo = await hold(operator, "campus-demo", "someone@example.test");
++      expect(demo.statusCode).toBe(409);
++      expect(errorCode(demo)).toBe("SCHOOL_TENANT_DEMO_FORBIDDEN");
++      expect((await call("GET", listUrl("campus-demo"), operator)).statusCode).toBe(404);
++
++      // 還沒有管理員的學校，第一位只能是管理員；保留身分不能繞過。
++      await createSchool("inv-empty", "空白學院", "provisioned");
++      const staffFirst = await hold(operator, "inv-empty", "first.staff@example.test", "school_staff");
++      expect(staffFirst.statusCode).toBe(409);
++      expect(errorCode(staffFirst)).toBe("SCHOOL_FIRST_PERSON_MUST_BE_ADMIN");
++      const adminFirst = await hold(operator, "inv-empty", "first.admin@example.test", "school_admin");
++      expect(adminFirst.statusCode, adminFirst.body).toBe(200);
++      // 管理員還只是保留、沒生效，所以職員仍然不能先保留。
++      const staffSecond = await hold(operator, "inv-empty", "first.staff@example.test", "school_staff");
++      expect(staffSecond.statusCode).toBe(409);
++      expect(errorCode(staffSecond)).toBe("SCHOOL_FIRST_PERSON_MUST_BE_ADMIN");
++
++      expect((await call("POST", holdUrl, operator, {
++        tenantId: "inv-alpha", email: "x@example.test", role: "owner", idempotencyKey: nextKey(),
++      })).statusCode).toBe(422);
++      expect((await call("POST", holdUrl, operator, {
++        tenantId: "inv-alpha", email: "x@example.test", role: "school_admin", idempotencyKey: "short",
++      })).statusCode).toBe(422);
++      expect(await pending("inv-alpha")).toEqual([]);
++    });
++
++    it("keeps one pending hold per email, replays a retry, and stops at the limit", async () => {
++      await createSchool("inv-limit", "名額大學", "provisioned");
++      const key = nextKey();
++      const first = await call("POST", holdUrl, operator, {
++        tenantId: "inv-limit", email: "dean@example.test", role: "school_admin", idempotencyKey: key,
++      });
++      expect(first.statusCode, first.body).toBe(200);
++      const replay = await call("POST", holdUrl, operator, {
++        tenantId: "inv-limit", email: "dean@example.test", role: "school_admin", idempotencyKey: key,
++      });
++      expect(replay.statusCode).toBe(200);
++      expect(replay.json()).toEqual(first.json());
++      const reused = await call("POST", holdUrl, operator, {
++        tenantId: "inv-limit", email: "someone.else@example.test", role: "school_admin", idempotencyKey: key,
++      });
++      expect(reused.statusCode).toBe(409);
++      expect(errorCode(reused)).toBe("IDEMPOTENCY_CONFLICT");
++
++      const again = await hold(operator, "inv-limit", "Dean@Example.Test");
++      expect(again.statusCode).toBe(409);
++      expect(errorCode(again)).toBe("SCHOOL_INVITE_ALREADY_PENDING");
++      expect(await pending("inv-limit")).toHaveLength(1);
++
++      // 同一個信箱可以同時被另一所學校保留；兩所學校互不影響。
++      expect((await hold(operator, "inv-alpha", "dean@example.test")).statusCode).toBe(200);
++      const alphaInvite = (await pending("inv-alpha"))[0]!;
++      expect((await call("POST", revokeUrl("inv-alpha", alphaInvite.inviteId), operator, { idempotencyKey: nextKey() })).statusCode)
++        .toBe(200);
++
++      for (let index = 1; index < schoolInvitePendingLimit; index += 1) {
++        await db.query(
++          `INSERT INTO platform_school_invites
++             (id, tenant_id, email, role_key, invited_via, invited_by_platform_account_id,
++              expires_at, idempotency_actor_key, idempotency_key)
++           VALUES ($1,'inv-limit',$2,'school_admin','proxy',$3, now() + interval '14 days', $3, $4)`,
++          [
++            `psi_00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
++            `filler-${index}@example.test`,
++            operator.platformAccountId,
++            `filler-key-${String(index).padStart(4, "0")}`,
++          ],
++        );
++      }
++      expect(await pending("inv-limit")).toHaveLength(schoolInvitePendingLimit);
++      const overLimit = await hold(operator, "inv-limit", "one.too.many@example.test");
++      expect(overLimit.statusCode).toBe(409);
++      expect(errorCode(overLimit)).toBe("SCHOOL_INVITE_LIMIT_REACHED");
++    });
++
++    it("cancels only what is still waiting, and lets the email be held again afterwards", async () => {
++      const held = await hold(operator, "inv-beta", "registrar@example.test", "school_staff");
++      expect(held.statusCode, held.body).toBe(200);
++      const invite = (held.json() as { invites: Invite[] }).invites[0]!;
++
++      // 別的學校的管理員、或把別校的代號拼進網址，都取消不到這一筆。
++      const wrongSchool = await call("POST", revokeUrl("inv-alpha", invite.inviteId), alphaAdmin, { idempotencyKey: nextKey() });
++      expect(wrongSchool.statusCode).toBe(404);
++      expect(errorCode(wrongSchool)).toBe("SCHOOL_INVITE_NOT_FOUND");
++      const unknown = await call("POST", revokeUrl("inv-beta", "psi_00000000-0000-4000-8000-999999999999"), operator, {
++        idempotencyKey: nextKey(),
++      });
++      expect(unknown.statusCode).toBe(404);
++      expect(errorCode(unknown)).toBe("SCHOOL_INVITE_NOT_FOUND");
++      expect((await call("POST", revokeUrl("inv-beta", "not-an-invite"), operator, { idempotencyKey: nextKey() })).statusCode)
++        .toBe(422);
++      expect(await pending("inv-beta")).toHaveLength(1);
++
++      const cancelled = await call("POST", revokeUrl("inv-beta", invite.inviteId), betaAdmin, { idempotencyKey: nextKey() });
++      expect(cancelled.statusCode, cancelled.body).toBe(200);
++      const repeated = await call("POST", revokeUrl("inv-beta", invite.inviteId), betaAdmin, { idempotencyKey: nextKey() });
++      expect(repeated.statusCode).toBe(200);
++      expect(repeated.json()).toEqual({ tenantId: "inv-beta", invites: [] });
++      const cancelRecords = (await auditRecords())
++        .filter((row) => row.subjectId === invite.inviteId && row.action === "school-invite-cancel");
++      expect(cancelRecords).toHaveLength(1);
++
++      const heldAgain = await hold(operator, "inv-beta", "registrar@example.test", "school_staff");
++      expect(heldAgain.statusCode, heldAgain.body).toBe(200);
++      const second = (heldAgain.json() as { invites: Invite[] }).invites[0]!;
++      expect(second.inviteId).not.toBe(invite.inviteId);
++      expect((await call("POST", revokeUrl("inv-beta", second.inviteId), operator, { idempotencyKey: nextKey() })).statusCode)
++        .toBe(200);
++    });
++  });
++
++  describe("the first sign-in", () => {
++    it("gives the held role to the person who signs in with that verified email, once", async () => {
++      await createSchool("inv-first", "初登大學", "provisioned");
++      const held = await hold(operator, "inv-first", "founder@example.test", "school_admin");
++      expect(held.statusCode, held.body).toBe(200);
++      const invite = (held.json() as { invites: Invite[] }).invites[0]!;
++
++      const founder = await login("inv-founder", "Founder@Example.Test", "創校管理員");
++      // 登入的回應就已經帶著這個身分，不用再登一次。
++      expect(founder.schoolIssuedRoles).toEqual([
++        expect.objectContaining({ tenantId: "inv-first", schoolName: "初登大學", role: "school_admin" }),
++      ]);
++      expect(await pending("inv-first")).toEqual([]);
++      expect(await inviteState(invite.inviteId)).toEqual({
++        state: "redeemed",
++        redeemed_platform_account_id: founder.platformAccountId,
++      });
++      const roster = await people("inv-first");
++      expect(roster).toHaveLength(1);
++      expect(roster[0]).toMatchObject({ role: "school_admin", state: "active" });
++      // 保留時和登入時的大小寫不同，仍然是同一個信箱。
++      expect(roster[0]!.email?.toLowerCase()).toBe("founder@example.test");
++
++      // 生效後就是一般的學校管理員：看得到自己的學校，也能再替同事保留身分。
++      expect((await call("GET", "/v1/auth/platform/ops/schools/inv-first", founder)).statusCode).toBe(200);
++      expect((await hold(founder, "inv-first", "colleague@example.test", "school_staff")).statusCode).toBe(200);
++
++      const granted = (await auditRecords()).filter((row) =>
++        row.action === "bind-school-person" && row.targetTenantId === "inv-first");
++      expect(granted).toHaveLength(1);
++      expect(granted[0]).toMatchObject({
++        actorName: "平台營運",
++        via: "proxy",
++        detail: "founder@example.test:school_admin:保留的身分在對方登入後生效",
++        after: { role: "school_admin", state: "active", heldInviteId: invite.inviteId },
++      });
++
++      // 再登入一次不會多加一次、也不會多一筆紀錄。
++      const again = await login("inv-founder", "founder@example.test", "創校管理員");
++      expect(again.platformAccountId).toBe(founder.platformAccountId);
++      expect(again.schoolIssuedRoles).toHaveLength(1);
++      expect(await people("inv-first")).toHaveLength(1);
++      expect((await auditRecords()).filter((row) =>
++        row.action === "bind-school-person" && row.targetTenantId === "inv-first")).toHaveLength(1);
++    });
++
++    it("applies every school's hold for that email, each on its own", async () => {
++      await createSchool("inv-multi-a", "聯合大學甲", "provisioned");
++      await createSchool("inv-multi-b", "聯合大學乙", "provisioned");
++      expect((await hold(operator, "inv-multi-a", "shared@example.test", "school_admin")).statusCode).toBe(200);
++      expect((await hold(operator, "inv-multi-b", "shared@example.test", "school_admin")).statusCode).toBe(200);
++      const shared = await login("inv-shared", "shared@example.test", "兩校管理員");
++      expect(shared.schoolIssuedRoles.map((role) => role.tenantId).sort()).toEqual(["inv-multi-a", "inv-multi-b"]);
++      expect(await pending("inv-multi-a")).toEqual([]);
++      expect(await pending("inv-multi-b")).toEqual([]);
++    });
++
++    it("gives nothing to an unverified email, another email, or an older account that only claims the address", async () => {
++      await createSchool("inv-guard", "把關大學", "provisioned");
++      const held = await hold(operator, "inv-guard", "principal@example.test", "school_admin");
++      expect(held.statusCode, held.body).toBe(200);
++      const invite = (held.json() as { invites: Invite[] }).invites[0]!;
++
++      // 登入方式沒有為信箱背書：不能證明這個人擁有這個信箱。
++      const claimant = await login("inv-claimant", "principal@example.test", "自稱校長", false);
++      expect(claimant.schoolIssuedRoles).toEqual([]);
++      const stranger = await login("inv-stranger", "someone.else@example.test", "路人");
++      expect(stranger.schoolIssuedRoles).toEqual([]);
++      expect(await pending("inv-guard")).toHaveLength(1);
++      expect(await people("inv-guard")).toEqual([]);
++
++      // 真正的擁有者後來登入：身分給正在登入的這個帳號，不給先前那個只是寫著同一個信箱的帳號。
++      const principal = await login("inv-principal", "principal@example.test", "校長");
++      expect(principal.platformAccountId).not.toBe(claimant.platformAccountId);
++      expect(principal.schoolIssuedRoles.map((role) => role.tenantId)).toEqual(["inv-guard"]);
++      expect(await inviteState(invite.inviteId)).toEqual({
++        state: "redeemed",
++        redeemed_platform_account_id: principal.platformAccountId,
++      });
++      const claimantNow = await call("GET", "/v1/auth/platform/sessions/current", claimant);
++      expect(claimantNow.statusCode).toBe(200);
++      expect((claimantNow.json() as { schoolIssuedRoles: unknown[] }).schoolIssuedRoles).toEqual([]);
++      expect((await call("GET", "/v1/auth/platform/ops/schools/inv-guard", claimant)).statusCode).toBe(403);
++    });
++
++    it("does not apply a hold that was cancelled or has run out, and the email can then be held again", async () => {
++      await createSchool("inv-stale", "過期大學", "provisioned");
++      const cancelledHold = await hold(operator, "inv-stale", "cancelled@example.test", "school_admin");
++      const cancelledInvite = (cancelledHold.json() as { invites: Invite[] }).invites[0]!;
++      expect((await call("POST", revokeUrl("inv-stale", cancelledInvite.inviteId), operator, { idempotencyKey: nextKey() })).statusCode)
++        .toBe(200);
++      const expiringHold = await hold(operator, "inv-stale", "late@example.test", "school_admin");
++      const expiringInvite = (expiringHold.json() as { invites: Invite[] }).invites
++        .find((invite) => invite.email === "late@example.test")!;
++      await db.query(
++        `UPDATE platform_school_invites
++            SET invited_at = now() - interval '15 days', expires_at = now() - interval '1 day'
++          WHERE id = $1`,
++        [expiringInvite.inviteId],
++      );
++
++      expect((await login("inv-cancelled", "cancelled@example.test", "被取消的人")).schoolIssuedRoles).toEqual([]);
++      const late = await login("inv-late", "late@example.test", "太晚登入的人");
++      expect(late.schoolIssuedRoles).toEqual([]);
++      expect(await people("inv-stale")).toEqual([]);
++      // 過期的不再列在等待名單，也取消不了。
++      expect(await pending("inv-stale")).toEqual([]);
++      const cancelExpired = await call("POST", revokeUrl("inv-stale", expiringInvite.inviteId), operator, {
++        idempotencyKey: nextKey(),
++      });
++      expect(cancelExpired.statusCode).toBe(404);
++      expect(errorCode(cancelExpired)).toBe("SCHOOL_INVITE_NOT_FOUND");
++
++      // 這時對方已經登入過了，所以要給身分就是直接加人。
++      const holdAgain = await hold(operator, "inv-stale", "late@example.test", "school_admin");
++      expect(holdAgain.statusCode).toBe(409);
++      expect(errorCode(holdAgain)).toBe("SCHOOL_INVITE_ACCOUNT_EXISTS");
++      await bindSchoolPerson("inv-stale", late, "school_admin");
++      // 還沒登入過的信箱，過期後可以重新保留；過期的那一筆記成過期，不擋新的。
++      await db.query(
++        `INSERT INTO platform_school_invites
++           (id, tenant_id, email, role_key, invited_via, invited_by_platform_account_id,
++            invited_at, expires_at, idempotency_actor_key, idempotency_key)
++         VALUES ('psi_00000000-0000-4000-8000-00000000aaaa','inv-stale','never@example.test','school_staff','proxy',$1,
++                 now() - interval '15 days', now() - interval '1 day', $1, 'stale-key-0001')`,
++        [operator.platformAccountId],
++      );
++      const renewed = await hold(operator, "inv-stale", "never@example.test", "school_staff");
++      expect(renewed.statusCode, renewed.body).toBe(200);
++      expect((renewed.json() as { invites: Invite[] }).invites.map((invite) => invite.email)).toEqual(["never@example.test"]);
++      expect(await inviteState("psi_00000000-0000-4000-8000-00000000aaaa")).toMatchObject({ state: "expired" });
++      expect(await inviteState(expiringInvite.inviteId)).toMatchObject({ state: "expired" });
++    });
++
++    it("waits instead of half-applying when the rule for the role no longer holds, and applies it at a later sign-in", async () => {
++      await createSchool("inv-rule", "規則大學", "provisioned");
++      const ruleAdmin = await login("inv-rule-admin", "inv.rule.admin@gmail.com", "規則管理員");
++      await bindSchoolPerson("inv-rule", ruleAdmin, "school_admin");
++      expect((await hold(operator, "inv-rule", "clerk@example.test", "school_staff")).statusCode).toBe(200);
++      const adminPerson = (await people("inv-rule"))[0]!;
++      const suspended = await call(
++        "POST",
++        `/v1/auth/platform/ops/people/inv-rule/${adminPerson.personId}/revoke`,
++        operator,
++        { reason: "測試：學校暫時沒有管理員", idempotencyKey: nextKey() },
++      );
++      expect(suspended.statusCode, suspended.body).toBe(200);
++
++      // 學校現在沒有管理員：職員身分不能生效，但登入本身照常成功，保留也還在。
++      const clerk = await login("inv-clerk", "clerk@example.test", "職員");
++      expect(clerk.schoolIssuedRoles).toEqual([]);
++      expect(await pending("inv-rule")).toHaveLength(1);
++      expect((await people("inv-rule")).filter((person) => person.state === "active")).toEqual([]);
++
++      const restored = await call(
++        "POST",
++        `/v1/auth/platform/ops/people/inv-rule/${adminPerson.personId}/restore`,
++        operator,
++        { reason: "測試：管理員回來了", idempotencyKey: nextKey() },
++      );
++      expect(restored.statusCode, restored.body).toBe(200);
++      const clerkAgain = await login("inv-clerk", "clerk@example.test", "職員");
++      expect(clerkAgain.schoolIssuedRoles).toEqual([
++        expect.objectContaining({ tenantId: "inv-rule", role: "school_staff" }),
++      ]);
++      expect(await pending("inv-rule")).toEqual([]);
++    });
++
++    it("leaves a person the school already decided about exactly as they are", async () => {
++      await createSchool("inv-known", "已決定大學", "provisioned");
++      const knownAdmin = await login("inv-known-admin", "inv.known.admin@gmail.com", "已決定管理員");
++      await bindSchoolPerson("inv-known", knownAdmin, "school_admin");
++      const former = await login("inv-former", "former.old@example.test", "前職員");
++      await bindSchoolPerson("inv-known", former, "school_staff");
++      const formerPerson = (await people("inv-known")).find((person) => person.role === "school_staff")!;
++      const suspended = await call(
++        "POST",
++        `/v1/auth/platform/ops/people/inv-known/${formerPerson.personId}/suspend`,
++        operator,
++        { reason: "測試：這位職員被停用", idempotencyKey: nextKey() },
++      );
++      expect(suspended.statusCode, suspended.body).toBe(200);
++
++      // 同一個人換了登入信箱；有人不知情，替新信箱保留了管理員。
++      expect((await hold(operator, "inv-known", "former.new@example.test", "school_admin")).statusCode).toBe(200);
++      const sameAccount = await login("inv-former", "former.new@example.test", "前職員");
++      expect(sameAccount.platformAccountId).toBe(former.platformAccountId);
++      const after = (await people("inv-known")).find((person) => person.personId === formerPerson.personId)!;
++      expect(after).toMatchObject({ role: "school_staff", state: "suspended" });
++      expect(await pending("inv-known")).toHaveLength(1);
++    });
++
++    it("never turns a successful sign-in into a failed one", async () => {
++      await createSchool("inv-outage", "故障大學", "provisioned");
++      expect((await hold(operator, "inv-outage", "resilient@example.test", "school_admin")).statusCode).toBe(200);
++      await db.exec(`ALTER TABLE platform_school_invites RENAME TO platform_school_invites_unavailable`);
++      try {
++        const signedIn = await signIn("inv-resilient", "resilient@example.test", "照常登入的人");
++        expect(signedIn.statusCode, signedIn.body).toBe(201);
++        expect((signedIn.json() as { schoolIssuedRoles: unknown[] }).schoolIssuedRoles).toEqual([]);
++      } finally {
++        await db.exec(`ALTER TABLE platform_school_invites_unavailable RENAME TO platform_school_invites`);
++      }
++      // 恢復之後，下一次登入就生效。
++      const recovered = await login("inv-resilient", "resilient@example.test", "照常登入的人");
++      expect(recovered.schoolIssuedRoles.map((role) => role.tenantId)).toEqual(["inv-outage"]);
++    });
++  });
++});
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index e276400..1e328c7 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -374,6 +374,7 @@ import { ClassWorkspaceService } from "./accounts/class-workspace-service";
+ import { ClassWorkspaceAffiliationService } from "./accounts/class-workspace-affiliation-service";
+ import { SchoolOnboardingService } from "./accounts/school-onboarding-service";
+ import { PlatformOpsService } from "./accounts/platform-ops-service";
++import { SchoolInviteService } from "./accounts/school-invite-service";
+ import {
+   ProductQaRoleAccountService,
+   readProductQaRoleAccountConfig,
+@@ -915,11 +916,30 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+   });
+   const oidcSessions = new OidcSessionService(db, eventSchemaEnforcement);
+   const webBffSessions = new WebBffSessionService(db);
++  const schoolInvites = new SchoolInviteService(db);
+   const platformAccounts = new PlatformAccountService(
+     db,
+     new PlatformIdTokenVerifier({
+       ...(options.externalIdpJwksFetch ? { jwksFetch: options.externalIdpJwksFetch } : {}),
+     }),
++    {
++      // 保留給這個信箱的校方身分，在對方登入成功後生效。只認登入方式驗證過的信箱。
++      // 記錄只留原因代碼與筆數，不寫信箱。
++      afterSignIn: async ({ platformAccountId, email, emailVerified }) => {
++        if (!email || !emailVerified) return;
++        try {
++          const outcome = await schoolInvites.redeemAtSignIn({ platformAccountId, verifiedEmail: email });
++          if (outcome.failures.length > 0) {
++            app.log.warn({ event: "school_invite.redeem_left", left: outcome.left, failures: outcome.failures });
++          }
++        } catch (error) {
++          app.log.warn({
++            event: "school_invite.redeem_failed",
++            reason: error instanceof DomainError ? error.code : "UNEXPECTED",
++          });
++        }
++      },
++    },
+   );
+   const platformPasswords = new PlatformPasswordService(db, platformAccounts);
+   const staffRoles = new StaffRoleAdministrationService(db, {
+@@ -2545,6 +2565,37 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+     return platformOps.bindFirstTeacher(actor, body);
+   });
+ 
++  // 對方還沒登入過時，先把校方身分保留給他的信箱；權限和下面的加人相同。
++  app.get("/v1/auth/platform/ops/school-invites", async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const query = z.object({ tenantId: opsTenantId }).parse(request.query);
++    return schoolInvites.list(actor, query.tenantId);
++  });
++
++  app.post("/v1/auth/platform/ops/school-invites", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const body = z.object({
++      tenantId: opsTenantId,
++      // 格式不對由服務回「信箱不正確」，不在這裡用通用的欄位錯誤擋掉。
++      email: z.string().trim().min(1).max(320),
++      role: z.enum(["school_admin", "school_staff"]),
++      idempotencyKey: z.string().trim().min(8).max(100),
++    }).parse(request.body);
++    return schoolInvites.create(actor, body);
++  });
++
++  app.post("/v1/auth/platform/ops/school-invites/:tenantId/:inviteId/revoke", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({
++      tenantId: opsTenantId,
++      inviteId: z.string().regex(/^psi_[0-9a-f-]{36}$/u),
++    }).parse(request.params);
++    const body = z.object({
++      idempotencyKey: z.string().trim().min(8).max(100),
++    }).parse(request.body);
++    return schoolInvites.revoke(actor, params.tenantId, params.inviteId, body);
++  });
++
+   app.post("/v1/auth/platform/ops/people/bind", publicAuthRateLimit, async (request) => {
+     const actor = await platformAccounts.resolveSession(request.headers.authorization);
+     const body = z.object({
+diff --git a/apps/api/src/migrations/286_platform_school_invites.sql b/apps/api/src/migrations/286_platform_school_invites.sql
+new file mode 100644
+index 0000000..69ec8ad
+--- /dev/null
++++ b/apps/api/src/migrations/286_platform_school_invites.sql
+@@ -0,0 +1,64 @@
++-- 校方身分保留：對方還沒登入過 nuni 時，先把「學校管理員／學校職員」留給一個信箱。
++-- 對方第一次用信箱驗證過的登入方式登入時才生效。這張表不建帳號、不寄信、不改既有資料表。
++-- 稽核表的動作清單不動：誰保留、誰取消就記在這張表自己身上；生效那一刻沿用既有的「加人」紀錄。
++
++CREATE TABLE platform_school_invites (
++  id text PRIMARY KEY CHECK (id ~ '^psi_[0-9a-f-]{36}$'),
++  tenant_id text NOT NULL REFERENCES tenants(id),
++  -- 一律存小寫、去頭尾空白，比對登入信箱時不用再轉。
++  email text NOT NULL CHECK (
++    email = lower(btrim(email))
++    AND position('@' in email) > 1
++    AND length(email) BETWEEN 3 AND 200
++  ),
++  role_key text NOT NULL CHECK (role_key IN ('school_admin', 'school_staff')),
++  -- pending 還在等；redeemed 對方登入後已生效；revoked 有人取消；expired 過了期限沒人登入。
++  state text NOT NULL DEFAULT 'pending'
++    CHECK (state IN ('pending', 'redeemed', 'revoked', 'expired')),
++  invited_via text NOT NULL CHECK (invited_via IN ('proxy', 'school_admin')),
++  invited_by_platform_account_id text REFERENCES platform_accounts(id),
++  invited_by_person_id text,
++  invited_at timestamptz NOT NULL DEFAULT now(),
++  expires_at timestamptz NOT NULL,
++  idempotency_actor_key text NOT NULL CHECK (length(btrim(idempotency_actor_key)) BETWEEN 1 AND 200),
++  idempotency_key text NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 8 AND 100),
++  closed_at timestamptz,
++  closed_via text CHECK (closed_via IS NULL OR closed_via IN ('proxy', 'school_admin')),
++  closed_by_platform_account_id text REFERENCES platform_accounts(id),
++  closed_by_person_id text,
++  redeemed_platform_account_id text REFERENCES platform_accounts(id),
++  redeemed_person_id text,
++  CHECK (expires_at > invited_at),
++  CHECK (
++    (invited_via = 'proxy' AND invited_by_platform_account_id IS NOT NULL)
++    OR (invited_via = 'school_admin' AND invited_by_person_id IS NOT NULL)
++  ),
++  CHECK (
++    (state = 'pending' AND closed_at IS NULL AND closed_via IS NULL
++      AND redeemed_platform_account_id IS NULL AND redeemed_person_id IS NULL)
++    OR (state = 'redeemed' AND closed_at IS NOT NULL AND closed_via IS NULL
++      AND redeemed_platform_account_id IS NOT NULL AND redeemed_person_id IS NOT NULL)
++    OR (state = 'revoked' AND closed_at IS NOT NULL AND closed_via IS NOT NULL
++      AND redeemed_platform_account_id IS NULL AND redeemed_person_id IS NULL)
++    OR (state = 'expired' AND closed_at IS NOT NULL AND closed_via IS NULL
++      AND redeemed_platform_account_id IS NULL AND redeemed_person_id IS NULL)
++  ),
++  FOREIGN KEY (tenant_id, redeemed_person_id) REFERENCES people(tenant_id, id)
++);
++
++-- 同一所學校、同一個信箱，同時只會有一筆還在等。
++CREATE UNIQUE INDEX platform_school_invites_pending_email_idx
++  ON platform_school_invites (tenant_id, email)
++  WHERE state = 'pending';
++
++-- 同一個人用同一個重試識別碼重送，只會留下一筆。
++CREATE UNIQUE INDEX platform_school_invites_idempotency_idx
++  ON platform_school_invites (idempotency_actor_key, tenant_id, idempotency_key);
++
++-- 每次登入都會用信箱查一次有沒有保留的身分。
++CREATE INDEX platform_school_invites_email_pending_idx
++  ON platform_school_invites (email)
++  WHERE state = 'pending';
++
++CREATE INDEX platform_school_invites_tenant_idx
++  ON platform_school_invites (tenant_id, invited_at DESC, id DESC);
+diff --git a/packages/contracts/src/platform-ops.test.ts b/packages/contracts/src/platform-ops.test.ts
+index 5ba776f..36d228e 100644
+--- a/packages/contracts/src/platform-ops.test.ts
++++ b/packages/contracts/src/platform-ops.test.ts
+@@ -24,6 +24,8 @@ import {
+   schoolOpsModuleLabels,
+   schoolOpsPersonRoleLabels,
+   schoolProvisionedOpenCopy,
++  schoolInvitePendingLimit,
++  schoolInviteValidDays,
+   schoolReopenedCopy,
+ } from "./platform-ops";
+ 
+@@ -144,9 +146,15 @@ describe("platform ops shell contracts", () => {
+       "merchant-onboarding",
+       "merchant-application-on-behalf",
+       "merchant-interest-leads",
++      "school-invites",
+     ]);
+     expect(new Set(platformOpsCapabilities).size).toBe(platformOpsCapabilities.length);
+     expect(platformOpsAuditActionLabels["merchant-application-on-behalf"]).toBe("代店家送件");
++    expect(platformOpsAuditActionLabels["school-invite-hold"]).toBe("保留身分");
++    expect(platformOpsAuditActionLabels["school-invite-cancel"]).toBe("取消保留身分");
++    // 保留有期限也有上限：不會無限期留著一個沒人用的管理員身分。
++    expect(schoolInviteValidDays).toBe(14);
++    expect(schoolInvitePendingLimit).toBe(50);
+     // 重新開通講得出兩件事：學生又找得到學校，以及關閉時收回的東西不會自己回來。
+     expect(schoolReopenedCopy).toContain("找校");
+     expect(schoolReopenedCopy).toContain("不會自動恢復");
+diff --git a/packages/contracts/src/platform-ops.ts b/packages/contracts/src/platform-ops.ts
+index 8ee7ace..05fb107 100644
+--- a/packages/contracts/src/platform-ops.ts
++++ b/packages/contracts/src/platform-ops.ts
+@@ -139,6 +139,7 @@ export const platformOpsCapabilities = [
+   "merchant-onboarding",
+   "merchant-application-on-behalf",
+   "merchant-interest-leads",
++  "school-invites",
+ ] as const;
+ 
+ export type PlatformOpsCapability = (typeof platformOpsCapabilities)[number];
+@@ -146,6 +147,27 @@ export type PlatformOpsCapability = (typeof platformOpsCapabilities)[number];
+ export const schoolReopenedCopy =
+   "重新開通後，學生在找校又看得到這所學校。關閉時收回的課班授權不會自動恢復。";
+ 
++/** 保留的校方身分等多久。過了這個天數對方還沒登入，就要重新保留。 */
++export const schoolInviteValidDays = 14;
++
++/** 一所學校同時最多保留幾個還在等對方登入的身分。 */
++export const schoolInvitePendingLimit = 50;
++
++/** 還在等對方第一次登入的校方身分。 */
++export type PlatformOpsSchoolInvite = {
++  inviteId: string;
++  email: string;
++  role: SchoolOpsPersonRole;
++  invitedAt: string;
++  expiresAt: string;
++};
++
++/** 一所學校還在等的保留身分，新的在前。已生效、已取消、已過期的不在這裡。 */
++export type PlatformOpsSchoolInvites = {
++  tenantId: string;
++  invites: PlatformOpsSchoolInvite[];
++};
++
+ export const platformOpsPeopleHonesty =
+   "可以隨時再加一位老師或職員。還沒有管理員時，第一位要先設成學校管理員。已經有管理員後，才可以再加學校職員。不會蓋掉現有的人。核准學校時仍然不會自動把申請人設成管理員。";
+ 
+@@ -194,6 +216,8 @@ export const platformOpsAuditActionLabels: Record<string, string> = {
+   "merchant-application-approve": "核准店家進件",
+   "merchant-application-reject": "拒絕店家進件",
+   "merchant-application-on-behalf": "代店家送件",
++  "school-invite-hold": "保留身分",
++  "school-invite-cancel": "取消保留身分",
+ };
+ 
+ export type PlatformOpsSchoolRow = {
+diff --git a/packages/contracts/src/user-facing-api-error.test.ts b/packages/contracts/src/user-facing-api-error.test.ts
+index ee06759..17c4015 100644
+--- a/packages/contracts/src/user-facing-api-error.test.ts
++++ b/packages/contracts/src/user-facing-api-error.test.ts
+@@ -62,6 +62,10 @@ describe("user-facing service errors", () => {
+     [{ status: 409, code: "FOOD_ONBOARDING_CAMPUS_REQUIRED", message: "campus status" }, "這所學校目前沒有使用中的校區，店家沒有校區可以選，還不能開放申請。"],
+     [{ status: 409, code: "SCHOOL_TENANT_REOPEN_STATE_INVALID", message: "tenant state" }, "只有已關閉的學校可以重新開通。"],
+     [{ status: 404, code: "MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND", message: "platform_accounts" }, "找不到這個信箱的一般帳號。請店家負責人先用 Google 登入一次，再替他送件。"],
++    [{ status: 409, code: "SCHOOL_INVITE_ACCOUNT_EXISTS", message: "platform_accounts" }, "這個信箱已經登入過，可以直接新增，不需要先保留身分。"],
++    [{ status: 409, code: "SCHOOL_INVITE_ALREADY_PENDING", message: "unique index" }, "這個信箱已經保留了身分，還在等對方第一次登入。"],
++    [{ status: 409, code: "SCHOOL_INVITE_LIMIT_REACHED", message: "pending count" }, "這所學校等待對方登入的名額已滿。請先取消不需要的，再保留新的。"],
++    [{ status: 404, code: "SCHOOL_INVITE_NOT_FOUND", message: "platform_school_invites" }, "這筆保留的身分已經生效、取消或過期。"],
+     [{ status: 404, code: "PERSON_NOT_FOUND", message: "person_id" }, "找不到這位使用者。"],
+     [{ status: 409, code: "SECTION_FULL", message: "seat_count" }, "這門課名額已滿。"],
+     [{ status: 409, code: "SCHEDULE_CONFLICT", message: "meeting_times" }, "課程時間與既有課表衝突。"],
+diff --git a/packages/contracts/src/user-facing-api-error.ts b/packages/contracts/src/user-facing-api-error.ts
+index 3e63887..3c4592b 100644
+--- a/packages/contracts/src/user-facing-api-error.ts
++++ b/packages/contracts/src/user-facing-api-error.ts
+@@ -620,6 +620,11 @@ const codeMessages: Readonly<Record<string, string>> = {
+   SCHOOL_TENANT_REOPEN_STATE_INVALID: "只有已關閉的學校可以重新開通。",
+   SCHOOL_TENANT_DEMO_FORBIDDEN: "示範校園不能用這台操作開通或關閉。",
+   SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND: "找不到這個一般帳號。請對方先用 Google 登入一次。",
++  SCHOOL_INVITE_EMAIL_INVALID: "請填寫正確的信箱。",
++  SCHOOL_INVITE_ACCOUNT_EXISTS: "這個信箱已經登入過，可以直接新增，不需要先保留身分。",
++  SCHOOL_INVITE_ALREADY_PENDING: "這個信箱已經保留了身分，還在等對方第一次登入。",
++  SCHOOL_INVITE_LIMIT_REACHED: "這所學校等待對方登入的名額已滿。請先取消不需要的，再保留新的。",
++  SCHOOL_INVITE_NOT_FOUND: "這筆保留的身分已經生效、取消或過期。",
+   SCHOOL_FIRST_TEACHER_EMAIL_INVALID: "請填寫正確的信箱。",
+   SCHOOL_FIRST_TEACHER_PERSON_NOT_FOUND: "找不到這位校內人員。請改填對方的 Google 登入信箱，或確認人員代號。",
+   SCHOOL_FIRST_TEACHER_TARGET_INVALID: "請填寫對方的 Google 登入信箱，或校內人員代號。",
