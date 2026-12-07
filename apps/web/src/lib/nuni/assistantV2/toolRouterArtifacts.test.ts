@@ -705,6 +705,8 @@ describe('tool selection with the trained router', () => {
     '別再查我的購餐紀錄',
     '別再去看我的購餐紀錄',
     '別查我的行事曆',
+    '別調閱我的購餐紀錄',
+    '別讀我昨天的餐點訂單',
   ])('adds no reader of its own to an explicitly declined read: %s', (question) => {
     expect(withinLearnedReadBoundary(question)).toBe(false);
     expect(selectTools(question, false)).toEqual(generic);
