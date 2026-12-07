@@ -10,7 +10,6 @@ import {
   removeFriendship,
   getFriendshipBetween,
   blockUser,
-  unblockUser,
   hasBlockedUser,
   declineFriendRequest,
   friendshipDeclinedAtMs,
@@ -19,6 +18,7 @@ import {
 import { canResendFriendRequest, friendResendCopy } from '@campus/shared';
 import { useSchool } from '../state/school';
 import { isFirebaseMockMode } from '../firebase';
+import { confirmUnblock } from './confirmUnblock';
 
 export type RelationshipButtonsProps = {
   profileUid: string;
@@ -173,28 +173,16 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
     ]);
   };
 
-  const onUnblock = () => {
-    Alert.alert('移除封鎖', '移除後，對方可以再送好友邀請給你。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '移除封鎖',
-        onPress: async () => {
-          setBusy(true);
-          try {
-            await unblockUser(myUid, profileUid);
-            setBlock({ pair, state: 'clear' });
-          } catch {
-            // 封鎖可能已經在別的裝置移除了：再問一次伺服器，確定沒有封鎖才當作完成。
-            const state = await readBlockState(myUid, profileUid);
-            if (state === 'clear') setBlock({ pair, state });
-            else Alert.alert('移除封鎖失敗', '這次沒有移除成功，請確認網路後再試一次。');
-          } finally {
-            setBusy(false);
-          }
-        },
+  const onUnblock = () =>
+    confirmUnblock({
+      myUid,
+      otherUid: profileUid,
+      onStart: () => setBusy(true),
+      onDone: (removed) => {
+        if (removed) setBlock({ pair, state: 'clear' });
+        setBusy(false);
       },
-    ]);
-  };
+    });
 
   const onRecheckBlock = async () => {
     setBlock(null);

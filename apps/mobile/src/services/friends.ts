@@ -133,6 +133,32 @@ export async function hasBlockedUser(myUid: string, otherUid: string): Promise<b
   return !snap.empty;
 }
 
+export type BlockedUser = {
+  blockedUid: string;
+  /** 封鎖當下所在的學校，用來查對方的名字。 */
+  schoolId: string;
+  /** 封鎖時間（毫秒）；讀不到時為 0。 */
+  blockedAtMs: number;
+};
+
+/** 我封鎖的所有人，最近封鎖的排前面。一定問伺服器，連不上就丟錯，不拿離線的空結果當成沒封鎖任何人。 */
+export async function listBlockedUsers(myUid: string): Promise<BlockedUser[]> {
+  const snap = await getDocsFromServer(
+    query(collection(getDb(), 'friendBlocks'), where('blockerUid', '==', myUid)),
+  );
+  return snap.docs
+    .map((d) => {
+      const data = d.data() as { blockedUid?: unknown; schoolId?: unknown; createdAt?: any };
+      return {
+        blockedUid: typeof data.blockedUid === 'string' ? data.blockedUid : '',
+        schoolId: typeof data.schoolId === 'string' ? data.schoolId : '',
+        blockedAtMs: typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : 0,
+      };
+    })
+    .filter((block) => block.blockedUid)
+    .sort((a, b) => b.blockedAtMs - a.blockedAtMs);
+}
+
 export async function listAcceptedFriends(schoolId: string, myUid: string): Promise<Friendship[]> {
   const db = getDb();
   const [a, b] = await Promise.all([
