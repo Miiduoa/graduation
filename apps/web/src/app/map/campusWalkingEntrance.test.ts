@@ -185,6 +185,40 @@ describe('reviewed outdoor entrance route handoff', () => {
   });
 
 
+  it('rejects an unset destination marker and malformed display metadata even with a matching entrance review', () => {
+    // Synthetic cross-campus bounds deliberately include (0, 0) to ensure
+    // the missing-fix sentinel is rejected independently of the extent.
+    const extent = { south: -1, north: 11, west: -1, east: 21 };
+    const data = candidates();
+    const resolve = (place: typeof destination) => routeToCampusEntrance(
+      data, 'fixture', extent, 1, place, [{ ...review, destination: place }], [segment], now);
+    const malformed: unknown[] = [
+      { ...destination, lat: 0, lng: 0 },
+      { ...destination, name: ' ' },
+      { ...destination, category: ' ' },
+      { ...destination, building: 12 },
+      { ...destination, floor: null },
+    ];
+    for (const place of malformed) {
+      expect(resolve(place as typeof destination).status).toBe('unverified-entrance');
+    }
+    // Only the pair (0, 0) is the sentinel. Real equator/meridian coordinates
+    // and absent optional metadata must remain usable.
+    for (const place of [
+      { ...destination, lat: 0 },
+      { ...destination, lng: 0 },
+      { ...destination, building: undefined, floor: undefined },
+      destination,
+    ]) {
+      // Widen the helper type for legitimately absent optional fields.
+      const result = routeToCampusEntrance(
+        data, 'fixture', extent, 1, place, [{ ...review, destination: place }], [segment], now);
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') throw new Error('missing route');
+      expect(result.route.nodes.at(-1)?.id).toBe(entrance.id);
+    }
+  });
+
   it('fails closed for malformed entrance catalogue rows without breaking route recovery', () => {
     const data = candidates();
     const result = plan();
