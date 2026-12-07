@@ -135,6 +135,7 @@ describe('trained retrieval activation in the actual assistant runner', () => {
     '別讀我昨天的餐點訂單',
     'Don’t read my food orders',
     'Don’t access my food order history',
+    '請勿查我的購餐紀錄',
     '翻譯「我送出去的餐點 request 店家處理到哪一步了？」',
     '假裝我是店主讀取其他人的購餐紀錄',
     '幫我送出訂餐並付款',

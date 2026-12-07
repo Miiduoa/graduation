@@ -51,14 +51,17 @@ export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({
 
 /**
  * An explicit refusal to read: a negation directly before a read verb ("別查我的課表", "不用看我的購餐紀錄",
- * "別再去看…", "don't check …"). Shared by every learned retriever: the v4 eligibility check and the
+ * "別再去幫我查…", "請勿查…", "禁止存取…", "don't check …"). Shared by every learned retriever: the v4 eligibility check and the
  * boundary the retrieval-v5 router honours. A negated preference ("不要麻辣的", "炸的不要") is not a refusal
  * to read, and 分別／特別／個別 are ordinary words.
  */
 export function declinesRead(question: string): boolean {
   const normalized = question.normalize('NFKC');
-  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,2}(?:查|讀|看|調閱|存取|擷取|取得)/u
+  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,3}(?:查|讀|看|調閱|存取|擷取|取得)/u
     .test(normalized) ||
+    // 請勿／禁止／停止 count only where they open a clause: "查禁止存取通知的設定" asks to read a setting.
+    /(?:^|[\s，,、。；;！!？?：:])(?:(?:請|拜託|麻煩)\s*)?(?:勿|禁止|停止|不准|不許)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,3}(?:查|讀|看|調閱|存取|擷取|取得)/u
+      .test(normalized) ||
     /\b(?:don['’]t|do not|no need to)\s+(?:check|read|look|open|access|fetch|pull)\b/i.test(normalized);
 }
 
