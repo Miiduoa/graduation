@@ -583,6 +583,44 @@ it('ignores an old exam binding conflict after a newer status refresh', async ()
   expect(actions('submit')).toHaveLength(0);
 });
 
+it.each(['conflict', 'success'] as const)('ignores an old exam %s while unlink is pending', async (outcome) => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  let finishExam!: () => void;
+  let finishUnlink!: () => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'exams') return new Promise((resolve, reject) => {
+      finishExam = () => outcome === 'conflict'
+        ? reject(new NuniError(409, 'TRONCLASS_BINDING_CHANGED')) : resolve(courseExams);
+    });
+    if (input.action === 'disconnect') return new Promise((resolve) => {
+      finishUnlink = () => resolve(disconnected);
+    });
+    return defaultRequest(path, context, input);
+  });
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  await waitFor(() => expect(typeof finishExam).toBe('function'));
+  const statusReads = actions('status').length;
+  fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+  fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+  fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+  await waitFor(() => expect(typeof finishUnlink).toBe('function'));
+  // The binding write already closed the exam tab; its late reply changes nothing.
+  await act(async () => finishExam());
+  expect(view.queryByText('期中測驗')).toBeNull();
+  expect(view.getByLabelText('正在解除連接…')).toBeTruthy();
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(actions('status')).toHaveLength(statusReads);
+  await act(async () => finishUnlink());
+  await view.findByLabelText('TronClass 密碼');
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(view.queryByText('期中測驗')).toBeNull();
+  expect(actions('disconnect')).toHaveLength(1);
+  expect(actions('exams')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
+
 it('rejects an exam reply that does not match the strict contract', async () => {
   mockExams = { ...courseExams, exams: [{ ...courseExams.exams[0], answers: ['A'] }] };
   const view = render(<TronClassWorkspaceScreen />);
