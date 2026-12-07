@@ -17,8 +17,8 @@
  * No command takes the held-out set, by its path, through a link or as a copy under another name, and
  * `fresh` refuses a report that names it in one of those ways as a source; `--read-heldout` lets this one
  * comparison read it as --data, which was done once (reports/heldout.json).
- * No name is given twice as --data, or twice as --near: of the files of each, a report records one digest
- * under a name.
+ * No name is given twice as --data, or twice as --near: a report records each of the two groups on its own,
+ * with one digest under a name. A name may be in both groups.
  * `invariants` checks the G4 invariants alone, for the training and validation rows.
  * `parity` compares the runtime with the Python reference: logits on the question the
  * router is given, the list selectTools() returns, and how each code point is read.
@@ -228,8 +228,10 @@ const jsonl = (text) => text.split('\n').filter((line) => line.trim()).map((line
 async function readRows(files, { heldout = 'refuse' } = {}) {
   const plan = await readPlan();
   const named = files.map((file) => [path.resolve(file), repositoryName(file)]);
-  // One digest stands for a name in a report, so no name is taken twice: a pipe is empty the second time,
-  // and the digest of nothing would be recorded for the rows that were parsed. No file is opened before this.
+  // A report records one digest under each name of a group, so no name is taken twice in a group: a pipe is
+  // empty the second time, and the digest of nothing would be recorded for the rows that were parsed. No file of
+  // the group is opened before this. (`compare` reads its --data and its --near files as two groups, each with a
+  // record of its own, so a name may be in both.)
   if (new Set(named.map(([, name]) => name)).size !== named.length) throw new Error('a data file is given twice');
   const rows = [], fingerprints = {};
   let heldoutUsed = false;

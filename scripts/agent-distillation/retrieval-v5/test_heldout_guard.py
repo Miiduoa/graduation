@@ -369,6 +369,16 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, names)
             self.assertNotIn("a data file is given twice", done.stderr, names)
             self.assertIn("duplicate row ids", done.stderr, names)
+        # The --data and the --near files of compare are two groups, each recorded on its own: a name may be in
+        # both. The call gets as far as the second file of the --near group, the copy of the stand-in, which is
+        # refused by its bytes.
+        for name in (self.rows, pipe):
+            done = self.run_script("evaluate.mjs", "compare", "--baseline", NO_COMMIT, "--data", name, "--near", name,
+                                   "--near", copy, "--output", self.output, stdin=self.rows.read_text(encoding="utf-8"))
+            self.assertNotEqual(done.returncode, 0, name)
+            self.assertNotIn("a data file is given twice", done.stderr, name)
+            self.assertIn(REFUSAL, done.stderr, name)
+            self.assertFalse(self.output.exists(), name)
 
     def test_a_source_that_a_report_names_is_looked_at_like_an_argument(self):
         """`fresh` opens the files a report names as its sources. They are not arguments, and one that leads

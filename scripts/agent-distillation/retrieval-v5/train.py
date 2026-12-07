@@ -78,7 +78,8 @@ ACCEPTANCE_LIMITS = {"pureNegativeAdditionRate": 0.05, "regressionRate": 0.01}
 
 
 def relative(path: Path) -> str:
-    """Path from the repository root, as evaluate.mjs names a file (also one outside the repository)."""
+    """Path from the repository root of the path this one resolves to, symbolic links followed (also for one
+    outside the repository). evaluate.mjs names a file the same way, except that it does not follow links."""
     return Path(os.path.relpath(path.resolve(), ROOT)).as_posix()
 
 
@@ -107,9 +108,10 @@ def refuse_heldout(paths) -> None:
 
 
 # The digest of every input of the command, taken by read_input() from the bytes it parsed and kept by the
-# path it resolves to, with symbolic links and /dev/fd names followed: two spellings of one file, or of one
-# pipe, are one entry, as a report has one name for both. A second name of a file (a hard link) is an entry
-# of its own, as it has a name of its own in a report. main() starts each command with none.
+# path it resolves to, symbolic links followed (/dev/stdin is one to /dev/fd/0; on Linux /dev/fd/N is one too,
+# into /proc). Two paths that resolve to one are one entry, as a report has one name for both. A second name of
+# a file (a hard link) is an entry of its own, as it has a name of its own in a report. main() starts each
+# command with none.
 INPUT_DIGESTS: dict[str, str] = {}
 
 

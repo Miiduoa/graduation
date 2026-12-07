@@ -948,6 +948,15 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
       expect([names, two.status, two.stderr.includes('a data file is given twice'), two.stderr.includes('duplicate row ids')])
         .toEqual([names, 1, false, true]);
     }
+    // The --data and the --near files of compare are two groups, each recorded on its own: a name may be in both.
+    // The call gets as far as the second file of the --near group, the copy, which is refused by its bytes.
+    const inBoth = [
+      run('evaluate.mjs', ['compare', '--baseline', commit, '--data', rows, '--near', rows, '--near', copy, '--output', output]),
+      piped(rows, ['compare', '--baseline', commit, '--data', '/dev/stdin', '--near', '/dev/stdin', '--near', copy, '--output', output]),
+    ];
+    for (const done of inBoth)
+      expect([done.status, done.stderr.includes('a data file is given twice'), done.stderr.includes('this is the held-out set')])
+        .toEqual([1, false, true]);
     expect(existsSync(output)).toBe(false);
   }, 90_000);
 
