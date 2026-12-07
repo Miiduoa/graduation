@@ -1,6 +1,12 @@
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
 
 export type SchoolModules = { leave: boolean; identity: boolean; food: boolean };
+export const schoolModuleIds = ['leave', 'identity', 'food'] as const;
+export const schoolModuleLabels: Record<keyof SchoolModules, string> = {
+  leave: '請假',
+  identity: '證件',
+  food: '校園點餐',
+};
 export type AdminSchool = {
   kind: 'application' | 'tenant';
   applicationId: string | null;
@@ -214,7 +220,9 @@ export function parseReports(value: unknown): AdminReport[] {
   });
 }
 
-export async function adminRequest(
+/** One JSON call to a same-origin management door; failures become NuniError. */
+export async function managementRequest(
+  base: '/api/platform-admin' | '/api/school-admin',
   path: string,
   context?: string,
   input?: Record<string, unknown>,
@@ -224,7 +232,7 @@ export async function adminRequest(
   const timeout = AbortSignal.timeout(12000);
   const verb = method ?? (input !== undefined ? 'POST' : 'GET');
   const sendJson = verb !== 'GET';
-  const response = await fetch(`/api/platform-admin/${path}`, {
+  const response = await fetch(`${base}/${path}`, {
     method: verb,
     cache: 'no-store',
     credentials: 'same-origin',
@@ -246,6 +254,23 @@ export async function adminRequest(
   }
   if (value === null) invalid();
   return value;
+}
+
+export type ManagementRequester = (
+  path: string,
+  context?: string,
+  input?: Record<string, unknown>,
+  signal?: AbortSignal,
+) => Promise<unknown>;
+
+export async function adminRequest(
+  path: string,
+  context?: string,
+  input?: Record<string, unknown>,
+  signal?: AbortSignal,
+  method?: 'GET' | 'POST',
+): Promise<unknown> {
+  return managementRequest('/api/platform-admin', path, context, input, signal, method);
 }
 
 /** Upstream failures an administrator can act on, in plain words. */
@@ -270,6 +295,7 @@ const failureCopy: Record<string, string> = {
   SCHOOL_TENANT_OPEN_STATE_INVALID:
     '只有待開通的學校可以開通。已關閉的學校目前無法重新開通，請重新讀取確認狀態。',
   SCHOOL_TENANT_SUSPEND_STATE_INVALID: '只有已開通的學校可以關閉，請重新讀取確認狀態。',
+  SCHOOL_TENANT_REOPEN_STATE_INVALID: '只有已關閉的學校可以重新開通，請重新讀取確認狀態。',
   SCHOOL_TENANT_DEMO_FORBIDDEN: '示範學校不開放這項操作。',
   SCHOOL_ONBOARDING_DOMAIN_TAKEN: '這個信箱網域已經屬於其他學校，請確認後再試。',
   SCHOOL_ONBOARDING_ALREADY_PENDING:
@@ -281,6 +307,9 @@ const failureCopy: Record<string, string> = {
   SCHOOL_ONBOARDING_TENANT_SUSPENDED:
     '同代號的學校已關閉，不能用同一個代號再建立。請改用其他代號，或聯絡系統維護人員恢復原本的學校。',
   SCHOOL_ONBOARDING_ALREADY_DECIDED: '這筆申請已經審核過了，請重新讀取。',
+  MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND:
+    '找不到這個信箱的帳號。請店家先到登入頁用這個 Google 帳號登入一次，再回來送出。',
+  FOOD_ONBOARDING_NOT_OPEN: '這所學校目前沒有開放店家申請。請先到該校頁面的「店家進駐」開放。',
   FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',
   FOOD_LOCATION_PUBLISH_STATE_INVALID: '這家店目前的狀態不能公開或下架，請重新讀取。',
 };

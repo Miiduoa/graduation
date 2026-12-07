@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import { validateMerchantApplicationInput } from '@campus/shared/src/nuniMerchant';
+import { readOpsCapabilities } from './opsCapabilitiesServer';
 import {
   HANDLE,
   SESSION_COOKIE,
@@ -123,6 +125,10 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     const principal = parseNuniPrincipal(await platformRequest('sessions/current', session));
     if (!principal.isPlatformOperator) throw new NuniError(403, 'OPERATOR_REQUIRED');
     if (request.method === 'GET') {
+      if (path === 'capabilities') {
+        query(request, {});
+        return jsonResponse({ capabilities: await readOpsCapabilities(session) });
+      }
       const fields: Record<string, number> =
         path === 'schools'
           ? { q: 80 }
@@ -143,7 +149,8 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
           'boards',
           'school-applications',
           'class-workspace-affiliation-applications',
-        ].includes(path) || new RegExp(`^schools/${tenant}/proxy$`).test(path);
+        ].includes(path) ||
+        new RegExp(`^schools/${tenant}/(?:proxy|merchant-onboarding)$`).test(path);
       if (!valid) throw new NuniError(404, 'NOT_FOUND');
       return jsonResponse(
         await platformRequest(
@@ -158,8 +165,10 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     const input = await body(request);
     let keys: string[];
     if (path === 'boards') keys = ['tenantId', 'name', 'description', 'idempotencyKey'];
-    else if (new RegExp(`^schools/${tenant}/(?:open|suspend)$`).test(path))
+    else if (new RegExp(`^schools/${tenant}/(?:open|suspend|reopen)$`).test(path))
       keys = ['reason', 'idempotencyKey'];
+    else if (new RegExp(`^schools/${tenant}/merchant-onboarding$`).test(path))
+      keys = ['open', 'note', 'idempotencyKey'];
     else if (new RegExp(`^schools/${tenant}/profile$`).test(path))
       keys = ['displayName', 'description', 'idempotencyKey'];
     else if (new RegExp(`^schools/${tenant}/modules$`).test(path))
@@ -193,6 +202,24 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       keys = ['decision', 'reason', 'idempotencyKey'];
     else if (new RegExp(`^merchants/applications/${tenant}/${identifier}/decision$`).test(path))
       keys = ['decision', 'reason', 'expectedVersion'];
+    else if (path === 'merchants/applications/on-behalf')
+      keys = [
+        'applicantEmail',
+        'tenantId',
+        'campusId',
+        'businessKind',
+        'legalName',
+        'brandName',
+        'businessRegistrationNumber',
+        'foodBusinessRegistrationNumber',
+        'contactName',
+        'contactEmail',
+        'contactPhone',
+        'locationName',
+        'operatingAddress',
+        'serviceModes',
+        'idempotencyKey',
+      ];
     else if (
       new RegExp(`^class-workspace-affiliation-applications/${identifier}/decision$`).test(path)
     )
@@ -249,6 +276,30 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
         input.idempotencyKey.length > 100
       )
         throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path.endsWith('/merchant-onboarding')) {
+      if (
+        typeof input.open !== 'boolean' ||
+        (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 500)) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path === 'merchants/applications/on-behalf') {
+      // The operator files it for a store; the store's own Google account owns it.
+      const { applicantEmail, ...application } = input;
+      if (
+        typeof applicantEmail !== 'string' ||
+        applicantEmail.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicantEmail.trim())
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest(adminUpstream(path, 'POST'), session, {
+          ...validateMerchantApplicationInput(application),
+          applicantEmail: applicantEmail.trim(),
+        }),
+      );
     }
     if (
       path.startsWith('merchants/applications/') &&

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SchoolAdminConsole } from './SchoolAdminConsole';
-import { parseSchoolAdminWorkspace } from './api';
+import { parseSchoolAdminSchool, parseSchoolAdminStores, parseSchoolAdminWorkspace } from './api';
 
 const mocks = vi.hoisted(() => ({
   auth: {
@@ -410,4 +410,213 @@ it('says what this page covers and what the platform operator still handles', as
   render(<SchoolAdminConsole />);
   const staffScope = within(await screen.findByRole('region', { name: '這一頁可以做什麼' }));
   expect(staffScope.getByText(/你目前是學校職員，沒有管理權限。/)).toBeTruthy();
+});
+
+const schoolRow = {
+  kind: 'tenant',
+  applicationId: null,
+  tenantId: 'school-one',
+  displayName: '第一學校',
+  emailDomain: 'one.edu.tw',
+  lifecycle: 'open',
+  description: '原有說明',
+  modules: { leave: true, identity: false, food: true },
+  peopleCount: 1,
+  merchantCount: 1,
+};
+const storeRow = {
+  tenantId: 'school-one',
+  tenantName: '第一學校',
+  locationId: 'loc-1',
+  locationName: '青禾便當',
+  merchantMode: 'full',
+  merchantModeLabel: '完整服務',
+  sourceLabel: '店家申請',
+  sourceUpdatedAt: null,
+  published: true,
+  locationStatus: 'open',
+  publicAccess: true,
+};
+/** A deployed API that lets the school's administrator see and change more. */
+function capableSchool(capabilities: string[], answer?: (url: string, body: unknown) => Response) {
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (options?.method === 'POST' && answer) return answer(url, JSON.parse(String(options.body)));
+    if (url.startsWith('/api/school-admin/school?')) return ok({ school: schoolRow });
+    if (url.startsWith('/api/school-admin/merchants?')) return ok({ catalog: [storeRow] });
+    return ok({ ...workspace(), capabilities });
+  });
+}
+
+it('does not read or offer school settings and stores on an older service', async () => {
+  render(<SchoolAdminConsole />);
+  await screen.findByRole('heading', { level: 1, name: '第一學校' });
+  expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '校內店家' })).toBeNull();
+  expect(reads()).toEqual(['/api/school-admin/workspace']);
+});
+
+it('lets the school’s own administrator change what students see about the school', async () => {
+  capableSchool(['school-detail'], (url, body) =>
+    ok({
+      ...schoolRow,
+      ...(url.endsWith('/profile')
+        ? { displayName: '第一學校（新）', description: '新的說明' }
+        : { modules: { leave: true, identity: true, food: true } }),
+      echoed: body,
+    }),
+  );
+  render(<SchoolAdminConsole />);
+  const name = (await screen.findByLabelText('學校名稱')) as HTMLInputElement;
+  expect(name.value).toBe('第一學校');
+  expect((screen.getByLabelText('學校說明') as HTMLTextAreaElement).value).toBe('原有說明');
+  expect((screen.getByLabelText('證件') as HTMLInputElement).checked).toBe(false);
+  expect(reads()).toContain('/api/school-admin/school?tenantId=school-one');
+  // Stores were not advertised, so they are neither read nor shown.
+  expect(screen.queryByRole('heading', { name: '校內店家' })).toBeNull();
+
+  fireEvent.change(name, { target: { value: ' 第一學校（新） ' } });
+  fireEvent.change(screen.getByLabelText('學校說明'), { target: { value: '新的說明' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存學校資料' }));
+  expect(await screen.findByText('學校資料已儲存。')).toBeTruthy();
+  const [profileUrl, profile] = posts()[0];
+  expect(profileUrl).toBe('/api/school-admin/school/profile');
+  expect(JSON.parse(profile.body)).toMatchObject({
+    tenantId: 'school-one',
+    displayName: '第一學校（新）',
+    description: '新的說明',
+  });
+  expect(JSON.parse(profile.body).idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+  expect(profile.headers['X-Campus-Session']).toBe(context);
+  expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('第一學校（新）');
+
+  fireEvent.click(screen.getByLabelText('證件'));
+  fireEvent.click(screen.getByRole('button', { name: '儲存服務設定' }));
+  expect(await screen.findByText('服務設定已儲存。')).toBeTruthy();
+  const [modulesUrl, modules] = posts()[1];
+  expect(modulesUrl).toBe('/api/school-admin/school/modules');
+  expect(JSON.parse(modules.body)).toMatchObject({
+    tenantId: 'school-one',
+    leave: true,
+    identity: true,
+    food: true,
+  });
+  // The page says what the administrator can now do here.
+  expect(
+    within(screen.getByRole('heading', { name: '這一頁可以做什麼' }).closest('section')!).getByText(
+      /修改學校名稱、說明與開放的服務。開通或關閉學校由平台營運人員處理/,
+    ),
+  ).toBeTruthy();
+});
+
+it('keeps unsaved school settings from being lost by accident, and can discard them', async () => {
+  capableSchool(['school-detail']);
+  render(<SchoolAdminConsole />);
+  const name = (await screen.findByLabelText('學校名稱')) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: '打錯的名稱' } });
+  expect(screen.getByText('有尚未儲存的變更，離開前請先儲存或捨棄。')).toBeTruthy();
+  const leaving = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(leaving);
+  expect(leaving.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '捨棄學校資料變更' }));
+  expect(name.value).toBe('第一學校');
+  expect(screen.queryByText('有尚未儲存的變更，離開前請先儲存或捨棄。')).toBeNull();
+  expect(posts()).toHaveLength(0);
+});
+
+it('explains a refused school change and keeps what was typed', async () => {
+  capableSchool(['school-detail'], () => ok({ error: 'SCHOOL_ADMIN_REQUIRED' }, 403));
+  render(<SchoolAdminConsole />);
+  fireEvent.change(await screen.findByLabelText('學校名稱'), { target: { value: '新名稱' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存學校資料' }));
+  expect(await screen.findByText('只有學校管理員可以管理校方人員。')).toBeTruthy();
+  expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('新名稱');
+  expect(screen.queryByText('學校資料已儲存。')).toBeNull();
+});
+
+it('lets the school’s own administrator list and unlist its stores', async () => {
+  capableSchool(['school-merchants'], (url, body) =>
+    ok({
+      ...storeRow,
+      ...(url.endsWith('/publish')
+        ? { published: (body as { published: boolean }).published }
+        : {
+            merchantMode: (body as { merchantMode: string }).merchantMode,
+            merchantModeLabel: '僅資訊',
+          }),
+    }),
+  );
+  render(<SchoolAdminConsole />);
+  const stores = within(
+    (await screen.findByRole('heading', { name: '校內店家' })).closest('section')!,
+  );
+  // On the school's own page a store is not labelled with the school again.
+  expect(await stores.findByText('青禾便當')).toBeTruthy();
+  expect(stores.queryByText(/青禾便當 · 第一學校/)).toBeNull();
+  expect(reads()).toContain('/api/school-admin/merchants?tenantId=school-one');
+  expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
+
+  fireEvent.click(stores.getByRole('button', { name: '下架青禾便當' }));
+  expect(await stores.findByText('「青禾便當」已下架，學生暫時看不到。')).toBeTruthy();
+  const [publishUrl, publish] = posts()[0];
+  expect(publishUrl).toBe('/api/school-admin/merchants/loc-1/publish');
+  expect(JSON.parse(publish.body)).toEqual({ tenantId: 'school-one', published: false });
+  expect(stores.getByRole('button', { name: '公開青禾便當' })).toBeTruthy();
+
+  fireEvent.change(stores.getByLabelText('青禾便當的服務方式'), {
+    target: { value: 'info_only' },
+  });
+  expect(await stores.findByText('已更新「青禾便當」的服務方式。')).toBeTruthy();
+  expect(posts()[1][0]).toBe('/api/school-admin/merchants/loc-1/mode');
+  expect(JSON.parse(posts()[1][1].body)).toEqual({
+    tenantId: 'school-one',
+    merchantMode: 'info_only',
+  });
+});
+
+it('shows staff neither school settings nor stores, whatever the service can do', async () => {
+  const staffRole = { ...one, role: 'school_staff' };
+  fetcher.mockImplementation(async () =>
+    ok({
+      schools: [staffRole],
+      school: staffRole,
+      people: null,
+      capabilities: ['school-detail', 'school-merchants'],
+    }),
+  );
+  render(<SchoolAdminConsole />);
+  await screen.findByRole('heading', { name: '你是這所學校的職員' });
+  expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '校內店家' })).toBeNull();
+  expect(reads()).toEqual(['/api/school-admin/workspace']);
+});
+
+it('reports unreadable school settings without hiding the staff list', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.startsWith('/api/school-admin/school?')
+      ? ok({ error: 'REQUEST_FAILED' }, 503)
+      : ok({ ...workspace(), capabilities: ['school-detail'] }),
+  );
+  render(<SchoolAdminConsole />);
+  expect(await screen.findByRole('button', { name: '重新讀取學校資料' })).toBeTruthy();
+  expect(screen.queryByLabelText('學校名稱')).toBeNull();
+  expect(screen.getByText('王主任')).toBeTruthy();
+});
+
+it('keeps only the extra operations this page knows, and none when the list is missing', () => {
+  expect(
+    parseSchoolAdminWorkspace({ ...workspace(), capabilities: ['school-detail', 'made-up'] })
+      .capabilities,
+  ).toEqual(['school-detail']);
+  expect(parseSchoolAdminWorkspace(workspace()).capabilities).toEqual([]);
+});
+
+it('does not accept another school’s data or stores from the school door', () => {
+  expect(parseSchoolAdminSchool({ school: schoolRow }, 'school-one').displayName).toBe('第一學校');
+  expect(() => parseSchoolAdminSchool({ school: schoolRow }, 'school-two')).toThrow();
+  expect(() =>
+    parseSchoolAdminSchool({ school: { ...schoolRow, kind: 'application' } }, 'school-one'),
+  ).toThrow();
+  expect(parseSchoolAdminStores({ catalog: [storeRow] }, 'school-one')).toHaveLength(1);
+  expect(() => parseSchoolAdminStores({ catalog: [storeRow] }, 'school-two')).toThrow();
+  expect(() => parseSchoolAdminStores({ stores: [storeRow] }, 'school-one')).toThrow();
 });

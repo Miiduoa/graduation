@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { nuniRecord } from '@campus/shared/src/nuni';
 import { parseMerchantOverview } from '@campus/shared/src/nuniMerchant';
 import { Button } from '@/components/ui/Button';
+import { useOpsCapabilities } from './capabilities';
 import styles from '@/features/platform/Platform.module.css';
 
 export const MERCHANT_APPLY_PATH = '/merchant/apply';
@@ -32,17 +33,23 @@ export function merchantProgramLoader(context: string): MerchantProgramLoader {
 
 /**
  * How a store joins and signs in, and whether any school can take applications
- * at all. An operator cannot create a store or open a school for applications
- * from here, so the page says so instead of sending stores to a form that
- * refuses them.
+ * at all. What the operator can do about it depends on the deployed API, so
+ * the page says what is possible here instead of sending stores to a form
+ * that refuses them.
  */
 export function AdminMerchantGuide({
   loadPrograms,
   onDirectory,
+  onSchools,
 }: {
   loadPrograms?: MerchantProgramLoader;
   onDirectory?: () => void;
+  /** Open the school list, where a school is opened for store applications. */
+  onSchools?: () => void;
 }) {
+  const capabilities = useOpsCapabilities();
+  const canOpenSchools = capabilities.has('merchant-onboarding');
+  const canFileForStore = canOpenSchools && capabilities.has('merchant-application-on-behalf');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
     loader: MerchantProgramLoader;
@@ -89,6 +96,8 @@ export function AdminMerchantGuide({
         <li>
           店家自己用 Google 帳號登入 nuni，到「店家進駐」頁（<code>{MERCHANT_APPLY_PATH}</code>
           ）填寫門市資料並送出。平台不需要、也不能替店家建立帳號。
+          {canFileForStore &&
+            '店家不方便自己填寫時，你可以用這一頁的「代店家送出申請」替他填；店家仍要先用自己的 Google 帳號登入過一次。'}
         </li>
         <li>
           你在這裡核准之後，店家用同一個 Google 帳號回到「店家」頁（<code>/merchant</code>）。
@@ -109,13 +118,25 @@ export function AdminMerchantGuide({
             </div>
           ) : current.names.length === 0 ? (
             <p role="alert">
-              目前沒有任何學校開放店家申請，店家到進駐頁也送不出申請。開放某所學校的店家進駐要由系統維護人員設定，這一頁還不能開啟。
+              目前沒有任何學校開放店家申請，店家到進駐頁也送不出申請。
+              {canOpenSchools
+                ? '請到要開放的學校頁面，在「店家進駐」按「開放店家申請」。'
+                : '開放某所學校的店家進駐要由系統維護人員設定，這一頁還不能開啟。'}
             </p>
           ) : (
             <p>
-              目前開放店家申請的學校：{current.names.join('、')}
-              。其他學校的店家還送不出申請；要開放需由系統維護人員設定。
+              目前開放店家申請的學校：{current.names.join('、')}。
+              {canOpenSchools
+                ? '其他學校要開放，請到該校頁面的「店家進駐」設定。'
+                : '其他學校的店家還送不出申請；要開放需由系統維護人員設定。'}
             </p>
+          )}
+          {canOpenSchools && onSchools && (
+            <div className={styles.actions}>
+              <Button size="sm" onClick={onSchools}>
+                前往學校設定店家進駐
+              </Button>
+            </div>
           )}
         </div>
       )}

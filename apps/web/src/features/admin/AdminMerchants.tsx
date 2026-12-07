@@ -246,15 +246,22 @@ export function AdminMerchants({
   );
 }
 
-function CatalogSection({
+/** The stores themselves: how each serves students and whether students can see it. */
+export function CatalogSection({
   rows,
   total,
   busy,
   onChange,
+  heading = '店家目錄',
+  showSchool = true,
 }: {
   rows: OversightMerchantCatalogRow[];
   total: number;
   busy: boolean;
+  /** The list's own title; one school's page calls it something else. */
+  heading?: string;
+  /** Off on a single school's page, where every store is that school's. */
+  showSchool?: boolean;
   onChange: (
     row: OversightMerchantCatalogRow,
     kind: 'mode' | 'publish',
@@ -263,7 +270,7 @@ function CatalogSection({
 }) {
   return (
     <section className={styles.stack} aria-labelledby="merchant-catalog-heading">
-      <h3 id="merchant-catalog-heading">店家目錄</h3>
+      <h3 id="merchant-catalog-heading">{heading}</h3>
       {total === 0 ? (
         <p className={styles.muted}>
           目前還沒有任何店家。店家申請核准並完成門市設定後，會出現在這裡。
@@ -280,7 +287,7 @@ function CatalogSection({
                 <div className={styles.storeRow}>
                   <div>
                     <strong>
-                      {row.locationName} · {row.tenantName}
+                      {showSchool ? `${row.locationName} · ${row.tenantName}` : row.locationName}
                     </strong>
                     <p className={styles.muted}>{merchantModeOrderableCopy(row.merchantMode)}</p>
                     {row.sourceUpdatedAt && (

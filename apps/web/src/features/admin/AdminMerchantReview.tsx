@@ -7,6 +7,8 @@ import { adminFetch } from '@/features/platform/platformFetch';
 import { useActiveRequest } from '@/features/platform/useActiveRequest';
 import { ReviewControls, type ReviewDecision } from '@/features/platform/ReviewControls';
 import { AdminMerchantGuide, type MerchantProgramLoader } from './AdminMerchantGuide';
+import { AdminMerchantOnBehalf } from './AdminMerchantOnBehalf';
+import { useOpsCapabilities } from './capabilities';
 import { useAdminResource } from './hooks';
 import {
   applicationStateLabel,
@@ -27,6 +29,8 @@ export type AdminMerchantReviewProps = {
   onDraftChange?: (dirty: boolean) => void;
   /** Open the directory of stores that are already listed. */
   onDirectory?: () => void;
+  /** Open the school list, where a school is opened for store applications. */
+  onSchools?: () => void;
   /** Which schools accept store applications right now. Omitted: the guide skips that part. */
   loadPrograms?: MerchantProgramLoader;
 };
@@ -42,9 +46,13 @@ function MerchantReviewContent({
   onSelect,
   onDraftChange,
   onDirectory,
+  onSchools,
   loadPrograms,
 }: AdminMerchantReviewProps) {
   const resource = useAdminResource('merchants', context, parseOversightMerchants);
+  const capabilities = useOpsCapabilities();
+  const canFileForStore =
+    capabilities.has('merchant-application-on-behalf') && capabilities.has('merchant-onboarding');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,6 +69,10 @@ function MerchantReviewContent({
     [onDraftChange],
   );
   useEffect(() => () => onDraftChange?.(false), [onDraftChange]);
+  const reportOnBehalfDraft = useCallback(
+    (dirty: boolean) => reportDraft('on-behalf', dirty),
+    [reportDraft],
+  );
 
   function refresh() {
     if (mutationPending.current || resource.loading) return;
@@ -231,7 +243,18 @@ function MerchantReviewContent({
           />
         ) : null}
       </section>
-      <AdminMerchantGuide loadPrograms={loadPrograms} onDirectory={onDirectory} />
+      {canFileForStore && !selectedId && (
+        <AdminMerchantOnBehalf
+          context={context}
+          onFiled={resource.reload}
+          onDraftChange={reportOnBehalfDraft}
+        />
+      )}
+      <AdminMerchantGuide
+        loadPrograms={loadPrograms}
+        onDirectory={onDirectory}
+        onSchools={onSchools}
+      />
     </div>
   );
 }

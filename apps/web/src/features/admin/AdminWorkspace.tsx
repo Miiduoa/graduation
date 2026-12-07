@@ -27,6 +27,9 @@ import { AdminMerchants } from './AdminMerchants';
 import { merchantProgramLoader } from './AdminMerchantGuide';
 import { AdminMerchantReview } from './AdminMerchantReview';
 import { AdminAffiliationReview } from './AdminAffiliationReview';
+import { OpsCapabilitiesContext } from './capabilities';
+import { useAdminResource } from './hooks';
+import { NO_CAPABILITIES, parseCapabilitySet } from './operationsApi';
 import common from '@/app/servicePages.module.css';
 import styles from './Admin.module.css';
 
@@ -246,6 +249,10 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
   }, []);
 
   const loadMerchantPrograms = useMemo(() => merchantProgramLoader(context), [context]);
+  // Newer operations appear only when the deployed API says it has them.
+  const capabilities =
+    useAdminResource('capabilities', context, parseCapabilitySet, !suspended).value ??
+    NO_CAPABILITIES;
   const onContentDraftChange = useCallback((dirty: boolean) => {
     draftRef.current = { tenantId: null, dirty };
   }, []);
@@ -256,7 +263,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
   const meta = sectionMeta[location.section];
 
   return (
-    <>
+    <OpsCapabilitiesContext.Provider value={capabilities}>
       {suspended && (
         <p role="status" className={common.loading}>
           正在重新確認管理權限…
@@ -396,6 +403,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   selectedId={location.reviewId}
                   onSelect={(reviewId) => go({ section: 'merchants', reviewId })}
                   onDirectory={() => go({ section: 'merchant-directory' })}
+                  onSchools={() => go({ section: 'schools', schoolId: null })}
                   loadPrograms={loadMerchantPrograms}
                 />
               )
@@ -452,6 +460,6 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
           </div>
         </div>
       </div>
-    </>
+    </OpsCapabilitiesContext.Provider>
   );
 }

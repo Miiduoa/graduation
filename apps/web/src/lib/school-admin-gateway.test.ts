@@ -79,8 +79,25 @@ beforeEach(() => {
   vi.stubEnv('BFF_SESSION_SECRET', 'unit-test-session-secret-longer-than-32-characters');
   vi.stubEnv('WEB_PUBLIC_ORIGIN', 'https://nuni.tw');
   vi.stubEnv('NUNI_API_BASE_URL', 'https://api.nuni.tw');
-  vi.stubGlobal('fetch', fetcher.mockReset());
+  // Unless a test says otherwise the API predates the list of extra operations.
+  vi.stubGlobal(
+    'fetch',
+    fetcher
+      .mockReset()
+      .mockImplementation(async (url: string) =>
+        String(url).endsWith('/ops/capabilities')
+          ? json({ error: { code: 'NOT_FOUND' } }, 404)
+          : undefined,
+      ),
+  );
 });
+
+/** The deployed API says which extra operations it has. */
+function apiCan(capabilities: unknown, status = 200) {
+  fetcher.mockImplementation(async (url: string) =>
+    String(url).endsWith('/ops/capabilities') ? json({ capabilities }, status) : undefined,
+  );
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -120,10 +137,12 @@ it("shows an administrator their own school's staff", async () => {
     ],
     school: { tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' },
     people: roster,
+    capabilities: [],
   });
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     'https://api.nuni.tw/v1/auth/platform/sessions/current',
     'https://api.nuni.tw/v1/auth/platform/ops/people?tenantId=school-one',
+    'https://api.nuni.tw/v1/auth/platform/ops/capabilities',
   ]);
   expect(fetcher.mock.calls[1][1].headers.Authorization).toBe(`Platform ps_${'a'.repeat(43)}`);
 });
@@ -135,8 +154,146 @@ it('tells a staff member their role without reading the staff list', async () =>
   expect(await response.json()).toMatchObject({
     school: { tenantId: 'school-two', role: 'school_staff' },
     people: null,
+    capabilities: [],
   });
+  // The role lookup and the list of extra operations; never the staff list.
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    'https://api.nuni.tw/v1/auth/platform/sessions/current',
+    'https://api.nuni.tw/v1/auth/platform/ops/capabilities',
+  ]);
+});
+
+it('passes on which extra operations the deployed API has', async () => {
+  apiCan(['school-detail', 'made-up', 'school-merchants']);
+  signedIn([adminOfOne], roster);
+  const response = await call('workspace');
+  expect(response.status).toBe(200);
+  expect((await response.json()).capabilities).toEqual(['school-detail', 'school-merchants']);
+});
+
+it.each([
+  ['fails', 503],
+  ['answers nonsense', 200],
+])('still opens the page when the list of extra operations %s', async (_label, status) => {
+  apiCan('nonsense', status);
+  signedIn([adminOfOne], roster);
+  const response = await call('workspace');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ people: roster, capabilities: [] });
+});
+
+const schoolRow = {
+  kind: 'tenant',
+  applicationId: null,
+  tenantId: 'school-one',
+  displayName: '第一學校',
+  emailDomain: 'one.edu.tw',
+  lifecycle: 'open',
+  description: '',
+  modules: { leave: true, identity: false, food: true },
+  peopleCount: 1,
+  merchantCount: 1,
+};
+
+it.each([
+  ['school', 'ops/schools/school-one', { school: schoolRow }],
+  ['merchants', 'ops/schools/school-one/merchants', { catalog: [] }],
+])('reads the administrator’s own %s', async (path, upstream, answer) => {
+  signedIn([adminOfOne], answer);
+  const response = await call(`${path}?tenantId=school-one`);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(answer);
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    'https://api.nuni.tw/v1/auth/platform/sessions/current',
+    `https://api.nuni.tw/v1/auth/platform/${upstream}`,
+  ]);
+});
+
+it.each(['school', 'merchants'])('keeps %s to the school’s own administrator', async (path) => {
+  signedIn([adminOfOne]);
+  const other = await call(`${path}?tenantId=school-two`);
+  expect(other.status).toBe(403);
+  expect(await other.json()).toEqual({ error: 'SCHOOL_ADMIN_TENANT_LOCKED' });
+  signedIn([staffOfTwo]);
+  const staff = await call(`${path}?tenantId=school-two`);
+  expect(staff.status).toBe(403);
+  expect(await staff.json()).toEqual({ error: 'SCHOOL_ADMIN_REQUIRED' });
+  signedIn([adminOfOne]);
+  expect((await call(path)).status).toBe(400);
+  // Three role lookups, nothing forwarded.
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  [
+    'school/profile',
+    { displayName: '第一學校（新）', description: '說明', idempotencyKey: 'web-school-profile-1' },
+    'ops/schools/school-one/profile',
+  ],
+  [
+    'school/modules',
+    { leave: true, identity: false, food: true, idempotencyKey: 'web-school-modules-1' },
+    'ops/schools/school-one/modules',
+  ],
+  [
+    'merchants/loc_1/mode',
+    { merchantMode: 'info_only' },
+    'ops/merchants/locations/school-one/loc_1/mode',
+  ],
+  [
+    'merchants/loc_1/publish',
+    { published: false },
+    'ops/merchants/locations/school-one/loc_1/publish',
+  ],
+])('forwards the administrator’s own %s change', async (path, change, upstream) => {
+  signedIn([adminOfOne], schoolRow);
+  const response = await call(path, { body: { tenantId: 'school-one', ...change } });
+  expect(response.status).toBe(200);
+  // The school travels in the path the API expects, never in the forwarded body.
+  expect(fetcher.mock.calls[1][0]).toBe(`https://api.nuni.tw/v1/auth/platform/${upstream}`);
+  expect(fetcher.mock.calls[1][1]).toMatchObject({ method: 'POST', body: JSON.stringify(change) });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['school/profile', { displayName: ' ', description: '', idempotencyKey: 'web-school-1' }],
+  ['school/profile', { displayName: '第一學校', idempotencyKey: 'web-school-1' }],
+  [
+    'school/profile',
+    { displayName: '第一學校', description: 'x'.repeat(401), idempotencyKey: 'web-school-1' },
+  ],
+  [
+    'school/profile',
+    { displayName: '第一學校', description: '', idempotencyKey: 'web-school-1', lifecycle: 'open' },
+  ],
+  ['school/modules', { leave: true, identity: false, idempotencyKey: 'web-school-1' }],
+  ['school/modules', { leave: 'yes', identity: false, food: true, idempotencyKey: 'web-school-1' }],
+  ['school/modules', { leave: true, identity: false, food: true }],
+  ['merchants/loc_1/mode', { merchantMode: 'everything' }],
+  ['merchants/loc_1/mode', { merchantMode: 'full', published: true }],
+  ['merchants/loc_1/publish', { published: 'yes' }],
+])('refuses the malformed school change %s %j', async (path, change) => {
+  signedIn([adminOfOne]);
+  expect((await call(path, { body: { tenantId: 'school-one', ...change } })).status).toBe(400);
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('keeps school and store changes to the school’s own administrator', async () => {
+  for (const [path, change] of [
+    ['school/profile', { displayName: '別校', description: '', idempotencyKey: 'web-school-1' }],
+    ['merchants/loc_1/publish', { published: true }],
+  ] as const) {
+    signedIn([adminOfOne]);
+    const other = await call(path, { body: { tenantId: 'school-two', ...change } });
+    expect(other.status).toBe(403);
+    expect(await other.json()).toEqual({ error: 'SCHOOL_ADMIN_TENANT_LOCKED' });
+    signedIn([staffOfTwo]);
+    const staff = await call(path, { body: { tenantId: 'school-two', ...change } });
+    expect(staff.status).toBe(403);
+    expect(await staff.json()).toEqual({ error: 'SCHOOL_ADMIN_REQUIRED' });
+  }
+  // Four role lookups, nothing forwarded.
+  expect(fetcher).toHaveBeenCalledTimes(4);
 });
 
 it('opens the school that was asked for when the account belongs to several', async () => {
@@ -312,20 +469,24 @@ it.each([
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-it.each([`people/${person}/delete`, 'people/not a person/suspend', 'schools/school-one/open'])(
-  'has no action at %s',
-  async (path) => {
-    signedIn([adminOfOne]);
-    const response = await handleSchoolAdmin(
-      req(encodeURI(path), {
-        body: { tenantId: 'school-one', idempotencyKey: 'web-people-1' },
-      }),
-      path.split('/'),
-    );
-    expect(response.status).toBe(404);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-  },
-);
+it.each([
+  `people/${person}/delete`,
+  'people/not a person/suspend',
+  'schools/school-one/open',
+  'school/reopen',
+  'merchants/not a store/mode',
+  'merchants/loc_1/delete',
+])('has no action at %s', async (path) => {
+  signedIn([adminOfOne]);
+  const response = await handleSchoolAdmin(
+    req(encodeURI(path), {
+      body: { tenantId: 'school-one', idempotencyKey: 'web-people-1' },
+    }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
 
 it('passes on why the API refused, so the page can explain it', async () => {
   signedIn([adminOfOne], { error: { code: 'SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND' } }, 404);

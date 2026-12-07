@@ -10,10 +10,13 @@ import {
   adminRequest,
   parseProxy,
   parseSchool,
+  schoolModuleIds as moduleIds,
+  schoolModuleLabels as moduleLabels,
   type AdminSchool,
-  type SchoolModules,
 } from './api';
 import { AdminSchoolPeople, operatorPeopleTransport } from './AdminSchoolPeople';
+import { AdminSchoolStoreOnboarding } from './AdminSchoolStoreOnboarding';
+import { useOpsCapabilities } from './capabilities';
 import { useAdminMutation, useAdminResource } from './hooks';
 import { createPeopleParser } from './oversightApi';
 import styles from './Admin.module.css';
@@ -25,13 +28,31 @@ export const lifecycleLabels: Record<AdminSchool['lifecycle'], string> = {
   suspended: '已關閉',
   rejected: '已拒絕',
 };
-const moduleLabels: Record<keyof SchoolModules, string> = {
-  leave: '請假',
-  identity: '證件',
-  food: '校園點餐',
-};
-const moduleIds = ['leave', 'identity', 'food'] as const;
 const DEFAULT_OPEN_REASON = '已確認學校管理員與服務設定，開通學校。';
+type LifecycleAction = 'open' | 'suspend' | 'reopen';
+const lifecycleCopy: Record<
+  LifecycleAction,
+  { heading: string; warning: string; confirm: string; done: string }
+> = {
+  open: {
+    heading: '確認開通學校',
+    warning: '開通後，學生可以在選校目錄找到這所學校，校方人員可以開始使用已勾選的服務。',
+    confirm: '確定開通學校',
+    done: '學校已開通。',
+  },
+  suspend: {
+    heading: '確認關閉學校',
+    warning: '關閉後，學生無法在選校目錄找到這所學校，請假、證件與點餐也會一併停止。',
+    confirm: '確定關閉學校',
+    done: '學校已關閉。',
+  },
+  reopen: {
+    heading: '確認重新開通學校',
+    warning: '重新開通後，學生可以再次在選校目錄找到這所學校，校方人員與原本勾選的服務會恢復可用。',
+    confirm: '確定重新開通學校',
+    done: '學校已重新開通。',
+  },
+};
 
 function clock(value: string) {
   return new Date(value).toLocaleTimeString('zh-TW', { hour12: false });
@@ -75,6 +96,8 @@ export function AdminSchoolDetail({
     [tenantId, context],
   );
   const mutation = useAdminMutation(context, !suspended);
+  const capabilities = useOpsCapabilities();
+  const canReopen = capabilities.has('school-reopen');
   const [now, setNow] = useState(() => Date.now());
   const [displayName, setDisplayName] = useState(school.displayName);
   const [description, setDescription] = useState(school.description);
@@ -85,16 +108,17 @@ export function AdminSchoolDetail({
   });
   const [savedModules, setSavedModules] = useState(school.modules);
   const [peopleDirty, setPeopleDirty] = useState(false);
+  const [storesDirty, setStoresDirty] = useState(false);
   const profileDirty =
     displayName !== savedProfile.displayName || description !== savedProfile.description;
   const modulesDirty = moduleIds.some((id) => modules[id] !== savedModules[id]);
   const hasUnsavedChanges = profileDirty || modulesDirty;
-  const dirty = hasUnsavedChanges || peopleDirty;
+  const dirty = hasUnsavedChanges || peopleDirty || storesDirty;
   useEffect(() => {
     onDraftChange?.(tenantId, dirty);
     return () => onDraftChange?.(tenantId, false);
   }, [tenantId, dirty, onDraftChange]);
-  const [action, setAction] = useState<'open' | 'suspend' | null>(null);
+  const [action, setAction] = useState<LifecycleAction | null>(null);
   const [checkingOpen, setCheckingOpen] = useState(false);
   const checkingOpenRef = useRef(false);
   const [reason, setReason] = useState('');
@@ -203,12 +227,12 @@ export function AdminSchoolDetail({
       !('tenantId' in result) ||
       result.tenantId !== tenantId ||
       !('tenantState' in result) ||
-      result.tenantState !== (action === 'open' ? 'open' : 'suspended')
+      result.tenantState !== (action === 'suspend' ? 'suspended' : 'open')
     ) {
       setResponseError('無法確認操作結果，請重新讀取學校狀態。');
       return;
     }
-    setNotice(action === 'open' ? '學校已開通。' : '學校已關閉。');
+    setNotice(lifecycleCopy[action].done);
     setAction(null);
     setReason('');
     onChanged();
@@ -223,11 +247,13 @@ export function AdminSchoolDetail({
         void changeLifecycle();
       }}
     >
-      <h4>{action === 'suspend' ? '確認關閉學校' : '確認開通學校'}</h4>
+      <h4>{lifecycleCopy[action].heading}</h4>
       <p className={styles.notice}>
-        {action === 'suspend'
-          ? '關閉後，學生無法在選校目錄找到這所學校，請假、證件與點餐也會一併停止。這個動作目前無法復原：關閉之後不能重新開通。'
-          : '開通後，學生可以在選校目錄找到這所學校，校方人員可以開始使用已勾選的服務。'}
+        {lifecycleCopy[action].warning}
+        {action === 'suspend' &&
+          (canReopen
+            ? '之後需要恢復時，可以在這一頁重新開通。'
+            : '這個動作目前無法復原：關閉之後不能重新開通。')}
       </p>
       <Textarea
         label="操作原因"
@@ -250,7 +276,7 @@ export function AdminSchoolDetail({
             (action === 'open' && !hasRoleAdmin)
           }
         >
-          {action === 'suspend' ? '確定關閉學校' : '確定開通學校'}
+          {lifecycleCopy[action].confirm}
         </Button>
         <Button
           type="button"
@@ -355,9 +381,26 @@ export function AdminSchoolDetail({
                     學生在選校目錄找不到它，請假、證件與點餐也已停止。校方人員與學校資料仍保留在下方。
                   </p>
                 </div>
-                <p className={styles.notice}>
-                  目前系統不能把已關閉的學校重新開通，這一頁沒有重新開通的按鈕。需要恢復時，請聯絡系統維護人員處理。
-                </p>
+                {!canReopen ? (
+                  <p className={styles.notice}>
+                    目前系統不能把已關閉的學校重新開通，這一頁沒有重新開通的按鈕。需要恢復時，請聯絡系統維護人員處理。
+                  </p>
+                ) : action === 'reopen' ? (
+                  lifecycleForm
+                ) : (
+                  <div className={styles.actions}>
+                    <Button
+                      variant="primary"
+                      disabled={mutation.busy}
+                      onClick={() => {
+                        setAction('reopen');
+                        setReason('');
+                      }}
+                    >
+                      重新開通學校
+                    </Button>
+                  </div>
+                )}
               </section>
             ) : (
               <section className={styles.hubSection} aria-labelledby="school-setup-heading">
@@ -549,6 +592,18 @@ export function AdminSchoolDetail({
               </div>
             </section>
 
+            {capabilities.has('merchant-onboarding') && school.lifecycle !== 'suspended' && (
+              <AdminSchoolStoreOnboarding
+                tenantId={tenantId}
+                schoolName={savedProfile.displayName}
+                context={context}
+                canEdit={canEdit}
+                lockedHint={isOpen ? '開始代操作後才能修改。' : undefined}
+                disabled={suspended}
+                onDraftChange={setStoresDirty}
+              />
+            )}
+
             <section className={styles.hubSection} aria-labelledby="school-more-heading">
               <h3 id="school-more-heading">這所學校的其他工作</h3>
               <ul className={styles.moreList}>
@@ -584,7 +639,14 @@ export function AdminSchoolDetail({
                   <h3 id="school-close-heading">關閉學校</h3>
                   <p className={styles.muted}>
                     關閉後學生無法在選校目錄找到這所學校，校方服務也會停止。
-                    <strong>關閉之後目前無法重新開通</strong>，請確定真的要停止這所學校再操作。
+                    {canReopen ? (
+                      '之後需要恢復時，可以在這一頁重新開通。'
+                    ) : (
+                      <>
+                        <strong>關閉之後目前無法重新開通</strong>
+                        ，請確定真的要停止這所學校再操作。
+                      </>
+                    )}
                   </p>
                 </div>
                 {action === 'suspend' ? (

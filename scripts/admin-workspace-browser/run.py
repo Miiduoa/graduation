@@ -84,6 +84,9 @@ class Fixture:
             state="submitted", version=3, submittedAt=STAMP,
         )]
         self.merchant_programs = [dict(tenantId="school-a", name="青禾科技大學", note="", campuses=[])]
+        # Extra operations the deployed API advertises; an older API has none.
+        self.capabilities = []
+        self.onboarding = {}
         self.catalog = [dict(
             tenantId="school-a", tenantName="青禾科技大學", locationId="food-location-a",
             locationName="圖書館旁餐車", merchantMode="info_only", merchantModeLabel="資訊展示",
@@ -111,6 +114,13 @@ class Fixture:
             roleAdmins=[dict(personId=row["personId"], displayName=row["displayName"]) for row in admins],
             people=people, honesty="僅包含已核發的管理員與職員授權。",
         )
+
+    def onboarding_for(self, tenant_id):
+        assert tenant_id in [row["tenantId"] for row in self.schools], tenant_id
+        return self.onboarding.setdefault(tenant_id, dict(
+            tenantId=tenant_id, note="",
+            open=any(row["tenantId"] == tenant_id for row in self.merchant_programs),
+            campuses=[dict(id="main", name="主校區")]))
 
     def proxy_open(self, tenant_id):
         proxy = self.proxies.get(tenant_id)
@@ -205,6 +215,12 @@ class Fixture:
             return await route.fulfill(status=503, json={"error": "TEMPORARILY_UNAVAILABLE"})
         endpoint = path.removeprefix("/api/platform-admin/")
         if method == "GET":
+            if endpoint == "capabilities":
+                assert not url.query
+                return await route.fulfill(json={"capabilities": self.capabilities})
+            if re.fullmatch(r"schools/[a-z-]+/merchant-onboarding", endpoint):
+                assert "merchant-onboarding" in self.capabilities and not url.query, "Store onboarding read on an API without it"
+                return await route.fulfill(json=self.onboarding_for(endpoint.split("/")[1]))
             if endpoint == "schools":
                 assert set(parse_qs(url.query)) <= {"q"}
                 return await route.fulfill(json={"schools": self.schools})
@@ -330,6 +346,46 @@ class Fixture:
             assert 5 <= len(body["reason"].strip()) <= 1000, body
             next(row for row in self.schools if row["tenantId"] == tenant_id)["lifecycle"] = "open"
             result = dict(tenantId=tenant_id, tenantState="open", honestyNote="學校已開通。")
+        elif re.fullmatch(r"schools/[a-z-]+/reopen", endpoint):
+            assert "school-reopen" in self.capabilities, "Reopen on an API without it"
+            assert set(body) == {"reason", "idempotencyKey"} and 5 <= len(body["reason"].strip()) <= 1000, body
+            item = next(row for row in self.schools if row["tenantId"] == endpoint.split("/")[1])
+            if item["lifecycle"] != "suspended":
+                status, result = 409, {"error": "SCHOOL_TENANT_REOPEN_STATE_INVALID"}
+            else:
+                item["lifecycle"] = "open"
+                result = dict(tenantId=item["tenantId"], tenantState="open", honestyNote="學校已重新開通。")
+        elif re.fullmatch(r"schools/[a-z-]+/merchant-onboarding", endpoint):
+            assert "merchant-onboarding" in self.capabilities, "Store onboarding write on an API without it"
+            assert {"open", "idempotencyKey"} <= set(body) <= {"open", "note", "idempotencyKey"}, body
+            assert isinstance(body["open"], bool) and len(body.get("note", "")) <= 500, body
+            tenant_id = endpoint.split("/")[1]
+            if self.needs_proxy(tenant_id):
+                status, result = 403, {"error": "SCHOOL_OPS_PROXY_REQUIRED"}
+            else:
+                result = self.onboarding_for(tenant_id)
+                result.update(open=body["open"], note=body.get("note", result["note"]))
+                name = next(row for row in self.schools if row["tenantId"] == tenant_id)["displayName"]
+                self.merchant_programs = [row for row in self.merchant_programs if row["tenantId"] != tenant_id]
+                if body["open"]:
+                    self.merchant_programs.append(dict(tenantId=tenant_id, name=name, note=result["note"], campuses=result["campuses"]))
+        elif endpoint == "merchants/applications/on-behalf":
+            assert "merchant-application-on-behalf" in self.capabilities, "Filing for a store on an API without it"
+            required = {"applicantEmail", "tenantId", "campusId", "businessKind", "legalName", "brandName", "contactName",
+                        "contactEmail", "contactPhone", "locationName", "operatingAddress", "serviceModes", "idempotencyKey"}
+            assert required <= set(body) <= required | {"businessRegistrationNumber", "foodBusinessRegistrationNumber"}, body
+            assert body["campusId"] in [row["id"] for row in self.onboarding_for(body["tenantId"])["campuses"]], body
+            assert body["serviceModes"] and all(value == value.strip() and value for value in (body["brandName"], body["locationName"])), body
+            if body["applicantEmail"] == "never-signed-in@example.test":
+                status, result = 404, {"error": "MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND"}
+            else:
+                result = dict(
+                    tenantId=body["tenantId"],
+                    tenantName=next(row for row in self.schools if row["tenantId"] == body["tenantId"])["displayName"],
+                    applicationId="ma_99999999-9999-4999-8999-999999999999", brandName=body["brandName"],
+                    locationName=body["locationName"], contactName=body["contactName"],
+                    contactEmail=body["contactEmail"], state="submitted", version=1, submittedAt=STAMP)
+                self.merchant_applications.append(result)
         else:
             raise AssertionError(f"Unknown write: {endpoint}")
         self.writes.append(dict(path=path, body=body, status=status))
@@ -340,20 +396,51 @@ class Fixture:
         assert self.role in ("school-admin", "member"), "Signed-out visitor requested school data"
         roles = self.school_roles if self.role == "school-admin" else []
         if method == "GET":
-            assert endpoint == "workspace", f"Unknown school read: {endpoint}"
+            assert endpoint in ("workspace", "school", "merchants"), f"Unknown school read: {endpoint}"
             if not roles:
                 return await route.fulfill(status=403, json={"error": "SCHOOL_ROLE_REQUIRED"})
             role = roles[0]
+            if endpoint != "workspace":
+                assert parse_qs(url.query) == {"tenantId": [role["tenantId"]]} and role["role"] == "school_admin", url.query
+                needed = "school-detail" if endpoint == "school" else "school-merchants"
+                assert needed in self.capabilities, f"{endpoint} read on an API without it"
+                if endpoint == "school":
+                    return await route.fulfill(json={"school": next(row for row in self.schools if row["tenantId"] == role["tenantId"])})
+                return await route.fulfill(json={"catalog": [row for row in self.catalog if row["tenantId"] == role["tenantId"]]})
             return await route.fulfill(json=dict(
                 schools=[{key: row[key] for key in ("tenantId", "schoolName", "role")} for row in roles],
                 school={key: role[key] for key in ("tenantId", "schoolName", "role")},
-                people=self.people_for(role["tenantId"])))
+                people=self.people_for(role["tenantId"]), capabilities=self.capabilities))
         body = route.request.post_data_json
         tenant_id = body.pop("tenantId")
         assert any(row["tenantId"] == tenant_id and row["role"] == "school_admin" for row in roles), "Wrong school"
         person = re.fullmatch(r"people/(person-\d+)/(role|suspend|revoke|restore)", endpoint)
+        store = re.fullmatch(r"merchants/([a-z-]+)/(mode|publish)", endpoint)
+        item = next(row for row in self.schools if row["tenantId"] == tenant_id)
+        status = 200
         if endpoint == "people/bind":
             status, result = self.bind(tenant_id, body)
+        elif endpoint == "school/profile":
+            assert set(body) == {"displayName", "description", "idempotencyKey"} and body["displayName"].strip(), body
+            item.update(displayName=body["displayName"], description=body["description"])
+            for row in roles:
+                if row["tenantId"] == tenant_id:
+                    row["schoolName"] = body["displayName"]
+            result = item
+        elif endpoint == "school/modules":
+            assert set(body) == {"leave", "identity", "food", "idempotencyKey"}, body
+            assert all(isinstance(body[key], bool) for key in ("leave", "identity", "food")), body
+            item["modules"] = {key: body[key] for key in ("leave", "identity", "food")}
+            result = item
+        elif store:
+            result = next(row for row in self.catalog if row["tenantId"] == tenant_id and row["locationId"] == store.group(1))
+            if store.group(2) == "mode":
+                assert set(body) == {"merchantMode"} and body["merchantMode"] in ("full", "showcase_link", "info_only"), body
+                result.update(merchantMode=body["merchantMode"], merchantModeLabel="已更新")
+            else:
+                assert set(body) == {"published"} and isinstance(body["published"], bool), body
+                result.update(published=body["published"], publicAccess=body["published"],
+                              locationStatus="open" if body["published"] else "closed")
         else:
             assert person, f"Unknown school write: {endpoint}"
             status, result = self.person_action(tenant_id, person.group(1), person.group(2), body)
@@ -524,6 +611,69 @@ async def scenarios(browser, report):
     assert not fixture.writes
     await capture(page, report, "school-closed-1440-light.png")
     report["checks"].append("A closed school says it cannot be reopened and offers no action that would fail")
+    await page.close()
+
+    # When the deployed API can reopen, the same page offers it, with a reason, and follows the school back to open.
+    fixture = Fixture()
+    fixture.capabilities = ["school-reopen", "merchant-onboarding", "merchant-application-on-behalf"]
+    fixture.schools[0]["lifecycle"] = "suspended"
+    fixtures.append(fixture)
+    page = await new_page(browser, fixture, report, 1440, 1000)
+    await page.goto(f"{ORIGIN}/admin#schools/school-a")
+    await expect(page.get_by_text("目前系統不能把已關閉的學校重新開通")).to_have_count(0)
+    await page.get_by_role("button", name="重新開通學校", exact=True).click()
+    assert not fixture.writes, "Reopening must ask for a reason before writing"
+    await expect(page.get_by_role("button", name="確定重新開通學校", exact=True)).to_be_disabled()
+    await page.get_by_label("操作原因", exact=True).fill("校方已補齊資料，恢復服務。")
+    await capture(page, report, "school-reopen-confirm-1440-light.png")
+    await page.get_by_role("button", name="確定重新開通學校", exact=True).click()
+    await expect(page.get_by_text("學校已重新開通。", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", name="關閉學校", exact=True)).to_be_visible()
+    await expect(page.get_by_text("之後需要恢復時，可以在這一頁重新開通。")).to_be_visible()
+    assert fixture.schools[0]["lifecycle"] == "open"
+    assert [row["path"] for row in fixture.writes] == ["/api/platform-admin/schools/school-a/reopen"]
+    report["checks"].append("With API support a closed school is reopened from its own page, with a recorded reason")
+
+    # Opening a school for store applications, then filing one for a store that cannot do it itself.
+    await page.goto(f"{ORIGIN}/admin#schools/school-b")
+    stores = page.get_by_role("region", name="店家進駐", exact=True)
+    await expect(stores.get_by_text("尚未開放申請", exact=True)).to_be_visible()
+    await stores.get_by_label("給店家的說明", exact=True).fill("歡迎校內攤商與餐廳櫃位。")
+    await stores.get_by_role("button", name="開放店家申請", exact=True).click()
+    await expect(stores.get_by_text("已開放店家申請。店家現在可以在進駐頁選擇海風大學。", exact=True)).to_be_visible()
+    await expect(stores.get_by_text("開放申請中", exact=True)).to_be_visible()
+    assert fixture.onboarding["school-b"]["open"] is True
+    assert fixture.onboarding["school-b"]["note"] == "歡迎校內攤商與餐廳櫃位。"
+    await capture(page, report, "school-store-onboarding-1440-light.png")
+    report["checks"].append("A school is opened for store applications on its own page")
+    await page.close()
+
+    page = await new_page(browser, fixture, report, 390, 844)
+    await page.goto(f"{ORIGIN}/admin#merchants")
+    await expect(page.get_by_text("目前開放店家申請的學校：青禾科技大學、海風大學。")).to_be_visible()
+    filing = page.get_by_role("region", name="代店家送出申請", exact=True)
+    await filing.get_by_role("button", name="替店家填寫申請", exact=True).click()
+    await filing.get_by_label("店家的 Google 登入信箱", exact=True).fill("never-signed-in@example.test")
+    await filing.get_by_label("申請的學校", exact=True).select_option("school-b")
+    await filing.get_by_label("校區／營運區域", exact=True).select_option("main")
+    await filing.get_by_label("登記名稱／負責單位", exact=True).fill("合成餐飲有限公司")
+    await filing.get_by_label("對外品牌名稱", exact=True).fill("海風便當")
+    await filing.get_by_label("門市／櫃位名稱", exact=True).fill("海風便當學餐店")
+    await filing.get_by_label("實際營業地址或校內位置", exact=True).fill("學生餐廳一樓")
+    await filing.get_by_label("聯絡人", exact=True).fill("合成店主")
+    await filing.get_by_label("聯絡信箱", exact=True).fill("owner@example.test")
+    await filing.get_by_label("聯絡電話", exact=True).fill("0900000000")
+    await check_layout(page, report, "390-light/merchant-on-behalf")
+    await capture(page, report, "merchant-on-behalf-390-light.png")
+    await filing.get_by_role("button", name="替店家送出申請", exact=True).click()
+    await expect(filing.get_by_role("alert").filter(has_text="請店家先到登入頁用這個 Google 帳號登入一次")).to_be_visible()
+    await filing.get_by_label("店家的 Google 登入信箱", exact=True).fill("owner@example.test")
+    await filing.get_by_role("button", name="替店家送出申請", exact=True).click()
+    await expect(filing.get_by_role("status").filter(has_text="已替「海風便當／海風便當學餐店」送出申請")).to_be_visible()
+    await expect(page.get_by_role("article", name="海風便當／海風便當學餐店正式申請", exact=True)).to_be_visible()
+    filed = [row for row in fixture.writes if row["path"].endswith("/on-behalf")]
+    assert [row["status"] for row in filed] == [404, 200] and filed[1]["body"]["tenantId"] == "school-b"
+    report["checks"].append("An operator files a store application under the store's own account; an account that never signed in is explained")
     await page.close()
 
     fixture = Fixture()
@@ -740,6 +890,41 @@ async def scenarios(browser, report):
         await capture(page, report, f"school-admin-{width}-light.png")
         await page.close()
     report["checks"].append("School administrator signs in on /school/admin and adds a colleague to their own school")
+
+    # With API support the school's own administrator also edits the school and its stores.
+    fixture = Fixture("school-admin")
+    fixture.capabilities = ["school-detail", "school-merchants"]
+    fixture.bind("school-b", dict(email="me@example.test", role="school_admin", idempotencyKey="fixture-seed"))
+    fixture.catalog.append(dict(
+        tenantId="school-b", tenantName="海風大學", locationId="food-location-b",
+        locationName="海風便當學餐店", merchantMode="full", merchantModeLabel="完整服務",
+        sourceLabel="店家申請", sourceUpdatedAt=STAMP, published=True,
+        locationStatus="open", publicAccess=True))
+    fixtures.append(fixture)
+    page = await new_page(browser, fixture, report, 390, 844)
+    await page.goto(f"{ORIGIN}/school/admin?role=school-admin")
+    settings = page.get_by_role("region", name="學校資料與服務", exact=True)
+    await expect(settings.get_by_label("學校名稱", exact=True)).to_have_value("海風大學")
+    await settings.get_by_label("學校名稱", exact=True).fill("海風大學（濱海校區）")
+    await settings.get_by_role("button", name="儲存學校資料", exact=True).click()
+    await expect(settings.get_by_text("學校資料已儲存。", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", level=1, name="海風大學（濱海校區）")).to_be_visible()
+    await settings.get_by_label("校園點餐", exact=True).check()
+    await settings.get_by_role("button", name="儲存服務設定", exact=True).click()
+    await expect(settings.get_by_text("服務設定已儲存。", exact=True)).to_be_visible()
+    assert fixture.schools[1]["displayName"] == "海風大學（濱海校區）" and fixture.schools[1]["modules"]["food"] is True
+    school_stores = page.get_by_role("region", name="校內店家", exact=True)
+    await school_stores.get_by_role("button", name="下架海風便當學餐店", exact=True).click()
+    await expect(school_stores.get_by_text("「海風便當學餐店」已下架，學生暫時看不到。", exact=True)).to_be_visible()
+    assert fixture.catalog[-1]["published"] is False
+    await expect(school_stores.get_by_text("圖書館旁餐車")).to_have_count(0)
+    assert [row["path"].removeprefix("/api/school-admin/") for row in fixture.writes] == [
+        "school/profile", "school/modules", "merchants/food-location-b/publish"]
+    overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
+    assert not overflow, "school-admin-settings-390: horizontal overflow"
+    await capture(page, report, "school-admin-settings-390-light.png")
+    report["checks"].append("With API support the school's administrator edits the school's name, services and its own stores")
+    await page.close()
 
     fixture = Fixture("guest")
     fixtures.append(fixture)

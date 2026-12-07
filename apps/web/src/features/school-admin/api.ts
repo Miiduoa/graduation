@@ -1,6 +1,13 @@
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
-import { parseOversightPeople, type OversightPeople } from '@/features/admin/oversightApi';
+import { managementRequest, parseSchool, type AdminSchool } from '@/features/admin/api';
+import {
+  parseOversightCatalogRow,
+  parseOversightPeople,
+  type OversightMerchantCatalogRow,
+  type OversightPeople,
+} from '@/features/admin/oversightApi';
 import type { PlatformResponse } from '@/features/platform/platformFetch';
+import { parseOpsCapabilities, type OpsCapability } from '@/lib/opsCapabilities';
 
 export type SchoolAdminRole = {
   tenantId: string;
@@ -13,6 +20,8 @@ export type SchoolAdminWorkspace = {
   school: SchoolAdminRole;
   /** Null for staff: only an administrator may read the roster. */
   people: OversightPeople | null;
+  /** What the deployed API lets a school's administrator do beyond the roster. */
+  capabilities: OpsCapability[];
 };
 
 function invalid(): never {
@@ -42,7 +51,39 @@ export function parseSchoolAdminWorkspace(value: unknown): SchoolAdminWorkspace 
   const people = row.people === null ? null : parseOversightPeople(row.people);
   if (people && people.tenantId !== school.tenantId) invalid();
   if ((people === null) !== (school.role === 'school_staff')) invalid();
-  return { schools, school, people };
+  return { schools, school, people, capabilities: parseOpsCapabilities(row) };
+}
+
+/** The school's own name, description and services, as its administrator may edit them. */
+export function parseSchoolAdminSchool(value: unknown, tenantId: string): AdminSchool {
+  const row = nuniRecord(value);
+  const school = parseSchool('school' in row ? row.school : row);
+  if (school.kind !== 'tenant' || school.tenantId !== tenantId) invalid();
+  return school;
+}
+
+/** Stores listed under this school only. */
+export function parseSchoolAdminStores(
+  value: unknown,
+  tenantId: string,
+): OversightMerchantCatalogRow[] {
+  const rows = nuniRecord(value).catalog;
+  if (!Array.isArray(rows) || rows.length > 2000) invalid();
+  return rows.map((item) => {
+    const store = parseOversightCatalogRow(item);
+    if (store.tenantId !== tenantId) invalid();
+    return store;
+  });
+}
+
+/** The school door, for the shared loading and saving hooks: failures throw. */
+export function schoolAdminJson(
+  path: string,
+  context?: string,
+  input?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  return managementRequest('/api/school-admin', path, context, input, signal);
 }
 
 export async function schoolAdminRequest(

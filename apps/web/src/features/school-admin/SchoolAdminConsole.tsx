@@ -19,6 +19,8 @@ import { SCHOOL_TENANT } from '@/lib/schoolRoles';
 import common from '@/app/servicePages.module.css';
 import styles from '@/features/admin/Admin.module.css';
 import { parseSchoolAdminWorkspace, schoolAdminRequest, type SchoolAdminWorkspace } from './api';
+import { SchoolAdminSettings } from './SchoolAdminSettings';
+import { SchoolAdminStores } from './SchoolAdminStores';
 
 const SIGN_IN_HREF = loginHref(SCHOOL_ADMIN_PATH);
 
@@ -93,6 +95,8 @@ function Console({
     value: Loaded;
   } | null>(null);
   const [peopleDirty, setPeopleDirty] = useState(false);
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const unsaved = peopleDirty || settingsDirty;
   const key = `${tenantId ?? ''}:${revision}`;
   useEffect(() => {
     if (suspended) return;
@@ -142,14 +146,14 @@ function Console({
     };
   }, [context, tenantId, revision, suspended, key]);
   useEffect(() => {
-    if (!peopleDirty) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [peopleDirty]);
+  }, [unsaved]);
 
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   const current: Loaded = state?.key === key ? state.value : { status: 'loading' };
@@ -217,6 +221,8 @@ function Console({
 
   const { workspace } = shown;
   const isAdmin = workspace.school.role === 'school_admin';
+  const canEditSchool = isAdmin && workspace.capabilities.includes('school-detail');
+  const canManageStores = isAdmin && workspace.capabilities.includes('school-merchants');
   return (
     <div className={styles.stack}>
       <header className={styles.workspaceHeader}>
@@ -236,10 +242,7 @@ function Console({
               label="切換學校"
               value={workspace.school.tenantId}
               onChange={(event) => {
-                if (
-                  peopleDirty &&
-                  !window.confirm('目前有尚未送出的內容。確定要切換學校並捨棄嗎？')
-                )
+                if (unsaved && !window.confirm('目前有尚未送出的內容。確定要切換學校並捨棄嗎？'))
                   return;
                 setTenantId(event.target.value);
               }}
@@ -287,14 +290,39 @@ function Console({
         </section>
       )}
 
+      {canEditSchool && (
+        <SchoolAdminSettings
+          key={`settings:${workspace.school.tenantId}`}
+          tenantId={workspace.school.tenantId}
+          context={context}
+          onSaved={reload}
+          onDraftChange={setSettingsDirty}
+        />
+      )}
+      {canManageStores && (
+        <SchoolAdminStores
+          key={`stores:${workspace.school.tenantId}`}
+          tenantId={workspace.school.tenantId}
+          context={context}
+        />
+      )}
+
       <section className={styles.panel} aria-labelledby="school-admin-scope-heading">
         <div className={styles.stack}>
           <h2 id="school-admin-scope-heading">這一頁可以做什麼</h2>
           <p className={styles.muted}>
-            {isAdmin
-              ? '你可以在這裡新增、停用或移除校方人員，並指定誰是學校管理員。'
-              : '你目前是學校職員，沒有管理權限。'}
-            學校名稱、說明、開放的服務，以及開通或關閉學校，目前由平台營運人員處理；需要調整時請聯絡平台營運人員。
+            {!isAdmin
+              ? '你目前是學校職員，沒有管理權限。'
+              : [
+                  '你可以在這裡新增、停用或移除校方人員，並指定誰是學校管理員',
+                  canEditSchool ? '修改學校名稱、說明與開放的服務' : '',
+                  canManageStores ? '調整校內店家的服務方式與是否公開' : '',
+                ]
+                  .filter(Boolean)
+                  .join('；') + '。'}
+            {canEditSchool
+              ? '開通或關閉學校由平台營運人員處理；需要時請聯絡平台營運人員。'
+              : '學校名稱、說明、開放的服務，以及開通或關閉學校，目前由平台營運人員處理；需要調整時請聯絡平台營運人員。'}
           </p>
         </div>
       </section>

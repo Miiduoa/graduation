@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AdminMerchantGuide, merchantProgramLoader } from './AdminMerchantGuide';
+import { OpsCapabilitiesContext } from './capabilities';
+import type { OpsCapability } from './operationsApi';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -100,4 +102,35 @@ it.each([
     merchantProgramLoader('a'.repeat(43))(new AbortController().signal),
   ).rejects.toBeTruthy();
   await waitFor(() => undefined);
+});
+
+function withCapabilities(capabilities: OpsCapability[], guide: React.ReactNode) {
+  return render(
+    <OpsCapabilitiesContext.Provider value={new Set(capabilities)}>
+      {guide}
+    </OpsCapabilitiesContext.Provider>,
+  );
+}
+
+it('sends the operator to the school page when schools can be opened for stores here', async () => {
+  const onSchools = vi.fn();
+  const view = withCapabilities(
+    ['merchant-onboarding'],
+    <AdminMerchantGuide loadPrograms={async () => []} onSchools={onSchools} />,
+  );
+  const warning = await screen.findByRole('alert');
+  expect(warning.textContent).toContain('請到要開放的學校頁面，在「店家進駐」按「開放店家申請」。');
+  expect(warning.textContent).not.toContain('系統維護人員');
+  fireEvent.click(screen.getByRole('button', { name: '前往學校設定店家進駐' }));
+  expect(onSchools).toHaveBeenCalledTimes(1);
+  // Filing for a store needs its own support; without it the guide does not promise it.
+  expect(screen.queryByText(/代店家送出申請/)).toBeNull();
+  view.unmount();
+
+  withCapabilities(
+    ['merchant-onboarding', 'merchant-application-on-behalf'],
+    <AdminMerchantGuide loadPrograms={async () => ['第一學校']} onSchools={onSchools} />,
+  );
+  expect(await screen.findByText(/其他學校要開放，請到該校頁面的「店家進駐」設定。/)).toBeTruthy();
+  expect(screen.getByText(/你可以用這一頁的「代店家送出申請」替他填/)).toBeTruthy();
 });

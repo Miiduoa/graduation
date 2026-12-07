@@ -10,10 +10,12 @@ import {
   requireSession,
   type PlatformSession,
 } from './nuni/server';
+import { readOpsCapabilities } from './opsCapabilitiesServer';
 import { SCHOOL_TENANT, parseSchoolRoles, type SchoolRole } from './schoolRoles';
 
 const TENANT = SCHOOL_TENANT;
 const PERSON = /^[A-Za-z0-9_-]{1,80}$/;
+const LOCATION = /^[A-Za-z0-9_-]{1,120}$/;
 
 /** The schools this signed-in account was given a role in, as the API reports them right now. */
 async function schoolRoles(session: PlatformSession): Promise<SchoolRole[]> {
@@ -44,7 +46,8 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
     const roles = await schoolRoles(session);
 
     if (request.method === 'GET') {
-      if (path !== 'workspace') throw new NuniError(404, 'NOT_FOUND');
+      if (!['workspace', 'school', 'merchants'].includes(path))
+        throw new NuniError(404, 'NOT_FOUND');
       const params = request.nextUrl.searchParams;
       const wanted = params.get('tenantId');
       if (
@@ -54,21 +57,34 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
         throw new NuniError(400, 'INVALID_QUERY');
       if (wanted !== null && !TENANT.test(wanted)) throw new NuniError(400, 'INVALID_QUERY');
       if (roles.length === 0) throw new NuniError(403, 'SCHOOL_ROLE_REQUIRED');
+      if (path !== 'workspace') {
+        // The school's own data and stores: only for that school's administrator.
+        if (!wanted) throw new NuniError(400, 'INVALID_QUERY');
+        const own = roles.find((role) => role.tenantId === wanted);
+        if (!own) throw new NuniError(403, 'SCHOOL_ADMIN_TENANT_LOCKED');
+        if (own.role !== 'school_admin') throw new NuniError(403, 'SCHOOL_ADMIN_REQUIRED');
+        return jsonResponse(
+          await platformRequest(
+            path === 'school' ? `ops/schools/${wanted}` : `ops/schools/${wanted}/merchants`,
+            session,
+          ),
+        );
+      }
       const school =
         (wanted ? roles.find((role) => role.tenantId === wanted) : undefined) ??
         roles.find((role) => role.role === 'school_admin') ??
         roles[0];
       if (wanted && school.tenantId !== wanted)
         throw new NuniError(403, 'SCHOOL_ADMIN_TENANT_LOCKED');
-      return jsonResponse({
-        schools: roles,
-        school,
-        // Only an administrator may read the roster; staff see their own role and nothing else.
-        people:
-          school.role === 'school_admin'
-            ? await platformRequest('ops/people', session, undefined, { tenantId: school.tenantId })
-            : null,
-      });
+      // Only an administrator may read the roster; staff see their own role and nothing else.
+      const [people, capabilities] = await Promise.all([
+        school.role === 'school_admin'
+          ? platformRequest('ops/people', session, undefined, { tenantId: school.tenantId })
+          : null,
+        // Optional extras must never take the page down with them.
+        readOpsCapabilities(session).catch(() => []),
+      ]);
+      return jsonResponse({ schools: roles, school, people, capabilities });
     }
 
     if ([...request.nextUrl.searchParams.keys()].length) throw new NuniError(400, 'INVALID_QUERY');
@@ -104,6 +120,49 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
         throw new NuniError(400, 'INVALID_INPUT');
       return jsonResponse(await platformRequest('ops/people/bind', session, input));
     }
+    const { tenantId: _tenant, ...body } = input;
+    void _tenant;
+    if (path === 'school/profile') {
+      allow(['tenantId', 'displayName', 'description', 'idempotencyKey']);
+      if (
+        typeof input.displayName !== 'string' ||
+        !input.displayName.trim() ||
+        input.displayName.length > 100 ||
+        typeof input.description !== 'string' ||
+        input.description.length > 400 ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(await platformRequest(`ops/schools/${tenantId}/profile`, session, body));
+    }
+    if (path === 'school/modules') {
+      allow(['tenantId', 'leave', 'identity', 'food', 'idempotencyKey']);
+      if (
+        typeof input.leave !== 'boolean' ||
+        typeof input.identity !== 'boolean' ||
+        typeof input.food !== 'boolean' ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(await platformRequest(`ops/schools/${tenantId}/modules`, session, body));
+    }
+    const store = /^merchants\/([^/]+)\/(mode|publish)$/.exec(path);
+    if (store) {
+      if (!LOCATION.test(store[1])) throw new NuniError(404, 'NOT_FOUND');
+      allow(store[2] === 'mode' ? ['tenantId', 'merchantMode'] : ['tenantId', 'published']);
+      const valid =
+        store[2] === 'mode'
+          ? ['full', 'showcase_link', 'info_only'].includes(input.merchantMode as string)
+          : typeof input.published === 'boolean';
+      if (!valid) throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest(
+          `ops/merchants/locations/${tenantId}/${store[1]}/${store[2]}`,
+          session,
+          body,
+        ),
+      );
+    }
     const action = /^people\/([^/]+)\/(role|suspend|revoke|restore)$/.exec(path);
     if (!action || !PERSON.test(action[1])) throw new NuniError(404, 'NOT_FOUND');
     allow(
@@ -116,8 +175,6 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
       (action[2] === 'role' && input.role !== 'school_admin' && input.role !== 'school_staff')
     )
       throw new NuniError(400, 'INVALID_INPUT');
-    const { tenantId: _tenant, ...body } = input;
-    void _tenant;
     return jsonResponse(
       await platformRequest(`ops/people/${tenantId}/${action[1]}/${action[2]}`, session, body),
     );
