@@ -164,7 +164,7 @@ export async function handlePersonalImportCloud(request: NextRequest, dependenci
       const upstream = await (dependencies.fetcher ?? fetch)(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.accountId)}/ai/run/${PERSONAL_IMPORT_CLOUD_MODEL}`, {
         method: 'POST', redirect: 'error', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
-        body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], stream: false, max_tokens: 4096, temperature: 0, response_format: { type: 'json_schema', json_schema: outputSchema() } }),
+        body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], stream: false, max_tokens: 4096, temperature: 0, response_format: { type: 'json_schema', json_schema: { name: 'personal_import', schema: outputSchema() } } }),
       });
       if (!upstream.ok) {
         void upstream.body?.cancel().catch(() => {});

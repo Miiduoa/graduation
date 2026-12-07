@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
 import { SESSION_COOKIE, sealCookie, sessionContext } from '../nuni/server';
-import { handlePersonalImportCloud, PERSONAL_IMPORT_CLOUD_ACCOUNT_MINUTE_LIMIT, PERSONAL_IMPORT_CLOUD_DAILY_LIMIT, PERSONAL_IMPORT_CLOUD_GLOBAL_DAILY_LIMIT, reservePersonalImportCloudQuota, type PersonalImportCloudDependencies } from './personalImportCloud';
+import { handlePersonalImportCloud, outputSchema, PERSONAL_IMPORT_CLOUD_ACCOUNT_MINUTE_LIMIT, PERSONAL_IMPORT_CLOUD_DAILY_LIMIT, PERSONAL_IMPORT_CLOUD_GLOBAL_DAILY_LIMIT, reservePersonalImportCloudQuota, type PersonalImportCloudDependencies } from './personalImportCloud';
 
 const session = { sessionHandle: `ps_${'a'.repeat(43)}`, expiresAt: Date.now() + 3600_000 };
 const principal = { authenticated: true, platformAccountId: 'pa_12345678-1234-1234-1234-123456789abc', isPlatformOperator: false };
@@ -108,7 +108,11 @@ describe('personal import cloud endpoint', () => {
     expect(result.status).toBe(200);
     const outbound = JSON.parse(fetcher.mock.calls[0][1].body);
     for (const value of ['王小明', '411234567', 'A123456789']) expect(JSON.stringify(outbound)).not.toContain(value);
-    expect(outbound.response_format.type).toBe('json_schema');
+    // OpenAI-style structured output: Gemma 4 requires a named schema object.
+    expect(outbound.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'personal_import', schema: outputSchema() },
+    });
     expect(outbound.messages[0].content).toContain('COLUMN_CONTEXT_DATA=');
     expect(outbound.messages[0].content).toContain('3,85');
     expect(outbound.max_tokens).toBe(4096);
