@@ -1193,7 +1193,7 @@ it.each(todayLinkCases.flatMap((linkCase) =>
   if (!external) fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.change(field, { target: { value: '目前校園' } });
   fireEvent.click(screen.getByRole('button', { name: /^送出/ }));
-  const link = await screen.findByRole<HTMLAnchorElement>('link', { name: '回覆連結' });
+  const link = await screen.findByRole<HTMLAnchorElement>('link', { name: external ? '回覆連結（另開分頁）' : '回覆連結' });
   expect(link.getAttribute('href')).toBe(href);
   if (external) expect(link.target).toBe('_blank');
   fireEvent.click(screen.getByRole('button', { name: '朗讀回覆' }));
