@@ -807,7 +807,10 @@ export async function GET() {
       stale: false, buildings: cache.buildings,
     }, { headers: { 'Cache-Control': freshCacheControl(cache.validUntil) } });
   }
-  if (unavailableUntil > now || sharedCooldownMs(now) > 0) {
+  // Retry-After may arrive with HTTP 200 before its geometry body finishes.
+  // An existing bounded refresh must be shared even if that header puts every
+  // interpreter into cooldown; only new upstream work is blocked by the pause.
+  if (!pending && (unavailableUntil > now || sharedCooldownMs(now) > 0)) {
     if (!cache) return NextResponse.json({ error: 'Building outlines temporarily unavailable' }, {
       status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': retryAfterSeconds() },
     });
