@@ -10,8 +10,7 @@
  *   - AI 助理用 context 回答（「我的圖書館書下週到期」這類）
  *   - 老師/助教/主任也有自己的辦公空間、車牌、合約資訊
  *
- * 對應的舊資料源 (puDormData / puLibraryData / puPrintData / puCampusData…) 仍存在；
- * 此檔提供「demo 帳號」專屬的可預測 mock，覆蓋舊資料。
+ * 此檔只提供「demo 帳號」專屬的可預測 mock；真實帳號一律走正式資料來源。
  */
 
 /** 統一 demo 教師 uid。所有 screen / service 都從這裡讀，不要再寫死字串。 */
