@@ -112,9 +112,12 @@ export function parseShopHours(shop: GuideShop): { label: string; from: number; 
 }
 
 export function parseBudget(question: string): number | null {
-  const match = /(\d{2,4})\s*(?:元|塊)|預算\s*(\d{2,4})/.exec(question.normalize('NFKC'));
-  const value = Number(match?.[1] ?? match?.[2]);
-  return Number.isFinite(value) && value > 0 ? value : null;
+  // Consume the complete amount, including small, decimal and grouped amounts.
+  const match = /(?<![\d.,+\-])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:元|塊)|預算\s*(\d+(?:,\d{3})*(?:\.\d+)?)(?![\d.,])/.exec(question.normalize('NFKC'));
+  const amount = match?.[1] ?? match?.[2];
+  if (amount === undefined) return null;
+  const value = Number(amount.replace(/,/g, ''));
+  return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 async function answerDining(question: string, ctx: GuideContext, schoolId: string): Promise<GuideBlock[]> {
@@ -142,7 +145,7 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     item.available !== false && !item.soldOut && !/^加/.test(item.name);
   const itemMatches = (item: GuideMenuItem) => {
     if (!isOffered(item)) return false;
-    if (budget !== null && !(typeof item.price === 'number' && item.price <= budget)) return false;
+    if (budget !== null && !(typeof item.price === 'number' && Number.isFinite(item.price) && item.price >= 0 && item.price <= budget)) return false;
     const haystack = `${item.name} ${item.category ?? ''} ${item.description ?? ''}`;
     if (wantsDrink && !/茶|咖啡|拿鐵|奶|汁|飲/.test(haystack)) return false;
     return terms.every((term) => haystack.includes(term));

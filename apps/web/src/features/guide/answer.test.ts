@@ -101,6 +101,39 @@ it('reads a budget, opening hours and a destination out of plain questions', () 
   expect(parseBusDestination('怎麼回學校')).toBe('');
 });
 
+it.each([
+  ['5 元以內吃什麼', 5],
+  ['0 元以內吃什麼', 0],
+  ['預算 ５．５ 的飲料', 5.5],
+  ['12,000 元以內吃什麼', 12000],
+  ['12345 元以內吃什麼', 12345],
+])('preserves the full budget in %s', (question, expected) => {
+  expect(parseBudget(question)).toBe(expected);
+});
+
+it('never recommends paid items for a zero or single-digit budget', async () => {
+  for (const question of ['0 元以內吃什麼', '5 元以內吃什麼']) {
+    const answer = await answerGuideQuestion(question, context());
+    expect(texts(answer)).toContain('沒找到');
+    expect(cards(answer).every((card) => !card.lines?.length)).toBe(true);
+  }
+});
+
+it('does not accept negative or non-finite menu prices as verified matches', async () => {
+  const answer = await answerGuideQuestion('5 元以內吃什麼', context({}, {
+    cafeterias: vi.fn(async () => ({
+      cafeterias: shops,
+      menus: [
+        { name: '錯誤價格麵包', cafeteriaId: 'brunch', price: -1 },
+        { name: '未知價格麵包', cafeteriaId: 'brunch', price: -Infinity },
+        { name: '免費試吃', cafeteriaId: 'brunch', price: 0 },
+      ],
+    })),
+  }));
+  expect(cards(answer)).toHaveLength(1);
+  expect(cards(answer)[0].lines).toEqual(['免費試吃　$0']);
+});
+
 it('lists every campus shop, open ones first, with a link to each menu', async () => {
   const answer = await answerGuideQuestion('現在哪裡有東西吃', context());
   expect(texts(answer)).toContain('4 家校內餐飲中，1 家現在在公告的營業時段內');
