@@ -30,12 +30,25 @@ tags:
     id: public-tab-我的
 - takeScreenshot: guest_public_today
 # 需要學校的分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
-- tapOn:
-    id: public-tab-訊息
-- extendedWaitUntil:
-    visible:
-      id: public-connect
-    timeout: 20000
+# Like helpers/open-public-me.yaml: retry the tab press only while the screen has not
+# opened (iOS can drop the first press right after launch); the screen itself must appear.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: public-connect
+          commands:
+            - tapOn:
+                id: public-tab-訊息
+                enabled: true
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: public-connect
+          timeout: 20000
 - assertVisible:
     id: school-connection-card
 - assertVisible: '連接學校帳號'
