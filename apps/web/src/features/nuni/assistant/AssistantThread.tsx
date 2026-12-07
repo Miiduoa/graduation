@@ -26,7 +26,8 @@ import { AssistantMarkdown } from './AssistantMarkdown';
 import { accountDemoAssistantIntent, type AccountDemoAssistantScope } from '@/lib/accountDemoAssistant';
 import { AccountDemoAssistantCard } from './AccountDemoAssistantCard';
 import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/AssistantServiceLinks';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { localScheduleFollowup } from '@/lib/assistantLocalActions';
+import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
@@ -387,12 +388,12 @@ export function AssistantThread({
   const publicCourseIntent = !tronClass && !publicCompound && resolvePublicCourseAssistantIntent(question, schoolId);
   const profile = getAssistantRoleProfile(taskProfile)!;
   const foodPickup = !tronClass && taskProfile === 'student' && parseAssistantFoodPickupIntent(question) !== null;
-  const readRoute = assistantQuestionReadRoute(taskProfile, question);
+  const readRoute = assistantQuestionReadRoute(taskProfile, localScheduleFollowup(question, turns.at(-1)?.reply.local));
   const useProfileExamples = taskProfile !== 'student' && workContext === assistantWorkContextForTaskProfile(taskProfile);
   const studentWork = taskProfile === 'student' && workContext === 'student';
   const suggestions = useProfileExamples ? profile.examples.map(example => example.prompt)
     : [...(studentWork ? [PRIORITY_SUGGESTION] : []), ...workflow.suggestions,
-      ...(studentWork ? [TODAY_CONFLICT_QUESTION] : []),
+      ...(studentWork ? [UPCOMING_CONFLICT_QUESTION] : []),
       ...(foodPickupEnabled && taskProfile === 'student' ? [PICKUP_SUGGESTION] : [])];
   const suggestionsLocked = assistantTaskProfileForWorkContext(workContext) !== taskProfile &&
     (taskProfileLocked || !onTaskProfile);
@@ -776,7 +777,7 @@ export function AssistantThread({
         </p>
         {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled || onTaskProfile) && !turns.length && !question && !pending && (
           <div className={styles.chips} aria-label="試著問">
-            {(studentWork ? [ASSISTANT_ROLE_BRIEFING_PROMPT, PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
+            {(studentWork ? [ASSISTANT_ROLE_BRIEFING_PROMPT, PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', UPCOMING_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
               <button type="button" key={phrase} className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                 {phrase}
               </button>

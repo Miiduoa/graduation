@@ -313,6 +313,44 @@ async function openNotifications() {
   return save;
 }
 
+it('requires explicit consent for the library watch and stores a confirmed pause on the same account', async () => {
+  let stored: Record<string, unknown> = { libraryDueWatch: 'true' };
+  serveNotificationDoc(() => stored);
+  state.saveNotifications.mockImplementation(async (_uid: string, values: Record<string, unknown>) => {
+    stored = { ...values };
+  });
+  window.history.replaceState({}, '', '/settings?campus=pu&schoolId=pu&section=notifications');
+  render(<SettingsPage />);
+  const save = screen.getByRole('button', { name: '儲存通知設定' }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(false));
+  const toggle = screen.getByRole('switch', { name: '讓 nuni 留意站內借閱到期日' });
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  for (const value of [true, false]) {
+    fireEvent.click(toggle);
+    fireEvent.click(save);
+    await waitFor(() => expect(state.saveNotifications).toHaveBeenCalledWith('a', expect.objectContaining({ libraryDueWatch: value })));
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(stored.libraryDueWatch).toBe(value);
+  }
+});
+
+it.each([true, false])('preserves a newer watch choice from a second device when the loaded watch was %s', async (original) => {
+  let stored = { ...defaultNotificationPreferences, libraryDueWatch: original };
+  serveNotificationDoc(() => stored);
+  state.saveNotifications.mockImplementation(async (_uid: string, updates: Record<string, unknown>) => {
+    stored = { ...stored, ...updates };
+  });
+  const save = await openNotifications();
+  const watch = screen.getByRole('switch', { name: '讓 nuni 留意站內借閱到期日' });
+  expect(watch.getAttribute('aria-checked')).toBe(String(original));
+  stored.libraryDueWatch = !original;
+  fireEvent.click(screen.getByRole('switch', { name: '公告' }));
+  fireEvent.click(save);
+  await waitFor(() => expect(state.success).toHaveBeenCalledWith('通知設定已同步'));
+  expect(state.saveNotifications.mock.calls[0][1]).not.toHaveProperty('libraryDueWatch');
+  expect(watch.getAttribute('aria-checked')).toBe(String(!original));
+});
+
 const timeInput = (label: '開始時間' | '結束時間') =>
   screen.getByLabelText(label) as HTMLInputElement;
 

@@ -31,6 +31,7 @@ import { DemoProvider } from './src/state/demo';
 import { DemoRoleProvider } from './src/state/demoRole';
 import { DemoStoreProvider } from './src/state/demoStore';
 import { AuthProvider, useAuth } from './src/state/auth';
+import { LectureWatchSyncBridge } from './src/components/LectureWatchSyncBridge';
 import { PersonalImportSyncBridge } from './src/components/PersonalImportSyncBridge';
 import { PersonalEventReminderBridge } from './src/components/PersonalEventReminderBridge';
 import { PersonalImportAuthorityProvider } from './src/state/personalImportAuthority';
@@ -798,6 +799,7 @@ function AppInner() {
       <NuniSessionProvider>
         <AuthProvider>
           <PersonalImportAuthorityProvider>
+            <LectureWatchSyncBridge />
             <PersonalImportSyncBridge />
             <PersonalEventReminderBridge />
             <StudentCardLinkHandler />

@@ -20,6 +20,7 @@ import {
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 import { useAuth } from '../state/auth';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { useSchool } from '../state/school';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
@@ -45,6 +46,8 @@ type RouteParams = {
   description?: string;
   scrollToSubmit?: boolean;
   fromReminder?: boolean;
+  sourceUid?: string;
+  sourceSchoolId?: string;
 };
 
 type RouteProps = {
@@ -134,10 +137,16 @@ export default function HomeworkSubmitScreen(props: RouteProps) {
   const { school } = useSchool();
   const params = props.route?.params ?? {};
   const scopeKey = JSON.stringify([
-    user?.uid, school.id, params.courseId || params.groupId, params.hwId || params.assignmentId,
+    user?.uid, school.id, params.sourceUid, params.sourceSchoolId, params.courseId || params.groupId, params.hwId || params.assignmentId,
   ]);
   const activeScope = useRef(scopeKey);
   activeScope.current = scopeKey;
+  if ((params.sourceUid && params.sourceUid !== user?.uid) ||
+      (params.sourceSchoolId && toPublicSchoolId(params.sourceSchoolId) !== toPublicSchoolId(school.id))) {
+    return <View style={{ padding: 20 }}><Text accessibilityRole="alert" style={{ color: theme.colors.text }}>
+      請切回收到這則作業提醒的學校帳號與校園。
+    </Text></View>;
+  }
   return <HomeworkSubmitContent key={scopeKey} {...props} uid={user?.uid ?? ''}
     scopeKey={scopeKey} activeScope={activeScope} />;
 }

@@ -1,7 +1,7 @@
 import { AssignmentReplyActions } from './AssignmentReplyActions';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import { LegacyAssignmentReminders } from './LegacyAssignmentReminders';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -1225,7 +1225,7 @@ function AssistantConversation({
         onChange={changeCalendarBatch} />
       {!workContext && (uid || platformTimetable) && messages.length === 0 && !busy && !calendarBusy && !draft.trim() ? (
         <AssistantBlock title="安排個人行程">
-          <AIButton label="查今天有沒有行程撞課" variant="ghost" onPress={() => editDraft(TODAY_CONFLICT_QUESTION)} />
+          <AIButton label="查未來七天的行程撞課" variant="ghost" onPress={() => editDraft(UPCOMING_CONFLICT_QUESTION)} />
           <AIButton label="填寫行程範例" variant="ghost" onPress={() => editDraft('幫我明天 19:00 到 20:00 安排英文讀書')} />
           <AIButton label="填寫多筆行程範例" variant="ghost" onPress={() => editDraft('幫我安排以下行程：\n明天 19:00 到 20:00 英文讀書\n後天 18:00 到 19:00 資料庫複習')} />
         </AssistantBlock>

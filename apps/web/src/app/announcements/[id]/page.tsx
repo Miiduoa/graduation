@@ -182,6 +182,14 @@ function AnnouncementDetail({ schoolId, id, schoolOnly }: {
         </p>
       ) : null}
       <h2>{announcement.title}</h2>
+      {announcement.startsAt && announcement.endsAt && (
+        <p>講座時間（台灣時間）{' '}
+          {new Intl.DateTimeFormat('zh-TW', {
+            timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+          }).formatRange(new Date(announcement.startsAt), new Date(announcement.endsAt))}
+        </p>
+      )}
       {body && <p className={styles.body}>{body}</p>}
       {announcement.originalUrl && (
         <a

@@ -7,6 +7,10 @@ import {
   type AssistantServiceSelection,
   type MobileAssistantAudience,
 } from '../services/assistantServiceNavigation';
+import { useAuth } from '../state/auth';
+import { AssignmentWatchEditor } from './AssignmentWatchEditor';
+import { LectureWatchEditor } from './LectureWatchEditor';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import { useAssistantContinuation } from '../services/assistantContinuation';
@@ -18,6 +22,13 @@ const categories: Array<{ id: AssistantService['category']; label: string }> = [
   { id: 'community', label: '交流' },
   { id: 'account', label: '帳號' },
 ];
+
+function SchoolTopicDraft({ topic, schoolId }: { topic: string; schoolId: string }) {
+  const { user } = useAuth();
+  if (!user) return null;
+  return <AnnouncementTopicEditor key={JSON.stringify([user.uid, schoolId, topic])}
+    uid={user.uid} schoolId={schoolId} initialTopic={topic} />;
+}
 
 export function AssistantServiceReply({ selection, audience, schoolId, navigation, disabled, isCurrent }: {
   selection: AssistantServiceSelection;
@@ -37,6 +48,9 @@ export function AssistantServiceReply({ selection, audience, schoolId, navigatio
     .filter((service): service is AssistantService => !!service);
   const shown = selection.kind === 'catalog'
     ? services.filter((service) => service.category === category) : services;
+  const manageRules = selection.kind === 'open' && selection.serviceIds.includes('watch-rules');
+  const assignment = selection.kind === 'open' && (selection.assignmentWatchRequested || selection.serviceIds.includes('assignment-due-watch'));
+  const lecture = !!(selection.lectureWatch || selection.lectureWatchEdit);
   const rows = shown.map((service) => ({ service,
     destination: mobileAssistantServiceDestination(service.id, audience, navigation, selection.importKind, schoolId) }));
   const open = async (service: AssistantService) => {
@@ -63,6 +77,16 @@ export function AssistantServiceReply({ selection, audience, schoolId, navigatio
   };
   return (
     <View style={{ gap: 12 }}>
+      {audience === 'campus' && !disabled && schoolId && (lecture || manageRules) && (
+        <View style={{ gap: 12 }}>
+          {selection.lectureWatch && <SchoolTopicDraft topic="" schoolId={schoolId} />}
+          <LectureWatchEditor schoolId={schoolId} initial={selection.lectureWatch} edit={selection.lectureWatchEdit} />
+        </View>
+      )}
+      {audience === 'campus' && !disabled && schoolId && (assignment || manageRules) && <AssignmentWatchEditor schoolId={schoolId} />}
+      {audience === 'campus' && !disabled && schoolId && selection.announcementTopic && (
+        <SchoolTopicDraft topic={selection.announcementTopic} schoolId={schoolId} />
+      )}
       {selection.kind === 'catalog' ? (
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {categories.map((item) => (
@@ -81,7 +105,7 @@ export function AssistantServiceReply({ selection, audience, schoolId, navigatio
         <View key={service.id} style={{ gap: 6, paddingVertical: 10, borderTopWidth: 1, borderColor: aiTokens.border }}>
           <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600' }}>{service.label}</Text>
           <Text style={{ color: aiTokens.textSecondary, fontSize: 14, lineHeight: 22 }}>{service.summary}</Text>
-          <AIButton label={`${destination?.kind === 'native' ? '開啟' : '在網頁開啟'}${service.label}`}
+          <AIButton label={(lecture || assignment || manageRules) && destination?.kind === 'native' ? '開啟通知設定' : `${destination?.kind === 'native' ? '開啟' : '在網頁開啟'}${service.label}`}
             variant="ghost" disabled={disabled || busy || !destination} style={{ alignSelf: 'stretch' }}
             onPress={() => void open(service)} />
         </View>

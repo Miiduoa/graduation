@@ -686,6 +686,16 @@ it('opens the notification campus library service without substituting a raw pay
   ).toEqual({ href: '/library?campus=pu&schoolId=pu', label: '查看本校借閱服務' });
 });
 
+it('opens the exact campus loan and keeps an invalid loan or missing school out of the URL', () => {
+  const data = { schoolId: 'tw-pu', loanId: 'loan 1', url: '/forged' };
+  expect(notificationDestination({ ...notice, type: 'library_due', data })).toEqual({
+    href: '/library?campus=tw-pu&schoolId=tw-pu&loanId=loan+1', label: '查看這筆站內借閱',
+  });
+  for (const invalid of [{ ...data, schoolId: '' }, { ...data, loanId: 'nested/id' }]) {
+    expect(notificationDestination({ ...notice, type: 'library_due', data: invalid })).toBeNull();
+  }
+});
+
 it.each(['unknown', 'system', 'group_invite'])(
   'does not offer a circular task action for unsupported %s notifications',
   (type) => {
