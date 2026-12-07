@@ -75,6 +75,7 @@ jest.mock('../features/campusAssistant', () => ({
   })),
 }));
 jest.mock('../services/companionSignalRecorder', () => ({ recordCompanionEvent: jest.fn() }));
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../screens/AdminDashboardScreen', () => {
   const React = require('react');

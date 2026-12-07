@@ -24,6 +24,7 @@ jest.mock('../services/campusSenseSnapshot', () => ({
 }));
 jest.mock('../screens/CampusAssignmentReminderAction', () => ({ CampusAssignmentReminderAction: () => null }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 
 const now = Date.parse('2026-10-27T06:00:00Z');
 const assignment = { title: '資料庫報告', groupName: '資料庫', dueAt: '2026-10-27T12:00:00Z' };

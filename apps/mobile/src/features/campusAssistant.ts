@@ -43,6 +43,11 @@ import { nuniAssistantDataIntent, type CourseworkListRead } from '../services/nu
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
 import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
+import {
+  formatTronClassAssistantAnswer, parseTronClassAssistantIntent, tronClassAssistantConnectionReply,
+  TRONCLASS_ASSISTANT_READ_FAILED, TRONCLASS_ASSISTANT_UNSUPPORTED, type TronClassAssistantConnection,
+} from '../services/tronClassAssistantAnswer';
+import type { TronClassSnapshot } from '../services/tronClassIntegrationTypes';
 
 export type ImportedAcademicRead = { owner: string; schoolId: string; checkedAt: string };
 
@@ -53,7 +58,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness' | 'tronclass-coursework';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -73,6 +78,27 @@ export type CampusAssistantMessage = {
 };
 export type CampusAssistantScope = { uid: string; schoolId: string };
 export type CampusAssistantMode = 'device' | 'campus';
+/** The student's own 靜宜玩課雲 coursework, read on the device and never sent to a model. */
+export type CampusAssistantTronClass = {
+  /** The connection owner: `platform:<platformAccountId>` or `firebase:<uid>`. */
+  owner: string;
+  /** Connection state currently known on the device; read again after `read()` settles. */
+  connection: () => TronClassAssistantConnection;
+  /** The current all-course snapshot from memory, or one school read; null if unavailable. */
+  read: () => Promise<TronClassSnapshot | null>;
+};
+
+/** Only the owner of the assistant's own scope may answer from TronClass data. */
+function scopedTronClass(input: { scope: CampusAssistantScope; platformTimetable?: PlatformTimetableAccess;
+  tronClass?: CampusAssistantTronClass }): CampusAssistantTronClass | undefined {
+  const tronClass = input.tronClass;
+  if (!tronClass || typeof tronClass.owner !== 'string') return undefined;
+  const expected = input.platformTimetable ? `platform:${input.platformTimetable.accountId}`
+    : input.scope.uid ? `firebase:${input.scope.uid}` : null;
+  // A nuni session outside the timetable route has no uid; its owner is still a platform account.
+  const matches = expected ? tronClass.owner === expected : /^platform:.+/.test(tronClass.owner);
+  return matches ? tronClass : undefined;
+}
 
 export interface OnDeviceAssistantReadiness {
   available: boolean;
@@ -149,6 +175,8 @@ export async function askCampusAssistant(input: {
   mode?: CampusAssistantMode;
   /** Stable cloud conversation id; omit only when the caller has not started one. */
   sessionId?: string;
+  /** Device mode only: the connected 靜宜玩課雲 coursework of this scope's owner. */
+  tronClass?: CampusAssistantTronClass;
 }): Promise<{
   content: string;
   hasActions: boolean;
@@ -194,11 +222,11 @@ export async function askCampusAssistant(input: {
       return !(message.role === 'user' && publicDirectory(next));
     })
     .slice(-20)
-    // Source-backed plans, local records and calendar tasks stay in the conversation without being
-    // forwarded, together with their preceding question, to a later model.
+    // Source-backed plans, local records, calendar tasks and school coursework (TronClass) stay in the
+    // conversation without being forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness'].includes(item.tool ?? ''));
+        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'tronclass-coursework'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -432,6 +460,45 @@ export async function askCampusAssistant(input: {
     const contact = getSchoolContactAnswer(input.scope.schoolId, question, input.schoolName);
     if (contact && !input.courseworkChoice) {
       return { content: contact, source: 'device', hasActions: false, tool: 'school-directory' };
+    }
+    // 靜宜玩課雲 coursework is answered from the student's own snapshot by fixed rules, never by a
+    // model. It precedes the public catalog: "玩課雲課程" names the student's LMS, not a catalog search.
+    const tronClass = input.courseworkChoice ? undefined : scopedTronClass(input);
+    const lastTurn = input.messages[input.messages.length - 2];
+    const tronClassIntent = tronClass ? parseTronClassAssistantIntent(question, {
+      // nuni platform students keep their existing coursework flows for unqualified questions.
+      allowGeneric: !input.platformTimetable,
+      followsTronClassReply: lastTurn?.role === 'assistant' && lastTurn.tool === 'tronclass-coursework',
+    }) : null;
+    if (tronClass && tronClassIntent) {
+      const reply = { source: 'device', tool: 'tronclass-coursework', hasActions: false } as const;
+      if (tronClassIntent.kind === 'unsupported') return { ...reply, content: TRONCLASS_ASSISTANT_UNSUPPORTED };
+      // A generic homework question from a student known not to use TronClass keeps its existing tools.
+      if (tronClassIntent.explicit || tronClass.connection() !== 'disconnected') {
+        let snapshot: TronClassSnapshot | null = null;
+        try {
+          // One status check even for an expired binding: the school may have extended it, or a
+          // remembered login reconnects it. Nothing is read when the student is not connected.
+          snapshot = await abortableCampusRead(() => tronClass.read(), input.signal);
+        } catch {
+          snapshot = null;
+        }
+        scopeCheck(input, false);
+        assertNotCancelled();
+        if (snapshot) {
+          return { ...reply, content: formatTronClassAssistantAnswer(tronClassIntent, snapshot, Date.now()) };
+        }
+        const after = tronClass.connection();
+        if (after === 'reconnect' || after === 'connected') {
+          return { ...reply, content: after === 'reconnect'
+            ? tronClassAssistantConnectionReply(after) : TRONCLASS_ASSISTANT_READ_FAILED };
+        }
+        if (tronClassIntent.explicit) {
+          return { ...reply, content: after === 'disconnected'
+            ? tronClassAssistantConnectionReply(after) : TRONCLASS_ASSISTANT_READ_FAILED };
+        }
+        // Not connected (or unconfirmed): the generic question continues with the existing tools.
+      }
     }
     // Public catalog reads need no account, personal timetable or downloaded model.
     // Keep the platform-account timetable assistant limited to its existing scope.

@@ -19,6 +19,7 @@ jest.mock('../services/campusSenseSnapshot', () => ({
   refreshCampusSenseSnapshot: jest.fn(),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 
 const results: LocalCampusReadResult[] = [
   { id: 'timetable:0', label: '明天課表', content: '第 2–3 節｜資料庫', route: '/timetable', source: 'saved-timetable', status: 'available' },

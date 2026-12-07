@@ -45,6 +45,7 @@ jest.mock('../../screens/AssistantClassNowHint', () => ({
 }));
 jest.mock('../../screens/LegacyAssignmentReminders', () => ({ LegacyAssignmentReminders: () => null }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID() }));
 jest.mock('../../services/onDeviceSchoolContext', () => ({
   collectOnDeviceSchoolContext: (...args: unknown[]) => mockCollect(...args),

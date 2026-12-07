@@ -40,6 +40,7 @@ import { updateAssistantCalendarBatchTask, type AssistantCalendarBatchView } fro
 import { calendarTaskFromBatch, mergeCalendarBatchEvidence, useAssistantCalendarRecovery } from '../state/useAssistantCalendarRecovery';
 import { useAssistantSessionExpiry } from '../state/useAssistantSessionExpiry';
 import { useOptionalNuniSession } from '../state/nuniSession';
+import { useTronClassAssistantAccess } from '../hooks/useTronClassAssistantAccess';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import {
@@ -48,6 +49,7 @@ import {
   OnDeviceAssistantError,
   type CampusAssistantMessage,
   type CampusAssistantMode,
+  type CampusAssistantTronClass,
   type OnDeviceAssistantReadiness,
 } from '../features/campusAssistant';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
@@ -182,6 +184,12 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
     ? createNativeAgentAwarenessClient({ accountId: platformTimetable.accountId, schoolId, context,
       bffRequest: awarenessBffRequest, isCurrent: platformTimetable.isCurrent }) : undefined,
   [platformTimetable, context, awarenessBffRequest, schoolId]);
+  // The student's own 靜宜玩課雲 connection, only when it belongs to this assistant's account.
+  // Opening the assistant reads nothing; the school is contacted only for a sent question.
+  const tronClassAccess = useTronClassAssistantAccess();
+  const tronClassOwner = accountId ? `platform:${accountId}` : uid ? `firebase:${uid}` : '';
+  const tronClass: CampusAssistantTronClass | undefined = resolved && tronClassOwner &&
+    tronClassAccess?.owner === tronClassOwner ? tronClassAccess : undefined;
   const prompt = typeof route?.params?.prompt === 'string' ? route.params.prompt : '';
   const profile = platformTimetable ? getAssistantRoleProfile(route?.params?.taskProfile)?.id ?? 'student' : 'student';
   const entryId = typeof route?.params?.draftEntryId === 'string' ? route.params.draftEntryId.slice(0, 100) : '';
@@ -218,6 +226,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       platformTimetable={platformTimetable}
       platformContext={context}
       awareness={awareness}
+      tronClass={tronClass}
       courseworkRequests={platformTimetable && context && platform ? {
         request: (path, input) => platform.request(path, context, input),
         bffRequest: (path) => platform.bffRequest(path, context),
@@ -248,6 +257,7 @@ type ConversationProps = {
   platformContext?: string;
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
+  tronClass?: CampusAssistantTronClass;
   schoolId: string;
   schoolName: string;
   initialPrompt: string;
@@ -281,6 +291,7 @@ function AssistantConversation({
   platformContext,
   courseworkRequests,
   awareness,
+  tronClass,
   schoolId,
   schoolName,
   initialPrompt,
@@ -823,6 +834,8 @@ function AssistantConversation({
         isCurrent: current,
         mode,
         ...(mode === 'device' ? { signal: controller.signal } : {}),
+        // TronClass answers stay on the device; campus mode never receives this source.
+        ...(mode === 'device' && tronClass ? { tronClass } : {}),
         ...(mode === 'campus' && campusSessionId.current
           ? { sessionId: campusSessionId.current }
           : {}),
@@ -1281,6 +1294,7 @@ function AssistantConversation({
             : message.tool === 'teaching-review-queue' ? '授課作業待批概況'
             : message.tool === 'class-calendar' ? '今天的課表與行程'
             : message.tool === 'saved-academics' ? '成績與學分紀錄'
+            : message.tool === 'tronclass-coursework' ? '靜宜玩課雲'
             : message.serviceSelection ? '功能入口'
             : message.courseworkRead ? courseworkReplyTitle(message.courseworkRead)
             : message.courseworkList ? '待交作業'
@@ -1552,6 +1566,8 @@ function AssistantConversation({
               <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
                 {message.tool === 'local-agent'
                   ? '手機模型理解需求 · 本機工具核對資料 · 僅執行唯讀查詢'
+                  : message.tool === 'tronclass-coursework'
+                  ? '本人玩課雲資料 · 手機規則整理 · 未傳送到雲端 AI'
                   : message.tool === 'campus-plan'
                   ? '手機端多步驟規劃 · 資料來源與期限已標示 · 未執行任何寫入'
                   : message.tool === 'campus-snapshot'
@@ -1561,7 +1577,14 @@ function AssistantConversation({
                     : '手機模型生成 · 未進行校園網路查詢，重要資訊請到正式服務確認'}
               </Text>
             )}
-            {message.serviceSelection || message.tool === 'calendar-action' ? null : platformTimetable && message.route === '/timetable/import' ? (
+            {message.serviceSelection || message.tool === 'calendar-action' ? null : message.tool === 'tronclass-coursework' ? (
+              typeof navigation?.navigate === 'function' ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                  <AIButton label="開啟玩課雲課務" variant="ghost" disabled={busy || syncBusy}
+                    onPress={() => { if (current()) openServiceRoute('TronClassWorkspace'); }} />
+                </View>
+              ) : null
+            ) : platformTimetable && message.route === '/timetable/import' ? (
               <AIButton label="匯入課表" disabled={busy} onPress={() => current() && openServiceRoute('PersonalImport', { kind: 'timetable' })} />
             ) : (!message.savedClassRead || !message.savedClassRead.classes.length) && !message.plan && !message.localReads?.length && message.route && (!platformTimetable || message.route === '/timetable') && VERIFIED_SERVICE_ROUTES[message.route] ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
