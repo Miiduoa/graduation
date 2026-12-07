@@ -132,10 +132,12 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
         }
         // An ordinary failure after expiry retires the workspace.
         if (expired()) return;
-        // Unverifiable scope or malformed responses cannot establish that cached
-        // private rows still belong to this course. Do not infer an account change.
+        // Unverifiable scope, malformed responses or unclassified access denials
+        // cannot establish that cached private rows remain readable. Do not
+        // infer an account change or replay credentials.
         if (failure instanceof NuniError &&
-          (failure.code === 'TRONCLASS_EXAM_SCOPE_MISMATCH' || failure.code === 'INVALID_RESPONSE')) {
+          (failure.code === 'TRONCLASS_EXAM_SCOPE_MISMATCH' || failure.code === 'INVALID_RESPONSE' ||
+            failure.status === 401 || failure.status === 403)) {
           setRead({ scope, value: null, error: nativeTronClassError(failure), loading: false });
           return;
         }
