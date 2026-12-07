@@ -71,7 +71,7 @@ App 工作區使用同一個 `/api/tronclass` 連線，伺服器延長後自動�
 | --- | --- |
 | Web TypeScript（`tsc --noEmit`） | 通過 |
 | Web TronClass 相關測試（伺服器、hook、首頁、行事曆、課務頁、舊課程頁、`/classroom`，207 個檔案） | 16,536 項通過、41 項環境相關略過 |
-| Web 完整測試 | 執行中，結果補記於後續提交 |
+| Web 完整測試（1,047 個檔案） | 41,860 項通過、216 項環境相關略過、0 失敗 |
 | Mobile TypeScript | 通過 |
 | Mobile `TronClassWorkspaceScreen`、`tronClassIntegration` 測試 | 162 項通過 |
 | ESLint（變更檔案） | 0 錯誤；剩餘警告都是 `NuniApp.tsx` 與 `tronClassIntegrationSource.ts` 原有的 |
