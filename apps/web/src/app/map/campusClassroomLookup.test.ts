@@ -324,3 +324,41 @@ it('keeps a same-campus exact public name ahead of a venue fallback', () => {
   const stop = { ...point, id: 'test-venue-stop', name: '體育館舞蹈教室', category: '公車站' };
   expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
 });
+
+// CSIE directory and explicit building cross-check, 2026-12-07.
+it.each([
+  '資工系專業教室',
+  '307-資工系專業教室',
+  '數位晶片設計實驗室',
+  '504-數位晶片設計實驗室',
+  '計算機硬體與嵌入式系統實驗室',
+  '507-計算機硬體與嵌入式系統實驗室',
+  '高性能人工智慧與網路實驗室',
+  '509-高性能人工智慧與網路實驗室',
+  '演算工程與智慧醫療實驗室',
+  '513-演算工程與智慧醫療實驗室',
+  '智慧系統開發與網路安全實驗室',
+  '517-智慧系統開發與網路安全實驗室',
+  '多媒體與軟體應用實驗室',
+  '519-多媒體與軟體應用實驗室',
+  '５０４－數位晶片設計實驗室',
+])('resolves the published CSIE venue %s to the existing hall only', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['數位晶片設計實驗室入口', '999-數位晶片設計實驗室', '507-資工系專業教室', '高性能人工智慧與網路實驗室3F', '307'])('does not infer a room or access point from %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('does not promote an exact same-campus stop name to a CSIE venue', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const stop = { ...point, id: 'test-csie-stop', name: '數位晶片設計實驗室', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
+});
