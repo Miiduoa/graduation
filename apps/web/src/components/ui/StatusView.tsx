@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from './Button';
+import { ExternalMark } from '../ExternalMark';
 import styles from './StatusView.module.css';
 
 /**
@@ -73,8 +74,6 @@ export const statusViewDefaults = {
   // The cause is unknown here, so do not guess (e.g. blame the network).
   errorDescription: '請稍後再試一次。',
   retry: '再試一次',
-  /** Appended to an external link's accessible name. */
-  opensNewTab: '（在新分頁開啟）',
 } as const;
 
 function ErrorGlyph() {
@@ -117,8 +116,7 @@ function ActionControl({ action, primary }: { action: StatusViewAction; primary:
     return (
       <a href={action.href} className={className} target="_blank" rel="noopener noreferrer">
         {action.label}
-        <span aria-hidden="true">↗</span>
-        <span className={styles.srOnly}>{statusViewDefaults.opensNewTab}</span>
+        <ExternalMark />
       </a>
     );
   }

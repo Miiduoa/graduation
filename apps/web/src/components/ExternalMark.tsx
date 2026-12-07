@@ -19,7 +19,9 @@ export const NEW_TAB_LABEL = '（另開分頁）';
  * instead. Where the visible text already says 另開分頁, add nothing.
  */
 export function ExternalMark({ newTab = true, glyph = true }: { newTab?: boolean; glyph?: boolean }) {
-  if (!glyph) return newTab ? <span className={styles.hidden}>{NEW_TAB_LABEL}</span> : null;
+  // An empty inline image carries the label: nothing is drawn, and unlike a clipped,
+  // absolutely positioned label, browsers join it to the link text without a space.
+  if (!glyph) return newTab ? <span role="img" aria-label={NEW_TAB_LABEL} /> : null;
   return newTab ? (
     <span role="img" aria-label={NEW_TAB_LABEL} className={styles.glyph}>
       {' '}↗

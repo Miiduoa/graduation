@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EmptyState, ErrorState, NoDataState, NoSearchResults } from './EmptyState';
 import { Skeleton, SkeletonCard, SkeletonTable } from './Skeleton';
@@ -87,13 +87,12 @@ describe('StatusView', () => {
         action={{ label: '前往學校網站', href: 'https://www.pu.edu.tw/', external: true }}
       />,
     );
-    const link = screen.getByRole('link', { name: '前往學校網站（在新分頁開啟）' });
+    const link = screen.getByRole('link', { name: '前往學校網站（另開分頁）' });
     expect(link.getAttribute('href')).toBe('https://www.pu.edu.tw/');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    // The arrow is decorative; the words carry the meaning.
-    expect(link.querySelector('[aria-hidden="true"]')?.textContent).toBe('↗');
-    expect(link.textContent).toContain(statusViewDefaults.opensNewTab);
+    // The arrow is announced as the new-tab label, not as an arrow.
+    expect(within(link).getByRole('img', { name: '（另開分頁）' }).textContent).toContain('↗');
   });
 
   it('keeps in-app links in the same tab without an external arrow', () => {
