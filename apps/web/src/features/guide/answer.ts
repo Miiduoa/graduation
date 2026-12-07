@@ -173,7 +173,7 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     .sort((a, b) => Number(b.open === true) - Number(a.open === true));
 
   const cards: GuideCard[] = shown.slice(0, 6).map((row) => {
-    const pool = budget !== null || (matched.length && filtered) ? row.picks : row.menu;
+    const pool = budget !== null ? (matched.length ? row.picks : []) : matched.length && filtered ? row.picks : row.menu;
     const samples = pool.slice(0, 3);
     const tags: string[] = [];
     if (row.open === true) tags.push('營業時段內');
