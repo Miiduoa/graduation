@@ -414,8 +414,10 @@ it('requires filtered imported classroom markers to agree with the current full 
   expect(resolve([{ ...marker, lng: marker.lng + 0.001 }]).status).toBe('unmatched');
   expect(resolve([{ ...marker, name: '其他教學樓' }]).status).toBe('unmatched');
   expect(resolve([{ ...marker, category: '公車站' }]).status).toBe('unmatched');
-  expect(resolve([{ ...marker, transitStopIds: ['stop-1'] }]).status).toBe('unmatched');
-  expect(resolve([{ ...marker, schoolId: 'other-school' }]).status).toBe('unmatched');
+  const transitMarker = { ...marker, transitStopIds: ['stop-1'] };
+  const otherSchoolMarker = { ...marker, schoolId: 'other-school' };
+  expect(resolve([transitMarker]).status).toBe('unmatched');
+  expect(resolve([otherSchoolMarker]).status).toBe('unmatched');
   expect(resolve(null as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
 });
 
