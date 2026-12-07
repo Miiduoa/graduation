@@ -222,7 +222,7 @@ async def account_scenario(browser, origin, width, theme, reports, empty=False):
                 'href', '/classroom/course/cw_33333333-3333-4333-8333-333333333333')
             scenario.checked('Only two teaching links start visible; keyboard disclosure reveals the remaining exact course destination')
             await expect(page.get_by_text('學生身分的課程', exact=True)).to_have_count(0)
-            await expect(page.get_by_role('link', name='1 筆申請需要補件 →', exact=True)).to_have_attribute(
+            await expect(page.get_by_role('link', name='1 筆申請需要補件', exact=True)).to_have_attribute(
                 'href', '/merchant/workspace')
             merchant = page.get_by_role('region', name='門市工作', exact=True)
             await expect(merchant.get_by_role('link').filter(has_text='山城餐坊／北區準備門市')).to_have_attribute(
@@ -231,7 +231,7 @@ async def account_scenario(browser, origin, width, theme, reports, empty=False):
                 'href', '/merchant/workspace?tenant=qa-campus&location=qa-operating')
             await expect(merchant.get_by_role('link', name='查看申請進度（1）', exact=True)).to_have_attribute(
                 'href', '/merchant/workspace?view=applications#merchant-applications-title')
-            await expect(page.get_by_role('link', name='進入平台工作台 →', exact=True)).to_have_attribute('href', '/admin')
+            await expect(page.get_by_role('link', name='進入平台工作台', exact=True)).to_have_attribute('href', '/admin')
             scenario.checked('Teaching/merchant/platform destinations match confirmed synthetic roles and retain exact course IDs')
         await scenario.layout('recovered')
         await scenario.finish()
