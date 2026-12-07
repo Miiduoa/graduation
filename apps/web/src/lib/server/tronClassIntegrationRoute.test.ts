@@ -6,7 +6,7 @@ import { handleTronClassIntegration, type TronClassRouteDependencies } from './t
 import type { LmsReadonlySource } from './tronClassLmsSource';
 import { TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 
-vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn() }));
+vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn(), createTronClassExamReader: vi.fn() }));
 vi.mock('./tronClassSubmission', async (importOriginal) => ({
   ...await importOriginal<typeof import('./tronClassSubmission')>(),
   getDefaultTronClassSubmissionService: vi.fn(),
@@ -424,4 +424,33 @@ it.each([undefined, 'false', 'TRUE'])('requires explicit integration opt-in befo
   expect((await request({ action: 'sync' })).status).toBe(503);
   expect(authenticate).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
+});
+
+it('reads one course\'s exams for the verified owner with the request\'s cancellation signal', async () => {
+  const { dependencies, read, courses } = setup();
+  const exams = vi.fn().mockResolvedValue({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 101, exams: [], partial: false });
+  const request = new NextRequest('https://nuni.tw/api/tronclass', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw' },
+    body: JSON.stringify({ action: 'exams', courseId: 101, revision }),
+  });
+  const response = await handleTronClassIntegration(request, { ...dependencies, exams });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ kind: 'course-exams', courseId: 101, exams: [] });
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, { courseId: 101, revision }, request.signal);
+  expect(read).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a missing course', { action: 'exams', revision }],
+  ['a missing binding revision', { action: 'exams', courseId: 101 }],
+  ['a non-numeric course', { action: 'exams', courseId: '101', revision }],
+  ['an exam id supplied by the caller', { action: 'exams', courseId: 101, revision, examId: 7 }],
+])('rejects an exam read with %s before contacting the school', async (_name, input) => {
+  const { request, dependencies } = setup();
+  const exams = vi.fn();
+  (dependencies as { exams?: unknown }).exams = exams;
+  const response = await request(input);
+  expect(response.status).toBe(422);
+  expect(exams).not.toHaveBeenCalled();
 });

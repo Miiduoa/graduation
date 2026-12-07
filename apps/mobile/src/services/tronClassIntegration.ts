@@ -1,3 +1,4 @@
+import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -411,6 +412,14 @@ export function createNativeTronClassClient(access: TronClassAccess) {
     async courses(expectedRevision: string) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision })) ?? invalid(), expectedRevision);
+    },
+    /** Read-only exam list and the student's own published scores for one course. */
+    async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
+      if (!revision(expectedRevision) || !id(courseId)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      return sameRevision(
+        decodeTronClassCourseExams(await request('exams', { courseId, revision: expectedRevision }, signal), courseId) ?? invalid(),
+        expectedRevision,
+      );
     },
     async sync(expectedRevision: string, courseId?: number) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))

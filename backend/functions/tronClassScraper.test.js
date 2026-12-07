@@ -12,6 +12,8 @@ const {
   tcFetchIdentityProfile,
   tcFetchHomeworkActivitiesPage,
   tcFetchActivitiesRaw,
+  tcFetchExamsStrict,
+  tcFetchExamSubmissionsStrict,
   tcFetchCourseAnnouncementsStrict,
   tcFetchAnnouncementsStrict,
   tcFetchHomeworkActivityStrict,
@@ -401,6 +403,8 @@ describe('tronClassScraper', () => {
       ['course activities', options => tcFetchActivitiesRaw({}, 10001, '', options)],
       ['course announcements', options => tcFetchCourseAnnouncementsStrict({}, 10001, options)],
       ['site announcements', options => tcFetchAnnouncementsStrict({}, options)],
+      ['course exams', options => tcFetchExamsStrict({}, 10001, options)],
+      ['own exam submissions', options => tcFetchExamSubmissionsStrict({}, 40001, options)],
     ];
 
     test.each(reads)('does not start an already cancelled %s read', async (_name, read) => {
@@ -548,6 +552,28 @@ describe('tronClassScraper', () => {
       await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, { signal: controller.signal })).rejects.toThrow('synthetic socket creation failure');
       expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
     });
+  });
+
+  test('reads the course exam list from the fixed read-only endpoint', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ exams: [{ id: 40001, title: '期中考', exam_submissions: [] }] }) });
+    await expect(tcFetchExamsStrict({ session: 'cookie' }, 10001)).resolves.toEqual([
+      { id: 40001, title: '期中考', exam_submissions: [] },
+    ]);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/courses/10001/exams');
+    expect(https.request.mock.calls[0][0].method).toBe('GET');
+  });
+
+  test('rejects an exam list without the exams array instead of reporting no exams', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ message: 'ok' }) });
+    await expect(tcFetchExamsStrict({ session: 'cookie' }, 10001)).rejects.toMatchObject({ code: 'TC_HTTP' });
+  });
+
+  test('reads only the signed-in student\'s own exam submissions', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ exam_score: 80, exam_final_score: null, submissions: [] }) });
+    await expect(tcFetchExamSubmissionsStrict({ session: 'cookie' }, 40001)).resolves.toEqual(
+      { exam_score: 80, exam_final_score: null, submissions: [] });
+    expect(https.request.mock.calls[0][0].path).toBe('/api/exams/40001/submissions');
+    expect(https.request.mock.calls[0][0].method).toBe('GET');
   });
 
   test('reads activities without a courseware_activity-only filter', async () => {

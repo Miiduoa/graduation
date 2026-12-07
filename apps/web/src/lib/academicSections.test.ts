@@ -6,6 +6,7 @@ import {
 import {
   ACADEMIC_LMS_SECTIONS,
   ACADEMIC_SECTIONS,
+  academicLmsSections,
   academicNavigationPath,
 } from './academicSections';
 
@@ -42,6 +43,7 @@ it.each([
   ['/school-courses', '/school-courses'],
   ['/school-lms', '/school-lms'],
   ['/school-lms/homework/1/2', '/school-lms'],
+  ['/tronclass', '/tronclass'],
   ['/import', '/import'],
 ] as const)('maps %s onto academic navigation path %s', (pathname, expected) => {
   expect(academicNavigationPath(pathname)).toBe(expected);
@@ -58,3 +60,29 @@ it.each([
     expect(academicNavigationPath(pathname)).toBeNull();
   },
 );
+
+const lmsLabels = (options: Parameters<typeof academicLmsSections>[0]) =>
+  academicLmsSections(options).map((section) => section.label);
+
+it('gives school coursework one entrance: the workspace replaces the read-only page', () => {
+  expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: true, campus: 'pu' }))
+    .toEqual(['玩課雲', '校方課程']);
+  expect(lmsLabels({ pathname: '/grades', tronClassEnabled: false, schoolLmsEnabled: true, campus: 'pu' }))
+    .toEqual(['校方課程', '校方作業與教材']);
+  expect(lmsLabels({ pathname: '/grades', tronClassEnabled: false, schoolLmsEnabled: false, campus: 'pu' }))
+    .toEqual(['校方課程']);
+});
+
+it('offers the PU workspace only where it applies, and never drops the current page', () => {
+  expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: false, campus: 'ntu' }))
+    .toEqual(['校方課程']);
+  expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: false, campus: 'all' }))
+    .toEqual(['玩課雲', '校方課程']);
+  expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: false, campus: null }))
+    .toEqual(['玩課雲', '校方課程']);
+  // A direct link stays in the strip even when the flag is off or another campus is selected.
+  expect(lmsLabels({ pathname: '/tronclass', tronClassEnabled: false, schoolLmsEnabled: false, campus: 'ntu' }))
+    .toEqual(['玩課雲', '校方課程']);
+  expect(lmsLabels({ pathname: '/school-lms', tronClassEnabled: true, schoolLmsEnabled: true, campus: 'pu' }))
+    .toEqual(['玩課雲', '校方課程', '校方作業與教材']);
+});

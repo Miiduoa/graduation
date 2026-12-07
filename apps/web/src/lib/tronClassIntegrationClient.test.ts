@@ -535,3 +535,34 @@ describe('TronClass client response boundary', () => {
       expect(safeTronClassHref(href)).toBeNull();
   });
 });
+
+describe('course exam responses', () => {
+  const revision = 'a'.repeat(32);
+  const exam = { id: 401, courseId: 12, courseName: '資訊管理', title: '期中考', kind: 'exam', opensAt: '2026-11-20T01:00:00.000Z',
+    closesAt: '2026-11-20T03:00:00.000Z', window: 'closed', attempted: true, attempts: 1, score: '87.5', scoreStatus: 'available',
+    href: 'https://tronclass.pu.edu.tw/course/12/content' };
+  const response = (exams: unknown[] = [exam], extra: Record<string, unknown> = {}) =>
+    ({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 12, exams, partial: false, ...extra });
+
+  it('accepts a complete exam list for the requested course', () => {
+    expect(parseTronClassResult('exams', response(), { courseId: 12, revision })).toEqual(response());
+  });
+
+  it.each([
+    ['another course\'s list', response([exam], { courseId: 13 })],
+    ['an exam that belongs to another course', response([{ ...exam, courseId: 13 }])],
+    ['a repeated exam', response([exam, exam])],
+    ['a score without the published status', response([{ ...exam, scoreStatus: 'unread' }])],
+    ['a published status without a score', response([{ ...exam, score: null }])],
+    ['a non-numeric score', response([{ ...exam, score: '<b>100</b>' }])],
+    ['a link outside the school origin', response([{ ...exam, href: 'https://example.com/exam' }])],
+    ['an unknown window', response([{ ...exam, window: 'maybe' }])],
+  ])('rejects %s', (_name, value) => {
+    expect(() => parseTronClassResult('exams', value, { courseId: 12, revision })).toThrowError('尚未收到可確認的回覆');
+  });
+
+  it('reports a replaced binding instead of showing its exams', () => {
+    expect(() => parseTronClassResult('exams', response([exam], { revision: 'b'.repeat(32) }), { courseId: 12, revision }))
+      .toThrowError('TronClass 連線已變更');
+  });
+});
