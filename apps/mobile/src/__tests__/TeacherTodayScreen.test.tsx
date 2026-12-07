@@ -242,3 +242,15 @@ test('each teaching course opens its own workspace without starting attendance',
   expect(view.getByRole('button', { name: '資料結構，開始點名' })).toBeTruthy();
   expect(view.getByRole('button', { name: '資料結構，成績簿' })).toBeTruthy();
 });
+
+test('a teaching assistant is told attendance is started by the instructor instead of failing', async () => {
+  jest.mocked(loadTeacherHome).mockResolvedValue({
+    courses: [{ id: 'ta', groupId: 'group-ta', name: '演算法', role: 'moderator' }],
+    tasks: [],
+  });
+  const view = render(<TeacherTodayScreen />);
+  expect(await view.findByText('點名由授課教師開始')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '演算法，開始點名' })).toBeNull();
+  expect(view.getByRole('button', { name: '演算法，開啟課程工作台' })).toBeTruthy();
+  expect(startAttendanceSession).not.toHaveBeenCalled();
+});

@@ -41,9 +41,10 @@ export default function ShopDockScreen({ navigation }: ServiceScreenProps = {}) 
   const assignments = checkingAssignments || assignmentsError
     ? []
     : (auth.profile?.merchantAssignments ?? []).filter((item) => item.status === 'active');
-  const shop = assignments[0] ?? null;
   const [hubCafeteriaId, setHubCafeteriaId] = useState<string | null>(null);
-  const countShop = assignments.find((item) => item.cafeteriaId === hubCafeteriaId) ?? shop;
+  // 四個分頁都用同一家「目前門市」：菜單與營業時間不能寫到第一家，而訂單看的是另一家。
+  const shop = assignments.find((item) => item.cafeteriaId === hubCafeteriaId) ?? assignments[0] ?? null;
+  const countShop = shop;
   // 分頁標題的數字也是即時監聽同一家店，在菜單／營業分頁時新單進來也看得到
   const live = useMerchantOrders({ assignment: countShop, isDemo: isDemoUid(auth.user?.uid) });
   const counts = live.loading || live.error ? null : countOrdersByView(live.orders);
@@ -98,15 +99,33 @@ export default function ShopDockScreen({ navigation }: ServiceScreenProps = {}) 
         </View>
       ) : tab === 'pending' || tab === 'kitchen' ? (
         // 待接單只列還沒接的，出餐只列接了還沒取的；兩邊都是即時監聽，同一張單只會在一邊
-        <MerchantHubScreen view={tab} onAssignmentChange={setHubCafeteriaId} />
-      ) : tab === 'menu' && shop ? (
-        <ShopMenuPanel
-          schoolId={shop.schoolId}
-          cafeteriaId={shop.cafeteriaId}
-          cafeteriaName={shop.cafeteriaName}
+        <MerchantHubScreen
+          view={tab}
+          onAssignmentChange={setHubCafeteriaId}
+          initialCafeteriaId={shop?.cafeteriaId ?? null}
         />
       ) : shop ? (
-        <ShopHoursPanel schoolId={shop.schoolId} cafeteriaId={shop.cafeteriaId} />
+        <>
+          {assignments.length > 1 ? (
+            <Text style={{ paddingHorizontal: 16, paddingTop: 12, color: theme.colors.muted }}>
+              目前門市：{shop.cafeteriaName}（在「待接單」切換門市）
+            </Text>
+          ) : null}
+          {tab === 'menu' ? (
+            <ShopMenuPanel
+              key={`${shop.schoolId}:${shop.cafeteriaId}`}
+              schoolId={shop.schoolId}
+              cafeteriaId={shop.cafeteriaId}
+              cafeteriaName={shop.cafeteriaName}
+            />
+          ) : (
+            <ShopHoursPanel
+              key={`${shop.schoolId}:${shop.cafeteriaId}`}
+              schoolId={shop.schoolId}
+              cafeteriaId={shop.cafeteriaId}
+            />
+          )}
+        </>
       ) : null}
     </Screen>
   );

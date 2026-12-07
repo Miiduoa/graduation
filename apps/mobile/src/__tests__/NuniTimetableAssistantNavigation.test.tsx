@@ -100,6 +100,11 @@ jest.mock('../firebase', () => ({
   getFunctionsInstance: jest.fn(() => { throw Error('unexpected Firebase Functions lookup'); }),
 }));
 
+// 登入後的入口頁會先確認帳號，再查「我的工作」需要的授課與店家資格（都是平台 API）。
+// 課表助理本身不得再多讀任何東西，所以斷言以入口頁的這組讀取為基準。
+const WORK_EVIDENCE_READS = ['class-workspaces', 'merchant-applications', 'merchant-workspaces'];
+const LANDING_READS = ['sessions/current', ...WORK_EVIDENCE_READS];
+
 const initialState = AppState.currentState;
 const realSetTimeout = global.setTimeout;
 beforeEach(async () => {
@@ -116,6 +121,8 @@ beforeEach(async () => {
   mockAssignmentUpload.mockReset().mockRejectedValue(new Error('unexpected assignment upload'));
   jest.mocked(DocumentPicker.getDocumentAsync).mockReset().mockResolvedValue({ canceled: true, assets: null });
   mockRequest.mockReset().mockImplementation(async (path) => {
+    if (path === 'class-workspaces' || path === 'merchant-workspaces') return { workspaces: [] };
+    if (path === 'merchant-applications') return { applications: [] };
     if (path !== 'sessions/current') throw Error('unexpected request: ' + path);
     return { authenticated: true, platformAccountId: account, isPlatformOperator: false };
   });
@@ -171,7 +178,7 @@ test('from the signed-in public landing to the exact saved class and back, using
   expect(firebase.getAuthInstance).not.toHaveBeenCalled();
   expect(firebase.getDb).not.toHaveBeenCalled();
   expect(firebase.getFunctionsInstance).not.toHaveBeenCalled();
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   expect(screen.queryByText(/另一個帳號的教室/)).toBeNull();
   expect(jest.mocked(AsyncStorage.getItem).mock.calls.some(([key]) => key.includes('pa_22222222'))).toBe(false);
   expect(unhandled).not.toHaveBeenCalled();
@@ -212,7 +219,7 @@ test('platform service discovery reaches the real calendar and course workspace 
   fireEvent.press(await screen.findByRole('button', { name: '試著問 nuni：下一堂課的教室與時間' }));
   const input = await screen.findByLabelText('詢問校園助理');
   expect(input.props.value).toBe('下一堂課在哪裡');
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   const assistantKey = navigation.getCurrentRoute()?.key;
   fireEvent.changeText(input, '開啟所有服務');
   await act(async () => fireEvent.press(screen.getByRole('button', { name: '送出問題' })));
@@ -253,7 +260,7 @@ test('a platform academic answer reads its saved grades and opens the grade revi
   const answer = await screen.findByText(/資料探勘[\s\S]*成績：A-/);
   expect(answer).toHaveTextContent(/紀錄學分：3/);
   expect(answer).not.toHaveTextContent(/私人原始文字/);
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   fireEvent.press(await screen.findByRole('button', { name: '開啟匯入我的資料' }));
   expect(navigation.getCurrentRoute()).toMatchObject({ name: 'PersonalImport', params: { kind: 'grades' } });
   expect(jest.requireMock('../firebase').getFunctionsInstance).not.toHaveBeenCalled();
@@ -316,7 +323,7 @@ test('a conversation left open at session expiry hides the previous class and ca
   const accountLink = await screen.findByRole('button', { name: '前往 nuni 帳號' });
   expect(screen.queryByText('資料庫管理')).toBeNull();
   expect(mockStored).toBeNull();
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   fireEvent.press(accountLink);
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
 });
@@ -1003,11 +1010,11 @@ test('the assistant opens the exact assignment in the linked workspace even when
   fireEvent.press(await screen.findByRole('button', { name: '開啟課表助理' }));
   fireEvent.press(await screen.findByText('現在有課嗎？'));
   const ask = await screen.findByRole('button', { name: '查這堂課的作業' });
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   expect(mockAssignmentBff).not.toHaveBeenCalled();
   fireEvent.press(ask);
   const target = await screen.findByRole('button', { name: /查看作業.*小考報告/ });
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current', 'class-workspaces']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual([...LANDING_READS, 'class-workspaces']);
   expect(mockAssignmentBff.mock.calls.map(([path]) => path)).toEqual([`class-workspaces/${course.id}/assignments`]);
   fireEvent.press(target);
   await screen.findByLabelText('作業繳交區：小考報告');
@@ -1058,7 +1065,7 @@ test.each([
   const composer = await screen.findByLabelText('詢問校園助理');
   expect(composer.props.value).toBe(row.prompt);
   // Opening the assistant is not a query: nothing is sent or read until the student presses send.
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   expect(mockAssignmentBff).not.toHaveBeenCalled();
   fireEvent.press(screen.getByRole('button', { name: '送出問題' }));
   const open = await screen.findByRole('button', { name: /查看作業.*小考報告/ });
@@ -1092,7 +1099,7 @@ test('simultaneous saved classes get no targeted landing entry, while the genera
   await screen.findByRole('button', { name: '開啟課表助理' });
   expect(screen.queryByRole('button', { name: '問 nuni 這堂課的作業' })).toBeNull();
   expect(screen.queryByRole('button', { name: '問 nuni 下一堂課的作業' })).toBeNull();
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
 });
 
 test('opening an assistant link from another account drops the previous course and assignment targets', async () => {
@@ -1397,6 +1404,6 @@ test('asking about class and calendar overlap opens only the matching personal e
   expect(reads).not.toContain(personalImportStorageKey(otherSchool));
   expect(reads).not.toContain(personalImportStorageKey(otherUser));
   expect(jest.requireMock('../firebase').getDb).not.toHaveBeenCalled();
-  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+  expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   expect(mockAssignmentBff).not.toHaveBeenCalled();
 });

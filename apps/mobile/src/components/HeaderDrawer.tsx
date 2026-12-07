@@ -34,6 +34,7 @@ import { useNotifications } from '../state/notifications';
 import { usePermissions } from '../hooks/usePermissions';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
+import { courseVerificationEntryAvailable } from '../services/courseVerification';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   rootNavigateCampusCommunity,
@@ -98,6 +99,7 @@ export function HeaderDrawerHost() {
   const {
     displayName: roleDisplayName,
     can,
+    isStudent,
     isTeacher,
     isStaff,
     isDepartmentHead,
@@ -111,6 +113,7 @@ export function HeaderDrawerHost() {
   const facilityStaff = isStaff && !isAdmin && !isVendor;
   // 校園管理看本校 membership（admin／editor），與管理頁及資料讀取同一條件。
   const canManageSchool = canManageSchoolContent(auth);
+  const canVerifyCourses = courseVerificationEntryAvailable(auth);
 
   const account = `${auth.user?.uid ?? 'guest'}:${auth.profile?.role ?? ''}:${auth.profile?.primarySchoolId ?? auth.profile?.schoolId ?? ''}`;
   const currentAccount = useRef(account);
@@ -470,7 +473,8 @@ export function HeaderDrawerHost() {
                   onPress={() => go('Achievements')}
                 />
               ) : null}
-              {can('courses.view') ? (
+              {/* 目的頁只開放學生；其他身分看到入口後只會被擋下。 */}
+              {isStudent ? (
                 <DrawerRow
                   disabled={closing}
                   icon="ic_school"
@@ -542,7 +546,7 @@ export function HeaderDrawerHost() {
             </DrawerSection>
 
             {/* ─── 我的工作：依帳號實際資格，不依單一主要角色 ─── */}
-            {(canManageSchool || isAdmin || isDepartmentHead || isTeacher || facilityStaff || hasMerchantWork) && (
+            {(canManageSchool || canVerifyCourses || isDepartmentHead || isTeacher || facilityStaff || hasMerchantWork) && (
               <DrawerSection title={ACCOUNT_TERMS.workSection}>
                 {isTeacher && (
                   <DrawerRow
@@ -562,7 +566,7 @@ export function HeaderDrawerHost() {
                     onPress={() => go('AdminDashboard')}
                   />
                 )}
-                {isAdmin && (
+                {canVerifyCourses && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_verify"

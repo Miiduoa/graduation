@@ -15,7 +15,10 @@ import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { loadTeacherHome, type TeacherHomeData } from '../data/teacherHome';
 import { startAttendanceSession } from '../data/courseSpaceSource';
-import { createTeacherLiveSessionStarter } from '../services/teacherLiveSessionStarter';
+import {
+  canStartAttendance,
+  createTeacherLiveSessionStarter,
+} from '../services/teacherLiveSessionStarter';
 import type { InboxTask } from '../data/types';
 import { TEACHER_ACADEMIC_SECTIONS } from '@campus/shared/src/academicSections';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -133,7 +136,14 @@ export default function TeacherTodayScreen() {
         openClassroom(groupId, groupName, session.sessionId);
         return;
       }
-      setActionError({ scope, message: `無法開始「${groupName}」的點名，請確認連線後重試。` });
+      setActionError({
+        scope,
+        message:
+          // denied 也可能來自帳號切換或資料不完整；只有角色不符時才說明是權限。
+          session.status === 'denied' && !canStartAttendance(role)
+            ? `「${groupName}」的點名只能由授課教師開始。`
+            : `無法開始「${groupName}」的點名，請確認連線後重試。`,
+      });
     } finally {
       if (inFlight.current === operation) {
         inFlight.current = null;
@@ -220,29 +230,38 @@ export default function TeacherTodayScreen() {
                         >
                           <Text style={s.link}>課程工作台</Text>
                         </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`${course.name}，${activeSession?.sessionId ? '進入課堂' : '開始點名'}`}
-                          accessibilityState={{
-                            disabled: starting?.scope === scope,
-                            busy: isStarting,
-                          }}
-                          disabled={starting?.scope === scope}
-                          onPress={() =>
-                            activeSession?.sessionId
-                              ? openClassroom(course.groupId, course.name, activeSession.sessionId)
-                              : void startClassroom(course.groupId, course.name, course.role)
-                          }
-                          style={[s.primary, starting?.scope === scope && s.disabled]}
-                        >
-                          <Text style={s.primaryText}>
-                            {isStarting
-                              ? '正在開始…'
-                              : activeSession?.sessionId
-                                ? '進入課堂'
-                                : '開始點名'}
-                          </Text>
-                        </Pressable>
+                        {!activeSession?.sessionId && !canStartAttendance(course.role) ? (
+                          // 助教可進入已開始的課堂，但點名由授課教師開始（伺服器同樣拒絕）。
+                          <Text style={s.link}>點名由授課教師開始</Text>
+                        ) : (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`${course.name}，${activeSession?.sessionId ? '進入課堂' : '開始點名'}`}
+                            accessibilityState={{
+                              disabled: starting?.scope === scope,
+                              busy: isStarting,
+                            }}
+                            disabled={starting?.scope === scope}
+                            onPress={() =>
+                              activeSession?.sessionId
+                                ? openClassroom(
+                                    course.groupId,
+                                    course.name,
+                                    activeSession.sessionId,
+                                  )
+                                : void startClassroom(course.groupId, course.name, course.role)
+                            }
+                            style={[s.primary, starting?.scope === scope && s.disabled]}
+                          >
+                            <Text style={s.primaryText}>
+                              {isStarting
+                                ? '正在開始…'
+                                : activeSession?.sessionId
+                                  ? '進入課堂'
+                                  : '開始點名'}
+                            </Text>
+                          </Pressable>
+                        )}
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`${course.name}，成績簿`}

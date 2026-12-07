@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
-import { saveShopStorefront } from '../services/shopCatalog';
+import { loadShopMenu, loadShopStorefront, saveShopStorefront } from '../services/shopCatalog';
 import { useMerchantOrders } from '../hooks/useMerchantOrders';
 
 const mockRefreshProfile = jest.fn(async () => undefined);
@@ -22,8 +22,12 @@ jest.mock('../state/auth', () => ({
 jest.mock('../hooks/useMerchantOrders', () => ({
   useMerchantOrders: jest.fn(() => ({ loading: false, error: null, orders: [] })),
 }));
+let mockHubProps: { onAssignmentChange?: (id: string | null) => void; initialCafeteriaId?: string | null } = {};
 jest.mock('../screens/MerchantHubScreen', () => ({
-  MerchantHubScreen: () => null,
+  MerchantHubScreen: (props: typeof mockHubProps) => {
+    mockHubProps = props;
+    return null;
+  },
 }));
 jest.mock('../services/demoSession', () => ({
   shouldBlockForNoLogin: () => false,
@@ -184,4 +188,28 @@ test('大寫 HTTPS 可以存，NUL 的錯誤在該欄位下', async () => {
   expect(
     within(view.getByTestId('website-field')).getByText('請貼 https:// 開頭的網址'),
   ).toBeTruthy();
+});
+
+test('menu and hours edit the store being worked, not the first assignment', async () => {
+  mockAuth.profile.merchantAssignments = [
+    { status: 'active', schoolId: 'pu', cafeteriaId: 'cafe-a', cafeteriaName: '第一餐廳' },
+    { status: 'active', schoolId: 'pu', cafeteriaId: 'cafe-b', cafeteriaName: '第二餐廳' },
+  ];
+  const view = render(<ShopDockScreen />);
+  // 在「待接單」切到第二家店。
+  act(() => mockHubProps.onAssignmentChange?.('cafe-b'));
+  await act(async () => {
+    fireEvent.press(view.getByText('菜單'));
+  });
+  expect(loadShopMenu).toHaveBeenLastCalledWith('pu', 'cafe-b');
+  expect(view.getByText('目前門市：第二餐廳（在「待接單」切換門市）')).toBeTruthy();
+  await act(async () => {
+    fireEvent.press(view.getByText('營業'));
+  });
+  expect(loadShopStorefront).toHaveBeenLastCalledWith('pu', 'cafe-b');
+  // 回到訂單分頁時沿用同一家店，不跳回第一家。
+  await act(async () => {
+    fireEvent.press(view.getByText(/^待接單/));
+  });
+  expect(mockHubProps.initialCafeteriaId).toBe('cafe-b');
 });

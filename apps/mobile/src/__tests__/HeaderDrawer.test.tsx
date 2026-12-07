@@ -24,7 +24,13 @@ let mockReduceMotion = false;
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../state/notifications', () => ({ useNotifications: () => ({ unreadCount: 3 }) }));
 jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduceMotion }));
-const mockRoleFlags = { isTeacher: false, isStaff: false, isDepartmentHead: false, isAdmin: false };
+const mockRoleFlags = {
+  isStudent: true,
+  isTeacher: false,
+  isStaff: false,
+  isDepartmentHead: false,
+  isAdmin: false,
+};
 jest.mock('../hooks/usePermissions', () => ({
   usePermissions: () => ({
     displayName: '學生',
@@ -56,6 +62,7 @@ beforeEach(() => {
   headerDrawer.close();
   mockReduceMotion = false;
   Object.assign(mockRoleFlags, {
+    isStudent: true,
     isTeacher: false,
     isStaff: false,
     isDepartmentHead: false,
@@ -358,9 +365,21 @@ describe('我的工作 follows actual assignments, not a single primary role', (
   test('a primary admin role without this school membership is not offered school management', () => {
     withProfile({ role: 'admin' });
     mockRoleFlags.isAdmin = true;
+    mockRoleFlags.isStudent = false;
     const view = openDrawer();
     expect(view.queryByText('校園管理')).toBeNull();
-    expect(view.getByText('課程驗證管理')).toBeTruthy();
+    // 課程認證只在本校管理員、且有可用資料來源時出現。
+    expect(view.queryByText('課程驗證管理')).toBeNull();
+  });
+
+  test('students can open credit planning', () => {
+    expect(openDrawer().getByText('學分與畢業規劃')).toBeTruthy();
+  });
+
+  test('non-students are not offered credit planning that would block them', () => {
+    mockRoleFlags.isStudent = false;
+    mockRoleFlags.isTeacher = true;
+    expect(openDrawer().queryByText('學分與畢業規劃')).toBeNull();
   });
 
   test('facility staff keep their own work entry', () => {

@@ -2875,7 +2875,9 @@ function CoursePublishing({
     <Section>
       <Button label={`新增${kind}`} onPress={() => setOpen((value) => !value)} />
       <View style={{ display: open ? 'flex' : 'none' }}>
-        <Copy>發布後本課程成員就能查看。參考期限與單元可在網站設定。</Copy>
+        <Copy>
+          發布後本課程成員就能查看。在 App 發布的項目不帶參考期限與單元；需要設定時，請改到網站的課程頁發布。停止收件也請在網站操作。
+        </Copy>
         {(['materials', 'assignments', 'quizzes'] as const).map((target) => {
           const title =
             target === 'materials' ? '教材' : target === 'assignments' ? '作業' : '測驗';

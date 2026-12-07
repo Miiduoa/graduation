@@ -82,8 +82,11 @@ export { ordersForView, type MerchantOrderView } from '../features/merchantOrder
 export function MerchantHubScreen({
   view,
   onAssignmentChange,
+  initialCafeteriaId = null,
 }: {
   view?: MerchantOrderView;
+  /** 外層已選的門市；切換分頁重新掛載時沿用，不跳回第一家。 */
+  initialCafeteriaId?: string | null;
   /** 讓外層（店家工作台）知道現在看哪家店，分頁標題的數字才會對同一家店 */
   onAssignmentChange?: (cafeteriaId: string | null) => void;
 } = {}) {
@@ -95,8 +98,11 @@ export function MerchantHubScreen({
       ),
     [auth.profile?.merchantAssignments],
   );
-  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(
-    assignments[0]?.cafeteriaId ?? null,
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(() =>
+    initialCafeteriaId &&
+    assignments.some((assignment) => assignment.cafeteriaId === initialCafeteriaId)
+      ? initialCafeteriaId
+      : (assignments[0]?.cafeteriaId ?? null),
   );
   const [showAllOrders, setShowAllOrders] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);

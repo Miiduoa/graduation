@@ -124,9 +124,9 @@ function GuardedAdminDashboard(props: any) {
 
 function GuardLearnAdminCourseVerify(props: any) {
   return (
-    <RouteGuard requires="admin.course_verify">
+    <SchoolManagementGuard adminOnly>
       <AdminCourseVerifyScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 
