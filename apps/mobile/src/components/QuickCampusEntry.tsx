@@ -27,7 +27,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 
 /** Shown under the home composer when the full explanation is opened. */
 const PRIVACY_DETAIL =
-  '手機助理在裝置上回答。只有在你按下「用雲端 AI 找相關服務」時，才會把這次輸入的文字傳送到雲端，用來找出相關服務。';
+  '手機助理在裝置上回答。只有在你按下「雲端搜尋」時，才會把這次輸入的文字傳送到雲端，用來找出相關服務。';
 
 const favorites = [
   { label: '課表', phrase: '我的課表' },
@@ -169,9 +169,9 @@ function ScopedQuickCampusEntry({
     : ['圖書館開放時間', '公車到站時間'];
   // The home composer keeps one status line: what is happening now, else what leaves the phone.
   const footnote = asking
-    ? '手機助理正在回答，可隨時停止並保留問題。'
+    ? '回答中…'
     : modelBusy
-      ? '正在理解你的目標；可停止等待並繼續使用基本捷徑。'
+      ? '搜尋中…'
       : phrase && signedIn
         ? '選擇雲端搜尋會傳送這次輸入的文字。'
         : canAsk
@@ -578,7 +578,7 @@ function ScopedQuickCampusEntry({
       {!!phrase && signedIn && !asking && (
         <ActionPressable
           accessibilityRole="button"
-          accessibilityLabel={modelBusy ? '停止雲端搜尋' : '用雲端 AI 找相關服務'}
+          accessibilityLabel={modelBusy ? '停止雲端搜尋' : '雲端搜尋'}
           onPress={() => {
             if (modelBusy) {
               cancelAnalysis();
@@ -597,14 +597,9 @@ function ScopedQuickCampusEntry({
           }}
         >
           <Text style={{ color: textColor, ...typography.bodySmall, fontWeight: '600' }}>
-            {modelBusy ? '停止雲端搜尋' : '用雲端 AI 找相關服務'}
+            {modelBusy ? '停止雲端搜尋' : '雲端搜尋'}
           </Text>
         </ActionPressable>
-      )}
-      {!workspace && !!phrase && signedIn && !asking && (
-        <Text style={{ ...typography.caption, color: mutedColor }}>
-          手機助理在裝置上回答。選擇雲端搜尋會傳送這次輸入的文字。
-        </Text>
       )}
       {workspace && footnote ? (
         <View style={{ gap: 2 }}>
@@ -654,7 +649,7 @@ function ScopedQuickCampusEntry({
           accessibilityLiveRegion="polite"
           style={{ color: mutedColor, ...typography.bodySmall }}
         >
-          正在理解你的目標；可停止等待並繼續使用基本捷徑。
+          搜尋中…
         </Text>
       )}
 
@@ -717,24 +712,14 @@ function ScopedQuickCampusEntry({
         )
       ) : (
         <View style={{ gap: 10 }}>
-          {semantic?.source === 'model' ? (
+          {semantic?.source === 'model' && semantic.status === 'clarify' ? (
             <View style={{ gap: 5, paddingVertical: 12 }}>
-              <Text style={{ ...typography.bodySmall, color: textColor, fontWeight: '700' }}>
-                {semantic.status === 'clarify' ? '需要再確認' : '雲端搜尋結果'}
+              <Text style={{ ...typography.bodySmall, color: textColor, fontWeight: '700' }}>需要再確認</Text>
+              <Text style={{ ...typography.bodySmall, color: textColor }}>
+                {semantic.clarifyingQuestion || semantic.summary}
               </Text>
-              <Text style={{ ...typography.bodySmall, color: textColor }}>{semantic.summary}</Text>
-              {semantic.clarifyingQuestion ? (
-                <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-                  {semantic.clarifyingQuestion}
-                </Text>
-              ) : null}
             </View>
           ) : null}
-          {(shown?.status === 'error' || semantic?.status === 'unavailable') && (
-            <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-              雲端搜尋暫時無法使用，已改用關鍵字搜尋。
-            </Text>
-          )}
           {suggestions.length ? (
             <>
               {suggestions.map((action) => (
@@ -770,11 +755,6 @@ function ScopedQuickCampusEntry({
                     <Text style={{ ...typography.body, fontWeight: '600', color: textColor }}>
                       {action.label}
                     </Text>
-                    {action.accessNote ? (
-                      <Text style={{ ...typography.caption, color: mutedColor }}>
-                        {action.accessNote}
-                      </Text>
-                    ) : null}
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (
@@ -807,9 +787,7 @@ function ScopedQuickCampusEntry({
             </>
           ) : semantic?.status !== 'clarify' && !(submittedSearch === phrase && !canAsk) ? (
             <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-              {canAsk
-                ? '尚未找到對應服務，可以補充需求或詢問助理。'
-                : '尚未找到對應服務，試試其他關鍵字。'}
+              沒有找到對應服務
             </Text>
           ) : null}
         </View>

@@ -282,11 +282,13 @@ async def check_life_navigation_continuity(page, results):
         **scope, 'q': '館藏', 'access': 'public',
     }) + '#' + fragment)
     search = page.get_by_role('searchbox', name='快速找服務')
-    public = page.get_by_role('checkbox', name='只看免登入服務', exact=True)
+    # The visitor filter has no checkbox any more; an incoming access=public
+    # link shows a removable chip, which also serves as the state probe here.
+    public = page.get_by_role('button', name='移除免登入限制', exact=True)
     matches = page.locator('#life-service-results a')
     library = page.locator('#life-service-results a[href^="/library"]')
     await expect(search).to_have_value('館藏')
-    await expect(public).to_be_checked()
+    await expect(public).to_be_visible()
     await expect(matches).to_have_count(1)
     await expect(library).to_be_visible()
     await expect_address('館藏', 'public')
@@ -299,7 +301,7 @@ async def check_life_navigation_continuity(page, results):
     await expect_address('借書', 'public')
     await page.get_by_role('button', name='全部', exact=True).click()
     await expect_address('借書', 'public')
-    await public.check()
+    await expect(public).to_be_visible()
     await expect_address('借書', 'public')
     assert await page.evaluate('history.length') == history_length, (
         'Typing and category changes must replace the life entry, not add history entries'
@@ -323,7 +325,7 @@ async def check_life_navigation_continuity(page, results):
     await page.go_back()
     await expect_address('借書', 'public')
     await expect(search).to_have_value('借書')
-    await expect(public).to_be_checked()
+    await expect(public).to_be_visible()
     await expect(matches).to_have_count(1)
     await expect(library).to_be_visible()
     await page.go_forward()
@@ -333,11 +335,11 @@ async def check_life_navigation_continuity(page, results):
     await page.go_back()
     await expect_address('借書', 'public')
     await expect(search).to_have_value('借書')
-    await expect(public).to_be_checked()
+    await expect(public).to_be_visible()
     await page.reload(wait_until='load')
     await expect_address('借書', 'public')
     await expect(search).to_have_value('借書')
-    await expect(public).to_be_checked()
+    await expect(public).to_be_visible()
     await expect(matches).to_have_count(1)
     await no_overflow(page)
     await page.screenshot(
@@ -348,7 +350,7 @@ async def check_life_navigation_continuity(page, results):
     await page.get_by_role('button', name='清除搜尋', exact=True).click()
     await expect(search).to_have_value('')
     await expect(search).to_be_focused()
-    await expect(public).to_be_checked()
+    await expect(public).to_be_visible()
     await expect_address('', 'public')
 
     # DOM composition events test the controlled input's IME handlers. This is not
@@ -381,9 +383,9 @@ async def check_life_navigation_continuity(page, results):
     await search.press('Escape')
     await expect(search).to_have_value('')
     await expect_address('', 'public')
-    await expect(public).to_be_checked()
+    await expect(public).to_be_visible()
     assert await page.evaluate('history.length') == history_length
-    await page.get_by_role('button', name='顯示全部服務', exact=True).click()
+    await public.click()
     await expect(search).to_be_focused()
     await expect(page.get_by_role('button', name='全部', exact=True)).to_have_attribute(
         'aria-pressed', 'true',
@@ -996,11 +998,11 @@ async def check_progressive_service_menu(page):
 
 
 async def check_life_public_filter(page):
-    """The three-group life directory keeps public child entries reachable."""
-    await goto_path(page, '/life?campus=pu')
-    public_only = page.get_by_role('checkbox', name='只看免登入服務', exact=True)
-    await expect(public_only).not_to_be_checked()
-    await public_only.check()
+    """A shared visitor-only link keeps public child entries reachable."""
+    await goto_path(page, '/life?campus=pu&access=public')
+    public_only = page.get_by_role('button', name='移除免登入限制', exact=True)
+    await expect(public_only).to_be_visible()
+    assert await page.get_by_role('checkbox', name='只看免登入服務', exact=True).count() == 0
     results = page.locator('#life-service-results')
     links = results.locator('a[data-service-href]')
     public_services = {
@@ -1035,7 +1037,7 @@ async def check_life_public_filter(page):
     await page.wait_for_url(lambda value: urlparse(value).path == '/cafeteria')
     await page.go_back(wait_until='domcontentloaded')
     await page.wait_for_url(directory_url)
-    await expect(public_only).to_be_checked()
+    await expect(public_only).to_be_visible()
     await expect(search).to_have_value('餐廳')
     await expect(page.get_by_role('button', name='吃飯與住宿', exact=True)).to_have_attribute(
         'aria-pressed', 'true'
@@ -1045,10 +1047,15 @@ async def check_life_public_filter(page):
     assert parse_qs(urlparse(page.url).query) == {
         'campus': ['pu'], 'access': ['public'], 'group': ['daily'], 'q': ['餐廳'],
     }, page.url
-    await page.get_by_role('button', name='顯示全部服務', exact=True).click()
-    await expect(public_only).not_to_be_checked()
-    await expect(search).to_have_value('')
+    await public_only.click()
+    await expect(public_only).to_have_count(0)
     await expect(search).to_be_focused()
+    assert parse_qs(urlparse(page.url).query) == {
+        'campus': ['pu'], 'group': ['daily'], 'q': ['餐廳'],
+    }, page.url
+    await page.get_by_role('button', name='清除搜尋', exact=True).click()
+    await page.get_by_role('button', name='全部', exact=True).click()
+    await expect(search).to_have_value('')
     await expect(page.get_by_role('button', name='全部', exact=True)).to_have_attribute(
         'aria-pressed', 'true'
     )
@@ -1588,7 +1595,6 @@ async def check_home_font_preference(page):
             welcome = page.get_by_role('region', name=guest_welcome_title('pu'), exact=True)
             elements = {
                 'welcome title': welcome.get_by_role('heading', name=guest_welcome_title('pu'), exact=True),
-                'welcome body': welcome.locator('p').first,
                 'welcome action': welcome.get_by_role('link', name='查看所有校園服務', exact=True),
                 'timetable action': welcome.get_by_role('link', name='匯入我的課表', exact=True),
                 'page title': today.get_by_role('heading', name='今天', exact=True),
@@ -1892,7 +1898,7 @@ async def main():
             await expect(page.locator('#life-service-results a')).to_contain_text('圖書館')
             await search.fill('找不到的服務')
             await expect(page.get_by_role('heading', name='沒有找到符合的服務')).to_be_visible()
-            await page.get_by_role('button', name='顯示全部服務').click()
+            await page.get_by_role('button', name='清除關鍵字').click()
             await expect(search).to_be_focused()
             await expect(page.get_by_role('heading', name='出門與交通', exact=True)).to_be_visible()
             await page.get_by_role('button', name='吃飯與住宿', exact=True).click()

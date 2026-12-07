@@ -113,13 +113,6 @@ export function SchoolBrowsingControl({
             {closeControl}
           </View>
         )}
-        {!compactSearch && (
-          <Text style={s.pickerNote}>
-            {destination
-              ? `選擇學校後，直接開啟該校的${destination.title}。`
-              : '切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。'}
-          </Text>
-        )}
         <View style={compactSearch && s.compactSearchBar}>
           <View
             style={[
@@ -189,7 +182,7 @@ export function SchoolBrowsingControl({
         ) : (
           <View style={s.results}>
             <Text accessibilityLiveRegion="polite" style={s.resultCaption}>
-              {matches.length} 所學校{compactSearch ? '' : ' · 點選後切換公開資訊'}
+              {matches.length} 所學校
             </Text>
             <FlatList
               ref={resultsList}
@@ -320,11 +313,6 @@ export function SchoolBrowsingControl({
   return (
     <>
       <View style={compact ? s.compactBrowsing : s.browsing}>
-        {!compact ? (
-          <Text accessibilityRole="header" style={s.eyebrow}>
-            瀏覽校園
-          </Text>
-        ) : null}
         <Pressable
           accessibilityRole="button"
           accessible
@@ -345,11 +333,6 @@ export function SchoolBrowsingControl({
             {school.id ? (compact ? '切換' : '選擇其他學校') : '搜尋學校'}
           </Text>
         </Pressable>
-        {!compact ? (
-          <Text style={s.browsingNote}>
-            切換後，公開校園資訊會依學校更新。已登入的帳號、課班資格及校務資料權限不會跟著改變。
-          </Text>
-        ) : null}
       </View>
       {sheet}
     </>

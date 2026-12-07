@@ -608,7 +608,7 @@ test('hides the school login button when no usable school provider is listed', (
   setSchoolLoginProviderKinds([]);
   const landing = render(<LoginLandingScreen />);
   expect(
-    landing.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
+    landing.getByText('尚未開放學號登入。'),
   ).toBeTruthy();
   expect(landing.queryByTestId('school-login-start')).toBeNull();
   expect(landing.queryByText('前往學校登入')).toBeNull();
@@ -632,7 +632,7 @@ test('a release without school SSO keeps public and platform entries, but does n
   setSchoolLoginProviderKinds([]);
   const landing = render(<LoginLandingScreen />);
   expect(
-    landing.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
+    landing.getByText('尚未開放學號登入。'),
   ).toBeTruthy();
   expect(landing.queryByTestId('school-login-start')).toBeNull();
   fireEvent.press(landing.getByTestId('public-Map'));
@@ -683,6 +683,7 @@ test('the guest school-login entry always follows the selected university', () =
   expect(view.getByTestId('school-login-start').props.accessibilityHint).toBe(
     '學校帳號與 Google 帳號分開驗證。',
   );
+  expect(view.queryByText('手動匯入免登入學校；校方資料連線與平台帳號分開確認。')).toBeNull();
   expect(view.queryByTestId('school-login-hint')).toBeNull();
   expect(view.queryByText(/尚未開放學號登入/)).toBeNull();
   expect(view.queryByText('學校帳號（尚未開放）')).toBeNull();
@@ -697,7 +698,7 @@ test('the guest school-login entry always follows the selected university', () =
   expect(view.queryByTestId('school-login-start')).toBeNull();
   expect(view.getByTestId('school-login-hint')).toBeTruthy();
   expect(
-    view.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
+    view.getByText('尚未開放學號登入。'),
   ).toBeTruthy();
   expect(view.getByTestId('login-start')).toBeTruthy();
   mockSchool = { id: 'pu', name: '靜宜大學', shortName: '靜宜' };
@@ -712,13 +713,16 @@ test('the official TronClass directory opens without a nuni campus or account', 
   mockSchool = { id: '', name: '', shortName: '' };
   const view = render(<LoginLandingScreen />);
   // Without a campus there is nothing to import, so the disclosure does not promise it.
-  expect(view.getByText('學校官網、店家與教職員登入、失物招領')).toBeTruthy();
+  expect(view.getByTestId('login-more-entries').props.accessibilityHint).toBe(
+    '學校官網、店家與教職員登入、失物招領',
+  );
+  expect(view.queryByText('學校官網、店家與教職員登入、失物招領')).toBeNull();
   expect(view.queryByText(/匯入學校資料/)).toBeNull();
   openMoreEntries(view);
   expect(view.queryByTestId('school-import-start')).toBeNull();
   expect(view.queryByTestId('school-tronclass-open')).toBeNull();
   expect(view.queryByTestId('school-login-start')).toBeNull();
-  expect(view.getByText(/官網登入不會同步課程到 nuni/)).toBeTruthy();
+  expect(view.queryByText(/官網登入不會同步課程到 nuni/)).toBeNull();
   const directory = view.getByRole('link', { name: '在 TronClass 官網選校' });
   await act(async () => fireEvent.press(directory));
   expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledTimes(1);
@@ -741,7 +745,7 @@ describe('official school TronClass action on the guest landing', () => {
     mockSchool = { id, name, shortName: name };
     const view = render(<LoginLandingScreen />);
     expect(view.queryByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
-    expect(view.getByText(/在校方網站登入，不會同步到 nuni/)).toBeTruthy();
+    expect(view.queryByText(/在校方網站登入，不會同步到 nuni/)).toBeNull();
     await act(async () => fireEvent.press(view.getByTestId('school-tronclass-open')));
     expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledTimes(1);
     expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith(url);
@@ -916,7 +920,8 @@ test('public landing exposes school-scoped CourseCatalog Health Dormitory Career
   mockSchool = { id: 'ncku', name: '國立成功大學', shortName: '成大' };
   view.rerender(<LoginLandingScreen />);
   expect(view.getByRole('button', { name: '宿舍服務' })).toBeTruthy();
-  expect(view.getByText(/設備問題僅存為個人備忘/)).toBeTruthy();
+  expect(view.getByRole('button', { name: '宿舍服務' })).toHaveProp('accessibilityHint', expect.stringMatching(/設備問題僅存為個人備忘/));
+  expect(view.queryByText(/設備問題僅存為個人備忘/)).toBeNull();
   expect(view.queryByText(/單號|已送出給學校|查詢進度/)).toBeNull();
   expect(signInWithStudentId).not.toHaveBeenCalled();
 });
@@ -926,7 +931,7 @@ test('guest campus connection keeps the self-import path one tap away under 更�
   const view = render(<LoginLandingScreen />);
   expect(view.queryByTestId('school-login-start')).toBeNull();
   expect(
-    view.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
+    view.getByText('尚未開放學號登入。'),
   ).toBeTruthy();
   openMoreEntries(view);
   fireEvent.press(view.getByTestId('school-import-start'));

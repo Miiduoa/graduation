@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES, filterAssistantExperiences,
   type AssistantExperience, type AssistantExperienceCategory,
 } from '@campus/shared/src/assistantExperiences';
 import { ASSISTANT_ROLE_WORKFLOWS, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
-import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
@@ -22,7 +21,7 @@ import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
 import { resolveDashboardRole } from '../services/dashboardRole';
 import { mobileWorkspaceExperience, workspaceContextForRole, workspaceDraftParams } from '../services/workspaceEntry';
-import { canNavigateToMobileService, mobileAssistantServiceDestination, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
+import { canNavigateToMobileService, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
 import { isRouteRegistered, safeNavigate } from '../utils/safeNavigate';
 import { exploreCampusServices, guestCampusServices } from './guestCampusServices';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
@@ -112,7 +111,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   const [query, setQuery] = useState('');
   const [showAllServices, setShowAllServices] = useState(false);
   const { width, fontScale } = useWindowDimensions();
-  const [openError, setOpenError] = useState('');
   const terms = query.normalize('NFKC').trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
   const hasDirectory = isRouteRegistered(navigation, 'CampusHome');
   const services = (showAllServices || terms.length ? exploreCampusServices : guestCampusServices)
@@ -131,17 +129,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
     const context = experience.workContext === 'all' ? workContext === 'all' ? 'student' : workContext : experience.workContext;
     safeNavigate(navigation, assistantRoute, workspaceDraftParams(experience.prompt, context));
   };
-  const openService = async (experience: AssistantExperience) => {
-    setOpenError('');
-    const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
-    if (!destination) { setOpenError('現在無法開啟這項服務，請稍後再試。'); return; }
-    if (destination.kind === 'native') {
-      safeNavigate(navigation, destination.route, destination.params);
-      return;
-    }
-    try { await Linking.openURL(destination.url); }
-    catch { setOpenError('無法開啟網頁，請確認連線後再試。'); }
-  };
   const chooseCategory = (next: AssistantExperienceCategory | 'all') => {
     if (next === category) return;
     haptics.selection();
@@ -151,7 +138,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   const chooseContext = (next: AssistantWorkContext | 'all') => {
     animateNext();
     setContextOpen(false);
-    setOpenError('');
     if (next === workContext) return;
     haptics.selection();
     setWorkContext(next);
@@ -254,13 +240,11 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
             ))}
           </View>
         ) : null}
-        {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
         {!results.length && services.length > 0 ? (
-          <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
+          <Text style={s.description}>沒有相符的用法</Text>
         ) : !results.length ? (
           <View style={s.empty}>
             <Text style={s.emptyTitle}>還沒有符合的用法</Text>
-            <Text style={s.description}>換個關鍵字，或看看其他情境。</Text>
             <ActionPressable accessibilityRole="button" pressScale={1} onPress={resetFilters}
               style={({ pressed }) => [s.link, pressed && s.linkPressed]}>
               <Text style={s.linkText}>顯示全部用法</Text>
@@ -269,31 +253,16 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
         ) : groups.map((group) => (
           <View key={group.id} style={s.group}>
             <Text accessibilityRole="header" style={s.groupTitle}>{group.label}</Text>
-            {group.items.map((experience, index) => {
-              const service = getAssistantService(experience.serviceId);
-              const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
-              const web = destination?.kind === 'web';
-              return (
-                <View key={experience.id} style={[s.experience, index > 0 && s.experienceBorder]}>
-                  <ActionPressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
-                    accessibilityHint={experience.description} pressScale={1}
-                    onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.rowPressed]}>
-                    <Text style={s.experienceTitle}>{experience.title}</Text>
-                    <Ionicons accessible={false} name="arrow-forward" size={16} color={theme.colors.accent} />
-                  </ActionPressable>
-                  {service && destination ? (
-                    <ActionPressable accessibilityRole={web ? 'link' : 'button'}
-                      accessibilityLabel={`開啟${service.label}${web ? '網頁' : ''}，${experience.title}`}
-                      accessibilityHint={web ? '在瀏覽器開啟' : undefined} pressScale={1} hitSlop={{ bottom: 4 }}
-                      onPress={() => void openService(experience)} style={({ pressed }) => [s.serviceAction, pressed && s.linkPressed]}>
-                      <Text style={s.serviceMeta}>相關服務</Text>
-                      <Text style={s.serviceLink}>{service.label}</Text>
-                      {web ? <Text accessible={false} style={s.serviceLink}>↗</Text> : null}
-                    </ActionPressable>
-                  ) : null}
-                </View>
-              );
-            })}
+            {group.items.map((experience, index) => (
+              <View key={experience.id} style={[s.experience, index > 0 && s.experienceBorder]}>
+                <ActionPressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
+                  accessibilityHint={experience.description} pressScale={1}
+                  onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.rowPressed]}>
+                  <Text style={s.experienceTitle}>{experience.title}</Text>
+                  <Ionicons accessible={false} name="arrow-forward" size={16} color={theme.colors.accent} />
+                </ActionPressable>
+              </View>
+            ))}
           </View>
         ))}
       </FadeIn>
@@ -362,13 +331,6 @@ const createStyles = () => {
     },
     rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
     experienceTitle: { flex: 1, minWidth: 0, color: theme.colors.text, fontSize: 16, lineHeight: 24, fontWeight: '600' },
-    serviceAction: {
-      minHeight: 40, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6,
-      marginBottom: 4, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: theme.radius.sm,
-    },
-    serviceMeta: { color: theme.colors.muted, fontSize: 13, lineHeight: 20 },
-    serviceLink: { flexShrink: 1, color: theme.colors.accent, fontSize: 13, lineHeight: 20, fontWeight: '600' },
-    error: { color: theme.colors.danger, fontSize: 14, lineHeight: 22 },
     empty: { paddingVertical: 24, gap: 8 },
     emptyTitle: { color: theme.colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600' },
   });

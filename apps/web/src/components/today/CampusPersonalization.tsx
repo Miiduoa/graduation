@@ -222,7 +222,6 @@ function PreferenceEditor({
                     : null,
                 );
               }}
-              aria-describedby={`${id}-phase-hint`}
             >
               <option value="">依行程自動安排</option>
               {CAMPUS_PHASE_OPTIONS.map((option) => (
@@ -232,9 +231,6 @@ function PreferenceEditor({
               ))}
             </select>
           </label>
-          <p id={`${id}-phase-hint`} className={styles.hint}>
-            可以自己指定準備期間，結束後會自動恢復依行程安排。
-          </p>
           {phase ? (
             <div className={styles.dates}>
               <label className={styles.field} htmlFor={`${id}-start`}>
@@ -381,7 +377,6 @@ export function CampusPersonalization({
           </button>
         ) : null}
       </div>
-      {editing && <p className={styles.storage}>偏好儲存在這台裝置。</p>}
       {storageError || failed ? (
         <p ref={saveError} className={styles.error} role="alert" tabIndex={-1}>
           {storageError || '這次未能儲存。你的選擇還在，請稍後再試。'}

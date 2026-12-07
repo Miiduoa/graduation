@@ -43,7 +43,7 @@ beforeEach(() => {
 test('搜尋正規化代號、中文名與簡稱，完全相符優先且不自動選校', async () => {
   const view = render(<SchoolBrowsingControl />);
   fireEvent.press(view.getByLabelText('目前瀏覽埔里學院，選擇其他學校'));
-  await waitFor(() => expect(view.getByText('5 所學校 · 點選後切換公開資訊')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('5 所學校')).toBeTruthy());
   const input = view.getByLabelText('搜尋學校');
   fireEvent.changeText(input, ' Ｐ Ｕ ');
   expect(view.getAllByLabelText(/^選擇.*學/).map(row => row.props.accessibilityLabel))
@@ -52,7 +52,7 @@ test('搜尋正規化代號、中文名與簡稱，完全相符優先且不自�
   for (const query of ['Nc Cu', '政 大', '國立政治大學']) {
     fireEvent.changeText(input, query);
     expect(view.getByLabelText('選擇國立政治大學')).toBeTruthy();
-    expect(view.getByText('1 所學校 · 點選後切換公開資訊')).toBeTruthy();
+    expect(view.getByText('1 所學校')).toBeTruthy();
   }
   fireEvent.changeText(input, '台 大');
   expect(view.getByLabelText('選擇國立臺灣大學')).toBeTruthy();
@@ -62,7 +62,7 @@ test('搜尋正規化代號、中文名與簡稱，完全相符優先且不自�
   expect(view.getByText('Providence University')).toBeTruthy();
   expect(view.getByText('Providence University')).toBeTruthy();
   expect(view.getByLabelText('選擇靜宜大學').props.accessibilityHint).toBe('Providence University');
-  expect(view.getByText('1 所學校 · 點選後切換公開資訊')).toBeTruthy();
+  expect(view.getByText('1 所學校')).toBeTruthy();
   expect(mockSetSelection).not.toHaveBeenCalled();
   fireEvent.press(view.getByLabelText('選擇靜宜大學'));
   expect(mockSetSelection).toHaveBeenCalledWith(expect.objectContaining({ schoolId: 'pu' }));
@@ -91,7 +91,7 @@ test('first-time picker does not preselect a campus; tapping a search match is a
   mockSchool = { id: '', name: '尚未選校' };
   const view = render(<SchoolBrowsingControl />);
   fireEvent.press(view.getByRole('button', { name: '選擇我的學校' }));
-  await view.findByText('5 所學校 · 點選後切換公開資訊');
+  await view.findByText('5 所學校');
   expect(view.queryByText('目前選擇')).toBeNull();
   fireEvent.changeText(view.getByTestId('school-picker-search'), '台大');
   expect(mockSetSelection).not.toHaveBeenCalled();

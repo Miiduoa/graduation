@@ -20,7 +20,6 @@ import {
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
 import { interpretCampusRequest } from '@/lib/campusIntentClient';
-import { serviceAccessConditions } from '@/lib/campusServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import {
   answerPublicCourseQuestion,
@@ -305,16 +304,11 @@ export function QuickCampusEntry({
           {active?.state === 'loading'
             ? publicIntent
               ? '正在查詢課程…'
-              : 'AI 正在理解…'
+              : '搜尋中…'
             : publicIntent
               ? '查詢公開課程'
-              : '用 AI 理解這句話'}
+              : '找相關服務'}
         </button>
-        <span className={styles.hint}>
-          {publicIntent
-            ? '從校方公開資料找課，可接著查看完整課程。'
-            : '語音完成後會自動分析轉寫文字；打字則由你決定是否送出。'}
-        </span>
       </div>
     ) : null;
 
@@ -415,7 +409,6 @@ export function QuickCampusEntry({
               交給校園助理
             </Link>
           )}
-          <span className={styles.hint}>把這段需求帶入助理，檢查後再送出。</span>
         </div>
       ) : null}
       {!phrase ? (
@@ -458,7 +451,7 @@ export function QuickCampusEntry({
             <p role="status" className={styles.hint}>
               {publicIntent
                 ? '正在讀取校方公開課程…'
-                : 'AI 正在理解你想完成的事情，不會直接執行操作。'}
+                : '搜尋中…'}
             </p>
           )}
           {publicAnswer?.read ? (
@@ -466,45 +459,34 @@ export function QuickCampusEntry({
           ) : publicAnswer ? (
             <p role="status">{publicAnswer.content}</p>
           ) : null}
-          {aiResult?.source === 'model' && (
-            <div className={styles.understanding}>
-              <strong>{aiResult.status === 'clarify' ? '需要再確認一下' : 'AI 理解的需求'}</strong>
-              <p>{aiResult.summary}</p>
-              {aiResult.clarifyingQuestion && <p>{aiResult.clarifyingQuestion}</p>}
-            </div>
-          )}
-          {(active?.state === 'error' || aiResult?.status === 'unavailable') && (
+          {aiResult?.source === 'model' &&
+            (aiResult.status === 'clarify' ? (
+              <div className={styles.understanding}>
+                <strong>需要再確認一下</strong>
+                <p>{aiResult.clarifyingQuestion || aiResult.summary}</p>
+              </div>
+            ) : (
+              <p className={styles.srOnly} role="status">
+                {aiResult.summary}
+              </p>
+            ))}
+          {active?.state === 'error' && active.message && (
             <p role="status" className={styles.hint}>
-              {active?.message || 'AI 暫時無法使用。以下是基本關鍵字捷徑，並非 AI 理解結果。'}
+              {active.message}
             </p>
           )}
-          {!canInterpret && !serviceIntent && !publicIntent && (
+          {!canInterpret && !serviceIntent && !publicIntent &&
+            ((!campusReady && selection?.catalogStatus === 'error') || account.status === 'error') && (
             <p className={styles.hint}>
-              {!campusReady
-                ? selection?.catalogStatus === 'error'
-                  ? '暫時無法確認校園；你可以先搜尋服務，重新確認校園後再分析需求。'
-                  : '正在確認校園；你可以先搜尋服務，輸入的文字會保留。'
-                : account.status === 'checking'
-                  ? '正在確認帳號；你可以先搜尋服務。'
-                  : account.status === 'signing-out'
-                    ? '正在確認登出狀態；公開服務仍可瀏覽。'
-                    : account.status === 'error'
-                      ? '暫時無法確認帳號；公開服務仍可瀏覽，請重新確認登入狀態後使用助理。'
-                      : platformAudience
-                        ? '服務捷徑可直接開啟；複合需求可以交給目前帳號的校園助理。'
-                        : '目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'}
+              {account.status === 'error' ? '暫時無法確認帳號。' : '暫時無法確認校園。'}
             </p>
           )}
           {publicAnswer ||
           publicIntent ||
           serviceIntent?.kind === 'catalog' ? null : actions.length ? (
             <>
-              <p className={styles.resultHeading}>
-                {semanticActions ? 'AI 建議先開啟' : '基本快速入口'}
-              </p>
               <div className={styles.actionGrid}>
                 {actions.map((action) => {
-                  const condition = serviceAccessConditions(action).join(' · ');
                   return (
                     <Link
                       key={action.href}
@@ -515,7 +497,6 @@ export function QuickCampusEntry({
                       <span>
                         <span className={styles.actionHeading}>
                           <strong>{action.name}</strong>
-                          {condition && <span className={styles.availability}>{condition}</span>}
                         </span>
                         {aiResult?.previews
                           ?.filter((preview) => preview.destination === action.destination)
@@ -541,7 +522,7 @@ export function QuickCampusEntry({
               </div>
             </>
           ) : !publicAnswer && !publicIntent && aiResult?.status !== 'clarify' ? (
-            <p className={styles.noMatch}>沒有找到明確入口，可以補充需求或詢問校園助理。</p>
+            <p className={styles.noMatch}>沒有找到對應服務</p>
           ) : null}
           <div className={styles.footerLinks}>
             <Link href={searchHref} onClick={navigateQuick}>

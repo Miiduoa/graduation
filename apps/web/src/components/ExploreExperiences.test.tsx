@@ -17,26 +17,23 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-it('opens a supported question as a draft while keeping the campus and direct service available', () => {
+it('opens a supported question as a draft while keeping the campus, with no captions under each example', () => {
   render(<ExploreExperiences />);
   const card = screen.getByRole('article', { name: '下一堂課的教室與時間' });
   const ask = within(card).getByRole('link', { name: '下一堂課的教室與時間' });
-  // The link says what happens: the question is only placed in the box, never sent.
-  expect(ask.getAttribute('aria-describedby')).toBeTruthy();
-  expect(document.getElementById(ask.getAttribute('aria-describedby')!)?.textContent).toMatch(
-    /放進問題欄，送出前可以修改/,
-  );
+  expect(ask.getAttribute('aria-describedby')).toBeNull();
   const url = new URL(ask.getAttribute('href')!, 'https://nuni.tw');
   expect(url.pathname).toBe('/ai-assistant');
   expect(url.searchParams.get('q')).toBe('下一堂課在哪，幾點');
   expect(url.searchParams.get('taskProfile')).toBe('student');
   expect(url.searchParams.get('campus')).toBe('pu');
   expect([...url.searchParams.keys()].sort()).toEqual(['campus', 'q', 'taskProfile']);
-  expect(
-    within(card)
-      .getByRole('link', { name: /開啟相關服務/ })
-      .getAttribute('href'),
-  ).toBe('/timetable?campus=pu');
+  expect(screen.queryByRole('link', { name: /開啟相關服務/ })).toBeNull();
+  for (const caption of ['可直接瀏覽', '儲存在此裝置', '個助理範例', '放進問題欄', '送出前可以修改']) {
+    expect(screen.queryByText(caption, { exact: false })).toBeNull();
+  }
+  // Role names stay in the 身分 chips, not as a label above every example.
+  expect(within(card).queryByText('學生')).toBeNull();
 });
 
 it('keeps public experiences available for a chosen role and carries that role into its question', () => {
@@ -66,7 +63,7 @@ it('finds a service without an assistant example and keeps the current campus', 
   render(<ExploreExperiences />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '失物招領' } });
   const result = within(screen.getByRole('region', { name: '服務' })).getByRole('link', {
-    name: /失物招領.*nuni 帳號/,
+    name: '失物招領',
   });
   expect(result.getAttribute('href')).toBe('/lost-found?campus=pu');
   expect(screen.queryByRole('heading', { name: '換個關鍵字試試看' })).toBeNull();

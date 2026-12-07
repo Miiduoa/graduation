@@ -128,11 +128,6 @@ export function SchoolSelector({
 
   const content = (
     <div className={styles.content}>
-      <p id={`${id}-description`} className={styles.description}>
-        {variant === 'timetable'
-          ? '選擇上課的學校，就能匯入課表或手動排課。'
-          : '選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。'}
-      </p>
       {pending ? (
         <p role="status" className={styles.state}>
           正在載入校園目錄…
@@ -209,7 +204,7 @@ export function SchoolSelector({
                 ? results.length
                   ? `找到 ${results.length} 所校園`
                   : '找不到符合的校園，請試試其他名稱。'
-                : `共 ${results.length} 所校園可供瀏覽`}
+                : ''}
             </p>
             {query && (
               <Button
@@ -267,7 +262,7 @@ export function SchoolSelector({
                 label="瀏覽校園"
                 value={selection.requestedUnavailable ? '__unavailable' : selection.selectedSchoolId ?? ''}
                 onChange={(event) => chooseSchool(event.target.value || null)}
-                aria-describedby={`${id}-description${pinned ? ` ${id}-pinned` : ''}`}
+                aria-describedby={pinned ? `${id}-pinned` : undefined}
                 options={[
                   ...(selection.requestedUnavailable
                     ? [{ value: '__unavailable', label: '請重新選擇校園', disabled: true }]
@@ -281,7 +276,7 @@ export function SchoolSelector({
               />
               {pinned && (
                 <p id={`${id}-pinned`} className={styles.state}>
-                  目前選擇的校園不符合搜尋，已保留原選擇；搜尋不會自動切換校園。
+                  目前選擇的校園不在搜尋結果中。
                 </p>
               )}
             </>

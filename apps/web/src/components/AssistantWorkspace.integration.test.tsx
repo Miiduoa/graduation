@@ -146,6 +146,8 @@ it('describes that a home Enter sends, asking for consent first when needed', ()
   const homeDraft = screen.getByLabelText('想完成的事');
   const hint = document.getElementById(homeDraft.getAttribute('aria-describedby')!);
   expect(hint?.textContent).toBe('Enter 送出；需要時會先徵求同意，排程會先預覽');
+  // No standing "confirmed before sending" disclaimer under the home composer.
+  expect(screen.queryByText('內容會先確認再送出')).toBeNull();
   expect(screen.getByRole('button', { name: '開啟助理' })).toBeTruthy();
   fireEvent.change(homeDraft, { target: { value: '協助我思考報告的開場' } });
   expect(screen.getByRole('button', { name: '傳送給助理' })).toBeTruthy();

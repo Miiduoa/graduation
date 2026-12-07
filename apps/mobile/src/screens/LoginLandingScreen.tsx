@@ -194,7 +194,7 @@ export default function LoginLandingScreen() {
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
   const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
-  // Only a settled guest gets the "sign in to nuni first" wording; recovery states keep theirs.
+  // Only a settled guest is told to sign in to nuni first; recovery states keep their wording.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   // The school's course destination sits with the account actions; a second one waits under 更多入口.
   const courseAction = hasWorkspace ? 'workspace' : tronClassEntry ? 'portal' : null;
@@ -228,7 +228,6 @@ export default function LoginLandingScreen() {
   }, [hasSchool, school.id, availabilityAttempt]);
 
   const services: readonly LandingService[] = hasSchool ? landingServices : platformReady ? [] : guestCampusServices;
-  const portalNote = '在校方網站登入，不會同步到 nuni 或綁定 Google 帳號。';
   // Manual import needs a campus; without one the disclosure must not promise it.
   const moreSummary = hasSchool
     ? '匯入學校資料、店家與教職員登入、失物招領'
@@ -238,11 +237,6 @@ export default function LoginLandingScreen() {
       無法開啟學校網站，請稍後再試。
     </Text>
   ) : null;
-  const zoneFootnote = courseAction === 'workspace'
-    ? guest ? '需登入 nuni 並連接靜宜帳號。' : '需連接自己的靜宜帳號。'
-    : courseAction === 'portal'
-      ? portalNote
-      : null;
   const personalPlanner = (
     <View style={s.planner}>
       {platformReady ? (
@@ -318,9 +312,6 @@ export default function LoginLandingScreen() {
                 {ACCOUNT_TERMS.platformAccount}
               </Text>
             </View>
-            {!platformReady && (
-              <Text style={s.body}>{ACCOUNT_TERMS.platformAccountHint}</Text>
-            )}
             {auth.pendingLogout || auth.error ? (
               <View style={s.alertBox}>
                 <Text accessibilityRole="alert" style={s.alertText}>
@@ -407,9 +398,8 @@ export default function LoginLandingScreen() {
           {/* Arrives after the timetable loads, so it sits below the primary action instead of pushing it. */}
           {currentClassCue ? (
             <View style={s.classCue}>
-              <Text accessibilityRole="header" style={s.classCueTitle}>nuni 課堂提醒</Text>
+              <Text accessibilityRole="header" style={s.classCueTitle}>課堂提醒</Text>
               <Text style={s.body}>{currentClassCue.summary}</Text>
-              <Text style={s.footnote}>依據這個帳號在本機儲存的課表</Text>
               <ActionPressable
                 accessibilityRole="button"
                 onPress={currentClassCue.open}
@@ -441,12 +431,11 @@ export default function LoginLandingScreen() {
                     color={theme.colors.muted}
                   />
                   <Text style={s.statusText} testID="school-login-hint" accessibilityLiveRegion="polite">
-                    {/* Manual import lives under 更多入口; the hint says where, not just that it exists. */}
                     {schoolLoginState === 'error'
-                      ? '無法確認學校登入方式，可在「更多入口」手動匯入。'
+                      ? '無法確認學校登入方式。'
                       : checkingSchoolLogin
                         ? '正在確認學校登入方式…'
-                        : '尚未開放學號登入，可在「更多入口」手動匯入。'}
+                        : '尚未開放學號登入。'}
                   </Text>
                 </View>
               )}
@@ -464,6 +453,7 @@ export default function LoginLandingScreen() {
                 <ActionPressable
                   testID="school-tronclass-connect"
                   accessibilityRole="button"
+                  accessibilityHint={guest ? '需登入 nuni 並連接靜宜帳號。' : '需連接自己的靜宜帳號。'}
                   style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
                   onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
                 >
@@ -484,7 +474,6 @@ export default function LoginLandingScreen() {
               {courseAction === 'portal' ? portalFailure : null}
             </View>
           ) : null}
-          {zoneFootnote ? <Text style={s.footnote}>{zoneFootnote}</Text> : null}
         </FadeIn>
 
         {/* Zone 2 — what works without signing in (and the student's own day once signed in). */}
@@ -515,7 +504,6 @@ export default function LoginLandingScreen() {
                   styles={s}
                   testID={`public-${route}`}
                   title={title}
-                  detail={landingServiceDetails[route]}
                   accessibilityHint={landingServiceDetails[route]}
                   icon={icon}
                   onPress={() => safeNavigate(navigation, route)}
@@ -543,7 +531,6 @@ export default function LoginLandingScreen() {
           >
             <View style={s.rowCopy}>
               <Text style={s.disclosureTitle}>更多入口</Text>
-              <Text style={s.rowDetail}>{moreSummary}</Text>
             </View>
             <DisclosureChevron expanded={showMore} color={theme.colors.textSecondary} size={16} />
           </ActionPressable>
@@ -558,7 +545,7 @@ export default function LoginLandingScreen() {
                     testID="school-import-start"
                     title="匯入課表、成績或活動"
                     accessibilityLabel="匯入課表、成績或活動"
-                    detail="支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。"
+                    accessibilityHint="支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。"
                     icon="cloud-upload-outline"
                     onPress={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
                   />
@@ -569,7 +556,6 @@ export default function LoginLandingScreen() {
                     external
                     testID="school-tronclass-open"
                     title={`開啟學校官方 ${tronClassEntry.label}`}
-                    detail={portalNote}
                     icon="globe-outline"
                     onPress={() => void openTronClass()}
                   />
@@ -581,7 +567,6 @@ export default function LoginLandingScreen() {
                   external
                   title={TRONCLASS_LOGIN_DIRECTORY.label}
                   accessibilityHint={TRONCLASS_LOGIN_DIRECTORY.description}
-                  detail={!tronClassEntry ? '官網登入不會同步課程到 nuni。' : undefined}
                   icon="school-outline"
                   onPress={() => void openTronClassDirectory()}
                 />
@@ -603,7 +588,6 @@ export default function LoginLandingScreen() {
                   title={dailyWorkEntry.title}
                   accessibilityLabel={dailyWorkEntry.label}
                   accessibilityHint={dailyWorkEntry.detail}
-                  detail={dailyWorkEntry.detail}
                   icon="reader-outline"
                   onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })}
                 />
@@ -617,7 +601,6 @@ export default function LoginLandingScreen() {
                       external={web}
                       title={title}
                       accessibilityHint={entry.detail}
-                      detail={entry.detail}
                       icon={web ? 'business-outline' : entry.id === 'merchant' ? 'storefront-outline' : 'reader-outline'}
                       onPress={() => openGuide(entry)}
                     />
@@ -634,7 +617,6 @@ export default function LoginLandingScreen() {
                   title="失物招領"
                   accessibilityLabel="開啟平台失物招領"
                   accessibilityHint="需登入 Google 帳號"
-                  detail="需登入 Google 帳號"
                   icon="search-outline"
                   onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
                 />
@@ -643,12 +625,10 @@ export default function LoginLandingScreen() {
                   testID="oral-exam-demo-start"
                   title="口試示範工作區"
                   accessibilityLabel="開啟口試示範工作區"
-                  detail="使用本機示範資料，不會寫入正式資料庫。"
                   icon="flask-outline"
                   onPress={() => safeNavigate(navigation, 'OralExamDemo')}
                 />
               </View>
-              <Text style={s.footnote}>店家與教師使用 Google 帳號，校方人員與管理員需使用已授權帳號。</Text>
             </View>
           ) : null}
         </FadeIn>

@@ -161,7 +161,6 @@ it('preserves the browsing campus on school records, student card, library and s
     expect(target.pathname).toBe(pathname);
     expect(Object.fromEntries(target.searchParams)).toEqual({ ...extra, schoolId: 'pu', campus: 'pu', school: 'PU' });
   }
-  expect(screen.getByText(/兩個帳號目前分別管理/)).toBeTruthy();
   const googleLogin = linkUrl('用 Google 登入平台服務');
   expect(googleLogin.pathname).toBe('/login');
   expect(Object.fromEntries(googleLogin.searchParams)).toEqual({
@@ -386,6 +385,8 @@ it('does not expose a Firebase creator timeline for a Google-only platform accou
 it('leads with the account summary, then the student card, connected accounts and settings rows', async () => {
   render(<ProfilePage />);
   await screen.findByText('私人資料 A');
+  // The page is short enough to scan; no in-page table of contents.
+  expect(screen.queryByRole('navigation', { name: '個人中心分區' })).toBeNull();
   const personal = screen.getByRole('region', { name: '個人資料' });
   const card = screen.getByRole('link', { name: /數位學生證/ });
   const connections = screen.getByRole('region', { name: '帳號與連線' });

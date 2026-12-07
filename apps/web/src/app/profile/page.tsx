@@ -18,7 +18,6 @@ import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { MySocialProfile } from './MySocialProfile';
-import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './profile.module.css';
 
 type Profile = Partial<
@@ -165,7 +164,6 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
           <p>{profile.bio}</p>
         </div>
       )}
-      <p className={styles.note}>學號、系所與年級是你填寫的資料；課程與成績請以學校紀錄為準。</p>
     </section>
   );
 }
@@ -352,7 +350,6 @@ export default function ProfilePage() {
             ) : hasCourseAccount ? (
               <section className={styles.summary}>
                 <h3>我的公開交流</h3>
-                <p>使用目前的 {ACCOUNT_TERMS.platformAccount}參與跨校話題。</p>
                 {/* The Google account panel below owns this screen's primary action (查看我的課程). */}
                 <Link className="btn" href={href('/social')} transitionTypes={['nav-forward']}>
                   前往跨校交流
@@ -360,13 +357,10 @@ export default function ProfilePage() {
               </section>
             ) : needsSignIn ? (
               <section className={styles.summary}>
-                <h3>登入後，查看你的資料</h3>
-                <p>用同一個帳號接續課程與公開交流；課表匯入與外觀設定可以先使用。</p>
+                <h3>尚未登入</h3>
                 <Link className="btn primary" href={href(loginHref(profileReturn))}>登入帳號</Link>
               </section>
-            ) : (
-              <p className={styles.sectionDescription}>帳號確認完成後，會顯示你的資料與常用入口。</p>
-            )}
+            ) : null}
           </section>
           <Link
             href={href('/student-card')}
@@ -393,9 +387,6 @@ export default function ProfilePage() {
               <StatusRow title="Google 帳號" {...googleRow} />
               <StatusRow title="學校帳號" {...schoolRow} />
             </ul>
-            <p className={styles.sectionDescription}>
-              兩個帳號目前分別管理：學校帳號查看校務紀錄，{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務。
-            </p>
             <NuniAccountPanel />
           </section>
         </div>

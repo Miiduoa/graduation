@@ -5,13 +5,6 @@
   min-width: 0;
   font-size: var(--font-body-size);
 }
-.introduction {
-  margin: 0;
-  max-width: 62em;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.75;
-}
 .finder {
   container: service-directory-finder / inline-size;
   display: grid;
@@ -32,9 +25,20 @@
   white-space: nowrap;
   border: 0;
 }
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .searchRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
   padding: 3px;
@@ -50,26 +54,6 @@
   min-height: 48px;
   padding-left: 14px;
   color: var(--muted);
-}
-.searchSubmit {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 10px 18px;
-  color: var(--brand);
-  background: var(--bg-soft);
-  border: 0;
-  border-radius: calc(var(--radius-lg) - 3px);
-  font: inherit;
-  font-size: var(--font-label-size);
-  font-weight: 600;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-.searchSubmit > svg {
-  display: none;
 }
 .searchField > svg {
   flex-shrink: 0;
@@ -200,15 +184,6 @@
     color var(--motion-fast) var(--ease-out),
     transform var(--duration-instant) var(--ease-standard);
 }
-.categoryCount {
-  min-width: 1.25em;
-  color: inherit;
-  opacity: 0.75;
-  font-size: var(--font-label-sm-size);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  text-align: center;
-}
 /* A 44px target around the compact chip. */
 .categories button::after {
   content: '';
@@ -242,23 +217,6 @@
 .resultsTitle:focus {
   outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
-}
-.publicFilter {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding-inline: 2px;
-  color: var(--muted);
-  font-size: var(--font-label-size);
-  cursor: pointer;
-}
-.publicFilter input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--brand);
 }
 .groups {
   display: grid;
@@ -305,7 +263,7 @@
   margin-top: 4px;
   margin-bottom: 16px;
 }
-/* Names carry the navigation; access requirements remain beside the action. */
+/* Rows carry only the service name; no per-row caption. */
 .serviceList {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -321,8 +279,8 @@
 .service {
   position: relative;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto 1.125rem;
-  grid-template-areas: 'icon body access go';
+  grid-template-columns: 28px minmax(0, 1fr) 1.125rem;
+  grid-template-areas: 'icon body go';
   align-items: center;
   column-gap: 14px;
   min-height: 64px;
@@ -335,9 +293,6 @@
 }
 .service > .serviceBody {
   grid-area: body;
-}
-.service > .access {
-  grid-area: access;
 }
 .service > svg {
   grid-area: go;
@@ -352,49 +307,16 @@
   height: 28px;
   color: var(--text);
 }
-/* The suggested starting point carries a rule beside its row as well as text. */
-.serviceRow[data-recommended] {
-  box-shadow: inset 3px 0 0 var(--brand);
-}
-.serviceRow[data-recommended] .service {
-  padding-inline-start: 14px;
-}
 .serviceBody {
   min-width: 0;
 }
-.serviceTitle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-}
-.serviceTitle :is(h3, h4) {
+.serviceBody :is(h3, h4) {
   margin: 0;
   color: var(--text);
   font-size: var(--font-body-size);
   line-height: 1.5;
   font-weight: 650;
   overflow-wrap: anywhere;
-}
-.access {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  min-width: 0;
-  max-width: 12rem;
-  justify-self: end;
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  line-height: 1.6;
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-.recommended {
-  color: var(--brand);
-  font-size: var(--font-label-sm-size);
-  font-weight: 600;
-  line-height: 1.5;
 }
 .related {
   margin: -4px 10px 0 calc(28px + 14px + 10px);
@@ -432,10 +354,6 @@
   transition:
     background-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
-}
-.related small {
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
 }
 .related svg {
   margin-left: auto;
@@ -504,9 +422,6 @@
   flex-shrink: 0;
 }
 @media (hover: hover) and (pointer: fine) {
-  .searchSubmit:hover {
-    background: var(--accent-soft);
-  }
   .service:hover,
   .clearSearch:hover {
     background: var(--bg-soft);
@@ -519,9 +434,6 @@
   .related summary:hover {
     color: var(--brand);
   }
-}
-.searchSubmit:active {
-  background: var(--panel2);
 }
 .categories button:active {
   transform: scale(0.97);
@@ -549,18 +461,15 @@
   }
 }
 /* Match the service columns to available content and text size, including
-   desktop sidebars and enlarged type. Keep the access label with its row. */
+   desktop sidebars and enlarged type. */
 @container service-directory (max-width: 38em) {
   .service {
-    grid-template-columns: 1.75rem minmax(0, 1fr) auto 1.125rem;
+    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
     column-gap: 12px;
   }
   .icon {
     width: 1.75rem;
     height: 1.75rem;
-  }
-  .access {
-    max-width: 8rem;
   }
   .related {
     margin-left: calc(1.75rem + 12px + 8px);
@@ -578,7 +487,7 @@
     max-width: none;
   }
   .service {
-    grid-template-columns: 1.75rem minmax(0, 1fr) auto 1.125rem;
+    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
     min-height: 60px;
     column-gap: 12px;
     padding: 12px 4px;
@@ -586,9 +495,6 @@
   .icon {
     width: 1.75rem;
     height: 1.75rem;
-  }
-  .access {
-    max-width: 8rem;
   }
   .related {
     margin-left: calc(1.75rem + 12px + 4px);
@@ -629,7 +535,7 @@
     width: 1.5rem;
   }
   .service {
-    grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.125rem;
+    grid-template-columns: 1.5rem minmax(0, 1fr) 1.125rem;
   }
   .related {
     margin-left: calc(1.5rem + 10px + 2px);
@@ -639,56 +545,9 @@
     padding-inline: 12px;
   }
 }
-/* Keep names readable when the content is narrow relative to the chosen text
-   size. Access is decision-making information, so it gets its own line. */
-@container service-directory (max-width: 20em) {
-  .service {
-    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
-    grid-template-areas:
-      'icon body go'
-      '. access access';
-    row-gap: 4px;
-  }
-  .access {
-    max-width: none;
-    align-items: flex-start;
-    justify-self: start;
-    text-align: start;
-  }
-}
-.service:not(:has(> .access)) {
-  grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
-  grid-template-areas: 'icon body go';
-}
-/* Use a single search row on compact phones. At larger text sizes, give
-   the input its own line again once even the icon action would crowd it. */
 @container service-directory-finder (max-width: 21em) {
-  .searchSubmit {
-    display: grid;
-    place-items: center;
-    min-width: 48px;
-    padding: 0 10px;
-  }
-  .searchSubmit > svg {
-    display: block;
-  }
-  .searchSubmit > span,
-  .searchField > svg {
-    display: none;
-  }
   .searchField {
     padding-left: 12px;
-  }
-}
-@container service-directory-finder (max-width: 14em) {
-  .searchRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .searchSubmit > svg {
-    display: none;
-  }
-  .searchSubmit > span {
-    display: inline;
   }
 }
 /* Selection stays distinguishable without colour in Windows high contrast. */
@@ -698,10 +557,6 @@
     background: Highlight;
     color: HighlightText;
     border-color: Highlight;
-  }
-  .serviceRow[data-recommended] {
-    box-shadow: none;
-    border-inline-start: 3px solid Highlight;
   }
   .group {
     border-top-color: CanvasText;
@@ -713,7 +568,7 @@
 }
 :global([data-reduced-motion='true'])
   .directory
-  :is(.service, .categories button, .clearSearch, .searchSubmit, .related a, .related summary) {
+  :is(.service, .categories button, .clearSearch, .related a, .related summary) {
   transition: none;
 }
 :global([data-reduced-motion='true']) .directory .categories button:active {
@@ -721,7 +576,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .directory
-    :is(.service, .categories button, .clearSearch, .searchSubmit, .related a, .related summary) {
+    :is(.service, .categories button, .clearSearch, .related a, .related summary) {
     transition: none;
   }
   .directory .categories button:active {
@@ -743,7 +598,4 @@
   gap: 14px;
   min-height: 64px;
   padding: 12px 10px;
-}
-.skeletonRow > :last-child {
-  margin-inline-start: auto;
 }

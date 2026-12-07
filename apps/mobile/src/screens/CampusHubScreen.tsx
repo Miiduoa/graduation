@@ -499,9 +499,6 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                 >
                   <View style={s.serviceCopy}>
                     <Text style={s.serviceTitle}>{action.label}</Text>
-                    {action.accessNote ? (
-                      <Text style={s.serviceDetail}>{action.accessNote}</Text>
-                    ) : null}
                   </View>
                   <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} accessible={false} />
                 </ActionPressable>

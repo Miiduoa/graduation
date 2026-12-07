@@ -96,12 +96,12 @@ it('sends the finished voice transcript through AI and renders multiple validate
     utterance: '明天沒課，我想讀書再吃飯',
   });
   expect(await screen.findByText('想確認空堂，再找地方讀書和吃飯。')).toBeTruthy();
-  expect(screen.getByText('AI 建議先開啟')).toBeTruthy();
+  expect(screen.queryByText('AI 建議先開啟')).toBeNull();
   expect(screen.getByRole('link', { name: /課表/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: /圖書館/ })).toBeTruthy();
 });
 
-it('shows essential access status on semantic shortcuts without restoring public descriptions', async () => {
+it('lists semantic shortcuts by name only, without access captions or descriptions', async () => {
   vi.stubEnv('NEXT_PUBLIC_ONLINE_ORDERING', 'false');
   vi.mocked(interpretCampusRequest).mockResolvedValue({
     status: 'understood',
@@ -112,16 +112,15 @@ it('shows essential access status on semantic shortcuts without restoring public
   });
   render(<QuickCampusEntry />);
   fireEvent.click(screen.getByText('模擬語音輸入'));
-  await screen.findByText('AI 建議先開啟');
+  await screen.findByText('查看失物、行程、圖書館與點餐');
 
   const action = (href: string) =>
     screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
-  expect(action('/lost-found').textContent).toContain('nuni 帳號');
-  expect(action('/calendar').textContent).toContain('儲存在此裝置');
+  expect(action('/lost-found').textContent).not.toContain('nuni 帳號');
+  expect(action('/calendar').textContent).not.toContain('儲存在此裝置');
   expect(action('/library').textContent).not.toContain('可直接瀏覽');
   expect(action('/library').textContent).not.toContain('搜尋館藏');
-  expect(action('/food').textContent).toContain('目前還不能線上點餐');
-  expect(action('/food').textContent).toContain('nuni 帳號');
+  expect(action('/food').textContent).not.toContain('目前還不能線上點餐');
 });
 
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
@@ -137,7 +136,7 @@ it('keeps manually typed questions private until the user asks for AI interpreta
     target: { value: '有點累' },
   });
   expect(interpretCampusRequest).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '用 AI 理解這句話' }));
+  fireEvent.click(screen.getByRole('button', { name: '找相關服務' }));
   expect(await screen.findByText('要讀書還是借書？')).toBeTruthy();
 });
 
@@ -238,9 +237,9 @@ it('offers an explicit private-message destination without sending the instructi
   fireEvent.change(screen.getByRole('searchbox', { name: '想做什麼？' }), {
     target: { value: '開啟私人訊息' },
   });
-  const link = screen.getByRole('link', { name: /^訊息\s*學校帳號$/ });
+  const link = screen.getByRole('link', { name: /^訊息$/ });
   expect(link.getAttribute('href')).toBe('/dms');
-  expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
 
@@ -268,7 +267,7 @@ it.each([
   expect(
     screen.getByRole('link', { name: (name) => name.startsWith(label) }).getAttribute('href'),
   ).toBe(href);
-  expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
 
@@ -280,8 +279,8 @@ it('presents the resolved platform food availability without offering disabled A
   fireEvent.change(input, { target: { value: '開啟我的訂單' } });
   const orders = screen.getByRole('link', { name: /^我的訂單/ });
   expect(orders.getAttribute('href')).toBe('/food');
-  expect(orders.textContent).toContain('目前還不能線上點餐');
-  expect(orders.textContent).toContain('nuni 帳號');
+  expect(orders.textContent).not.toContain('目前還不能線上點餐');
+  expect(orders.textContent).not.toContain('nuni 帳號');
   fireEvent.change(input, { target: { value: '開啟 App 餐廳訂單' } });
   expect(screen.queryByRole('link', { name: /^App 餐廳訂單/ })).toBeNull();
 });
@@ -332,17 +331,18 @@ it('never exposes a previous AI answer after a transcript change or logout', asy
   view.rerender(<QuickCampusEntry />);
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '想安排讀書時間' } });
-  expect(screen.queryByText('用 AI 理解這句話')).toBeNull();
+  expect(screen.queryByText('找相關服務')).toBeNull();
   expect(
-    screen.getByText('目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'),
-  ).toBeTruthy();
+    screen.queryByText('目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'),
+  ).toBeNull();
 });
 
 it('does not claim AI understanding if the provider is unavailable', async () => {
   vi.mocked(interpretCampusRequest).mockRejectedValue(new Error('offline'));
   render(<QuickCampusEntry />);
   fireEvent.click(screen.getByText('模擬語音輸入'));
-  await waitFor(() => expect(screen.getByText(/AI 暫時無法使用/)).toBeTruthy());
+  await waitFor(() => expect(interpretCampusRequest).toHaveBeenCalled());
+  expect(screen.queryByText(/AI 暫時無法使用/)).toBeNull();
   expect(screen.queryByText('AI 建議先開啟')).toBeNull();
 });
 
@@ -481,7 +481,7 @@ it('carries the platform request and selected campus to the full assistant witho
   expect(url.searchParams.get('q')).toBe(phrase);
   expect(url.searchParams.get('schoolId')).toBe('pu');
   expect(url.searchParams.get('campus')).toBe('pu');
-  expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   fireEvent.click(handoff);
   expect(sessionStorage.getItem(DIRECTORY_SEARCH_STORAGE_KEY)).not.toContain('platform-context');
   expect(interpretCampusRequest).not.toHaveBeenCalled();
@@ -512,7 +512,7 @@ it.each(['school-loading', 'school-error', 'platform-loading', 'platform-error',
     const onAsk = vi.fn();
     render(<QuickCampusEntry onAsk={onAsk} />);
     fireEvent.click(screen.getByText('模擬語音輸入'));
-    expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
     expect(screen.queryByRole('button', { name: /校園助理/ })).toBeNull();
     expect(interpretCampusRequest).not.toHaveBeenCalled();
     expect(onAsk).not.toHaveBeenCalled();
@@ -562,11 +562,11 @@ it('keeps the same account draft during session refresh without allowing analysi
   state.platformLoading = true;
   view.rerender(<QuickCampusEntry />);
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('下週想安排讀書');
-  expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   state.platformLoading = false;
   view.rerender(<QuickCampusEntry />);
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('下週想安排讀書');
-  expect(screen.getByRole('button', { name: '用 AI 理解這句話' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '找相關服務' })).toBeTruthy();
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
 
@@ -617,7 +617,7 @@ it.each(['loading', 'error'] as const)(
     render(<QuickCampusEntry />);
     fireEvent.click(screen.getByRole('button', { name: '模擬語音輸入' }));
     expect(interpretCampusRequest).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: /所有服務/ }));
     expect(sessionStorage.getItem(DIRECTORY_SEARCH_STORAGE_KEY)).toBeNull();
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe(
@@ -647,7 +647,7 @@ it.each([
     state.schoolStatus = status;
     // Even a provider retaining its last school while rechecking must invalidate the result.
     view.rerender(<QuickCampusEntry />);
-    expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
     await act(async () =>
       finish({
         status: 'understood',

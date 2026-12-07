@@ -34,7 +34,6 @@ import {
 } from './searchResultReturn';
 import styles from './search.module.css';
 import {
-  serviceAccessConditions,
   SERVICE_CATEGORIES,
   searchCampusServices,
   secondaryCampusServices,
@@ -409,23 +408,16 @@ function ServiceDirectory() {
       expanded: expandedDirectorySections(directory.current),
     });
   }
-  function serviceConditions(service: Pick<CampusService, 'access'> & { note?: string }, id?: string) {
-    const conditions = serviceAccessConditions(service, options).join(' · ');
-    return conditions ? <small id={id} className={styles.access}>{conditions}</small> : null;
-  }
   function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
-    const accessId = `service-access-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
-    const conditions = serviceConditions(service, accessId);
     return (
       <Link
         key={service.href}
         className={`${styles.service}${secondary ? ` ${styles.secondaryService}` : ''}`}
         href={campusServiceHref(service.href, schoolSearch)}
         data-search-return-kind="service"
-        aria-describedby={conditions ? accessId : undefined}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
-        {/* 與「探索」「交流」目錄同一種列：圖示、名稱、右側使用條件、箭頭。 */}
+        {/* 與「探索」「交流」目錄同一種列：圖示、名稱、箭頭。 */}
         {!secondary && (
           <span className={styles.icon} aria-hidden="true">
             <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -434,7 +426,6 @@ function ServiceDirectory() {
         <div className={styles.serviceBody}>
           <h3>{service.name}</h3>
         </div>
-        {conditions}
         <CampusIcon name="arrow" size={18} />
       </Link>
     );
@@ -565,23 +556,11 @@ function ServiceDirectory() {
               </button>
             ))}
           </div>
-          <p className={styles.voiceHelp}>
-            {!campusReady
-              ? selection?.catalogStatus === 'error'
-                ? '暫時無法確認校園；關鍵字與分類搜尋仍可使用，重新確認校園後再分析需求。'
-                : '正在確認校園；關鍵字與分類搜尋仍可使用，輸入的文字會保留。'
-              : canInterpret
-                ? '語音完成後會分析服務需求；打字可修改後再按「用 AI 理解需求」。若要接著處理任務，可交給校園助理。'
-                : account.status === 'checking'
-                  ? '正在確認帳號；關鍵字與分類搜尋仍可使用。'
-                  : account.status === 'signing-out'
-                    ? '正在確認登出狀態；公開服務仍可搜尋。'
-                    : account.status === 'error'
-                      ? '暫時無法確認帳號；公開服務仍可搜尋，請重新確認登入狀態後使用助理。'
-                      : platformAudience
-                        ? '輸入或語音轉寫後會搜尋服務；也可以把這段需求帶入校園助理，檢查後再送出。'
-                        : '輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給校園助理，不用登入。'}
-          </p>
+          {((!campusReady && selection?.catalogStatus === 'error') || account.status === 'error') && (
+            <p className={styles.voiceHelp} role="status">
+              {account.status === 'error' ? '暫時無法確認帳號。' : '暫時無法確認校園。'}
+            </p>
+          )}
           {term && (canInterpret || (campusReady && account.canUseAssistant)) && (
             <div className={styles.assistantActions}>
               {canInterpret && (
@@ -591,7 +570,7 @@ function ServiceDirectory() {
                   disabled={active?.status === 'pending'}
                   onClick={() => void analyze(term)}
                 >
-                  {active?.status === 'pending' ? 'AI 正在理解…' : '用 AI 理解需求'}
+                  {active?.status === 'pending' ? '搜尋中…' : '找相關服務'}
                 </button>
               )}
               {campusReady && account.canUseAssistant && (
@@ -623,21 +602,21 @@ function ServiceDirectory() {
               </button>
             )}
           </div>
-          {semantic?.source === 'model' && (
-            <section className={styles.smartResults} aria-label="AI 對搜尋需求的理解">
-              <h2>{semantic.status === 'clarify' ? '需要再確認' : 'AI 理解的需求'}</h2>
-              <p>{semantic.summary}</p>
-              {semantic.clarifyingQuestion && <p>{semantic.clarifyingQuestion}</p>}
-            </section>
-          )}
-          {(active?.status === 'error' || semantic?.status === 'unavailable') && (
-            <p role="status" className={styles.voiceHelp}>
-              AI 暫時無法理解，目前只顯示基本關鍵字搜尋結果。
-            </p>
-          )}
+          {semantic?.source === 'model' &&
+            (semantic.status === 'clarify' ? (
+              <section className={styles.smartResults} aria-label="需要再確認">
+                <h2>需要再確認</h2>
+                <p>{semantic.clarifyingQuestion || semantic.summary}</p>
+              </section>
+            ) : (
+              // Announced to assistive technology only; the suggestions below are the visible result.
+              <p className={styles.srOnly} role="status">
+                {semantic.summary}
+              </p>
+            ))}
           {term && suggested.length > 0 && (
             <section className={styles.smartResults} aria-label="根據需求推薦的服務">
-              <h2>{semantic?.status === 'understood' ? 'AI 建議先開啟' : '你可能想做'}</h2>
+              <h2>你可能想做</h2>
               <div className={styles.smartGrid}>
                 {suggested.map((action) => (
                   <Link
@@ -650,7 +629,6 @@ function ServiceDirectory() {
                     }
                   >
                     <strong>{action.name}</strong>
-                    {serviceConditions(action)}
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (

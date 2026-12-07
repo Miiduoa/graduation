@@ -163,15 +163,6 @@
   letter-spacing: 0;
 }
 
-.hint {
-  max-inline-size: 42em;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
-  text-wrap: pretty;
-}
-
 /* Service categories (no search) and matching services (with a search). */
 .serviceCategories,
 .serviceResults {
@@ -246,8 +237,7 @@
   overflow-wrap: anywhere;
 }
 
-.tileText small,
-.serviceResults small {
+.tileText small {
   color: var(--muted);
   font-size: var(--font-label-size);
   line-height: 1.5;
@@ -346,30 +336,19 @@
   letter-spacing: 0;
 }
 
-.entries,
-.subject,
-.destination {
+.entries {
   min-width: 0;
 }
 
 .entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.36fr);
-  align-items: center;
-  gap: 2px 24px;
+  margin: 0;
   padding-block: 6px;
+  font-size: var(--font-body-size);
+  line-height: 1.4;
 }
 
 .entry + .entry {
   border-top: 1px solid var(--border);
-}
-
-.context,
-.access {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-label-size);
-  line-height: 1.5;
 }
 
 .entry h4 {
@@ -378,8 +357,7 @@
   line-height: 1.4;
 }
 
-.tryLink,
-.directLink {
+.tryLink {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -394,7 +372,7 @@
   padding-inline: 8px;
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-weight: 620;
+  font-weight: 600;
   text-decoration: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
@@ -405,16 +383,6 @@
 
 .tryLink > svg {
   color: var(--brand);
-}
-
-.directLink {
-  color: var(--brand);
-  font-size: var(--font-label-size);
-  text-decoration: underline;
-}
-
-.directLink:active {
-  color: var(--text);
 }
 
 /* Rows that arrive after the first paint (filtering) fade in once. */
@@ -448,9 +416,11 @@
   flex: none;
 }
 
-/* An example row: optional role label above a 44px link. */
+/* An example row: a 44px link. */
 .skeletonEntry {
-  min-height: 64px;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
 }
 
 .srOnly {
@@ -507,22 +477,6 @@
 }
 
 @media (max-width: 540px) {
-  .entry {
-    grid-template-columns: minmax(0, 1fr);
-    padding-block: 4px 10px;
-  }
-
-  .destination {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    column-gap: 10px;
-  }
-
-  .destination .directLink {
-    min-height: 32px;
-  }
-
   /* Chips scroll sideways on narrow screens instead of wrapping into a wall. */
   .chips {
     flex-wrap: nowrap;

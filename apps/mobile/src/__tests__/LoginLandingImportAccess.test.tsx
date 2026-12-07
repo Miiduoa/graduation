@@ -152,7 +152,7 @@ it.each([false, true])('offers a retry after a failed availability check without
   mockTronClassEnabled = lmsEnabled;
   mockAvailabilityState = 'error';
   const view = await landing();
-  expect(view.queryByText('尚未開放學號登入，可在「更多入口」手動匯入。')).toBeNull();
+  expect(view.queryByText('尚未開放學號登入。')).toBeNull();
   expect(view.queryByTestId('school-login-start')).toBeNull();
   jest.mocked(loadSchoolLoginProviderKinds).mockImplementationOnce(async () => {
     mockAvailabilityState = undefined;
@@ -281,7 +281,7 @@ it.each(['Map', 'StudentCard'])(
 it('offers student card verification when the selected school has no official card service', async () => {
   mockSchool = { id: 'ntu', name: '國立臺灣大學' };
   const view = await landing();
-  expect(view.getByText('出示學生證，或核對對方的校園身分')).toBeTruthy();
+  expect(view.queryByText('出示學生證，或核對對方的校園身分')).toBeNull();
   await fireEventAsync.press(view.getByTestId('public-StudentCard'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'StudentCard');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
@@ -335,7 +335,7 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
     expect(googleHeading.props.accessibilityLabel).toBe('nuni 帳號');
     expect(view.getByLabelText('nuni 帳號')).toBe(googleHeading);
     expect(view.getByText('nuni 帳號')).toBeTruthy();
-    expect(view.getByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeTruthy();
+    expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
   expect(safeNavigate).toHaveBeenCalledTimes(1);

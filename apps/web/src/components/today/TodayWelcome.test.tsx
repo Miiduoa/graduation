@@ -13,6 +13,7 @@ it('opens a guest campus overview with public services first and the timetable a
   const overview = screen.getByRole('region', { name: '校園服務' });
   expect(within(overview).getAllByRole('heading', { level: 2 })[0].textContent).toBe('校園服務');
   expect(screen.queryByRole('heading', { name: '建立第一份課表' })).toBeNull();
+  expect(screen.queryByText('作業與通知需要登入。')).toBeNull();
   expect(screen.queryByText('你的校園日常')).toBeNull();
   expect(screen.queryByText('免登入')).toBeNull();
   expect(

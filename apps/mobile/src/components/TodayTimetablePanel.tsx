@@ -287,9 +287,6 @@ export function TodayTimetablePanel({
         {item.row.location || '教室未填'}
         {item.row.teacher ? ` · ${item.row.teacher}` : ''}
       </Text>
-      <Text style={s.note}>
-        {item.row.id.startsWith('manual:') ? '來源：自行編輯' : '來源：個人匯入'}
-      </Text>
       {item.conflict ? <Text style={s.warning}>上課時間重疊，請核對課表。</Text> : null}
       {item.status !== 'ended'
         ? asks
@@ -365,7 +362,6 @@ export function TodayTimetablePanel({
               ))}
             </View>
           ) : null}
-          {asks.length > 0 && <Text style={s.note}>送出問題時，nuni 會重新核對當時的課表。</Text>}
           {askNotice ? (
             <Text accessibilityRole="alert" style={s.warning}>
               {askNotice}
@@ -411,9 +407,6 @@ export function TodayTimetablePanel({
               {plan.unplacedCount} 門課的上課時間未確認，請到匯入紀錄補齊。
             </Text>
           ) : null}
-          <Text style={s.note}>
-            依每週課表顯示；停課與補課請確認學校通知。個人課表尚未經學校確認，匯入資料只儲存在這台裝置。
-          </Text>
           <View style={s.actions}>
             {openButton('查看整週課表', () => onOpenTimetable(plan.termKey))}
             {openButton('檢查匯入紀錄', onOpenImport)}

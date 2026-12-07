@@ -169,7 +169,7 @@ export function AssistantWorkspaceEntry({
       : workspace.submitDraft
         ? 'Enter 送出；需要時會先徵求同意，排程會先預覽'
         : personal
-          ? '內容會先確認再送出'
+          ? ''
           : '個人課務需要登入；現在可先找公開服務。';
   const sends = Boolean(workspace.submitDraft && workspace.draft.trim());
   const label = sends ? '傳送給助理' : workspace.hasStarted ? '接續任務' : '開啟助理';
