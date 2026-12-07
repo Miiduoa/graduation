@@ -318,10 +318,29 @@ function persistLastGood(snapshot: Snapshot, retryObservedAt?: number): void {
   });
 }
 
+// A valid last-good can expire during a provider-requested failure pause.
+// Validate it at the recorded observation time only to recover the remaining
+// pause; never publish its geometry after either snapshot expiry clock.
+function reviveExpiredSnapshotCooldown(value: unknown, now: number): number {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 0;
+  const record = value as Record<string, unknown>;
+  const observedAt = record.retryObservedAt;
+  if (typeof observedAt !== 'number' || !Number.isSafeInteger(observedAt) ||
+      observedAt < 0 || observedAt > now) return 0;
+  const retryUntil = reviveRetryUntil(record.retryUntil, observedAt, now, observedAt);
+  if (!retryUntil) return 0;
+  const previous = reviveLastGood(value, observedAt);
+  return previous && previous.discardAfter <= now ? previous.retryUntil : 0;
+}
+
 function restoreState(now = Date.now()): { cache: Snapshot | null; unavailableUntil: number } {
   const persisted = loadPersistedState();
   const cache = reviveLastGood(persisted, now);
-  return { cache, unavailableUntil: cache?.retryUntil ?? reviveCooldownOnly(persisted, now) };
+  return {
+    cache,
+    unavailableUntil: cache?.retryUntil ??
+      (reviveCooldownOnly(persisted, now) || reviveExpiredSnapshotCooldown(persisted, now)),
+  };
 }
 
 const restored = restoreState();
