@@ -213,7 +213,13 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     return { shop, hours, open, serves, menu, offered, picks, nameHit };
   });
   // A shop whose published hours miss the meal is not a suggestion for it.
-  const candidates = meal ? rows.filter((row) => row.serves !== false) : rows;
+  const mealCandidates = meal ? rows.filter((row) => row.serves !== false) : rows;
+  // A known-closed shop cannot satisfy a specific request about now.
+  // Keep the general directory intact when no item filter was requested.
+  const candidates = wantsNow && filtered ? mealCandidates.filter((row) => row.open !== false) : mealCandidates;
+  if (wantsNow && filtered && mealCandidates.length && !candidates.length) {
+    return [text('符合時段的校內店家目前都不在公告營業時間內。'), { kind: 'links', links: [more] }];
+  }
   if (meal && !candidates.length) {
     return [text(`校內店家公告的營業時間都不含${meal.name}時段。`), { kind: 'links', links: [more] }];
   }
@@ -235,12 +241,12 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
   const cards: GuideCard[] = shown.slice(0, 6).map((row) => {
     // With a budget only verified in-budget items count; an unfiltered list shows what is on offer.
     const pool =
-      budget !== null ? (matched.length ? row.picks : []) : matched.length && filtered ? row.picks : row.offered;
+      budget !== null || (wantsNow && filtered) ? (matched.length ? row.picks : []) : matched.length && filtered ? row.picks : row.offered;
     const samples = pool.slice(0, 3);
     const tags: string[] = [];
     if (row.open === true) tags.push('營業時段內');
     else if (row.open === false && wantsNow) tags.push('現在不在營業時段');
-    if (marksUnknownHours && !row.hours) tags.push('未公告營業時間');
+    if ((marksUnknownHours || (wantsNow && filtered)) && !row.hours) tags.push('未公告營業時間');
     if (row.shop.merchantMode === 'native_order') tags.push('可線上點餐');
     return {
       id: row.shop.id,
@@ -294,6 +300,9 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     lead = known.length
       ? `${rows.length} 家校內餐飲中，${open ? `${open} 家現在在公告的營業時段內` : '有公告時間的店家現在都不在營業時段'}：`
       : `${ctx.schoolName}校內有 ${rows.length} 家餐飲，店家沒有公告營業時間：`;
+  }
+  if (wantsNow && filtered && matched.some((row) => row.open === null)) {
+    lead += '部分店家未公告營業時間，不能確認現在有開。';
   }
   const source = catalog.cafeterias.find((shop) => shop.sourceLabel)?.sourceLabel;
   return [
