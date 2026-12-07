@@ -173,7 +173,7 @@ it.each([
   await act(async () => { reject(new NuniError(status, code)); });
   expect(test.props.onConnectionChanged).toHaveBeenCalledTimes(1);
   expect(test.props.onConnectionChanged).toHaveBeenCalledWith(expect.objectContaining({ code: expected }));
-  expect(test.view.queryByText(/88\\.25/)).toBeNull();
+  expect(test.view.queryByText(/88\.25/)).toBeNull();
   expect(test.request.mock.calls.map(([input]) => input.action)).toEqual(['course-grades', 'course-grades']);
   expect(test.props.onOpenSchoolGrades).not.toHaveBeenCalled();
 });
