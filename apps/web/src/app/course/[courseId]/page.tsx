@@ -2,6 +2,7 @@
 import { PRIVATE_IMAGE_TYPES, safePrivateFileName } from '@campus/shared/src/privateFileAccess';
 
 import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { PRIVATE_FILE_UPLOADS_PER_MINUTE, PRIVATE_FILE_UPLOAD_RATE_MESSAGE } from '@campus/shared/src/privateFileUploads';
 import { privateFilesEnabled, privateGroupAssignmentPath, uploadPrivateFile, claimPrivateFile } from '@/lib/privateFiles';
 import { PrivateAttachment } from '@/components/PrivateAttachment';
@@ -466,6 +467,15 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
               >
                 {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
               </a>
+              {course.canTeach ? (
+                // 批改、成績公布與題庫在教師工作台；從修課檢視也要能直接過去。
+                <Link
+                  href={`/teacher/course/${encodeURIComponent(courseId)}`}
+                  className={styles.secondary}
+                >
+                  批改與成績
+                </Link>
+              ) : null}
               <button type="button" className={styles.secondary} onClick={refresh}
                 disabled={refreshing}
               >

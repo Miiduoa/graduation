@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '@/app/servicePages.module.css';
 import own from './NuniSignIn.module.css';
 
@@ -80,7 +81,7 @@ export function NuniSignIn({
 
   return (
     <section className={`${styles.loginHelp} ${own.signIn}`} aria-labelledby="platform-sign-in-title">
-      <h2 id="platform-sign-in-title">{platformReady ? '你的 nuni 帳號' : '用 Google 帳號登入'}</h2>
+      <h2 id="platform-sign-in-title">{platformReady ? `你的 ${ACCOUNT_TERMS.platformAccount}` : `登入 ${ACCOUNT_TERMS.platformAccount}`}</h2>
       <p>{purpose}</p>
       {issue && <p role="alert">這次登入沒有完成，請重新登入。</p>}
       <div className={own.action}>

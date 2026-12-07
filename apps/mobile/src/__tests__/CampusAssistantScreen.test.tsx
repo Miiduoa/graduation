@@ -19,12 +19,13 @@ jest.mock('../app/useAIOverlay', () => ({
   aiOverlay: { close: () => mockClose() },
 }));
 let mockUid: string | null = 'A';
+let mockSchoolRole: { isAdmin?: boolean; isEditor?: boolean } = {};
 let mockSchool = 'pu';
 let mockSelection: { schoolId: string | null } | undefined;
 let mockLegacySchool = false;
 let mockSelectionReady: boolean | undefined = true;
 let mockPlatform: {
-  loading?: boolean; session?: { platformAccountId: string; context?: string };
+  loading?: boolean; session?: { platformAccountId: string; context?: string; isPlatformOperator?: boolean };
   isSessionCurrent?: (id: string, context: string) => boolean;
   request?: jest.Mock;
   bffRequest?: jest.Mock;
@@ -33,7 +34,7 @@ jest.mock('../state/nuniSession', () => ({
   ...jest.requireActual('../state/nuniSession'), useOptionalNuniSession: () => mockPlatform,
 }));
 jest.mock('../state/auth', () => ({
-  useAuth: () => ({ user: mockUid ? { uid: mockUid } : null }),
+  useAuth: () => ({ user: mockUid ? { uid: mockUid } : null, ...mockSchoolRole }),
 }));
 jest.mock('../state/school', () => ({
   useSchool: () => ({
@@ -1248,6 +1249,23 @@ function setPlatformFixture(accountId: string, context = 'context-a') {
   };
 }
 
+// 「我的工作」已確認授課、店家與平台管理的帳號；社團幹部與校務沒有 App 證據來源，不會出現。
+const WORK_EVIDENCE: Record<string, unknown> = {
+  'class-workspaces': { workspaces: [{
+    id: 'cw_11111111-1111-4111-8111-111111111111', title: '資料庫管理', memberRole: 'owner-teacher', state: 'active',
+  }] },
+  'merchant-applications': { applications: [] },
+  'merchant-workspaces': { workspaces: [{
+    tenantId: 'tenant-1', tenantName: '靜宜', merchantName: '阿英餐廳', locationId: 'loc-1',
+    locationName: '主館', campusName: '靜宜', merchantStatus: 'active', locationStatus: 'open', publicAccess: true,
+  }] },
+};
+function setWorkingPlatformFixture(accountId: string, context = 'context-a') {
+  setPlatformFixture(accountId, context);
+  mockPlatform!.session!.isPlatformOperator = true;
+  mockPlatform!.request = jest.fn(async (path: string) => WORK_EVIDENCE[path] ?? {});
+}
+
 test.each(['firebase', 'nuni'])('%s students can refine a saved timetable gap without retyping or syncing', async (account) => {
   const isNuni = account === 'nuni';
   if (isNuni) setPlatformFixture('student-b');
@@ -1335,6 +1353,11 @@ test('gap filter controls keep the latest query and draft when clearing a no-mat
 
 async function waitForCalendarRecovery(view: ReturnType<typeof render>) {
   await waitFor(() => expect(view.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
+}
+// 入口帶工作情境時，先確認「我的工作」才開對話；等對話出現後再等行程核對。
+async function waitForConversation(view: ReturnType<typeof render>) {
+  await view.findByLabelText('詢問校園助理');
+  await waitForCalendarRecovery(view);
 }
 
 test('platform lookup, room follow-up and exact class link use the same nuni owner with no Firebase features', async () => {
@@ -2250,7 +2273,8 @@ test('a running study brief still names its original task while the next draft i
 async function selectWorkContext(view: ReturnType<typeof render>, label: string) {
   await waitForCalendarRecovery(view);
   fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
-  fireEvent.press(view.getByRole('radio', { name: label }));
+  // 展開選單才確認「我的工作」；只有已確認的情境會出現。
+  fireEvent.press(await view.findByRole('radio', { name: label }));
   await waitForCalendarRecovery(view);
 }
 
@@ -2258,12 +2282,13 @@ test('work contexts are explicit on the platform route and isolate professional 
   const campus = render(<CampusAssistantScreen />);
   expect(campus.queryByRole('button', { name: '切換工作情境' })).toBeNull();
   campus.unmount();
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const view = render(<CampusAssistantScreen route={platformRoute} />);
   await waitForCalendarRecovery(view);
   expect(view.getByRole('button', { name: '查下一堂課' })).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
-  expect(view.getAllByRole('radio')).toHaveLength(6);
+  await waitFor(() => expect(view.getAllByRole('radio').map(radio => radio.props.accessibilityLabel))
+    .toEqual(['學生與個人', '教師與助教', '店家', '平台營運']));
   expect(view.getByRole('radio', { name: '學生與個人' }).props.accessibilityState.checked).toBe(true);
   fireEvent.press(view.getByRole('radio', { name: '教師與助教' }));
   await waitForCalendarRecovery(view);
@@ -2292,12 +2317,12 @@ test('work contexts are explicit on the platform route and isolate professional 
 });
 
 test.each(['account', 'session', 'school'] as const)('work context and drafts reset on %s change', async (change) => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const view = render(<CampusAssistantScreen route={platformRoute} />);
   await selectWorkContext(view, '平台營運');
   fireEvent.press(view.getByRole('button', { name: '找明天下午半小時維護檢查' }));
   if (change === 'school') mockSchool = 'nthu';
-  else setPlatformFixture(change === 'account' ? 'other' : 'member', 'new-session');
+  else setWorkingPlatformFixture(change === 'account' ? 'other' : 'member', 'new-session');
   await act(async () => view.rerender(<CampusAssistantScreen route={platformRoute} />));
   await waitForCalendarRecovery(view);
   expect(view.getByRole('button', { name: '查下一堂課' })).toBeTruthy();
@@ -2307,7 +2332,7 @@ test.each(['account', 'session', 'school'] as const)('work context and drafts re
 });
 
 test('switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview', async () => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const view = render(<CampusAssistantScreen route={platformRoute} />);
   await selectWorkContext(view, '教師與助教');
   const lookup = deferred<unknown>();
@@ -2325,19 +2350,19 @@ test('switching work context cannot drop an in-flight answer or an unconfirmed p
   }));
   expect(view.getByRole('button', { name: '切換工作情境' })).toBeDisabled();
   fireEvent.press(view.getByRole('button', { name: '先不要' }));
-  await selectWorkContext(view, '社團幹部');
-  expect(view.getByRole('button', { name: '安排明天下午一小時社團籌備' })).toBeTruthy();
+  await selectWorkContext(view, '店家');
+  expect(view.getByRole('button', { name: '安排明天下午半小時盤點' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '確認加入個人行事曆' })).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
 });
 
 test('an exploration entry opens the selected platform context with a draft and never sends automatically', async () => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const route = { name: 'NuniTimetableAssistant', params: {
     prompt: '安排明天下午一小時備課', taskProfile: 'teacher', draftEntryId: 'entry-teacher',
   } };
   const view = render(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
   expect(view.getByText('工作助理')).toBeTruthy();
   expect(request).not.toHaveBeenCalled();
@@ -2348,40 +2373,40 @@ test('an exploration entry opens the selected platform context with a draft and 
 });
 
 test('returning from exploration replaces the intended draft in an existing conversation without a send', async () => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const route = { name: 'NuniTimetableAssistant', params: {
     prompt: '下一堂課在哪裡', taskProfile: 'student', draftEntryId: 'entry-one',
   } };
   const view = render(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '尚未送出的舊草稿');
   view.rerender(<CampusAssistantScreen route={{ ...route, params: {
     prompt: '開啟店家工作區', taskProfile: 'merchant', draftEntryId: 'entry-two',
   } }} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('開啟店家工作區');
   expect(view.getByText('工作助理')).toBeTruthy();
   expect(request).not.toHaveBeenCalled();
 });
 
 test.each(['account', 'session', 'school'] as const)('a new exploration handoff is accepted after a %s change in the same mounted screen', async (change) => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const route = { name: 'NuniTimetableAssistant', params: {
     prompt: '安排明天下午半小時盤點', taskProfile: 'merchant', draftEntryId: 'entry-original',
   } };
   const view = render(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   if (change === 'school') mockSchool = 'nthu';
-  else setPlatformFixture(change === 'account' ? 'other' : 'member', 'another-session');
+  else setWorkingPlatformFixture(change === 'account' ? 'other' : 'member', 'another-session');
   view.rerender(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
 
   const next = { ...route, params: {
     prompt: '安排明天下午一小時備課', taskProfile: 'teacher', draftEntryId: 'entry-fresh',
   } };
   view.rerender(<CampusAssistantScreen route={next} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(next.params.prompt);
   expect(view.getByText('工作助理')).toBeTruthy();
   expect(request).not.toHaveBeenCalled();
@@ -2396,17 +2421,17 @@ test.each(['account', 'session', 'school'] as const)('a new exploration handoff 
 });
 
 test.each(['account', 'session', 'school'] as const)('a stale exploration entry cannot replay after a %s change or a newer handoff', async (change) => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   const route = { name: 'NuniTimetableAssistant', params: {
     prompt: '安排明天下午半小時盤點', taskProfile: 'merchant', draftEntryId: 'entry-merchant',
   } };
   const view = render(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
   if (change === 'school') mockSchool = 'nthu';
-  else setPlatformFixture(change === 'account' ? 'other' : 'member', 'another-session');
+  else setWorkingPlatformFixture(change === 'account' ? 'other' : 'member', 'another-session');
   view.rerender(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
   expect(view.queryByText('工作助理')).toBeNull();
   expect(request).not.toHaveBeenCalled();
@@ -2414,18 +2439,18 @@ test.each(['account', 'session', 'school'] as const)('a stale exploration entry 
   view.rerender(<CampusAssistantScreen route={{ ...route, params: {
     prompt: '安排明天下午一小時備課', taskProfile: 'teacher', draftEntryId: 'entry-fresh',
   } }} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('安排明天下午一小時備課');
   view.rerender(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
   expect(view.queryByText('工作助理')).toBeNull();
 
   // Returning to the original account/campus must not revive its old entry ID.
   mockSchool = 'pu';
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   view.rerender(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
   expect(view.queryByText('工作助理')).toBeNull();
   expect(request).not.toHaveBeenCalled();
@@ -2433,7 +2458,7 @@ test.each(['account', 'session', 'school'] as const)('a stale exploration entry 
 });
 
 test.each(['session-loading', 'school-loading'] as const)('an exploration handoff waits for %s when its receiving identity stays the same', async (pending) => {
-  setPlatformFixture('member');
+  setWorkingPlatformFixture('member');
   if (pending === 'session-loading') mockPlatform!.loading = true;
   else mockSelectionReady = false;
   const route = { name: 'NuniTimetableAssistant', params: {
@@ -2444,7 +2469,7 @@ test.each(['session-loading', 'school-loading'] as const)('an exploration handof
   mockPlatform!.loading = false;
   mockSelectionReady = true;
   view.rerender(<CampusAssistantScreen route={route} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
   expect(view.getByText('工作助理')).toBeTruthy();
   expect(view.queryByText('請重新帶入問題')).toBeNull();
@@ -2464,7 +2489,7 @@ test.each(['account', 'school'] as const)('a pending exploration handoff is disc
   else setPlatformFixture('other', 'another-session');
   mockPlatform!.loading = false;
   view.rerender(<CampusAssistantScreen route={route} navigation={navigation} />);
-  await waitForCalendarRecovery(view);
+  await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
   expect(view.queryByText('工作助理')).toBeNull();
   expect(view.getByText('請重新帶入問題')).toBeTruthy();
@@ -2472,4 +2497,125 @@ test.each(['account', 'school'] as const)('a pending exploration handoff is disc
   expect(navigation.navigate).toHaveBeenCalledWith('Explore', undefined);
   expect(request).not.toHaveBeenCalled();
   expect(confirmCampusAgentWrite).not.toHaveBeenCalled();
+});
+
+const workReads = () => (mockPlatform?.request?.mock.calls ?? [])
+  .map(([path]) => path as string).filter((path) => path in WORK_EVIDENCE);
+
+test('the platform assistant does not read account work on its own until the work menu is opened', async () => {
+  setWorkingPlatformFixture('member');
+  const view = render(<CampusAssistantScreen route={platformRoute} />);
+  await waitForConversation(view);
+  expect(workReads()).toEqual([]);
+  fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
+  // 平台管理由目前的 nuni session 確認；授課與店家要等查詢結果。
+  expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['學生與個人', '平台營運']);
+  expect(view.getByText('正在確認「我的工作」…')).toBeTruthy();
+  await view.findByRole('radio', { name: '店家' });
+  expect(workReads().sort()).toEqual(['class-workspaces', 'merchant-applications', 'merchant-workspaces']);
+  expect(view.queryByText('正在確認「我的工作」…')).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});
+
+test('an account without other work only gets 學生與個人, even from a work entry', async () => {
+  setWorkingPlatformFixture('member');
+  mockPlatform!.session!.isPlatformOperator = false;
+  mockPlatform!.request = jest.fn(async (path: string) =>
+    path === 'merchant-applications' ? { applications: [] } : { workspaces: [] });
+  const route = { name: 'NuniTimetableAssistant', params: {
+    prompt: '安排明天下午一小時備課', taskProfile: 'teacher', draftEntryId: 'entry-no-teaching',
+  } };
+  const view = render(<CampusAssistantScreen route={route} />);
+  await waitForConversation(view);
+  expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
+  expect(view.queryByText('工作助理')).toBeNull();
+  expect(view.getByText('課業助理')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
+  expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['學生與個人']);
+  expect(view.getByText(/這個 nuni 帳號目前沒有其他工作情境/)).toBeTruthy();
+  request.mockResolvedValueOnce({ content: '已查到空檔', source: 'device', hasActions: false });
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+  expect(request.mock.calls[0][0]).toMatchObject({ taskProfile: 'student',
+    messages: [{ role: 'user', content: route.params.prompt }] });
+});
+
+test.each(['club', 'school'] as const)('a %s entry has no account work evidence on the phone and opens as 學生與個人', async (taskProfile) => {
+  setWorkingPlatformFixture('member');
+  const route = { name: 'NuniTimetableAssistant', params: {
+    prompt: '安排明天下午一小時籌備', taskProfile, draftEntryId: `entry-${taskProfile}`,
+  } };
+  const view = render(<CampusAssistantScreen route={route} />);
+  await waitForConversation(view);
+  expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
+  expect(view.getByRole('button', { name: '切換工作情境' }).props.accessibilityValue).toEqual({ text: '學生與個人' });
+  fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
+  expect(view.queryByRole('radio', { name: '社團幹部' })).toBeNull();
+  expect(view.queryByRole('radio', { name: '校務與課務' })).toBeNull();
+});
+
+// 本校管理員與公告編輯的資格在學校連線上，不在 nuni 證據裡；有這個資格才提供校務情境。
+test.each([
+  ['本校管理員', { isAdmin: true }],
+  ['公告編輯', { isEditor: true }],
+])('%s在選單看得到「校務與課務」', async (_label, role) => {
+  mockSchoolRole = role;
+  try {
+    setWorkingPlatformFixture('member');
+    const route = { name: 'NuniTimetableAssistant', params: {
+      prompt: '整理今天的校務安排', taskProfile: 'school' as const, draftEntryId: 'entry-school-admin',
+    } };
+    const view = render(<CampusAssistantScreen route={route} />);
+    await waitForConversation(view);
+    expect(view.getByRole('button', { name: '切換工作情境' }).props.accessibilityValue).toEqual({ text: '校務與課務' });
+    fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
+    expect(view.getByRole('radio', { name: '校務與課務' })).toBeTruthy();
+    expect(view.queryByRole('radio', { name: '社團幹部' })).toBeNull();
+  } finally {
+    mockSchoolRole = {};
+  }
+});
+
+test('a failed work lookup falls back to 學生與個人 for good and checks again when the menu is opened', async () => {
+  setWorkingPlatformFixture('member');
+  mockPlatform!.session!.isPlatformOperator = false;
+  let storesDown = true;
+  mockPlatform!.request = jest.fn(async (path: string) => {
+    if (path === 'merchant-workspaces' && storesDown) throw new Error('UPSTREAM_UNAVAILABLE');
+    return WORK_EVIDENCE[path] ?? {};
+  });
+  const route = { name: 'NuniTimetableAssistant', params: {
+    prompt: '安排明天下午半小時盤點', taskProfile: 'merchant', draftEntryId: 'entry-store-down',
+  } };
+  const view = render(<CampusAssistantScreen route={route} />);
+  await waitForConversation(view);
+  // 店家資格查不到時不猜測：先用學生與個人，草稿留著。
+  expect(view.getByText('課業助理')).toBeTruthy();
+  expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
+  storesDown = false;
+  fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
+  await view.findByRole('radio', { name: '店家' });
+  expect(workReads().filter((path) => path === 'merchant-workspaces')).toHaveLength(2);
+  expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel))
+    .toEqual(['學生與個人', '教師與助教', '店家']);
+  // 重新確認到資格也不自動換情境；仍是學生與個人，等使用者自己選。
+  expect(view.getByRole('radio', { name: '學生與個人' }).props.accessibilityState.checked).toBe(true);
+  expect(view.getByText('課業助理')).toBeTruthy();
+  fireEvent.press(view.getByRole('radio', { name: '店家' }));
+  await waitForConversation(view);
+  expect(view.getByText('工作助理')).toBeTruthy();
+});
+
+test('a failed work lookup shows the confirmed work and a notice instead of guessing', async () => {
+  setWorkingPlatformFixture('member');
+  mockPlatform!.session!.isPlatformOperator = false;
+  mockPlatform!.request = jest.fn(async (path: string) => {
+    if (path === 'merchant-workspaces') throw new Error('UPSTREAM_UNAVAILABLE');
+    return WORK_EVIDENCE[path] ?? {};
+  });
+  const view = render(<CampusAssistantScreen route={platformRoute} />);
+  await waitForConversation(view);
+  fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
+  await view.findByText(/暫時查不到你的老師或店家身分/);
+  expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel))
+    .toEqual(['學生與個人', '教師與助教']);
 });

@@ -120,9 +120,11 @@ test('settings flow still requires the campus picker on the signed-in settings s
   assert.match(flow, /id: settings-export-data/);
 });
 
-test('PU school picker is lifted out of the home-indicator band before tap', () => {
+test('PU school picker is lifted out of the tab-bar and home-indicator band before tap', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
-  assert.match(helper, /start: 50%, 88%/);
-  assert.match(helper, /end: 50%, 68%/);
+  // 起點要在底部分頁列上方（iPhone 15 約 y 784 起），否則這一下不會捲動。
+  assert.match(helper, /start: 50%, 78%/);
+  assert.match(helper, /end: 50%, 58%/);
+  assert.doesNotMatch(helper, /start: 50%, 8\d%/);
   assert.match(helper, /id: school-picker-search/);
 });

@@ -29,7 +29,7 @@ test('the provider wraps both navigation trees, with the tap bridge as its first
 
 test('each navigation tree mounts the in-app note next to its continuation host', () => {
   expect(body('PublicNavigation')).toMatch(
-    /<AssistantContinuationHost navigationRef=\{publicNavigationRef\} \/>\s*<AgentNudgeHost navigationRef=\{publicNavigationRef\} nav="public" \/>/,
+    /<AssistantContinuationHost navigationRef=\{publicNavigationRef\} hasTabBar \/>\s*<AgentNudgeHost navigationRef=\{publicNavigationRef\} hasTabBar nav="public" \/>/,
   );
   expect(body('SchoolNavigation')).toMatch(
     /<AssistantContinuationHost navigationRef=\{rootNavigationRef\} hasTabBar \/>\s*<AgentNudgeHost navigationRef=\{rootNavigationRef\} hasTabBar nav="school" \/>/,

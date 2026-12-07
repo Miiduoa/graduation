@@ -23,6 +23,7 @@ import {
   readLoginReturnParam,
   sanitizeInternalPath,
 } from '@/lib/navigation';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '../servicePages.module.css';
 import loginStyles from './login.module.css';
 import { NuniSignIn } from '@/components/NuniSignIn';
@@ -347,7 +348,7 @@ function LoginForm({
             <p>
               {publicDestination
                 ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
-                : '你要開啟的頁面要用學校帳號登入，Google 帳號不會自動取得校務權限。'}
+                : `你要開啟的頁面要用學校帳號登入，${ACCOUNT_TERMS.platformAccount}不會自動取得校務權限。`}
             </p>
           )}
           <form className={styles.loginForm} onSubmit={login} aria-busy={busy}>
@@ -471,10 +472,10 @@ function LoginForm({
         schoolRequired
           ? '驗證學校帳號後，返回你原本的頁面。'
           : schoolTask
-            ? '這個頁面要用學校帳號，Google 帳號無法代替。'
+            ? `這個頁面要用學校帳號，${ACCOUNT_TERMS.platformAccount}無法代替。`
             : guestEntry
               ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
-              : '不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 帳號登入。'
+              : `不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 登入 ${ACCOUNT_TERMS.platformAccount}。`
       }
     >
       <div className={loginStyles.flow}>

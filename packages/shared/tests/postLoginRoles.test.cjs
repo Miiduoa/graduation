@@ -94,13 +94,25 @@ describe('resolveUserRoles authority boundary', () => {
     }
   });
 
-  test('active school editor still elevates to staff + schoolEditor', () => {
+  test('active school editor keeps the primary role and only adds schoolEditor', () => {
+    // 公告編輯只代表可管理學校內容，不是教職員；與 schoolLoginProfile 的 schoolLoginRoles 一致。
     const r = resolveUserRoles({
       userDoc: { role: 'student' },
       schoolMemberDoc: { role: 'editor', status: 'active' },
       tcCourses: [],
     });
-    assert.equal(r.primaryRole, 'staff');
+    assert.equal(r.primaryRole, 'student');
+    assert.ok(r.orgRoles.includes('schoolEditor'));
+    assert.ok(!r.orgRoles.includes('schoolAdmin'));
+  });
+
+  test('active school editor who teaches stays teacher with schoolEditor', () => {
+    const r = resolveUserRoles({
+      userDoc: { role: 'student' },
+      schoolMemberDoc: { role: 'editor', status: 'active' },
+      tcCourses: [{ role: 'teacher' }],
+    });
+    assert.equal(r.primaryRole, 'teacher');
     assert.ok(r.orgRoles.includes('schoolEditor'));
   });
 

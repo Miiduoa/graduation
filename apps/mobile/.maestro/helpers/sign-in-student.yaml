@@ -29,13 +29,10 @@ appId: ${APP_ID}
     id: maestro-emulator-login
 - assertNotVisible:
     id: maestro-login-error
-# 登入後先落在 nuni 對話首頁；共用流程接著切到「今天」，讓後續步驟從學生首頁開始。
-- extendedWaitUntil:
-    visible:
-      id: nuni-home
-    timeout: 30000
+# 學校殼層保留登入前所在的分頁（登入入口在「我的」），先切回「今天」再確認學生首頁。
 - tapOn:
     id: tab-Today
+    enabled: true
 - extendedWaitUntil:
     visible:
       id: student-today

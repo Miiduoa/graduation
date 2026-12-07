@@ -2,6 +2,7 @@ import React from 'react';
 import * as Native from 'react-native';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { HeaderDrawerHost, headerDrawer } from '../components/HeaderDrawer';
+import { HeaderAvatarButton } from '../components/HeaderAvatarButton';
 import {
   rootNavigate,
   rootNavigateCampusCommunity,
@@ -22,17 +23,24 @@ let mockAuth = {
 };
 let mockReduceMotion = false;
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
-jest.mock('../state/notifications', () => ({ useNotifications: () => ({ unreadCount: 3 }) }));
+jest.mock('../state/notifications', () => ({
+  useNotifications: () => ({ unreadCount: 3 }),
+  useOptionalNotifications: () => ({ unreadCount: 3 }),
+}));
 jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduceMotion }));
+const mockRoleFlags = {
+  isStudent: true,
+  isTeacher: false,
+  isStaff: false,
+  isDepartmentHead: false,
+  isAdmin: false,
+};
 jest.mock('../hooks/usePermissions', () => ({
   usePermissions: () => ({
     displayName: '學生',
     badgeColor: '#333333',
     can: () => true,
-    isTeacher: false,
-    isStaff: false,
-    isDepartmentHead: false,
-    isAdmin: false,
+    ...mockRoleFlags,
   }),
 }));
 jest.mock('../app/rootNavigation', () => ({
@@ -57,6 +65,13 @@ beforeEach(() => {
   jest.clearAllMocks();
   headerDrawer.close();
   mockReduceMotion = false;
+  Object.assign(mockRoleFlags, {
+    isStudent: true,
+    isTeacher: false,
+    isStaff: false,
+    isDepartmentHead: false,
+    isAdmin: false,
+  });
   mockAuth = {
     user: { uid: 'student-one', email: 'student@example.test' },
     profile: {
@@ -305,4 +320,183 @@ test('an old sign-out confirmation cannot sign out a different account', async (
     await confirm?.onPress?.();
   });
   expect(mockSignOut).not.toHaveBeenCalled();
+});
+
+describe('我的工作 follows actual assignments, not a single primary role', () => {
+  type Profile = typeof mockAuth.profile & {
+    merchantAssignments?: { status: string }[];
+  };
+  const withProfile = (patch: Partial<Profile>) => {
+    mockAuth = { ...mockAuth, profile: { ...mockAuth.profile, ...patch } as Profile };
+  };
+
+  test('a plain student sees no work section', () => {
+    const view = openDrawer();
+    expect(view.queryByText('我的工作')).toBeNull();
+    expect(view.queryByText('店家工作台')).toBeNull();
+  });
+
+  test('a student with an active store assignment can reach the store workspace', () => {
+    withProfile({ merchantAssignments: [{ status: 'active' }] });
+    const view = openDrawer();
+    expect(view.getByText('我的工作')).toBeTruthy();
+    expect(view.getByText('店家工作台')).toBeTruthy();
+    expect(view.queryByText('設施與工單')).toBeNull();
+  });
+
+  test('an inactive store assignment does not create a work entry', () => {
+    withProfile({ merchantAssignments: [{ status: 'revoked' }] });
+    const view = openDrawer();
+    expect(view.queryByText('店家工作台')).toBeNull();
+  });
+
+  test('a vendor is not shown facility staff work even though permissions group it as staff', () => {
+    withProfile({ role: 'vendor' });
+    mockRoleFlags.isStaff = true;
+    const view = openDrawer();
+    expect(view.getByText('店家工作台')).toBeTruthy();
+    expect(view.queryByText('設施與工單')).toBeNull();
+  });
+
+  test('a student who edits announcements for this school can reach school management', () => {
+    mockAuth = { ...mockAuth, isEditor: true } as typeof mockAuth;
+    const view = openDrawer();
+    expect(view.getByText('我的工作')).toBeTruthy();
+    expect(view.getByText('校園管理')).toBeTruthy();
+    expect(view.queryByText('課程驗證管理')).toBeNull();
+  });
+
+  test('a primary admin role without this school membership is not offered school management', () => {
+    withProfile({ role: 'admin' });
+    mockRoleFlags.isAdmin = true;
+    mockRoleFlags.isStudent = false;
+    const view = openDrawer();
+    expect(view.queryByText('校園管理')).toBeNull();
+    // 課程認證看本校 membership 是否為有效管理員，主要角色是 admin 不算。
+    expect(view.queryByText('課程驗證管理')).toBeNull();
+  });
+
+  test('a school admin of this school reaches course verification with production data', () => {
+    // 課程認證改走伺服器端 callable，正式資料下也開放給本校管理員。
+    jest.spyOn(require('../firebase'), 'isFirebaseMockMode').mockReturnValue(false);
+    mockAuth = { ...mockAuth, isAdmin: true } as typeof mockAuth;
+    const view = openDrawer();
+    expect(view.getByText('我的工作')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '課程驗證管理' }));
+    act(() => latestTransition().complete());
+    expect(rootNavigateMeScreen).toHaveBeenCalledWith('AdminCourseVerify', undefined);
+  });
+
+  test('students can open credit planning', () => {
+    expect(openDrawer().getByText('學分與畢業規劃')).toBeTruthy();
+  });
+
+  test('non-students are not offered credit planning that would block them', () => {
+    mockRoleFlags.isStudent = false;
+    mockRoleFlags.isTeacher = true;
+    expect(openDrawer().queryByText('學分與畢業規劃')).toBeNull();
+  });
+
+  // 設施與工單的 callable（updateRepairStatus／updatePrintJobStatus）只放行本校管理員，
+  // 或 serviceRoles 有報修／列印的有效成員；入口用同一條件。
+  const assignedStaff = (serviceRoles: string[]) =>
+    withProfile({
+      uid: 'student-one',
+      role: 'staff',
+      schoolMembershipSchoolId: 'pu',
+      serviceRoles,
+    } as Partial<Profile>);
+
+  test('a staff primary role without a service role is not offered tickets the server would refuse', () => {
+    withProfile({ role: 'staff' });
+    mockRoleFlags.isStaff = true;
+    mockRoleFlags.isStudent = false;
+    const view = openDrawer();
+    expect(view.queryByText('設施與工單')).toBeNull();
+    expect(view.queryByText('設施與工單（工作首頁）')).toBeNull();
+    expect(view.queryByText('我的工作')).toBeNull();
+  });
+
+  test.each([['repairs'], ['printing']])(
+    'a member assigned %s opens the service ticket screen, not the generic study tab',
+    (domain) => {
+      assignedStaff([domain]);
+      mockRoleFlags.isStaff = true;
+      mockRoleFlags.isStudent = false;
+      const view = openDrawer();
+      expect(view.getByText('我的工作')).toBeTruthy();
+      fireEvent.press(view.getByRole('button', { name: '設施與工單' }));
+      act(() => latestTransition().complete());
+      expect(rootNavigateMeScreen).toHaveBeenCalledWith('ServiceTickets', undefined);
+      expect(rootNavigate).not.toHaveBeenCalled();
+    },
+  );
+
+  test('service roles for other domains do not open tickets', () => {
+    assignedStaff(['orders', 'packages', 'health']);
+    expect(openDrawer().queryByText('設施與工單')).toBeNull();
+  });
+
+  test('a profile that is still loading does not open tickets', () => {
+    assignedStaff(['repairs']);
+    mockAuth = { ...mockAuth, profileLoading: true } as typeof mockAuth;
+    expect(openDrawer().queryByText('設施與工單')).toBeNull();
+  });
+
+  test('a profile left over from another account does not open tickets', () => {
+    assignedStaff(['repairs']);
+    withProfile({ uid: 'someone-else' } as Partial<Profile>);
+    expect(openDrawer().queryByText('設施與工單')).toBeNull();
+  });
+
+  test('a service role without an active membership in this school is not offered tickets', () => {
+    assignedStaff(['repairs']);
+    withProfile({ schoolMembershipSchoolId: null } as unknown as Partial<Profile>);
+    expect(openDrawer().queryByText('設施與工單')).toBeNull();
+  });
+
+  test('a school admin of this school can reach tickets, as the callables allow', () => {
+    withProfile({ uid: 'student-one', schoolMembershipSchoolId: 'pu' } as Partial<Profile>);
+    mockAuth = { ...mockAuth, isAdmin: true, isEditor: true } as typeof mockAuth;
+    const view = openDrawer();
+    expect(view.getByText('校園管理')).toBeTruthy();
+    expect(view.getByText('設施與工單')).toBeTruthy();
+  });
+
+  test('department heads are not promised a review and data screen that does not exist', () => {
+    withProfile({ role: 'department_head' });
+    mockRoleFlags.isDepartmentHead = true;
+    mockRoleFlags.isStudent = false;
+    const view = openDrawer();
+    expect(view.queryByText('系所審核與數據')).toBeNull();
+    expect(view.queryByText('我的工作')).toBeNull();
+  });
+});
+
+describe('沒有掛上抽屜時（公開殼層）', () => {
+  test('打開抽屜不會留下開啟狀態，之後掛上抽屜也不會自己跳出來', () => {
+    act(() => headerDrawer.open());
+    expect(headerDrawer.isOpen()).toBe(false);
+    const view = render(<HeaderDrawerHost />);
+    expect(headerDrawer.isOpen()).toBe(false);
+    expect(view.queryByText('我的工作')).toBeNull();
+  });
+
+  test('抽屜卸下時重設為關閉，下次掛上不會帶著舊的開啟狀態', () => {
+    const view = openDrawer();
+    expect(headerDrawer.isOpen()).toBe(true);
+    view.unmount();
+    expect(headerDrawer.isOpen()).toBe(false);
+  });
+
+  test('學校殼層的頭像按鈕仍然打開抽屜', () => {
+    const view = render(
+      <Native.View>
+        <HeaderDrawerHost />
+        <HeaderAvatarButton />
+      </Native.View>,
+    );
+    fireEvent.press(view.getByRole('button', { name: '開啟個人選單' }));
+    expect(headerDrawer.isOpen()).toBe(true);
+  });
 });

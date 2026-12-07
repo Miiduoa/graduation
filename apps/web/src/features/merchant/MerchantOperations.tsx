@@ -13,7 +13,10 @@ import {
 import Link from 'next/link';
 import { NuniError } from '@campus/shared/src/nuni';
 import { merchantWorkspaceStateLabel, type NuniMerchantWorkspace } from '@campus/shared/src/nuniMerchant';
-import { isMerchantWorkspaceOperational } from '@campus/shared/src/merchantJourney';
+import {
+  MERCHANT_MENU_CHANGES_UNAVAILABLE,
+  isMerchantWorkspaceOperational,
+} from '@campus/shared/src/merchantJourney';
 import {
   createMerchantOperations,
   type NuniMerchantWorkspaceDetail,
@@ -994,7 +997,10 @@ export function MerchantOperations({
             <section className={styles.panel} aria-labelledby="merchant-menu-title">
               <h3 id="merchant-menu-title">2. 建立首次菜單</h3>
               {menuExists ? (
-                <p>目前有 {detail.publishedMenuItems} 項有庫存的上架品項。首次菜單只能建立一次。</p>
+                <>
+                  <p>目前有 {detail.publishedMenuItems} 項有庫存的上架品項。首次菜單只能建立一次。</p>
+                  <p>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</p>
+                </>
               ) : (
                 <>
                   <p>
@@ -1163,6 +1169,8 @@ export function MerchantOperations({
                   <dd>{detail.publishedMenuItems} 項</dd>
                 </div>
               </dl>
+              {/* 啟用後沒有菜單或庫存的上游 API；只說明現況，不放會失敗的按鈕。 */}
+              {detail.activated && <p>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</p>}
               {!detail.activated ? (
                 <>
                   <p>啟用後，門市會公開並開始接單。以上是目前已儲存的資料。</p>

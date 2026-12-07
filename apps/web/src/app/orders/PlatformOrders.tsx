@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { FoodOrders } from '@/features/food/FoodOrders';
 import { useFoodRead, type FoodDraftCache } from '@/features/food/foodState';
 import { browserRequest } from '@/features/nuni/Session';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './orders.module.css';
 
 export function PlatformOrders({
@@ -57,7 +58,7 @@ export function PlatformOrders({
         <p role="status">
           {orderId || tenant
             ? '找不到這個帳號在目前校園的訂單，請確認訂單連結及登入帳號。'
-            : `這個 Google 帳號在${schoolName}目前沒有訂單紀錄。`}
+            : `這個 ${ACCOUNT_TERMS.platformAccount}在${schoolName}目前沒有訂單紀錄。`}
         </p>
       ) : null}
       {realm ? (

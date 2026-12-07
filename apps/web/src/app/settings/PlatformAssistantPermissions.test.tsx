@@ -259,7 +259,7 @@ it('removes editable values during refresh or unconfirmed logout and exposes rec
   state.auth.loading = false;
   state.auth.pendingLogout = true;
   view.rerender(<PlatformAssistantPermissions />);
-  fireEvent.click(screen.getByRole('button', { name: '重試登出 Google 帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '重試登出 nuni 帳號' }));
   expect(state.auth.logout).toHaveBeenCalledOnce();
   expect(screen.queryByRole('switch')).toBeNull();
 });

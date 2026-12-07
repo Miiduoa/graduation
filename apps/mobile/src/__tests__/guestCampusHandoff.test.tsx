@@ -24,9 +24,21 @@ test('a selected service survives the school-scoped navigation remount once', ()
   expect(current!.consume('pu', 'LoginLanding')).toBeUndefined();
 });
 
+test.each(['LoginLanding', 'PublicTodayHome', 'Explore', 'PublicLearnHome', 'PublicConnectHome'])(
+  'the remounted public shell resumes the selected service from the %s tab home once',
+  (home) => {
+    const view = render(app('guest', 'no-school'));
+    current!.remember(destination);
+    view.rerender(app('guest', 'pu'));
+    expect(current!.consume('pu', home)).toEqual(destination.route);
+    expect(current!.consume('pu', home)).toBeUndefined();
+  },
+);
+
 test.each([
   ['ntu', 'LoginLanding'],
   ['pu', 'PersonalCalendar'],
+  ['pu', 'SchoolConnection'],
   ['pu', undefined],
 ])(
   'consuming against a different school or an existing navigation destination drops the intent',

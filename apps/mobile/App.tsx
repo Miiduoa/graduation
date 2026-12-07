@@ -7,15 +7,14 @@ import { useSubmittedAssignmentReminders } from './src/app/useSubmittedAssignmen
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonActions, NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AppActionIcon } from './src/ui/AppActionIcon';
+import { SchoolSessionExpiredNotice } from './src/components/SchoolSessionExpiredNotice';
 import {
-  ActivityIndicator,
   View,
   Text,
   AppState,
   AppStateStatus,
-  Modal,
   Pressable,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -23,12 +22,11 @@ import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 
 import { useThemeVersion } from './src/ui/useThemeStyleSheet';
-import { theme, softShadowStyle } from './src/ui/theme';
+import { theme } from './src/ui/theme';
 import { TAB_BAR_SCROLL_BOTTOM_PADDING } from './src/ui/navigationTheme';
 import { SchoolProvider, useSchool } from './src/state/school';
 import { FavoritesProvider } from './src/state/favorites';
 import { DemoProvider } from './src/state/demo';
-import { DemoRoleProvider } from './src/state/demoRole';
 import { DemoStoreProvider } from './src/state/demoStore';
 import { AuthProvider, useAuth } from './src/state/auth';
 import { LectureWatchSyncBridge } from './src/components/LectureWatchSyncBridge';
@@ -71,13 +69,17 @@ import { MapStack } from './src/screens/MapStack';
 import { MessagesStack } from './src/screens/MessagesStack';
 import { MeStack } from './src/screens/MeStack';
 import { NuniStack } from './src/screens/NuniStack';
-import { PreAuthStack } from './src/screens/PreAuthStack';
+import { PublicTabNavigator } from './src/screens/PublicTabNavigator';
+import { ShellTabBar } from './src/components/ShellTabBar';
+import { ShellTabMemoryProvider, useShellTabMemory } from './src/app/shellTabMemory';
+import { shellTabForPublicTab } from './src/app/publicShell';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
 import { AgentNudgeHost } from './src/components/agentPerception/AgentNudgeHost';
 import { AgentNotificationTapBridge } from './src/components/agentPerception/AgentNotificationTapBridge';
 import { AgentPerceptionProvider } from './src/state/agentPerception';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
+import { LaunchLinkProvider, useLaunchInitialURL } from './src/app/launchLink';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
 import { parseStudentCardDeepLink } from './src/app/studentCardDeepLink';
 import { DormNotificationHandoff } from './src/app/DormNotificationHandoff';
@@ -88,8 +90,8 @@ import { useProactiveAIReporter } from './src/app/useProactiveAIReporter';
 import { useProactiveAIAgentLoop } from './src/app/useProactiveAIAgentLoop';
 import { useWebLearningSync } from './src/app/useWebLearningSync';
 import { initializeRuntimeDataSource } from './src/config/runtime';
-import { CampusTabBar } from './src/app/CampusTabBar';
-import { UnreadMessagingProvider } from './src/app/unreadMessagingBadge';
+import { usePermissions } from './src/hooks/usePermissions';
+import { useUnreadMessagingCount } from './src/hooks/useUnreadMessagingCount';
 import {
   markSchoolNavigationReady,
   markSchoolNavigationUnready,
@@ -114,13 +116,20 @@ import { initCrossModuleConnections } from './src/services/crossModuleConnector'
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
 import { resolveDeprecatedRouteRedirect } from './src/app/deprecatedRouteRedirect';
+import { tabsWithMessages } from './src/app/tabsWithMessages';
 
 /**
- * 主導覽：今天｜nuni｜我；其他入口沿用既有 route key（見 AppTabNavigator）。
+ * 主導覽：今天｜課務｜生活｜交流｜我的。
+ * 導覽名稱與網頁一致，既有 route key 保持相容。
  */
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
 type TabKey = keyof RootTabParamList;
+
+const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '校園', '學習', '訊息', '我的'];
+function shellTabForSchoolRoute(name: string | undefined): TabKey | null {
+  return SCHOOL_TAB_KEYS.find((tab) => tab === name) ?? null;
+}
 
 function assignmentTaskFromDeepLink(parsed: {
   groupId: string;
@@ -201,150 +210,6 @@ function SyncStatusHandler() {
   );
 }
 
-function TokenExpiredModal() {
-  const auth = useAuth();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleSignOut = async () => {
-    setIsLoggingOut(true);
-    try {
-      await auth.signOut();
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
-
-  const handleDismiss = () => {
-    auth.clearTokenError();
-  };
-
-  if (!auth.tokenExpired) return null;
-
-  return (
-    <Modal
-      visible={auth.tokenExpired}
-      transparent
-      animationType="fade"
-      onRequestClose={handleDismiss}
-    >
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: 'rgba(0,0,0,0.6)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: 24,
-        }}
-      >
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: theme.radius.xl,
-            padding: 28,
-            width: '100%',
-            maxWidth: 340,
-            alignItems: 'center',
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            ...softShadowStyle(theme.shadows.soft),
-          }}
-        >
-          <View
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: 20,
-              backgroundColor: theme.colors.dangerSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 16,
-            }}
-          >
-            <AppActionIcon name="ic_session_expired_clock" size={32} />
-          </View>
-
-          <Text
-            style={{
-              color: theme.colors.text,
-              fontSize: 18,
-              fontWeight: '700',
-              textAlign: 'center',
-              marginBottom: 8,
-            }}
-          >
-            登入狀態已過期
-          </Text>
-
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 14,
-              textAlign: 'center',
-              lineHeight: 22,
-              marginBottom: 24,
-            }}
-          >
-            您的登入已過期或在其他裝置登入。為了保護您的帳號安全，請重新登入。
-          </Text>
-
-          <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-            <Pressable
-              onPress={handleDismiss}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 13,
-                borderRadius: theme.radius.md,
-                backgroundColor: pressed ? theme.colors.surfaceInteractiveStrong : theme.colors.surface2,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                alignItems: 'center',
-                opacity: pressed ? 0.8 : 1,
-              })}
-            >
-              <Text style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}>
-                離線繼續
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleSignOut}
-              disabled={isLoggingOut}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 13,
-                borderRadius: theme.radius.md,
-                backgroundColor: theme.colors.accent,
-                alignItems: 'center',
-                opacity: isLoggingOut || pressed ? 0.8 : 1,
-              })}
-            >
-              {isLoggingOut ? (
-                <ActivityIndicator size="small" color={theme.colors.onAccent} />
-              ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 14 }}>
-                  重新登入
-                </Text>
-              )}
-            </Pressable>
-          </View>
-
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 11,
-              textAlign: 'center',
-              marginTop: 14,
-              lineHeight: 16,
-            }}
-          >
-            離線模式下仍可瀏覽已快取的資料
-          </Text>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function TokenErrorHandler() {
   const auth = useAuth();
   const toast = useToast();
@@ -359,7 +224,7 @@ function TokenErrorHandler() {
     }
   }, [auth.tokenError, toast]);
 
-  return <TokenExpiredModal />;
+  return null;
 }
 
 function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
@@ -433,6 +298,8 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
           <ScheduleProvider>
             {schoolSessionReady ? <SyncStatusHandler /> : null}
             {schoolSessionReady ? <TokenErrorHandler /> : null}
+            {/* 過期會讓學校 session 不再就緒，所以提示必須掛在守門之外。 */}
+            <SchoolSessionExpiredNotice auth={auth} />
             {children}
           </ScheduleProvider>
         </GuestCampusHandoffProvider>
@@ -441,39 +308,43 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
   );
 }
 
+function CampusTabBar(props: BottomTabBarProps) {
+  const permissions = usePermissions();
+  // 訊息 Tab 上的紅色未讀徽章：即時訂閱我自己 DM 未讀數（只在學校殼層）
+  const unreadDms = useUnreadMessagingCount();
+  return <ShellTabBar {...props} tabs={tabsWithMessages(permissions.tabs)} unreadMessages={unreadDms} />;
+}
+
 /**
- * 主導覽：分頁列只顯示 今天｜nuni｜我，nuni（對話首頁）為預設分頁。
- * 探索（校園）、課務（學習）、交流（訊息）的分頁仍全部註冊、沿用既有 route key，
- * 只是不放在分頁列：深層連結、通知、navigate('學習', …) 與 Maestro 仍可直接開啟，
- * 使用者則從「我」的應用清單或對話回覆進入。
+ * 主導覽：今天｜探索｜課務｜交流｜我的（沿用所有既有 route key）。
  */
 function AppTabNavigator() {
+  const memory = useShellTabMemory();
+  // 學校連線就緒前使用者所在的分頁（公開殼層）就是學校殼層的起始分頁。
+  const [initialTab] = useState(() => memory.initial());
   return (
-    <UnreadMessagingProvider>
-      <Tab.Navigator
-        id={undefined}
-        initialRouteName="Nuni"
-        // 從「我」的應用進入探索／課務／交流後，Android 返回鍵回到上一個分頁，而不是固定回到第一個分頁。
-        backBehavior="history"
-        tabBar={(props) => <CampusTabBar {...props} />}
-        screenOptions={() => ({
-          headerShown: false,
-          sceneStyle: {
-            backgroundColor: theme.colors.bg,
-            // Custom tab bar is overlaid; keep tab scenes above it so bottom
-            // rows like「使用設定」receive the tap instead of the tab bar.
-            paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
-          },
-        })}
-      >
-        <Tab.Screen name="Today" component={HomeStack} />
-        <Tab.Screen name="Nuni" component={NuniStack} />
-        <Tab.Screen name="校園" component={MapStack} />
-        <Tab.Screen name="學習" component={LearnStack} />
-        <Tab.Screen name="訊息" component={MessagesStack} />
-        <Tab.Screen name="我的" component={MeStack} />
-      </Tab.Navigator>
-    </UnreadMessagingProvider>
+    <Tab.Navigator
+      id={undefined}
+      initialRouteName={initialTab}
+      tabBar={(props) => <CampusTabBar {...props} />}
+      screenOptions={() => ({
+        headerShown: false,
+        sceneStyle: {
+          backgroundColor: theme.colors.bg,
+          // Custom tab bar is overlaid; keep tab scenes above it so bottom
+          // rows like「使用設定」receive the tap instead of the 課務 tab.
+          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
+        },
+      })}
+    >
+      <Tab.Screen name="Today" component={HomeStack} />
+      {/* 對話首頁不放在分頁列（ShellTabBar 只顯示權限內的分頁），保留給 /nuni 深層連結與對話入口。 */}
+      <Tab.Screen name="Nuni" component={NuniStack} />
+      <Tab.Screen name="校園" component={MapStack} />
+      <Tab.Screen name="學習" component={LearnStack} />
+      <Tab.Screen name="訊息" component={MessagesStack} />
+      <Tab.Screen name="我的" component={MeStack} />
+    </Tab.Navigator>
   );
 }
 
@@ -504,9 +375,16 @@ function useCampusNavigationTheme() {
 
 function PublicNavigation() {
   const handoff = useGuestCampusHandoff();
-  const linking = useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
-  const { schoolId } = useSchool();
+  const auth = useAuth();
+  const { schoolId, selectionReady } = useSchool();
+  // 冷啟動還原帳號時公開入口只是過渡畫面；狀態確定前讀到的開啟連結仍保留給學校分頁。
+  const readLaunchURL = useLaunchInitialURL(!selectionReady || auth.loading || auth.profileLoading);
+  const linking = useMemo(
+    () => publicLinkingForHandoff(handoff, readLaunchURL),
+    [handoff, readLaunchURL],
+  );
   const navTheme = useCampusNavigationTheme();
+  const memory = useShellTabMemory();
   useEffect(() => {
     return () => {
       markPublicNavigationUnready();
@@ -519,14 +397,16 @@ function PublicNavigation() {
       linking={linking}
       onReady={() => {
         markPublicNavigationReady();
+        memory.remember(publicNavigationRef.getRootState(), shellTabForPublicTab);
         const destination = handoff?.consume(schoolId, publicNavigationRef.getCurrentRoute()?.name);
         if (destination) publicNavigationRef.dispatch(CommonActions.navigate(destination));
       }}
+      onStateChange={(state) => memory.remember(state, shellTabForPublicTab)}
     >
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-        <PreAuthStack />
-        <AssistantContinuationHost navigationRef={publicNavigationRef} />
-        <AgentNudgeHost navigationRef={publicNavigationRef} nav="public" />
+        <PublicTabNavigator />
+        <AssistantContinuationHost navigationRef={publicNavigationRef} hasTabBar />
+        <AgentNudgeHost navigationRef={publicNavigationRef} hasTabBar nav="public" />
       </View>
     </NavigationContainer>
   );
@@ -586,11 +466,13 @@ function SchoolNavigation() {
     }
   }, []);
 
+  // 開啟 App 的連結每次啟動只處理一次；換學校或重新讀取帳號而重新掛載時不再重播。
+  const readLaunchURL = useLaunchInitialURL(false);
   const linkingConfig = useMemo(
     () => ({
       ...schoolLinking,
       async getInitialURL() {
-        const url = await Linking.getInitialURL();
+        const url = await readLaunchURL();
         if (parseStudentCardDeepLink(url)) return null;
         if (url && isInterceptedMessagingDeepLink(url)) {
           pendingMessagingDeepLinkRef.current = url;
@@ -653,10 +535,11 @@ function SchoolNavigation() {
         return () => subscription.remove();
       },
     }),
-    [],
+    [readLaunchURL],
   );
 
   const navTheme = useCampusNavigationTheme();
+  const memory = useShellTabMemory();
 
   useEffect(() => {
     return () => {
@@ -671,8 +554,10 @@ function SchoolNavigation() {
       linking={linkingConfig}
       onReady={() => {
         markSchoolNavigationReady();
+        memory.remember(rootNavigationRef.getRootState(), shellTabForSchoolRoute);
         flushPendingMessagingDeepLink();
       }}
+      onStateChange={(state) => memory.remember(state, shellTabForSchoolRoute)}
       fallback={<FullScreenLoader />}
       onUnhandledAction={(action) => {
         // Keep unhandled links recoverable without exposing internal route names.
@@ -727,7 +612,7 @@ function SchoolNavigation() {
               { text: '取消', style: 'cancel' },
               hint
                 ? {
-                    text: `前往${hint === 'Today' ? '今天' : hint}`,
+                    text: `前往${hint === 'Today' ? '首頁' : hint}`,
                     onPress: () => {
                       try {
                         rootNavigateNested(hint as any, targetName);
@@ -810,18 +695,18 @@ function AppInner() {
             <StudentCardLinkHandler />
             <NotificationsProvider>
               <ToastProvider>
+                <ShellTabMemoryProvider>
                 <AuthAwareStateProviders>
                   <DemoProvider>
-                    <DemoRoleProvider>
-                      <DemoStoreProvider>
-                        <AgentPerceptionProvider>
-                          <AgentNotificationTapBridge />
-                          <AppNavigation />
-                        </AgentPerceptionProvider>
-                      </DemoStoreProvider>
-                    </DemoRoleProvider>
+                    <DemoStoreProvider>
+                      <AgentPerceptionProvider>
+                        <AgentNotificationTapBridge />
+                        <AppNavigation />
+                      </AgentPerceptionProvider>
+                    </DemoStoreProvider>
                   </DemoProvider>
                 </AuthAwareStateProviders>
+                </ShellTabMemoryProvider>
               </ToastProvider>
             </NotificationsProvider>
           </PersonalImportAuthorityProvider>
@@ -925,18 +810,21 @@ function AppStatusBar() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppErrorBoundary>
-        <ThemeProvider>
-          <AppStatusBar />
-          <AccessibilityProvider>
-            <PreferencesProvider>
-              <I18nProvider>
-                <AppInner />
-              </I18nProvider>
-            </PreferencesProvider>
-          </AccessibilityProvider>
-        </ThemeProvider>
-      </AppErrorBoundary>
+      {/* 放在錯誤邊界外：從錯誤畫面重新嘗試時，不重播開啟 App 的連結。 */}
+      <LaunchLinkProvider>
+        <AppErrorBoundary>
+          <ThemeProvider>
+            <AppStatusBar />
+            <AccessibilityProvider>
+              <PreferencesProvider>
+                <I18nProvider>
+                  <AppInner />
+                </I18nProvider>
+              </PreferencesProvider>
+            </AccessibilityProvider>
+          </ThemeProvider>
+        </AppErrorBoundary>
+      </LaunchLinkProvider>
     </SafeAreaProvider>
   );
 }

@@ -397,7 +397,7 @@ async def admin_returns(browser, checks, errors):
                 target = path + '?campus=nthu#people'
                 await page.goto(BASE + '/auth/account?' + urlencode({'returnUrl': target}), wait_until='load')
                 await page.wait_for_url(lambda value: urlparse(value).path == '/login')
-                await expect(page.get_by_role('heading', name='用 Google 帳號登入', exact=True)).to_be_visible()
+                await expect(page.get_by_role('heading', name='登入 nuni 帳號', exact=True)).to_be_visible()
                 if role == 'guest':
                     button = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
                     await expect(button).to_be_visible()

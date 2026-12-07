@@ -14,6 +14,10 @@ import {
 } from '../services/schoolLoginAvailability';
 import { PU_ECAMPUS_DATA_PAUSED_MESSAGE } from '@campus/shared/src/puEcampusDataPolicy';
 import { SCHOOL_LOGIN_BIND_HINT } from '@campus/shared/src/schoolLogin';
+import {
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE,
+} from '../services/accountSwitch';
 import { safeNavigate } from '../utils/safeNavigate';
 import { applyTheme, createLightTheme, createDarkTheme, clearSchoolTheme } from '../ui/theme';
 import { Button } from '../ui/components';
@@ -256,6 +260,36 @@ test('school success keeps both flows locked and clears the pending dialog after
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('school success leaves the profile refresh to the sign-in service instead of this screen', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
+    const view = render(<SSOLoginScreen />);
+    enterSchoolCredentials(view);
+    await act(async () => fireEvent.press(view.getByText('使用學號登入')));
+    expect(view.getByText('登入完成')).toBeTruthy();
+    // 學校 session 就緒時公開導覽會卸載這個畫面；更新角色由登入服務要求帳號層完成。
+    expect(mockRefreshProfile).not.toHaveBeenCalled();
+    view.unmount();
+    act(() => jest.advanceTimersByTime(250));
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('unsynced data of the previous account explains how to sign in as another account', async () => {
+  jest.mocked(signInWithStudentId).mockRejectedValueOnce(
+    Object.assign(new Error(ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE), {
+      code: ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+    }),
+  );
+  const view = render(<SSOLoginScreen />);
+  enterSchoolCredentials(view);
+  fireEvent.press(view.getByText('使用學號登入'));
+  await view.findByText(ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE);
+  expect(view.queryByText(/請確認帳號密碼/)).toBeNull();
 });
 
 test('school success separates E-campus data from the TronClass course list', async () => {

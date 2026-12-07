@@ -84,7 +84,7 @@ test('staff announcement retry preserves its read time order and reaches only lo
 test('dorm publication binds the Expo message to each resident’s private inbox, including on retry', async () => {
   const seed = db.batch();
   seed.set(db.doc('schools/pu'), { dormWorkflowEnabled: true });
-  seed.set(db.doc('schools/pu/members/staff'), { role: 'staff' });
+  seed.set(db.doc('schools/pu/members/staff'), { role: 'staff', status: 'active' });
   seed.set(db.doc('schools/pu/dormStaffRoles/staff'), { status: 'active', packages: true, buildings: ['A'] });
   const residents = ['alice', 'bob', 'muted'];
   for (const uid of residents) {

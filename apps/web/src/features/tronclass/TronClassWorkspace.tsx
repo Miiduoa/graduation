@@ -73,6 +73,7 @@ import {
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './tronclass.module.css';
 
 type WorkspaceNavigation = {
@@ -810,15 +811,10 @@ function AccountWorkspace({
         )}
         {connection && editing && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
-            <p className={styles.muted}>
-              使用靜宜 E 校園服務網的帳號與密碼連接。nuni
-              會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。
-            </p>
-            <p className={styles.muted}>
-              {identity.kind === 'platform'
-                ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
-                : '這筆連接會儲存在目前登入網頁的帳號。下次請用同一個帳號和登入方式。'}
-            </p>
+            <p className={styles.muted}>使用靜宜 E 校園服務網的帳號與密碼連接。nuni 會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。</p>
+            <p className={styles.muted}>{identity.kind === 'platform'
+              ? `這筆連接會儲存在目前的 ${ACCOUNT_TERMS.platformAccount}。下次請用同一個 ${ACCOUNT_TERMS.platformAccount}登入。`
+              : '這筆連接會儲存在目前登入網頁的帳號。下次請用同一個帳號和登入方式。'}</p>
             <fieldset disabled={busy || submissionBusy}>
               <div className={styles.credentials}>
                 <label htmlFor="tronclass-account">

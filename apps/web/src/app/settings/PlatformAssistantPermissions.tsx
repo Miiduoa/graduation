@@ -12,7 +12,10 @@ import {
 } from '@campus/shared/src/platformAssistantPermissions';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './settings.module.css';
+
+const ACCOUNT = ACCOUNT_TERMS.platformAccount;
 
 const CHANGE_KEY = 'nuni.platform.assistant-permissions-changed';
 
@@ -32,21 +35,21 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
     currentScope.current = scope;
   }, [scope]);
   const isCurrent = useCallback(() => currentScope.current === scope, [scope]);
-  if (auth.loading) return <p role="status">正在確認 Google 帳號…</p>;
+  if (auth.loading) return <p role="status">正在確認 {ACCOUNT}…</p>;
   if (auth.pendingLogout || auth.error) {
     return (
       <div className={styles.notice} role="alert">
         <p>
           {auth.pendingLogout
-            ? 'Google 帳號登出尚未完成，暫時無法變更權限。'
-            : '目前無法確認 Google 帳號，請重新連線後再試。'}
+            ? `${ACCOUNT}登出尚未完成，暫時無法變更權限。`
+            : `目前無法確認 ${ACCOUNT}，請重新連線後再試。`}
         </p>
         <button
           type="button"
           className="btn"
           onClick={() => void (auth.pendingLogout ? auth.logout() : auth.refresh())}
         >
-          {auth.pendingLogout ? '重試登出 Google 帳號' : '重新確認 Google 帳號'}
+          {auth.pendingLogout ? `重試登出 ${ACCOUNT}` : `重新確認 ${ACCOUNT}`}
         </button>
       </div>
     );
@@ -55,7 +58,7 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
     return (
       <div className={styles.notice}>
         <h3>登入後設定 AI 代辦權限</h3>
-        <p>使用 Google 帳號登入後，即可選擇允許助理代辦的項目。</p>
+        <p>登入 {ACCOUNT}後，即可選擇允許助理代辦的項目。</p>
         <Link className="btn primary" href={loginHref(returnUrl)}>
           前往登入
         </Link>
@@ -201,9 +204,9 @@ function PlatformAssistantPermissionsEditor({
 
   const disabled = busy !== null || !snapshot || needsReload;
   return (
-    <section className={styles.stack} aria-label="Google 帳號 AI 代辦權限">
+    <section className={styles.stack} aria-label={`${ACCOUNT} AI 代辦權限`}>
       <div className={styles.sectionHeading}>
-        <h3 className={styles.groupHeading}>Google 帳號的代辦動作</h3>
+        <h3 className={styles.groupHeading}>{ACCOUNT}的代辦動作</h3>
         <p>選擇允許助理代辦的項目。預設開啟，每次執行仍需確認。</p>
       </div>
       <div className={styles.group}>
@@ -242,7 +245,7 @@ function PlatformAssistantPermissionsEditor({
       )}
       {saved && <p role="status">AI 代辦權限已儲存。</p>}
       <div className={styles.actions}>
-        <p>{dirty ? '有尚未儲存的變更。' : '設定會儲存至目前登入的 Google 帳號。'}</p>
+        <p>{dirty ? '有尚未儲存的變更。' : `設定會儲存至目前登入的 ${ACCOUNT}。`}</p>
         <button
           type="button"
           className="btn primary"

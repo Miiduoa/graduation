@@ -29,15 +29,15 @@ import {
   webBrowserOpenWithPuTronClassGate,
   webViewShouldAllowRequestUrl,
 } from '../services/tronClassWebUiGate';
+import {
+  ACCOUNT_TERMS,
+  accountWorkAccessGuideFor,
+  type AccountWorkAccessGuideEntry,
+  type AccountWorkRole,
+} from '@campus/shared/src/accountWork';
+import { useAccountWork } from '../hooks/useAccountWork';
 
-const workEntries = [
-  { title: '店家進駐與門市管理', detail: '用 Google 帳號申請、查進度，或進入已授權的門市。', tab: 'merchant' },
-  { title: '教師課程', detail: '用 Google 帳號開班，或進入已授權的課程。', tab: 'courses' },
-  { title: '校方人員登入（網頁）', detail: '使用學校核發的帳號，向所屬單位確認業務權限。', path: '/auth/account?method=school' },
-  { title: '平台管理員登入（網頁）', detail: '使用已獲平台授權的管理帳號。', path: '/admin/login' },
-] as const;
-
-async function openStaffLogin(path: '/auth/account?method=school' | '/admin/login' | '/admin') {
+async function openStaffLogin(path: string) {
   const url = `https://nuni.tw${path}`;
   try {
     await Linking.openURL(url);
@@ -66,6 +66,36 @@ export default function LoginLandingScreen() {
   const checkingSchoolLogin = schoolLoginState === 'unknown' || schoolLoginState === 'loading';
   const platformReady = !!auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   const [classCue, setClassCue] = useState<LandingClassCue | null>(null);
+  const work = useAccountWork(auth);
+  const teachingCourses = work.evidence?.teaching.status === 'ok' ? work.evidence.teaching.items : [];
+  const accessGuide = accountWorkAccessGuideFor(platformReady ? work : { roles: [] });
+  const openWork = (role: AccountWorkRole) => {
+    switch (role.id) {
+      case 'teaching':
+        safeNavigate(
+          navigation,
+          'NuniWorkspace',
+          teachingCourses.length === 1
+            ? { tab: 'courses', workspaceId: teachingCourses[0].courseId }
+            : { tab: 'courses' },
+        );
+        return;
+      case 'merchant':
+        safeNavigate(navigation, 'NuniWorkspace', { tab: 'merchant' });
+        return;
+      // School work is verified by the school login; this landing only links to the web page.
+      case 'school':
+        void openStaffLogin('/teacher');
+        return;
+      case 'platform':
+        void openStaffLogin('/admin');
+        return;
+    }
+  };
+  const openGuide = (entry: AccountWorkAccessGuideEntry) => {
+    if ('webPath' in entry) void openStaffLogin(entry.webPath);
+    else safeNavigate(navigation, 'NuniWorkspace', { tab: entry.id === 'merchant' ? 'merchant' : 'courses' });
+  };
   const session = auth.session;
   const isSessionCurrent = auth.isSessionCurrent;
   const openCoursework = useCallback((prompt: string) => {
@@ -251,57 +281,8 @@ export default function LoginLandingScreen() {
             >
               <Text style={s.headerActionText}>課程與作業</Text>
             </Pressable>
-            <View style={s.headerDivider} accessibilityElementsHidden />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showWorkEntries }}
-              onPress={() => setShowWorkEntries((open) => !open)}
-              style={({ pressed }) => [s.headerAction, pressed && s.rowPressed]}
-            >
-              <Text style={s.headerActionMuted}>店家與教職員入口</Text>
-              <Ionicons
-                name={showWorkEntries ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color={theme.colors.muted}
-              />
-            </Pressable>
           </View>
         </View>
-
-        {showWorkEntries && (
-          <View style={s.workSheet}>
-            <Text style={s.note}>店家與教師使用 Google 帳號。校方人員與管理員需使用已授權帳號。</Text>
-            <View style={s.dividedList}>
-              {workEntries.map((entry, index) => (
-                <Pressable
-                  key={entry.title}
-                  accessibilityRole={'path' in entry ? 'link' : 'button'}
-                  accessibilityLabel={entry.title}
-                  accessibilityHint={entry.detail}
-                  onPress={() =>
-                    'path' in entry
-                      ? void openStaffLogin(entry.path)
-                      : safeNavigate(navigation, 'NuniWorkspace', { tab: entry.tab })
-                  }
-                  style={({ pressed }) => [
-                    s.listRow,
-                    index > 0 && s.rowDivider,
-                    pressed && s.rowPressed,
-                  ]}
-                >
-                  <View style={s.rowCopy}>
-                    <Text style={s.rowTitle}>{entry.title}</Text>
-                  </View>
-                  <Ionicons
-                    name={'path' in entry ? 'open-outline' : 'chevron-forward'}
-                    size={16}
-                    color={theme.colors.muted}
-                  />
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
 
         <View style={s.hero}>
           {hasSchool && <Text style={s.contextLine}>{school.name}</Text>}
@@ -374,6 +355,54 @@ export default function LoginLandingScreen() {
             </Pressable>
           )}
         </View>
+        {platformReady && (work.roles.length > 0 || work.failed) ? (
+          <View style={s.flatSection} testID="account-work">
+            <Text accessibilityRole="header" style={s.sectionTitle}>{ACCOUNT_TERMS.workSection}</Text>
+            {work.roles.length > 0 ? (
+              <View style={s.dividedList}>
+                {work.roles.map((role, index) => {
+                  const web = role.id === 'platform' || role.id === 'school';
+                  const label = web ? `${role.label}（網頁）` : role.label;
+                  const detail = role.nextStep ?? role.summary;
+                  return (
+                    <Pressable
+                      key={role.id}
+                      testID={`account-work-${role.id}`}
+                      accessibilityRole={web ? 'link' : 'button'}
+                      accessibilityLabel={`${label}，${detail}`}
+                      accessibilityHint={role.actionLabel}
+                      onPress={() => openWork(role)}
+                      style={({ pressed }) => [s.listRow, index > 0 && s.rowDivider, pressed && s.rowPressed]}
+                    >
+                      <View style={s.rowCopy}>
+                        <Text style={s.rowTitle}>{label}</Text>
+                        <Text style={s.rowDetail}>{detail}</Text>
+                      </View>
+                      <Ionicons
+                        name={web ? 'open-outline' : 'chevron-forward'}
+                        size={16}
+                        color={theme.colors.muted}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            {work.failed ? (
+              <View style={s.alertBox}>
+                <Text accessibilityRole="alert" style={s.alertText}>{ACCOUNT_TERMS.workLookupFailed}</Text>
+                <Text style={s.note}>{ACCOUNT_TERMS.workLookupFailedHint}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={work.retry}
+                  style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
+                >
+                  <Text style={s.secondaryActionText}>{ACCOUNT_TERMS.workLookupRetry}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {schoolFirst && (
           <View style={s.flatSection}>
             <Text accessibilityRole="header" style={s.sectionTitle}>學校帳號</Text>
@@ -388,14 +417,14 @@ export default function LoginLandingScreen() {
               collapsable={false}
               accessible
               accessibilityRole="header"
-              accessibilityLabel={platformReady ? '我的 nuni' : 'Google 帳號'}
+              accessibilityLabel={ACCOUNT_TERMS.platformAccount}
             >
               <Text accessible={false} style={s.cardHeading}>
-                {platformReady ? '我的 nuni' : 'Google 帳號'}
+                {ACCOUNT_TERMS.platformAccount}
               </Text>
             </View>
             {!platformReady && (
-              <Text style={s.body}>網頁與 App 共用 Google 帳號。校方資料與店家管理需另行授權。</Text>
+              <Text style={s.body}>{ACCOUNT_TERMS.platformAccountHint}</Text>
             )}
             {auth.pendingLogout || auth.error ? (
               <View style={s.alertBox}>
@@ -443,17 +472,50 @@ export default function LoginLandingScreen() {
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
                 </Pressable>
-                {auth.session?.isPlatformOperator ? (
-                  <Pressable
-                    accessibilityRole="link"
-                    onPress={() => void openStaffLogin('/admin')}
-                    style={({ pressed }) => [s.listRow, s.rowDivider, pressed && s.rowPressed]}
-                  >
-                    <View style={s.rowCopy}>
-                      <Text style={s.rowTitle}>平台管理（網頁）</Text>
-                    </View>
-                    <Ionicons name="open-outline" size={16} color={theme.colors.muted} />
-                  </Pressable>
+              </View>
+            ) : null}
+            {accessGuide.length > 0 ? (
+              <View style={s.workGuide}>
+                <Pressable
+                  testID="account-work-guide"
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showWorkEntries }}
+                  onPress={() => setShowWorkEntries((open) => !open)}
+                  style={({ pressed }) => [s.workGuideToggle, pressed && s.rowPressed]}
+                >
+                  <Text style={s.headerActionMuted}>{ACCOUNT_TERMS.workAccessGuide}</Text>
+                  <Ionicons
+                    name={showWorkEntries ? 'chevron-up' : 'chevron-down'}
+                    size={14}
+                    color={theme.colors.muted}
+                  />
+                </Pressable>
+                {showWorkEntries ? (
+                  <View style={s.dividedList}>
+                    {accessGuide.map((entry, index) => {
+                      const title = 'webPath' in entry ? `${entry.title}（網頁）` : entry.title;
+                      return (
+                        <Pressable
+                          key={entry.id}
+                          accessibilityRole={'webPath' in entry ? 'link' : 'button'}
+                          accessibilityLabel={title}
+                          accessibilityHint={entry.detail}
+                          onPress={() => openGuide(entry)}
+                          style={({ pressed }) => [s.listRow, index > 0 && s.rowDivider, pressed && s.rowPressed]}
+                        >
+                          <View style={s.rowCopy}>
+                            <Text style={s.rowTitle}>{title}</Text>
+                            <Text style={s.rowDetail}>{entry.detail}</Text>
+                          </View>
+                          <Ionicons
+                            name={'webPath' in entry ? 'open-outline' : 'chevron-forward'}
+                            size={16}
+                            color={theme.colors.muted}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 ) : null}
               </View>
             ) : null}
@@ -607,6 +669,14 @@ export default function LoginLandingScreen() {
 const createStyles = () =>
   StyleSheet.create({
     classCue: { gap: 6, padding: 14, borderRadius: 10, backgroundColor: theme.colors.accentSoft },
+    workGuide: { gap: 6, marginTop: 4 },
+    workGuideToggle: {
+      minHeight: 44,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      alignSelf: 'flex-start',
+    },
     page: { flex: 1, backgroundColor: theme.colors.bg },
     content: {
       paddingHorizontal: 22,
@@ -647,11 +717,6 @@ const createStyles = () =>
       paddingHorizontal: 8,
       borderRadius: 6,
     },
-    headerDivider: {
-      width: 1,
-      height: 14,
-      backgroundColor: theme.colors.border,
-    },
     headerActionText: {
       color: theme.colors.accent,
       fontSize: 13,
@@ -661,16 +726,6 @@ const createStyles = () =>
       color: theme.colors.textSecondary,
       fontSize: 13,
       fontWeight: '500',
-    },
-    workSheet: {
-      marginTop: 14,
-      paddingHorizontal: 16,
-      paddingTop: 14,
-      paddingBottom: 4,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: 10,
     },
     hero: {
       paddingTop: 28,

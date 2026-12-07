@@ -30,8 +30,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, softShadowStyle } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
+import { useOptionalNuniSession } from '../state/nuniSession';
+import { useAccountWork } from '../hooks/useAccountWork';
 import { useNotifications } from '../state/notifications';
 import { usePermissions } from '../hooks/usePermissions';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
+import { courseVerificationEntryAvailable } from '../services/courseVerification';
+import { serviceTicketAccess } from '../services/serviceTickets';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   rootNavigateCampusCommunity,
@@ -52,6 +58,23 @@ const subscribeDrawer = (listener: Listener) => {
   };
 };
 
+// 抽屜只掛在學校殼層。公開殼層沒有抽屜時不能把狀態設成開啟，
+// 否則之後學校殼層掛上抽屜時，它會在使用者沒有操作的情況下自己跳出來。
+let hostCount = 0;
+const getHostAvailable = () => hostCount > 0;
+function changeHostCount(delta: number) {
+  hostCount = Math.max(0, hostCount + delta);
+  if (hostCount === 0 && drawerState.visible) {
+    drawerState = { visible: false, revision: drawerState.revision + 1 };
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** 目前畫面是否掛著抽屜（學校殼層）。公開殼層的頭像按鈕據此改去「我的」。 */
+export function useHeaderDrawerAvailable(): boolean {
+  return useSyncExternalStore(subscribeDrawer, getHostAvailable, getHostAvailable);
+}
+
 function setDrawerVisible(visible: boolean) {
   // An explicit open also cancels an in-flight close while the modal is visible.
   drawerState = { visible, revision: drawerState.revision + 1 };
@@ -60,6 +83,7 @@ function setDrawerVisible(visible: boolean) {
 
 export const headerDrawer = {
   open() {
+    if (hostCount === 0) return;
     setDrawerVisible(true);
   },
   close() {
@@ -82,6 +106,10 @@ type CloseRequest = { revision: number; account: string };
 // ─── 抽屜本體 ────────────────────────────────────────────
 export function HeaderDrawerHost() {
   useThemeVersion();
+  useEffect(() => {
+    changeHostCount(1);
+    return () => changeHostCount(-1);
+  }, []);
   const { visible, revision } = useSyncExternalStore(
     subscribeDrawer,
     getDrawerState,
@@ -96,11 +124,26 @@ export function HeaderDrawerHost() {
   const {
     displayName: roleDisplayName,
     can,
+    isStudent,
     isTeacher,
-    isStaff,
-    isDepartmentHead,
-    isAdmin,
   } = usePermissions();
+  // 店家在權限分組裡歸在 staff，但店家不是設施／工單職員；兼任店家的學生、助教或社團幹部
+  // 也要能從「我的工作」進入門市，不能只看單一主要角色。
+  const isVendor = auth.profile?.role === 'vendor';
+  const schoolMerchantWork =
+    isVendor || Boolean(auth.profile?.merchantAssignments?.some((a) => a.status === 'active'));
+  // nuni 平台的門市與進駐申請不在學校 merchantAssignments 裡；只在抽屜打開時向伺服器確認，
+  // 讀取中或失敗時不顯示，避免把沒有店家工作的帳號導到空頁。
+  const nuni = useOptionalNuniSession();
+  const platformWork = useAccountWork(visible ? nuni : null, { readTeaching: false });
+  const platformMerchantWork = platformWork.roles.some((role) => role.id === 'merchant');
+  const hasMerchantWork = schoolMerchantWork || platformMerchantWork;
+  // 設施與工單看本校 membership（管理員）與 serviceRoles（報修／列印），與 callable 及規則一致；
+  // 主要角色是 staff 但沒有服務角色的帳號，伺服器一定拒絕，因此不顯示。
+  const serviceTicketWork = serviceTicketAccess(auth) !== null;
+  // 校園管理看本校 membership（admin／editor），與管理頁及資料讀取同一條件。
+  const canManageSchool = canManageSchoolContent(auth);
+  const canVerifyCourses = courseVerificationEntryAvailable(auth);
 
   const account = `${auth.user?.uid ?? 'guest'}:${auth.profile?.role ?? ''}:${auth.profile?.primarySchoolId ?? auth.profile?.schoolId ?? ''}`;
   const currentAccount = useRef(account);
@@ -460,7 +503,8 @@ export function HeaderDrawerHost() {
                   onPress={() => go('Achievements')}
                 />
               ) : null}
-              {can('courses.view') ? (
+              {/* 目的頁只開放學生；其他身分看到入口後只會被擋下。 */}
+              {isStudent ? (
                 <DrawerRow
                   disabled={closing}
                   icon="ic_school"
@@ -531,9 +575,9 @@ export function HeaderDrawerHost() {
               ) : null}
             </DrawerSection>
 
-            {/* ─── 角色專屬：管理工具 ─── */}
-            {(isAdmin || isDepartmentHead || isTeacher || isStaff) && (
-              <DrawerSection title="工作模式">
+            {/* ─── 我的工作：依帳號實際資格，不依單一主要角色 ─── */}
+            {(canManageSchool || canVerifyCourses || isTeacher || serviceTicketWork || hasMerchantWork) && (
+              <DrawerSection title={ACCOUNT_TERMS.workSection}>
                 {isTeacher && (
                   <DrawerRow
                     disabled={closing}
@@ -543,49 +587,49 @@ export function HeaderDrawerHost() {
                     onPress={() => requestClose(() => rootNavigate('學習'))}
                   />
                 )}
-                {isAdmin && (
-                  <>
-                    <DrawerRow
-                      disabled={closing}
-                      icon="ic_admin_shield"
-                      label="管理員控制台"
-
-                      onPress={() => go('AdminDashboard')}
-                    />
-                    <DrawerRow
-                      disabled={closing}
-                      icon="ic_verify"
-                      label="課程驗證管理"
-
-                      onPress={() => go('AdminCourseVerify')}
-                    />
-                  </>
-                )}
-                {isDepartmentHead && (
+                {canManageSchool && (
                   <DrawerRow
                     disabled={closing}
-                    icon="ic_analytics_chart"
-                    label="系所審核與數據"
+                    icon="ic_admin_shield"
+                    label="校園管理"
 
-                    onPress={() => requestClose(() => rootNavigate('學習'))}
+                    onPress={() => go('AdminDashboard')}
                   />
                 )}
-                {isStaff && !isAdmin && (
+                {canVerifyCourses && (
+                  <DrawerRow
+                    disabled={closing}
+                    icon="ic_verify"
+                    label="課程驗證管理"
+
+                    onPress={() => go('AdminCourseVerify')}
+                  />
+                )}
+                {/* 系所主管沒有獨立的審核或數據畫面；系所工作首頁就是「學習」分頁，不另列承諾不存在功能的入口。 */}
+                {serviceTicketWork && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_facilities_wrench"
-                    label="設施與工單（工作首頁）"
+                    label="設施與工單"
 
-                    onPress={() => requestClose(() => rootNavigate('學習'))}
+                    onPress={() => go('ServiceTickets')}
                   />
                 )}
-                {auth.profile?.merchantAssignments?.some((a) => a.status === 'active') && (
+                {schoolMerchantWork && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_store_merchant"
-                    label="商家接單"
+                    label="店家工作台"
 
                     onPress={() => go('MerchantHub')}
+                  />
+                )}
+                {platformMerchantWork && (
+                  <DrawerRow
+                    disabled={closing}
+                    icon="ic_store_merchant"
+                    label="平台門市與申請"
+                    onPress={() => go('NuniWorkspace', { tab: 'merchant' })}
                   />
                 )}
               </DrawerSection>

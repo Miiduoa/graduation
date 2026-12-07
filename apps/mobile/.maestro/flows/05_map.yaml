@@ -10,18 +10,15 @@ tags:
     clearState: true
     stopApp: true
 
-- extendedWaitUntil:
-    visible:
-      id: login-landing
-    timeout: 90000
-- assertNotVisible:
-    id: tab-Today
+# 訪客從五分頁殼層的「今天」開始；地圖捷徑與選校在「我的」分頁的登入頁。
+- runFlow: ../helpers/open-public-me.yaml
 
 # Choose this flow's campus independently of onboarding or prior signed-in runs.
 # Do not scroll a picker that is already on screen; that hides it on iOS.
 # A failed scrollUntilVisible aborts before the opposite direction can run, and
 # centering can move the row under the sticky header or into the home-indicator
 # band. Probe both directions with bounded swipes, matching select-pu.
+# 滑動從登入頁捲動區內起手：不帶起點的 swipe 會按在底部分頁列上而不捲動。
 - hideKeyboard
 - repeat:
     times: 4
@@ -32,7 +29,10 @@ tags:
               id: school-picker-open
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: UP
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - repeat:
@@ -44,7 +44,10 @@ tags:
               id: school-picker-open
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: DOWN
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - extendedWaitUntil:

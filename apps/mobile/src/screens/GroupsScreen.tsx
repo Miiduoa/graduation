@@ -17,6 +17,7 @@ import { theme, getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { getDb, getFunctionsInstance, isFirebaseMockMode } from '../firebase';
+import { courseVerificationEntryAvailable } from '../services/courseVerification';
 import { collection, getDocs, limit, query, where, documentId } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { useAsyncList } from '../hooks/useAsyncList';
@@ -433,7 +434,7 @@ function GroupsContent(props: any) {
               <Card title="加入群組" subtitle="輸入加入碼（8 碼英數）。">
                 {err ? <Pill text={err} /> : null}
 
-                {auth.isAdmin ? (
+                {courseVerificationEntryAvailable(auth) ? (
                   <View style={{ marginBottom: 10 }}>
                     <Button
                       text="管理員：課程認證"

@@ -1,12 +1,12 @@
 appId: ${APP_ID}
 
 ---
-# 04_events tapped the control at y≈822 on an 874-tall screen; that is the
-# home-indicator band, so the sheet never opened. Lift it out of that band
-# without centering (centering from y≈739 made Maestro lose the control).
+# 控制剛露出時可能壓在底部分頁列或 home indicator 區（舊版 04_events 曾點在
+# y≈822 而沒開啟選單）。從捲動區內起手往上抬一小段，不置中（置中曾讓 Maestro
+# 找不到控制）；起點必須在分頁列上方，否則這一下不會捲動。
 - swipe:
-    start: 50%, 88%
-    end: 50%, 68%
+    start: 50%, 78%
+    end: 50%, 58%
     duration: 400
 - waitForAnimationToEnd:
     timeout: 3000

@@ -51,7 +51,7 @@ it('點餐未開時隱藏訂單；餐廳收在同一主入口內，且不誤稱�
   const food = screen.getByRole('link', { name: '點餐與取餐' });
   expect(food.getAttribute('href')).toBe('/food');
   expect(within(food).getByText('目前還不能線上點餐')).toBeTruthy();
-  expect(within(food).getByText('Google 帳號')).toBeTruthy();
+  expect(within(food).getByText('nuni 帳號')).toBeTruthy();
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
   expect(screen.queryByRole('heading', { name: '餐廳' })).toBeNull();
   fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
@@ -137,8 +137,7 @@ it('失物招領的帳號說明與主服務目錄一致，不再寫成只能用�
   });
   const link = screen.getByRole('link', { name: '失物招領' });
   expect(link.getAttribute('href')).toBe('/lost-found');
-  expect(within(link).getByText('Google 帳號')).toBeTruthy();
-  expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent).toBe('Google 帳號');
+  expect(within(link).getByText('nuni 帳號')).toBeTruthy();
 });
 
 it('搜尋連結保留已選校園，篩選字詞不會傳到目的地', () => {

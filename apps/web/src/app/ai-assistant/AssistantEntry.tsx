@@ -23,5 +23,6 @@ export function AssistantEntry({ cloudEnabled, children }: { cloudEnabled: boole
   return <Assistant
     key={JSON.stringify([auth.session?.context, auth.session?.platformAccountId, cloudEnabled])}
     cloudEnabled={cloudEnabled}
+    schoolUid={school.loading || school.error ? undefined : (school.user?.uid ?? null)}
   >{children}</Assistant>;
 }

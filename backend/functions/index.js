@@ -20,6 +20,7 @@ const nodeCrypto = require('crypto');
 const {
   SERVICE_ROLE_DOMAINS,
   createAuthzHelpers,
+  isActiveSchoolMembership,
   normalizeServiceRoleRecord,
   toSchoolMemberRole,
 } = require('./authz');
@@ -33,6 +34,11 @@ const { createNotificationService } = require('./lib/notificationService');
 const { createAssignmentDueReminder } = require('./assignmentDueReminder');
 const { createLiveSessionHandlers } = require('./attendanceSessions');
 const { createGroupMembershipHandlers } = require('./groupMembership');
+const { createCourseVerificationHandlers } = require('./courseVerification');
+const {
+  adminEditedSourceFields,
+  deleteAnnouncementsWithTombstones,
+} = require('./campusAnnouncements/adminOverrides');
 const { createOrderHandler } = require('./createOrder');
 const { assertOnlineOrderingEnabled, isOrderAssistantAction } = require('./lib/onlineOrdering');
 const { createOrderStatusHandlers } = require('./orderTransitions');
@@ -2597,15 +2603,19 @@ exports.upsertSchoolAnnouncement = onCall(
     const announcements = db.collection('schools').doc(schoolId).collection('announcements');
     const targetRef = announcementId ? announcements.doc(announcementId) : announcements.doc();
 
+    // 自動同步的公告：記下管理員實際改過的來源欄位，同步之後不再覆寫（campusAnnouncements/adminOverrides）
     await db.runTransaction(async tx => {
       const member = await tx.get(db.collection('schools').doc(schoolId).collection('members').doc(uid));
       if (!member.exists || (member.get('status') && member.get('status') !== 'active') ||
           !['admin', 'editor'].includes(member.get('role')))
         throw new HttpsError('permission-denied', 'School editor permission required');
       if (announcementId) {
-        if (!(await tx.get(targetRef)).exists) throw new HttpsError('not-found', 'Announcement not found');
-        tx.update(targetRef, { ...payload, updatedAt: FieldValue.serverTimestamp(),
-          updatedBy: uid, updatedByEmail: actorEmail || null });
+        const existing = await tx.get(targetRef);
+        if (!existing.exists) throw new HttpsError('not-found', 'Announcement not found');
+        const adminEditedFields = adminEditedSourceFields(existing.data() || {}, payload);
+        tx.update(targetRef, { ...payload,
+          ...(adminEditedFields.length ? { adminOverrides: FieldValue.arrayUnion(...adminEditedFields) } : {}),
+          updatedAt: FieldValue.serverTimestamp(), updatedBy: uid, updatedByEmail: actorEmail || null });
       } else {
         tx.create(targetRef, { ...payload, schoolId, publishedAt: FieldValue.serverTimestamp(),
           createdBy: uid, createdByEmail: actorEmail || null });
@@ -2645,12 +2655,13 @@ exports.deleteSchoolAnnouncement = onCall(
 
     await assertSchoolAdminOrEditor(schoolId, uid);
     const actorEmail = trimString(request.auth?.token?.email, 320);
-    await db
-      .collection('schools')
-      .doc(schoolId)
-      .collection('announcements')
-      .doc(announcementId)
-      .delete();
+    // 自動同步的公告刪除時留下 tombstone，避免下一輪同步重新建立
+    await deleteAnnouncementsWithTombstones(db, {
+      schoolId,
+      announcementIds: [announcementId],
+      actorUid: uid,
+      FieldValue,
+    });
 
     await logAdminAction({
       schoolId,
@@ -2700,17 +2711,18 @@ exports.bulkUpdateSchoolAnnouncements = onCall(
     await assertSchoolAdminOrEditor(schoolId, uid);
     const actorEmail = trimString(request.auth?.token?.email, 320);
 
-    for (const chunk of chunkItems(announcementIds)) {
-      const batch = db.batch();
-      for (const announcementId of chunk) {
-        const ref = db
-          .collection('schools')
-          .doc(schoolId)
-          .collection('announcements')
-          .doc(announcementId);
-        if (action === 'delete') {
-          batch.delete(ref);
-        } else {
+    if (action === 'delete') {
+      // 與單筆刪除相同：自動同步的公告留下 tombstone
+      await deleteAnnouncementsWithTombstones(db, { schoolId, announcementIds, actorUid: uid, FieldValue });
+    } else {
+      for (const chunk of chunkItems(announcementIds)) {
+        const batch = db.batch();
+        for (const announcementId of chunk) {
+          const ref = db
+            .collection('schools')
+            .doc(schoolId)
+            .collection('announcements')
+            .doc(announcementId);
           batch.set(
             ref,
             {
@@ -2722,8 +2734,8 @@ exports.bulkUpdateSchoolAnnouncements = onCall(
             { merge: true },
           );
         }
+        await batch.commit();
       }
-      await batch.commit();
     }
 
     await logAdminAction({
@@ -2993,7 +3005,7 @@ exports.updateSchoolMemberRole = onCall(
     await db.runTransaction(async (tx) => {
       const [actorDoc, targetDoc, accountDoc] = await tx.getAll(actorRef, targetRef, accountRef);
       const actor = actorDoc.exists ? actorDoc.data() : null;
-      if (!actor || actor.role !== 'admin' || (actor.status && actor.status !== 'active')) {
+      if (!isActiveSchoolMembership(actor, schoolId) || actor.role !== 'admin') {
         throw new HttpsError('permission-denied', '只有學校管理員可以調整成員權限。');
       }
       const account = accountDoc.exists ? accountDoc.data() : {};
@@ -3062,7 +3074,7 @@ exports.updateSchoolServiceRole = onCall(
       await assertSchoolAdmin(schoolId, uid, tx);
       const [targetDoc, accountDoc] = await tx.getAll(targetRef, accountRef);
       const target = targetDoc.exists ? targetDoc.data() : null;
-      if (!target || (target.status && target.status !== 'active')) {
+      if (!isActiveSchoolMembership(target, schoolId)) {
         throw new HttpsError('permission-denied', 'User is not an active member of this school');
       }
       const account = accountDoc.exists ? accountDoc.data() : {};
@@ -3353,6 +3365,17 @@ exports.leaveGroup = onCall({ region: REGION }, groupMembershipHandlers.leaveGro
 exports.transferGroupOwnership = onCall(
   { region: REGION },
   groupMembershipHandlers.transferGroupOwnership,
+);
+
+// 課程認證：本校管理員列出與核准／拒絕課程群組（courseVerification.js）
+const courseVerificationHandlers = createCourseVerificationHandlers({ db, FieldValue });
+exports.listCourseVerifications = onCall(
+  { region: REGION },
+  courseVerificationHandlers.listCourseVerifications,
+);
+exports.decideCourseVerification = onCall(
+  { region: REGION },
+  courseVerificationHandlers.decideCourseVerification,
 );
 
 // =====================================================

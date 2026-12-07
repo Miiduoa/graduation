@@ -18,7 +18,7 @@ import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { agentTodayOwnerKey, publishAgentTodayReading } from '@/lib/agentPerception/readings';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import type { SchoolRole } from '@/lib/schoolRoles';
-import { useSchoolRole } from '@/lib/useSchoolRole';
+import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
 
 export type ActiveSource = 'nuni' | 'school';
 
@@ -44,6 +44,8 @@ export interface ActiveSession {
   /** Schools this account works for; shows the way to the school page. */
   schoolRoles?: SchoolRole[];
   rawSchoolRole: ReturnType<typeof useSchoolRole>;
+  /** 本校課務申訴的授課指派（伺服器確認）。 */
+  appealsAssigned: boolean;
   campusRole: string | null;
   activeSources: ActiveSource[];
   refreshSession: () => Promise<void>;
@@ -79,6 +81,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const context = hydrated ? (nuni.session?.context ?? null) : null;
   const accountId = hydrated ? (nuni.session?.platformAccountId ?? null) : null;
   const rawSchoolRole = useSchoolRole(uid ?? undefined, school?.selectedSchoolId);
+  const appealsAssigned = useAppealReviewAssignment(uid, school?.selectedSchoolId, rawSchoolRole);
   const campusRole = uid ? (toCampusRole(rawSchoolRole) ?? null) : null;
 
   const sessionLoading = !hydrated || authLoading || nuni.loading;
@@ -126,6 +129,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       isPlatformOperator: nuni.session?.isPlatformOperator === true,
       schoolRoles: nuni.session?.schoolRoles,
       rawSchoolRole,
+      appealsAssigned,
       campusRole,
       activeSources,
       refreshSession,
@@ -145,6 +149,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       schoolId,
       schoolCourseworkCampusId,
       rawSchoolRole,
+      appealsAssigned,
       campusRole,
       activeSources,
       refreshSession,

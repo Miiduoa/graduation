@@ -119,7 +119,8 @@ describe('instructions to the phone come first', () => {
     expect(campus).toEqual({ content: '雲端回答', hasActions: false, source: 'campus' });
     const device = await ask('幫我留意宿舍停水的公告');
     expect(device.tool).not.toBe('agent-device');
-    expect(localLLM.generate).toHaveBeenCalledTimes(1);
+    // The existing chain now answers an announcement watch with the topic editor (announcement-watch).
+    expect(device.serviceSelection).toMatchObject({ announcementTopic: '宿舍停水' });
   });
 
   test('a port that is not ready is the same as no port', async () => {

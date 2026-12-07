@@ -753,6 +753,35 @@ async def submit_role_example(page, profile, question):
     return {'result': 'passed', 'profile': profile, 'question': question}
 
 
+async def select_values(locator):
+    return await locator.locator('option').evaluate_all('options => options.map(option => option.value)')
+
+
+async def role_evidence_options_case(page):
+    """Work contexts come from the account's own evidence; no context is offered on a claim alone."""
+    choice = page.get_by_role('combobox', name='目前處理的工作', exact=True)
+    task_profile = page.get_by_role('combobox', name='目前要處理', exact=True)
+    # 授課課程、已授權門市與本校管理員都有證據；不是平台營運者，社團幹部沒有證據來源。
+    await expect(choice.locator('option[value="staff"]')).to_have_count(1)
+    assert await select_values(choice) == ['student', 'teacher', 'merchant', 'staff'], await select_values(choice)
+    assert await select_values(task_profile) == ['student', 'teacher', 'merchant', 'school'], await select_values(task_profile)
+    await expect(choice).to_have_value('student')
+    reads = await page.evaluate('window.__agentQA.workEvidenceReads')
+    assert sorted(row['path'] for row in reads) == ['class-workspaces', 'merchant-applications', 'merchant-workspaces'], reads
+    assert actions(await snapshot(page)) == []
+    await page.evaluate('window.__agentQA.setOperator(true)')
+    await expect(choice.locator('option[value="operator"]')).to_have_count(1)
+    assert await select_values(choice) == ['student', 'teacher', 'merchant', 'staff', 'operator'], await select_values(choice)
+    # 平台營運者預設開在平台管理情境。
+    await expect(task_profile).to_have_value('platform')
+    await page.evaluate('window.__agentQA.setOperator(false)')
+    await expect(choice.locator('option[value="operator"]')).to_have_count(0)
+    await expect(choice).to_have_value('student')
+    await no_writes(page)
+    return {'mode': 'context options follow teaching, store, school-role and operator evidence; club has no evidence source',
+            'workEvidenceReads': sorted({row['path'] for row in reads})}
+
+
 async def role_context_case(page, unknown=False):
     await start_plan(page)
     if unknown:
@@ -1952,6 +1981,9 @@ async def role_briefing_case(page, profile):
           ]}}), {headers:{'Content-Type':'application/json'}});
       };
     }''')
+    if profile == 'platform':
+        # 平台管理情境只給平台營運者；其他案例的測試帳號不是營運者。
+        await page.evaluate('window.__agentQA.setOperator(true)')
     selector = page.get_by_label('目前處理的工作', exact=True)
     context = {'school': 'staff', 'platform': 'operator'}.get(profile, profile)
     await selector.select_option(context)
@@ -1999,8 +2031,9 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                          ('native-320', 320, lambda p: native_case(p, 320)),
                          ('teacher-grading-390', 390, lambda p: submit_role_example(
                              p, 'teacher', '查我的待批改作業，安排明天下午一小時批改作業')),
-                         ('club-preparation-1440', 1440, lambda p: submit_role_example(
-                             p, 'club', '查我管理的社團動態，安排明天下午一小時社團籌備')),
+                         ('merchant-inventory-1440', 1440, lambda p: submit_role_example(
+                             p, 'merchant', '查我的門市營運概況，安排明天下午半小時盤點')),
+                         ('role-evidence-options-390', 390, role_evidence_options_case),
                          ('role-pending-390', 390, role_context_case),
                          ('role-unknown-390', 390, lambda p: role_context_case(p, unknown=True)),
                          ('role-drafts-390', 390, role_context_drafts_case),
@@ -2052,7 +2085,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                 else:
                     cases.extend((f'role-briefing-{profile}', width, lambda p, value=profile: role_briefing_case(p, value))
                                  for profile, width in [('student', 390), ('teacher', 1440), ('merchant', 320),
-                                                        ('club', 390), ('school', 390), ('platform', 1440)])
+                                                        ('school', 390), ('platform', 1440)])
                 if selected_cases:
                     unknown = set(selected_cases) - {name for name, _width, _run in cases}
                     if unknown:

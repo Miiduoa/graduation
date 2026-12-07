@@ -10,6 +10,12 @@ import {
 } from '@/lib/accountIdentity';
 import { merchantApplicationsHref } from '@/lib/merchantWorkspaceNavigation';
 import { schoolAdminHref, schoolRoleLabel, type SchoolRole } from '@/lib/schoolRoles';
+import { ADMIN_ANNOUNCEMENTS_HREF } from '@/lib/adminNav';
+import {
+  ACCOUNT_TERMS,
+  PLATFORM_ADMIN_LABEL,
+  schoolWorkLinks,
+} from '@campus/shared/src/accountWork';
 import styles from './AccountWorkspaces.module.css';
 
 type Props = {
@@ -20,8 +26,14 @@ type Props = {
   schools?: SchoolRole[];
   includeTeaching?: boolean;
   attempted?: boolean;
+  /** 目前選定學校、已確認的本校成員角色；只決定入口，目的頁仍會重新核對。 */
+  schoolRole?: string | null;
+  /** 伺服器確認此帳號在本校有授課指派；課務申訴入口與伺服器授權同條件。 */
+  appealsAssigned?: boolean;
   onRetry: () => void;
 };
+
+const SCHOOL_WORK_HREF = { appeals: '/teacher', announcements: ADMIN_ANNOUNCEMENTS_HREF } as const;
 
 /** Work destinations come from confirmed memberships, never a self-selected role. */
 export function AccountWorkspaces({
@@ -31,6 +43,8 @@ export function AccountWorkspaces({
   schools = [],
   includeTeaching = true,
   attempted = false,
+  schoolRole = null,
+  appealsAssigned = false,
   onRetry,
 }: Props) {
   const headingId = useId();
@@ -44,8 +58,9 @@ export function AccountWorkspaces({
     data?.stores.status === 'error' ||
     data?.applications.status === 'error';
   const hasMerchantWork = stores.length > 0 || applications.length > 0;
+  const school = schoolWorkLinks(schoolRole, { appealsAssigned });
   const hasWork =
-    teaching.length > 0 || hasMerchantWork || isPlatformOperator || schools.length > 0;
+    teaching.length > 0 || hasMerchantWork || isPlatformOperator || schools.length > 0 || school.length > 0;
   const teachingLink = (course: TeachingIdentity) => (
     <li key={course.id}>
       <Link href={course.href}>
@@ -89,7 +104,7 @@ export function AccountWorkspaces({
     >
       <div className={styles.heading}>
         <h2 id={headingId} ref={heading} tabIndex={-1}>
-          我的工作
+          {ACCOUNT_TERMS.workSection}
         </h2>
       </div>
       {!loading && !failed && !hasWork && (
@@ -159,11 +174,26 @@ export function AccountWorkspaces({
             </ul>
           </section>
         )}
+        {school.length > 0 && (
+          <section className={styles.group} aria-label="校方工作">
+            <h3>校方工作</h3>
+            <ul>
+              {school.map((link) => (
+                <li key={link.id}>
+                  <Link href={SCHOOL_WORK_HREF[link.id]}>
+                    <span>{link.label}</span>
+                    <span className={styles.meta}>{link.detail}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {isPlatformOperator && (
-          <section className={styles.group} aria-label="平台工作">
-            <h3>平台工作</h3>
+          <section className={styles.group} aria-label={PLATFORM_ADMIN_LABEL}>
+            <h3>{PLATFORM_ADMIN_LABEL}</h3>
             <Link className={styles.action} href="/admin">
-              進入平台工作台 →
+              開啟{PLATFORM_ADMIN_LABEL} →
             </Link>
           </section>
         )}

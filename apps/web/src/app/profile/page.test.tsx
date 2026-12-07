@@ -269,8 +269,8 @@ it('recognizes a course-only account without inventing school records or a globa
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<ProfilePage />);
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByRole('region', { name: 'Google 帳號' })).toBeTruthy();
-  expect(screen.getByText('Google 帳號已登入')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'nuni 帳號' })).toBeTruthy();
+  expect(screen.getByText('nuni 帳號已登入')).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看我的課程' }).getAttribute('href')).toBe(
     '/classroom',
   );
@@ -289,7 +289,7 @@ it('keeps mixed account records separate from course membership', async () => {
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<ProfilePage />);
   await screen.findByText('私人資料 A');
-  expect(screen.getByText('Google 帳號已登入')).toBeTruthy();
+  expect(screen.getByText('nuni 帳號已登入')).toBeTruthy();
   expect(screen.getByText('學校帳號個人資料')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '用 Google 登入平台服務' })).toBeNull();
   expect(screen.getByText(/老師、協同教師或學生身分依各課程的成員資格決定/)).toBeTruthy();
@@ -329,20 +329,20 @@ it('hides course permissions synchronously during refresh, logout, and account s
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: true };
   const { rerender } = render(<ProfilePage />);
-  expect(screen.getByRole('link', { name: /前往平台管理/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /開啟平台管理/ })).toBeTruthy();
   state.nuni.loading = true;
   rerender(<ProfilePage />);
-  expect(screen.queryByRole('link', { name: /前往平台管理/ })).toBeNull();
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
   state.nuni.loading = false;
   state.nuni.session = { platformAccountId: 'pa_b', context: 'b', isPlatformOperator: false };
   rerender(<ProfilePage />);
-  expect(screen.queryByRole('link', { name: /前往平台管理/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
   state.nuni.pendingLogout = true;
   state.nuni.error = '登出尚未完成';
   rerender(<ProfilePage />);
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重試登出 Google 帳號' }));
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重試登出 nuni 帳號' }));
   expect(state.nuni.logout).toHaveBeenCalledTimes(1);
 });
 
@@ -351,8 +351,8 @@ it('offers recovery when course authentication cannot be confirmed', () => {
   state.nuni.error = '無法確認登入狀態';
   render(<ProfilePage />);
   expect(screen.getByRole('alert').textContent).toContain('無法確認登入狀態');
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重新確認 Google 帳號' }));
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認 nuni 帳號' }));
   expect(state.nuni.refresh).toHaveBeenCalledTimes(1);
 });
 

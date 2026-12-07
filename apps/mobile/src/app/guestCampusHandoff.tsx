@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import type { RouteProp } from '@react-navigation/native';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
+import { isPublicTabHome } from './publicShell';
 
 type Destination = { route: Pick<RouteProp<PreAuthStackParamList>, 'name' | 'params'>; schoolId: string };
 
@@ -34,10 +35,11 @@ function createHandoff(isCurrent: () => boolean, lastInitialURL: { current: stri
     consume(schoolId: string | null, currentRoute: string | undefined) {
       const destination = pending;
       pending = null;
+      // 選校後導覽重新掛載，仍停在分頁首頁才接續；已開啟其他頁面（例如連結）時放棄。
       return isCurrent() &&
         destination &&
         destination.schoolId === schoolId &&
-        currentRoute === 'LoginLanding'
+        isPublicTabHome(currentRoute)
         ? destination.route
         : undefined;
     },

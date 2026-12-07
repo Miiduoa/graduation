@@ -102,6 +102,7 @@ import { createNuniClassroom } from '@campus/shared/src/nuniClassroom';
 import { NuniAttendance, createAttendanceStore } from './NuniAttendance';
 import { useMaterialBookmarks } from '../../state/materialBookmarks';
 import { MaterialBookmarkButton, MaterialBookmarks } from './MaterialBookmarks';
+import { REFERENCE_DUE_ERROR, REFERENCE_DUE_FORMAT, parseReferenceDue } from './publishInput';
 
 type Classes = ReturnType<typeof createNuniClasses>;
 type Field = {
@@ -111,6 +112,9 @@ type Field = {
   multiline?: boolean;
   min?: number;
   hint?: string;
+  placeholder?: string;
+  /** 有選項時以按鈕單選，值仍隨同一次送出保留，重試不會改送其他選項。 */
+  options?: { value: string; label: string }[];
 };
 type Activity = NuniAssignment | NuniQuiz;
 type Receipt = NuniSubmission | NuniQuizResponse;
@@ -315,10 +319,13 @@ function MutationForm({
   retainedContent,
   onUseSavedContent,
   onKeepDraft,
+  validate,
 }: {
   draftKey: string;
   fields: Field[];
   label: string;
+  /** 新送出前的額外檢查；回傳錯誤說明時不送出。重試未確認的送出時不再檢查。 */
+  validate?(values: Record<string, string>): string | undefined;
   /** Optional second action (e.g. save feedback and open next awaiting review). */
   secondaryLabel?: string;
   savedContent?: MutationContent;
@@ -394,6 +401,11 @@ function MutationForm({
       )
     ) {
       setError('請填妥內容，再送出。');
+      return;
+    }
+    const invalid = uncertain ? undefined : validate?.(payload);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     const signature = JSON.stringify({ payload, action });
@@ -486,45 +498,72 @@ function MutationForm({
           />
         </View>
       ) : null}
-      {fields.map((field) => (
-        <View key={field.name} style={{ gap: 6 }}>
-          <Copy>{field.label}</Copy>
-          <TextInput
-            accessibilityLabel={field.label}
-            value={editingValues[field.name] ?? ''}
-            editable={!busy && !uncertain}
-            maxLength={field.max}
-            multiline={field.multiline}
-            autoCapitalize="none"
-            textAlignVertical="top"
-            onChangeText={(value) => {
-              if (!mounted.current || lock.current || intent.current) return;
-              const next = { ...editingValues, [field.name]: value };
-              if (savedContent) {
-                const original = retainedContent ?? savedContent;
-                const pristine = fields.every(
-                  (entry) => (next[entry.name] ?? '') === (original.values[entry.name] ?? ''),
-                );
-                setValues(pristine ? {} : next);
-                setDraftRevision(pristine ? null : (draftRevision ?? original.revision));
-              } else setValues(next);
-              setError('');
-              setNotice('');
-            }}
-            style={{
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              borderRadius: 8,
-              padding: 12,
-              color: theme.colors.text,
-              backgroundColor: theme.colors.surface,
-              minHeight: field.multiline ? 100 : 46,
-              fontSize: 16,
-            }}
-          />
-          {field.hint ? <Copy>{field.hint}</Copy> : null}
-        </View>
-      ))}
+      {fields.map((field) => {
+        const update = (value: string) => {
+          if (!mounted.current || lock.current || intent.current) return;
+          const next = { ...editingValues, [field.name]: value };
+          if (savedContent) {
+            const original = retainedContent ?? savedContent;
+            const pristine = fields.every(
+              (entry) => (next[entry.name] ?? '') === (original.values[entry.name] ?? ''),
+            );
+            setValues(pristine ? {} : next);
+            setDraftRevision(pristine ? null : (draftRevision ?? original.revision));
+          } else setValues(next);
+          setError('');
+          setNotice('');
+        };
+        if (field.options)
+          return (
+            <View key={field.name} style={{ gap: 6 }}>
+              <Copy>{field.label}</Copy>
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel={field.label}
+                style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+              >
+                {field.options.map((option) => (
+                  <Button
+                    key={option.value || 'none'}
+                    label={option.label}
+                    selected={(editingValues[field.name] ?? '') === option.value}
+                    disabled={busy || uncertain}
+                    onPress={() => update(option.value)}
+                  />
+                ))}
+              </View>
+              {field.hint ? <Copy>{field.hint}</Copy> : null}
+            </View>
+          );
+        return (
+          <View key={field.name} style={{ gap: 6 }}>
+            <Copy>{field.label}</Copy>
+            <TextInput
+              accessibilityLabel={field.label}
+              value={editingValues[field.name] ?? ''}
+              editable={!busy && !uncertain}
+              maxLength={field.max}
+              multiline={field.multiline}
+              placeholder={field.placeholder}
+              placeholderTextColor={field.placeholder ? theme.colors.muted : undefined}
+              autoCapitalize="none"
+              textAlignVertical="top"
+              onChangeText={update}
+              style={{
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                borderRadius: 8,
+                padding: 12,
+                color: theme.colors.text,
+                backgroundColor: theme.colors.surface,
+                minHeight: field.multiline ? 100 : 46,
+                fontSize: 16,
+              }}
+            />
+            {field.hint ? <Copy>{field.hint}</Copy> : null}
+          </View>
+        );
+      })}
       {error ? <Copy alert>{error}</Copy> : null}
       {notice ? <Copy>{notice}</Copy> : null}
       <Button
@@ -1536,6 +1575,9 @@ function CourseDetail({
             {courseRoleLabels[data.course.memberRole]}
             {data.course.state === 'archived' ? ' · 課程已封存' : ''}
           </Copy>
+          {data.course.state !== 'active' ? (
+            <Copy>課程已封存，內容與紀錄仍可查看，不能再新增或修改。</Copy>
+          ) : null}
           {data.assignments.length >= 100 || data.quizzes.length >= 100 ? (
             <Copy>
               作業或測驗已達本次載入上限，較早內容可能尚未完整顯示；數量只計算目前已載入的項目。
@@ -2399,7 +2441,8 @@ function ActivityCard({
         </View>
         <Copy>
           {item.dueAt ? `參考期限：${time(item.dueAt)}` : '未設定參考期限'} ·{' '}
-          {item.state === 'open' ? '開放繳交' : '已停止收件'}
+          {/* 封存課程不再收件；項目本身的 open 狀態不代表仍可繳交。 */}
+          {!active ? '課程已封存' : item.state === 'open' ? '開放繳交' : '已停止收件'}
         </Copy>
         <Button
           label={`${expanded ? '收合' : '展開'}${kind}：${item.title}`}
@@ -2485,8 +2528,140 @@ function ActivityCard({
               contentOffsetYRef={contentOffsetYRef}
             />
           ) : null}
+          {!student && active ? (
+            <CloseActivity
+              key={`${item.id}:${course.memberRole}:${course.state}:close`}
+              classes={classes}
+              course={course}
+              item={item}
+              saved={saved}
+            />
+          ) : null}
         </View>
       </Section>
+    </View>
+  );
+}
+
+const isUncertainFailure = (failure: unknown) =>
+  !(failure instanceof NuniError) ||
+  failure.status === 0 ||
+  failure.status === 408 ||
+  failure.status >= 500;
+
+/** 停止收件需要確認；結果未知時以伺服器重新讀取的狀態為準，不在未確認時顯示成功。 */
+function CloseActivity({
+  classes,
+  course,
+  item,
+  saved,
+}: {
+  classes: Classes;
+  course: NuniWorkspace;
+  item: Activity;
+  saved(item: Activity): void;
+}) {
+  const assignment = 'instructions' in item;
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const mounted = useRef(true);
+  const lock = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const confirmedClosed = async (): Promise<Activity | null> => {
+    const latest: Activity[] = assignment
+      ? await classes.assignments(course.id)
+      : await classes.quizzes(course.id);
+    const current = latest.find((entry) => entry.id === item.id);
+    return current?.state === 'closed' ? current : null;
+  };
+  const close = async () => {
+    if (lock.current || !mounted.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      let result: Activity;
+      try {
+        result = assignment
+          ? await classes.closeAssignment(course.id, item.id)
+          : await classes.closeQuiz(course.id, item.id);
+      } catch (failure) {
+        const conflict = failure instanceof NuniError && failure.status === 409;
+        if (!conflict && !isUncertainFailure(failure)) throw failure;
+        // 回應未知或狀態已變更：重新讀取確認，只有伺服器顯示已停止收件才算完成。
+        const closed = await confirmedClosed();
+        if (!closed) throw failure;
+        result = closed;
+      }
+      if (!mounted.current) return;
+      saved(result);
+      setConfirming(false);
+      setNotice(
+        assignment
+          ? '目前已停止收件，已繳交的內容與老師回饋仍會保留。'
+          : '目前已停止收件，已送出的作答與老師回饋仍會保留。',
+      );
+    } catch (failure) {
+      if (!mounted.current) return;
+      setError(
+        isUncertainFailure(failure)
+          ? '尚未確認是否已停止收件。請確認網路後再按一次「確認停止收件」，或按「更新內容」查看目前狀態。'
+          : nuniErrorMessage(failure),
+      );
+    } finally {
+      lock.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      {notice ? (
+        <View accessibilityLiveRegion="polite">
+          <Copy>{notice}</Copy>
+        </View>
+      ) : null}
+      {item.state === 'open' && !confirming ? (
+        <Button
+          label={`停止收件：${item.title}`}
+          onPress={() => {
+            setError('');
+            setNotice('');
+            setConfirming(true);
+          }}
+        />
+      ) : null}
+      {item.state === 'open' && confirming ? (
+        <View accessibilityLabel="確認停止收件" style={{ gap: 8 }}>
+          <Copy title>{assignment ? '停止收取這份作業？' : '停止收取這份測驗？'}</Copy>
+          <Copy>
+            {assignment
+              ? '學生將無法新增或修改繳交內容。已收的作業會保留，你仍可以留下回饋；目前不提供重新開放收件。'
+              : '學生將無法再送出或修改作答。已送出的作答會保留，你仍可以留下回饋；目前不提供重新開放收件。'}
+          </Copy>
+          <Button
+            label={busy ? '正在確認…' : '確認停止收件'}
+            disabled={busy}
+            onPress={() => void close()}
+          />
+          <Button
+            label="取消"
+            disabled={busy}
+            onPress={() => {
+              setConfirming(false);
+              setError('');
+            }}
+          />
+        </View>
+      ) : null}
+      {error ? <Copy alert>{error}</Copy> : null}
     </View>
   );
 }
@@ -2669,7 +2844,11 @@ function TeacherReceipts({
       {error ? <Copy alert>{error}</Copy> : null}
       {!busy && !error && receipts?.length === 0 ? <Copy>還沒有收到繳交內容。</Copy> : null}
       <View style={{ display: busy || error || !receipts?.length ? 'none' : 'flex', gap: 14 }}>
-        <Copy>預設先看尚未回饋的繳交。儲存後，學生才看得到。</Copy>
+        <Copy>
+          {course.state === 'active'
+            ? '預設先看尚未回饋的繳交。儲存後，學生才看得到。'
+            : '課程已封存，只能查看收件與已留下的回饋，不能新增或修改回饋。'}
+        </Copy>
         {queueNotice ? <Copy>{queueNotice}</Copy> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {filterOptions.map((value) => {
@@ -2870,48 +3049,111 @@ function CoursePublishing({
     `course:${course.id}:${course.memberRole}:${course.state}:publishing-open`,
     false,
   );
+  // 單元清單只在展開發布表單時讀取；讀不到時仍可發布到未分類。
+  const loadUnits = useCallback(() => classes.units(course.id), [classes, course.id]);
+  const units = useLoad(loadUnits, open);
+  const unitOptions = useMemo(
+    () =>
+      units.data?.length
+        ? [
+            { value: '', label: '未分類' },
+            ...[...units.data]
+              .sort(
+                (a, b) => a.position - b.position || a.title.localeCompare(b.title, 'zh-TW'),
+              )
+              .map((unit) => ({ value: unit.id, label: unit.title })),
+          ]
+        : null,
+    [units.data],
+  );
   const kind = tab === 'materials' ? '教材' : tab === 'assignments' ? '作業' : '測驗';
   return (
     <Section>
       <Button label={`新增${kind}`} onPress={() => setOpen((value) => !value)} />
-      <View style={{ display: open ? 'flex' : 'none' }}>
-        <Copy>發布後本課程成員就能查看。參考期限與單元可在網站設定。</Copy>
+      <View style={{ display: open ? 'flex' : 'none', gap: 10 }}>
+        <Copy>
+          {tab === 'materials'
+            ? '發布後本課程成員就能查看。單元可留空，留空會列在未分類。'
+            : `發布後本課程成員就能查看。單元與參考期限可留空；參考期限不會自動停止收件，需要結束${tab === 'assignments' ? '繳交' : '作答'}時，請在${kind}內選擇「停止收件」。`}
+        </Copy>
+        {units.loading ? <Copy>正在讀取單元…</Copy> : null}
+        {!units.loading && units.error ? (
+          <>
+            <Copy alert>單元清單讀取失敗；現在發布的內容會列在未分類。</Copy>
+            <Button label="重新讀取單元" onPress={() => void units.refresh()} />
+          </>
+        ) : null}
+        {!units.loading && !units.error && units.data && !units.data.length ? (
+          <Copy>這門課目前沒有單元，發布的內容會列在未分類。</Copy>
+        ) : null}
         {(['materials', 'assignments', 'quizzes'] as const).map((target) => {
           const title =
             target === 'materials' ? '教材' : target === 'assignments' ? '作業' : '測驗';
+          const fields: Field[] = [
+            { name: 'title', label: `${title}標題`, max: 160 },
+            {
+              name: 'body',
+              label: `${title}說明`,
+              max: target === 'quizzes' ? 4000 : 8000,
+              multiline: true,
+            },
+          ];
+          if (unitOptions)
+            fields.push({
+              name: 'unitId',
+              label: `${title}所屬單元（選填）`,
+              max: 200,
+              min: 0,
+              options: unitOptions,
+            });
+          if (target !== 'materials')
+            fields.push({
+              name: 'dueAt',
+              label: `${title}參考期限（選填）`,
+              max: REFERENCE_DUE_FORMAT.length,
+              min: 0,
+              placeholder: REFERENCE_DUE_FORMAT,
+              hint: '台北時間，例如 2026-12-20 23:59。不需要可留空。',
+            });
           return (
             <View key={target} style={{ display: target === tab ? 'flex' : 'none' }}>
               <MutationForm
                 draftKey={`course:${course.id}:${course.memberRole}:${course.state}:publish:${target}`}
-                fields={[
-                  { name: 'title', label: `${title}標題`, max: 160 },
-                  {
-                    name: 'body',
-                    label: `${title}說明`,
-                    max: target === 'quizzes' ? 4000 : 8000,
-                    multiline: true,
-                  },
-                ]}
+                fields={fields}
                 label={`發布${title}`}
-                submit={async ({ title: name, body }, idempotencyKey, active) => {
+                validate={({ unitId, dueAt }) => {
+                  if (unitId && !units.data?.some((unit) => unit.id === unitId))
+                    return '所選單元已不在這門課的單元清單，請重新選擇或改為未分類。';
+                  if (dueAt && parseReferenceDue(dueAt).kind === 'invalid')
+                    return REFERENCE_DUE_ERROR;
+                  return undefined;
+                }}
+                submit={async ({ title: name, body, unitId, dueAt }, idempotencyKey, active) => {
+                  const due = parseReferenceDue(dueAt ?? '');
+                  if (due.kind === 'invalid') throw new NuniError(422, 'INVALID_DUE_DATE');
+                  const reference = due.kind === 'valid' ? due.dueAt : null;
+                  const unit = unitId ? { unitId } : {};
                   const result =
                     target === 'materials'
                       ? await classes.createMaterial(course.id, {
                           title: name,
                           body,
+                          ...unit,
                           idempotencyKey,
                         })
                       : target === 'assignments'
                         ? await classes.createAssignment(course.id, {
                             title: name,
                             instructions: body,
-                            dueAt: null,
+                            dueAt: reference,
+                            ...unit,
                             idempotencyKey,
                           })
                         : await classes.createQuiz(course.id, {
                             title: name,
                             prompt: body,
-                            dueAt: null,
+                            dueAt: reference,
+                            ...unit,
                             idempotencyKey,
                           });
                   if (active()) created(result);

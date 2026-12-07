@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   retryCatalog: vi.fn(),
   selectSchool: vi.fn(),
 }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./AuthGuard', () => ({ useAuth: () => ({ user: state.schoolUid ? { uid: state.schoolUid } : null, loading: false, error: null }) }));
 vi.mock('./SchoolSelector', () => ({ SchoolSelector: ({ compact = false }: { compact?: boolean }) =>
   compact ? null : <button type="button">選擇校園</button> }));
