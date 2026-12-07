@@ -13,7 +13,7 @@ import { tcBuildExamViewUrl } from '@campus/shared/src/tronClassCourseLinks';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import { nativeTronClassError, type NativeTronClassClient } from '../../services/tronClassIntegration';
+import { nativeTronClassError, tronClassConnectionLost, type NativeTronClassClient } from '../../services/tronClassIntegration';
 import { TronClassSchoolForm } from './TronClassSchoolForm';
 import { AIButton, AICard, aiTokens } from '../../ui/aiFirst';
 
@@ -58,6 +58,8 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   const schoolVisit = useRef(0);
   const onError = useRef(onAccessError);
   onError.current = onAccessError;
+  const bindingLive = useRef(isBindingCurrent);
+  bindingLive.current = isBindingCurrent;
 
   useEffect(() => {
     if (visible) {
@@ -73,16 +75,30 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     if (!opened) return;
     const controller = new AbortController();
     const current = () => !controller.signal.aborted && client.isCurrent();
+    // An expired binding retires the workspace instead of starting a private read.
+    const expired = () => {
+      if (bindingLive.current()) return false;
+      onError.current(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      return true;
+    };
     // A school page opened for another course or binding never stays on screen.
     setVisit(null);
+    if (expired()) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     void client.exams(revision, courseId, controller.signal).then(
       (result) => {
-        if (current()) setValue(result);
+        // The reply can arrive after expiry, before the next foreground or clock check.
+        if (current() && !expired()) setValue(result);
       },
       (failure) => {
         if (!current()) return;
+        // Authoritative binding and session failures win; an ordinary failure
+        // after expiry retires the workspace instead of showing an error.
+        if (!tronClassConnectionLost(failure) && expired()) return;
         // Keep the last list visible with its read time; access errors clear it upstream.
         setError(nativeTronClassError(failure));
         onError.current(failure);

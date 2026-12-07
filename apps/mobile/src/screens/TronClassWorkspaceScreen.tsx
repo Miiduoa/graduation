@@ -407,8 +407,24 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setAccount(value.account || '');
     setReconnecting(!value.connected);
   }
+  function hasLiveExpiry(value: TronClassConnection, timestamp = Date.now()): boolean {
+    const expiresAt = value.expiresAt;
+    if (typeof expiresAt !== 'string') return false;
+    const expiry = Date.parse(expiresAt);
+    return Number.isFinite(expiry) && new Date(expiry).toISOString() === expiresAt && expiry > timestamp;
+  }
+  /** Retires private coursework once the binding has expired; never replays a login or write. */
+  function permitsCourseRead(revision: string): boolean {
+    const binding = latestConnection.current;
+    if (!current() || !binding?.connected || binding.revision !== revision) return false;
+    if (!hasLiveExpiry(binding)) {
+      lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      return false;
+    }
+    return true;
+  }
   async function loadCourseIndex(value: TronClassConnection) {
-    if (!value.connected || !value.revision) return;
+    if (!value.connected || !value.revision || !permitsCourseRead(value.revision)) return;
     const run = ++indexRequest.current;
     const directoryOrder = ++directorySequence.current;
     const matches = () => current() && run === indexRequest.current && latestConnection.current?.revision === value.revision;
@@ -416,7 +432,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setIndexError('');
     try {
       const data = await client.courses(value.revision);
-      if (matches() && directoryOrder >= acceptedDirectorySequence.current) {
+      // The reply can arrive after expiry, before the next foreground or clock check.
+      if (!matches() || !permitsCourseRead(value.revision)) return;
+      if (directoryOrder >= acceptedDirectorySequence.current) {
         const retained = latestSnapshot.current;
         // Returning to the directory clears coursework, but must keep the
         // newer course choices and roles established by that read.
@@ -453,6 +471,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (!matches()) return;
       if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
+      // Authoritative binding and session failures win above; an ordinary
+      // failure must not keep an expired private workspace visible.
+      else if (!permitsCourseRead(value.revision)) return;
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
     } finally { if (matches()) setIndexLoading(false); }
@@ -460,6 +481,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   async function readCourseData(connectionValue: TronClassConnection, target: number | null, targetTab: CourseTab = 'homework') {
     if (!connectionValue.connected || !connectionValue.revision) return;
     const expectedRevision = connectionValue.revision;
+    if (!permitsCourseRead(expectedRevision)) return;
     const run = ++courseRequest.current;
     courseController.current?.abort();
     const controller = new AbortController();
@@ -480,7 +502,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       latestConnection.current?.revision === expectedRevision;
     try {
       const value = await client.sync(expectedRevision, target ?? undefined, controller.signal);
-      if (matches()) {
+      if (matches() && permitsCourseRead(expectedRevision)) {
         setNow(Date.now());
         setSnapshotReadScope(target);
         setSnapshot(value);
@@ -506,6 +528,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (!matches()) return;
       if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
+      // Authoritative binding and session failures win above; an ordinary
+      // failure must not keep an expired private workspace visible.
+      else if (!permitsCourseRead(expectedRevision)) return;
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else {
         setCourseReadFailed(true);
@@ -574,6 +599,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     try {
       const value = await client.status();
       if (!current()) return;
+      // A delayed status reply must not expose or authorize an expired binding,
+      // including a replacement account that still awaits confirmation.
+      if (value.connected && !hasLiveExpiry(value)) {
+        lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+        return;
+      }
       if (value.connected && !bindingConsent.permits(owner, value.revision, value.account)) {
         setConnection(value);
         latestConnection.current = value;
@@ -615,18 +646,34 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (connectController.current) refreshAfterInterruptedLogin.current = true;
       cancelConnect(false);
     };
+    const refreshClock = () => {
+      if (!current()) return;
+      const timestamp = Date.now();
+      setNow(timestamp);
+      const binding = latestConnection.current;
+      // Expiry is not an instruction to replay a login or a write. Retire private
+      // views when idle, then let the user read the authoritative status.
+      if (!lock.current && binding?.connected && !hasLiveExpiry(binding, timestamp)) {
+        lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      }
+    };
     const subscription = AppState.addEventListener('change', (state) => {
       appActive = state === 'active';
       if (appActive) {
-        setNow(Date.now());
+        refreshClock();
         resumeInterruptedLogin();
       } else {
         interruptLogin();
       }
     });
-    const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
+    const clock = setInterval(refreshClock, 60_000);
     const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
-    const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
+    const unsubscribeFocus = navigation?.addListener('focus', () => {
+      // The route can stay mounted while another nuni feature is open; recheck
+      // expiry on return instead of waiting for the next clock tick.
+      if (appActive) refreshClock();
+      resumeInterruptedLogin();
+    });
     return () => {
       mounted.current = false;
       courseController.current?.abort();
@@ -683,6 +730,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     try {
       const value = await client.connect(account, secret, connection?.revision ?? null, controller.signal);
       if (!matches()) return;
+      // A successful login reply may already have expired in transit. Record no
+      // consent from it; reconcile server state without replaying credentials.
+      if (!hasLiveExpiry(value)) {
+        bindingConsent.changed(owner, latestConnection.current?.revision ?? null, account);
+        lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+        return;
+      }
       acceptConnection(value);
       setReconnecting(false);
       void loadCourseIndex(value);
@@ -803,6 +857,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   }
   function showCourseDirectory() {
     if (!current() || lock.current || assignmentBusy) return;
+    // Returning to the directory can reveal cached private course names.
+    if (!connection?.revision || !permitsCourseRead(connection.revision)) return;
     pendingHomework.current = undefined;
     // A late course response must not reopen private content after returning.
     invalidateCourseRead();
@@ -843,14 +899,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     const generation = courseRequest.current;
     const live = () => {
       const binding = latestConnection.current;
-      return (
-        binding?.connected === true &&
-        binding.revision === target.revision &&
-        typeof binding.expiresAt === 'string' &&
-        Number.isFinite(Date.parse(binding.expiresAt)) &&
-        new Date(binding.expiresAt).toISOString() === binding.expiresAt &&
-        Date.parse(binding.expiresAt) > Date.now()
-      );
+      return binding?.connected === true && binding.revision === target.revision && hasLiveExpiry(binding);
     };
     const expired = () => {
       if (current() && latestConnection.current?.revision === target.revision && !live())
@@ -872,6 +921,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         return;
       }
       await fileCache.share(downloaded, matches);
+      // The share sheet can outlive the binding while the download lock defers
+      // the clock check. Recheck before revealing coursework again.
+      expired();
     } catch (failure) {
       if (!matches()) {
         expired();
@@ -918,7 +970,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const materials = snapshot?.materials.filter((row) => row.courseId === courseId) ?? [];
   const activityReadKey = courseRequest.current;
   const chooseAssignment = (row: TronClassHomework) => {
-    if (!ready || assignmentBusy || !current() || courseworkRoles.get(row.courseId) === 'teacher') return;
+    if (!ready || assignmentBusy || !current() || !connection?.revision || courseworkRoles.get(row.courseId) === 'teacher') return;
+    // A tap can land after expiry but before the next clock tick. Never mount an
+    // assignment panel, or restore its private draft, for an expired binding.
+    if (!permitsCourseRead(connection.revision)) return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
     if (!draft && drafts.length >= MAX_LOCAL_DRAFTS) {
       setError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或丟棄其中一份，再開啟其他作業。`);
@@ -931,9 +986,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   function isBindingCurrent() {
     const binding = latestConnection.current;
     return current() && connection?.connected === true && binding?.connected === true &&
-      binding.revision === connection.revision && binding.studentKey === connection.studentKey &&
-      typeof binding.expiresAt === 'string' && Number.isFinite(Date.parse(binding.expiresAt)) &&
-      new Date(binding.expiresAt).toISOString() === binding.expiresAt && Date.parse(binding.expiresAt) > Date.now();
+      binding.revision === connection.revision && binding.studentKey === connection.studentKey && hasLiveExpiry(binding);
   }
   function openSchoolCoursePage(url: string, title: string, targetCourseId: number) {
     if (!isBindingCurrent() || !connection?.revision || !safeTronClassSourceHref(url) ||
@@ -1110,6 +1163,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
             disabled={!!busy || assignmentBusy}
             onPress={() => {
               if (statusKnown && awaitingBindingConsent && connection?.connected && current() && !lock.current) {
+                // Consent may have been shown before expiry; never accept a stale revision.
+                if (!connection.revision || !permitsCourseRead(connection.revision)) return;
                 acceptConnection(connection);
                 setError('');
                 void loadCourseIndex(connection);
@@ -1181,6 +1236,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
               ? { ...value, submitted: true } : value);
           }}
           onClose={(refreshList) => {
+            // Returning to the list reveals private coursework; recheck expiry first.
+            if (!connection.revision || !permitsCourseRead(connection.revision)) return;
             setSelected(null);
             if (refreshList && courseId !== undefined) void selectCourse(courseId);
           }}
