@@ -87,6 +87,10 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
         // Retire private rows and re-read the workspace status; never replay credentials.
         setRead({ scope, value: null, loading: false, error: '' });
         changed.current(reason);
+      } else if (reason instanceof TronClassRequestError && (reason.status === 401 || reason.status === 403)) {
+        // An unclassified access denial cannot confirm that previous private rows
+        // remain readable. Clear only this tab; do not assume the binding is revoked.
+        setRead({ scope, value: null, loading: false, error: tronClassErrorMessage(reason) });
       } else {
         setRead(previous => ({
           scope, value: previous?.scope === scope ? previous.value : null,
