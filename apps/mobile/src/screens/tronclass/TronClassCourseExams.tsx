@@ -81,7 +81,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   useLayoutEffect(() => {
     if (!opened) return;
     const controller = new AbortController();
-    const current = () => !controller.signal.aborted && client.isCurrent();
+    const current = () => !controller.signal.aborted && scope.client.isCurrent();
     // An expired binding retires the workspace instead of starting a private read.
     const expired = () => {
       if (bindingLive.current()) return false;
@@ -90,7 +90,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     };
     // A school page opened for another course or binding never stays on screen.
     setVisit(null);
-    if (!client.isCurrent()) {
+    if (!scope.client.isCurrent()) {
       setRead(null);
       return;
     }
@@ -99,7 +99,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
       return;
     }
     setRead(previous => ({ scope, value: previous?.scope === scope ? previous.value : null, error: '', loading: true }));
-    void client.exams(revision, courseId, controller.signal).then(
+    void scope.client.exams(scope.revision, scope.courseId, controller.signal).then(
       (result) => {
         // The reply can arrive after expiry, before the next foreground or clock check.
         if (current() && !expired()) setRead({ scope, value: result, error: '', loading: false });
