@@ -147,6 +147,70 @@ describe('TronClass Agent grants', () => {
     expect(rows.get(bindingPath())).toEqual(closed);
   });
 
+  it.each(['disconnect', 'expired replacement', 'active replacement', 'foreign owner'] as const)(
+    'rechecks a %s after the initial Agent session check for both reads and writes',
+    async (change) => {
+      for (const operation of ['get', 'set'] as const) {
+        const { grants, bindings, db, rows, clock, revision } = await setup();
+        const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+        let afterChange: Record<string, unknown> | undefined;
+        const racing = createTronClassAgentGrantService({
+          db, now: () => clock.now,
+          bindings: { requireBinding: async (...args) => {
+            const session = await bindings.requireBinding(...args);
+            if (change === 'disconnect') {
+              await bindings.disconnect(OWNER, revision);
+            } else if (change === 'foreign owner') {
+              rows.set(bindingPath(), { ...rows.get(bindingPath())!, ownerKey: 'firebase:foreign-fixture' });
+            } else {
+              await bindings.connect(OWNER, {
+                schoolId: 'pu', account: '410123456', password: 'synthetic-password', expectedRevision: revision,
+              });
+              if (change === 'expired replacement') clock.now += 12 * 3600_000;
+            }
+            afterChange = structuredClone(rows.get(bindingPath()));
+            return session;
+          } },
+        });
+        const inactive = change === 'disconnect' || change === 'expired replacement';
+        await expect(operation === 'get'
+          ? racing.get(OWNER, revision)
+          : racing.set(OWNER, { revision, expectedVersion: first.version, permissions: NONE })
+        ).rejects.toMatchObject({
+          status: inactive ? 401 : 409,
+          code: inactive ? 'TRONCLASS_RECONNECT_REQUIRED' : 'TRONCLASS_BINDING_CHANGED',
+        });
+        expect(afterChange).toBeDefined();
+        expect(rows.get(bindingPath())).toEqual(afterChange);
+      }
+    },
+  );
+
+  it.each([
+    { account: '410123457' },
+    { userId: 43 },
+    { expiresAt: NOW + 24 * 3600_000 },
+  ])('rejects a same-revision session mutation after the initial check %#', async (mutation) => {
+    for (const operation of ['get', 'set'] as const) {
+      const { grants, bindings, db, rows, clock, revision } = await setup();
+      const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+      const racing = createTronClassAgentGrantService({
+        db, now: () => clock.now,
+        bindings: { requireBinding: async (...args) => {
+          const session = await bindings.requireBinding(...args);
+          rows.set(bindingPath(), { ...rows.get(bindingPath())!, ...mutation });
+          return session;
+        } },
+      });
+      const expected = { ...rows.get(bindingPath())!, ...mutation };
+      await expect(operation === 'get'
+        ? racing.get(OWNER, revision)
+        : racing.set(OWNER, { revision, expectedVersion: first.version, permissions: NONE })
+      ).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+      expect(rows.get(bindingPath())).toEqual(expected);
+    }
+  });
+
   it('rejects expired or disconnected bindings without extending their lifetime', async () => {
     const { grants, bindings, clock, revision } = await setup();
     const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
@@ -155,6 +219,36 @@ describe('TronClass Agent grants', () => {
     clock.now = NOW;
     await bindings.disconnect(OWNER, revision);
     await expect(grants.assertCurrent(OWNER, first, 'readCourseData')).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('rejects stale Agent grants against an expired replacement or disconnected binding without writes', async () => {
+    const { grants, bindings, clock, revision, rows } = await setup();
+    const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+    const replacement = await bindings.connect(OWNER, {
+      schoolId: 'pu', account: '410123456', password: 'synthetic-password', expectedRevision: revision,
+    });
+    const fresh = await grants.set(OWNER, { revision: replacement.revision!, expectedVersion: null, permissions: ALL });
+    // A live replacement is a revision conflict, never implicit consent.
+    await expect(grants.assertCurrent(OWNER, first, 'readCourseData')).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    const rejectedOperations = async () => {
+      const before = structuredClone([...rows]);
+      for (const operation of [
+        () => grants.get(OWNER, revision),
+        () => grants.require(OWNER, 'readCourseData', revision),
+        () => grants.set(OWNER, { revision, expectedVersion: first.version, permissions: ALL }),
+        () => grants.assertCurrent(OWNER, fresh, 'readCourseData'),
+      ]) {
+        await expect(operation()).rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+      }
+      expect([...rows]).toEqual(before);
+    };
+    clock.now += 12 * 3600_000;
+    await rejectedOperations();
+    clock.now = NOW;
+    await bindings.disconnect(OWNER, replacement.revision);
+    await rejectedOperations();
   });
 
   it.each([
