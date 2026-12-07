@@ -67,6 +67,7 @@ tags: [smoke, auth]
     element:
       id: me-school-sign-out
     direction: DOWN
+    centerElement: true
     timeout: 20000
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:

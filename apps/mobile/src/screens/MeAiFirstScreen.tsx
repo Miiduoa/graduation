@@ -8,6 +8,7 @@ import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { usePermissions } from '../hooks/usePermissions';
@@ -70,6 +71,7 @@ export default function MeAiFirstScreen() {
   const auth = useAuth();
   const platform = useNuniSession();
   const confirmSignedOut = useSignOutFeedback();
+  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
   const { signOutWithWarning } = auth;
   const { isStudent } = usePermissions();
   const platformReady = !!platform.session && !platform.loading && !platform.error && !platform.pendingLogout;
@@ -128,7 +130,7 @@ export default function MeAiFirstScreen() {
   }, [uid, signOutWithWarning, confirmSignedOut]);
 
   return (
-    <AIScreen contentContainerStyle={s.content} bottomPadding={theme.space.xl} delayContentTouches={false}>
+    <AIScreen contentContainerStyle={s.content} bottomPadding={bottomPadding} delayContentTouches={false}>
       <View style={s.identityBlock}>
         <View style={s.identityHeader}>
           <View

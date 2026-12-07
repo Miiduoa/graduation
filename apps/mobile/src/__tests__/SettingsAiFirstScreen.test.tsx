@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet } from 'react-native';
 import SettingsAiFirstScreen from '../screens/SettingsAiFirstScreen';
+import { theme } from '../ui/theme';
 
 let mockAuth: {
   user: { uid: string; email: string } | null;
@@ -79,6 +80,13 @@ beforeEach(() => {
   mockLegalBase = 'https://nuni.tw';
 });
 afterEach(() => jest.restoreAllMocks());
+
+test('settings keeps the tab-bar inset under the last row', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
+    80 + theme.space.xl,
+  );
+});
 
 test('settings rows keep their titles as native labels so the visible copy is findable', () => {
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
