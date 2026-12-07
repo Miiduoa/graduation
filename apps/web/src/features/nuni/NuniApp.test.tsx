@@ -183,6 +183,10 @@ it('keeps the invitation draft and focus when a deferred school status hides the
   );
   render(<NuniApp />);
   const disclosure = await screen.findByText('加入或建立 nuni 課程');
+  // The summary renders hidden (with the entry already open) until the course list
+  // settles; clicking it then would close the entry instead of opening it.
+  await waitFor(() => expect(disclosure.hidden).toBe(false));
+  expect(disclosure.closest('details')?.open).toBe(false);
   fireEvent.click(disclosure);
   fireEvent.click(screen.getByRole('button', { name: '加入課程' }));
   const input = screen.getByLabelText('邀請碼') as HTMLInputElement;
