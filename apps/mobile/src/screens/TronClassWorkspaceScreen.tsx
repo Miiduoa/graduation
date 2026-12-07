@@ -386,6 +386,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (matches()) setExams(value);
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setExamsError(nativeTronClassError(failure));

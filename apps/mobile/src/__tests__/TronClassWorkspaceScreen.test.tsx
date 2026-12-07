@@ -2319,6 +2319,30 @@ it('reads course exams only when the exams tab is opened and never starts an att
   fireEvent.press(view.getByRole('button', { name: '測驗' }));
   expect(actions('exams')).toHaveLength(1);
 });
+it('refreshes only connection status after an exam binding conflict and waits for account consent', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  await view.findByText('期中測驗');
+  const replacementRevision = 'b'.repeat(32);
+  mockConnection = { ...connection, account: 'student-b', revision: replacementRevision, studentKey: 'f'.repeat(64) };
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'exams'
+    ? Promise.reject(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'))
+    : defaultRequest(path, context, input));
+  const courseReads = actions('courses').length;
+  const syncReads = actions('sync').length;
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+  expect(view.queryByText('期中測驗')).toBeNull();
+  expect(actions('status')).toHaveLength(2);
+  expect(actions('exams')).toHaveLength(2);
+  expect(actions('exams').every(input => input.revision === connection.revision)).toBe(true);
+  expect(actions('courses')).toHaveLength(courseReads);
+  expect(actions('sync')).toHaveLength(syncReads);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
 it('rejects an exam reply that does not match the strict contract', async () => {
   mockExams = { ...courseExams, exams: [{ ...courseExams.exams[0], answers: ['A'] }] };
   const view = render(<TronClassWorkspaceScreen />);
