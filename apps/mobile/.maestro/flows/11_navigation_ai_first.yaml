@@ -3,44 +3,25 @@ name: Authenticated navigation shell and drawer
 tags: [smoke, navigation]
 ---
 - runFlow: ../helpers/sign-in-student.yaml
-# 分頁列只顯示 今天｜nuni｜我。探索、課務、交流的 route 仍註冊在分頁導覽中，
-# 改從「我」的應用清單（以及深層連結、通知、助理回覆）進入。
+# Interface v2: the school shell shows 今天｜探索｜課務｜交流｜我的 (the Nuni route stays registered for
+# deep links and the conversation entry, but has no tab).
 - assertVisible:
-    id: tab-Today
+    id: tab-學習
 - assertVisible:
-    id: tab-Nuni
+    id: tab-校園
+- assertVisible:
+    id: tab-訊息
 - assertVisible:
     id: tab-我的
-- assertNotVisible:
-    id: tab-學習
-- assertNotVisible:
-    id: tab-校園
-- assertNotVisible:
-    id: tab-訊息
 - takeScreenshot: navigation_tabs
 - tapOn:
-    id: tab-Nuni
-- extendedWaitUntil:
-    visible:
-      id: nuni-home
-    timeout: 30000
-- assertNotVisible:
-    id: student-today
-- takeScreenshot: navigation_nuni_home
-- tapOn:
-    id: tab-我的
-- extendedWaitUntil:
-    visible:
-      id: me-app-校園
-    timeout: 30000
-- tapOn:
-    id: me-app-校園
+    id: tab-校園
 - extendedWaitUntil:
     visible:
       id: explore-screen
     timeout: 30000
 - assertNotVisible:
-    id: nuni-home
+    id: student-today
 - extendedWaitUntil:
     visible:
       id: header-avatar-button
@@ -65,23 +46,15 @@ tags: [smoke, navigation]
     timeout: 8000
 - extendedWaitUntil:
     visible:
-      id: tab-我的
+      id: tab-學習
     timeout: 8000
 - assertVisible:
     id: tab-Today
-- assertVisible:
-    id: tab-Nuni
 - takeScreenshot: navigation_after_drawer_close
 # Tab visibility alone cannot prove navigation: every tab stays mounted.
 # Verify actual student destination content and the previous screen's exit.
 - tapOn:
-    id: tab-我的
-- extendedWaitUntil:
-    visible:
-      id: me-app-學習
-    timeout: 30000
-- tapOn:
-    id: me-app-學習
+    id: tab-學習
 - extendedWaitUntil:
     visible: '^搜尋課務$'
     timeout: 30000
@@ -90,13 +63,7 @@ tags: [smoke, navigation]
 - assertVisible:
     id: tab-Today
 - tapOn:
-    id: tab-我的
-- extendedWaitUntil:
-    visible:
-      id: me-app-校園
-    timeout: 30000
-- tapOn:
-    id: me-app-校園
+    id: tab-校園
 - extendedWaitUntil:
     visible:
       id: explore-screen
@@ -105,13 +72,7 @@ tags: [smoke, navigation]
 - assertVisible:
     id: tab-Today
 - tapOn:
-    id: tab-我的
-- extendedWaitUntil:
-    visible:
-      id: me-app-訊息
-    timeout: 30000
-- tapOn:
-    id: me-app-訊息
+    id: tab-訊息
 - extendedWaitUntil:
     visible: '^前往校園社群$'
     timeout: 30000
