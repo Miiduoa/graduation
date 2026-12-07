@@ -1121,3 +1121,39 @@ it('retains page focus when a delayed open toggle arrives after restoring the di
   );
   expect(document.activeElement).toBe(page);
 });
+
+it('measures the sticky title row into the sheet scroll padding as its height changes', () => {
+  // jsdom has no layout or ResizeObserver, so stub both and drive each measurement by hand.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = disconnect;
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { unmount } = render(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    const notify = () => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver);
+
+    head.getBoundingClientRect = () => ({ height: 75.39 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('76px');
+    expect(observe).toHaveBeenCalledWith(head);
+
+    head.getBoundingClientRect = () => ({ height: 118.2 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('119px');
+
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

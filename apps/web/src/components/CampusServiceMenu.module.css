@@ -544,8 +544,9 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    /* The sticky .menuHead covers the top of this scroller; a focused row scrolls in below it. */
-    scroll-padding-top: 5.5rem;
+    /* The sticky .menuHead covers the top of this scroller. CampusServiceMenu measures its
+       height into --menu-head-height, so a focused row scrolls in just below it at any text size. */
+    scroll-padding-top: var(--menu-head-height, 0px);
   }
 
   .menuContents {
@@ -584,8 +585,9 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    /* The sticky .menuHead covers the top of this scroller; a focused row scrolls in below it. */
-    scroll-padding-top: 5.5rem;
+    /* The sticky .menuHead covers the top of this scroller. CampusServiceMenu measures its
+       height into --menu-head-height, so a focused row scrolls in just below it at any text size. */
+    scroll-padding-top: var(--menu-head-height, 0px);
   }
 
   .menuContents {

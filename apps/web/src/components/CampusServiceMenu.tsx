@@ -100,6 +100,8 @@ export function CampusServiceMenu() {
   const focusSearchOnOpen = useRef(false);
   const openingPointer = useRef<string | null>(null);
   const composing = useRef(false);
+  const sheet = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ServiceCategory | 'all'>('all');
   const [restoredExpanded, setRestoredExpanded] = useState<string[]>([]);
@@ -142,6 +144,23 @@ export function CampusServiceMenu() {
       previouslyFocused.focus({ preventScroll: true });
     }
   }, [pathname]);
+  // When the sheet is the only scroller, the sticky title row covers its top. The row's measured
+  // height is the scroll padding, so a focused row lands just below it at any text size, and
+  // never beyond the sheet itself (a fixed rem value overshoots short windows at large text).
+  useLayoutEffect(() => {
+    const sheetElement = sheet.current;
+    const headElement = head.current;
+    if (!sheetElement || !headElement || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      // Fractional height, rounded up: an integer that falls short leaves the row's top edge under the head.
+      const height = Math.ceil(headElement.getBoundingClientRect().height);
+      sheetElement.style.setProperty('--menu-head-height', `${height}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(headElement);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     function dismiss(event: PointerEvent) {
       const element = menu.current;
@@ -328,8 +347,8 @@ export function CampusServiceMenu() {
           </kbd>
         )}
       </summary>
-      <div className={styles.menuPanel} id={`${id}-services`}>
-        <div className={styles.menuHead}>
+      <div className={styles.menuPanel} id={`${id}-services`} ref={sheet}>
+        <div className={styles.menuHead} ref={head}>
           <h2>校園服務</h2>
           <button
             type="button"
