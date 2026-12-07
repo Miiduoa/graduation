@@ -11,7 +11,7 @@ import {
   personalImportAiTableAuditMessage,
   personalImportAiTableCoverageNotice,
 } from '@campus/shared/src/imports/aiTableAudit';
-import { IMPORT_AI_CACHE_NAME, IMPORT_AI_DOWNLOAD_LABEL } from './personalImportAiConfig';
+import { IMPORT_AI_CACHE_NAME, IMPORT_AI_DOWNLOAD_LABEL, isOnDeviceImportAiEnabled } from './personalImportAiConfig';
 
 export type PersonalImportAiRequest = {
   input: { text?: string; image?: File };
@@ -28,6 +28,13 @@ export function getPersonalImportAiAvailability(): {
   downloadLabel: string;
 } {
   const downloadLabel = IMPORT_AI_DOWNLOAD_LABEL;
+  if (!isOnDeviceImportAiEnabled()) {
+    return {
+      available: false,
+      downloadLabel,
+      reason: '裝置端 AI 目前未開放。可以改用雲端整理、從學校複製表格，或直接讀取檔案。',
+    };
+  }
   if (
     typeof window === 'undefined' ||
     typeof Worker === 'undefined' ||

@@ -52,7 +52,7 @@ Connectors：TronClass／LMS、公告、公車、圖書館（以唯讀為主）
 
 ### Evals
 
-將 `AI助理對話測試與訓練套件.xlsx` 轉為自動化測試集，放入 CI；變更 prompt 或模型時重跑，以通過率為門檻。
+將 [`AI助理對話測試與訓練套件.xlsx`](archive/AI助理對話測試與訓練套件.xlsx) 轉為自動化測試集，放入 CI；變更 prompt 或模型時重跑，以通過率為門檻。
 
 ## 工程整頓（優先）
 
