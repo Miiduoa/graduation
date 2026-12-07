@@ -658,12 +658,6 @@ function SettingsContent({
       <div className={styles.stack}>
         <SectionHeading title="一般設定" />
         <section className={styles.group} aria-label="校園與語言">
-          <SettingRow
-            title="校園服務資料來源"
-            subtitle="目前提供的是校園服務資料，不代表你的帳號學籍或所屬學校。"
-          >
-            <span className={styles.value}>校園服務</span>
-          </SettingRow>
           <SettingRow title="介面語言">
             <span className={styles.value}>繁體中文</span>
           </SettingRow>
@@ -702,7 +696,6 @@ function SettingsContent({
           {nuni.loading || nuni.pendingLogout || nuni.error ? null : nuni.session ? (
             <section className={styles.notice}>
               <h3>課程通知尚未提供偏好設定</h3>
-              <p>你已登入課程空間。目前請直接到課程查看作業、測驗與老師回饋。</p>
               <Link href="/classroom" className="btn primary">
                 前往課程查看更新
               </Link>
@@ -710,7 +703,6 @@ function SettingsContent({
           ) : (
             <section className={styles.notice}>
               <h3>登入後查看通知</h3>
-              <p>課程更新與學校通知使用各自的帳號。外觀設定不需要登入。</p>
               <Link href={loginHref(settingsReturn)} className="btn primary">
                 登入課程空間
               </Link>
@@ -719,7 +711,6 @@ function SettingsContent({
           {schoolLoginReady ? (
             <section className={styles.notice}>
               <h3>學校通知</h3>
-              <p>連線學校帳號後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
                 連線學校帳號
               </Link>
@@ -740,13 +731,10 @@ function SettingsContent({
     ];
     return (
       <div className={styles.stack}>
-        <SectionHeading title="學校帳號通知">
-          選擇要接收的內容，儲存到目前的學校帳號。這些設定不會變更課程空間的通知。
-        </SectionHeading>
+        <SectionHeading title="學校帳號通知" />
         {!user && (
           <div className={styles.notice}>
             <h3>登入後設定通知</h3>
-            <p>通知偏好會跟著帳號保留。</p>
             <Link href={`/login${schoolSearch}`} className="btn primary">
               前往登入
             </Link>
@@ -759,10 +747,7 @@ function SettingsContent({
           </div>
         )}
         <div className={styles.group}>
-          <SettingRow
-            title="推播通知"
-            subtitle="接收推播需開啟裝置的通知權限。"
-          >
+          <SettingRow title="推播通知">
             <Toggle
               label="推播通知"
               disabled={!cloudEnabled || savingNotifications}
@@ -849,7 +834,6 @@ function SettingsContent({
                   );
                 })}
               </div>
-              <p className={styles.groupNote}>依通知服務使用的台北時間（UTC+8）計算。</p>
             </section>
           </>
         )}
@@ -874,9 +858,7 @@ function SettingsContent({
     };
     return (
       <div className={styles.stack}>
-        <SectionHeading title="助理權限">
-          管理記憶、持續留意的來源、提醒時機與代辦動作。
-        </SectionHeading>
+        <SectionHeading title="助理權限" />
         {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && <>
@@ -886,19 +868,13 @@ function SettingsContent({
             <p>連線恢復後才能讀取與儲存助理權限。</p>
           </div>
         )}
-        <div className={styles.notice} role="note">
-          <h3>預設關閉</h3>
-          <p>
-            若你尚未設定過，或後端讀取失敗，一律視為不允許寫入。規劃與執行階段都會檢查；關閉後助理不會提出對應確認卡，直接呼叫也會被擋下。學餐頁一般下單不受「餐廳下單」開關影響。若仍看到舊確認卡，送出時會顯示權限說明並引導至此頁。
-          </p>
-        </div>
         <section aria-labelledby="assistant-write-permissions">
           <h3 className={styles.groupHeading} id="assistant-write-permissions">
             校內助理寫入動作
           </h3>
           <div className={styles.group}>
             {ASSISTANT_WRITE_PERMISSION_DEFINITIONS.map((row) => (
-              <SettingRow key={row.key} title={row.label} subtitle={row.description}>
+              <SettingRow key={row.key} title={row.label}>
                 <Toggle
                   label={row.label}
                   disabled={!cloudEnabled || savingAssistantPermissions}
@@ -1047,28 +1023,13 @@ function SettingsContent({
       <div className={styles.stack}>
         <SectionHeading title="隱私與個人資料" />
         <div className={styles.group}>
-          <SettingRow
-            title="個人資料"
-            subtitle="自行填寫的資料無法作為校籍證明。"
-          >
+          <SettingRow title="個人資料">
             <button type="button" className="btn" onClick={() => openSection('account')}>
               查看資料
             </button>
           </SettingRow>
-          <SettingRow
-            title="課程與訊息"
-            subtitle="個人頁的公開範圍無法調整。"
-          >
-            <span className={styles.value}>依成員資格</span>
-          </SettingRow>
-          <SettingRow title="外觀偏好">
-            <span className={styles.value}>僅存於此瀏覽器</span>
-          </SettingRow>
           {agentModelInstalled ? (
-            <SettingRow
-              title="裝置端模型"
-              subtitle="刪除後將改用規則排序。"
-            >
+            <SettingRow title="裝置端模型">
               <button
                 type="button"
                 className="btn"
@@ -1108,16 +1069,13 @@ function SettingsContent({
     if (signingOut)
       return (
         <div className={styles.stack} role="status">
-          <SectionHeading title="正在登出帳號…">
-            正在結束此瀏覽器的登入，帳號資料已隱藏。
-          </SectionHeading>
+          <SectionHeading title="正在登出帳號…" />
         </div>
       );
     const logoutControl = (user || nuni.session || nuni.pendingLogout) && (
       <div className={styles.signOut}>
         <div>
           <h3>登出此瀏覽器</h3>
-          <p>結束目前的課程空間與學校帳號登入。</p>
         </div>
         <button
           type="button"
@@ -1137,7 +1095,6 @@ function SettingsContent({
           {!nuni.loading && !nuni.pendingLogout && !nuni.error && !nuni.session && (
             <section className={styles.notice}>
               <h3>登入課程空間</h3>
-              <p>登入後可開啟已加入的課程、作業與課堂回饋。你也可以先調整外觀。</p>
               <Link href={loginHref(settingsReturn)} className="btn primary">
                 登入課程空間
               </Link>
@@ -1146,9 +1103,6 @@ function SettingsContent({
           {schoolLoginReady ? (
             <section className={styles.notice}>
               <h3>校園個人資料</h3>
-              <p>
-                學校帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
-              </p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
                 連線學校帳號
               </Link>
@@ -1178,7 +1132,7 @@ function SettingsContent({
           </span>
           <div>
             <h3>{currentDisplayName}</h3>
-            <p>{user?.email ?? '登入後可管理個人資料'}</p>
+            {user?.email ? <p>{user.email}</p> : null}
           </div>
           <span className={styles.accountStatus}>
             {signingOut ? '正在登出' : cloudEnabled ? '資料已讀取' : user ? '等待讀取資料' : '訪客'}
@@ -1187,7 +1141,6 @@ function SettingsContent({
         {!user && (
           <div className={styles.notice}>
             <h3>登入後可編輯個人資料</h3>
-            <p>你可以先調整外觀；登入後再編輯個人資料與通知設定。</p>
             <Link href={`/login${schoolSearch}`} className="btn primary">
               前往登入
             </Link>
@@ -1207,9 +1160,6 @@ function SettingsContent({
         >
           <div>
             <h3 className={styles.groupHeading}>個人資料</h3>
-            <p className={styles.description}>
-              學號、系所與年級是你提供的資料；課程與成績仍以學校紀錄為準。
-            </p>
           </div>
           <div className={styles.fields}>
             <label className={styles.field}>

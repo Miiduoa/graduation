@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES, filterAssistantExperiences,
   type AssistantExperience, type AssistantExperienceCategory,
 } from '@campus/shared/src/assistantExperiences';
 import { ASSISTANT_ROLE_WORKFLOWS, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
-import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
@@ -18,7 +17,7 @@ import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { resolveDashboardRole } from '../services/dashboardRole';
 import { mobileWorkspaceExperience, workspaceContextForRole, workspaceDraftParams } from '../services/workspaceEntry';
-import { canNavigateToMobileService, mobileAssistantServiceDestination, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
+import { canNavigateToMobileService, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
 import { isRouteRegistered, safeNavigate } from '../utils/safeNavigate';
 import { exploreCampusServices, guestCampusServices } from './guestCampusServices';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
@@ -49,7 +48,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   const [query, setQuery] = useState('');
   const [showAllServices, setShowAllServices] = useState(false);
   const { width, fontScale } = useWindowDimensions();
-  const [openError, setOpenError] = useState('');
   const terms = query.normalize('NFKC').trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
   const hasDirectory = isRouteRegistered(navigation, 'CampusHome');
   const services = (showAllServices || terms.length ? exploreCampusServices : guestCampusServices)
@@ -66,17 +64,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   const start = (experience: AssistantExperience) => {
     const context = experience.workContext === 'all' ? workContext === 'all' ? 'student' : workContext : experience.workContext;
     safeNavigate(navigation, assistantRoute, workspaceDraftParams(experience.prompt, context));
-  };
-  const openService = async (experience: AssistantExperience) => {
-    setOpenError('');
-    const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
-    if (!destination) { setOpenError('現在無法開啟這項服務，請稍後再試。'); return; }
-    if (destination.kind === 'native') {
-      safeNavigate(navigation, destination.route, destination.params);
-      return;
-    }
-    try { await Linking.openURL(destination.url); }
-    catch { setOpenError('無法開啟網頁，請確認連線後再試。'); }
   };
   return (
     <AIScreen contentContainerStyle={[s.content, nativeHeaderShown && s.belowNativeHeader]} testID="explore-screen">
@@ -137,7 +124,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
           {[{ id: 'all' as const, label: '全部情境' }, ...ASSISTANT_ROLE_WORKFLOWS].map((context) => (
             <Pressable key={context.id} accessibilityRole="button" accessibilityLabel={`用法情境：${context.label}`}
               accessibilityState={{ selected: workContext === context.id }}
-              onPress={() => { setWorkContext(context.id); setOpenError(''); }}
+              onPress={() => setWorkContext(context.id)}
               style={({ pressed }) => [s.context, workContext === context.id && s.selectedContext, pressed && s.pressed]}>
               <Text style={[s.contextText, workContext === context.id && s.selectedContextText]}>{context.label}</Text>
             </Pressable>
@@ -152,13 +139,11 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
           </Pressable>
         ))}
       </View>
-      {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
       {!results.length && services.length > 0 ? (
-        <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
+        <Text style={s.description}>沒有相符的用法</Text>
       ) : !results.length ? (
         <View style={s.empty}>
           <Text style={s.emptyTitle}>還沒有符合的用法</Text>
-          <Text style={s.description}>換個關鍵字，或看看其他情境。</Text>
           <Pressable accessibilityRole="button" onPress={() => { setQuery(''); setCategory('all'); setWorkContext('all'); }} style={s.reset}>
             <Text style={s.serviceLink}>顯示全部用法</Text>
           </Pressable>
@@ -166,27 +151,16 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
       ) : groups.map((group) => (
         <View key={group.id} style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>{group.label}</Text>
-          {group.items.map((experience) => {
-            const service = getAssistantService(experience.serviceId);
-            const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
-            return (
-              <View key={experience.id} style={s.experience}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
-                  accessibilityHint={experience.description}
-                  onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
-                  <Text style={s.experienceTitle}>{experience.title}</Text>
-                  <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
-                </Pressable>
-                {service && destination ? (
-                  <Pressable accessibilityRole={destination.kind === 'web' ? 'link' : 'button'}
-                    accessibilityLabel={`開啟${service.label}${destination.kind === 'web' ? '網頁' : ''}，${experience.title}`}
-                    onPress={() => void openService(experience)} style={({ pressed }) => [s.serviceAction, pressed && s.pressed]}>
-                    <Text style={s.serviceLink}>{service.label}{destination.kind === 'web' ? '（網頁）' : ''}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
+          {group.items.map((experience) => (
+            <View key={experience.id} style={s.experience}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
+                accessibilityHint={experience.description}
+                onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
+                <Text style={s.experienceTitle}>{experience.title}</Text>
+                <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
+              </Pressable>
+            </View>
+          ))}
         </View>
       ))}
     </AIScreen>

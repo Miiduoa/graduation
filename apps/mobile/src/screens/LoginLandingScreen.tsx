@@ -159,11 +159,6 @@ export default function LoginLandingScreen() {
       >
         <Text style={workspaceFirst ? s.primaryButtonText : s.secondaryActionText}>在 nuni 連接靜宜玩課雲</Text>
       </Pressable>
-      <Text style={s.note}>
-        {workspaceFirst
-          ? '需登入 nuni 並連接靜宜帳號。'
-          : '需連接自己的靜宜帳號。'}
-      </Text>
     </>
   );
   const portalAction = tronClassEntry && (
@@ -179,7 +174,6 @@ export default function LoginLandingScreen() {
       >
         <Text style={portalFirst ? s.primaryButtonText : s.secondaryActionText}>開啟學校官方 {tronClassEntry.label} →</Text>
       </Pressable>
-      <Text style={s.note}>在校方網站登入，不會同步到 nuni 或綁定 Google 帳號。</Text>
       {tronClassOpenFailed && (
         <Text accessibilityRole="alert" style={s.note} testID="school-tronclass-open-failed">
           無法開啟學校網站，請稍後再試。
@@ -193,15 +187,15 @@ export default function LoginLandingScreen() {
       <Text accessibilityRole="header" style={s.sectionTitle}>
         {schoolEntry && !schoolFirst ? '學校帳號與資料' : '匯入學校資料'}
       </Text>
-      <Text style={s.body} testID={schoolEntry ? undefined : 'school-login-hint'}>
-        {schoolEntry
-          ? '手動匯入免登入學校；校方資料連線與平台帳號分開確認。'
-          : schoolLoginState === 'error'
-            ? '暫時無法確認學校登入方式，仍可手動匯入。'
+      {schoolEntry ? null : (
+        <Text style={s.body} testID="school-login-hint">
+          {schoolLoginState === 'error'
+            ? '暫時無法確認學校登入方式。'
             : checkingSchoolLogin
               ? '正在確認學校登入方式…'
-              : '尚未開放學號登入，可手動匯入。'}
-      </Text>
+              : '尚未開放學號登入。'}
+        </Text>
+      )}
       {schoolLoginState === 'error' ? (
         <Pressable
           testID="school-login-check-retry"
@@ -227,7 +221,6 @@ export default function LoginLandingScreen() {
       >
         <Text style={s.secondaryActionText}>匯入課表、成績或活動 →</Text>
       </Pressable>
-      <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。</Text>
     </View>
   ) : null;
   return (
@@ -270,7 +263,6 @@ export default function LoginLandingScreen() {
 
         {showWorkEntries && (
           <View style={s.workSheet}>
-            <Text style={s.note}>店家與教師使用 Google 帳號。校方人員與管理員需使用已授權帳號。</Text>
             <View style={s.dividedList}>
               {workEntries.map((entry, index) => (
                 <Pressable
@@ -291,7 +283,6 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>{entry.title}</Text>
-                    <Text style={s.rowDetail}>{entry.detail}</Text>
                   </View>
                   <Ionicons
                     name={'path' in entry ? 'open-outline' : 'chevron-forward'}
@@ -309,22 +300,11 @@ export default function LoginLandingScreen() {
           <Text accessibilityRole="header" style={s.heading}>
             {platformReady ? '我的校園' : '校園服務'}
           </Text>
-          {primaryTronClassAction || (
-            <Text style={s.lead}>
-              {platformReady
-                ? '查看課表、處理作業或追蹤訂單。'
-                : schoolFirst
-                  ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
-                  : hasSchool
-                    ? '校園公開資訊免登入。'
-                    : '免登入，可先選擇校園服務。'}
-            </Text>
-          )}
+          {primaryTronClassAction || null}
           {currentClassCue ? (
             <View style={s.classCue}>
-              <Text accessibilityRole="header" style={s.cardHeading}>nuni 課堂提醒</Text>
+              <Text accessibilityRole="header" style={s.cardHeading}>課堂提醒</Text>
               <Text style={s.body}>{currentClassCue.summary}</Text>
-              <Text style={s.note}>依據這個帳號在本機儲存的課表</Text>
               <Pressable accessibilityRole="button" onPress={currentClassCue.open}
                 accessibilityHint="開啟 nuni 助理並填好問題，送出時會重新核對課表。"
                 style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}>
@@ -395,9 +375,6 @@ export default function LoginLandingScreen() {
                 {platformReady ? '我的 nuni' : 'Google 帳號'}
               </Text>
             </View>
-            {!platformReady && (
-              <Text style={s.body}>網頁與 App 共用 Google 帳號。校方資料與店家管理需另行授權。</Text>
-            )}
             {auth.pendingLogout || auth.error ? (
               <View style={s.alertBox}>
                 <Text accessibilityRole="alert" style={s.alertText}>
@@ -469,7 +446,6 @@ export default function LoginLandingScreen() {
         >
           <View style={s.rowCopy}>
             <Text style={s.rowTitle}>{TRONCLASS_LOGIN_DIRECTORY.label}</Text>
-            {!tronClassEntry ? <Text style={s.rowDetail}>官網登入不會同步課程到 nuni。</Text> : null}
           </View>
           <Ionicons name="open-outline" size={17} color={theme.colors.muted} />
         </Pressable>
@@ -523,7 +499,6 @@ export default function LoginLandingScreen() {
           >
             <Text style={s.secondaryActionText}>失物招領 →</Text>
           </Pressable>
-          <Text style={s.note}>需登入 Google 帳號</Text>
         </View>
         {schoolPanel}
         {hasSchool && (
@@ -550,7 +525,6 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>{title}</Text>
-                    {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
                   </View>
                   <Text
                     style={s.rowArrow}
@@ -597,7 +571,6 @@ export default function LoginLandingScreen() {
           >
             <Text style={s.quietLinkText}>口試示範工作區 →</Text>
           </Pressable>
-          <Text style={s.note}>使用本機示範資料，不會寫入正式資料庫。</Text>
         </View>
 
       </ScrollView>

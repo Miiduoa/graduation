@@ -11,7 +11,7 @@ it('starts with the actual timetable task and keeps four campus services navigab
   );
   const hero = screen.getByRole('region', { name: '建立第一份課表' });
   expect(within(hero).getByRole('heading', { level: 2 }).textContent).toBe('建立第一份課表');
-  expect(within(hero).getByText('課表與公開資訊可先看；作業與通知請登入後查看。')).toBeTruthy();
+  expect(within(hero).queryByText('課表與公開資訊可先看；作業與通知請登入後查看。')).toBeNull();
   expect(screen.queryByText('你的校園日常')).toBeNull();
   expect(screen.queryByText('免登入')).toBeNull();
   expect(within(hero).getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(

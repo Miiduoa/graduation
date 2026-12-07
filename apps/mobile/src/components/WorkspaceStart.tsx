@@ -61,7 +61,6 @@ function WorkspaceComposer({ navigation, workContext = 'student', assistantRoute
           </Pressable>
         </View>
       ) : null}
-      {composerOpen && canContinue ? <Text style={s.hint}>在對話中核對後送出。</Text> : null}
       <WorkspaceSuggestions
         prompts={compact ? undefined : prompts}
         labelPrefix="填入問題："

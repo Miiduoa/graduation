@@ -213,51 +213,24 @@
   text-decoration: none;
 }
 
-.serviceResults small {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-}
-
-.entries,
-.subject,
-.destination {
+.entries {
   min-width: 0;
 }
 
 .entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.36fr);
-  align-items: center;
-  gap: 4px 24px;
-  padding-block: 14px 18px;
-}
-
-.entry:first-child {
-  padding-top: 0;
+  margin: 0;
+  padding-block: 6px;
+  font-size: var(--font-body-size);
+  line-height: 1.4;
 }
 
 .entry + .entry {
   border-top: 1px solid var(--border);
 }
 
-.context,
-.access {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-label-size);
-  line-height: 1.5;
-}
-
-.entry h3 {
-  margin: 0;
-  font-size: calc(var(--font-body-size) + 0.2rem);
-  line-height: 1.35;
-}
-
-.tryLink,
-.directLink {
-  display: inline-flex;
+.tryLink {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 8px;
   min-height: 44px;
@@ -268,7 +241,7 @@
 
 .tryLink {
   color: var(--text);
-  font-weight: 620;
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -276,10 +249,17 @@
   color: var(--brand);
 }
 
-.directLink {
+.allServices {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  padding-block: 4px;
+  border-top: 1px solid var(--border-strong);
   color: var(--brand);
-  font-size: var(--font-label-size);
-  text-decoration: underline;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .empty {
@@ -302,13 +282,6 @@
 
 .empty p {
   font-size: var(--font-body-size);
-  line-height: 1.7;
-}
-
-.footnote {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
   line-height: 1.7;
 }
 
@@ -354,15 +327,6 @@
 
 @media (max-width: 540px) {
   .explore { gap: 24px; }
-
-  .entry { grid-template-columns: minmax(0, 1fr); }
-
-  .destination {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    column-gap: 10px;
-  }
 
   .roleField,
   .selectWrap,

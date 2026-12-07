@@ -119,7 +119,6 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
           <p>{profile.bio}</p>
         </div>
       )}
-      <p className={styles.note}>學號、系所與年級是你填寫的資料；課程與成績請以學校紀錄為準。</p>
     </section>
   );
 }
@@ -164,7 +163,7 @@ export default function ProfilePage() {
   ];
   const preferences: PersonalService[] = [
     ...(hasSchoolAccount || hasCourseAccount ? [
-      { href: '/settings?section=assistant', label: 'AI 助理權限' },
+      { href: '/settings?section=assistant', label: '助理權限' },
     ] : []),
     ...(hasCourseAccount ? [
       { href: '/settings?section=platform', label: '平台服務權限' },
@@ -177,15 +176,10 @@ export default function ProfilePage() {
   ];
   return (
     <SiteShell title="我的">
-      <nav className={styles.sectionNavigation} aria-label="個人中心分區">
-        <a href="#profile-personal">個人資料</a>
-        <a href="#profile-connections">帳號與連線</a>
-        <a href="#profile-preferences">偏好與權限</a>
-      </nav>
       <Link href={href('/student-card')} className={styles.studentCard}>
         <strong>數位學生證</strong>
         <span className={styles.cardAction}>
-          {hasSchoolAccount ? '開啟' : '個人卡片需學校帳號'} <span aria-hidden="true">→</span>
+          開啟 <span aria-hidden="true">→</span>
         </span>
       </Link>
       <div className={styles.layout}>
@@ -207,26 +201,22 @@ export default function ProfilePage() {
             ) : hasCourseAccount ? (
               <section className={styles.socialAccess}>
                 <h3>我的公開交流</h3>
-                <p>使用目前的 Google 帳號參與跨校話題。帳號資料與學校資格可在下方查看。</p>
                 <Link className="btn primary" href={href('/social')}>前往跨校交流</Link>
               </section>
             ) : needsSignIn ? (
               <section className={styles.panel}>
-                <h3>登入後，查看你的資料</h3>
-                <p>用同一個帳號接續課程與公開交流，並管理自己的服務權限。課表匯入與外觀設定可以先使用。</p>
+                <h3>尚未登入</h3>
                 <Link className="btn primary" href={href(loginHref(profileReturn))}>登入帳號</Link>
               </section>
-            ) : (
-              <p className={styles.sectionDescription}>帳號確認完成後，會顯示你的資料與常用入口。</p>
-            )}
+            ) : null}
           </section>
+          {!(needsSignIn && !options.loading && !options.error && !options.studentId) && (
           <section id="profile-connections" className={styles.section} aria-labelledby="profile-connections-title">
             <h2 id="profile-connections-title" className={styles.sectionTitle}>帳號與連線</h2>
             <NuniAccountPanel />
             {!loading && user ? (
               <section className={styles.panel}>
                 <h3>學校帳號已登入</h3>
-                <p>學校帳號用來查看個人校務紀錄。Google 帳號用於平台課程與店家服務，兩個帳號目前分別管理。</p>
                 <div className={styles.connectionActions}>
                   <Link className="btn" href={href('/settings?section=account')}>管理學校帳號</Link>
                   {!nuni.loading && !nuni.error && !nuni.pendingLogout && !nuni.session && (
@@ -243,14 +233,12 @@ export default function ProfilePage() {
               </section>
             ) : !loading && !error && options.studentId ? (
               <section className={styles.panel}>
-                <h3>連線學校帳號，查看學校資料</h3>
-                <p>需要校務個人紀錄時，再使用學校帳號驗證。</p>
+                <h3>學校帳號</h3>
                 <Link className="btn" href={href(schoolLoginHref(profileReturn))}>連線學校帳號</Link>
               </section>
-            ) : needsSignIn ? (
-              <p className={styles.sectionDescription}>Google 帳號可使用課程與公開交流。需要學校資料時，再依學校開放的方式連線。</p>
             ) : null}
           </section>
+          )}
         </div>
         <div className={styles.sideStack}>
           <section className={styles.services} aria-labelledby="personal-services">

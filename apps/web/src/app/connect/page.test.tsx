@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ConnectPage from './page';
@@ -57,38 +57,38 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
   expect(screen.getByRole('status').textContent).toBe('共 6 項服務');
 });
 
-it('訪客能直接選公開公告，校內與跨校交流清楚標示各自帳號需求', () => {
+it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () => {
   render(<ConnectPage />);
-  expect(within(screen.getByRole('link', { name: '公告' })).getByText('可直接瀏覽')).toBeTruthy();
-  expect(
-    within(screen.getByRole('link', { name: '跨校公開交流' })).getByText('Google 帳號'),
-  ).toBeTruthy();
-  expect(within(screen.getByRole('link', { name: '校園交流' })).getByText('學校帳號')).toBeTruthy();
+  for (const name of ['公告', '跨校公開交流', '校園交流']) {
+    const link = screen.getByRole('link', { name });
+    expect(link.textContent).toBe(name);
+  }
+  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '從這裡開始', '公告可直接閱讀']) {
+    expect(screen.queryByText(caption, { exact: false })).toBeNull();
+  }
+});
+
+it.each([
+  [
+    'Google 帳號',
+    () => {
+      state.platform.session = { platformAccountId: 'platform-a' };
+    },
+  ],
+  [
+    '學校帳號',
+    () => {
+      state.auth.user = { uid: 'student-a' };
+    },
+  ],
+] as const)('%s 登入後列表維持相同順序，不另外插入推薦標籤', (_label, signIn) => {
+  const guest = render(<ConnectPage />);
+  const guestOrder = screen.getAllByRole('link').map((link) => link.textContent);
+  guest.unmount();
+  signIn();
+  render(<ConnectPage />);
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(guestOrder);
   expect(screen.queryByText('從這裡開始')).toBeNull();
-});
-
-it('Google 帳號先引導公開交流，不標示校內社群已可用', () => {
-  state.platform.session = { platformAccountId: 'platform-a' };
-  render(<ConnectPage />);
-  const social = screen.getByRole('link', { name: '跨校公開交流' });
-  expect(within(social).getByText('從這裡開始')).toBeTruthy();
-  expect(
-    within(screen.getByRole('link', { name: '校園交流' })).queryByText('從這裡開始'),
-  ).toBeNull();
-  expect(
-    screen.getByText('從跨校公開交流開始。校內話題、訊息與好友會另外確認學校帳號。'),
-  ).toBeTruthy();
-  expect(new URL(social.getAttribute('href')!, 'https://campus.example').pathname).toBe('/social');
-});
-
-it('學校帳號可從校內動態開始，公開交流仍保留', () => {
-  state.auth.user = { uid: 'student-a' };
-  render(<ConnectPage />);
-  expect(
-    within(screen.getByRole('link', { name: '校園交流' })).getByText('從這裡開始'),
-  ).toBeTruthy();
-  expect(screen.getByRole('link', { name: '跨校公開交流' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '找人' })).toBeTruthy();
 });
 
 it.each(['loading', 'error', 'pendingLogout'] as const)('平台 %s 狀態不沿用舊帳號推薦', (mode) => {
@@ -117,7 +117,7 @@ it('可依需求找到好友，清空分類後能搜尋 Google 公開話題', ()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '好友' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: '找人' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '顯示全部服務' }));
+  fireEvent.click(screen.getByRole('button', { name: '全部' }));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Google' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: '跨校公開交流' })).toBeTruthy();

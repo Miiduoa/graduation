@@ -93,7 +93,7 @@ test('shows actual imported times, rooms and provenance, with working record and
   expect(view.getByText('09:00–10:00 · 下一堂')).toBeTruthy();
   expect(view.getByText('主顧 303 · 林老師')).toBeTruthy();
   expect(view.getByText(/目前課表：115／1/)).toBeTruthy();
-  expect(view.getByText(/停課與補課請確認學校通知/)).toBeTruthy();
+  expect(view.queryByText(/停課與補課請確認學校通知/)).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '查看整週課表' }));
   fireEvent.press(view.getByRole('button', { name: '檢查匯入紀錄' }));
   expect(onOpenTimetable).toHaveBeenCalledTimes(1);
@@ -203,7 +203,7 @@ test('manually edited courses appear under the same platform account without que
   });
   const view = render(panel());
   await view.findByText('手排課程');
-  expect(view.getByText('來源：自行編輯')).toBeTruthy();
+  expect(view.queryByText('來源：自行編輯')).toBeNull();
   expect(loadPersonalTimetable).toHaveBeenCalledWith(null, 'pu', 'nuni:account-a');
   fireEvent.press(view.getByRole('button', { name: '查看整週課表' }));
   expect(onOpenTimetable).toHaveBeenCalledWith('未填|未填');

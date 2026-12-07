@@ -98,7 +98,7 @@ export function AssistantWorkspaceEntry({
         />
         <div className={styles.composerFooter}>
           <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
-            {workspace.paused ? '正在確認登入與校園…' : '內容會先確認再送出'}
+            {workspace.paused ? '正在確認登入與校園…' : null}
           </span>
           <button
             type="submit"

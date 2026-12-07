@@ -84,7 +84,6 @@ export function CampusPersonalization({
         >
           <Text style={s.link}>重新讀取首頁偏好</Text>
         </Pressable>
-        <Text style={s.note}>也可以重新設定此帳號、此校園的首頁偏好；課表與其他資料會保留。</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: state.saving, busy: state.saving }}
@@ -314,7 +313,6 @@ function CampusPersonalizationContent(props: ContentProps) {
               />
               {phase ? (
                 <View style={s.group}>
-                  <Text style={s.note}>這段期間會優先提供相關安排，結束後自動改回依行程推薦。</Text>
                   <Text style={s.label}>開始日期</Text>
                   <TextInput
                     accessibilityLabel="階段開始日期"
@@ -357,7 +355,6 @@ function CampusPersonalizationContent(props: ContentProps) {
               ) : null}
             </>
           ) : null}
-          <Text style={s.note}>此裝置記住你的選擇，依帳號與校園分開保存。</Text>
           {validationError ? (
             <Text accessibilityRole="alert" style={s.error}>
               {validationError}
@@ -393,7 +390,6 @@ function CampusPersonalizationContent(props: ContentProps) {
         <>
           <View style={s.group}>
             <Text style={s.label}>{props.recommendations.phase.label}</Text>
-            <Text style={s.note}>{props.recommendations.phase.reason}</Text>
             {inactivePhaseNotice ? <Text style={s.note}>{inactivePhaseNotice}</Text> : null}
           </View>
           {props.recommendations.recommendations.map((item) => {
@@ -403,26 +399,27 @@ function CampusPersonalizationContent(props: ContentProps) {
               props.navigation,
             );
             return (
-              <View key={item.id} style={s.recommendation}>
-                <Text style={s.title}>{item.title}</Text>
-                <Text style={s.body}>{item.description}</Text>
-                <Text style={s.note}>{item.reason}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.title}，${destination?.kind === 'web' ? '在網頁開啟' : '開啟'}`}
-                  accessibilityState={{ disabled: opening || !destination }}
-                  disabled={opening || !destination}
-                  style={s.textButton}
-                  onPress={() => void open(item.href)}
-                >
-                  <Text style={s.link}>
-                    {destination?.kind === 'web' ? '在網頁開啟' : '開啟'} →
-                  </Text>
-                </Pressable>
-              </View>
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}，${destination?.kind === 'web' ? '在網頁開啟' : '開啟'}`}
+                accessibilityHint={item.description}
+                accessibilityState={{ disabled: opening || !destination }}
+                disabled={opening || !destination}
+                style={({ pressed }) => [
+                  s.recommendation,
+                  s.recommendationRow,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => void open(item.href)}
+              >
+                <Text style={[s.title, { flex: 1 }]}>{item.title}</Text>
+                <Text style={s.link} accessibilityElementsHidden importantForAccessibility="no">
+                  {destination?.kind === 'web' ? '↗' : '→'}
+                </Text>
+              </Pressable>
             );
           })}
-          <Text style={s.note}>此裝置記住你的選擇，依帳號與校園分開保存。</Text>
         </>
       )}
       {props.error ? (
@@ -559,6 +556,7 @@ const createStyles = () =>
       alignSelf: 'flex-start',
     },
     link: { color: theme.colors.accent, fontSize: 14, lineHeight: 22, fontWeight: '600' },
+    recommendationRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
     recommendation: {
       gap: 6,
       paddingTop: 14,

@@ -95,12 +95,12 @@ test('the home workspace retains a stopped question and a same-scope appearance 
   fireEvent.press(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' }));
   fireEvent.press(view.getByRole('button', { name: '詢問手機助理' }));
   const request = ask.mock.lastCall![0];
-  expect(view.getByText('手機助理正在回答，可隨時停止並保留問題。')).toBeTruthy();
+  expect(view.getByText('回答中…')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '停止回答' }));
   expect(request.signal?.aborted).toBe(true);
   act(() => applyTheme('dark'));
   expect(view.getByDisplayValue('下一堂課在哪裡')).toBeTruthy();
-  expect(view.queryByText('手機助理正在回答，可隨時停止並保留問題。')).toBeNull();
+  expect(view.queryByText('回答中…')).toBeNull();
   await act(async () => finish({ source: 'device', hasActions: false, content: '停止後的舊答案' }));
   expect(view.queryByText('停止後的舊答案')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '清除快速需求' }));
@@ -120,17 +120,18 @@ test('asks the model to understand several goals only when the student submits',
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '明天好像沒課想讀書再去吃飯');
   expect(interpret).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務')));
+  await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
   expect(interpret).toHaveBeenCalledWith(expect.objectContaining({
     uid: 'alice', schoolId: 'pu', utterance: '明天好像沒課想讀書再去吃飯',
   }));
-  expect(view.getByText('雲端搜尋結果')).toBeTruthy();
-  expect(view.getByText('要先查空堂，再讀書和吃飯。')).toBeTruthy();
+  // Results are the shortcuts themselves; the model's restated summary is not shown.
+  expect(view.queryByText('雲端搜尋結果')).toBeNull();
+  expect(view.queryByText('要先查空堂，再讀書和吃飯。')).toBeNull();
   fireEvent.press(view.getByLabelText('前往圖書館，館藏與借閱入口'));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
 });
 
-test('includes visible service requirements in the accessible name before opening a result', async () => {
+test('keeps service requirements in the accessible name without a caption under each result', async () => {
   interpret.mockResolvedValue({
     status: 'understood', source: 'model',
     summary: '尋找失物、教師工作台與點餐',
@@ -140,19 +141,19 @@ test('includes visible service requirements in the accessible name before openin
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '查詢校園服務');
-  await act(async () => fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務')));
+  await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
   const lostFound = view.getByRole('button', { name: '前往失物招領，使用 Google 帳號查看、刊登與管理失物，需登入 Google 帳號' });
   expect(view.getByRole('button', { name: '前往教師工作台，需授課身分，查看授課與批改功能' })).toBeTruthy();
   expect(view.getByRole('button', { name: '前往點餐與取餐，先查看餐廳菜單；正式線上點餐不一定開放，部分餐廳僅提供菜單' })).toBeTruthy();
   expect(view.getByRole('button', { name: '前往圖書館，館藏與借閱入口' })).toBeTruthy();
-  expect(view.getByText('需授課身分')).toBeTruthy();
+  expect(view.queryByText('需授課身分')).toBeNull();
   expect(view.queryByText('館藏與借閱入口')).toBeNull();
   expect(open).not.toHaveBeenCalled();
   fireEvent.press(lostFound);
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'PlatformLostFound' }));
 });
 
-test('announces visible access notes for merchant, account deletion and administration without opening them', async () => {
+test('announces access notes for merchant, account deletion and administration without showing captions', async () => {
   interpret.mockResolvedValueOnce({
     status: 'understood', source: 'model',
     summary: '查詢服務使用條件',
@@ -162,15 +163,15 @@ test('announces visible access notes for merchant, account deletion and administ
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '查詢服務使用條件');
-  await act(async () => fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務')));
+  await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
   const merchant = view.getByRole('button', { name: '前往商家合作，商家工作區，需具備適當帳號權限，限已授權商家' });
   const deletion = view.getByRole('button', { name: '前往刪除帳號，僅開啟說明頁，不會直接刪除資料，開啟後仍須確認刪除' });
   expect(view.getByRole('button', { name: '前往校園管理，限獲授權的學校管理員與校園內容編輯，需校方管理或編輯權限' })).toBeTruthy();
   // The teacher description already contains the visible note; do not repeat it.
   expect(view.getByRole('button', { name: '前往教師工作台，需授課身分，查看授課與批改功能' })).toBeTruthy();
-  expect(view.getByText('限已授權商家')).toBeTruthy();
-  expect(view.getByText('開啟後仍須確認刪除')).toBeTruthy();
-  expect(view.getByText('需校方管理或編輯權限')).toBeTruthy();
+  expect(view.queryByText('限已授權商家')).toBeNull();
+  expect(view.queryByText('開啟後仍須確認刪除')).toBeNull();
+  expect(view.queryByText('需校方管理或編輯權限')).toBeNull();
   expect(open).not.toHaveBeenCalled();
   fireEvent.press(merchant);
   expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ route: 'MerchantHub' }));
@@ -199,7 +200,7 @@ test('exposes scoped cloud preview details in the accessible result before openi
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '查詢課務與館藏');
-  await act(async () => fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務')));
+  await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
   const coursework = view.getByRole('button', { name: '前往課程與作業，前往本人課程，尋找作業及教材，nuni 資料：找到一項作業，資料庫作業 · 週五截止' });
   const library = view.getByRole('button', { name: '前往圖書館，館藏與借閱入口，接通狀態：請先連線' });
   expect(view.getByText('資料庫作業 · 週五截止')).toBeTruthy();
@@ -216,8 +217,8 @@ test('falls back honestly when AI cannot connect', async () => {
   interpret.mockRejectedValue(new Error('offline'));
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '我要交作業');
-  await act(async () => fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務')));
-  expect(view.getByText(/雲端搜尋暫時無法使用/)).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
+  expect(view.queryByText(/雲端搜尋暫時無法使用/)).toBeNull();
   expect(view.queryByText('雲端搜尋結果')).toBeNull();
   expect(view.getByLabelText('前往課程與作業，前往本人課程，尋找作業及教材')).toBeTruthy();
 });
@@ -225,7 +226,7 @@ test('falls back honestly when AI cannot connect', async () => {
 test('does not ask cloud AI for signed-out users', () => {
   const view = render(<QuickCampusEntry uid={null} onOpen={jest.fn()} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '找個地方吃飯');
-  expect(view.queryByLabelText('用雲端 AI 找相關服務')).toBeNull();
+  expect(view.queryByLabelText('雲端搜尋')).toBeNull();
   expect(interpret).not.toHaveBeenCalled();
 });
 
@@ -234,7 +235,7 @@ test('ignores a late result after the user edits the phrase', async () => {
   interpret.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '讀書再吃飯');
-  fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務'));
+  fireEvent.press(view.getByLabelText('雲端搜尋'));
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '公車');
   await act(async () => finish({
     status: 'understood', source: 'model', summary: '舊結果',
@@ -430,7 +431,7 @@ test('discards a late cloud preview when switching campus with the same account'
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), 'library catalog');
-  fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務'));
+  fireEvent.press(view.getByLabelText('雲端搜尋'));
   const request = interpret.mock.lastCall![0];
   view.rerender(<QuickCampusEntry uid="alice" schoolId="other" onOpen={open} />);
   expect(request.isCurrent()).toBe(false);
@@ -449,11 +450,11 @@ test('can stop waiting for cloud analysis and still use the local service immedi
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), 'library catalog');
-  fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務'));
+  fireEvent.press(view.getByLabelText('雲端搜尋'));
   const request = interpret.mock.lastCall![0];
   fireEvent.press(view.getByLabelText('停止雲端搜尋'));
   expect(request.isCurrent()).toBe(false);
-  expect(view.getByLabelText('用雲端 AI 找相關服務')).toBeTruthy();
+  expect(view.getByLabelText('雲端搜尋')).toBeTruthy();
   fireEvent.press(view.getByLabelText('前往圖書館，館藏與借閱入口'));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
   await act(async () => finish({
@@ -471,7 +472,7 @@ test('switching back to local search ignores a cloud preview for the same query'
   const view = render(<QuickCampusEntry uid="alice" schoolId={null} onOpen={open} />);
   const input = view.getByLabelText('說出或輸入想做的事');
   fireEvent.changeText(input, 'library catalog');
-  fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務'));
+  fireEvent.press(view.getByLabelText('雲端搜尋'));
   const request = interpret.mock.lastCall![0];
   fireEvent(input, 'submitEditing');
   expect(request.isCurrent()).toBe(false);

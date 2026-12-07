@@ -175,6 +175,6 @@ describe('CampusPersonalization', () => {
       '可執行的項目 1', '可執行的項目 2', '可執行的項目 3',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '調整安排' }));
-    expect(screen.getByText('偏好儲存在這台裝置。')).toBeTruthy();
+    expect(screen.queryByText('偏好儲存在這台裝置。')).toBeNull();
   });
 });

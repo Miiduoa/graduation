@@ -9,7 +9,6 @@ import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  directoryServiceStatus,
   secondaryCampusServices,
   type CampusService,
 } from '@/lib/campusServices';
@@ -111,7 +110,6 @@ function ServiceRow({
   scope,
   schoolLmsEnabled,
   showChildren,
-  recommended,
   publicOnly,
   onVisit,
   grouped,
@@ -120,50 +118,34 @@ function ServiceRow({
   scope: string;
   schoolLmsEnabled: boolean;
   showChildren: boolean;
-  recommended: boolean;
   publicOnly: boolean;
   onVisit: (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
   grouped: boolean;
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
-  const { access, notes } = directoryServiceStatus(service);
-  const statusIds = [
-    ...notes.map((_, index) => `${id}-note-${index}`),
-    `${id}-access`,
-  ];
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
       )
     : [];
+  // A row is just the service name. Sign-in or availability is handled by the
+  // service page itself, so no per-row caption is rendered here.
   return (
-    <li className={styles.serviceRow} data-recommended={recommended || undefined}>
+    <li className={styles.serviceRow}>
       <Link
         className={styles.service}
         href={campusServiceHref(service.href, scope)}
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={statusIds.join(' ')}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
         </span>
         <div className={styles.serviceBody}>
-          <div className={styles.serviceTitle}>
-            <Heading id={`${id}-name`}>{service.name}</Heading>
-            {recommended && <span className={styles.recommended}>從這裡開始</span>}
-          </div>
+          <Heading id={`${id}-name`}>{service.name}</Heading>
         </div>
-        <span className={styles.access}>
-          {notes.map((note, index) => (
-            <span key={note} id={`${id}-note-${index}`}>
-              {note}
-            </span>
-          ))}
-          <span id={`${id}-access`}>{access}</span>
-        </span>
         <CampusIcon name="arrow" size={18} />
         <NavigationLinkFeedback label={service.name} />
       </Link>
@@ -173,27 +155,19 @@ function ServiceRow({
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
-            {children.map((child, index) => {
-              const status = directoryServiceStatus(child);
-              const parts = [...status.notes, status.access];
-              const statusId = `${id}-child-${index}`;
-              return (
-                <li key={child.href}>
-                  <Link
-                    href={campusServiceHref(child.href, scope)}
-                    data-service-href={child.href}
-                    onClick={(event) => onVisit(event, child.href)}
-                    aria-label={child.name}
-                    aria-describedby={statusId}
-                  >
-                    <span>{child.name}</span>
-                    <small id={statusId}>{parts.join(' · ')}</small>
-                    <CampusIcon name="arrow" size={16} />
-                    <NavigationLinkFeedback label={child.name} />
-                  </Link>
-                </li>
-              );
-            })}
+            {children.map((child) => (
+              <li key={child.href}>
+                <Link
+                  href={campusServiceHref(child.href, scope)}
+                  data-service-href={child.href}
+                  onClick={(event) => onVisit(event, child.href)}
+                >
+                  <span>{child.name}</span>
+                  <CampusIcon name="arrow" size={16} />
+                  <NavigationLinkFeedback label={child.name} />
+                </Link>
+              </li>
+            ))}
           </ul>
         </details>
       )}
@@ -201,15 +175,7 @@ function ServiceRow({
   );
 }
 
-export function ServiceDirectory({
-  journey,
-  introduction,
-  recommendedHref,
-}: {
-  journey: ServiceJourney;
-  introduction?: string;
-  recommendedHref?: string;
-}) {
+export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
@@ -219,7 +185,6 @@ export function ServiceDirectory({
   const composing = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const allCategories = useRef<HTMLButtonElement>(null);
-  const publicFilter = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const directory = useRef<HTMLDivElement>(null);
   const historyReturn = useSyncExternalStore(
@@ -265,7 +230,6 @@ export function ServiceDirectory({
   }, [journey]);
   const groups = SERVICE_JOURNEY_GROUPS[journey];
   const matches = journeyServices(journey, filters, schoolLmsEnabled);
-  const allGroupMatches = journeyServices(journey, { ...filters, group: 'all' }, schoolLmsEnabled);
   const filtering = Boolean(filters.query.trim() || filters.group !== 'all' || filters.publicOnly);
   const searching = Boolean(filters.query.trim());
   const resultsId = `${journey}-service-results`;
@@ -401,11 +365,6 @@ export function ServiceDirectory({
     }
   }
 
-  function resetFilters() {
-    updateFilters({ query: '', group: 'all' });
-    search.current?.focus();
-  }
-
   function broadenResults() {
     updateFilters(
       filters.group !== 'all' ? { ...filters, group: 'all' } : { ...filters, query: '' },
@@ -422,7 +381,7 @@ export function ServiceDirectory({
       allCategories.current?.focus();
     } else {
       updateFilters({ ...filters, publicOnly: false });
-      publicFilter.current?.focus();
+      search.current?.focus();
     }
   }
 
@@ -435,7 +394,6 @@ export function ServiceDirectory({
           scope={scope}
           schoolLmsEnabled={schoolLmsEnabled}
           showChildren={!searching}
-          recommended={!filtering && recommendedHref === service.href}
           publicOnly={Boolean(filters.publicOnly)}
           onVisit={rememberReturn}
           grouped={grouped}
@@ -446,7 +404,6 @@ export function ServiceDirectory({
 
   return (
     <div ref={directory} className={styles.directory}>
-      {introduction && <p className={styles.introduction}>{introduction}</p>}
       <div className={styles.finder}>
         <form
           role="search"
@@ -509,15 +466,6 @@ export function ServiceDirectory({
                 </button>
               )}
             </div>
-            <button
-              type="submit"
-              className={styles.searchSubmit}
-              aria-controls={resultsId}
-              aria-label="查看結果"
-            >
-              <CampusIcon name="search" size={19} />
-              <span>查看結果</span>
-            </button>
           </div>
         </form>
         <div className={styles.filterBar}>
@@ -528,33 +476,15 @@ export function ServiceDirectory({
                 ref={group.id === 'all' ? allCategories : undefined}
                 type="button"
                 aria-pressed={filters.group === group.id}
-                aria-label={group.label}
                 aria-controls={resultsId}
                 onClick={() => updateFilters({ ...filters, group: group.id })}
               >
-                <span>{group.label}</span>
-                <span className={styles.categoryCount} aria-hidden="true">
-                  {group.id === 'all'
-                    ? allGroupMatches.length
-                    : allGroupMatches.filter(
-                        (service) => serviceJourneyGroup(journey, service) === group.id,
-                      ).length}
-                </span>
+                {group.label}
               </button>
             ))}
           </div>
-          <label className={styles.publicFilter}>
-            <input
-              ref={publicFilter}
-              type="checkbox"
-              checked={Boolean(filters.publicOnly)}
-              onChange={(event) => updateFilters({ ...filters, publicOnly: event.target.checked })}
-              aria-controls={resultsId}
-            />
-            只看免登入服務
-          </label>
         </div>
-        {filtering && (
+        {(searching || filters.publicOnly) && (
           <div className={styles.activeFilters} role="group" aria-label="目前篩選條件">
             {searching && (
               <button
@@ -565,18 +495,6 @@ export function ServiceDirectory({
                 onClick={() => removeFilter('query')}
               >
                 <span>「{filters.query.trim()}」</span>
-                <span className={styles.removeFilter} aria-hidden="true">×</span>
-              </button>
-            )}
-            {filters.group !== 'all' && (
-              <button
-                type="button"
-                className={styles.filterChip}
-                aria-label={`移除分類「${groups.find((group) => group.id === filters.group)?.label}」`}
-                aria-controls={resultsId}
-                onClick={() => removeFilter('group')}
-              >
-                <span>{groups.find((group) => group.id === filters.group)?.label}</span>
                 <span className={styles.removeFilter} aria-hidden="true">×</span>
               </button>
             )}
@@ -597,32 +515,33 @@ export function ServiceDirectory({
       </div>
 
       <section id={resultsId} aria-label="服務搜尋結果">
-        <div className={`${styles.sectionHeading} ${styles.resultsHeading}`}>
-          <div className={styles.resultsSummary}>
-            <h2
-              ref={resultsHeading}
-              id={`${id}-results-title`}
-              tabIndex={-1}
-              className={styles.resultsTitle}
-              aria-describedby={`${id}-results-count`}
-            >
-              {resultsTitle}
-            </h2>
-            <p
-              id={`${id}-results-count`}
-              className={styles.resultCount}
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {filtering ? '找到' : '共'} {matches.length} 項服務
-            </p>
-          </div>
-          {filtering && (
-            <button type="button" className={styles.resetFilters} onClick={resetFilters}>
-              顯示全部服務
-            </button>
-          )}
+        {/* The heading stays as the search target for keyboard and screen-reader
+            users; it is only shown while a search or the visitor filter is active. */}
+        <div
+          className={
+            searching || filters.publicOnly
+              ? `${styles.sectionHeading} ${styles.resultsHeading}`
+              : styles.visuallyHidden
+          }
+        >
+          <h2
+            ref={resultsHeading}
+            id={`${id}-results-title`}
+            tabIndex={-1}
+            className={styles.resultsTitle}
+            aria-describedby={`${id}-results-count`}
+          >
+            {resultsTitle}
+          </h2>
+          <p
+            id={`${id}-results-count`}
+            className={styles.resultCount}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {filtering ? '找到' : '共'} {matches.length} 項服務
+          </p>
         </div>
         {filtering ? (
           <>

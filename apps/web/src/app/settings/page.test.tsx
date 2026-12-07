@@ -467,11 +467,11 @@ it('shows assistant write permissions defaulting off and can save an enabled tog
   render(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
   expect(screen.getByRole('heading', { name: '助理權限' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: '預設關閉' })).toBeTruthy();
-  expect(screen.getByText(/涵蓋拆作業待辦、設定提醒/)).toBeTruthy();
+  // Toggles carry their own names; no explanatory paragraph under each switch.
+  expect(screen.queryByRole('heading', { name: '預設關閉' })).toBeNull();
+  expect(screen.queryByText(/涵蓋拆作業待辦、設定提醒/)).toBeNull();
   expect(screen.getByRole('switch', { name: '建立個人待辦與提醒' })).toBeTruthy();
   expect(screen.getByRole('switch', { name: '存成宿舍報修備忘' })).toBeTruthy();
-  expect(screen.getByText(/確認後只會存成個人備忘，不會送到學校/)).toBeTruthy();
   const leaveToggle = (await screen.findByRole('switch', {
     name: '送出請假申請',
   })) as HTMLButtonElement;
@@ -623,8 +623,8 @@ it('offers useful account and notification next steps for a course-only account'
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<SettingsPage />);
-  expect(screen.getByRole('heading', { name: '校園服務資料來源' })).toBeTruthy();
-  expect(screen.getByText(/目前提供的是校園服務資料，不代表你的帳號學籍或所屬學校/)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '介面語言' })).toBeTruthy();
+  expect(screen.queryByText(/不代表你的帳號學籍/)).toBeNull();
   expect(screen.queryByText(/靜宜/)).toBeNull();
   expect(screen.queryByText('目前校園')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));

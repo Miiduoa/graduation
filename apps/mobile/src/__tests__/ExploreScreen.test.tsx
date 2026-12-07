@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
 
@@ -67,14 +67,11 @@ test('filters recover from an empty result and clear when the campus changes', (
   expect(view.getByLabelText('搜尋校園服務與 nuni 用法').props.value).toBe('');
 });
 
-test('direct native services keep the current app campus and web fallbacks explicitly carry the chosen campus', () => {
-  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+test('example rows only start a question, without a service link under each row', () => {
   const view = render(<ExploreScreen navigation={navigation} />);
-  fireEvent.press(view.getByLabelText('開啟圖書館，查圖書館館藏'));
-  expect(navigation.navigate).toHaveBeenCalledWith('Library', undefined);
-  fireEvent.press(view.getByLabelText('開啟校園活動網頁，查近期活動'));
-  expect(open).toHaveBeenCalledWith('https://nuni.tw/events?schoolId=pu');
-  open.mockRestore();
+  expect(view.queryByLabelText('開啟圖書館，查圖書館館藏')).toBeNull();
+  expect(view.queryByLabelText('開啟校園活動網頁，查近期活動')).toBeNull();
+  expect(view.getByLabelText('試著問 nuni：查圖書館館藏')).toBeTruthy();
 });
 
 
