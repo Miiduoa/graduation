@@ -661,12 +661,18 @@ describe('course exam responses', () => {
     });
   });
 
-  it('treats a successful exam response with a different binding revision as a binding conflict', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response([exam], { revision: 'b'.repeat(32) }))));
+  it.each([
+    response([exam], { revision: 'b'.repeat(32) }),
+    response([exam], { courseId: 13, revision: 'b'.repeat(32) }),
+    response([{ ...exam, courseId: 13 }], { revision: 'b'.repeat(32) }),
+  ])('prioritizes a different binding revision even when the exam course scope also differs', async value => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(value));
+    vi.stubGlobal('fetch', fetchMock);
     const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
     await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
-      code: 'TRONCLASS_BINDING_CHANGED', status: 409,
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409, sourceRevision: revision,
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('preserves a server-confirmed HTTP 409 binding conflict', async () => {
