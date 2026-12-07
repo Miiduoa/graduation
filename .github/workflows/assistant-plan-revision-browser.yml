@@ -119,11 +119,15 @@ jobs:
               exit "$status"
             fi
             echo "::warning::Browser stall on attempt $attempt; rerunning the full check once"
+            # The rerun rewrites results.json and the ledgers in place, so keep the stalled attempt.
+            cp -a artifacts/assistant-plan-revision "artifacts/stalled-assistant-attempt-$attempt"
           done
       - name: Upload screenshots and request ledgers
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: assistant-plan-revision-browser
-          path: artifacts/assistant-plan-revision
+          path: |
+            artifacts/assistant-plan-revision
+            artifacts/stalled-assistant-attempt-*/**
           retention-days: 7
