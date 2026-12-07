@@ -245,6 +245,41 @@ it('requires a verified in-budget item even for a named convenience store', asyn
   expect(cards(answer).every((card) => !card.lines?.length)).toBe(true);
 });
 
+
+it('excludes known-closed shops from a specific request about now', async () => {
+  const cafeterias = vi.fn(async () => ({
+    cafeterias: [
+      { id: 'closed', name: '關門咖啡', openingHours: '10:00–18:00' },
+      { id: 'open', name: '早班咖啡', openingHours: '06:00–12:00' },
+      { id: 'unknown', name: '未知咖啡' },
+    ],
+    menus: ['closed', 'open', 'unknown'].map((cafeteriaId) => ({ cafeteriaId, name: '咖啡', price: 40 })),
+  }));
+  const answer = await answerGuideQuestion('現在有 50 元以內的咖啡嗎', context({}, { cafeterias }));
+  expect(cards(answer).map((card) => card.id)).toEqual(['open', 'unknown']);
+  expect(cards(answer)[1].tags).toContain('未公告營業時間');
+  expect(texts(answer)).toContain('不能確認現在有開');
+  const later = await answerGuideQuestion('50 元以內的咖啡', context({}, { cafeterias }));
+  expect(cards(later).map((card) => card.id)).toContain('closed');
+});
+
+it('does not recommend a closed shop when it is the only match for now', async () => {
+  const cafeterias = vi.fn(async () => ({
+    cafeterias: [{ id: 'closed', name: '關門咖啡', openingHours: '10:00–18:00' }],
+    menus: [{ cafeteriaId: 'closed', name: '咖啡', price: 40 }],
+  }));
+  const answer = await answerGuideQuestion('現在有咖啡嗎', context({}, { cafeterias }));
+  expect(cards(answer)).toEqual([]);
+  expect(texts(answer)).toContain('不在公告營業時間內');
+  expect(links(answer).map((item) => item.label)).toEqual(['看全部餐廳']);
+});
+
+it('does not show unrelated menu samples as a fallback for a specific request about now', async () => {
+  const answer = await answerGuideQuestion('現在想吃甜點', context());
+  expect(texts(answer)).toContain('沒找到');
+  expect(cards(answer).every((card) => !card.lines?.length)).toBe(true);
+});
+
 it('matches shops by what they sell and says so when nothing matches', async () => {
   expect(cards(await answerGuideQuestion('哪裡有咖啡', context())).map((card) => card.title)).toEqual(['路易莎咖啡']);
   expect(cards(await answerGuideQuestion('附近有超商嗎', context())).map((card) => card.title)).toEqual(['全家便利商店']);
