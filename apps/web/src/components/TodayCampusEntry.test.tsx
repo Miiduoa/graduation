@@ -782,6 +782,50 @@ it('keeps a guest Today assistant login in the selected campus and returns to th
   expect(login.searchParams.get('schoolId')).toBe('nthu');
 });
 
+// A visitor's question is answered in the visitor conversation. The draft is the
+// visitor's own text, so it is answered once they send it.
+async function askAsGuest(question: string) {
+  state.context = null;
+  render(
+    <AssistantEnabledProvider enabled>
+      <TodayCampusEntry inlineDraft={{ text: question, setText: vi.fn() }} />
+    </AssistantEnabledProvider>,
+  );
+  fireEvent.submit(await screen.findByRole('form', { name: '傳送問題' }));
+  const turn = await screen.findByRole('article');
+  expect(within(turn).getByText(question)).toBeTruthy();
+  return turn;
+}
+
+it('answers a guest question from public campus data before asking them to sign in', async () => {
+  const turn = await askAsGuest('主顧樓405在哪');
+  expect(await within(turn).findByText('主顧樓')).toBeTruthy();
+  const map = within(turn).getByRole('link', { name: /^在地圖上看/ });
+  const destination = new URL(map.getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/map');
+  expect(destination.searchParams.get('schoolId')).toBe('pu');
+  // The room number reaches the map search with the building.
+  expect(destination.searchParams.get('query')).toBe('主顧樓405');
+  const login = screen.getByRole('link', { name: '登入帳號' });
+  expect(map.compareDocumentPosition(login) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    within(turn).getByText('主顧樓405在哪').compareDocumentPosition(map) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('shows a guest only the sign-in prompt when public data has no answer', async () => {
+  const turn = await askAsGuest('這週有哪些作業？');
+  expect(
+    await within(turn).findByText('作業、成績、通知這些個人資料，登入後才看得到。'),
+  ).toBeTruthy();
+  expect(within(turn).getByRole('link', { name: '登入後查看' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入帳號' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /^在地圖上看/ })).toBeNull();
+  expect(screen.queryByRole('region', { name: '下一班公車' })).toBeNull();
+  expect(within(turn).queryByText(/下一班|即時到站/)).toBeNull();
+});
+
 it('reopens the Today assistant from a login anchor without sending a question or starting the microphone', async () => {
   const start = vi.fn();
   const ask = vi.fn(() => reply('不應自動送出'));

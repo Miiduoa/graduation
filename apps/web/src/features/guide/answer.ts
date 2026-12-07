@@ -10,9 +10,11 @@ import {
   getPublicSchoolTelHref,
   getSafePublicSchoolWebsiteUrl,
 } from '@campus/shared/src/publicSchoolInfo';
+import { buildCampusClassroomMapHref } from '@campus/shared/src/campusClassroomLookup';
 import { getOfficialCampusMapUrl } from '@campus/shared/src/campusMapLookup';
 import type { PublicCourseAssistantAnswer } from '@campus/shared/src/publicCourseAssistant';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
+import { resolvePublicCampusQuestion } from '@/lib/publicCampusAnswer';
 import { getQuickCampusActions } from '@/lib/quickCampusActions';
 import {
   campusEtaView,
@@ -318,14 +320,32 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
 
 /* ---------------------------------- 地點 ---------------------------------- */
 
+/**
+ * "主顧樓405在哪" names a room. When the map's classroom lookup resolves that wording to
+ * one building, the link keeps the wording so the room number reaches the map search.
+ */
+function roomSearch(question: string, schoolId: string): { placeId: string; href: string } | null {
+  const asked = resolvePublicCampusQuestion(question, schoolId);
+  if (asked?.kind !== 'place' || asked.places.length !== 1 || !/\d/.test(asked.query)) return null;
+  const [place] = asked.places;
+  return place.mapHref === buildCampusClassroomMapHref({ schoolId, location: asked.query })
+    ? { placeId: place.id, href: place.mapHref }
+    : null;
+}
+
 function placeCards(question: string, ctx: GuideContext, schoolId: string): GuideCard[] {
+  const room = roomSearch(question, schoolId);
   return findCampusPlaces(question, schoolId).map((place) => ({
     id: place.id,
     title: place.name,
     meta: place.category,
     lines: place.walkMinutes === null ? [] : [`從校門口走路約 ${place.walkMinutes} 分鐘（直線估算）`],
     tags: [...place.facilities].slice(0, 3),
-    link: link(ctx, '在地圖上看', `/map?focus=${encodeURIComponent(place.id)}`),
+    link: link(
+      ctx,
+      '在地圖上看',
+      room?.placeId === place.id ? room.href : `/map?focus=${encodeURIComponent(place.id)}`,
+    ),
   }));
 }
 

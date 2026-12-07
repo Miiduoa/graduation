@@ -426,6 +426,24 @@ it('says plainly when shop data cannot be read instead of showing an empty list'
   expect(links(answer)[0]).toEqual({ label: '看全部餐廳', href: '/cafeteria?schoolId=pu&campus=pu' });
 });
 
+it('keeps a room number in the map search and points a building by itself at its place', async () => {
+  const room = await answerGuideQuestion('主顧樓405在哪', context());
+  expect(cards(room).map((card) => card.title)).toEqual(['主顧樓']);
+  // The map's classroom lookup takes the person's wording further than the building.
+  expect(cards(room)[0].link).toEqual({
+    label: '在地圖上看',
+    href: `/map?schoolId=pu&query=${encodeURIComponent('主顧樓405')}&campus=pu`,
+  });
+  const building = await answerGuideQuestion('主顧樓在哪', context());
+  expect(cards(building).map((card) => card.title)).toEqual(['主顧樓']);
+  expect(cards(building)[0].link?.href).toBe(
+    `/map?focus=${encodeURIComponent(cards(building)[0].id)}&schoolId=pu&campus=pu`,
+  );
+  // A number that is not a room in one known building changes nothing.
+  const library = await answerGuideQuestion('圖書館 3 樓怎麼走', context());
+  expect(cards(library)[0].link?.href).toBe('/map?focus=pu-library&schoolId=pu&campus=pu');
+});
+
 it('answers where the library is and links to its official entrances', async () => {
   const answer = await answerGuideQuestion('圖書館怎麼走', context());
   expect(cards(answer)[0]).toMatchObject({ id: 'pu-library', title: '蓋夏圖書館' });
