@@ -52,14 +52,15 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   const [opened, setOpened] = useState(visible);
   const scope = useMemo(() => ({ client, courseId, revision, courseRole }), [client, courseId, revision, courseRole]);
   const [read, setRead] = useState<{ scope: typeof scope; value: SchoolExams | null; error: string; loading: boolean } | null>(null);
-  const activeRead = read?.scope === scope ? read : null;
+  const connected = client.isCurrent() && isBindingCurrent();
+  const activeRead = connected && read?.scope === scope ? read : null;
   const value = activeRead?.value ?? null;
   const error = activeRead?.error ?? '';
   const loading = activeRead?.loading ?? visible;
   const canShowPersonalResults = !courseRole || courseRole === 'student';
   const [attempt, setAttempt] = useState(0);
   const [schoolPage, setVisit] = useState<{ scope: typeof scope; id: number; exam: TronClassExamItem } | null>(null);
-  const visit = schoolPage?.scope === scope ? schoolPage : null;
+  const visit = connected && visible && schoolPage?.scope === scope ? schoolPage : null;
   const schoolVisit = useRef(0);
   const onError = useRef(onAccessError);
   onError.current = onAccessError;
@@ -89,6 +90,10 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     };
     // A school page opened for another course or binding never stays on screen.
     setVisit(null);
+    if (!client.isCurrent()) {
+      setRead(null);
+      return;
+    }
     if (expired()) {
       setRead({ scope, value: null, error: '', loading: false });
       return;
@@ -114,11 +119,11 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     return () => {
       controller.abort();
     };
-  }, [scope, attempt, opened]);
+  }, [scope, attempt, opened, connected]);
 
   useLayoutEffect(() => () => {
     ++schoolVisit.current;
-  }, [scope]);
+  }, [scope, connected, visible]);
 
   function canOpen() {
     if (!client.isCurrent()) return false;
@@ -128,6 +133,11 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   }
 
   if (!visible) return null;
+  if (!connected) return (
+    <AICard title="校方測驗">
+      <Text accessibilityRole="alert" style={body}>課務連線已變更，請返回重新確認。</Text>
+    </AICard>
+  );
   const exams = value?.courseId === courseId ? [...value.exams].sort(compareTronClassExams) : null;
   return (
     <AICard title="校方測驗">
