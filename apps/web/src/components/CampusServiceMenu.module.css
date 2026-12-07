@@ -544,6 +544,8 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    /* The sticky .menuHead covers the top of this scroller; a focused row scrolls in below it. */
+    scroll-padding-top: 5.5rem;
   }
 
   .menuContents {
@@ -582,6 +584,8 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    /* The sticky .menuHead covers the top of this scroller; a focused row scrolls in below it. */
+    scroll-padding-top: 5.5rem;
   }
 
   .menuContents {

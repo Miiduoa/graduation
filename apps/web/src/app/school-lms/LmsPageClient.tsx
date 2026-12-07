@@ -66,7 +66,7 @@ function HomeworkCard({ item, schoolId, navigation }: {
       <p className={lmsStyles.meta}>{item.courseName} · {item.deadlineLabel || '截止時間未提供'}</p>
       <div className={lmsStyles.actions}>
         <Link href={schoolLmsHref(`/school-lms/homework/${item.courseId}/${item.id}`, `?campus=${schoolId}`, navigation)}>查看說明</Link>
-        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+        <a href={item.href} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
       </div>
     </li>
   );
@@ -288,7 +288,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                         <h3>{item.title}</h3>
                         <p className={lmsStyles.meta}>{item.courseName || '全校'} · {item.content ? item.content.slice(0, 160) : '沒有內文'}</p>
                         <div className={lmsStyles.actions}>
-                          <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+                          <a href={item.href} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
                         </div>
                       </li>
                     ))}
@@ -312,7 +312,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                         </ul>
                       ) : null}
                       <div className={lmsStyles.actions}>
-                        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+                        <a href={item.href} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
                       </div>
                     </li>
                   ))}

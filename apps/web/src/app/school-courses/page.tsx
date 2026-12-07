@@ -186,7 +186,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 </dl>
                 <div className={courseStyles.cardActions}>
                   <Link href={schoolLmsEnabled ? `/school-lms?course=${course.id}&campus=${schoolId}` : '/classroom'}>{schoolLmsEnabled ? '本課作業與教材' : 'nuni 課程空間'}</Link>
-                  <a href={course.href} target="_blank" rel="noopener noreferrer" aria-label={`前往 ${course.name} 的 WOW Class 課堂`}>開啟課堂<ExternalMark /></a>
+                  <a href={course.href} target="_blank" rel="noopener noreferrer" aria-label={`前往 ${course.name} 的 WOW Class 課堂`}><span>開啟課堂<ExternalMark /></span></a>
                 </div>
               </li>)}
             </ul> : <div className={styles.status} role="status">

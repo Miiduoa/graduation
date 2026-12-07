@@ -110,8 +110,9 @@
 .backLink {
   margin-top: 20px;
   width: fit-content;
-  /* Its label and trailing mark share one span; the row keeps a 16px gap between them. */
-  --mark-gap: 16px;
+  /* Its label and trailing mark share one span. 16px is the row's old gap; the mark's own
+     0.1em margin stays on top of it, as it did in the flex row. */
+  --mark-gap: calc(16px + 0.1em);
 }
 
 .errorNotice {

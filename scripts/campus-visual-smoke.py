@@ -752,7 +752,7 @@ async def check_unsigned_login_entry(page):
     await official_course_link('前往 清大 eLearn（另開分頁）', 'https://elearn.nthu.edu.tw/')
     await official_course_link('前往 清大 eeclass（另開分頁）', 'https://eeclass.nthu.edu.tw/')
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
-    await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
+    await expect(page.get_by_role('link', name='在 TronClass 官網選校（另開分頁）', exact=True)).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
     await choose_campus('pu', 'ArrowUp')
     await expect(picker).to_have_value('pu')
