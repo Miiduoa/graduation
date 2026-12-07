@@ -109,6 +109,12 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
         // Authoritative binding and session failures win; an ordinary failure
         // after expiry retires the workspace instead of showing an error.
         if (!tronClassConnectionLost(failure) && expired()) return;
+        // A scope mismatch on a successful response invalidates cached private rows,
+        // but is not evidence of an account change. Do not invoke recovery for it.
+        if (failure instanceof NuniError && failure.code === 'TRONCLASS_EXAM_SCOPE_MISMATCH') {
+          setRead({ scope, value: null, error: nativeTronClassError(failure), loading: false });
+          return;
+        }
         // Keep the last list visible with its read time; access errors clear it upstream.
         setRead(previous => ({ scope, value: previous?.scope === scope ? previous.value : null, error: nativeTronClassError(failure), loading: false }));
         onError.current(failure);
