@@ -83,6 +83,21 @@ test('settings rows keep their titles as native labels so the visible copy is fi
   expect(navigation.navigate).toHaveBeenCalledWith('DataExport');
 });
 
+test('signed-in settings open the blocked people list; visitors are not offered it', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  const row = view.getByLabelText('已封鎖的對象');
+  expect(row.props.testID).toBe('settings-blocked-users');
+  expect(row.props.accessibilityRole).toBe('button');
+  expect(row.props.accessibilityHint).toBe('查看你封鎖的人，或移除封鎖');
+  fireEvent.press(row);
+  expect(navigation.navigate).toHaveBeenCalledWith('BlockedUsers');
+
+  mockAuth.user = null;
+  mockAuth.profile = null;
+  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(view.queryByLabelText('已封鎖的對象')).toBeNull();
+});
+
 test('export does not swallow a missing navigator', () => {
   const view = render(<SettingsAiFirstScreen />);
   expect(() => fireEvent.press(view.getByLabelText('匯出我的資料'))).toThrow('DataExport');

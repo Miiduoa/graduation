@@ -154,6 +154,27 @@ test('recursive cleanup includes orphan descendants while preserving financial r
   assert.deepEqual(deletedAuthUsers, ['alice']);
 });
 
+test('block records naming the closed account are removed on both sides across pages', async () => {
+  const block = (blockerUid, blockedUid) => [
+    `friendBlocks/${blockerUid}_${blockedUid}`,
+    { schoolId: 'pu', blockerUid, blockedUid, createdAt: new Date(now) },
+  ];
+  const rows = [['users/alice', { displayName: 'Alice' }]];
+  for (let index = 0; index < 205; index++) {
+    rows.push(block('alice', `peer-${index}`), block(`peer-${index}`, 'alice'));
+  }
+  const retained = [block('bob', 'carol'), block('alice2', 'bob'), block('bob', 'malice')];
+  await seed([...rows, ...retained]);
+  assert.equal((await handler()(request())).success, true);
+  const left = await db.collection('friendBlocks').get();
+  assert.deepEqual(left.docs.map((doc) => doc.id).sort(), [
+    'alice2_bob',
+    'bob_carol',
+    'bob_malice',
+  ]);
+  assert.deepEqual(deletedAuthUsers, ['alice']);
+});
+
 test('inspection refunds block closure until settled and retain both owners refund history', async () => {
   const refund = {
     studentUid: 'alice',

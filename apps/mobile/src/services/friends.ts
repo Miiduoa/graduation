@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   orderBy,
   query,
@@ -113,6 +114,49 @@ export async function blockUser(schoolId: string, myUid: string, otherUid: strin
 
 export async function unblockUser(myUid: string, otherUid: string) {
   await deleteDoc(doc(getDb(), 'friendBlocks', `${myUid}_${otherUid}`));
+}
+
+/**
+ * 我有沒有封鎖對方。只查得到自己記下的封鎖，對方有沒有封鎖我這裡查不到。
+ * 用查詢而不是直接讀那一筆：沒封鎖時那筆不存在，直接讀會被規則拒絕，分不出「沒封鎖」和「讀取失敗」。
+ * 一定問伺服器，連不上就丟錯，不拿離線的空結果當成沒封鎖。
+ */
+export async function hasBlockedUser(myUid: string, otherUid: string): Promise<boolean> {
+  const snap = await getDocsFromServer(
+    query(
+      collection(getDb(), 'friendBlocks'),
+      where('blockerUid', '==', myUid),
+      where('blockedUid', '==', otherUid),
+      limit(1),
+    ),
+  );
+  return !snap.empty;
+}
+
+export type BlockedUser = {
+  blockedUid: string;
+  /** 封鎖當下所在的學校，用來查對方的名字。 */
+  schoolId: string;
+  /** 封鎖時間（毫秒）；讀不到時為 0。 */
+  blockedAtMs: number;
+};
+
+/** 我封鎖的所有人，最近封鎖的排前面。一定問伺服器，連不上就丟錯，不拿離線的空結果當成沒封鎖任何人。 */
+export async function listBlockedUsers(myUid: string): Promise<BlockedUser[]> {
+  const snap = await getDocsFromServer(
+    query(collection(getDb(), 'friendBlocks'), where('blockerUid', '==', myUid)),
+  );
+  return snap.docs
+    .map((d) => {
+      const data = d.data() as { blockedUid?: unknown; schoolId?: unknown; createdAt?: any };
+      return {
+        blockedUid: typeof data.blockedUid === 'string' ? data.blockedUid : '',
+        schoolId: typeof data.schoolId === 'string' ? data.schoolId : '',
+        blockedAtMs: typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : 0,
+      };
+    })
+    .filter((block) => block.blockedUid)
+    .sort((a, b) => b.blockedAtMs - a.blockedAtMs);
 }
 
 export async function listAcceptedFriends(schoolId: string, myUid: string): Promise<Friendship[]> {
