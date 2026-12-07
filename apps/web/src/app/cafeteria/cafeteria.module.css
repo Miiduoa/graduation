@@ -411,6 +411,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  --mark-gap: 5px;
   min-height: 44px;
   color: var(--muted);
   font-size: 12px;

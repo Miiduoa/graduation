@@ -25,9 +25,9 @@ export function SchoolLearningLinks({ schoolId, schoolName, courseSearch }: {
       {(entry || courseSearch !== undefined) && (
         <div className={styles.actions}>
           {entry?.links.map(({ label, url }) => (
-            <a key={url} className="btn" href={url} target="_blank" rel="noopener noreferrer">{label}<ExternalMark /></a>
+            <a key={url} className="btn" href={url} target="_blank" rel="noopener noreferrer"><span>{label}<ExternalMark /></span></a>
           ))}
-          {catalog && <a className="btn" href={catalog.url} target="_blank" rel="noopener noreferrer">{catalog.label}<ExternalMark /></a>}
+          {catalog && <a className="btn" href={catalog.url} target="_blank" rel="noopener noreferrer"><span>{catalog.label}<ExternalMark /></span></a>}
           {courseSearch !== undefined && (
             <Link className="btn" href={campusServiceHref('/import?kind=timetable', courseSearch)}>匯入我的課表</Link>
           )}

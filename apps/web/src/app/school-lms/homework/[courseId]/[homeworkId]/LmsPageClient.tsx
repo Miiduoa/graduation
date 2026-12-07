@@ -126,7 +126,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
       <div className={styles.actions}>
         <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button>
         <Link className="btn" href={listUrl}>回到作業清單</Link>
-        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
       </div>
     </section>
   ) : state === 'error' ? (
@@ -140,7 +140,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
           <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
         ) : !needsLogin ? <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button> : null}
         <Link className="btn" href={listUrl}>回到作業清單</Link>
-        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
       </div>
     </section>
   ) : !item ? (
@@ -150,7 +150,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
       <div className={styles.actions}>
         <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button>
         <Link className="btn" href={listUrl}>回到作業清單</Link>
-        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
       </div>
     </section>
   ) : (
@@ -159,7 +159,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
       <h2>{item.title}</h2>
       <p>{item.description || '學校這次沒有回傳作業說明文字。'}</p>
       <div className={lmsStyles.actions}>
-        <a className="btn primary" href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
+        <a className="btn primary" href={item.href} target="_blank" rel="noopener noreferrer"><span>玩課雲同一筆<ExternalMark /></span></a>
         <Link className="btn" href={listUrl}>回到作業清單</Link>
       </div>
     </article>

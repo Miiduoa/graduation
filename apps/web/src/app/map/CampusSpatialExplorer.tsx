@@ -2260,13 +2260,13 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
       <p className={styles.note}>
         <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
-          校方無障礙設施位置資料（PDF）<ExternalMark />
+          <span>校方無障礙設施位置資料（PDF）<ExternalMark /></span>
         </a>
         {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
       </p>
       <p className={styles.note}>
         <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
-          校方校園安全走廊（PDF 第 5 頁）<ExternalMark />
+          <span>校方校園安全走廊（PDF 第 5 頁）<ExternalMark /></span>
         </a>
         {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
       </p>
@@ -2635,10 +2635,10 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <p>2 樓：數位學習中心、音樂欣賞室。</p>
                     <p>3、4、6、8 樓：討論室；10 樓：蓋夏廳。</p>
                     <a href="https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看圖書館完整樓層導覽<ExternalMark />
+                      <span>查看圖書館完整樓層導覽<ExternalMark /></span>
                     </a>
                     <a href="https://library.pu.edu.tw/p/426-1054-32.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看各樓層開放時間<ExternalMark />
+                      <span>查看各樓層開放時間<ExternalMark /></span>
                     </a>
                     <small>依圖書館公開樓層總覽整理，非完整設施清單；請確認最新開放及預約資訊。未查證室內座標、入口或通行路線。</small>
                   </div>

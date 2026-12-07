@@ -120,7 +120,7 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
         <span className={styles.meta}>{item.deadline
           ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
           : item.deadlineLabel || '截止時間待確認'}</span>
-        <span className={styles.link}>查看原作業<ExternalMark /></span>
+        <span className={styles.link}><span>查看原作業<ExternalMark /></span></span>
       </a>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>

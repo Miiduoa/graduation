@@ -290,7 +290,7 @@ function LoginForm({
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      前往 {officialLms.label}<ExternalMark />
+      <span>前往 {officialLms.label}<ExternalMark /></span>
     </a>
   );
   const directoryLink = (
@@ -302,7 +302,7 @@ function LoginForm({
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
       >
-        {TRONCLASS_LOGIN_DIRECTORY.label}<ExternalMark />
+        <span>{TRONCLASS_LOGIN_DIRECTORY.label}<ExternalMark /></span>
       </a>
       {TRONCLASS_LOGIN_DIRECTORY.description}
     </p>
@@ -517,7 +517,7 @@ function LoginForm({
                 {otherSchoolEntry.links.map((link) => (
                   <a key={link.url} className="btn" href={link.url} target="_blank"
                     rel="noopener noreferrer" referrerPolicy="no-referrer">
-                    前往 {link.label}<ExternalMark />
+                    <span>前往 {link.label}<ExternalMark /></span>
                   </a>
                 ))}
               </div>

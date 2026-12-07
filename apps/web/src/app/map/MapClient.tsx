@@ -624,7 +624,7 @@ function MapContent({
           )}
           {fallbackMapUrl && (
             <a className="btn" href={fallbackMapUrl} target="_blank" rel="noopener noreferrer">
-              在 Google 地圖搜尋{schoolName}<ExternalMark />
+              <span>在 Google 地圖搜尋{schoolName}<ExternalMark /></span>
             </a>
           )}
         </div>
@@ -1105,7 +1105,7 @@ function MapContent({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  查看地點來源<ExternalMark />
+                  <span>查看地點來源<ExternalMark /></span>
                 </a>
               )}
               {hasOfficialProvidenceLibraryGuide(publicSchool, selected) && (

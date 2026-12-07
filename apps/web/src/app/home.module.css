@@ -434,6 +434,7 @@
   display: inline-flex;
   align-items: center;
   gap: 25px;
+  --mark-gap: 25px;
   background: var(--brand);
   color: var(--on-brand) !important;
   border-radius: var(--radius-md);

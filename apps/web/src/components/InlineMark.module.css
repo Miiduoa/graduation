@@ -9,8 +9,11 @@
   vertical-align: -0.06em;
 }
 
+/* In running text a mark follows its label by 0.1em. Inside a flex or grid box the label
+   and mark would be two boxes, which screen readers announce as two parts; there the
+   label and mark share one span, and the gap the box used to give is --mark-gap. */
 .trailing {
-  margin-inline-start: 0.1em;
+  margin-inline-start: var(--mark-gap, 0.1em);
 }
 
 /* The chevron is narrower than it is tall. Its box follows that shape, so it stands
@@ -21,7 +24,7 @@
   vertical-align: -0.2em;
 }
 
-/* A button already spaces its children; the drawing brings its own margin. */
-:global(.btn) > .trailing {
-  margin-inline-start: -3px;
+/* A button's gap is 8px; its drawing has always sat 5px from the label. */
+:global(.btn) {
+  --mark-gap: 5px;
 }

@@ -109,7 +109,7 @@ function DirectionsCard({ payload }: { payload: DirectionsPayload }) {
       </h3>
       <p>由 Google 地圖提供可通行的路線與步行時間。</p>
       <AssistantReplyAnchor href={payload.navigationUrl} target="_blank" rel="noopener noreferrer" className="cta">
-        開啟 Google 步行導航<ExternalMark />
+        <span>開啟 Google 步行導航<ExternalMark /></span>
       </AssistantReplyAnchor>
       <style jsx>{`
         .directions {

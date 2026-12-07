@@ -82,7 +82,7 @@ export function PublicSourceNotice({
       {url ? (
         <>
           <a className="btn" href={url} target="_blank" rel="noopener noreferrer">
-            {officialLabel}<ExternalMark />
+            <span>{officialLabel}<ExternalMark /></span>
           </a>
           <p>在新分頁開啟。</p>
           <details>

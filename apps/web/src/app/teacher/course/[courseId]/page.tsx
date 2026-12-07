@@ -93,7 +93,7 @@ export default function TeacherCoursePage(props: {
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {module.resourceLabel || '開啟教材'}<ExternalMark />
+                        <span>{module.resourceLabel || '開啟教材'}<ExternalMark /></span>
                       </a>
                     ) : (
                       <p className={local.muted}>此單元未附教材連結。</p>

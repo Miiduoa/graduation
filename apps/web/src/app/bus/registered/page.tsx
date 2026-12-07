@@ -207,7 +207,7 @@ function SchoolBus({ schoolId }: { schoolId: string }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              臺中市官方公車查詢<ExternalMark />
+              <span>臺中市官方公車查詢<ExternalMark /></span>
             </a>
           )}
           <button

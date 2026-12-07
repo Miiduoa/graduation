@@ -450,8 +450,7 @@ function RestaurantCard({
             href={`/cafeteria/${encodeURIComponent(cafeteria.id)}/order?schoolId=${encodeURIComponent(schoolId)}`}
             className={styles.externalLink}
           >
-            {SHOWCASE_ORDER_BUTTON_TEXT}
-            <ExternalMark newTab={false} />
+            <span>{SHOWCASE_ORDER_BUTTON_TEXT}<ExternalMark newTab={false} /></span>
           </Link>
         ) : (
           <span className={styles.footerNote}>查看完整菜單與店家資訊</span>

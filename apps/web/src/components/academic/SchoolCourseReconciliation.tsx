@@ -122,7 +122,7 @@ function ReconciliationWorkspace({ uid, schoolId, lms, returnUrl, canReconnect }
           : '校方課表尚未取得，不會顯示為零學分。請稍後重試，或前往校方網站核對。'}</p>
         <div className={styles.actions}>
           {needsLogin && canReconnect ? <Link className="btn" href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}>重新連線 e 校園</Link> : null}
-          <a className="btn" href="https://alcat.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 e 校園<ExternalMark /></a>
+          <a className="btn" href="https://alcat.pu.edu.tw/" target="_blank" rel="noopener noreferrer"><span>前往 e 校園<ExternalMark /></span></a>
         </div>
       </div> : null}
       {comparison ? <>

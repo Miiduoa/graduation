@@ -143,7 +143,7 @@ function RecordContent<K extends AcademicKind>({
             target="_blank"
             rel="noopener noreferrer"
           >
-            前往 e 校園<ExternalMark />
+            <span>前往 e 校園<ExternalMark /></span>
           </a>
         </div>
       </section>

@@ -168,7 +168,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 : '正在連線玩課雲。登入後會在背景接上課堂，完成後會自動再讀取。'}</p>
               <div className={styles.actions}>
                 <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>
+                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer"><span>前往玩課雲<ExternalMark /></span></a>
               </div>
             </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
@@ -183,7 +183,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 {needsLogin && options.studentId ? (
                   <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>}
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>
+                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer"><span>前往玩課雲<ExternalMark /></span></a>
               </div>
             </section>
           )

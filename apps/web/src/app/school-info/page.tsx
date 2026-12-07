@@ -120,7 +120,7 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
                 </button>
               )}
               <a className="btn" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-                用地圖搜尋校名與地址<ExternalMark />
+                <span>用地圖搜尋校名與地址<ExternalMark /></span>
               </a>
             </div>
             {copyMessage ? (
@@ -147,7 +147,7 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
                   : '職缺、實習與諮詢資訊請到所選學校官方網站查看。'}
               </p>
               <a className="btn" href={career.url} target="_blank" rel="noopener noreferrer">
-                {career.label}<ExternalMark />
+                <span>{career.label}<ExternalMark /></span>
               </a>
               <p className={styles.meta}>來源：{career.sourceLabel}</p>
             </div>
@@ -175,7 +175,7 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
               target="_blank"
               rel="noopener noreferrer"
             >
-              政府資料開放平台名錄<ExternalMark />
+              <span>政府資料開放平台名錄<ExternalMark /></span>
             </a>
           </div>
         </section>

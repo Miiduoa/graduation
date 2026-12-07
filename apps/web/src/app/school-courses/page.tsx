@@ -135,7 +135,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 : '正在連線 WOW Class，約需 1 分鐘。連線完成後會自動再讀取課程。'}</p>
               <div className={styles.actions}>
                 <button type="button" className="btn primary" onClick={refreshCourses}>重新讀取課程</button>
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class<ExternalMark /></a>
+                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer"><span>前往 WOW Class<ExternalMark /></span></a>
               </div>
             </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
@@ -150,7 +150,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 {needsLogin && options.studentId ? (
                   <Link className="btn primary" href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}>重新連線學校帳號</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshCourses}>重新讀取課程</button>}
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class<ExternalMark /></a>
+                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer"><span>前往 WOW Class<ExternalMark /></span></a>
               </div>
             </section>
           )
