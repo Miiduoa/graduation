@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const { FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { isAccountUnavailable } = require('./accountLifecycle');
+const { isActiveSchoolMembership } = require('./authz');
 
 const DAY = 24 * 60 * 60 * 1000;
 const dateLabel = new Intl.DateTimeFormat('zh-TW', {
@@ -42,7 +43,7 @@ async function createNotice(db, source, now) {
     );
     const prefs = settings.data();
     if (!account.exists || isAccountUnavailable(account.data()) || account.get('notificationDeliveryDisabled') === true ||
-        !member.exists || (member.get('status') != null && member.get('status') !== 'active') ||
+        !member.exists || !isActiveSchoolMembership(member.data(), schoolId) ||
         prefs?.libraryDueWatch !== true || (prefs.enabled !== undefined && prefs.enabled !== true)) return null;
 
     // The marker survives reading or deleting the notice. A renewed due date produces a new ID.

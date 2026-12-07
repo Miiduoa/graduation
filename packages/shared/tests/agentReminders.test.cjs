@@ -2588,3 +2588,14 @@ test('a time that names no day, or a day with no hour, says so, for the reminder
     assert.equal('hourless' in read, hourless, `${phrase} hourless key`);
   }
 });
+
+test('a cancellation followed only by tone stays unnamed, read in linear time', () => {
+  for (const tail of ['好了', '算了', '就好', '好了好了', '就好了啦', '一下就好', '算了吧']) {
+    assert.deepEqual(R.parseAgentReminderRemoval(`取消提醒${tail}`), { all: false, topic: '', unnamed: true });
+  }
+  assert.deepEqual(R.parseAgentReminderRemoval('取消提醒就好吧X'), { all: false, topic: '就好吧X' });
+  const started = Date.now();
+  R.parseAgentReminderRemoval(`取消提醒${'就好'.repeat(40)}嗎`);
+  R.parseAgentReminderRemoval(`取消提醒${'好了'.repeat(40)}嗎`);
+  assert.ok(Date.now() - started < 1000);
+});

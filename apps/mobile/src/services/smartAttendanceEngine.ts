@@ -10,6 +10,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { randomUUID } from 'expo-crypto';
 import { campusEventBus } from './campusEventBus';
 import { emitAttendanceCheckedIn } from './roleEventBus';
 import { getReleaseConfig } from './release';
@@ -604,7 +605,7 @@ export async function createSession(config: {
     location: config.location || '',
     mode: config.mode,
     status: 'active',
-    qrSecret: `qr_${now}_${Math.random().toString(36).slice(2)}`,
+    qrSecret: `qr_${now}_${randomUUID()}`,
     numberCode: generateNumberCode(),
     lateThresholdMinutes: config.lateThresholdMinutes ?? 15,
     totalStudents: students.length || 30,

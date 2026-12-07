@@ -40,8 +40,7 @@ export function AssistantWorkContextPicker({
   const [expanded, setExpanded] = useState(false);
   const profile = getAssistantRoleProfile(profileId)!;
   const choices = ASSISTANT_ROLE_PROFILES.filter((item) => item.id === profileId || profiles.includes(item.id));
-  const note = statusText[status] ?? (choices.length > 1 ? null
-    : `這個 ${ACCOUNT_TERMS.platformAccount}目前沒有其他工作情境；「${ACCOUNT_TERMS.workSection}」確認授課、店家或平台管理後，就能在這裡切換。`);
+  const note = statusText[status];
   const example = profileId === 'student' ? null : personalWork[profileId];
   return <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: aiTokens.border }}>
@@ -53,7 +52,6 @@ export function AssistantWorkContextPicker({
       <Text style={{ color: disabled ? aiTokens.muted : aiTokens.ai }}>{expanded ? '收合' : '切換'}</Text>
     </Pressable>
     {expanded && <View accessibilityRole="radiogroup" accessibilityLabel="工作情境" style={{ gap: 4 }}>
-      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>除了學生與個人，只列出「{ACCOUNT_TERMS.workSection}」已確認的情境。切換後會開啟新對話，草稿留在原情境。服務權限依帳號核對；空檔以手機已儲存課表與個人行程為準。</Text>
       {note ? <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted, lineHeight: 22 }}>{note}</Text> : null}
       {choices.map((item) => {
         const selected = item.id === profileId;

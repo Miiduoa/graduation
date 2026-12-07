@@ -1171,3 +1171,14 @@ test('a name that ends in 吧 is tried as it was said before the 吧 is taken fo
   const jazzBar = watchFor('幫我留意爵士吧');
   assert.deepEqual(ids([jazz, jazzBar], '取消留意爵士吧'), [jazzBar.id]);
 });
+
+test('an aside naming nothing is read in linear time, with 剛 said any number of times', () => {
+  for (const aside of ['我剛剛找到了', '剛剛剛找到了', '剛才找到了', '剛找到了']) {
+    assert.deepEqual(W.parseAgentWatchRemoval(`不用留意了，${aside}`), { all: false, topic: '', unnamed: true });
+  }
+  assert.equal(W.parseAgentWatchRemoval('不用留意了，剛剛找到獎學金了').aside, '剛剛找到獎學金');
+  const started = Date.now();
+  const hostile = W.parseAgentWatchRemoval(`不用留意了，剛${'剛剛'.repeat(34)}嗎`);
+  assert.ok(Date.now() - started < 1000);
+  assert.equal(hostile.unnamed, true);
+});

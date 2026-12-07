@@ -3582,7 +3582,7 @@ test('an account without other work only gets 學生與個人, even from a work 
   expect(view.getByText('課業助理')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
   expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['學生與個人']);
-  expect(view.getByText(/這個 nuni 帳號目前沒有其他工作情境/)).toBeTruthy();
+  expect(view.queryByText(/目前沒有其他工作情境/)).toBeNull();
   request.mockResolvedValueOnce({ content: '已查到空檔', source: 'device', hasActions: false });
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(request.mock.calls[0][0]).toMatchObject({ taskProfile: 'student',

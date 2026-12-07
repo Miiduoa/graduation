@@ -919,14 +919,14 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   const verb = match[3].toLowerCase() === 'remind' ? '提醒' : match[3];
   // "提醒我自己明天交作業": reminding oneself is still asking for the reminder.
   const toSelf = /^自己/u.test(match[4].trim());
-  const after = match[4]
+  const afterVerb = match[4]
     .trim()
     .replace(/^自己(?:一下|一聲)?/u, '')
     .trim()
     // "明天九點再提醒我一次" names no task. Taken off here, before the time is read from the whole.
-    .replace(/^(?:一次|一遍|一回|一下下?)$/u, '')
-    // "再提醒我一次交作業": once more, and then the task.
-    .replace(again ? /^(?:一次|一遍|一回)(?=\S)/u : /^$/u, '');
+    .replace(/^(?:一次|一遍|一回|一下下?)$/u, '');
+  // "再提醒我一次交作業": once more, and then the task.
+  const after = again ? afterVerb.replace(/^(?:一次|一遍|一回)(?=\S)/u, '') : afterVerb;
   // "明天不要提醒我" / "明天就不用再叫我了" / "明天要不要提醒我" refuse or ask; they set nothing.
   // "特別提醒我" / "分別提醒我" are not 別.
   if (/(?:不用|不必|(?<![特分區識類告個級辨])別|不要|不需要|不需|無須|毋須|甭)(?:再)?$/u.test(before)) return null;
@@ -1008,11 +1008,9 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     // A clock said with it ("月底下午三點") goes too: it has no day to belong to.
     whole = parseAgentWhen(whole, now)?.rest ?? whole;
   }
-  const body = (when ? when.rest : whole)
-    .replace(/^(?:[，,、:：]\s*)+/u, '')
-    // "幫我明天九點提醒我交作業" / "明天九點請提醒我交作業": the asking, said before the verb, is not the task.
-    .replace(lead ? ASKING_WORD : /^$/u, '')
-    .replace(lead ? /^用(?:手機|鬧鐘|行事曆|日曆)(?:\s+|$)/u : /^$/u, '')
+  const taskWords = (when ? when.rest : whole).replace(/^(?:[，,、:：]\s*)+/u, '');
+  // "幫我明天九點提醒我交作業" / "明天九點請提醒我交作業": the asking, said before the verb, is not the task.
+  const body = (lead ? taskWords.replace(ASKING_WORD, '').replace(/^用(?:手機|鬧鐘|行事曆|日曆)(?:\s+|$)/u, '') : taskWords)
     // What is left of "今天開始…" / "從今天起…" once the day is taken out.
     .replace(/^(?:從\s*)?(?:開始|起)\s+/u, '')
     // What is left of "以後每天早上八點…" / "每次上課前…" once the time is taken out.
@@ -1475,7 +1473,7 @@ export function parseAgentReminderRemoval(input: string): AgentReminderRemoval |
     .trim();
   // "取消提醒" asks for a cancellation without naming one, and so does one said with only tone after it
   // ("取消提醒好了", "取消提醒算了", "取消提醒一下"). "不用提醒我了" asks for quiet, which is not this.
-  if (!topic || /^(?:了|囉|啦|喔|哦|啊|呀|耶|吧|的|好了?|算了?|就好|一下|先|就)+$/u.test(topic)) {
+  if (!topic || /^(?:了|囉|啦|喔|哦|啊|呀|耶|吧|的|好|算|一下|先|就)+$/u.test(topic)) {
     // "取消提醒了" may just as well say that it was cancelled, or ask whether it was.
     return cancelled && !/提醒(?:事項)?了$/u.test(text) ? { all: false, topic: '', unnamed: true } : null;
   }
