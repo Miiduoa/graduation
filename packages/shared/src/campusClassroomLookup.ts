@@ -392,6 +392,8 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     // General Affairs venue directory (checked 2026-12-07):
     // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
     '任垣樓電腦教室', '任垣樓 電腦教室',
+    // Official venue equipment list, 2026-09-02, p.3 (see above).
+    '任垣樓視聽教室', '任垣樓 視聽教室', '任垣樓語言教室', '任垣樓 語言教室', '任垣藝廊',
   ]],
   ['pu-boduo', [
     '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
@@ -399,6 +401,8 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ]],
   ['pu-zhugu', [
     '主顧樓115演講廳', '主顧樓 115 演講廳',
+    // Official venue equipment list, 2026-09-02, p.3.
+    '主顧樓電腦教室', '主顧樓 電腦教室',
     // OITS hardware list explicitly uses these shortened classroom codes:
     // https://oits.pu.edu.tw/p/406-1002-2653,r207.php?Lang=zh-tw
     // The booking list uses 主顧316 etc.; existing full-name matching remains.
@@ -422,8 +426,16 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
   // Exact public venue wording only. These resolve to existing outdoor POIs,
   // not to room coordinates, access permissions, or a verified indoor route.
-  ['pu-zhishan', ['至善樓大禮堂', '至善樓 大禮堂']],
-  ['pu-gym', ['體育館羽球場', '體育館桌球室', '體育館1F健身中心', '體育館 1F 健身中心']],
+  // Additional teaching and sports venues: official venue equipment list,
+  // 2026-09-02, pp.3–4: https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-2.pdf
+  // Building-level lookup only; the document lists restricted venues too.
+  ['pu-zhishan', ['至善樓大禮堂', '至善樓 大禮堂', '至善樓鏡子教室', '至善樓 鏡子教室', '至善樓動靜教室', '至善樓 動靜教室']],
+  ['pu-gym', [
+    '體育館羽球場', '體育館桌球室', '體育館1F健身中心', '體育館 1F 健身中心',
+    '體育館運動資訊中心', '體育館101會議室', '體育館 101 會議室',
+    '體育館飛輪教室', '體育館攀岩場', '體育館3F健身中心', '體育館 3F 健身中心',
+    '體育館舞蹈教室', '體育館籃排球場', '體育館多功能教室',
+  ]],
   ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
   // Exact published teaching-space identifiers, not a general G/格 prefix.
   // Food & Nutrition: https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
