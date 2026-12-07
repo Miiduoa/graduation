@@ -2,6 +2,7 @@ import React from 'react';
 import * as Native from 'react-native';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { HeaderDrawerHost, headerDrawer } from '../components/HeaderDrawer';
+import { HeaderAvatarButton } from '../components/HeaderAvatarButton';
 import {
   rootNavigate,
   rootNavigateCampusCommunity,
@@ -22,7 +23,10 @@ let mockAuth = {
 };
 let mockReduceMotion = false;
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
-jest.mock('../state/notifications', () => ({ useNotifications: () => ({ unreadCount: 3 }) }));
+jest.mock('../state/notifications', () => ({
+  useNotifications: () => ({ unreadCount: 3 }),
+  useOptionalNotifications: () => ({ unreadCount: 3 }),
+}));
 jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduceMotion }));
 const mockRoleFlags = {
   isStudent: true,
@@ -466,5 +470,33 @@ describe('我的工作 follows actual assignments, not a single primary role', (
     const view = openDrawer();
     expect(view.queryByText('系所審核與數據')).toBeNull();
     expect(view.queryByText('我的工作')).toBeNull();
+  });
+});
+
+describe('沒有掛上抽屜時（公開殼層）', () => {
+  test('打開抽屜不會留下開啟狀態，之後掛上抽屜也不會自己跳出來', () => {
+    act(() => headerDrawer.open());
+    expect(headerDrawer.isOpen()).toBe(false);
+    const view = render(<HeaderDrawerHost />);
+    expect(headerDrawer.isOpen()).toBe(false);
+    expect(view.queryByText('我的工作')).toBeNull();
+  });
+
+  test('抽屜卸下時重設為關閉，下次掛上不會帶著舊的開啟狀態', () => {
+    const view = openDrawer();
+    expect(headerDrawer.isOpen()).toBe(true);
+    view.unmount();
+    expect(headerDrawer.isOpen()).toBe(false);
+  });
+
+  test('學校殼層的頭像按鈕仍然打開抽屜', () => {
+    const view = render(
+      <Native.View>
+        <HeaderDrawerHost />
+        <HeaderAvatarButton />
+      </Native.View>,
+    );
+    fireEvent.press(view.getByRole('button', { name: '開啟個人選單' }));
+    expect(headerDrawer.isOpen()).toBe(true);
   });
 });

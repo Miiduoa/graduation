@@ -10,12 +10,8 @@ tags:
     clearState: true
     stopApp: true
 
-- extendedWaitUntil:
-    visible:
-      id: login-landing
-    timeout: 90000
-- assertNotVisible:
-    id: tab-Today
+# 訪客從五分頁殼層的「今天」開始；地圖捷徑與選校在「我的」分頁的登入頁。
+- runFlow: ../helpers/open-public-me.yaml
 
 # Choose this flow's campus independently of onboarding or prior signed-in runs.
 # Do not scroll a picker that is already on screen; that hides it on iOS.

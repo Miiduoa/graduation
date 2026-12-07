@@ -7,9 +7,10 @@ tags: [demo, oral, regression]
 - launchApp:
     clearState: true
     stopApp: true
+# 訪客從五分頁殼層的「今天」開始；口試示範連結開在「課務」分頁。
 - extendedWaitUntil:
     visible:
-      id: login-landing
+      id: public-today
     timeout: 90000
 - runFlow:
     file: ../helpers/open-campus-link.yaml

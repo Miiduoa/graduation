@@ -6,15 +6,49 @@ tags:
 
 ---
 # Guest access must not depend on a Google or university login.
+# 訪客開啟 App 是與學校相同的五分頁殼層，從「今天」開始，而不是登入長頁。
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: login-landing
+      id: public-today
     timeout: 90000
 - assertNotVisible:
     id: tab-Today
+- assertNotVisible:
+    id: login-landing
+- assertVisible:
+    id: public-tab-Today
+- assertVisible:
+    id: public-tab-校園
+- assertVisible:
+    id: public-tab-學習
+- assertVisible:
+    id: public-tab-訊息
+- assertVisible:
+    id: public-tab-我的
+- takeScreenshot: guest_public_today
+# 需要學校的分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
+- tapOn:
+    id: public-tab-訊息
+- extendedWaitUntil:
+    visible:
+      id: public-connect
+    timeout: 20000
+- assertVisible:
+    id: school-connection-card
+- assertVisible: '連接學校帳號'
+- assertNotVisible:
+    id: login-landing
+- assertNotVisible: '群組加入碼'
+- assertNotVisible:
+    id: tab-Today
+- takeScreenshot: guest_school_connection
+# 切回「今天」確認分頁切換保留公開內容，再到「我的」使用登入與帳號卡片。
+- tapOn:
+    id: public-tab-Today
+- runFlow: ../helpers/open-public-me.yaml
 - assertVisible:
     id: platform-workspace-start
 - takeScreenshot: guest_startup

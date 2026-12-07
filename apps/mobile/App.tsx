@@ -11,14 +11,13 @@ import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/b
 import { AppActionIcon } from './src/ui/AppActionIcon';
 import { SchoolSessionExpiredNotice } from './src/components/SchoolSessionExpiredNotice';
 import {
-  StyleSheet,
   View,
   Text,
   AppState,
   AppStateStatus,
   Pressable,
 } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 
@@ -28,7 +27,6 @@ import { TAB_BAR_SCROLL_BOTTOM_PADDING } from './src/ui/navigationTheme';
 import { SchoolProvider, useSchool } from './src/state/school';
 import { FavoritesProvider } from './src/state/favorites';
 import { DemoProvider } from './src/state/demo';
-import { DemoRoleProvider } from './src/state/demoRole';
 import { DemoStoreProvider } from './src/state/demoStore';
 import { AuthProvider, useAuth } from './src/state/auth';
 import { PersonalImportSyncBridge } from './src/components/PersonalImportSyncBridge';
@@ -69,7 +67,10 @@ import { LearnStack } from './src/screens/LearnStack';
 import { MapStack } from './src/screens/MapStack';
 import { MessagesStack } from './src/screens/MessagesStack';
 import { MeStack } from './src/screens/MeStack';
-import { PreAuthStack } from './src/screens/PreAuthStack';
+import { PublicTabNavigator } from './src/screens/PublicTabNavigator';
+import { ShellTabBar } from './src/components/ShellTabBar';
+import { ShellTabMemoryProvider, useShellTabMemory } from './src/app/shellTabMemory';
+import { shellTabForPublicTab } from './src/app/publicShell';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
@@ -119,6 +120,11 @@ import { tabsWithMessages } from './src/app/tabsWithMessages';
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
 type TabKey = keyof RootTabParamList;
+
+const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '校園', '學習', '訊息', '我的'];
+function shellTabForSchoolRoute(name: string | undefined): TabKey | null {
+  return SCHOOL_TAB_KEYS.find((tab) => tab === name) ?? null;
+}
 
 function assignmentTaskFromDeepLink(parsed: {
   groupId: string;
@@ -297,137 +303,24 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
   );
 }
 
-function CampusTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  useThemeVersion();
-  const insets = useSafeAreaInsets();
+function CampusTabBar(props: BottomTabBarProps) {
   const permissions = usePermissions();
-  // 訊息 Tab 上的紅色未讀徽章：即時訂閱我自己 DM 未讀數
+  // 訊息 Tab 上的紅色未讀徽章：即時訂閱我自己 DM 未讀數（只在學校殼層）
   const unreadDms = useUnreadMessagingCount();
-  const tabs = tabsWithMessages(permissions.tabs);
-
-  const visibleTabKeys = tabs.map((t) => t.key);
-  const visibleRoutes = state.routes.filter((r) => visibleTabKeys.includes(r.name));
-
-  const renderTab = (route: (typeof visibleRoutes)[number]) => {
-    const originalIndex = state.routes.findIndex((r) => r.key === route.key);
-    const { options } = descriptors[route.key];
-    const focused = state.index === originalIndex;
-    const config = tabs.find((t) => t.key === route.name);
-    const iconName = config?.icon ?? 'ic_tab_today';
-    const showUnreadBadge = route.name === '訊息' && unreadDms > 0;
-    const badgeLabel = unreadDms > 99 ? '99+' : String(unreadDms);
-
-    return (
-      <Pressable
-        key={route.key}
-        testID={`tab-${String(route.name)}`}
-        accessibilityRole="tab"
-        accessibilityState={focused ? { selected: true } : {}}
-        accessibilityLabel={
-          options.tabBarAccessibilityLabel ??
-          `${config?.label ?? route.name}${showUnreadBadge ? `，${unreadDms} 則未讀訊息` : ''}`
-        }
-        onPress={() => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-        }}
-        onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-        style={({ pressed }) => [
-          tabStyles.item,
-          { backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent' },
-        ]}
-      >
-        <View style={tabStyles.content}>
-          <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
-          <View>
-            <AppActionIcon
-              name={iconName}
-              size={21}
-              fallback="ionicon"
-              color={focused ? theme.colors.accent : theme.colors.textSecondary}
-            />
-            {showUnreadBadge ? (
-              <View
-                accessibilityLabel={`未讀訊息 ${unreadDms} 則`}
-                style={{
-                  position: 'absolute',
-                  top: -4,
-                  right: -10,
-                  minWidth: 16,
-                  height: 16,
-                  paddingHorizontal: 4,
-                  borderRadius: 8,
-                  backgroundColor: theme.colors.danger,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 1.5,
-                  borderColor: theme.colors.surface,
-                }}
-              >
-                <Text style={{ color: theme.colors.onDanger, fontSize: 9, fontWeight: '700' }}>{badgeLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text
-            style={{
-              fontSize: 11,
-              lineHeight: 15,
-              fontWeight: focused ? '700' : '500',
-              color: focused ? theme.colors.accent : theme.colors.textSecondary,
-              letterSpacing: 0,
-            }}
-          >
-            {config?.label ?? route.name}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  };
-
-  return (
-    <View
-      style={[
-        tabStyles.bar,
-        {
-          paddingBottom: Math.max(insets.bottom, 4),
-          paddingLeft: Math.max(insets.left, 6),
-          paddingRight: Math.max(insets.right, 6),
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
-        },
-      ]}
-    >
-      {visibleRoutes.map(renderTab)}
-    </View>
-  );
+  return <ShellTabBar {...props} tabs={tabsWithMessages(permissions.tabs)} unreadMessages={unreadDms} />;
 }
-
-const tabStyles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  item: { flex: 1, minHeight: 56 },
-  content: { alignItems: 'center', gap: 3, paddingBottom: 4, paddingHorizontal: 2 },
-  indicator: { width: 20, height: 2, marginBottom: 4 },
-});
 
 /**
  * 主導覽：今天｜探索｜課務｜交流｜我的（沿用所有既有 route key）。
  */
 function AppTabNavigator() {
+  const memory = useShellTabMemory();
+  // 學校連線就緒前使用者所在的分頁（公開殼層）就是學校殼層的起始分頁。
+  const [initialTab] = useState(() => memory.initial());
   return (
     <Tab.Navigator
       id={undefined}
-      initialRouteName="Today"
+      initialRouteName={initialTab}
       tabBar={(props) => <CampusTabBar {...props} />}
       screenOptions={() => ({
         headerShown: false,
@@ -484,6 +377,7 @@ function PublicNavigation() {
     [handoff, readLaunchURL],
   );
   const navTheme = useCampusNavigationTheme();
+  const memory = useShellTabMemory();
   useEffect(() => {
     return () => {
       markPublicNavigationUnready();
@@ -496,13 +390,15 @@ function PublicNavigation() {
       linking={linking}
       onReady={() => {
         markPublicNavigationReady();
+        memory.remember(publicNavigationRef.getRootState(), shellTabForPublicTab);
         const destination = handoff?.consume(schoolId, publicNavigationRef.getCurrentRoute()?.name);
         if (destination) publicNavigationRef.dispatch(CommonActions.navigate(destination));
       }}
+      onStateChange={(state) => memory.remember(state, shellTabForPublicTab)}
     >
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-        <PreAuthStack />
-        <AssistantContinuationHost navigationRef={publicNavigationRef} />
+        <PublicTabNavigator />
+        <AssistantContinuationHost navigationRef={publicNavigationRef} hasTabBar />
       </View>
     </NavigationContainer>
   );
@@ -635,6 +531,7 @@ function SchoolNavigation() {
   );
 
   const navTheme = useCampusNavigationTheme();
+  const memory = useShellTabMemory();
 
   useEffect(() => {
     return () => {
@@ -649,8 +546,10 @@ function SchoolNavigation() {
       linking={linkingConfig}
       onReady={() => {
         markSchoolNavigationReady();
+        memory.remember(rootNavigationRef.getRootState(), shellTabForSchoolRoute);
         flushPendingMessagingDeepLink();
       }}
+      onStateChange={(state) => memory.remember(state, shellTabForSchoolRoute)}
       fallback={<FullScreenLoader />}
       onUnhandledAction={(action) => {
         // Keep unhandled links recoverable without exposing internal route names.
@@ -786,15 +685,15 @@ function AppInner() {
             <StudentCardLinkHandler />
             <NotificationsProvider>
               <ToastProvider>
+                <ShellTabMemoryProvider>
                 <AuthAwareStateProviders>
                   <DemoProvider>
-                    <DemoRoleProvider>
-                      <DemoStoreProvider>
-                        <AppNavigation />
-                      </DemoStoreProvider>
-                    </DemoRoleProvider>
+                    <DemoStoreProvider>
+                      <AppNavigation />
+                    </DemoStoreProvider>
                   </DemoProvider>
                 </AuthAwareStateProviders>
+                </ShellTabMemoryProvider>
               </ToastProvider>
             </NotificationsProvider>
           </PersonalImportAuthorityProvider>

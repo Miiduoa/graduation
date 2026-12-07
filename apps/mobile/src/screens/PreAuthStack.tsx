@@ -1,11 +1,17 @@
 import React from 'react';
 import { ActivityIndicator } from 'react-native';
-import type { RouteProp } from '@react-navigation/native';
+import { CommonActions, type RouteProp } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { useGuestCampusHandoff } from '../app/guestCampusHandoff';
 import { schoolRouteTitle } from './guestCampusServices';
 import LoginLandingScreen from './LoginLandingScreen';
+import {
+  PublicConnectHomeScreen,
+  PublicLearnHomeScreen,
+  PublicTodayHomeScreen,
+  SchoolConnectionScreen,
+} from './PublicHomeScreens';
 import { ExploreScreen } from './ExploreScreen';
 import { GoogleMapsLikeScreen } from './GoogleMapsLikeScreen';
 import BusAiFirstScreen from './BusAiFirstScreen';
@@ -36,6 +42,25 @@ import { useThemeMode } from '../state/theme';
 
 const Stack = createNativeStackNavigator<PreAuthStackParamList, undefined>();
 
+/** 不需要先選學校就能開啟：分頁首頁、帳號、助理與連接學校的說明。 */
+const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
+  'LoginLanding',
+  'PublicTodayHome',
+  'PublicLearnHome',
+  'PublicConnectHome',
+  'SchoolConnection',
+  'Explore',
+  'AIChat',
+  'NuniWorkspace',
+  'TronClassWorkspace',
+  'OralExamDemo',
+]);
+
+/** 堆疊的第一頁是分頁首頁：不顯示返回列。 */
+function isStackRoot(navigation: { getState: () => { routes: readonly { key: string }[] } }, routeKey: string) {
+  return navigation.getState().routes[0]?.key === routeKey;
+}
+
 function PublicCareerScreen(props: ServiceScreenProps) {
   const { CareerScreen } = require('./CareerScreen') as typeof import('./CareerScreen');
   return <CareerScreen navigation={props.navigation} />;
@@ -64,8 +89,15 @@ function PublicSchoolRoute({ children, route, onCancel }: {
 
 /**
  * 平台帳號與學校帳號各自驗證，與 MeStack 共用同一入口。
+ *
+ * 公開殼層的五個分頁都用這個堆疊，只有首頁不同（見 PublicTabNavigator）；每個分頁都註冊全部公開頁面，
+ * 所以既有畫面裡的 navigate('Map') 等導覽在任何分頁都留在原分頁內。預設首頁 LoginLanding 是「我的」。
  */
-export function PreAuthStack() {
+export function PreAuthStack({
+  initialRouteName = 'LoginLanding',
+}: {
+  initialRouteName?: keyof PreAuthStackParamList;
+} = {}) {
   useThemeMode();
   const reducedMotion = useReducedMotion();
   const platform = useNuniSession();
@@ -73,12 +105,12 @@ export function PreAuthStack() {
 
   return (
     <Stack.Navigator
-      initialRouteName="LoginLanding"
+      initialRouteName={initialRouteName}
       screenLayout={({ children, route, navigation }) =>
-        route.name === 'LoginLanding' || route.name === 'Explore' || route.name === 'AIChat' || route.name === 'NuniWorkspace' || route.name === 'TronClassWorkspace' || route.name === 'OralExamDemo' ? <>{children}</> : (
+        SCHOOL_INDEPENDENT_ROUTES.has(route.name) ? <>{children}</> : (
           <PublicSchoolRoute
             route={route}
-            onCancel={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('LoginLanding')}
+            onCancel={() => navigation.canGoBack() ? navigation.goBack() : navigation.dispatch(CommonActions.navigate({ name: initialRouteName }))}
           >{children}</PublicSchoolRoute>
         )
       }
@@ -90,8 +122,16 @@ export function PreAuthStack() {
         component={LoginLandingScreen}
         options={{ headerShown: false }}
       />
-      <Stack.Screen name="Explore" options={{ title: '探索' }}>
-        {(props) => <ExploreScreen {...props} nativeHeaderShown />}
+      <Stack.Screen name="PublicTodayHome" component={PublicTodayHomeScreen} options={{ headerShown: false, title: '今天' }} />
+      <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
+      <Stack.Screen name="PublicConnectHome" component={PublicConnectHomeScreen} options={{ headerShown: false, title: '交流' }} />
+      <Stack.Screen name="SchoolConnection" component={SchoolConnectionScreen} options={{ title: '需要學校連線' }} />
+      {/* 「探索」分頁的首頁與學校殼層一樣自帶標題；從其他頁面開啟時沿用原生標題列與返回。 */}
+      <Stack.Screen
+        name="Explore"
+        options={({ route, navigation }) => ({ title: '探索', headerShown: !isStackRoot(navigation, route.key) })}
+      >
+        {(props) => <ExploreScreen {...props} nativeHeaderShown={!isStackRoot(props.navigation, props.route.key)} />}
       </Stack.Screen>
       <Stack.Screen name="AIChat" getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
         options={{ title: '校園助理', headerShown: false }} />

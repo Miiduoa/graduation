@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { PreAuthStack } from '../screens/PreAuthStack';
+import { PublicTabNavigator } from '../screens/PublicTabNavigator';
 import { preAuthLinking } from '../app/preAuthLinking';
 
 let mockBrowsingSchoolId = 'nthu';
@@ -25,6 +26,8 @@ jest.mock('../state/theme', () => ({ useThemeMode: () => ({ themeMode: 'light' }
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('../state/nuniSession', () => ({
   useNuniSession: () => ({ session: null, loading: false, error: '', pendingLogout: false }),
+  // 連結開在「探索」分頁時，分頁首頁 ExploreScreen 也會掛載。
+  useOptionalNuniSession: () => ({ session: null, loading: false, error: '', pendingLogout: false }),
 }));
 jest.mock('../screens/NuniWorkspaceScreen', () => ({
   NuniWorkspaceScreen: () => {
@@ -104,10 +107,13 @@ test('cold-start campus://school-info opens the real screen without authenticati
   const navigation = createNavigationContainerRef();
   const view = render(
     <NavigationContainer ref={navigation} linking={preAuthLinking}>
-      <PreAuthStack />
+      <PublicTabNavigator />
     </NavigationContainer>,
   );
   await waitFor(() => expect(navigation.isReady() && navigation.getCurrentRoute()?.name).toBe('SchoolInfo'));
+  // 學校資訊屬於「探索」分頁，與學校殼層相同。
+  const root = navigation.getRootState();
+  expect(root.routes[root.index].name).toBe('PublicExplore');
   expect(view.getByText('國立清華大學')).toBeTruthy();
   expect(view.getByText('開啟官方網站')).toBeTruthy();
   expect(view.getByText(/學校總機：/)).toBeTruthy();

@@ -58,6 +58,23 @@ const subscribeDrawer = (listener: Listener) => {
   };
 };
 
+// 抽屜只掛在學校殼層。公開殼層沒有抽屜時不能把狀態設成開啟，
+// 否則之後學校殼層掛上抽屜時，它會在使用者沒有操作的情況下自己跳出來。
+let hostCount = 0;
+const getHostAvailable = () => hostCount > 0;
+function changeHostCount(delta: number) {
+  hostCount = Math.max(0, hostCount + delta);
+  if (hostCount === 0 && drawerState.visible) {
+    drawerState = { visible: false, revision: drawerState.revision + 1 };
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** 目前畫面是否掛著抽屜（學校殼層）。公開殼層的頭像按鈕據此改去「我的」。 */
+export function useHeaderDrawerAvailable(): boolean {
+  return useSyncExternalStore(subscribeDrawer, getHostAvailable, getHostAvailable);
+}
+
 function setDrawerVisible(visible: boolean) {
   // An explicit open also cancels an in-flight close while the modal is visible.
   drawerState = { visible, revision: drawerState.revision + 1 };
@@ -66,6 +83,7 @@ function setDrawerVisible(visible: boolean) {
 
 export const headerDrawer = {
   open() {
+    if (hostCount === 0) return;
     setDrawerVisible(true);
   },
   close() {
@@ -88,6 +106,10 @@ type CloseRequest = { revision: number; account: string };
 // ─── 抽屜本體 ────────────────────────────────────────────
 export function HeaderDrawerHost() {
   useThemeVersion();
+  useEffect(() => {
+    changeHostCount(1);
+    return () => changeHostCount(-1);
+  }, []);
   const { visible, revision } = useSyncExternalStore(
     subscribeDrawer,
     getDrawerState,

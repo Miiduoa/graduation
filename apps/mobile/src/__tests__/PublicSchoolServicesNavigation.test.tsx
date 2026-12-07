@@ -9,6 +9,9 @@ import { publicLinkingForHandoff } from '../app/preAuthLinking';
 import { GuestCampusHandoffProvider, useGuestCampusHandoff } from '../app/guestCampusHandoff';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { PreAuthStack } from '../screens/PreAuthStack';
+import { PublicTabNavigator } from '../screens/PublicTabNavigator';
+import { ShellTabMemoryProvider, useShellTabMemory } from '../app/shellTabMemory';
+import { shellTabForPublicTab } from '../app/publicShell';
 import { getDefaultCatalogFilter } from '../data/courseCatalogConstants';
 import { CourseCatalogScreen } from '../screens/CourseCatalogScreen';
 import { queryCatalog, toPersonalCourseDraft, type CatalogCourse, type CatalogQueryResult } from '../services/courseCatalogClient';
@@ -691,26 +694,37 @@ test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the s
   setBrowsingSchoolId('');
   const navigation = createNavigationContainerRef<PreAuthStackParamList>();
   const params = { id: 'public-1' };
+  // 與 App 的 PublicNavigation 相同：公開五分頁殼層，並記住目前分頁。
   function PublicNavigator({ schoolId }: { schoolId: string }) {
     const handoff = useGuestCampusHandoff();
+    const memory = useShellTabMemory();
     const linking = React.useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
     return (
       <NavigationContainer ref={navigation} linking={linking} onReady={() => {
+        memory.remember(navigation.getRootState(), shellTabForPublicTab);
         const route = handoff?.consume(schoolId, navigation.getCurrentRoute()?.name);
         if (route) navigation.dispatch(CommonActions.navigate(route));
-      }}>
-        <PreAuthStack />
+      }} onStateChange={(state) => memory.remember(state, shellTabForPublicTab)}>
+        <PublicTabNavigator />
       </NavigationContainer>
     );
   }
   const tree = (schoolId: string, identity = 'guest') => (
-    <GuestCampusHandoffProvider identity={identity} enabled>
-      <PublicNavigator key={schoolId} schoolId={schoolId} />
-    </GuestCampusHandoffProvider>
+    <ShellTabMemoryProvider>
+      <GuestCampusHandoffProvider identity={identity} enabled>
+        <PublicNavigator key={schoolId} schoolId={schoolId} />
+      </GuestCampusHandoffProvider>
+    </ShellTabMemoryProvider>
   );
+  const focusedTab = () => {
+    const root = navigation.getRootState();
+    return root.routes[root.index].name;
+  };
   const view = render(tree(''));
+  // 開啟 App 的圖書館連結落在「探索」分頁；取消選校後回到分頁首頁。
   fireEvent.press(await view.findByText('取消開啟圖書館'));
-  await view.findByTestId('login-landing');
+  await view.findByTestId('explore-screen');
+  expect(focusedTab()).toBe('PublicExplore');
   view.rerender(tree('', identity));
   act(() => navigation.navigate('公告詳情', params));
   fireEvent.press(await view.findByText('選擇清大'));
@@ -718,8 +732,12 @@ test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the s
     mockBrowsingSchoolId = 'nthu';
     view.rerender(tree('nthu', identity));
   });
+  // 選校讓導覽重新掛載：仍在同一個分頁，並接續原本要開的公告，而不是重播開啟 App 的連結。
   await view.findByTestId('public-announcement-screen');
   expect(navigation.getCurrentRoute()).toMatchObject({ name: '公告詳情', params });
+  expect(focusedTab()).toBe('PublicExplore');
+  expect(view.queryByTestId('public-library-screen')).toBeNull();
   act(() => navigation.goBack());
-  expect(await view.findByTestId('login-landing')).toBeTruthy();
+  expect(await view.findByTestId('explore-screen')).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
 });
