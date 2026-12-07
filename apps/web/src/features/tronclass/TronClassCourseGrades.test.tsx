@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
-import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { TronClassCourseGrades } from './TronClassCourseGrades';
 import { TronClassCourseActivities } from './TronClassCourseActivities';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const revision = 'a'.repeat(32);
 const grades: TronClassCourseGradesResult = {
@@ -109,6 +111,48 @@ describe('native Web course grades', () => {
     await act(async () => { finish(grades); });
     expect(screen.queryByText('0 分')).toBeNull();
     expect(other.courseGrades).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { label: 'another binding', change: { revision: 'b'.repeat(32) }, bindingChanged: true },
+    { label: 'another binding and course', change: { revision: 'b'.repeat(32), courseId: 11 }, bindingChanged: true },
+    { label: 'another course only', change: { courseId: 11 }, bindingChanged: false },
+    { label: 'missing binding', change: { revision: undefined }, bindingChanged: false },
+    { label: 'invalid binding', change: { revision: 'invalid' }, bindingChanged: false },
+  ])('rejects an actual client grade response from $label without replaying credentials', async ({ change, bindingChanged }) => {
+    const read = vi.fn()
+      .mockResolvedValueOnce(Response.json(grades))
+      .mockResolvedValueOnce(Response.json({
+        ...grades, ...change, totalScore: { state: 'published', score: 98.5 },
+      }))
+      .mockResolvedValueOnce(Response.json({
+        ...grades, totalScore: { state: 'published', score: 72 },
+      }));
+    vi.stubGlobal('fetch', read);
+    const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
+    const onConnectionChanged = vi.fn();
+    render(<TronClassCourseGrades client={client} onConnectionChanged={onConnectionChanged}
+      courseId={10} revision={revision} courseRole="student" />);
+    await screen.findByText('0 分');
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取課程成績' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText('0 分')).toBeNull();
+    expect(screen.queryByText('98.5 分')).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+    for (const [, init] of read.mock.calls) {
+      expect(JSON.parse(init.body)).toEqual({ action: 'course-grades', courseId: 10, revision });
+    }
+    if (bindingChanged) {
+      expect(onConnectionChanged).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        code: 'TRONCLASS_BINDING_CHANGED', status: 409, sourceRevision: revision,
+      }));
+    } else {
+      expect(onConnectionChanged).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '重新讀取課程成績' }));
+      await screen.findByText('72 分');
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(onConnectionChanged).not.toHaveBeenCalled();
+    }
   });
 
   it('reports a binding change through the latest account boundary callback', async () => {
