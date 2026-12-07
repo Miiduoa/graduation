@@ -432,10 +432,18 @@ export function createNativeTronClassClient(access: TronClassAccess) {
     /** Read-only exam list and the student's own published scores for one course. */
     async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
       if (!revision(expectedRevision) || !id(courseId)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      return sameRevision(
-        decodeTronClassCourseExams(await request('exams', { courseId, revision: expectedRevision }, signal), courseId) ?? invalid(),
-        expectedRevision,
-      );
+      const value = await request('exams', { courseId, revision: expectedRevision }, signal);
+      // An inconsistent successful payload is not evidence of a binding change.
+      // Keep authoritative transport errors distinct from an exam data scope error.
+      if (record(value) && value.kind === 'course-exams' && (
+        (id(value.courseId) && value.courseId !== courseId) ||
+        (revision(value.revision) && value.revision !== expectedRevision) ||
+        (Array.isArray(value.exams) && value.exams.length <= 500 &&
+          value.exams.some(row => record(row) && id(row.courseId) && row.courseId !== courseId))
+      )) {
+        throw new NuniError(502, 'TRONCLASS_EXAM_SCOPE_MISMATCH');
+      }
+      return decodeTronClassCourseExams(value, courseId) ?? invalid();
     },
     async sync(expectedRevision: string, courseId?: number, signal?: AbortSignal) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
@@ -638,6 +646,7 @@ export function nativeTronClassError(error: unknown): string {
     TRONCLASS_SUBMISSION_ATTACHMENT_DENIED: '校方尚未允許下載這份作業附件，請重新讀取作業紀錄。',
     TRONCLASS_SUBMISSION_ATTACHMENT_CHANGED: '校方附件已更新，請重新讀取作業紀錄後再下載。',
     TRONCLASS_MATERIAL_DOWNLOAD_DENIED: '校方尚未允許下載這份教材，請重新讀取課程。',
+    TRONCLASS_EXAM_SCOPE_MISMATCH: '測驗資料與目前課程或連線不一致，請重新讀取。',
     INVALID_RESPONSE: '尚未收到可確認的回覆，請重新查詢。',
     NETWORK_ERROR: '目前無法連線，請確認網路後重試。',
   };
