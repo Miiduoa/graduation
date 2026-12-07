@@ -54,6 +54,8 @@ Web 和 App 的 Campus One Google 登入交換同一個 Nuni API 平台 session�
 
 這些按鈕出現與否只是畫面顯示；每個操作仍由 API 逐次確認本人身分與所屬學校。
 
+提供這些操作的 API 補丁在 [`deploy/nuni-api/admin-operations/`](../deploy/nuni-api/admin-operations/README.md)，目前是還沒部署的候選。正式 API 換上之前，管理頁維持「沒有時」的行為。
+
 ## 登入途中與返回
 
 - 平台登入、學校連線各自確認身分。Web 學校身分尚在還原時先等待；同一登入頁不並行送出 Google 與學校帳號。

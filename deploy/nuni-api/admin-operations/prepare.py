@@ -6,7 +6,7 @@
 三種用法：
 
   --verify-only
-      只核對 source.json 與每份補丁的校驗碼。
+      只核對 source.json、每份補丁與 migration 副本的校驗碼。
 
   --source <nuni-prod checkout> --out <新目錄>
       從封存的 nuni-prod（baseCommit）重建補丁開發與測試時所用的來源
@@ -66,6 +66,12 @@ def verify_patches(manifest: dict) -> None:
         raise SystemExit(f'Patches on disk differ from source.json: {sorted(listed ^ seen)}')
     if manifest['patches'][-1]['resultTree'] != manifest['candidateTree']:
         raise SystemExit('candidateTree is not the result of the last patch')
+    for migration in manifest['migrations']:
+        copy = HERE / migration['copy']
+        if not copy.is_file() or sha256_file(copy) != migration['sha256']:
+            raise SystemExit(f'Migration copy missing or checksum mismatch: {migration["id"]}')
+        if not (HERE / migration['reviewOnlyGrants']).is_file():
+            raise SystemExit(f'Review-only grants file missing for {migration["id"]}')
     for flag in ('deploys', 'runsMigrations', 'pushesRegistry', 'buildsImage'):
         if manifest[flag] is not False:
             raise SystemExit(f'{flag} must stay false')
@@ -114,6 +120,11 @@ def apply_patches(manifest: dict, out: Path, check_first: bool) -> list[dict]:
                 )
         subprocess.run(['git', 'apply', '--index', str(path)], cwd=out, check=True)
         steps.append({'file': patch['file'], 'tree': git(out, 'write-tree')})
+    # 補丁帶進來源的 migration 必須和本目錄那份審查用的副本一字不差。
+    for migration in manifest['migrations']:
+        applied = out / migration['path']
+        if not applied.is_file() or sha256_file(applied) != migration['sha256']:
+            raise SystemExit(f'Migration in the prepared source differs from the reviewed copy: {migration["id"]}')
     return steps
 
 
