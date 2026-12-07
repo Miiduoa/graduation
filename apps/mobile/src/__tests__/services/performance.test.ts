@@ -79,6 +79,67 @@ describe('fetchWithPerformance', () => {
     },
   );
 
+  it.each(['performance', 'data'] as const)(
+    'retires in-flight HTTP telemetry when %s consent changes',
+    async (setting) => {
+      const metric = mockMetric();
+      const response = responseWithLength('1024');
+      let complete!: (value: typeof response) => void;
+      mockFetch.mockReturnValueOnce(new Promise<typeof response>((resolve) => {
+        complete = resolve;
+      }));
+      const request = fetchWithPerformance('https://example.test/private');
+      if (setting === 'performance') {
+        performance.setPerformanceCollectionEnabled(false);
+        performance.setPerformanceCollectionEnabled(true);
+      } else {
+        performance.setDataCollectionEnabled(false);
+      }
+      complete(response);
+      await expect(request).resolves.toBe(response);
+      expect(response.headers.get).not.toHaveBeenCalled();
+      expect(metric.setHttpResponseCode).not.toHaveBeenCalled();
+      expect(metric.stop).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not inspect a transport error after its consent epoch is retired', async () => {
+    const metric = mockMetric();
+    const error = new Error('network unavailable');
+    const readName = jest.fn(() => 'TypeError');
+    Object.defineProperty(error, 'name', { get: readName });
+    let rejectFetch!: (reason: unknown) => void;
+    mockFetch.mockReturnValueOnce(new Promise<Response>((_, reject) => {
+      rejectFetch = reject;
+    }));
+    const request = fetchWithPerformance('https://example.test/private');
+    performance.setDataCollectionEnabled(false);
+    performance.setDataCollectionEnabled(true);
+    rejectFetch(error);
+    await expect(request).rejects.toBe(error);
+    expect(readName).not.toHaveBeenCalled();
+    expect(metric.putAttribute).not.toHaveBeenCalledWith('transport_error', 'true');
+    expect(metric.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not annotate a retired metric when delayed startup completes', async () => {
+    const metric = mockMetric();
+    let finishStart!: () => void;
+    metric.start.mockReturnValue(new Promise<void>((resolve) => {
+      finishStart = resolve;
+    }));
+    const response = responseWithLength('1024');
+    await expect(fetchWithPerformance('https://example.test/private')).resolves.toBe(response);
+    performance.setDataCollectionEnabled(false);
+    performance.setDataCollectionEnabled(true);
+    finishStart();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(metric.setHttpResponseCode).not.toHaveBeenCalled();
+    expect(metric.setResponseContentType).not.toHaveBeenCalled();
+    expect(metric.stop).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['', 0],
     ['abc', 3],
