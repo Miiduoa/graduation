@@ -163,6 +163,27 @@ it('opens only the selected merchant case and keeps the return action in the wor
   expect(onSelect).toHaveBeenCalledWith(null);
 });
 
+it('tells reviewers that a pending application cannot be sent back for more information', async () => {
+  const data = merchantData();
+  data.applications[0].state = 'needs-information';
+  fetcher.mockResolvedValue(ok(data));
+  render(
+    <AdminMerchantReview
+      context={context}
+      suspended={false}
+      selectedId="application:school-a:application-a"
+    />,
+  );
+  const selected = await screen.findByRole('article', { name: '餐飲進件／校內店舖店家進件' });
+  expect(
+    within(selected).getByText(
+      '這裡只能核准或拒絕，沒有「要求補件」的操作；申請人也無法在 nuni 修改或補件。需要補資料時，請用上方聯絡資料與申請人確認，再回來審核。',
+    ),
+  ).toBeTruthy();
+  expect(within(selected).getByText(/d@example\.test/)).toBeTruthy();
+  expect(within(selected).queryByRole('button', { name: /補件/ })).toBeNull();
+});
+
 it('does not replace a missing merchant case with unrelated applications', async () => {
   render(
     <AdminMerchantReview

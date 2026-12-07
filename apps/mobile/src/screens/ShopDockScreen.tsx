@@ -6,6 +6,7 @@ import { Screen, Button } from '../ui/components';
 import { theme } from '../ui/theme';
 import { MerchantHubScreen } from './MerchantHubScreen';
 import { useAuth } from '../state/auth';
+import { useMerchantAssignments } from '../hooks/useMerchantAssignments';
 import { isDemoUid } from '../services/demoSession';
 import { useMerchantOrders } from '../hooks/useMerchantOrders';
 import { countOrdersByView, merchantTabLabel } from '../features/merchantOrderViews';
@@ -36,11 +37,11 @@ function savedCopy(stored: 'cloud' | 'local', message: string) {
 export default function ShopDockScreen({ navigation }: ServiceScreenProps = {}) {
   const auth = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('pending');
-  const checkingAssignments = auth.loading || auth.profileLoading || auth.user?.uid !== auth.profile?.uid;
-  const assignmentsError = auth.profile?.merchantAssignmentsError || auth.error;
-  const assignments = checkingAssignments || assignmentsError
-    ? []
-    : (auth.profile?.merchantAssignments ?? []).filter((item) => item.status === 'active');
+  // 門市指派讀完、確認仍有效之前不顯示「沒有門市」也不開放操作；停用或移除會即時拿掉。
+  const merchant = useMerchantAssignments();
+  const checkingAssignments = merchant.status === 'checking';
+  const assignmentsError = merchant.error;
+  const assignments = merchant.assignments;
   const [hubCafeteriaId, setHubCafeteriaId] = useState<string | null>(null);
   // 四個分頁都用同一家「目前門市」：菜單與營業時間不能寫到第一家，而訂單看的是另一家。
   const shop = assignments.find((item) => item.cafeteriaId === hubCafeteriaId) ?? assignments[0] ?? null;
@@ -77,12 +78,17 @@ export default function ShopDockScreen({ navigation }: ServiceScreenProps = {}) 
           ))}
         </View>
       )}
+      {merchant.revoked.length ? (
+        <Text accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingTop: 12, color: theme.colors.text }}>
+          {`「${merchant.revoked.map((item) => item.cafeteriaName).join('」、「')}」的門市指派已停用或移除，這間門市的操作已停止。`}
+        </Text>
+      ) : null}
       {checkingAssignments ? (
         <Text style={{ padding: 16, color: theme.colors.muted }}>正在確認門市指派…</Text>
       ) : assignmentsError ? (
         <View style={{ padding: 16 }}>
           <Text accessibilityRole="alert" style={{ color: theme.colors.text }}>{assignmentsError}</Text>
-          <Button text="重新載入門市指派" onPress={() => void auth.refreshProfile()} />
+          <Button text="重新載入門市指派" onPress={merchant.retry} />
         </View>
       ) : assignments.length === 0 ? (
         <View style={{ padding: 16 }}>
@@ -101,6 +107,7 @@ export default function ShopDockScreen({ navigation }: ServiceScreenProps = {}) 
         // 待接單只列還沒接的，出餐只列接了還沒取的；兩邊都是即時監聽，同一張單只會在一邊
         <MerchantHubScreen
           view={tab}
+          assignments={assignments}
           onAssignmentChange={setHubCafeteriaId}
           initialCafeteriaId={shop?.cafeteriaId ?? null}
         />

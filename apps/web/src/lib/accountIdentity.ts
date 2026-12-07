@@ -36,7 +36,10 @@ export type StoreIdentity = {
 };
 
 export type ApplicationIdentity = {
+  /** `${tenantId}:${applicationId}`；同品牌、同進度的兩筆申請也各自一行。 */
+  id: string;
   brand: string;
+  location: string;
   progress: string;
 };
 
@@ -95,7 +98,9 @@ export async function loadAccountIdentity(
         ? {
             status: 'ok',
             items: evidence.applications.items.map((item) => ({
+              id: `${item.tenantId}:${item.applicationId}`,
               brand: item.brandName,
+              location: item.locationName,
               progress: item.stateLabel,
             })),
           }

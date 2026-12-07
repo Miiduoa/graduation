@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, Text, View, RefreshControl } from 'react-
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../state/auth';
+import { useMerchantAssignments } from '../hooks/useMerchantAssignments';
 import { shouldBlockForNoLogin, isDemoUid } from '../services/demoSession';
 import { useMerchantOrders } from '../hooks/useMerchantOrders';
 import { ordersForView, type MerchantOrderView } from '../features/merchantOrderViews';
@@ -83,21 +84,24 @@ export function MerchantHubScreen({
   view,
   onAssignmentChange,
   initialCafeteriaId = null,
+  assignments: verifiedAssignments,
 }: {
   view?: MerchantOrderView;
+  /**
+   * 外層（店家工作台）已確認、正在即時監聽的門市指派。有傳入時直接沿用，
+   * 停用或移除的門市會和外層同時消失；沒傳入時這個畫面自己確認。
+   */
+  assignments?: MerchantAssignment[];
   /** 外層已選的門市；切換分頁重新掛載時沿用，不跳回第一家。 */
   initialCafeteriaId?: string | null;
   /** 讓外層（店家工作台）知道現在看哪家店，分頁標題的數字才會對同一家店 */
   onAssignmentChange?: (cafeteriaId: string | null) => void;
 } = {}) {
   const auth = useAuth();
-  const assignments = useMemo(
-    () =>
-      (auth.profile?.merchantAssignments ?? []).filter(
-        (assignment) => assignment.status === 'active',
-      ),
-    [auth.profile?.merchantAssignments],
-  );
+  // 個人資料與門市指派讀完前是「確認中」，不是「沒有商家權限」；停用或移除的門市即時拿掉。
+  const own = useMerchantAssignments({ watch: verifiedAssignments === undefined });
+  const assignmentStatus = verifiedAssignments ? 'ready' : own.status;
+  const assignments = verifiedAssignments ?? own.assignments;
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(() =>
     initialCafeteriaId &&
     assignments.some((assignment) => assignment.cafeteriaId === initialCafeteriaId)
@@ -113,9 +117,15 @@ export function MerchantHubScreen({
 
   useEffect(() => {
     if (!assignments.some((assignment) => assignment.cafeteriaId === selectedAssignmentId)) {
-      setSelectedAssignmentId(assignments[0]?.cafeteriaId ?? null);
+      // 門市指派晚於畫面確認完成時，仍回到外層指定的目前門市，不跳到第一家。
+      setSelectedAssignmentId(
+        initialCafeteriaId &&
+          assignments.some((assignment) => assignment.cafeteriaId === initialCafeteriaId)
+          ? initialCafeteriaId
+          : (assignments[0]?.cafeteriaId ?? null),
+      );
     }
-  }, [assignments, selectedAssignmentId]);
+  }, [assignments, selectedAssignmentId, initialCafeteriaId]);
 
   const selectedAssignment =
     assignments.find((assignment) => assignment.cafeteriaId === selectedAssignmentId) ?? null;
@@ -278,6 +288,31 @@ export function MerchantHubScreen({
           <Text style={{ color: theme.colors.muted, lineHeight: 20 }}>
             請先登入才能存取商家接單功能。
           </Text>
+        </AnimatedCard>
+      </Screen>
+    );
+  }
+
+  if (assignmentStatus === 'checking') {
+    return (
+      <Screen>
+        <AnimatedCard title="商家接單" subtitle="正在確認門市指派…">
+          <Text style={{ color: theme.colors.muted, lineHeight: 20 }}>
+            確認完成前不會顯示訂單或開放接單。
+          </Text>
+        </AnimatedCard>
+      </Screen>
+    );
+  }
+
+  if (assignmentStatus === 'error') {
+    return (
+      <Screen>
+        <AnimatedCard title="商家接單" subtitle="目前無法確認門市指派">
+          <Text accessibilityRole="alert" style={{ color: theme.colors.muted, lineHeight: 20 }}>
+            {own.error}
+          </Text>
+          <Button text="重新載入門市指派" onPress={own.retry} />
         </AnimatedCard>
       </Screen>
     );

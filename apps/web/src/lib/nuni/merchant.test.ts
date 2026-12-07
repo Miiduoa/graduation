@@ -5,9 +5,16 @@ import { handleNuni } from './api';
 import { SESSION_COOKIE, sealCookie, sessionContext } from './server';
 import {
   loadMerchantOverview,
+  matchMerchantApplicationWorkspaces,
   merchantWorkspaceStateLabel,
+  parseMerchantApplication,
+  parseMerchantWorkspaces,
   validateMerchantApplicationInput,
 } from '@campus/shared/src/nuniMerchant';
+import {
+  findNeedsInformationApplication,
+  needsInformationDuplicateMessage,
+} from '@campus/shared/src/merchantJourney';
 import { parseNuniMemberships } from '@campus/shared/src/nuniAccount';
 import { NuniError } from '@campus/shared/src/nuni';
 
@@ -269,4 +276,88 @@ it('preserves an existing rejected school claim and refuses a new already-verifi
       ])
     ).status,
   ).toBe(502);
+});
+
+it('keeps the approved location of an application and treats a missing one as unknown', () => {
+  expect(parseMerchantApplication({ ...application, locationId: 'loc-2' }).locationId).toBe('loc-2');
+  for (const missing of [undefined, null, ''])
+    expect(parseMerchantApplication({ ...application, locationId: missing })).not.toHaveProperty(
+      'locationId',
+    );
+  expect(() => parseMerchantApplication({ ...application, locationId: 42 })).toThrow();
+  const row = {
+    tenantId: 'school-one',
+    tenantName: 'School',
+    merchantName: 'Shop',
+    locationId: 'loc-1',
+    locationName: 'Shop',
+    campusName: 'Campus',
+    merchantStatus: 'active',
+    locationStatus: 'open',
+    publicAccess: true,
+    activated: true,
+    missingRequirements: [],
+  };
+  expect(
+    parseMerchantWorkspaces({ workspaces: [{ ...row, applicationId: 'fma-1' }] })[0].applicationId,
+  ).toBe('fma-1');
+  expect(parseMerchantWorkspaces({ workspaces: [row] })[0]).not.toHaveProperty('applicationId');
+});
+
+it('passes the approved location through the web proxy so the browser can match it', async () => {
+  fetcher.mockResolvedValue(
+    new Response(
+      JSON.stringify({ applications: [{ ...application, state: 'approved', locationId: 'loc-2' }] }),
+      { headers: { 'Content-Type': 'application/json' } },
+    ),
+  );
+  const result = await handleNuni(request('merchant-applications'), ['merchant-applications']);
+  expect((await result.json()).applications[0]).toMatchObject({
+    applicationId: application.applicationId,
+    locationId: 'loc-2',
+  });
+});
+
+it('matches an application to its own location, never another location of the same tenant', () => {
+  const a = { tenantId: 'school-one', locationId: 'loc-a' };
+  const b = { tenantId: 'school-one', locationId: 'loc-b' };
+  const other = { tenantId: 'school-two', locationId: 'loc-a' };
+  const approved = { tenantId: 'school-one', applicationId: 'fma-a' };
+  expect(
+    matchMerchantApplicationWorkspaces({ ...approved, locationId: 'loc-a' }, [b, other, a]),
+  ).toEqual({ kind: 'matched', workspaces: [a] });
+  // 識別碼對不到：同 tenant 有別的門市也不能拿來充數。
+  expect(matchMerchantApplicationWorkspaces({ ...approved, locationId: 'loc-c' }, [a, b])).toEqual({
+    kind: 'not-listed',
+  });
+  // 沒有 locationId：可用門市回報的 applicationId 精確對應。
+  expect(
+    matchMerchantApplicationWorkspaces(approved, [
+      { ...b, applicationId: 'fma-b' },
+      { ...a, applicationId: 'fma-a' },
+    ]),
+  ).toEqual({ kind: 'matched', workspaces: [{ ...a, applicationId: 'fma-a' }] });
+  // 沒有任何識別碼，而同 tenant 有門市：不猜。
+  expect(matchMerchantApplicationWorkspaces(approved, [a, b])).toEqual({ kind: 'unknown' });
+  // 同 tenant 完全沒有門市：可以確定還沒出現在清單。
+  expect(matchMerchantApplicationWorkspaces(approved, [other])).toEqual({ kind: 'not-listed' });
+});
+
+it('finds a needs-information application for the same location so it is not submitted twice', () => {
+  const rows = [
+    { tenantId: 'school-one', locationName: '學生 餐廳', state: 'needs-information' as const },
+    { tenantId: 'school-one', locationName: '舊門市', state: 'rejected' as const },
+    { tenantId: 'school-one', locationName: '審核中門市', state: 'under-review' as const },
+  ];
+  expect(
+    findNeedsInformationApplication(rows, { tenantId: 'school-one', locationName: '學生餐廳' }),
+  ).toBe(rows[0]);
+  expect(
+    findNeedsInformationApplication(rows, { tenantId: 'school-two', locationName: '學生餐廳' }),
+  ).toBeUndefined();
+  for (const locationName of ['舊門市', '審核中門市'])
+    expect(
+      findNeedsInformationApplication(rows, { tenantId: 'school-one', locationName }),
+    ).toBeUndefined();
+  expect(needsInformationDuplicateMessage(rows[0])).toContain('不要重新申請');
 });

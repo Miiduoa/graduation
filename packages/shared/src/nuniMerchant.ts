@@ -18,6 +18,11 @@ export type NuniMerchantApplication = {
   applicationId: string;
   brandName: string;
   locationName: string;
+  /**
+   * 核准後平台為這筆申請建立的門市。送出、審核中或沒有提供這個欄位的回應不會有；
+   * 缺少時不能用 tenant 猜是哪一間門市。
+   */
+  locationId?: string;
   state: MerchantApplicationState;
   reviewerNote: string;
   submittedAt: string;
@@ -27,6 +32,8 @@ export type NuniMerchantWorkspace = {
   tenantName: string;
   merchantName: string;
   locationId: string;
+  /** 建立這間門市的申請；清單回應有提供時才保留，用來和申請精確對應。 */
+  applicationId?: string;
   locationName: string;
   campusName: string;
   merchantStatus: string;
@@ -77,16 +84,23 @@ function boolean(value: unknown): boolean {
   if (typeof value !== 'boolean') throw invalid();
   return value;
 }
+/** 選填識別碼：沒有、null 或空字串都當成「未提供」，不是另一個值。 */
+function optionalId(value: unknown, max: number): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return text(value, max);
+}
 export function parseMerchantApplication(value: unknown): NuniMerchantApplication {
   const row = nuniRecord(value);
   if (!states.includes(row.state as MerchantApplicationState)) throw invalid();
   const submittedAt = text(row.submittedAt, 40);
   if (!Number.isFinite(Date.parse(submittedAt))) throw invalid();
+  const locationId = optionalId(row.locationId, 200);
   return {
     tenantId: text(row.tenantId, 200),
     applicationId: text(row.applicationId, 100),
     brandName: text(row.brandName, 200),
     locationName: text(row.locationName, 200),
+    ...(locationId ? { locationId } : {}),
     state: row.state as MerchantApplicationState,
     reviewerNote: text(row.reviewerNote, 4000, true),
     submittedAt,
@@ -129,12 +143,14 @@ export function parseMerchantWorkspaces(
       typeof readinessVersion === 'number' &&
       Number.isSafeInteger(readinessVersion) &&
       readinessVersion >= 1;
+    const applicationId = optionalId(row.applicationId, 100);
     return {
       ...(hasVersion ? { readinessVersion } : {}),
       tenantId: text(row.tenantId, 200),
       tenantName: text(row.tenantName, 200),
       merchantName: text(row.merchantName, 200),
       locationId: text(row.locationId, 200),
+      ...(applicationId ? { applicationId } : {}),
       locationName: text(row.locationName, 200),
       campusName: text(row.campusName, 200),
       merchantStatus: text(row.merchantStatus, 40),
@@ -197,6 +213,39 @@ export function merchantWorkspaceStateLabel(
   if (workspace.locationStatus === 'open' && workspace.publicAccess) return '營業中';
   if (workspace.locationStatus === 'closed' && !workspace.publicAccess) return '暫停接單';
   return '營運狀態待確認';
+}
+export type MerchantApplicationWorkspaceMatch<W> =
+  | { kind: 'matched'; workspaces: W[] }
+  /** 已確認清單裡沒有這筆申請的門市（同場域沒有門市，或識別碼對不到）。 */
+  | { kind: 'not-listed' }
+  /** 回應沒有能對應的識別碼，而同場域又有其他門市；不猜是哪一間。 */
+  | { kind: 'unknown' };
+
+/**
+ * 找出這筆申請對應的已授權門市。只用 tenant＋location（或門市回報的 applicationId）配對；
+ * 同一個 tenant 可能有多個地點，所以不能只看 tenant，缺少識別碼時寧可說「無法確認」。
+ * 呼叫端必須傳入已成功讀取的門市清單；讀取失敗不是空清單。
+ */
+export function matchMerchantApplicationWorkspaces<
+  W extends Pick<NuniMerchantWorkspace, 'tenantId' | 'locationId'> & { applicationId?: string },
+>(
+  application: Pick<NuniMerchantApplication, 'tenantId' | 'applicationId' | 'locationId'>,
+  workspaces: readonly W[],
+): MerchantApplicationWorkspaceMatch<W> {
+  const sameTenant = workspaces.filter((item) => item.tenantId === application.tenantId);
+  const matched = sameTenant.filter((item) =>
+    application.locationId !== undefined
+      ? item.locationId === application.locationId
+      : item.applicationId === application.applicationId,
+  );
+  if (matched.length) return { kind: 'matched', workspaces: matched };
+  if (
+    application.locationId !== undefined ||
+    sameTenant.length === 0 ||
+    sameTenant.every((item) => item.applicationId !== undefined)
+  )
+    return { kind: 'not-listed' };
+  return { kind: 'unknown' };
 }
 export function validateMerchantApplicationInput(value: unknown): NuniMerchantApplicationInput {
   const fail = (): never => {

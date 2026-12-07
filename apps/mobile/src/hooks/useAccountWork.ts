@@ -24,7 +24,11 @@ const SIGNED_OUT: AccountWorkOverview = { roles: [], failed: false, pending: fal
  * 「我的工作」：依目前 nuni 帳號的伺服器證據產生，與網頁共用 shared/accountWork。
  * 換帳號、登出或 session 失效時立即清空，晚到的舊回應不會寫入新帳號畫面。
  */
-export function useAccountWork(auth: NuniAuth | null): AccountWorkState {
+export function useAccountWork(
+  auth: NuniAuth | null,
+  /** 只需要店家資料的入口（例如抽屜）可以不讀授課課程。 */
+  { readTeaching = true }: { readTeaching?: boolean } = {},
+): AccountWorkState {
   const session =
     auth && auth.session && !auth.loading && !auth.error && !auth.pendingLogout
       ? auth.session
@@ -47,7 +51,9 @@ export function useAccountWork(auth: NuniAuth | null): AccountWorkState {
     const run = ++generation.current;
     if (!scope || !accountId || !context || !request) return;
     let cancelled = false;
-    void loadAccountWorkEvidence((path, input) => request(path, context, input), accountId)
+    void loadAccountWorkEvidence((path, input) => request(path, context, input), accountId, {
+      readTeaching,
+    })
       .then((evidence) => {
         if (cancelled || run !== generation.current) return;
         if (isSessionCurrent && !isSessionCurrent(accountId, context)) return;
@@ -68,7 +74,7 @@ export function useAccountWork(auth: NuniAuth | null): AccountWorkState {
     return () => {
       cancelled = true;
     };
-  }, [scope, accountId, context, request, isSessionCurrent, attempt]);
+  }, [scope, accountId, context, request, isSessionCurrent, attempt, readTeaching]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   if (!scope) return { ...SIGNED_OUT, evidence: null, retry };

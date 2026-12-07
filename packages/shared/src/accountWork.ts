@@ -69,7 +69,13 @@ export type AccountMerchantLocation = {
 };
 
 export type AccountMerchantApplication = {
+  /** 每筆申請自己的識別碼；同品牌、同狀態的兩筆申請也不會混在一起。 */
+  applicationId: string;
+  tenantId: string;
   brandName: string;
+  locationName: string;
+  /** 核准後的門市；回應沒有提供時保持未知，不用 tenant 猜。 */
+  locationId?: string;
   state: MerchantApplicationState;
   stateLabel: string;
 };
@@ -201,7 +207,11 @@ export async function loadAccountWorkEvidence(
         ? {
             status: 'ok',
             items: applications.items.map((item) => ({
+              applicationId: item.applicationId,
+              tenantId: item.tenantId,
               brandName: item.brandName,
+              locationName: item.locationName,
+              ...(item.locationId ? { locationId: item.locationId } : {}),
               state: item.state,
               stateLabel: merchantApplicationStateLabel(item.state),
             })),
@@ -304,9 +314,20 @@ export function resolveAccountWork({
   }
 
   const stores = evidence?.stores.status === 'ok' ? evidence.stores.items : [];
+  // 已核准且門市已在清單上的申請，就是那間門市本身，不再另算一筆申請。
+  // 只用 tenant＋location 對應；申請沒有 locationId 時照樣列出，不猜是哪一間。
+  const listedLocations = new Set(stores.map((store) => `${store.tenantId}:${store.locationId}`));
   const applications =
     evidence?.applications.status === 'ok'
-      ? evidence.applications.items.filter((item) => OPEN_APPLICATION_STATES.has(item.state))
+      ? evidence.applications.items.filter(
+          (item) =>
+            OPEN_APPLICATION_STATES.has(item.state) &&
+            !(
+              item.state === 'approved' &&
+              item.locationId !== undefined &&
+              listedLocations.has(`${item.tenantId}:${item.locationId}`)
+            ),
+        )
       : [];
   if (stores.length || applications.length) {
     const summary = [
@@ -366,7 +387,7 @@ export function availableAssistantWorkContexts(
 /**
  * 校方工作（課務申訴、公告、宿舍）由學校連線授權，所以「校方人員登入」連到學校連線，
  * 完成後回首頁「我的工作」。另一個「校方帳號」（/auth/account?method=school）
- * 目前只提供學校資訊，不會開啟這些工作。
+ * 本身不會開啟這些工作；它的帳號頁只列出學校連線或 nuni 帳號已確認的工作，並提供這兩個入口。
  */
 export const SCHOOL_STAFF_SIGN_IN_PATH = '/login?reconnect=school&returnUrl=%2F';
 

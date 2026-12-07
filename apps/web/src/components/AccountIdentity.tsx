@@ -153,9 +153,9 @@ function IdentityReader({
               </li>
             ))}
             {applications.map((item) => (
-              <li key={`${item.brand}:${item.progress}`}>
+              <li key={item.id}>
                 <Link href="/merchant/workspace">
-                  {item.brand} · {item.progress}
+                  {item.brand}／{item.location} · {item.progress}
                 </Link>
               </li>
             ))}

@@ -8,6 +8,7 @@ import {
   schoolWorkLinks,
   loadAccountWorkEvidence,
   resolveAccountWork,
+  type AccountMerchantApplication,
   type AccountWorkEvidence,
 } from '@campus/shared/src/accountWork';
 
@@ -26,6 +27,21 @@ const store = {
   statusLabel: '營業中',
   open: true,
 };
+let applicationSequence = 0;
+const app = (
+  brandName: string,
+  state: AccountMerchantApplication['state'],
+  stateLabel: string,
+  extra: Partial<AccountMerchantApplication> = {},
+): AccountMerchantApplication => ({
+  applicationId: `fma-${++applicationSequence}`,
+  tenantId: 'tenant-1',
+  brandName,
+  locationName: `${brandName}門市`,
+  state,
+  stateLabel,
+  ...extra,
+});
 
 describe('resolveAccountWork', () => {
   it('shows no extra work for a confirmed student-only account', () => {
@@ -45,9 +61,7 @@ describe('resolveAccountWork', () => {
           { courseId: 'cw_2', title: '程式設計', role: 'co-teacher' as const },
         ]),
         stores: ok([store]),
-        applications: ok([
-          { brandName: '新店', state: 'needs-information' as const, stateLabel: '需要補件' },
-        ]),
+        applications: ok([app('新店', 'needs-information', '需要補件')]),
         merchantNextStep: { title: '1 筆申請需要補件', description: '…', section: 'applications' },
       },
     });
@@ -71,9 +85,7 @@ describe('resolveAccountWork', () => {
       evidence: {
         teaching: ok([{ courseId: 'cw_1', title: '資料庫', role: 'co-teacher' as const }]),
         stores: ok([]),
-        applications: ok([
-          { brandName: '新店', state: 'submitted' as const, stateLabel: '已送出' },
-        ]),
+        applications: ok([app('新店', 'submitted', '已送出')]),
       },
     });
     expect(overview.roles[0].summary).toBe('資料庫');
@@ -90,13 +102,44 @@ describe('resolveAccountWork', () => {
       evidence: {
         ...none,
         applications: ok([
-          { brandName: '舊店', state: 'rejected' as const, stateLabel: '未通過' },
-          { brandName: '另一店', state: 'withdrawn' as const, stateLabel: '已撤回' },
+          app('舊店', 'rejected', '未通過'),
+          app('另一店', 'withdrawn', '已撤回'),
         ]),
       },
     });
     expect(overview.roles).toEqual([]);
     expect(accountWorkAccessGuideFor(overview).map((entry) => entry.id)).toContain('merchant');
+  });
+
+  it('counts an approved application once its own location is listed, matched by tenant and location', () => {
+    const overview = resolveAccountWork({
+      isPlatformOperator: false,
+      evidence: {
+        ...none,
+        stores: ok([store]),
+        applications: ok([app('阿英餐廳', 'approved', '已核准', { locationId: 'loc-1' })]),
+      },
+    });
+    expect(overview.roles[0].summary).toBe('1 間已授權門市');
+  });
+
+  it('never pairs an approved application with another location of the same tenant', () => {
+    const overview = resolveAccountWork({
+      isPlatformOperator: false,
+      evidence: {
+        ...none,
+        stores: ok([store]),
+        applications: ok([
+          // 同一 tenant 的另一個地點，門市還沒出現。
+          app('二館', 'approved', '已核准', { locationId: 'loc-2' }),
+          // 回應沒有 locationId：不用 tenant 猜，照樣列為申請。
+          app('三館', 'approved', '已核准'),
+          // 不同 tenant 的同一個 locationId 也不是同一間。
+          app('外校', 'approved', '已核准', { tenantId: 'tenant-2', locationId: 'loc-1' }),
+        ]),
+      },
+    });
+    expect(overview.roles[0].summary).toBe('1 間已授權門市 · 3 筆進駐申請');
   });
 
   it('keeps a failed lookup as unknown instead of an empty work list', () => {
@@ -243,6 +286,60 @@ describe('loadAccountWorkEvidence', () => {
     const overview = resolveAccountWork({ evidence, isPlatformOperator: false });
     expect(overview.failed).toBe(false);
     expect(overview.roles.map((role) => role.id)).toEqual(['merchant']);
+  });
+
+  it('keeps each application identity and its approved location for exact matching', async () => {
+    const transport = vi.fn(async (path: string) => {
+      if (path === 'merchant-applications')
+        return {
+          applications: [
+            {
+              tenantId: 'tenant-1',
+              applicationId: 'fma-approved',
+              brandName: '阿英餐廳',
+              locationName: '二館',
+              locationId: 'loc-2',
+              state: 'approved',
+              reviewerNote: '',
+              submittedAt: '2026-10-09T00:00:00Z',
+            },
+            {
+              tenantId: 'tenant-1',
+              applicationId: 'fma-pending',
+              brandName: '阿英餐廳',
+              locationName: '三館',
+              locationId: null,
+              state: 'submitted',
+              reviewerNote: '',
+              submittedAt: '2026-10-09T00:00:00Z',
+            },
+          ],
+        };
+      return { workspaces: [] };
+    });
+    const evidence = await loadAccountWorkEvidence(transport, account, { readTeaching: false });
+    expect(evidence.applications).toEqual({
+      status: 'ok',
+      items: [
+        {
+          applicationId: 'fma-approved',
+          tenantId: 'tenant-1',
+          brandName: '阿英餐廳',
+          locationName: '二館',
+          locationId: 'loc-2',
+          state: 'approved',
+          stateLabel: '已核准，請確認營運設定',
+        },
+        {
+          applicationId: 'fma-pending',
+          tenantId: 'tenant-1',
+          brandName: '阿英餐廳',
+          locationName: '三館',
+          state: 'submitted',
+          stateLabel: '已送出',
+        },
+      ],
+    });
   });
 
   it('isolates a failing source and omits the merchant next step', async () => {
