@@ -36,6 +36,23 @@ const ACCEPTED_COMMIT = 'c7b94826a1d22cb1caf259a341c596ae9ef98ac0';
 const LINKS = process.platform !== 'win32';
 // One of them makes a commit in a scratch tree.
 const GIT = spawnSync('git', ['--version']).status === 0;
+// A pipe for the tests of /dev/stdin, with no shell: Python writes the bytes of argv[1] into the stdin of the
+// command argv[2:], as `cat file | command` would. (What spawnSync() passes as input arrives on a socket, which
+// cannot be opened by the name /dev/stdin, and a named FIFO would block a second open instead of reading nothing.)
+// A command that ends without reading all of it is not an error, as for cat.
+const PYTHON = 'python3';
+const HAS_PIPE = spawnSync(PYTHON, ['-I', '-c', 'pass']).status === 0;
+const PIPE_INTO = [
+  'import subprocess, sys',
+  'data = open(sys.argv[1], "rb").read()',
+  'child = subprocess.Popen(sys.argv[2:], stdin=subprocess.PIPE)',
+  'try:',
+  '    child.stdin.write(data)',
+  '    child.stdin.close()',
+  'except BrokenPipeError:',
+  '    pass',
+  'sys.exit(child.wait())',
+].join('\n');
 // Hand-written after training as regression examples; they are not acceptance evidence.
 const SERVED_EXAMPLES: [string, string][] = [
   ['學生證不見了怎麼辦 有人撿到嗎', 'get_lost_found'],
@@ -837,16 +854,13 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
   });
   const run = (script: string, parameters: string[], from = folder) =>
     spawnSync(process.execPath, [join(from, script), ...parameters], { encoding: 'utf8', timeout: 60_000 });
-  // A file piped into a command by a shell. (What spawnSync() passes as input arrives on a socket, which
-  // cannot be opened by the name /dev/stdin, and a named FIFO would block a second open instead of reading
-  // nothing.) The script is a fixed string; the file and the command are positional parameters, which the
-  // shell quotes: nothing in them is expanded. The case below holds this.
+  // A file piped into a command (PIPE_INTO); the case below holds that names and arguments arrive as given.
   const pipeInto = (file: string, command: string[]) =>
-    spawnSync('/bin/sh', ['-c', 'cat "$0" | "$@"', file, ...command], { encoding: 'utf8', timeout: 60_000 });
+    spawnSync(PYTHON, ['-I', '-c', PIPE_INTO, file, ...command], { encoding: 'utf8', timeout: 60_000 });
   const piped = (file: string, parameters: string[]) =>
     pipeInto(file, [process.execPath, join(folder, 'evaluate.mjs'), ...parameters]);
 
-  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('pipes a file without expanding its name or the arguments', () => {
+  it.skipIf(!existsSync('/dev/stdin') || !HAS_PIPE)('pipes a file without expanding its name or the arguments', () => {
     // Any expansion would create this file in the directory the shell runs in or in the scratch tree.
     const marker = `nuni-pipe-expanded-${process.pid}`;
     const traces = [join(process.cwd(), marker), join(folder, marker)];
@@ -957,7 +971,7 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
 
   // A pipe can be read once. Its bytes are checked like those of a file, and what is parsed are the bytes
   // that were checked: a second read would find the pipe empty and parse nothing.
-  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('checks what arrives through a pipe, and parses what it checked', () => {
+  it.skipIf(!existsSync('/dev/stdin') || !HAS_PIPE)('checks what arrives through a pipe, and parses what it checked', () => {
     const calls = [
       ['rules', '--data', '/dev/stdin', '--output', output],
       ['parity', '--data', rows, '--python-scores', '/dev/stdin', '--output', output],
@@ -982,7 +996,7 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
 
   // One digest stands for a name in a report, so no name is taken twice: a pipe is empty the second time,
   // and the report would record the digest of nothing for the rows that were parsed under that name.
-  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('refuses a name that is given twice', () => {
+  it.skipIf(!existsSync('/dev/stdin') || !HAS_PIPE)('refuses a name that is given twice', () => {
     const twice = [
       ['rules', '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
       // The same name once the path is normalised.
