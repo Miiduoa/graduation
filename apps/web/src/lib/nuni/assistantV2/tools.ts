@@ -2,7 +2,7 @@ import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food
 import { operationSignal, withOperationSignal } from './operation';
 import { genericOrderQuestion, informationKinds } from './information';
 import { withoutDeclinedPlanning } from './planningIntent';
-import { augmentToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
+import { augmentReadToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
 import { augmentWithToolRouter, type ToolRouterLabel } from './toolRouter';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
@@ -637,7 +637,7 @@ export function selectTools(question: string, simulation: boolean, schoolId = ''
   // The first retriever keeps its own scope: requests whose rule-routed domains it knows.
   const retrievalTools = new Set<string>(Object.values(TOOL_RETRIEVAL_DOMAINS).flat());
   const suggested = requested.some((name) => !retrievalTools.has(name))
-    ? [] : augmentToolSelection(question, existing).slice(existing.length);
+    ? [] : augmentReadToolSelection(question, existing).slice(existing.length);
   // One curated list stays without the map reader: a request for a campus lookup (圖書館, 怎麼走 or 地圖)
   // for which the rule layer lists the campus entry and the runner reads the map entry itself before the
   // model is asked. A request that reaches this point has no public-course clause, so this is the
