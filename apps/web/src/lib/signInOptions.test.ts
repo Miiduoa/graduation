@@ -78,6 +78,18 @@ it('preserves the default school lookup without a selected campus and never enab
   expect(result.current).toMatchObject({ studentId: false, google: false, error: false });
 });
 
+it.each([true, false, 'true', undefined])('uses only explicit campus account capability and retires it on school change (%s)', async value => {
+  request.mockResolvedValue({ studentId: false, campusAccountLogin: value });
+  const view = renderHook(({ schoolId }) => useSignInOptions(schoolId, true, 'school'), {
+    initialProps: { schoolId: 'pu' },
+  });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  expect(view.result.current.campusAccountLogin).toBe(value === true);
+  view.rerender({ schoolId: 'ntu' });
+  expect(view.result.current.campusAccountLogin).toBe(false);
+  view.unmount();
+});
+
 it.each([null, {}, { google: true }, { studentId: 'true' }, []])(
   'requires an explicit boolean school capability even without Google: %j',
   async (value) => {

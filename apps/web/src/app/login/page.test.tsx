@@ -21,6 +21,7 @@ const { replace, signIn, state } = vi.hoisted(() => ({
     user: { uid: 'one' } as { uid: string } | null,
     studentId: false,
     tronClassWorkspace: false,
+    campusAccountLogin: false,
     loading: false,
     optionsLoading: false,
     optionsError: false,
@@ -111,6 +112,7 @@ vi.mock('@/lib/signInOptions', async (original) => ({
     google: true,
     studentId: ready && state.studentId && schoolId !== 'ntu',
     tronClassWorkspace: state.tronClassWorkspace,
+    campusAccountLogin: state.campusAccountLogin,
     loading: state.optionsLoading || !ready,
     error: state.optionsError,
     retry: state.retryOptions,
@@ -123,6 +125,7 @@ beforeEach(() => {
   state.user = { uid: 'one' };
   state.studentId = false;
   state.tronClassWorkspace = false;
+  state.campusAccountLogin = false;
   state.loading = false;
   state.optionsLoading = false;
   state.optionsError = false;
@@ -144,6 +147,44 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
+
+it('offers ready campus account sign-in before Google while the separate Ecampus student source remains paused', () => {
+  state.params = new URLSearchParams({ returnUrl: '/' });
+  state.selectedSchoolId = 'pu';
+  state.user = null;
+  state.campusAccountLogin = true;
+  vi.mocked(isPuEcampusDataFetchEnabled).mockReturnValue(false);
+  render(<LoginPage />);
+  const campus = screen.getByRole('link', { name: '使用靜宜帳號登入' });
+  expect(campus.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2F');
+  expect(campus.compareDocumentPosition(screen.getByTestId('platform-sign-in')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(signIn).not.toHaveBeenCalled();
+});
+
+it('offers explicit linking to the existing nuni account for a platform destination', () => {
+  state.params = new URLSearchParams({ returnUrl: '/tronclass' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.platformSession = { platformAccountId: 'pa_current' };
+  render(<LoginPage />);
+  expect(screen.getByRole('link', { name: '連結靜宜帳號' }).getAttribute('href')).toBe(
+    '/auth/platform/campus?returnUrl=%2Ftronclass');
+  expect(screen.queryByRole('link', { name: '使用靜宜帳號登入' })).toBeNull();
+});
+
+it.each(['other-school', 'academic-task', 'directory-loading', 'session-error', 'pending-logout']) (
+  'does not advertise campus account login outside its verified scope (%s)', mode => {
+    state.params = new URLSearchParams({ returnUrl: mode === 'academic-task' ? '/grades?tab=semester' : '/' });
+    state.selectedSchoolId = mode === 'other-school' ? 'ntu' : 'pu';
+    state.user = null;
+    state.campusAccountLogin = true;
+    state.schoolDirectoryLoading = mode === 'directory-loading';
+    state.platformError = mode === 'session-error' ? 'offline' : '';
+    state.platformPendingLogout = mode === 'pending-logout';
+    render(<LoginPage />);
+    expect(screen.queryByRole('link', { name: '使用靜宜帳號登入' })).toBeNull();
+  },
+);
 it('signs in the development emulator fixture through the normal SDK path without prefilling school fields', async () => {
   vi.stubEnv('NODE_ENV', 'development');
   state.emulator = true;

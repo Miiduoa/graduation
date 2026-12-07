@@ -5,6 +5,7 @@ contacts a school or enables the production writer. See README.md for setup.
 """
 import asyncio
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -1164,7 +1165,8 @@ async def run_browser(origin):
         sourceTree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=ROOT, text=True).strip(),
         sourceParents=subprocess.check_output(['git','show','-s','--format=%P','HEAD'], cwd=ROOT, text=True).strip().split(),
         prHead=os.environ.get('TRONCLASS_PR_HEAD_SHA'),
-        buildId=(ROOT/'apps/web/.next/BUILD_ID').read_text().strip(), kind='actual Next standalone; synthetic intercepted API responses',
+        buildId=(ROOT/'apps/web/.next/BUILD_ID').read_text().strip(),
+        kind='actual Next standalone workspace and isolated campus login components; synthetic APIs',
         realSchoolRequests=False, syntheticClock=STAMP, captures=[], scenarios=[], pageErrors=[], consoleErrors=[], passed=False)
     try:
         async with async_playwright() as p:
@@ -1337,6 +1339,15 @@ async def run_browser(origin):
             await run_public_classroom_scenario(browser, origin, report)
             for width, theme in [(390, 'light'), (1440, 'dark')]:
                 await run_activity_index_scenario(browser, origin, report, width, theme)
+            coursework_names = [scenario['name'] for scenario in report['scenarios']]
+            spec = importlib.util.spec_from_file_location('campus_login_browser',
+                ROOT/'scripts/tronclass/campus-login-browser/check.py')
+            if spec is None or spec.loader is None:
+                raise RuntimeError('Campus login browser checks could not be loaded')
+            campus_login = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(campus_login)
+            report['campusLogin'] = await campus_login.run_campus_login_checks(browser, report, OUT, NODE)
+            assert len(report['scenarios']) == len(coursework_names) + campus_login.EXPECTED_SCENARIOS
             await browser.close()
         expected_scenarios = [
             f'{width}-{theme}-{mode}'
@@ -1349,7 +1360,7 @@ async def run_browser(origin):
             '390-public-coursework-entry',
             '390-light-activity-index', '1440-dark-activity-index',
         ]
-        assert [scenario['name'] for scenario in report['scenarios']] == expected_scenarios, \
+        assert coursework_names == expected_scenarios, \
             'Preserve all 23 existing scenarios in order, then verify both activity-index scenarios'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
