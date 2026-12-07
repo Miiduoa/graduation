@@ -24,7 +24,7 @@ import {
 } from '@/lib/transit';
 import { campusBusStops, campusPlaceCategories, findCampusPlaces } from './places';
 import { GUIDE_STARTERS } from './starters';
-import { detectGuideTopics, topicNeedsSchool } from './topics';
+import { asksWhere, detectGuideTopics, topicNeedsSchool } from './topics';
 import type {
   GuideAnswer,
   GuideBlock,
@@ -58,7 +58,8 @@ export type GuideLoaders = {
   cafeterias(schoolId: string): Promise<{ cafeterias: GuideShop[]; menus: GuideMenuItem[] }>;
   transit(query: TransitQuery, signal: AbortSignal): Promise<TransitResult>;
   /** Device-local timetable; 0 is today, 1 is tomorrow. */
-  schedule(dayOffset: number): GuideSchedule;
+  /** May wait for the device's saved timetable to finish loading. */
+  schedule(dayOffset: number): GuideSchedule | Promise<GuideSchedule>;
   courses(
     question: string,
     schoolId: string,
@@ -136,10 +137,11 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
   const wantsConvenience = CONVENIENCE.test(normalized);
   const wantsNow = /現在|目前|這個時間|還有開|開著/.test(normalized);
   const nowMinutes = taipeiMinutes(ctx.now);
+  // Sold-out dishes are not food options; "加蛋", "加起司" are add-ons, not a meal.
+  const isOffered = (item: GuideMenuItem) =>
+    item.available !== false && !item.soldOut && !/^加/.test(item.name);
   const itemMatches = (item: GuideMenuItem) => {
-    if (item.available === false || item.soldOut) return false;
-    // "加蛋", "加起司" are add-ons, not something to eat on their own.
-    if (/^加/.test(item.name)) return false;
+    if (!isOffered(item)) return false;
     if (budget !== null && !(typeof item.price === 'number' && item.price <= budget)) return false;
     const haystack = `${item.name} ${item.category ?? ''} ${item.description ?? ''}`;
     if (wantsDrink && !/茶|咖啡|拿鐵|奶|汁|飲/.test(haystack)) return false;
@@ -151,15 +153,16 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     const hours = parseShopHours(shop);
     const open = hours ? nowMinutes >= hours.from && nowMinutes < hours.to : null;
     const menu = catalog.menus.filter((item) => item.cafeteriaId === shop.id);
+    const offered = menu.filter(isOffered);
     // With a budget, the fullest meal that still fits comes first.
-    const picks = menu.filter(itemMatches).sort((a, b) =>
+    const picks = offered.filter(itemMatches).sort((a, b) =>
       budget !== null ? (b.price ?? 0) - (a.price ?? 0) : 0);
     const nameHit = wantsConvenience
       ? CONVENIENCE_SHOP.test(shop.name)
       : wantsDrink
         ? /咖啡|茶|飲/.test(shop.name)
         : terms.length > 0 && terms.every((term) => `${shop.name} ${shop.intro ?? ''}`.includes(term));
-    return { shop, hours, open, menu, picks, nameHit };
+    return { shop, hours, open, menu, offered, picks, nameHit };
   });
   const matched = filtered
     ? rows.filter((row) => {
@@ -173,7 +176,9 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     .sort((a, b) => Number(b.open === true) - Number(a.open === true));
 
   const cards: GuideCard[] = shown.slice(0, 6).map((row) => {
-    const pool = budget !== null ? (matched.length ? row.picks : []) : matched.length && filtered ? row.picks : row.menu;
+    // With a budget only verified in-budget items count; an unfiltered list shows what is on offer.
+    const pool =
+      budget !== null ? (matched.length ? row.picks : []) : matched.length && filtered ? row.picks : row.offered;
     const samples = pool.slice(0, 3);
     const tags: string[] = [];
     if (row.open === true) tags.push('營業時段內');
@@ -251,16 +256,23 @@ function answerPlace(question: string, ctx: GuideContext, schoolId: string): Gui
     ];
   }
   const info = getPublicSchoolInfo(schoolId, ctx.schoolName);
-  const official = getOfficialCampusMapUrl(schoolId);
-  const links: GuideLink[] = [mapLink];
-  if (official) links.push(external('校方校園地圖', official));
-  if (info) links.push(external('在 Google 地圖開啟', buildPublicSchoolMapsSearchUrl(info)));
   return [
     text(info
       ? `${ctx.schoolName}還沒有逐棟的校內地圖資料。學校位置在 ${formatPublicSchoolAddress(info)}。`
       : `${ctx.schoolName}還沒有逐棟的校內地圖資料。`),
-    { kind: 'links', links },
+    { kind: 'links', links: mapLinks(ctx, schoolId) },
   ];
+}
+
+/** Where to look when no place card answers "在哪": our map, then the school's own and Google's. */
+function mapLinks(ctx: GuideContext, schoolId: string): GuideLink[] {
+  const links: GuideLink[] = [link(ctx, '打開校園地圖', '/map')];
+  if (campusPlaceCategories(schoolId).length) return links;
+  const info = getPublicSchoolInfo(schoolId, ctx.schoolName);
+  const official = getOfficialCampusMapUrl(schoolId);
+  if (official) links.push(external('校方校園地圖', official));
+  if (info) links.push(external('在 Google 地圖開啟', buildPublicSchoolMapsSearchUrl(info)));
+  return links;
 }
 
 /* --------------------------------- 圖書館 --------------------------------- */
@@ -289,6 +301,9 @@ function answerLibrary(question: string, ctx: GuideContext, schoolId: string): G
     if (library.accountUrl) links.push(external('我的借閱', library.accountUrl));
   }
   links.push(link(ctx, '圖書館頁面', '/library'));
+  // Asked how to get there, but this campus has no card for the building: offer the maps.
+  const wayfinding = !cards.length && asksWhere(question, 'library');
+  if (wayfinding) links.unshift(...mapLinks(ctx, schoolId));
   const name = library?.name ?? `${ctx.schoolName}圖書館`;
   const lead = /幾點|開到|開館|閉館|時間|有開/.test(question)
     ? `${name}的開館時間會隨學期與假日調整，以館方當天公告為準：`
@@ -296,7 +311,9 @@ function answerLibrary(question: string, ctx: GuideContext, schoolId: string): G
       ? `可以直接到${name}的館藏系統查「${keyword}」：`
       : cards.length
         ? `${name}在這裡：`
-        : `${name}的常用入口：`;
+        : wayfinding
+          ? `${name}的位置可以從地圖找，常用入口也在這裡：`
+          : `${name}的常用入口：`;
   return [text(lead), ...(cards.length ? [{ kind: 'cards' as const, cards }] : []), { kind: 'links', links }];
 }
 
@@ -395,10 +412,10 @@ async function answerBus(question: string, ctx: GuideContext, schoolId: string):
 
 /* ---------------------------------- 課表 ---------------------------------- */
 
-function answerSchedule(question: string, ctx: GuideContext): GuideBlock[] {
+async function answerSchedule(question: string, ctx: GuideContext): Promise<GuideBlock[]> {
   const dayOffset = /後天/.test(question) ? 2 : /明天|明日/.test(question) ? 1 : 0;
   const day = ['今天', '明天', '後天'][dayOffset];
-  const schedule = ctx.loaders.schedule(dayOffset);
+  const schedule = await ctx.loaders.schedule(dayOffset);
   const timetable = link(ctx, '打開課表', '/timetable');
   if (schedule.status === 'unavailable')
     return [text('這台裝置的課表現在讀不到，可以到課表頁重新整理。'), { kind: 'links', links: [timetable] }];
@@ -463,12 +480,15 @@ function answerSchool(ctx: GuideContext, schoolId: string): GuideBlock[] {
 const HELP_TEXT =
   '可以直接問我校園裡的事：哪裡有東西吃、某棟樓怎麼走、公車怎麼搭、圖書館的入口，還有你存在這台裝置的課表。作業、成績這類個人資料，登入後我才看得到。';
 
-function topicFollowups(topics: readonly GuideTopic[]): string[] {
+function topicFollowups(topics: readonly GuideTopic[], schoolId: string | null): string[] {
+  // Only suggest what this campus can answer: named buildings need its place
+  // data, and the two stations are where Providence students actually go.
+  const mapped = schoolId !== null && campusPlaceCategories(schoolId).length > 0;
   const pool: Record<GuideTopic, string[]> = {
     dining: ['100 元以內吃什麼', '哪裡有咖啡'],
-    library: ['圖書館開到幾點', '哪裡可以影印'],
-    bus: ['怎麼去沙鹿車站', '怎麼去台中車站'],
-    place: ['體育館在哪', '哪裡可以停車'],
+    library: ['圖書館開到幾點', ...(mapped ? ['哪裡可以影印'] : [])],
+    bus: schoolId === 'pu' ? ['怎麼去沙鹿車站', '怎麼去台中車站'] : [],
+    place: mapped ? ['體育館在哪', '哪裡可以停車'] : [],
     schedule: ['明天有什麼課', '下一堂課在哪'],
     private: ['今天有什麼課', '現在哪裡有東西吃'],
     events: ['現在哪裡有東西吃'],
@@ -489,6 +509,48 @@ function topicFollowups(topics: readonly GuideTopic[]): string[] {
   return result.slice(0, 4);
 }
 
+/* ------------------------------ 一句話問幾件事 ------------------------------ */
+
+type ServiceAction = ReturnType<typeof getQuickCampusActions>[number];
+
+/** Pages a visitor can use without an account. */
+const OPEN_TO_VISITORS: ReadonlySet<ServiceAction['access']> = new Set(['public', 'device']);
+const BORROWING = /借書|續借|還書/;
+// The wording the shared service intent reads as declining or cancelling a request.
+const DECLINES_BORROWING = /(?:不要|不想要?|不打算|不用|不需要|不必|別|取消)(?:再|幫我|去|辦理){0,3}(?:借書|續借|還書)/;
+const CANCELS = /(?:算了|不用了|取消|不要了)(?=$|[，。！？、；,.!?;])/;
+
+/** In-app path of a link, without the campus query. */
+const pathOf = (href: string) => href.split(/[?#]/, 1)[0];
+
+/** In-app pages an answer already links, from its link rows and its cards. */
+function inAppPaths(blocks: readonly GuideBlock[]): string[] {
+  return blocks
+    .flatMap((block) =>
+      block.kind === 'links'
+        ? block.links
+        : block.kind === 'cards'
+          ? block.cards.flatMap((card) => (card.link ? [card.link] : []))
+          : [],
+    )
+    .filter((item) => !item.external)
+    .map((item) => pathOf(item.href));
+}
+
+/**
+ * "教室在哪裡，借書以及算了": the borrowing was taken back. The topic rules are
+ * literal and would still answer it, so the service intent — which already
+ * left the library out — decides.
+ */
+function takesBackLibrary(question: string, actions: readonly ServiceAction[]): boolean {
+  const asked = question.normalize('NFKC');
+  return (
+    BORROWING.test(asked) &&
+    (DECLINES_BORROWING.test(asked) || CANCELS.test(asked)) &&
+    !actions.some((action) => pathOf(action.href) === '/library')
+  );
+}
+
 /**
  * Answer a visitor's question from public campus data and this device's own
  * timetable. Nothing here reads an account; private topics return a sign-in step.
@@ -503,7 +565,7 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
       if (courses) {
         return {
           blocks: courses.read ? [{ kind: 'courses', read: courses.read }] : [text(courses.content)],
-          followups: topicFollowups([]),
+          followups: topicFollowups([], ctx.schoolId),
         };
       }
     } catch {
@@ -511,7 +573,10 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
     }
   }
 
-  const topics = detectGuideTopics(asked, ctx.schoolId);
+  // The service intent shared with search reads a sentence clause by clause.
+  const actions = getQuickCampusActions(asked);
+  const detected = detectGuideTopics(asked, ctx.schoolId);
+  const topics = takesBackLibrary(asked, actions) ? detected.filter((topic) => topic !== 'library') : detected;
   if (!ctx.schoolId && (topics.length === 0 || topics.some(topicNeedsSchool))) {
     const priv = topics.includes('private');
     return {
@@ -539,7 +604,7 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
         blocks.push({ kind: 'signin', reason: '作業、成績、通知這些個人資料，登入後才看得到。' });
         break;
       case 'schedule':
-        blocks.push(...answerSchedule(asked, ctx));
+        blocks.push(...(await answerSchedule(asked, ctx)));
         break;
       case 'dining':
         blocks.push(...(await answerDining(asked, ctx, schoolId)));
@@ -570,19 +635,30 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
         break;
     }
   }
-  if (!blocks.length) {
-    const actions = getQuickCampusActions(asked).slice(0, 3);
-    if (actions.length) {
-      blocks.push(text('這題我還不能直接回答，這些頁面可以處理：'), {
+  if (blocks.length) {
+    // A second request in the same sentence ("圖書館在哪？宿舍要報修") still gets its page.
+    // Wayfinding is left to the answers above, which know whether this campus has map data.
+    const linked = new Set(['/map', ...inAppPaths(blocks)]);
+    const missed = actions.filter(
+      (action) => OPEN_TO_VISITORS.has(action.access) && !linked.has(pathOf(action.href)),
+    );
+    if (missed.length) {
+      blocks.push(text('這些頁面也幫得上忙：'), {
         kind: 'links',
-        links: actions.map((action) => link(ctx, action.name, action.href)),
+        links: missed.map((action) => link(ctx, action.name, action.href)),
       });
-    } else {
-      blocks.push(
-        text('這題我還答不了。我目前能回答校內餐廳、地點、公車、圖書館和你存在這台裝置的課表；其他問題可以到服務搜尋找找。'),
-        { kind: 'links', links: [link(ctx, '搜尋所有服務', `/search?q=${encodeURIComponent(asked.slice(0, 80))}`)] },
-      );
     }
+  } else if (actions.length) {
+    blocks.push(text('這題我還不能直接回答，這些頁面可以處理：'), {
+      kind: 'links',
+      links: actions.slice(0, 3).map((action) => link(ctx, action.name, action.href)),
+    });
+  } else {
+    blocks.push(
+      text('這題我還答不了。我目前能回答校內餐廳、地點、公車、圖書館和你存在這台裝置的課表；其他問題可以到服務搜尋找找。'),
+      { kind: 'links', links: [link(ctx, '搜尋所有服務', `/search?q=${encodeURIComponent(asked.slice(0, 80))}`)] },
+    );
   }
-  return { blocks, followups: topicFollowups(topics).filter((item) => item !== asked) };
+  // Never suggest what was just asked, alone or as part of a longer sentence.
+  return { blocks, followups: topicFollowups(topics, ctx.schoolId).filter((item) => !asked.includes(item)) };
 }

@@ -232,9 +232,9 @@
 .dock {
   position: sticky;
   bottom: 0;
-  display: grid;
-  gap: 8px;
-  padding: 10px 0 4px;
+  /* The guide's own gap already separates it from the thread and the tools. */
+  margin-block: -6px;
+  padding: 10px 0 6px;
   background: var(--bg);
 }
 

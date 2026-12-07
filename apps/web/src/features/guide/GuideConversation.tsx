@@ -38,14 +38,36 @@ type InlineDraft = { text: string; setText: Dispatch<SetStateAction<string>> };
 
 const DAY_MS = 86_400_000;
 
+/** How long a timetable question waits for the device's records before giving up. */
+const SCHEDULE_WAIT_MS = 8_000;
+
 /** Classes saved on this device for the browsing campus; no account is read. */
-function useGuideSchedule(): (dayOffset: number) => GuideSchedule {
+function useGuideSchedule(): (dayOffset: number) => Promise<GuideSchedule> {
   const personal = usePersonalTodayRecords();
   const latest = useRef(personal);
+  const waiting = useRef<Array<() => void>>([]);
   useEffect(() => {
     latest.current = personal;
+    if (personal.loaded || personal.error) waiting.current.splice(0).forEach((resume) => resume());
   });
-  return useCallback((dayOffset: number): GuideSchedule => {
+  useEffect(() => {
+    const queue = waiting.current;
+    return () => queue.splice(0).forEach((resume) => resume());
+  }, []);
+  return useCallback(async (dayOffset: number): Promise<GuideSchedule> => {
+    const settled = () => latest.current.loaded || Boolean(latest.current.error);
+    // A question can arrive before the saved timetable has been read. An unread
+    // timetable is not an empty one, so wait for it instead of answering "none".
+    if (!settled()) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, SCHEDULE_WAIT_MS);
+        waiting.current.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      if (!settled()) return { status: 'unavailable' };
+    }
     const { imported, manual, error, schoolId } = latest.current;
     if (error) return { status: 'unavailable' };
     const records = [...imported.records, ...(manual ?? [])].filter(
@@ -350,6 +372,8 @@ export function GuideConversation({
           <CampusIcon name="arrow" size={18} />
         </button>
       </form>
+      </div>
+      {/* Below the pinned composer, so a short or zoomed window keeps its room for the answer. */}
       <div className={styles.tools}>
         {/* A transcript only fills the field; the visitor still reads it and sends it. */}
         <VoiceDictationButton onTranscript={(spoken) => setText(spoken.slice(0, 1000))} />
@@ -359,7 +383,6 @@ export function GuideConversation({
           </LoginLink>
           後，還能查作業、成績與通知，並請助理代辦事情。
         </p>
-      </div>
       </div>
     </section>
   );

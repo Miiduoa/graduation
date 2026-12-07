@@ -62,6 +62,10 @@ it.each([
   ['今天要上什麼課？', ['schedule']],
   ['我要交作業', ['private']],
   ['明天沒課，想讀書再吃飯', ['library', 'dining']],
+  ['我要借書。教室在哪裡？', ['library', 'place']],
+  ['教室怎麼走？我要續借', ['place', 'library']],
+  ['現在哪裡有東西吃，教室在哪', ['dining', 'place']],
+  ['想喝咖啡，哪裡有', ['dining']],
   ['哈囉', ['greeting']],
   ['幫我寫一首詩', []],
 ])('reads %s as %j', (question, expected) => {
@@ -106,6 +110,29 @@ it('lists every campus shop, open ones first, with a link to each menu', async (
   expect(cards(answer)[0]).toMatchObject({ meta: '宜園 B1 · 06:00–13:30', tags: ['營業時段內'] });
   expect(cards(answer)[1].link?.href).toBe('/cafeteria/brunch?schoolId=pu&campus=pu');
   expect(cards(answer)[1].tags).toEqual(['可線上點餐']);
+});
+
+it('never presents sold-out or unavailable dishes, or add-ons, as food options', async () => {
+  const cafeterias = vi.fn(async () => ({
+    cafeterias: shops,
+    menus: [
+      { name: '加蛋', cafeteriaId: 'brunch', price: 15 },
+      { name: '限量牛排', cafeteriaId: 'brunch', price: 180, soldOut: true },
+      { name: '季節鬆餅', cafeteriaId: 'brunch', price: 90, available: false },
+      { name: '火腿蛋餅', cafeteriaId: 'brunch', price: 40 },
+      { name: '鐵板麵套餐', cafeteriaId: 'brunch', price: 100 },
+    ],
+  }));
+  const brunch = (answer: GuideAnswer) => cards(answer).find((card) => card.title === '好好日子早午餐');
+  // The default starter is not filtered, so it reads the whole menu.
+  const all = await answerGuideQuestion('現在哪裡有東西吃', context({}, { cafeterias }));
+  expect(brunch(all)?.lines).toEqual(['火腿蛋餅　$40', '鐵板麵套餐　$100']);
+  // A search that matches nothing falls back to every shop, with the same rule.
+  const fallback = await answerGuideQuestion('想吃甜點', context({}, { cafeterias }));
+  expect(texts(fallback)).toContain('沒找到「甜點」');
+  expect(brunch(fallback)?.lines).toEqual(['火腿蛋餅　$40', '鐵板麵套餐　$100']);
+  // The shop still links to its full menu.
+  expect(brunch(all)?.link?.label).toBe('看菜單');
 });
 
 it('keeps a budget answer to real meals that fit, fullest first', async () => {
@@ -245,11 +272,74 @@ it('answers several things asked at once, in the order they were asked', async (
   expect(titles).toContain('早安山丘');
 });
 
+const paths = (answer: GuideAnswer) =>
+  links(answer).filter((item) => !item.external).map((item) => item.href.split('?')[0]);
+
+it('answers a second request made in the same sentence instead of dropping it', async () => {
+  // Borrowing is answered by the library; the classroom question still gets the map.
+  const borrow = await answerGuideQuestion('我要借書。教室在哪裡？', context());
+  expect(texts(borrow)).toContain('圖書館');
+  expect(paths(borrow)).toEqual(expect.arrayContaining(['/library', '/map']));
+  // A service the answers above did not link is offered once, by its own name.
+  const repair = await answerGuideQuestion('圖書館開到幾點？宿舍要報修', context());
+  expect(texts(repair)).toContain('這些頁面也幫得上忙');
+  expect(links(repair).at(-1)).toEqual({ label: '宿舍', href: '/dormitory?schoolId=pu&campus=pu' });
+  const bus = await answerGuideQuestion('圖書館怎麼走？公車何時到？', context());
+  expect(paths(bus).filter((path) => path === '/bus')).toHaveLength(1);
+  expect(paths(bus).filter((path) => path === '/library')).toHaveLength(1);
+  expect(texts(bus)).not.toContain('這些頁面也幫得上忙');
+});
+
+it('offers a map for the way to the library on a campus without building data', async () => {
+  const ntu = { schoolId: 'ntu', schoolName: '臺灣大學', search: 'schoolId=ntu&campus=ntu' };
+  const way = await answerGuideQuestion('圖書館怎麼走？', context(ntu));
+  expect(cards(way)).toHaveLength(0);
+  expect(texts(way)).toContain('位置可以從地圖找');
+  expect(links(way)[0]).toEqual({ label: '打開校園地圖', href: '/map?schoolId=ntu&campus=ntu' });
+  expect(paths(way)).toContain('/library');
+  // Opening hours are not directions, and directions to somewhere else are not the library's.
+  expect(paths(await answerGuideQuestion('圖書館開到幾點', context(ntu)))).not.toContain('/map');
+  const classroom = await answerGuideQuestion('教室怎麼走？我要續借', context(ntu));
+  expect(texts(classroom)).not.toContain('位置可以從地圖找');
+  expect(paths(classroom).filter((path) => path === '/map')).toHaveLength(1);
+});
+
+it('does not send a visitor to account-only pages from a mixed question', async () => {
+  const answer = await answerGuideQuestion('圖書館在哪？我要交作業', context());
+  expect(kinds(answer)).toContain('signin');
+  expect(paths(answer)).not.toContain('/classroom');
+});
+
+it('drops a library request the visitor took back in the same sentence', async () => {
+  for (const question of ['教室在哪裡，借書以及算了', '教室在哪裡？我不要借書了']) {
+    const answer = await answerGuideQuestion(question, context());
+    expect(paths(answer), question).toContain('/map');
+    expect(paths(answer), question).not.toContain('/library');
+    expect(links(answer).some((item) => item.external), question).toBe(false);
+    expect(texts(answer), question).not.toContain('館藏');
+  }
+  // Declining one action does not cancel another that is still wanted.
+  const kept = await answerGuideQuestion('我不想借書，想還書', context());
+  expect(paths(kept)).toContain('/library');
+  // "特別" is not "別借書": asking where to borrow is still a library question.
+  const where = await answerGuideQuestion('借書的地方在哪，有什麼特別規定', context());
+  expect(cards(where)[0]).toMatchObject({ id: 'pu-library' });
+});
+
 it('admits what it cannot answer and points to service search instead of guessing', async () => {
   const answer = await answerGuideQuestion('幫我寫一首詩', context());
   expect(texts(answer)).toContain('這題我還答不了');
   expect(links(answer)[0].href).toContain('/search?q=');
   expect(answer.followups.length).toBeGreaterThan(0);
+});
+
+it('only suggests follow-ups the campus can answer', async () => {
+  const pu = await answerGuideQuestion('圖書館怎麼走？公車何時到？', context());
+  expect(pu.followups).toEqual(['圖書館開到幾點', '哪裡可以影印', '怎麼去沙鹿車站', '怎麼去台中車站']);
+  // Another campus has neither Providence's stations nor its building data.
+  const ntu = { schoolId: 'ntu', schoolName: '臺灣大學', search: 'schoolId=ntu&campus=ntu' };
+  const other = await answerGuideQuestion('圖書館怎麼走？公車何時到？', context(ntu));
+  expect(other.followups).toEqual(['圖書館開到幾點', '現在哪裡有東西吃']);
 });
 
 it('does not suggest the question that was just asked', async () => {

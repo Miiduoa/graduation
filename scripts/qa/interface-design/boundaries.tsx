@@ -189,9 +189,16 @@ export const fetchAssistantWritePermissions = unavailableFirebase;
 export const watchAccountNotifications = () => () => {};
 export const watchMessagingSession = unavailableFirebase;
 export const notificationDestination = () => null;
-export const usePersonalTodayRecords = () => {
-  throw new Error('The fixture supplies StudentToday records directly');
+// StudentToday receives its records directly. The visitor assistant still reads
+// this device's saved timetable to answer "今天有什麼課"; the fixture has none.
+const noSavedRecords = {
+  imported: { records: [], loading: false, error: '', retry() {} },
+  manual: [],
+  retry() {},
+  loaded: true,
+  error: '',
 };
+export const usePersonalTodayRecords = () => ({ ...noSavedRecords, schoolId: state.schoolId });
 export const interpretCampusRequest = async () => {
   throw new Error('Semantic network is disabled in the interface fixture');
 };

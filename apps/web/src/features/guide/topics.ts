@@ -17,6 +17,11 @@ const GREETING = /^(?:嗨|哈囉|你好|您好|hi|hello|hey|安安|早安|午安
 const LOCATING = /在哪|哪裡|哪裏|哪邊|怎麼走|位置|地圖|幾樓|怎麼去|怎麼到|如何(?:去|到|前往)/;
 const TRAVEL = /怎麼(?:去|到|搭|坐)|如何(?:去|到|前往)/;
 const EATING = /吃|喝|菜單|便當|賣什麼|餓/;
+const CLAUSE_END = /[，。！？、；,.!?;]/;
+/** Topics whose own answer says where to go. */
+const OWN_LOCATION: ReadonlySet<GuideTopic> = new Set(['dining', 'library', 'bus']);
+/** A kind of place on campus, as opposed to a bare "哪裡有" that continues the previous clause. */
+const SOMEWHERE = /教室|大樓|館|中心|宿舍|廁所|洗手間|停車|辦公室|校門|操場|球場|地圖/;
 
 function normalize(question: string): string {
   return question.normalize('NFKC').trim();
@@ -50,12 +55,31 @@ export function detectGuideTopics(question: string, schoolId: string | null): Gu
   } else if (locating && !has('dining') && !has('library') && !has('bus')) {
     // No known place was named: leaving campus is a bus question, the rest is a map search.
     hits.push({ topic: TRAVEL.test(text) && !/教室|大樓|樓/.test(text) ? 'bus' : 'place', at: locating.index });
+  } else if (locating) {
+    // Food, the library and buses answer their own "在哪". A separate clause that names
+    // somewhere else ("我要借書。教室在哪裡？") is a second question, for the map.
+    let offset = 0;
+    for (const clause of text.split(CLAUSE_END)) {
+      const asks = LOCATING.exec(clause);
+      if (asks && SOMEWHERE.test(clause) && !RULES.some(([topic, names]) => OWN_LOCATION.has(topic) && names.test(clause))) {
+        hits.push({ topic: 'place', at: offset + asks.index });
+        break;
+      }
+      offset += clause.length + 1;
+    }
   }
   return hits
     .sort((a, b) => a.at - b.at)
     .map((hit) => hit.topic)
     .filter((topic, index, all) => all.indexOf(topic) === index)
     .slice(0, 3);
+}
+
+/** One clause both names the topic and asks where it is or how to get there. */
+export function asksWhere(question: string, topic: GuideTopic): boolean {
+  const names = RULES.find(([name]) => name === topic)?.[1];
+  return names !== undefined &&
+    normalize(question).split(CLAUSE_END).some((clause) => LOCATING.test(clause) && names.test(clause));
 }
 
 /** Topics that cannot be answered without knowing the campus. */
