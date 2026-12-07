@@ -27,7 +27,7 @@ describe('an evening word alone does not request a personal event', () => {
     ['明晚7點的活動在哪', notice('公開活動')],
     ['明晚有什麼活動', notice('公開活動')],
     ['今晚吃什麼', notice('餐廳')],
-    ['今晚學餐還有開嗎', ''],
+    ['今晚學餐還有開嗎', notice('餐廳')],
   ])('%s', async (question, expected) => {
     const result = await ask(question);
     expect(result.answer).not.toContain('個人事件');
@@ -45,6 +45,7 @@ describe('an evening word alone does not request a personal event', () => {
     // More than eight tools: the evening word no longer takes a primary slot.
     ['今晚查教材、社團、公車和點餐菜單', '查教材、社團、公車和點餐菜單'],
     ['明晚的活動、公告、社團和教材', '活動、公告、社團和教材'],
+    ['今晚學餐還有開嗎', '學餐還有開嗎'],
   ])('selects the same tools for %s as for %s', (evening, plain) => {
     expect(selectTools(evening, false)).toEqual(selectTools(plain, false));
     expect(selectTools(evening, true)).toEqual(selectTools(plain, true));
@@ -58,10 +59,22 @@ describe('an evening word alone does not request a personal event', () => {
   });
 
   it('lets retrieval augment a question with no rule-matched domain', () => {
-    const question = '今晚學餐還有開嗎';
+    const question = '今晚怎麼了';
     expect(toolSelectionNotice(question, true, [])).toBe('');
     expect(selectTools(question, false))
       .toEqual(augmentToolSelection(question, ['get_today_context', 'propose_open_page']));
+  });
+
+  it('routes 學餐 through get_dining and still prepares no personal-event card', async () => {
+    const question = '今晚學餐還有開嗎';
+    expect(selectTools(question, false)).toContain('get_dining');
+    expect(selectTools(question, false)).not.toContain('propose_personal_event');
+    const result = await ask(question);
+    expect(result.cards).toEqual([]);
+    expect(result.steps.map((step) => step.name)).not.toContain('propose_personal_event');
+    expect(result.answer).not.toContain('寫作業');
+    expect(result.answer).toContain('本輪尚未查詢：餐廳');
+    expect(result.writes).toHaveLength(0);
   });
 });
 
