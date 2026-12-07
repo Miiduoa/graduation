@@ -489,7 +489,18 @@ function ScopedQuickCampusEntry({
                 <Pressable
                   key={action.destination}
                   accessibilityRole="button"
-                  accessibilityLabel={`前往${action.label}，${action.description}`}
+                  accessibilityLabel={[
+                    `前往${action.label}，${action.description}`,
+                    ...(action.accessNote && !action.description.includes(action.accessNote)
+                      ? [action.accessNote]
+                      : []),
+                    ...(semantic?.previews ?? [])
+                      .filter(preview => preview.destination === action.destination)
+                      .flatMap(preview => [
+                        `${preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：${preview.message}`,
+                        ...preview.items.map(item => item.title + (item.detail ? ' · ' + item.detail : '')),
+                      ]),
+                  ].join('，')}
                   onPress={() => open(action)}
                   style={({ pressed }) => ({
                     flexDirection: 'row', alignItems: 'center', paddingVertical: 13,

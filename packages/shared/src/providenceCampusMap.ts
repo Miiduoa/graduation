@@ -18,9 +18,19 @@ const MAX_PLACE_IDENTITY_DISPLACEMENT_METERS = 50;
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const DEGREES_TO_RADIANS = Math.PI / 180;
 
+function validPlaceCoordinates(place: CampusMapPlaceLike): boolean {
+  return Number.isFinite(place.lat) && Math.abs(place.lat) <= 90 &&
+    Number.isFinite(place.lng) && Math.abs(place.lng) <= 180;
+}
+
+const bundledBusStopIds = new Set(PROVIDENCE_BUS_STOPS.map((stop) => stop.id));
+
 function samePlaceCoordinates(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boolean {
   // Local tangent-plane distance is accurate at campus scale. Reject corrupt
   // coordinates; an invalid marker must not inherit a source or hide a bus stop.
+  // Runtime records may arrive from Firestore or old caches despite the TS type.
+  // Arithmetic coerces numeric strings; do not grant official provenance to them.
+  if (!validPlaceCoordinates(a) || !validPlaceCoordinates(b)) return false;
   const northMeters = (a.lat - b.lat) * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
   const eastMeters = (a.lng - b.lng) * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS *
     Math.cos((a.lat + b.lat) / 2 * DEGREES_TO_RADIANS);
@@ -29,6 +39,9 @@ function samePlaceCoordinates(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boo
 }
 
 function sameOptionalPlaceField(a: string | undefined, b: string | undefined): boolean {
+  // An omitted or blank label is valid; an unexpected runtime type is not.
+  if ((a !== undefined && typeof a !== 'string') ||
+      (b !== undefined && typeof b !== 'string')) return false;
   const label = (value: string | undefined) => {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim();
@@ -37,14 +50,31 @@ function sameOptionalPlaceField(a: string | undefined, b: string | undefined): b
   return label(a) === label(b);
 }
 
-function samePlaceIdentity(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boolean {
+// A dated stop source identifies a specific set of directional stop records.
+// Legacy markers with no explicit IDs retain the existing location-based match;
+// when IDs are present, a changed or malformed set must not inherit that source.
+function matchesPublishedTransitIdentity(published: ProvidencePlace, marker: CampusMapPlaceLike): boolean {
+  if (published.category !== '公車站' ||
+      !Object.prototype.hasOwnProperty.call(marker, 'transitStopIds')) return true;
+  const ids = (marker as CampusMapPlaceLike & { transitStopIds?: unknown }).transitStopIds;
+  const expected = published.transitStopIds;
+  if (!expected?.length || !Array.isArray(ids) || ids.length !== expected.length) return false;
+  const unmatched = new Set(expected);
+  // Iteration visits sparse slots; deleting also rejects repeated IDs.
+  for (const id of ids) {
+    if (typeof id !== 'string' || !unmatched.delete(id)) return false;
+  }
+  return unmatched.size === 0;
+}
+
+function samePlaceIdentity(a: ProvidencePlace, b: CampusMapPlaceLike): boolean {
   // Only provenance is withheld when a marker's identity, category or location
   // differs; the marker itself stays visible. Blank building/floor labels are
   // the same as omitted fields.
   return a.id === b.id && a.name === b.name && a.category === b.category &&
     sameOptionalPlaceField(a.building, b.building) &&
     sameOptionalPlaceField(a.floor, b.floor) &&
-    samePlaceCoordinates(a, b);
+    samePlaceCoordinates(a, b) && matchesPublishedTransitIdentity(a, b);
 }
 
 function allBundledProvidencePlaces(): readonly ProvidencePlace[] {
@@ -52,6 +82,8 @@ function allBundledProvidencePlaces(): readonly ProvidencePlace[] {
 }
 
 function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePlace | undefined {
+  // A cache migration may temporarily provide no marker, or a non-record value.
+  if (!location || typeof location !== 'object' || Array.isArray(location)) return undefined;
   return allBundledProvidencePlaces().find((entry) => samePlaceIdentity(entry, location));
 }
 
@@ -68,12 +100,31 @@ const HALL_UNIT_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
   ['8', ['校長室', '副校長室', '秘書室', '研發處', '人事室']],
 ]);
 
+// Library floor directory (checked 2026-12-06):
+// https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw
+// Facility aliases locate the building only; no room coordinates or access claims.
+const LIBRARY_FACILITY_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
+  ['b2', ['自習室', '期刊室']],
+  ['b1', ['期刊室']],
+  ['1', ['流通櫃檯', '借還書服務', '自助借書機']],
+  ['2', ['數位學習中心', '音樂欣賞室']],
+  ['3', ['討論室']],
+  ['4', ['討論室']],
+  ['6', ['討論室']],
+  ['8', ['討論室']],
+  ['10', ['蓋夏廳']],
+]);
+
 const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; description: string }>([
   ['pu-zhugu', {
     terms: [...HALL_UNIT_TERMS_BY_FLOOR.values()].flat(),
     // https://c067.pu.edu.tw/p/412-1121-4218.php (unit locations)
     // https://csim.pu.edu.tw/ and https://csie.pu.edu.tw/ (common department abbreviations)
     description: '校史資料室公布的單位位置：4樓 資訊管理學系（資管系）、人工智慧應用學系；5樓 資訊工程學系（資工系）；6樓 資訊學院、台灣文學系、管理碩士在職專班（EMBA）；7樓 會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處；8樓 校長室、副校長室、秘書室、研發處、人事室。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-library', {
+    terms: [...new Set([...LIBRARY_FACILITY_TERMS_BY_FLOOR.values()].flat())],
+    description: '圖書館公布的設施位置：B2 自習室、B2／B1 期刊室、1樓借還書服務及自助借書機、2樓數位學習中心及音樂欣賞室、3／4／6／8樓討論室、10樓蓋夏廳。僅供找校舍參考，不代表室內定位或通行資訊。',
   }],
   ['pu-renyuan', {
     // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
@@ -116,6 +167,7 @@ export function providencePublishedDepartmentSearchTerms(
 // https://b007.pu.edu.tw/
 const PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR = new Map<string, ReadonlyMap<string, readonly string[]>>([
   ['pu-zhugu', HALL_UNIT_TERMS_BY_FLOOR],
+  ['pu-library', LIBRARY_FACILITY_TERMS_BY_FLOOR],
   ['pu-wenxing', new Map([
     ['2', ['綜合業務組', '教務處綜合業務組']],
     ['3', ['學生事務處', '學務處']],
@@ -125,7 +177,7 @@ const PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR = new Map<string, ReadonlyMap<strin
   ])],
 ]);
 
-/** Published office aliases for an explicit floor; not a POI floor field. */
+/** Published unit or facility aliases for an explicit floor; not a POI floor field. */
 export function providencePublishedDepartmentFloorSearchTerms(
   schoolId: string,
   location: CampusMapPlaceLike,
@@ -144,9 +196,10 @@ function samePlace(a: CampusMapPlaceLike, b: ProvidencePlace): boolean {
       a.name !== b.name || !samePlaceCoordinates(a, b)) return false;
   if (!Object.prototype.hasOwnProperty.call(a, 'transitStopIds')) return true;
   const ids = (a as CampusMapPlaceLike & { transitStopIds?: unknown }).transitStopIds;
-  if (!Array.isArray(ids) || ids.length === 0 ||
-      !ids.every((id: unknown) => typeof id === 'string' && id.trim() === id && id.length > 0)) {
-    return false;
+  if (!Array.isArray(ids) || ids.length === 0) return false;
+  // Array.every skips sparse slots. A partial cache must not hide a known stop.
+  for (const id of ids) {
+    if (typeof id !== 'string' || id.trim() !== id || id.length === 0) return false;
   }
   return Boolean(b.transitStopIds?.length &&
     b.transitStopIds.every((id) => ids.includes(id)));
@@ -163,13 +216,27 @@ export function withProvidenceCampusPlaces(
   locations: readonly CampusMapPlaceLike[],
 ): CampusMapPlaceLike[] {
   if (schoolId !== 'pu') return [...locations];
-  const base: readonly CampusMapPlaceLike[] = locations.length ? locations : PROVIDENCE_CAMPUS_PLACES;
+  // A nonempty but malformed cache is not a confirmed empty server response.
+  // Drop unrenderable records without replacing the remaining server catalog.
+  const base: readonly CampusMapPlaceLike[] = locations.length
+    ? locations.filter((place) => place != null && typeof place === 'object' &&
+        !Array.isArray(place) && typeof place.id === 'string' && place.id.trim() !== '' &&
+        typeof place.name === 'string' && place.name.trim() !== '' &&
+        // A malformed cached row with the exact bundled stop ID would hide
+        // the dated transit marker and could offer an invalid navigation target.
+        // Keep valid server rows authoritative, including moved stops.
+        (!bundledBusStopIds.has(place.id) || validPlaceCoordinates(place)))
+    : PROVIDENCE_CAMPUS_PLACES;
+  const idCounts = new Map<string, number>();
+  for (const place of base) {
+    idCounts.set(place.id, (idCounts.get(place.id) ?? 0) + 1);
+  }
   // Do not overwrite server descriptions or attach official unit facts to
   // ambiguous/reused POIs. Unit locations do not establish indoor routes.
   const merged = base.map((place) => {
     const published = PUBLISHED_BUILDING_UNITS.get(place.id);
     if (!published || !findBundledProvidencePlace(place) ||
-        base.filter((candidate) => candidate.id === place.id).length !== 1 ||
+        idCounts.get(place.id) !== 1 ||
         typeof place.description !== 'string' || place.description.trim()) return place;
     return { ...place, description: published.description };
   });
