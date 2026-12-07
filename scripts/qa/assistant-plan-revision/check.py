@@ -1220,12 +1220,14 @@ async def controlled_native_smooth_tab_case(page):
         await no_overflow(page)
         return evidence
     finally:
-        native = await button.evaluate('''node => {
+        native = await bounded_cleanup(button.evaluate('''node => {
           const probe=node.__qaNativeSmoothScroll;
           probe?.stop('case ended');
           return probe?.evidence ?? null;
-        }''')
-        if native is not None:
+        }'''))
+        if native is CLEANUP_UNAVAILABLE:
+            evidence['nativeSmoothScrollUnavailable'] = f'no answer within {CLEANUP_SECONDS}s'
+        elif native is not None:
             evidence['nativeSmoothScroll'] = native
         (OUT / f'{name}-evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding='utf-8')
 
@@ -1400,10 +1402,11 @@ async def revision_native_focus_policy_case(page):
         await page.screenshot(path=str(OUT / f'{name}-restored-global-policy.png'), full_page=False)
         return evidence
     finally:
-        evidence['scrollPolicyProbe'] = await page.evaluate('''() => {
+        probe = await bounded_cleanup(page.evaluate('''() => {
           const probe=window.__qaRevisionScrollPolicy;probe?.stop();
           return probe?{requests:probe.requests,checkpoints:probe.checkpoints}:null;
-        }''')
+        }'''))
+        evidence['scrollPolicyProbe'] = {'unavailable': CLEANUP_SECONDS} if probe is CLEANUP_UNAVAILABLE else probe
         (OUT / f'{name}-evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
@@ -2114,6 +2117,19 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
         server.shutdown()
         server.server_close()
     print(json.dumps({'passed': len(report['cases']), 'runKind': report['runKind'], 'artifacts': str(OUT)}, ensure_ascii=False))
+
+
+# Evidence reads in cleanup run while a failure may already be propagating. Each one is
+# bounded so a wedged page cannot turn that failure into a silent stall.
+CLEANUP_SECONDS = 10
+CLEANUP_UNAVAILABLE = object()
+
+
+async def bounded_cleanup(awaitable):
+    try:
+        return await asyncio.wait_for(awaitable, CLEANUP_SECONDS)
+    except asyncio.TimeoutError:
+        return CLEANUP_UNAVAILABLE
 
 
 STALL_EXIT_CODE = 3
