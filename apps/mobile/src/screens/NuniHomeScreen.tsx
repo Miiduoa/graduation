@@ -98,6 +98,7 @@ function NuniHomeComposer({
           <View style={s.composer} testID="nuni-home-composer">
             <TextInput
               ref={input}
+              testID="nuni-home-input"
               accessibilityLabel="想交給 nuni 的事"
               placeholder="問 nuni 任何校園的事"
               placeholderTextColor={theme.colors.muted}

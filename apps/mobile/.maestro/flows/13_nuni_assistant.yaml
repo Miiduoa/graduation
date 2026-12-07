@@ -16,9 +16,10 @@ tags: [smoke, nuni, assistant]
     direction: DOWN
     centerElement: true
     timeout: 20000
-- assertVisible: '說出或輸入想做的事'
+- assertVisible:
+    id: today-task-input
 - tapOn:
-    text: '說出或輸入想做的事'
+    id: today-task-input
 - inputText: 'library hours'
 - extendedWaitUntil:
     visible: '清除快速需求'
@@ -46,14 +47,15 @@ tags: [smoke, nuni, assistant]
 - takeScreenshot: nuni_home
 
 - tapOn:
-    text: '想交給 nuni 的事'
+    id: nuni-home-input
 - inputText: 'library hours today'
 - tapOn:
     id: nuni-home-send
     enabled: true
 
 - extendedWaitUntil:
-    visible: '詢問校園助理'
+    visible:
+      id: assistant-composer-input
     timeout: 30000
 - assertNotVisible:
     id: nuni-home

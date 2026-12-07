@@ -400,6 +400,7 @@ function ScopedQuickCampusEntry({
         />
         <TextInput
           ref={input}
+          testID={workspace ? 'today-task-input' : undefined}
           accessibilityLabel="說出或輸入想做的事"
           accessibilityHint={
             canAsk ? '可使用鍵盤聽寫，送出後在這裡查看回答。' : '輸入需求，尋找校園服務。'

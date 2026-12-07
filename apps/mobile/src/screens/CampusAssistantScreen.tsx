@@ -2268,6 +2268,7 @@ function AssistantConversation({
           >
             <TextInput
               ref={composerInput}
+              testID="assistant-composer-input"
               accessibilityLabel="詢問校園助理"
               value={draft}
               maxLength={1600}

@@ -60,6 +60,7 @@ tags: [smoke, auth]
       text: '^個人資料$'
     direction: DOWN
     timeout: 20000
+    centerElement: true
 - tapOn: '個人資料'
 - extendedWaitUntil:
     visible: '基本資訊'
@@ -72,6 +73,7 @@ tags: [smoke, auth]
       id: me-school-sign-out
     direction: DOWN
     timeout: 20000
+    centerElement: true
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:
     id: me-school-sign-out
