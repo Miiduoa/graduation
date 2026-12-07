@@ -1,24 +1,21 @@
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { NuniError } from '@campus/shared/src/nuni';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import {
-  compareTronClassHomework,
+  compareTronClassCoursework,
   tronClassCourseLabel,
   tronClassCourseMeta,
+  tronClassCourseRoleLabel,
   tronClassCourseStatusLabel,
-  tronClassHomeworkState,
-  type TronClassHomeworkState,
+  tronClassCourseworkState,
+  type TronClassCourseworkState,
 } from '@campus/shared/src/tronClassWorkspacePresentation';
-import {
-  compareTronClassExams,
-  tronClassExamKindLabel,
-  tronClassExamResultLabel,
-  tronClassExamWindowLabel,
-  type TronClassCourseExams,
-  type TronClassExamItem,
-} from '@campus/shared/src/tronClassCourseExams';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { tcBuildScoreUrl } from '@campus/shared/src/tronClassCourseLinks';
+import { getSchoolTronClassEntry } from '@campus/shared/src/schoolLearningPlatforms';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { AIButton, AICard, AIHero, AIRow, AIScreen, aiTokens } from '../ui/aiFirst';
@@ -48,6 +45,11 @@ import {
   TronClassAssignmentPanel,
   tronClassNativeTime,
 } from './tronclass/TronClassAssignmentPanel';
+import { TronClassSchoolAccount, TronClassSchoolForm } from './tronclass/TronClassSchoolForm';
+import { TronClassCourseExams } from './tronclass/TronClassCourseExams';
+import { TronClassCourseGrades } from './tronclass/TronClassCourseGrades';
+import { TronClassOtherActivities } from './tronclass/TronClassOtherActivities';
+import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
@@ -67,42 +69,60 @@ const field = {
 };
 
 const MAX_LOCAL_DRAFTS = 5;
-type HomeworkFilter = 'all' | TronClassHomeworkState;
-type CourseTab = 'homework' | 'announcements' | 'materials' | 'exams';
-const courseTabs: { value: CourseTab; label: string }[] = [
-  { value: 'homework', label: '作業' },
-  { value: 'announcements', label: '公告' },
-  { value: 'materials', label: '教材' },
-  { value: 'exams', label: '測驗' },
-];
-function examPeriod(item: TronClassExamItem): string {
-  if (item.opensAt && item.closesAt) return `${tronClassNativeTime(item.opensAt)} 至 ${tronClassNativeTime(item.closesAt)}`;
-  if (item.closesAt) return `${tronClassNativeTime(item.closesAt)} 截止`;
-  if (item.opensAt) return `${tronClassNativeTime(item.opensAt)} 開始`;
-  return '未提供作答時間';
-}
+const schoolPortal = getSchoolTronClassEntry('pu');
+type HomeworkFilter = 'all' | TronClassCourseworkState;
+const courseTabs = { homework: '作業', announcements: '公告', materials: '教材', exams: '測驗', school: '成績與其他活動' } as const;
+type CourseTab = keyof typeof courseTabs;
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
   { value: 'pending', label: '待繳交' },
   { value: 'overdue', label: '已過截止' },
   { value: 'unknown', label: '狀態待確認' },
   { value: 'submitted', label: '已繳交' },
+  { value: 'teaching', label: '授課作業' },
 ];
-const homeworkLabels: Record<TronClassHomeworkState, string> = {
+const homeworkLabels: Record<TronClassCourseworkState, string> = {
   pending: '待繳交', overdue: '已過截止・未繳交', unknown: '狀態待確認', submitted: '已繳交',
+  teaching: '授課作業 · 前往校方查看',
 };
 function isCourseAccessFailure(error: unknown): boolean {
   return error instanceof NuniError && error.code === 'TRONCLASS_COURSE_NOT_FOUND';
 }
 
-export function TronClassWorkspaceScreen() {
+type EntryProps = { initialCourse?: number | null; initialHomework?: number; initialTab?: CourseTab };
+type WorkspaceProps = EntryProps & { route?: { params?: Record<string, unknown> } };
+
+function courseRouteId(raw: unknown): number | undefined {
+  const id = typeof raw === 'string' && /^[1-9]\d{0,15}$/.test(raw) ? Number(raw) : raw;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+function workspaceEntry(params: Record<string, unknown> | undefined, fallback: EntryProps): EntryProps | null {
+  const { courseId, homeworkId, view, campus, schoolId, school } = params ?? {};
+  if ([campus, schoolId, school].some(id =>
+    id !== undefined && (typeof id !== 'string' || !isProvidenceSchoolId(id.toLowerCase())))) return null;
+  if (courseId === undefined && homeworkId === undefined && view === undefined) return fallback;
+  const course = courseRouteId(courseId);
+  const homework = courseRouteId(homeworkId);
+  if (course === undefined || (homeworkId !== undefined && homework === undefined)) return null;
+  if (view === undefined) return { initialCourse: course, initialHomework: homework };
+  if (homework !== undefined || (view !== 'announcements' && view !== 'materials' && view !== 'exams' && view !== 'school')) return null;
+  return { initialCourse: course, initialTab: view };
+}
+
+export function TronClassWorkspaceScreen({ route, ...fallback }: WorkspaceProps) {
   const navigation = React.useContext(NavigationContext);
-  if (isTronClassDataFetchEnabled()) return <EnabledTronClassWorkspace />;
+  const enabled = isTronClassDataFetchEnabled('student-workspace');
+  const entry = workspaceEntry(route?.params, fallback);
+  if (enabled && entry) {
+    return <EnabledTronClassWorkspace key={`${entry.initialCourse}:${entry.initialHomework}:${entry.initialTab}`}
+      {...entry} />;
+  }
 
   return (
     <AIScreen>
       <AICard>
-        <Text accessibilityRole="alert" style={copy}>此功能目前未開放</Text>
+        <Text accessibilityRole="alert" style={copy}>{enabled ? '這個連結的校園、課程或作業資料無法辨識。請返回重新選擇。' : '此功能目前未開放'}</Text>
         <AIButton label="返回" onPress={() => {
           if (!navigation) return;
           if (navigation.canGoBack()) {
@@ -118,7 +138,7 @@ export function TronClassWorkspaceScreen() {
 }
 
 /** One independently verified BFF owner, with platform-session precedence over Firebase. */
-function EnabledTronClassWorkspace() {
+function EnabledTronClassWorkspace({ initialCourse, initialHomework, initialTab }: EntryProps) {
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useNuniSession();
   const school = useAuth();
@@ -127,11 +147,15 @@ function EnabledTronClassWorkspace() {
   latest.current = { platform, school };
   const platformBlocked = platform.loading || !!platform.error || platform.pendingLogout;
   const platformSession = !platformBlocked ? platform.session : null;
+  const scopedProfile = initialCourse !== undefined && !!school.user && !platform.session;
+  const currentProfile = (auth: typeof school) => !auth.profileLoading &&
+    auth.profile?.uid === auth.user?.uid && isProvidenceSchoolId(auth.profile?.schoolId);
+  const correctProfile = !scopedProfile || currentProfile(school);
   const schoolUid =
     !platformBlocked &&
     !platform.session &&
     !school.loading &&
-    !school.tokenExpired &&
+    !school.tokenExpired && correctProfile &&
     school.user &&
     !school.user.uid.startsWith('demo_')
       ? school.user.uid
@@ -194,6 +218,7 @@ function EnabledTronClassWorkspace() {
         !auth.school.loading &&
         !auth.school.tokenExpired &&
         auth.school.user?.uid === uid &&
+        (!scopedProfile || currentProfile(auth.school)) &&
         isNativeTronClassFirebaseOwner(uid)
       );
     };
@@ -221,7 +246,7 @@ function EnabledTronClassWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
   useEffect(() => () => access?.controller.abort(), [access]);
-  if (platform.loading || (!platform.session && school.loading))
+  if (platform.loading || (!platform.session && (school.loading || (scopedProfile && school.profileLoading))))
     return (
       <AIScreen>
         <AICard>
@@ -245,6 +270,12 @@ function EnabledTronClassWorkspace() {
         </AICard>
       </AIScreen>
     );
+  if (!correctProfile && !platform.session) {
+    return <AIScreen><AICard title="請確認校園帳號">
+      <Text accessibilityRole="alert" style={copy}>目前無法確認你的靜宜校園身分。請重新登入，或使用 nuni 平台帳號連接玩課雲。</Text>
+      <AIButton label="返回" onPress={() => navigation?.goBack()} />
+    </AICard></AIScreen>;
+  }
   if (!access)
     return (
       <AIScreen>
@@ -257,18 +288,39 @@ function EnabledTronClassWorkspace() {
         </AICard>
       </AIScreen>
     );
-  return <NativeTronClassWorkspace key={scope} client={access.client} owner={owner} bindingConsent={bindingConsent} />;
+  return <NativeTronClassWorkspace key={scope} client={access.client} owner={owner} bindingConsent={bindingConsent} initialCourse={initialCourse} initialHomework={initialHomework} initialTab={initialTab} />;
 }
 
-function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
+function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse, initialHomework, initialTab }: EntryProps & {
   client: NativeTronClassClient;
   owner: string;
   bindingConsent: TronClassBindingConsent;
 }) {
   const navigation = React.useContext(NavigationContext);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
-  const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(null);
-  const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
+  const [snapshot, setSnapshotState] = useState<TronClassSnapshot | null>(null);
+  const [snapshotReadScope, setSnapshotReadScope] = useState<number | null>();
+  const latestSnapshot = useRef<TronClassSnapshot | null>(null);
+  function setSnapshot(next: React.SetStateAction<TronClassSnapshot | null>) {
+    // A pending directory request must see every accepted read or clear,
+    // including updates made before React commits the next render.
+    const value = typeof next === 'function' ? next(latestSnapshot.current) : next;
+    latestSnapshot.current = value;
+    if (value === null) setSnapshotReadScope(undefined);
+    setSnapshotState(value);
+  }
+  const [courseIndex, setCourseIndexState] = useState<TronClassCourseIndex | null>(null);
+  const latestCourseIndex = useRef<TronClassCourseIndex | null>(null);
+  function setCourseIndex(value: TronClassCourseIndex | null) {
+    latestCourseIndex.current = value;
+    setCourseIndexState(value);
+  }
+  const [schoolPage, setSchoolPage] = useState<{
+    url: string; title: string; revision: string; courseId: number; returnScope: number | null;
+    readSequence: number; visit: number;
+  } | null>(null);
+  const schoolPageVisit = useRef(0);
+  const [courseGradeRefreshKey, setCourseGradeRefreshKey] = useState(0);
   const [indexError, setIndexError] = useState('');
   const [indexLoading, setIndexLoading] = useState(false);
   const [account, setAccount] = useState('');
@@ -279,6 +331,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const [statusKnown, setStatusKnown] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [disconnectRevision, setDisconnectRevision] = useState<string | null>(null);
+  const [managingConnection, setManagingConnection] = useState(false);
   // Undefined until a read is requested. Null selects the cross-course homework overview.
   const [courseId, setCourseId] = useState<number | null>();
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
@@ -291,13 +344,16 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const [drafts, setDrafts] = useState<TronClassLocalDraft[]>([]);
   const retainedDrafts = useRef<TronClassLocalDraft[]>([]);
   const [courseLoading, setCourseLoading] = useState(false);
-  // Exams are read only when their tab is opened, and belong to one course and binding.
-  const [exams, setExams] = useState<TronClassCourseExams | null>(null);
-  const [examsLoading, setExamsLoading] = useState(false);
-  const [examsError, setExamsError] = useState('');
-  const examsRequest = useRef(0);
+  const [courseReadFailed, setCourseReadFailed] = useState(false);
   const [fileCache] = useState(() => new NativeTronClassFileCache());
+  const reviewedSchoolBinding = useRef<string | null>(null);
+  const reviewScope = connection?.connected && connection.studentKey && connection.revision
+    ? JSON.stringify([owner, connection.studentKey, connection.revision]) : null;
+  useEffect(() => { reviewedSchoolBinding.current = null; }, [reviewScope]);
+  const pendingEntry = useRef(initialCourse);
+  const pendingHomework = useRef(initialHomework);
   const courseRequest = useRef(0);
+  const courseController = useRef<AbortController | null>(null);
   const indexRequest = useRef(0);
   const directorySequence = useRef(0);
   const acceptedDirectorySequence = useRef(0);
@@ -310,6 +366,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const connectController = useRef<AbortController | null>(null);
   const refreshAfterInterruptedLogin = useRef(false);
   const current = () => mounted.current && client.isCurrent();
+  function invalidateCourseRead() {
+    ++courseRequest.current;
+    courseController.current?.abort();
+    courseController.current = null;
+  }
   const clearDrafts = () => {
     retainedDrafts.current = [];
     fileCache.clear();
@@ -340,6 +401,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     latestConnection.current = value;
     setConnection(value);
     setStatusKnown(true);
+    setManagingConnection(false);
     setAwaitingBindingConsent(false);
     if (value.connected) bindingConsent.accept(owner, value.revision, value.account);
     setAccount(value.account || '');
@@ -355,8 +417,37 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const data = await client.courses(value.revision);
       if (matches() && directoryOrder >= acceptedDirectorySequence.current) {
+        const retained = latestSnapshot.current;
+        // Returning to the directory clears coursework, but must keep the
+        // newer course choices and roles established by that read.
+        if ([retained, latestCourseIndex.current].some(value =>
+          value && Date.parse(value.fetchedAt) > Date.parse(data.fetchedAt))) return;
         acceptedDirectorySequence.current = directoryOrder;
+        if (retained && !data.partial && data.errors.length === 0) {
+          const roles = new Map(data.courses.map(course => [course.id, course.courseRole ?? 'unknown']));
+          if (retained.courses.some(course => !roles.has(course.id) ||
+            roles.get(course.id) !== (course.courseRole ?? 'unknown'))) {
+            invalidateCourseRead();
+            setSnapshot(null);
+            setSelected(null);
+            setCourseId(undefined);
+            setSchoolPage(null);
+            setCourseLoading(false);
+            setQuery('');
+            setHomeworkFilter('all');
+            setTab('homework');
+          }
+        }
         setCourseIndex(data);
+        const target = pendingEntry.current;
+        if (target !== undefined) {
+          if (target === null || data.courses.some((course) => course.id === target)) {
+            pendingEntry.current = undefined;
+            void readCourseData(value, target, initialTab);
+          } else {
+            setIndexError('目前的校方課程清單中找不到這門課，請重新整理或選擇其他課程。');
+          }
+        }
       }
     } catch (failure) {
       if (!matches()) return;
@@ -366,60 +457,42 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
     } finally { if (matches()) setIndexLoading(false); }
   }
-  function clearExams() {
-    ++examsRequest.current;
-    setExams(null);
-    setExamsLoading(false);
-    setExamsError('');
-  }
-  async function readExams(target: number) {
-    const binding = latestConnection.current;
-    if (!current() || !binding?.connected || !binding.revision) return;
-    const expectedRevision = binding.revision;
-    const run = ++examsRequest.current;
-    const matches = () => current() && examsRequest.current === run &&
-      latestConnection.current?.revision === expectedRevision;
-    setExamsLoading(true);
-    setExamsError('');
-    try {
-      const value = await client.exams(expectedRevision, target);
-      if (matches()) setExams(value);
-    } catch (failure) {
-      if (!matches()) return;
-      if (tronClassConnectionLost(failure)) lost(failure);
-      else if (isCourseAccessFailure(failure)) revokeCourseAccess();
-      else setExamsError(nativeTronClassError(failure));
-    } finally { if (matches()) setExamsLoading(false); }
-  }
-  function openTab(value: CourseTab) {
-    setTab(value);
-    if (value === 'exams' && typeof courseId === 'number' && exams?.courseId !== courseId && !examsLoading) {
-      void readExams(courseId);
-    }
-  }
-  async function readCourseData(connectionValue: TronClassConnection, target: number | null) {
+  async function readCourseData(connectionValue: TronClassConnection, target: number | null, targetTab: CourseTab = 'homework') {
     if (!connectionValue.connected || !connectionValue.revision) return;
     const expectedRevision = connectionValue.revision;
     const run = ++courseRequest.current;
+    courseController.current?.abort();
+    const controller = new AbortController();
+    courseController.current = controller;
     const directoryOrder = ++directorySequence.current;
     if (target !== courseId) {
       setQuery('');
       setHomeworkFilter('all');
-      setTab('homework');
+      setTab(targetTab);
       setSelected(null);
       setSnapshot(null);
-      clearExams();
     }
     setCourseId(target);
     setCourseLoading(true);
+    setCourseReadFailed(false);
     setError('');
-    const matches = () => current() && courseRequest.current === run &&
+    const matches = () => current() && !controller.signal.aborted && courseRequest.current === run &&
       latestConnection.current?.revision === expectedRevision;
     try {
-      const value = await client.sync(expectedRevision, target ?? undefined);
+      const value = await client.sync(expectedRevision, target ?? undefined, controller.signal);
       if (matches()) {
         setNow(Date.now());
+        setSnapshotReadScope(target);
         setSnapshot(value);
+        if (pendingHomework.current !== undefined && target === initialCourse) {
+          const row = value.homework.find((item) => item.courseId === target && item.id === pendingHomework.current);
+          if (row) {
+            pendingHomework.current = undefined;
+            setSelected(row);
+          } else {
+            setError('目前的課務資料找不到這份作業。你可以重新讀取這門課，或選擇其他作業。');
+          }
+        }
         if (directoryOrder >= acceptedDirectorySequence.current) {
           acceptedDirectorySequence.current = directoryOrder;
           const errors = value.errors.filter((issue) => issue.area === 'courses' && issue.courseId === null)
@@ -434,8 +507,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
-      else setError(nativeTronClassError(failure));
-    } finally { if (matches()) setCourseLoading(false); }
+      else {
+        setCourseReadFailed(true);
+        setError(nativeTronClassError(failure));
+      }
+    } finally {
+      if (matches()) setCourseLoading(false);
+      if (courseController.current === controller) courseController.current = null;
+    }
   }
   function recoverReadConflict(failure: unknown): boolean {
     if (!(failure instanceof NuniError) || failure.code !== 'TRONCLASS_BINDING_CHANGED') return false;
@@ -449,8 +528,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setDisconnectRevision(null);
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
-    clearExams();
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -460,6 +538,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
+    setSchoolPage(null);
     setAssignmentBusy(false);
     setStatusKnown(false);
     setReconnecting(true);
@@ -476,7 +555,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     refreshAfterInterruptedLogin.current = false;
     // A fresh status lookup invalidates any earlier unlink confirmation.
     setDisconnectRevision(null);
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -486,10 +565,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setBusy('正在讀取連接狀態…');
     setError('');
     setStatusKnown(false);
-    setAwaitingBindingConsent(false);
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
+    setSchoolPage(null);
     setPassword('');
     try {
       const value = await client.status();
@@ -549,6 +628,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
     return () => {
       mounted.current = false;
+      courseController.current?.abort();
+      courseController.current = null;
       if (connectController.current) {
         // A context refresh can remount this workspace for the same nuni owner.
         // The cancelled request may already have committed on the server.
@@ -585,7 +666,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const controller = new AbortController();
     connectController.current = controller;
     const matches = () => current() && connectController.current === controller && !controller.signal.aborted;
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -596,6 +677,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
+    setSchoolPage(null);
     let refreshConflict = false;
     try {
       const value = await client.connect(account, secret, connection?.revision ?? null, controller.signal);
@@ -655,7 +737,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (lock.current || assignmentBusy || !current() || !statusKnown || !connection?.revision ||
       disconnectRevision !== connection.revision || latestConnection.current?.revision !== disconnectRevision) return;
     lock.current = true;
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -667,6 +749,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
+    setSchoolPage(null);
     setPassword('');
     rememberedKey.current = null;
     setDisconnectRevision(null);
@@ -703,18 +786,27 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     }
   }
-  async function selectCourse(target: number | null) {
+  async function selectCourse(target: number | null, origin?: 'directory') {
     if (!current() || lock.current || assignmentBusy || !statusKnown || awaitingBindingConsent || !connection?.connected || !connection.revision) return;
     const directory = courseIndex?.courses ?? snapshot?.courses;
     if (target !== null && !directory?.some((course) => course.id === target)) return;
+    // Only an explicit directory selection dismisses the optional settings.
+    // Refreshes and recovery must retain their existing account-confirmation flow.
+    if (origin === 'directory') {
+      setManagingConnection(false);
+      setDisconnectRevision(null);
+    }
+    pendingEntry.current = undefined;
+    if (target !== initialCourse) pendingHomework.current = undefined;
     await readCourseData(connection, target);
   }
   function showCourseDirectory() {
     if (!current() || lock.current || assignmentBusy) return;
+    pendingHomework.current = undefined;
     // A late course response must not reopen private content after returning.
-    ++courseRequest.current;
-    clearExams();
+    invalidateCourseRead();
     setCourseId(undefined);
+    setSchoolPage(null);
     setSelected(null);
     setSnapshot(null);
     setCourseLoading(false);
@@ -724,13 +816,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setTab('homework');
   }
   function revokeCourseAccess() {
-    clearExams();
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setSnapshot(null);
     setSelected(null);
     setCourseIndex(null);
     setCourseId(undefined);
+    setSchoolPage(null);
     setCourseLoading(false);
     setIndexLoading(false);
     setAssignmentBusy(false);
@@ -799,9 +891,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     }
   }
-  const catalogReady = !!connection?.connected && !!snapshot && !busy && statusKnown;
+  const canReadCourses = !!connection?.connected && statusKnown && !awaitingBindingConsent && !reconnecting && !busy;
+  const catalogReady = canReadCourses && !!snapshot;
   const ready = catalogReady && !courseLoading;
-  const canReadCourses = !!connection?.connected && statusKnown && !awaitingBindingConsent && !busy;
   const courses = courseIndex?.courses ?? snapshot?.courses ?? [];
   const selectedCourse = courses.find((course) => course.id === courseId);
   const courseSearch = courseQuery.trim().toLocaleLowerCase();
@@ -811,148 +903,211 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     (courseId === null || row.courseId === courseId) &&
     `${row.title} ${row.courseName}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   ) ?? [];
-  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0 };
-  for (const row of matchingHomework) homeworkCounts[tronClassHomeworkState(row, now)]++;
+  const courseworkRoles = new Map(snapshot?.courses.map(course => [course.id, course.courseRole]));
+  const selectedCourseworkRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
+  if (selected && selectedCourseworkRole === 'teacher') setSelected(null);
+  const homeworkState = (row: TronClassHomework) =>
+    tronClassCourseworkState(row, now, courseworkRoles.get(row.courseId));
+  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0, teaching: 0 };
+  for (const row of matchingHomework) homeworkCounts[homeworkState(row)]++;
   const homework = matchingHomework
-    .filter((row) => homeworkFilter === 'all' || tronClassHomeworkState(row, now) === homeworkFilter)
-    .sort((left, right) => compareTronClassHomework(left, right, now));
+    .filter((row) => homeworkFilter === 'all' || homeworkState(row) === homeworkFilter)
+    .sort((left, right) => compareTronClassCoursework(left, right, now, courseworkRoles));
   const announcements = snapshot?.announcements.filter((row) => row.courseId === courseId) ?? [];
   const materials = snapshot?.materials.filter((row) => row.courseId === courseId) ?? [];
+  const activityReadKey = courseRequest.current;
   const chooseAssignment = (row: TronClassHomework) => {
-    if (!ready || assignmentBusy || !current()) return;
+    if (!ready || assignmentBusy || !current() || courseworkRoles.get(row.courseId) === 'teacher') return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
     if (!draft && drafts.length >= MAX_LOCAL_DRAFTS) {
       setError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或丟棄其中一份，再開啟其他作業。`);
       return;
     }
     setError('');
+    pendingHomework.current = undefined;
     setSelected(row);
   };
+  function isBindingCurrent() {
+    const binding = latestConnection.current;
+    return current() && connection?.connected === true && binding?.connected === true &&
+      binding.revision === connection.revision && binding.studentKey === connection.studentKey &&
+      typeof binding.expiresAt === 'string' && Number.isFinite(Date.parse(binding.expiresAt)) &&
+      new Date(binding.expiresAt).toISOString() === binding.expiresAt && Date.parse(binding.expiresAt) > Date.now();
+  }
+  function openSchoolCoursePage(url: string, title: string, targetCourseId: number) {
+    if (!isBindingCurrent() || !connection?.revision || !safeTronClassSourceHref(url) ||
+      !courses.some(course => course.id === targetCourseId) || courseId === undefined) return;
+    setSchoolPage({ url, title, revision: connection.revision, courseId: targetCourseId, returnScope: courseId,
+      readSequence: courseRequest.current, visit: ++schoolPageVisit.current });
+  }
+  function closeSchoolCoursePage() {
+    const page = schoolPage;
+    if (!page || !current() || schoolPageVisit.current !== page.visit) return;
+    ++schoolPageVisit.current;
+    setSchoolPage(null);
+    const binding = latestConnection.current;
+    const currentCourses = latestCourseIndex.current?.courses ?? latestSnapshot.current?.courses ?? [];
+    if (!binding || !isBindingCurrent() || binding.revision !== page.revision ||
+      courseRequest.current !== page.readSequence ||
+      courseId !== page.returnScope || !currentCourses.some(course => course.id === page.courseId)) return;
+    setCourseGradeRefreshKey(value => value + 1);
+    // A school page can contain any course action. Refresh the original nuni view;
+    // closing the form alone is never evidence that a school action succeeded.
+    void readCourseData(binding, page.returnScope, tab);
+  }
+  const usesCourseSnapshot = tab !== 'exams' && tab !== 'school';
+  const showConnectionSummary = connection?.connected && statusKnown && !awaitingBindingConsent && !reconnecting;
+  const openTeachingAssignment = (row: TronClassHomework) => {
+    if (!ready || assignmentBusy || !current()) return;
+    openSchoolCoursePage(tronClassActivityHref(row.courseId, row.id), row.title, row.courseId);
+  };
   return (
+    <TronClassSchoolAccount.Provider value={{
+      account: connection?.account ?? null,
+      reviewed: () => !!reviewScope && reviewScope === reviewedSchoolBinding.current && isBindingCurrent(),
+      confirm: () => { if (isBindingCurrent()) reviewedSchoolBinding.current = reviewScope; },
+      clear: () => { reviewedSchoolBinding.current = null; },
+    }}>
     <AIScreen keyboardShouldPersistTaps="handled">
-      <AIHero
-        title="TronClass 課務"
-        subtitle="獨立連接靜宜大學帳號，在 App 查看課程、整理與核對作業。"
-      />
-      <AICard
-        title={
-          !statusKnown
-            ? '連接狀態待確認'
-            : awaitingBindingConsent
-              ? '校方帳號待確認'
-              : connection?.connected
-                ? `已連接 ${connection.userName || connection.account}`
-                : '連接校方帳號'
-        }
-      >
-        {statusKnown && connection?.connected ? (
-          <Text style={copy}>
-            帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}
-          </Text>
-        ) : null}
-        {/* Sign-in guidance only matters while connecting; a settled binding stays compact. */}
-        {!connection?.connected || reconnecting || !statusKnown ? (
-          <Text style={copy}>
-            校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
-            並在離頁時清除。連接不會改變你的 nuni 身分。
-          </Text>
-        ) : null}
-        {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
-          <>
-            <Text style={copy}>
-              {owner.startsWith('platform:')
-                ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
-                : '這筆連接會儲存在目前登入 App 的帳號。下次請用同一個帳號和登入方式。'}
-            </Text>
-            <Text style={copy}>連接後先讀取你的課程清單，再由你選擇要查看的課務。</Text>
-            <TextInput
-              accessibilityLabel="TronClass 帳號"
-              value={account}
-              onChangeText={setAccount}
-              editable={!busy && !assignmentBusy}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={200}
-              placeholder="學校帳號"
-              placeholderTextColor={aiTokens.muted}
-              style={field}
-            />
-            <TextInput
-              accessibilityLabel="TronClass 密碼"
-              value={password}
-              onChangeText={setPassword}
-              editable={!busy && !assignmentBusy}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="off"
-              textContentType="none"
-              maxLength={1000}
-              placeholder="校方密碼"
-              placeholderTextColor={aiTokens.muted}
-              style={field}
-            />
-            <AIButton
-              label="驗證並連接 TronClass"
-              disabled={!!busy || assignmentBusy || !account.trim() || !password}
-              onPress={() => void connect()}
-            />
-          </>
-        ) : null}
-        {statusKnown && connection?.connected && !reconnecting && !awaitingBindingConsent ? (
-          <AIButton
-            label="重新連接或切換校方帳號"
-            variant="ghost"
-            disabled={!!busy || assignmentBusy}
-            onPress={() => {
-              if (!current()) return;
-              setReconnecting(true);
-              setPassword('');
-              setSelected(null);
-              setDisconnectRevision(null);
-            }}
-          />
-        ) : null}
-        {connection?.revision && statusKnown ? (
-          <AIButton
-            label="解除 TronClass 連接"
-            variant="ghost"
-            disabled={!!busy || assignmentBusy}
-            onPress={() => {
-              if (current() && !lock.current) setDisconnectRevision(connection.revision);
-            }}
-          />
-        ) : null}
-        {statusKnown && disconnectRevision && disconnectRevision === connection?.revision ? (
-          <View>
-            <Text style={copy}>解除後會清除本頁課務與草稿；已發出的作業不會撤回。</Text>
-            <AIButton
-              label="確認解除連接並清除草稿"
-              variant="danger"
-              disabled={!!busy || assignmentBusy}
-              onPress={() => void disconnect()}
-            />
-            <AIButton
-              label="取消解除"
-              variant="ghost"
-              disabled={!!busy}
-              onPress={() => setDisconnectRevision(null)}
-            />
-          </View>
-        ) : null}
-        <AIButton
-          label={statusKnown && awaitingBindingConsent ? '繼續讀取目前帳號的課程' : connection?.connected && statusKnown ? '重新整理課程清單' : '重新讀取連接狀態'}
-          variant="ghost"
+      {schoolPage && connection?.connected && connection.revision === schoolPage.revision ? (
+        <TronClassSchoolForm url={schoolPage.url} title={schoolPage.title} kind="course"
+          isCurrent={isBindingCurrent} onClose={closeSchoolCoursePage} />
+      ) : null}
+      {showConnectionSummary ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="管理校方連線"
+          accessibilityValue={{ text: `已連接 ${connection.userName || connection.account}` }}
+          accessibilityState={{ expanded: managingConnection, disabled: !!busy || assignmentBusy }}
           disabled={!!busy || assignmentBusy}
-          onPress={() => {
-            if (statusKnown && awaitingBindingConsent && connection?.connected && current() && !lock.current) {
-              acceptConnection(connection);
-              setError('');
-              void loadCourseIndex(connection);
-            } else void load();
-          }}
-        />
-      </AICard>
+          onPress={() => { setManagingConnection(!managingConnection); setDisconnectRevision(null); }}
+          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+            flexWrap: 'wrap', gap: 6, paddingHorizontal: 8 }}>
+          <Text style={{ color: aiTokens.muted }}>已連接 {connection.userName || connection.account}</Text>
+          <Text style={{ color: aiTokens.ai }}>{managingConnection ? '收起連線設定' : '管理連線'}</Text>
+        </Pressable>
+      ) : null}
+      {!showConnectionSummary || managingConnection ? (
+        <AICard title={!statusKnown ? '連接狀態待確認' : awaitingBindingConsent ? '校方帳號待確認'
+          : connection?.connected ? '校方連線設定' : '連接靜宜玩課雲'}>
+          {statusKnown && connection?.connected ? (
+            <Text style={copy}>
+              帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}
+            </Text>
+          ) : null}
+          {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
+            <>
+              <Text style={copy}>用靜宜大學帳號連接課程、作業、公告與教材。校方密碼僅用於這次驗證。</Text>
+              <Text style={copy}>
+                {owner.startsWith('platform:')
+                  ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
+                  : '這筆連接會儲存在目前登入 App 的帳號。下次請用同一個帳號和登入方式。'}
+              </Text>
+              <Text style={copy}>{initialCourse === undefined ? '連接後先讀取你的課程清單，再由你選擇要查看的課務。'
+                : initialCourse === null ? '連接後會開啟你的跨課程作業清單。' : '連接後將從你的課程清單核對並開啟所選課務。'}</Text>
+              <TextInput
+                accessibilityLabel="TronClass 帳號"
+                value={account}
+                onChangeText={setAccount}
+                editable={!busy && !assignmentBusy}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={200}
+                placeholder="學校帳號"
+                placeholderTextColor={aiTokens.muted}
+                style={field}
+              />
+              <TextInput
+                accessibilityLabel="TronClass 密碼"
+                value={password}
+                onChangeText={setPassword}
+                editable={!busy && !assignmentBusy}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                textContentType="none"
+                maxLength={1000}
+                placeholder="校方密碼"
+                placeholderTextColor={aiTokens.muted}
+                style={field}
+              />
+              <AIButton
+                label="驗證並連接 TronClass"
+                disabled={!!busy || assignmentBusy || !account.trim() || !password}
+                onPress={() => void connect()}
+              />
+              {connection?.connected ? <AIButton label="取消切換帳號" variant="ghost" disabled={!!busy}
+                onPress={() => {
+                  setPassword('');
+                  setAccount(connection.account || '');
+                  setReconnecting(false);
+                  setManagingConnection(false);
+                }} /> : null}
+              {schoolPortal && !connection?.connected ? (
+                <AIButton label="只登入校方網站" variant="ghost" disabled={!!busy}
+                  onPress={() => {
+                    if (!current()) return;
+                    void webBrowserOpenWithPuTronClassGate(schoolPortal.url, 'student-workspace').then((opened) => {
+                      if (!opened && current()) setError('無法開啟校方登入頁面。');
+                    });
+                  }} />
+              ) : null}
+            </>
+          ) : null}
+          {statusKnown && connection?.connected && !reconnecting && !awaitingBindingConsent ? (
+            <AIButton
+              label="重新連接或切換校方帳號"
+              variant="ghost"
+              disabled={!!busy || assignmentBusy}
+              onPress={() => {
+                if (!current()) return;
+                setReconnecting(true);
+                setPassword('');
+                setSelected(null);
+                setDisconnectRevision(null);
+              }}
+            />
+          ) : null}
+          {connection?.revision && statusKnown ? (
+            <AIButton
+              label="解除 TronClass 連接"
+              variant="ghost"
+              disabled={!!busy || assignmentBusy}
+              onPress={() => {
+                if (current() && !lock.current) setDisconnectRevision(connection.revision);
+              }}
+            />
+          ) : null}
+          {statusKnown && disconnectRevision && disconnectRevision === connection?.revision ? (
+            <View>
+              <Text style={copy}>解除後會清除本頁課務與草稿；已發出的作業不會撤回。</Text>
+              <AIButton
+                label="確認解除連接並清除草稿"
+                variant="danger"
+                disabled={!!busy || assignmentBusy}
+                onPress={() => void disconnect()}
+              />
+              <AIButton
+                label="取消解除"
+                variant="ghost"
+                disabled={!!busy}
+                onPress={() => setDisconnectRevision(null)}
+              />
+            </View>
+          ) : null}
+          <AIButton
+            label={statusKnown && awaitingBindingConsent ? '繼續讀取目前帳號的課程' : connection?.connected && statusKnown ? '重新整理課程清單' : '重新讀取連接狀態'}
+            variant="ghost"
+            disabled={!!busy || assignmentBusy}
+            onPress={() => {
+              if (statusKnown && awaitingBindingConsent && connection?.connected && current() && !lock.current) {
+                acceptConnection(connection);
+                setError('');
+                void loadCourseIndex(connection);
+              } else void load();
+            }}
+          />
+        </AICard>
+      ) : null}
       {busy ? (
         <AICard>
           <ActivityIndicator accessibilityLabel={busy} />
@@ -984,7 +1139,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           <AIButton label="丟棄保留的草稿" variant="ghost" disabled={!!busy} onPress={clearDrafts} />
         </AICard>
       ) : null}
-      {ready && selected ? (
+      {ready && selected && selectedCourseworkRole !== 'teacher' ? (
         <TronClassAssignmentPanel
           key={`${connection.revision}:${connection.studentKey ?? ''}:${selected.courseId}:${selected.id}`}
           client={client}
@@ -997,13 +1152,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             : undefined}
           onDraftChange={(value) => rememberDraft(value, selected.courseId, selected.id)}
           onBusy={setAssignmentBusy}
-          isBindingCurrent={() => {
-            const binding = latestConnection.current;
-            return current() && binding?.connected === true && binding.revision === connection.revision &&
-              binding.studentKey === connection.studentKey &&
-              typeof binding.expiresAt === 'string' && Number.isFinite(Date.parse(binding.expiresAt)) &&
-              new Date(binding.expiresAt).toISOString() === binding.expiresAt && Date.parse(binding.expiresAt) > Date.now();
-          }}
+          isBindingCurrent={isBindingCurrent}
           onConnectionLost={(failure) => {
             if (latestConnection.current?.revision === connection.revision) lost(failure);
           }}
@@ -1011,7 +1160,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             if (!current() || latestConnection.current?.revision !== connection.revision) return;
             // A read already in flight may still contain the pre-submission
             // status. Later explicit refreshes remain authoritative.
-            ++courseRequest.current;
+            invalidateCourseRead();
             setCourseLoading(false);
             setSnapshot((value) => value?.revision === connection.revision ? {
               ...value,
@@ -1021,7 +1170,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             setSelected((value) => value?.courseId === selected.courseId && value.id === selected.id
               ? { ...value, submitted: true } : value);
           }}
-          onClose={() => setSelected(null)}
+          onClose={(refreshList) => {
+            setSelected(null);
+            if (refreshList && courseId !== undefined) void selectCourse(courseId);
+          }}
         />
       ) : null}
       {indexError && !selected ? <AICard title="課程清單尚未讀取完成">
@@ -1031,10 +1183,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       </AICard> : null}
       {canReadCourses && !selected && courseId === undefined ? (
           <AICard title="我的校方課程">
+            {!managingConnection ? <AIButton label="重新整理課程清單" variant="ghost"
+              disabled={!!busy || assignmentBusy || indexLoading}
+              onPress={() => void load()} /> : null}
             {courseIndex || snapshot ? (
               <Text style={copy}>清單更新時間：{tronClassNativeTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}</Text>
             ) : indexLoading ? <ActivityIndicator accessibilityLabel="正在讀取課程清單" /> : null}
-            <Text style={copy}>來源：靜宜玩課雲。依學期與課號選課，再查看作業、公告、教材與測驗。</Text>
             {courseIndex?.partial ? <Text style={copy}>部分課程清單尚未取得，可先選擇已顯示的課程。</Text> : null}
             {courses.length > 0 ? <TextInput accessibilityLabel="搜尋課程"
               placeholder="課名、學期、課號或老師" placeholderTextColor={aiTokens.muted}
@@ -1042,15 +1196,15 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             <AIButton
               label="顯示全部課程作業"
               variant="ghost"
-              onPress={() => void selectCourse(null)}
+              onPress={() => void selectCourse(null, 'directory')}
             />
             {visibleCourses.map((course) => (
               <AIRow
                 key={course.id}
                 title={tronClassCourseLabel(course)}
-                subtitle={[tronClassCourseMeta(course), tronClassCourseStatusLabel(course.status)]
+                subtitle={[tronClassCourseMeta(course), tronClassCourseRoleLabel(course.courseRole), tronClassCourseStatusLabel(course.status)]
                   .filter(Boolean).join(' · ')}
-                onPress={() => void selectCourse(course.id)}
+                onPress={() => void selectCourse(course.id, 'directory')}
               />
             ))}
             {courses.length > 0 && !visibleCourses.length ? <Text style={copy}>
@@ -1067,75 +1221,88 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         <AICard title={courseId === null ? '跨課程作業總覽' : selectedCourse?.name || '所選課程'}>
           <Text style={copy}>
             {selectedCourse
-              ? [tronClassCourseMeta(selectedCourse), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')
+              ? [tronClassCourseMeta(selectedCourse), tronClassCourseRoleLabel(selectedCourse.courseRole), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')
               : '涵蓋校方回傳的課程，可能包含不同學期。個別課程的公告與教材請回到課程清單選課。'}
           </Text>
           {snapshot ? <Text style={{ ...copy, color: aiTokens.muted, fontSize: 12 }}>
             課務更新時間：{tronClassNativeTime(snapshot.fetchedAt)}
           </Text> : null}
-          <AIButton label="返回課程清單" variant="ghost" onPress={showCourseDirectory} />
-          <AIButton label={courseId === null ? '重新讀取跨課程作業' : '重新讀取這門課'}
-            variant="ghost" disabled={courseLoading}
-            onPress={() => void selectCourse(courseId)} />
-          {courseId !== null ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-            {courseTabs.map(({ value, label }) => (
-              <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
-                accessibilityState={{ selected: tab === value }} onPress={() => openTab(value)}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <AIButton label="返回課程清單" variant="ghost" style={{ flex: 1 }} onPress={showCourseDirectory} />
+            {usesCourseSnapshot ? (
+              <AIButton label={courseId === null ? '重新讀取跨課程作業' : '重新讀取這門課'}
+                variant="ghost" style={{ flex: 1 }} disabled={courseLoading}
+                onPress={() => void selectCourse(courseId)} />
+            ) : null}
+          </View>
+          {courseId !== null ? <ScrollView horizontal testID="tronclass-course-tabs"
+            showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 12 }}
+            contentContainerStyle={{ flexDirection: 'row', gap: 8 }}>
+            {(Object.keys(courseTabs) as CourseTab[]).map((value) => (
+              <Pressable key={value} accessibilityRole="button"
+                accessibilityLabel={courseTabs[value]}
+                accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}
                 style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16,
                   borderRadius: 8, borderWidth: 1, borderColor: tab === value ? aiTokens.ai : aiTokens.border,
                   backgroundColor: tab === value ? aiTokens.aiSoft : aiTokens.surface }}>
-                <Text style={{ color: aiTokens.text }}>{label}</Text>
+                <Text style={{ color: aiTokens.text }}>{courseTabs[value]}</Text>
               </Pressable>
             ))}
-          </View> : null}
+          </ScrollView> : null}
         </AICard>
       ) : null}
-      {canReadCourses && !selected && typeof courseId === 'number' && tab === 'exams' ? (
-        <AICard title="校方測驗">
-          <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-            這裡整理測驗時間、你的作答紀錄與已公布成績。作答請在 TronClass 進行，nuni 不會代為開始或送出測驗。
-          </Text>
-          {examsLoading ? <ActivityIndicator accessibilityLabel="正在讀取這門課的測驗" /> : null}
-          {examsError ? <Text accessibilityRole="alert" style={{ ...copy, color: aiTokens.danger }}>{examsError}</Text> : null}
-          {exams?.courseId === courseId ? <>
-            <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-              測驗更新時間：{tronClassNativeTime(exams.fetchedAt)}
-            </Text>
-            {exams.partial ? <Text style={copy}>部分成績這次沒有讀到，請重新讀取或到 TronClass 查看。</Text> : null}
-            {!exams.exams.length && !examsLoading ? <Text style={copy}>這門課目前沒有測驗。</Text> : null}
-            {[...exams.exams].sort(compareTronClassExams).map((item) => (
-              <View key={item.id} style={{ marginBottom: 14 }}>
-                <Text style={{ ...copy, fontWeight: '600', marginBottom: 4 }}>{item.title}</Text>
-                <Text style={{ ...copy, marginBottom: 4 }}>
-                  {tronClassExamKindLabel(item)} · {tronClassExamWindowLabel(item)} · {examPeriod(item)}
-                </Text>
-                <Text style={{ ...copy, marginBottom: 4 }}>{tronClassExamResultLabel(item)}</Text>
-                {safeTronClassSourceHref(item.href) ? (
-                  <AIButton
-                    label={`${item.window === 'open' && item.attempted !== true ? '到 TronClass 作答' : '在 TronClass 查看'}：${item.title}`}
-                    variant="ghost"
-                    onPress={() => {
-                      if (!current()) return;
-                      void Linking.openURL(safeTronClassSourceHref(item.href)!).catch(() => {
-                        if (current()) setExamsError('無法開啟 TronClass。');
-                      });
-                    }}
-                  />
-                ) : null}
-              </View>
-            ))}
-          </> : null}
-          <AIButton label="重新讀取測驗" variant="ghost" disabled={examsLoading}
-            onPress={() => void readExams(courseId)} />
-        </AICard>
+      {canReadCourses && !selected && selectedCourse && connection.revision && tab === 'school' ? (
+        <TronClassCourseGrades
+          key={`${connection.revision}:${selectedCourse.id}:${selectedCourse.courseRole ?? 'unknown'}`}
+          client={client} courseId={selectedCourse.id} courseRole={selectedCourse.courseRole}
+          revision={connection.revision} refreshKey={courseGradeRefreshKey}
+          isBindingCurrent={isBindingCurrent}
+          onConnectionChanged={(failure) => {
+            if (latestConnection.current?.revision !== connection.revision) return;
+            if (recoverReadConflict(failure)) return;
+            if (tronClassConnectionLost(failure)) lost(failure);
+            else if (isCourseAccessFailure(failure)) revokeCourseAccess();
+          }}
+          onOpenSchoolGrades={() => openSchoolCoursePage(tcBuildScoreUrl(selectedCourse.id), selectedCourse.name + ' · 課程成績', selectedCourse.id)}
+        />
       ) : null}
-      {courseLoading && !selected ? <AICard>
+      {canReadCourses && !selected && selectedCourse && connection.revision && tab === 'school' ? (
+        <TronClassOtherActivities
+          key={`activities:${connection.revision}:${selectedCourse.id}:${selectedCourse.courseRole ?? 'unknown'}`}
+          courseId={selectedCourse.id} courseName={selectedCourse.name} revision={connection.revision}
+          readKey={activityReadKey} readCourseId={snapshotReadScope} snapshot={snapshot}
+          loading={courseLoading} readFailed={courseReadFailed}
+          isCurrent={() => isBindingCurrent() && courseRequest.current === activityReadKey && latestSnapshot.current === snapshot}
+          onRetry={() => void selectCourse(selectedCourse.id)}
+          onOpen={(url, title) => openSchoolCoursePage(url, title, selectedCourse.id)}
+        />
+      ) : null}
+      {canReadCourses && selectedCourse && connection.revision ? (
+        // Stays mounted for the course so returning to the tab reuses the list it read.
+        <TronClassCourseExams
+          key={`exams:${connection.revision}:${selectedCourse.id}:${selectedCourse.courseRole ?? 'unknown'}`}
+          visible={!selected && tab === 'exams'}
+          client={client}
+          courseId={selectedCourse.id}
+          courseRole={selectedCourse.courseRole}
+          revision={connection.revision}
+          isBindingCurrent={isBindingCurrent}
+          onAccessError={(failure) => {
+            if (latestConnection.current?.revision !== connection.revision) return;
+            // Same recovery as course reads: refresh status only, then wait for consent.
+            if (recoverReadConflict(failure)) return;
+            if (tronClassConnectionLost(failure)) lost(failure);
+            else if (isCourseAccessFailure(failure)) revokeCourseAccess();
+          }}
+        />
+      ) : null}
+      {courseLoading && !selected && usesCourseSnapshot ? <AICard>
         <ActivityIndicator accessibilityLabel={courseId === null ? '正在讀取各課程作業' : '正在讀取所選課程'} />
         <Text style={copy}>{courseId === null ? '正在讀取各課程的作業…' : '正在讀取這門課的作業、公告與教材…'}</Text>
       </AICard> : null}
       {catalogReady && !selected && snapshot ? (
         <>
-          {snapshot.partial ? (
+          {snapshot.partial && usesCourseSnapshot ? (
             <AICard title="部分資料尚未讀取完成">
               <Text accessibilityRole="alert" style={copy}>
                 以下清單可能不完整。未讀到的項目不代表沒有作業。
@@ -1153,17 +1320,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               />
             </AICard>
           ) : null}
-          {tab === 'homework' ? <AICard
-            title={
-              courseId
-                ? `${courses.find((course) => course.id === courseId)?.name || '課程'}的作業`
-                : '跨課程作業'
-            }
-          >
+          {tab === 'homework' ? <AICard title="作業">
             <TextInput accessibilityLabel="搜尋作業" placeholder="搜尋作業或課程名稱"
               placeholderTextColor={aiTokens.muted} value={query} onChangeText={setQuery}
               autoCorrect={false} style={field} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            <ScrollView horizontal testID="tronclass-homework-filters"
+              showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 12 }}
+              contentContainerStyle={{ flexDirection: 'row', gap: 8 }}>
               {homeworkFilters.map(({ value, label }) => (
                 <Pressable key={value} accessibilityRole="button"
                   accessibilityLabel={`${label}，${homeworkCounts[value]} 份`}
@@ -1176,16 +1339,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                   <Text style={{ color: aiTokens.text, fontSize: 14 }}>{label} {homeworkCounts[value]}</Text>
                 </Pressable>
               ))}
-            </View>
-            <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-              待繳交與狀態待確認優先；已過截止另列，能否補交請開啟作業確認。
-            </Text>
+            </ScrollView>
             {homework.map((row) => (
               <AIRow
                 key={`${row.courseId}:${row.id}`}
                 title={row.title}
-                subtitle={`${row.courseName} · ${row.deadlineLabel || tronClassNativeTime(row.deadline)} · ${homeworkLabels[tronClassHomeworkState(row, now)]}`}
-                onPress={() => chooseAssignment(row)}
+                subtitle={`${row.courseName} · ${row.deadlineLabel || tronClassNativeTime(row.deadline)} · ${homeworkLabels[homeworkState(row)]}`}
+                onPress={() => homeworkState(row) === 'teaching' ? openTeachingAssignment(row) : chooseAssignment(row)}
               />
             ))}
             {!homework.length && !courseLoading ? (
@@ -1195,6 +1355,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                   : '目前沒有符合條件的作業。'}
               </Text>
             ) : null}
+            <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
+              修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。
+            </Text>
             {drafts.length > 0 ? <View>
               <Text style={copy}>本頁保留 {drafts.length} 份作業草稿；繳交結果請開啟作業查證。最多保留 {MAX_LOCAL_DRAFTS} 份。</Text>
               {drafts.map((draft) => {
@@ -1203,7 +1366,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                   <Text style={copy}>{target?.title ?? '待重新確認的作業'}</Text>
                   <AIButton
                     label={drafts.length === 1 ? '恢復本頁作業草稿' : `繼續編輯 ${target?.title ?? '待確認的作業'}`}
-                    disabled={!target || !ready}
+                    disabled={!target || !ready || courseworkRoles.get(draft.courseId) === 'teacher'}
                     onPress={() => { if (target) chooseAssignment(target); }}
                   />
                   <AIButton
@@ -1243,6 +1406,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                     <Text style={copy}>
                       {row.title} · {row.courseName}
                     </Text>
+                    {row.content ? <Text selectable style={copy}>{row.content}</Text> : null}
                     {row.files.map((file, index) => (
                       <View key={index}>
                         <Text style={copy}>
@@ -1262,12 +1426,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                       <AIButton
                         label={`查看教材原頁：${row.title}`}
                         variant="ghost"
-                        onPress={() => {
-                          if (!current()) return;
-                          void Linking.openURL(safeTronClassSourceHref(row.href)!).catch(() => {
-                            if (current()) setError('無法開啟教材原頁。');
-                          });
-                        }}
+                        onPress={() => openSchoolCoursePage(row.href, row.title, row.courseId)}
                       />
                     ) : null}
                   </View>
@@ -1277,5 +1436,6 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         </>
       ) : null}
     </AIScreen>
+    </TronClassSchoolAccount.Provider>
   );
 }

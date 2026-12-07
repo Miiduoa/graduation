@@ -1,0 +1,162 @@
+import {
+  compareTronClassExams,
+  tronClassExamKindLabel,
+  tronClassExamResultLabel,
+  tronClassExamWindowLabel,
+  type TronClassCourseExams as SchoolExams,
+  type TronClassExamItem,
+} from '@campus/shared/src/tronClassCourseExams';
+import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { NuniError } from '@campus/shared/src/nuni';
+import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
+import { tcBuildExamViewUrl } from '@campus/shared/src/tronClassCourseLinks';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
+
+import { nativeTronClassError, type NativeTronClassClient } from '../../services/tronClassIntegration';
+import { TronClassSchoolForm } from './TronClassSchoolForm';
+import { AIButton, AICard, aiTokens } from '../../ui/aiFirst';
+
+type Props = {
+  /** Read on first show; later shows reuse the list until the course or binding changes. */
+  visible: boolean;
+  client: NativeTronClassClient;
+  courseId: number;
+  revision: string;
+  /** Display only: the server decides whether personal results are returned. */
+  courseRole?: TronClassCourseRole;
+  isBindingCurrent(): boolean;
+  onAccessError: (failure: unknown) => void;
+};
+
+const body = { color: aiTokens.text, lineHeight: 23, marginBottom: 8 };
+const hint = { ...body, fontSize: 12, color: aiTokens.muted };
+
+function time(value: string) {
+  return formatTaipeiDateTime(value, { seconds: false });
+}
+
+function period(item: TronClassExamItem): string {
+  if (item.opensAt && item.closesAt) return `${time(item.opensAt)} 至 ${time(item.closesAt)}`;
+  if (item.closesAt) return `${time(item.closesAt)} 截止`;
+  if (item.opensAt) return `${time(item.opensAt)} 開始`;
+  return '未提供作答時間';
+}
+
+/**
+ * Read-only exam list for one course: windows, the student's own attempts and
+ * published scores. Answering happens on the school's own page; nuni never
+ * starts or submits an attempt.
+ */
+export function TronClassCourseExams({ visible, client, courseId, revision, courseRole, isBindingCurrent, onAccessError }: Props) {
+  const [opened, setOpened] = useState(visible);
+  const [value, setValue] = useState<SchoolExams | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(visible);
+  const [attempt, setAttempt] = useState(0);
+  const [visit, setVisit] = useState<{ id: number; exam: TronClassExamItem } | null>(null);
+  const schoolVisit = useRef(0);
+  const onError = useRef(onAccessError);
+  onError.current = onAccessError;
+
+  useEffect(() => {
+    if (visible) {
+      setOpened(true);
+      return;
+    }
+    // A hidden tab never keeps a school page open behind the coursework.
+    ++schoolVisit.current;
+    setVisit(null);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!opened) return;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && client.isCurrent();
+    // A school page opened for another course or binding never stays on screen.
+    setVisit(null);
+    setLoading(true);
+    setError('');
+    void client.exams(revision, courseId, controller.signal).then(
+      (result) => {
+        if (current()) setValue(result);
+      },
+      (failure) => {
+        if (!current()) return;
+        // Keep the last list visible with its read time; access errors clear it upstream.
+        setError(nativeTronClassError(failure));
+        onError.current(failure);
+      },
+    ).finally(() => {
+      if (current()) setLoading(false);
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [client, courseId, revision, attempt, opened]);
+
+  useEffect(() => () => {
+    ++schoolVisit.current;
+  }, [client, courseId, revision]);
+
+  function canOpen() {
+    if (!client.isCurrent()) return false;
+    if (isBindingCurrent()) return true;
+    onError.current(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+    return false;
+  }
+
+  if (!visible) return null;
+  const exams = value?.courseId === courseId ? [...value.exams].sort(compareTronClassExams) : null;
+  return (
+    <AICard title="校方測驗">
+      <Text style={hint}>
+        這裡整理測驗時間、你的作答紀錄與已公布成績。作答請在玩課雲進行，nuni 不會代為開始或送出測驗。
+      </Text>
+      {courseRole && courseRole !== 'student' ? (
+        <Text style={body}>玩課雲沒有確認你是這門課的學生，所以只列出測驗時間，不顯示作答紀錄與成績。</Text>
+      ) : null}
+      {loading ? <ActivityIndicator accessibilityLabel="正在讀取這門課的測驗" /> : null}
+      {error ? <Text accessibilityRole="alert" style={{ ...body, color: aiTokens.danger }}>{error}</Text> : null}
+      {exams && value ? (
+        <>
+          <Text style={hint}>測驗更新時間：{time(value.fetchedAt)}</Text>
+          {value.partial ? <Text style={body}>部分成績這次沒有讀到，請重新讀取或到玩課雲查看。</Text> : null}
+          {exams.length === 0 && !loading ? <Text style={body}>這門課目前沒有測驗。</Text> : null}
+          {exams.map((item) => (
+            <View key={item.id} style={{ marginBottom: 14 }}>
+              <Text style={{ ...body, fontWeight: '600', marginBottom: 4 }}>{item.title}</Text>
+              <Text style={{ ...body, marginBottom: 4 }}>
+                {tronClassExamKindLabel(item)} · {tronClassExamWindowLabel(item)} · {period(item)}
+              </Text>
+              <Text style={{ ...body, marginBottom: 4 }}>{tronClassExamResultLabel(item)}</Text>
+              <AIButton
+                label={`${courseRole === 'student' && item.window === 'open' && item.attempted !== true
+                  ? '到玩課雲作答' : '在玩課雲查看'}：${item.title}`}
+                variant="ghost"
+                onPress={() => {
+                  if (canOpen()) setVisit({ id: ++schoolVisit.current, exam: item });
+                }}
+              />
+            </View>
+          ))}
+        </>
+      ) : null}
+      <AIButton label="重新讀取測驗" variant="ghost" disabled={loading}
+        onPress={() => setAttempt((count) => count + 1)} />
+      {visit ? (
+        <TronClassSchoolForm key={visit.id} title={visit.exam.title}
+          kind={courseRole === 'student' ? 'exam' : 'course'}
+          url={tcBuildExamViewUrl(courseId, visit.exam.id)}
+          isCurrent={isBindingCurrent}
+          onClose={() => {
+            if (schoolVisit.current !== visit.id) return;
+            ++schoolVisit.current;
+            setVisit(null);
+            // A finished attempt is read back from the school list, never assumed.
+            if (courseRole === 'student') setAttempt((count) => count + 1);
+          }} />
+      ) : null}
+    </AICard>
+  );
+}

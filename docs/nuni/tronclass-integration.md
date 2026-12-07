@@ -1,10 +1,18 @@
 # TronClass 獨立綁定與作業整合
 
+## 2026-12-06：課務入口、跨裝置恢復與本人成績
+
+最新整合範圍見 [課務流程紀錄](../ux/2026-12-06-coursework-recovery.md) 與 [本人課程成績契約](tronclass-course-grades-contract-2026-12-06.md)。Web 公開課務入口、手機伺服器待查操作恢復，以及 Web／App 的本人已公布課程總成績與原始成績，均已加入本輪程式；正式部署、真人收件及完整原生寫入能力仍須逐項驗收。以下各日期的測試與真人抽樣只代表其當時版本，不能用來代替目前 PR 的結果。
+
+## 靜宜課程首次純文字繳交
+
+部署管理員可以逐課啟用站內繳交。伺服器核對已授權的受控作業回條、對應的操作紀錄及教師端確認，並在學生送出時重新讀取校方身分與作業規則。設定方法見[受控驗收與按課發布](../../scripts/tronclass/ACCEPTANCE.md)。下方各日期的狀態保留當時的版本與驗證範圍。
+
 更新日期：2026-11-23。此文件描述本分支的實作與驗證範圍；先前已完成指定真人帳號的校方唯讀抽樣，尚未完成 nuni 真人綁定、正式繳交及 Web 部署驗收。
 
 ## 2026-12-06：課務導覽入口、工作區動線與測驗唯讀
 
-- **入口整併。** `/tronclass` 納入課務導覽（「玩課雲」），側欄標示為課務；整合開啟時取代唯讀的「校方作業與教材」，頁內不再另放「返回課程空間」。
+- **入口整併。** `/tronclass` 納入課務導覽（「玩課雲課務」），側欄標示為課務；整合開啟時取代唯讀的「校方作業與教材」，頁內不再另放「返回課程空間」。課程清單上方保留課務導覽；進入單一課程或作業後收起，改由課程分頁與「返回課程清單」帶路，手機首屏可直接看到第一份作業。
 - **工作區動線。** 已連接且無待處理事項時，連接卡縮為一列狀態。讀取跨課程作業後，課程清單保留在作業下方並標示各課待繳份數；離開單一課程會還原本頁上一次的跨課程結果（沿用原讀取時間，不再重讀全部課程）。開啟的作業顯示在清單上方。跨課程讀取仍由使用者按下才開始。
 - **測驗（唯讀）。** 單一課程新增「測驗」分頁，`POST /api/tronclass` 的 `exams` action 讀取 `GET /api/courses/{id}/exams`，並對已作答且來源未標示不公布的測驗，以 `GET /api/exams/{id}/submissions` 讀取本人成績（每次最多 12 份）。欄位依 [2026-05-13 實測 schema](../TRONCLASS_REAL_SCHEMA_2026_05_13.md)；`announce_score_status`、`is_announce_score_time_passed` 兩個不公布旗標未經實測，只用於保守地不讀成績。nuni 不開始、不儲存、不送出作答，連結回到 TronClass 課程頁。
 - **未改動。** 站內繳交的 production gate 仍是 `contractVerified: false`；本輪沒有連線校方，也沒有真人驗收。測驗分頁以合成資料測試，尚未以真人帳號核對。
@@ -438,7 +446,7 @@ Binary 證據只採用先前 metadata 中完全相同的同來源 `upload_url`�
 | `TRONCLASS_CLOSURE_INTERVAL_MS` | 平台關帳 worker 週期，預設 3600000（60 分鐘）；可覆寫。最低須大於 5 分鐘（300001ms），讓 Neon Free 的 5 分鐘自動休眠有機會完成。就緒視窗為目前間隔的兩倍。 |
 | `TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL` | 平台關帳 worker 專用連線。必須是 Neon **直連** compute host（例如 `ep-….neon.tech`），不可使用 transaction pooler（host 含 `-pooler`、`pooler.`）。Session advisory lock 無法可靠經過 pooler；誤用時 worker 保持未就緒。 |
 | `TRONCLASS_SESSION_SECRET` | 至少 32 字元，用來衍生 session 加密密鑰；未設時沿用 `BFF_SESSION_SECRET` |
-| `TRONCLASS_HOMEWORK_WRITE_ENABLED=true` | 只有來源契約也已驗證時才可能允許寫入；本分支 adapter 仍固定拒絕 |
+| `TRONCLASS_HOMEWORK_WRITE_ENABLED=true` | 允許已核准的課程使用首次個人純文字繳交。部署端依本頁的驗收說明按課建立或撤銷核准。 |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | 放在 **Web runtime** 的既有 `campus-one-tw` 服務帳戶原始 JSON。`getFirebaseAdmin()` 不讀 `FIREBASE_SERVICE_ACCOUNT_BASE64`；缺少此設定時綁定狀態、登入限流與 session 保存皆不可用。 |
 | `PU_EDGE_RELAY_URL`、`PU_EDGE_RELAY_SECRET` | Web 主機若已使用校方 relay，沿用該組設定；兩者未完整設定時預設 IPv4 直連。備援 relay 另依既有部署設定，不自行改換目的地。 |
 

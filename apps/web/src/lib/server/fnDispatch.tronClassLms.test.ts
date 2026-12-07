@@ -408,6 +408,7 @@ it('includes courseware-only materials and deduplicates items shared by both fee
   const { request, source } = setup();
   const additional = {
     id: 30999, title: '補充講義', type: 'courseware_activity',
+    data: { description: '<p>課前閱讀</p><style>discard</style>' },
     uploads: [{ name: 'extra.pdf', key: 'extra-pdf', allow_download: true }],
   };
   vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({
@@ -421,7 +422,7 @@ it('includes courseware-only materials and deduplicates items shared by both fee
   expect(body.result.materials.filter((item: { id: number }) => item.id === LMS_FIXTURE_MATERIAL.id))
     .toHaveLength(1);
   expect(body.result.materials).toContainEqual(expect.objectContaining({
-    id: 30999, title: '補充講義',
+    id: 30999, title: '補充講義', content: '課前閱讀',
     files: [expect.objectContaining({
       name: 'extra.pdf', downloadHref: 'https://tronclass.pu.edu.tw/api/uploads/extra-pdf/blob',
     })],

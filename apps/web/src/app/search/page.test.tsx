@@ -135,12 +135,12 @@ it('keeps every service discoverable without inventing a school selection', () =
   render(<SearchPage />);
   expandDirectory();
   const search = screen.getByRole('searchbox', { name: '想找什麼？' });
-  expect(document.getElementById(search.getAttribute('aria-describedby')!)?.textContent).toBe(
-    '輸入服務名稱或想做的事，按 Enter 查看結果。',
-  );
+  expect(search.getAttribute('aria-describedby')).toBeNull();
+  expect(document.getElementById(search.getAttribute('aria-controls')!)).not.toBeNull();
+  expect(screen.getByRole('button', { name: '查看結果' })).toBeTruthy();
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
-  expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');
+  expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: /^宿舍/ }).getAttribute('href')).toBe('/dormitory');
   expect(screen.getByRole('link', { name: /^課程與群組/ }).getAttribute('href')).toBe('/groups');
   expect(screen.getByRole('link', { name: /^成績回饋/ }).getAttribute('href')).toBe(
@@ -332,9 +332,8 @@ it.each(['職涯', '實習', '校內工讀'])(
     expect(target.searchParams.has('q')).toBe(false);
     const career = screen.getByRole('link', { name: /^職涯/ });
     expect(career.getAttribute('href')).toBe('/career?campus=nthu');
-    expect(document.getElementById(career.getAttribute('aria-describedby')!)?.textContent).toBe(
-      '可直接瀏覽',
-    );
+    expect(career.getAttribute('aria-describedby')).toBeNull();
+    expect(screen.getByRole('link', { name: '職涯' })).toBe(career);
     // A matching catalog result already provides the destination; do not
     // repeat the same career entry as an additional quick action.
     expect(screen.getAllByRole('link')).toHaveLength(1);
@@ -1482,30 +1481,30 @@ describe('continuing a search after opening a service', () => {
   });
 
   it('does not let bottom navigation claim an uncommitted result with the same destination', async () => {
-    move('/search?q=課表');
+    move('/search?q=classroom');
     const view = render(
       <>
         <SearchPage />
         <nav aria-label="主要導覽">
-          <Link href="/timetable">課務</Link>
+          <Link href="/classroom">課務</Link>
         </nav>
       </>,
     );
     nextFrame();
-    const result = screen.getByRole('link', { name: /^課表/ });
-    expect(result.getAttribute('href')).toBe('/timetable');
+    const result = screen.getByRole('link', { name: '課程與作業' });
+    expect(result.getAttribute('href')).toBe('/classroom');
     fireEvent.click(result);
     expect(window.location.pathname).toBe('/search');
-    expect(window.history.state).toHaveProperty('__campusSearchResultReturn.href', '/timetable');
+    expect(window.history.state).toHaveProperty('__campusSearchResultReturn.href', '/classroom');
     const bottomLink = screen.getByRole('link', { name: '課務' });
     expect(bottomLink.getAttribute('href')).toBe(result.getAttribute('href'));
     fireEvent.click(bottomLink);
-    commitNavigation('/timetable');
+    commitNavigation('/classroom');
     view.unmount();
 
     await go(-1);
     renderAfterFrame();
-    expect(document.activeElement).not.toBe(screen.getByRole('link', { name: /^課表/ }));
+    expect(document.activeElement).not.toBe(screen.getByRole('link', { name: '課程與作業' }));
     expect(scroll).not.toHaveBeenCalled();
   });
 
@@ -2502,4 +2501,16 @@ describe('continuing a search after opening a service', () => {
       expect(stopScroll).not.toHaveBeenCalled();
     },
   );
+});
+
+it('finds the bound workspace by name with the legacy reader disabled', () => {
+  window.history.replaceState({}, '', '/search?campus=pu&q=TronClass');
+  const view = render(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled>
+    <SearchPage />
+  </SchoolLmsReadonlyProvider>);
+  const targets = view.container.querySelectorAll('a[href^="/tronclass?"]');
+  expect(targets).toHaveLength(1);
+  expect(targets[0].getAttribute('href')).toContain('campus=pu');
+  expect(targets[0].textContent).toContain('玩課雲課務');
+  expect(view.container.querySelector('a[href^="/school-lms"],a[href^="/school-courses"]')).toBeNull();
 });

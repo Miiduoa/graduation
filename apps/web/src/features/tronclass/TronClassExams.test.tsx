@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
+import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import type { TronClassCourseExams, TronClassExamItem } from '@/lib/tronClassIntegrationTypes';
 import { TronClassExams } from './TronClassExams';
 
@@ -14,10 +15,10 @@ const exam = (value: Partial<TronClassExamItem>): TronClassExamItem => ({
 const list = (exams: TronClassExamItem[], partial = false): TronClassCourseExams =>
   ({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 12, exams, partial });
 
-function setup(exams: TronClassClient['exams'], query = '') {
+function setup(exams: TronClassClient['exams'], query = '', courseRole?: TronClassCourseRole) {
   const onConnectionChanged = vi.fn();
   render(<TronClassExams client={{ exams } as unknown as TronClassClient} revision={revision} courseId={12}
-    query={query} onConnectionChanged={onConnectionChanged} />);
+    courseRole={courseRole} query={query} onConnectionChanged={onConnectionChanged} />);
   return { onConnectionChanged };
 }
 
@@ -38,6 +39,16 @@ describe('TronClass exams tab', () => {
     expect(within(rows[1]).getByText('已作答 · TronClass 成績 87.5')).toBeTruthy();
     expect(screen.getByText(/nuni 不會代為開始或送出測驗/)).toBeTruthy();
     expect(read).toHaveBeenCalledExactlyOnceWith(12, expect.any(AbortSignal), revision);
+  });
+
+  it('only views an open exam when TronClass does not confirm a student role', async () => {
+    setup(vi.fn().mockResolvedValue(list([
+      exam({ window: 'open', attempted: null, attempts: null, score: null, scoreStatus: 'unread' }),
+    ])), '', 'teacher');
+    const row = within(await screen.findByRole('list', { name: '測驗清單' })).getByRole('listitem');
+    expect(within(row).getByRole('link', { name: /在 TronClass 查看/ })).toBeTruthy();
+    expect(within(row).queryByRole('link', { name: /到 TronClass 作答/ })).toBeNull();
+    expect(screen.getByText(/不顯示作答紀錄與成績/)).toBeTruthy();
   });
 
   it('never presents a withheld or unread score as a result', async () => {

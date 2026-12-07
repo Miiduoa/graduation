@@ -1,5 +1,5 @@
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
-import { TronClassIntegrationProvider } from '@/components/TronClassIntegrationProvider';
+import { TronClassIntegrationProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SiteShell } from '@/components/SiteShell';
@@ -34,9 +34,9 @@ beforeEach(() => {
   navigation.schoolId = 'pu';
 });
 
-function renderShell(enabled = true) {
+function renderShell(enabled = true, integrated = false) {
   return render(
-    <SchoolLmsReadonlyProvider enabled={enabled}>
+    <SchoolLmsReadonlyProvider enabled={enabled} integrationEnabled={integrated}>
       <SiteShell title="目前頁面">
         <p>此頁內容</p>
       </SiteShell>
@@ -182,6 +182,38 @@ it.each([
   expect(screen.getByText('此頁內容')).toBeTruthy();
 });
 
+it.each([false, true])('opens the bound workspace from academic navigation with legacy enabled=%s', (legacy) => {
+  navigation.pathname = '/tronclass';
+  renderShell(legacy, true);
+  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課務').searchParams.get('campus')).toBe('pu');
+  expect(screen.getByRole('link', { name: '玩課雲課務' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
+  expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('lets a course workspace keep its own content navigation without repeating the academic strip', () => {
+  navigation.pathname = '/tronclass';
+  render(
+    <SchoolLmsReadonlyProvider enabled integrationEnabled>
+      <SiteShell title="玩課雲課務" showAcademicNavigation={false}>
+        <button type="button">返回課程清單</button>
+      </SiteShell>
+    </SchoolLmsReadonlyProvider>,
+  );
+  expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '玩課雲課務', level: 1 })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom?schoolId=pu&campus=pu&school=PU');
+});
+
+it('uses the selected school even if the incoming URL mentions Providence', () => {
+  navigation.schoolId = 'nthu';
+  renderShell(true, true);
+  expect(screen.queryByRole('link', { name: '玩課雲課務' })).toBeNull();
+  expect(destination('校方作業與教材').searchParams.get('campus')).toBe('nthu');
+});
+
 it('hides readonly homework navigation by default and keeps shared labels', () => {
   renderShell(false);
   expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
@@ -207,7 +239,7 @@ it('links the PU workspace from the strip and retires the duplicate read-only en
       </SchoolLmsReadonlyProvider>
     </TronClassIntegrationProvider>,
   );
-  expect(destination('玩課雲').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
   expect(destination('校方課程').pathname).toBe('/school-courses');
   expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
 });
@@ -222,7 +254,7 @@ it('marks the workspace as the current academic section on its own page', () => 
     </TronClassIntegrationProvider>,
   );
   const nav = screen.getByRole('navigation', { name: '課務導覽' });
-  expect(within(nav).getByRole('link', { name: '玩課雲' }).getAttribute('aria-current')).toBe('page');
+  expect(within(nav).getByRole('link', { name: '玩課雲課務' }).getAttribute('aria-current')).toBe('page');
 });
 
 describe('academic strip visibility', () => {

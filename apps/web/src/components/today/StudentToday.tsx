@@ -124,6 +124,7 @@ export function StudentToday(props: Props) {
   // Course loading publishes an empty task list before assignments arrive. Only
   // offer setup after both sources have settled, without displacing known work.
   const showSignedInSetup =
+    !props.schoolCoursework &&
     !props.unsigned &&
     (!props.refreshing || props.courseDataResolved === true) &&
     !props.todosError &&
@@ -185,7 +186,8 @@ export function StudentToday(props: Props) {
       />
     </Fragment>
   );
-  const work = (
+  const hideEmptyNativeWork = !!props.schoolCoursework && props.todos.length === 0 && !props.todosError;
+  const work = hideEmptyNativeWork ? null : (
     <TodoList
       key={'todos:' + (props.scopeKey ?? '')}
       todos={orderedTodos}
@@ -243,6 +245,7 @@ export function StudentToday(props: Props) {
         </div>
       )}
       {!props.skeleton &&
+        !props.schoolCoursework &&
         !showWelcome &&
         (!props.refreshing || props.courseDataResolved === true) &&
         !props.unsigned &&
@@ -284,6 +287,18 @@ export function StudentToday(props: Props) {
         </div>
       ) : null}
       {props.schoolCoursework}
+      {!props.skeleton && !props.unsigned && hideEmptyNativeWork ? (
+        <div className={styles.courseLinks}>
+          <Link className={styles.sectionLink} href={campusServiceHref('/calendar', returnSearch)}>
+            查看行事曆
+          </Link>
+          {props.lmsUnconnected ? (
+            <Link className={styles.sectionLink} href={campusServiceHref('/classroom', returnSearch)}>
+              加入 nuni 課程
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       {!props.skeleton && showPlanner && !props.unsigned && <TodayUnreadNotifications unsigned={false} />}
       {(props.agent || props.workspaces) && (
         <section className={styles.continuation} aria-label="安排與工作區">

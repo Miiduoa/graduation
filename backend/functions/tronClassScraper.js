@@ -788,7 +788,11 @@ function normalizeTcCourse(course, fallbackStatus) {
     start_date: course.start_date ?? null,
     end_date: course.end_date ?? null,
     status: course.status ?? fallbackStatus,
-    role: course.role ?? course.enroll_role ?? 'student',
+    // Preserve explicit aliases for the course-context parser. Missing or
+    // conflicting evidence must not silently become a student enrollment.
+    ...(Object.hasOwn(course, 'role') ? { role: course.role }
+      : Object.hasOwn(course, 'enroll_role') ? { role: course.enroll_role } : {}),
+    ...(Object.hasOwn(course, 'enroll_role') ? { enroll_role: course.enroll_role } : {}),
     cover_image_url: course.cover_image_url ?? course.cover?.url ?? null,
     student_count: course.student_count ?? course.course_attributes?.student_count ?? 0,
     classroom_schedule: course.classroom_schedule ?? null,
@@ -964,6 +968,35 @@ async function tcFetchCourseDetail(cookies, courseId) {
     }
     return null;
   }
+}
+
+async function readCourseGradeJson(cookies, path, key, readOptions) {
+  let data;
+  try {
+    data = await tcFetchJson(`${TC_BASE}${path}`, cookies, {
+      method: 'GET', ...checkedReadOptions(readOptions, 8000), maxResponseBytes: 64 * 1024,
+    });
+  } catch (error) {
+    // Malformed JSON can contain private school data; never echo its parser error.
+    if (error instanceof SyntaxError) throw httpError(502);
+    throw error;
+  }
+  if (!isHomeworkResponseObject(data) || !isHomeworkResponseObject(data[key]) ||
+    'error' in data || 'errors' in data || data.success === false ||
+    (typeof data.status === 'number' && data.status >= 400)) throw httpError(502);
+  return data;
+}
+
+// Official score API module 703066, main-portal-cc072a5a.js (2026-12-06).
+// No user ID, guessed gradebook route, redirects, or fallback after a failed read.
+async function tcFetchSelfScoreStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  return readCourseGradeJson(cookies, `/api/course/${courseId}/student-self-score`, 'self_score', readOptions);
+}
+
+async function tcFetchAnnounceScoreSettingsStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  return readCourseGradeJson(cookies, `/api/courses/${courseId}/announce-score-settings`, 'announce_score_settings', readOptions);
 }
 
 async function tcFetchExams(cookies, courseId) {
@@ -1165,11 +1198,28 @@ async function tcFetchCoursePageForAuthorization(cookies, courseId, readOptions 
 async function tcFetchStudentHomeworkSubmissionList(cookies, activityId, studentId, readOptions = {}) {
   requireHomeworkReadId(activityId);
   requireHomeworkReadId(studentId);
-  const data = await readHomeworkJson(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+}
+
+async function readSubmissionList(url, cookies, readOptions) {
+  const data = await readHomeworkJson(url, cookies, readOptions);
   if (!isHomeworkResponseObject(data) || !Array.isArray(data.list) || data.list.length > HOMEWORK_SUBMISSION_LIST_MAX_ITEMS) {
     throw homeworkReadError('TC_HOMEWORK_RESPONSE_INVALID', 502);
   }
   return data;
+}
+
+/** @param {TronClassReadOptions} readOptions */
+async function tcFetchMyHomeworkGroup(cookies, groupSetId, readOptions = {}) {
+  requireHomeworkReadId(groupSetId);
+  return readHomeworkJson(`${TC_BASE}/api/group-sets/${groupSetId}/group`, cookies, readOptions);
+}
+
+/** @param {TronClassReadOptions} readOptions */
+async function tcFetchGroupHomeworkSubmissionList(cookies, activityId, groupId, readOptions = {}) {
+  requireHomeworkReadId(activityId);
+  requireHomeworkReadId(groupId);
+  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/groups/${groupId}/submission_list`, cookies, readOptions);
 }
 
 // Official student homeworkRepository / homeworkApi in 55200.e380810d.js.
@@ -1283,10 +1333,17 @@ async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) 
  * @param {TronClassReadOptions=} readOptions
  */
 async function tcFetchExamsStrict(cookies, courseId, readOptions) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
   const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies,
     { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const exams = data?.exams;
-  if (!Array.isArray(exams)) throw httpError(200);
+  const total = data?.total;
+  // Never turn an error envelope or a page of a longer list into "these are all the exams".
+  if (!Array.isArray(exams) || exams.length > 1000 || 'error' in data || 'errors' in data ||
+    data.success === false || (typeof data.status === 'number' && data.status >= 400) ||
+    (data.has_next !== undefined && data.has_next !== false) ||
+    (data.has_more !== undefined && data.has_more !== false) || data.next_page != null || data.next_cursor != null ||
+    (total != null && total !== exams.length && total !== String(exams.length))) throw httpError(502);
   return exams;
 }
 
@@ -1295,8 +1352,16 @@ async function tcFetchExamsStrict(cookies, courseId, readOptions) {
  * @param {TronClassReadOptions=} readOptions
  */
 async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
-  const data = await tcFetchJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies,
-    { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 1024 * 1024 });
+  requireHomeworkReadId(examId);
+  let data;
+  try {
+    data = await tcFetchJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies,
+      { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 1024 * 1024 });
+  } catch (error) {
+    // A parser error can quote the student's own answers; never echo it.
+    if (error instanceof SyntaxError) throw httpError(502);
+    throw error;
+  }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw httpError(200);
   return data;
 }
@@ -1663,6 +1728,8 @@ module.exports = {
   tcFetchTodos,
   tcFetchCourseDetail,
   tcFetchExams,
+  tcFetchSelfScoreStrict,
+  tcFetchAnnounceScoreSettingsStrict,
   tcFetchScoreItems,
   tcFetchSelfScore,
   tcFetchHomeworkStatus,
@@ -1671,6 +1738,8 @@ module.exports = {
   tcFetchHomeworkActivityStrict,
   tcFetchCoursePageForAuthorization,
   tcFetchStudentHomeworkSubmissionList,
+  tcFetchMyHomeworkGroup,
+  tcFetchGroupHomeworkSubmissionList,
   tcFetchStudentMakeUpHomeworkRecord,
   tcFetchStudentResubmitHomeworkRecord,
   tcFetchHomeworkScores,

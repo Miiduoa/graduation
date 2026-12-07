@@ -13,6 +13,7 @@ import {
   TronClassRequestError,
   type TronClassClient,
 } from '@/lib/tronClassIntegrationClient';
+import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import type { TronClassCourseExams, TronClassExamItem } from '@/lib/tronClassIntegrationTypes';
 import { SourceLink, tronClassTime } from './TronClassSource';
 import styles from './tronclass.module.css';
@@ -28,10 +29,12 @@ function period(item: TronClassExamItem): string {
  * Read-only: exam windows, the student's own attempt state and published score.
  * Answering always happens on TronClass; nuni never starts or submits an attempt.
  */
-export function TronClassExams({ client, revision, courseId, query, onConnectionChanged }: {
+export function TronClassExams({ client, revision, courseId, courseRole, query, onConnectionChanged }: {
   client: TronClassClient;
   revision: string;
   courseId: number;
+  /** Display only: the server decides whether personal results are returned. */
+  courseRole?: TronClassCourseRole;
   query: string;
   onConnectionChanged: (reason?: unknown) => void;
 }) {
@@ -82,6 +85,8 @@ export function TronClassExams({ client, revision, courseId, query, onConnection
     };
   }, [load]);
 
+  // An older directory without a role keeps the answer link; a confirmed non-student only views.
+  const canAnswer = !courseRole || courseRole === 'student';
   const needle = query.trim().toLocaleLowerCase();
   const exams = (value?.exams ?? [])
     .filter((item) => item.title.toLocaleLowerCase().includes(needle))
@@ -95,6 +100,9 @@ export function TronClassExams({ client, revision, courseId, query, onConnection
         </p>
         <button className={styles.textButton} disabled={loading} onClick={() => void load()}>重新讀取測驗</button>
       </div>
+      {courseRole && courseRole !== 'student' && <p className={styles.notice} role="status">
+        玩課雲沒有確認你是這門課的學生，所以只列出測驗時間，不顯示作答紀錄與成績。
+      </p>}
       {loading && <p role="status" className={styles.muted}>正在讀取這門課的測驗…</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {error && value && <p className={styles.notice} role="status">
@@ -120,7 +128,7 @@ export function TronClassExams({ client, revision, courseId, query, onConnection
               <div className={styles.rowActions}>
                 <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>
                 <SourceLink href={item.href}>
-                  {item.window === 'open' && item.attempted !== true ? '到 TronClass 作答' : '在 TronClass 查看'}
+                  {canAnswer && item.window === 'open' && item.attempted !== true ? '到 TronClass 作答' : '在 TronClass 查看'}
                 </SourceLink>
               </div>
             </li>

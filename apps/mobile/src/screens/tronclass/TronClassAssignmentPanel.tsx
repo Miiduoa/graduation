@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Switch, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Crypto from 'expo-crypto';
+import { TronClassSchoolForm } from './TronClassSchoolForm';
 import * as Clipboard from 'expo-clipboard';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassSubmissionHistoryEntry } from '@campus/shared/src/tronClassSubmissionHistory';
@@ -89,10 +90,11 @@ export function TronClassAssignmentPanel({
   onBusy(value: boolean): void;
   isBindingCurrent(): boolean;
   onSubmitted(): void;
-  onClose(): void;
+  onClose(refreshList?: boolean): void;
 }) {
   const [preparation, setPreparation] = useState<TronClassPreparation | null>(null);
   const [content, setContent] = useState('');
+  const editor = useRef<TextInput>(null);
   const [files, setFiles] = useState<TronClassLocalFile[]>([]);
   const [phase, setPhase] = useState<Phase>('editing');
   const [busy, setBusy] = useState('正在讀取作業…');
@@ -101,6 +103,8 @@ export function TronClassAssignmentPanel({
   const [notice, setNotice] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [journalReady, setJournalReady] = useState(false);
+  const [schoolForm, setSchoolForm] = useState(false);
+  const [returnedFromSchool, setReturnedFromSchool] = useState(false);
   const [result, setResult] = useState<TronClassResult | null>(null);
   const mounted = useRef(false);
   const lock = useRef(false);
@@ -108,6 +112,7 @@ export function TronClassAssignmentPanel({
   const draftToRestore = useRef(initialDraft);
   const frozen = useRef(new Map<string, { bytes: Uint8Array; sha256: string }>());
   const pendingDownload = useRef<AbortController | null>(null);
+  const pendingRecovery = useRef<AbortController | null>(null);
   const callbacks = useRef({ onDraftChange, onConnectionLost, onBusy, onSubmitted, isBindingCurrent });
   callbacks.current = { onDraftChange, onConnectionLost, onBusy, onSubmitted, isBindingCurrent };
   const current = () => mounted.current && client.isCurrent();
@@ -187,30 +192,85 @@ export function TronClassAssignmentPanel({
       } else failed(failure);
     }
   }
-  async function load() {
+  async function load(manualRecovery = false) {
     if (lock.current || !current()) return;
     lock.current = true;
+    const controller = new AbortController();
+    pendingRecovery.current = controller;
+    const recoveryCurrent = () => !controller.signal.aborted && current() &&
+      callbacks.current.isBindingCurrent();
     setWorking('正在讀取作業與前次操作…');
     setError('');
     setConfirmed(false);
     setJournalReady(false);
     try {
+      let newlyRecovered = false;
       try {
         // Older connections can still preview, but submission requires a verified student key.
-        operation.current = studentKey
+        const saved = studentKey
           ? await readNativeTronClassPending(client.owner, studentKey, homework.courseId, homework.id)
           : null;
-        if (!current()) return;
-        setJournalReady(true);
-        if (operation.current) setPhase('unknown');
+        if (!recoveryCurrent()) return;
+        // A recovered operation also remains in memory if device storage failed.
+        // Neither a missing local marker nor a server miss can clear that ID.
+        operation.current = saved ?? operation.current;
       } catch {
         if (current())
           setError('無法讀取前次送出紀錄。請重新讀取，確認之前沒有待查操作後才能送出。');
         return;
       }
+      if (!operation.current) {
+        try {
+          setWorking('正在找回先前的繳交操作…');
+          const found = await client.recoverOperation(homework.courseId, homework.id, revision, undefined, controller.signal);
+          if (!recoveryCurrent()) return;
+          let saved: string | null = null;
+          try {
+            // Another mounted workspace may have reserved an operation while
+            // this server lookup was in flight. Keep its scoped local marker.
+            saved = studentKey
+              ? await readNativeTronClassPending(client.owner, studentKey, homework.courseId, homework.id)
+              : null;
+          } catch (failure) {
+            if (!found) throw failure;
+          }
+          if (!recoveryCurrent()) return;
+          const recovered = saved ?? found;
+          if (recovered) {
+            operation.current = recovered;
+            newlyRecovered = true;
+            setPhase('unknown');
+            setNotice('已找回這份作業的原操作。請查詢原送出結果，不會重新上傳或繳交。');
+            if (studentKey && !saved) {
+              try {
+                await saveNativeTronClassPending(client.owner, studentKey, homework.courseId, homework.id, recovered);
+              } catch {
+                // Keep the verified operation in memory. A later conditional
+                // clear cannot erase a different operation stored meanwhile.
+                if (recoveryCurrent())
+                  setNotice('已找回原操作，但裝置未能保留查證編號。請先查詢原送出結果；重新開啟後可再次找回。');
+              }
+              if (!recoveryCurrent()) return;
+            }
+          } else if (manualRecovery) {
+            setNotice('未找到這份作業可查證的站內繳交操作。這不代表校方尚未收到作業，請一併核對繳交紀錄。');
+          }
+          setJournalReady(true);
+        } catch (failure) {
+          if (!recoveryCurrent()) return;
+          // Still load the assignment for reading and local drafting. A failed
+          // lookup never authorizes a new dispatch or an official-form handoff.
+          failed(failure);
+          if (tronClassConnectionLost(failure)) return;
+        }
+      } else {
+        setJournalReady(true);
+        setPhase('unknown');
+      }
+      setWorking('正在讀取校方作業與繳交紀錄…');
       try {
         const value = await client.prepare(homework.courseId, homework.id, revision);
-        if (!current()) return;
+        if (!recoveryCurrent()) return;
         setPreparation(value);
         setPrepareError('');
         const draft = draftToRestore.current;
@@ -229,11 +289,12 @@ export function TronClassAssignmentPanel({
           return;
         }
       }
-      if (operation.current && current()) {
+      if (operation.current && !newlyRecovered && recoveryCurrent()) {
         setWorking('正在查證前次送出結果…');
         await reconcile(operation.current);
       }
     } finally {
+      if (pendingRecovery.current === controller) pendingRecovery.current = null;
       lock.current = false;
       if (current()) setWorking('');
     }
@@ -245,6 +306,7 @@ export function TronClassAssignmentPanel({
     return () => {
       mounted.current = false;
       pendingDownload.current?.abort();
+      pendingRecovery.current?.abort();
       bytes.clear();
       callbacks.current.onBusy(false);
     };
@@ -252,6 +314,20 @@ export function TronClassAssignmentPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, revision, homework.courseId, homework.id]);
 
+  function addDraftFiles(selected: TronClassLocalFile[]): boolean {
+    const next = [...files, ...selected];
+    const issue = nativeTronClassPayloadIssue(content, next, preparation);
+    if (issue) {
+      // Release rejected copies while keeping retained files from all workspace drafts.
+      remember(content, files);
+      setError(issue);
+      return false;
+    }
+    setFiles(next);
+    remember(content, next);
+    frozen.current.clear();
+    return true;
+  }
   async function chooseFiles() {
     if (lock.current || !current() || phase !== 'editing' || !limits.allowsAttachments) return;
     lock.current = true;
@@ -268,18 +344,7 @@ export function TronClassAssignmentPanel({
         discardTronClassPickerCopies(selection.assets);
         return;
       }
-      const selected = fileCache.adopt(selection.assets);
-      const next = [...files, ...selected];
-      const issue = nativeTronClassPayloadIssue(content, next, preparation);
-      if (issue) {
-        // The workspace retains attachments from every draft, not only this panel.
-        remember(content, files);
-        setError(issue);
-        return;
-      }
-      setFiles(next);
-      remember(content, next);
-      frozen.current.clear();
+      addDraftFiles(fileCache.adopt(selection.assets));
     } catch {
       if (current()) setError('無法讀取選取的附件，請重新選檔。');
     } finally {
@@ -507,10 +572,17 @@ export function TronClassAssignmentPanel({
       if (current()) setWorking('');
     }
   }
+  function canReuseFile(entry: TronClassSubmissionHistoryEntry) {
+    return (entry.state === 'draft' || entry.state === 'returned') &&
+      phase === 'editing' && !!studentKey && journalReady && !draftToRestore.current &&
+      limits.allowsAttachments && files.length < limits.maxFiles && limits.maxFileBytes > 0 && limits.maxTotalBytes > 0;
+  }
   async function downloadHistoryAttachment(
     entry: TronClassSubmissionHistoryEntry,
     file: TronClassSubmissionHistoryEntry['attachments'][number],
+    destination: 'share' | 'draft',
   ) {
+    if (destination === 'draft' && !canReuseFile(entry)) return;
     if (lock.current || !current() || !preparation || !client.downloadSubmissionAttachment) return;
     const target = nativeTronClassSubmissionDownloadTarget(preparation, entry, file, revision);
     if (!target) return;
@@ -535,8 +607,18 @@ export function TronClassAssignmentPanel({
         if (!controller.signal.aborted) expireIfNeeded();
         return;
       }
-      await fileCache.share(downloaded, matches);
-      if (matches()) setNotice('已開啟作業附件分享。');
+      if (destination === 'draft') {
+        if (downloaded.bytes.byteLength <= 0 || downloaded.bytes.byteLength > limits.maxFileBytes) {
+          setError(`單一附件須介於 1 B 與 ${nativeTronClassSize(limits.maxFileBytes)} 之間。`);
+          return;
+        }
+        if (addDraftFiles([fileCache.storeDownload(downloaded)])) {
+          setNotice(`已將 ${downloaded.filename} 加入本頁草稿。`);
+        }
+      } else {
+        await fileCache.share(downloaded, matches);
+        if (matches()) setNotice('已開啟作業附件分享。');
+      }
     } catch (failure) {
       if (!matches()) {
         if (!controller.signal.aborted) expireIfNeeded();
@@ -550,10 +632,34 @@ export function TronClassAssignmentPanel({
     }
   }
   const source = safeTronClassSourceHref(homework.href);
+  const windows = preparation?.availability;
+  const hasSchoolOnlyWork = windows?.draft.state === 'available' || windows?.draft.state === 'ambiguous' ||
+    windows?.makeUp.state === 'open' || windows?.resubmit.state === 'open';
+  const needsSchoolPage = (phase === 'editing' || phase === 'preview') && journalReady && (!canSubmit || hasSchoolOnlyWork);
+  const hasOtherResources = preparation?.history?.entries.some((entry) =>
+    entry.hasOtherResources || entry.attachments.some((file) =>
+      !client.downloadSubmissionAttachment || !nativeTronClassSubmissionDownloadTarget(preparation, entry, file, revision)));
+  const groupHistory = preparation?.history?.state === 'group-available';
   const details = preparation?.details?.status === 'available' ? preparation.details : null;
   const displayTitle = preparation ? preparation.title : homework.title;
+  const reportedVersion = preparation?.history?.entries.find(entry => entry.isLatest);
+  const closeSchoolForm = () => {
+    setSchoolForm(false);
+    if (!current()) return;
+    if (!callbacks.current.isBindingCurrent()) {
+      callbacks.current.onConnectionLost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      return;
+    }
+    setReturnedFromSchool(true);
+    setPreparation(null);
+    setNotice('');
+    if (phase === 'preview') { setPhase('editing'); frozen.current.clear(); }
+    void load();
+  };
   return (
     <View>
+      {schoolForm && source && <TronClassSchoolForm url={source} title={displayTitle} kind="homework"
+        isCurrent={() => current() && callbacks.current.isBindingCurrent()} onClose={closeSchoolForm} />}
       <AICard title={displayTitle}>
         <Text style={body}>{homework.courseName}</Text>
         <Text selectable style={body}>
@@ -563,6 +669,13 @@ export function TronClassAssignmentPanel({
         <Text style={body}>
           截止時間：{tronClassNativeTime(preparation ? preparation.deadline : homework.deadline)}
         </Text>
+        {returnedFromSchool ? (
+          <Text accessibilityLiveRegion="polite" style={body}>
+            {busy ? '正在查詢這份作業的校方紀錄…' : reportedVersion
+              ? `校方最新版本 ${reportedVersion.id} · ${({ submitted: '已繳交', returned: '已退回', draft: '草稿', 'teacher-marked': '教師標記', unknown: '狀態待確認' })[reportedVersion.state]}`
+              : '校方尚未提供可確認的最新版本。你可以重新讀取作業。'}
+          </Text>
+        ) : (
         <Text style={body}>
           目前清單狀態：
           {homework.submitted === true
@@ -571,6 +684,7 @@ export function TronClassAssignmentPanel({
               ? '未繳交'
               : '尚未確認'}
         </Text>
+        )}
         {details ? (
           <>
             <Text style={body}>
@@ -604,7 +718,26 @@ export function TronClassAssignmentPanel({
         ) : (
           <Text style={body}>尚未取得完整的開放時間、次數與重交規則。</Text>
         )}
-        <AIButton label="返回作業清單" variant="ghost" disabled={!!busy} onPress={onClose} />
+        {source && !busy && journalReady && !operation.current && (phase === 'editing' || phase === 'preview') && (needsSchoolPage || hasOtherResources) ? (
+          <View>
+            <AIButton
+              label={needsSchoolPage ? '開啟校方作業表單' : '查看校方作業資源'}
+              variant={needsSchoolPage ? undefined : 'ghost'}
+              onPress={() => {
+                if (!current()) return;
+                if (!callbacks.current.isBindingCurrent()) {
+                  callbacks.current.onConnectionLost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+                  return;
+                }
+                setSchoolForm(true);
+              }}
+            />
+            {needsSchoolPage ? (
+              <Text style={body}>使用與課務連線相同的校方帳號，在 App 內的校方表單繳交。可先複製本頁草稿文字，再於表單貼上並選取附件。</Text>
+            ) : null}
+          </View>
+        ) : null}
+        <AIButton label="返回作業清單" variant="ghost" disabled={!!busy} onPress={() => onClose(returnedFromSchool)} />
       </AICard>
       {preparation?.availability && !prepareError && phase !== 'unknown' && phase !== 'finished' ? (
         <TronClassSubmissionAvailabilityCard availability={preparation.availability}
@@ -677,14 +810,14 @@ export function TronClassAssignmentPanel({
         </AICard>
       ) : null}
       {phase === 'editing' || phase === 'preview' ? (
-        <AICard title={phase === 'preview' ? '確認這次作業內容' : '整理作業'}>
+        <AICard title={phase === 'editing' ? '整理作業' : canSubmit ? '確認這次作業內容' : '作業草稿預覽'}>
           {!canSubmit ? (
             <Text style={body}>
               {preparation?.blockedReason || '目前可在 App 整理與預覽，這份作業尚未開放從 nuni 送出。'}
             </Text>
           ) : null}
           <Text style={body}>
-            {limits.confirmed && !canSubmit ? '目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。' : limits.confirmed
+            {limits.confirmed && !canSubmit ? '目前可在本頁整理與預覽。' : limits.confirmed
               ? `目前 nuni 支援：${limits.allowsText ? '文字繳交' : '尚未開放文字繳交'}，${limits.allowsAttachments ? '附件繳交' : '尚未開放附件繳交'}。`
               : '尚未確認站內繳交方式；以下僅是本機草稿。'}
           </Text>
@@ -698,6 +831,7 @@ export function TronClassAssignmentPanel({
           {phase === 'editing' ? (
             <>
               <TextInput
+                ref={editor}
                 accessibilityLabel="作業內容"
                 multiline
                 value={content}
@@ -773,6 +907,12 @@ export function TronClassAssignmentPanel({
                 onPress={() => void load()}
               />
               <AIButton
+                label="找回先前的繳交操作"
+                variant="ghost"
+                disabled={!!busy}
+                onPress={() => void load(true)}
+              />
+              <AIButton
                 label="丟棄本頁草稿"
                 variant="ghost"
                 disabled={!!busy}
@@ -790,26 +930,30 @@ export function TronClassAssignmentPanel({
             </>
           ) : (
             <>
-              <View
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 12 }}
-              >
-                <Switch
-                  accessibilityLabel="我已確認要把這份作業送至校方"
-                  value={confirmed}
-                  disabled={!!busy || !canSubmit}
-                  onValueChange={(value) => {
-                    if (current() && !lock.current) setConfirmed(value);
-                  }}
-                />
-                <Text style={{ ...body, flex: 1 }}>
-                  我已確認課程、作業、內容與附件，要送至校方。
-                </Text>
-              </View>
-              <AIButton
-                label="確認並繳交至 TronClass"
-                disabled={!!busy || !canSubmit || !confirmed}
-                onPress={() => void submit()}
-              />
+              {canSubmit && (
+                <>
+                  <View
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 12 }}
+                  >
+                    <Switch
+                      accessibilityLabel="我已確認要把這份作業送至校方"
+                      value={confirmed}
+                      disabled={!!busy}
+                      onValueChange={(value) => {
+                        if (current() && !lock.current) setConfirmed(value);
+                      }}
+                    />
+                    <Text style={{ ...body, flex: 1 }}>
+                      我已確認課程、作業、內容與附件，要送至校方。
+                    </Text>
+                  </View>
+                  <AIButton
+                    label="確認並繳交至 TronClass"
+                    disabled={!!busy || !confirmed}
+                    onPress={() => void submit()}
+                  />
+                </>
+              )}
               <AIButton
                 label="返回編輯"
                 variant="ghost"
@@ -852,9 +996,9 @@ export function TronClassAssignmentPanel({
         </AICard>
       ) : null}
       {preparation?.history ? (
-        <AICard title="校方歷次作業紀錄">
+        <AICard title={groupHistory ? '小組繳交紀錄' : '校方歷次作業紀錄'}>
           <Text style={body}>
-            {preparation.history.state === 'available'
+            {groupHistory ? '以下為校方提供的你的小組版本與繳交狀態。' : preparation.history.state === 'available'
               ? '歷次紀錄僅供參考，不代表這次草稿已送出。'
               : preparation.history.state === 'group-unsupported'
                 ? '小組作業的個人歷次紀錄目前無法確認。'
@@ -876,13 +1020,26 @@ export function TronClassAssignmentPanel({
                 }
               </Text>
               <Text style={body}>來源紀錄時間：{tronClassNativeTime(entry.createdAt)}</Text>
-              {entry.content ? (
+              {!groupHistory && entry.content ? (
                 <Text selectable style={body}>
                   {entry.content}
                   {entry.contentTruncated ? '\n（內容已截短）' : ''}
                 </Text>
               ) : null}
-              {entry.attachments.map((file, index) => (
+              {preparation.history?.state === 'available' && phase === 'editing' && journalReady &&
+                !content && limits.allowsText && !draftToRestore.current && entry.content.trim() &&
+                !entry.contentTruncated && (entry.state === 'draft' || entry.state === 'returned') ? (
+                <AIButton label={`用版本 ${entry.id} 的文字接著寫`} variant="ghost" disabled={!!busy}
+                  onPress={() => {
+                    if (!current() || lock.current || !callbacks.current.isBindingCurrent()) return;
+                    setContent(entry.content);
+                    remember(entry.content, files);
+                    setError('');
+                    setNotice(`已將版本 ${entry.id} 的文字帶入本頁草稿。`);
+                    editor.current?.focus();
+                  }} />
+              ) : null}
+              {!groupHistory && entry.attachments.map((file, index) => (
                 <View key={index}>
                   <Text style={body}>
                     {file.name}
@@ -890,34 +1047,23 @@ export function TronClassAssignmentPanel({
                   </Text>
                   {client.downloadSubmissionAttachment &&
                     nativeTronClassSubmissionDownloadTarget(preparation, entry, file, revision) ? (
-                    <AIButton label={`下載並分享作業附件：${file.name}`} variant="ghost" disabled={!!busy}
-                      onPress={() => void downloadHistoryAttachment(entry, file)} />
+                    <>
+                      {canReuseFile(entry) ? <AIButton label={`將 ${file.name} 加入本頁草稿`} variant="ghost" disabled={!!busy}
+                        onPress={() => void downloadHistoryAttachment(entry, file, 'draft')} /> : null}
+                      <AIButton label={`下載並分享作業附件：${file.name}`} variant="ghost" disabled={!!busy}
+                        onPress={() => void downloadHistoryAttachment(entry, file, 'share')} />
+                    </>
                   ) : null}
                 </View>
               ))}
-              {entry.hasOtherResources ? (
+              {!groupHistory && entry.hasOtherResources ? (
                 <Text style={body}>另有校方資源，請至原頁查看。</Text>
               ) : null}
             </View>
           ))}
-          {preparation.history.state === 'available' && !preparation.history.entries.length ? (
-            <Text style={body}>校方目前未提供歷次紀錄。</Text>
+          {(groupHistory || preparation.history.state === 'available') && !preparation.history.entries.length ? (
+            <Text style={body}>{groupHistory ? '校方目前未提供你的小組繳交紀錄。' : '校方目前未提供歷次紀錄。'}</Text>
           ) : null}
-        </AICard>
-      ) : null}
-      {source ? (
-        <AICard>
-          <AIButton
-            label="到校方原頁確認與繳交"
-            variant="ghost"
-            disabled={!!busy}
-            onPress={() => {
-              if (!current()) return;
-              void Linking.openURL(source).catch(() => {
-                if (current()) setError('無法開啟校方原頁，請稍後再試。');
-              });
-            }}
-          />
         </AICard>
       ) : null}
     </View>

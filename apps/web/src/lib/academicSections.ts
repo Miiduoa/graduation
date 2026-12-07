@@ -20,7 +20,7 @@ export const ACADEMIC_LMS_SECTIONS = [
  * 靜宜玩課雲的 nuni 工作區。啟用時取代唯讀的「校方作業與教材」，
  * 讓校方作業在課務導覽只有一個入口。
  */
-export const ACADEMIC_TRONCLASS_SECTION = { path: '/tronclass', label: '玩課雲' } as const;
+export const ACADEMIC_TRONCLASS_SECTION = { path: '/tronclass', label: '玩課雲課務' } as const;
 export const TRONCLASS_SCHOOL_ID = 'pu';
 
 export type AcademicSectionPath =

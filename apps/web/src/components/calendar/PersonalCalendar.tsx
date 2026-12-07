@@ -77,6 +77,7 @@ import {
   CALENDAR_DUE_LOAD_ERROR,
   CALENDAR_DUE_TITLE,
   CALENDAR_DUE_UNSIGNED,
+  calendarDeadlineDate,
 } from '@/lib/todayCourseWork';
 import styles from '@/components/imports/PersonalImport.module.css';
 import workspaceStyles from './PersonalCalendar.module.css';
@@ -357,6 +358,9 @@ function TronClassCalendarSource({ coursework, undated }: {
   const { view, load } = coursework;
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const snapshot = view.snapshot;
+  const teachingCourses = snapshot?.courses.filter(course => course.courseRole === 'teacher') ?? [];
+  const unconfirmedCourses = snapshot?.courses.filter(course =>
+    course.courseRole !== 'student' && course.courseRole !== 'teacher') ?? [];
   const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
   if (view.phase === 'disabled') return null;
   return (
@@ -377,7 +381,24 @@ function TronClassCalendarSource({ coursework, undated }: {
           <p role="status">玩課雲只讀到部分課程資料，目前無法確認所有校方期限。請重新讀取或前往原始課程核對。</p>
         )}
         {undated > 0 && <p className={styles.note}>另有 {undated} 份作業的截止日期尚未確認，未列入日期清單；請到玩課雲課程核對。</p>}
-        <p className={styles.note}>以下保留校方作業的繳交狀態；已繳交的作業也會顯示原截止日期。</p>
+        {teachingCourses.length > 0 && <details>
+          <summary>授課課程（{teachingCourses.length}）</summary>
+          <p className={styles.note}>授課課程的作業不列入個人期限，請進入課程查看。</p>
+          <ul>{teachingCourses.map(course => <li key={course.id}>
+            <a href={`https://tronclass.pu.edu.tw/course/${course.id}/content`} target="_blank" rel="noopener noreferrer"
+              aria-label={`查看授課課程：${course.name}`}>{course.name} ↗</a>
+          </li>)}</ul>
+        </details>}
+        {unconfirmedCourses.length > 0 && <div role="status">
+          <p className={styles.note}>有 {unconfirmedCourses.length} 門課程的角色尚未確認，相關作業未列入個人期限；請進入課程核對。</p>
+          <details><summary>查看角色待確認的課程</summary>
+            <ul>{unconfirmedCourses.map(course => <li key={course.id}>
+              <a href={`https://tronclass.pu.edu.tw/course/${course.id}/content`} target="_blank" rel="noopener noreferrer"
+                aria-label={`查看角色待確認課程：${course.name}`}>{course.name} ↗</a>
+            </li>)}</ul>
+          </details>
+        </div>}
+        <p className={styles.note}>個人期限保留已確認修課作業的繳交狀態；已繳交的作業也會顯示原截止日期。</p>
       </>}
       <div className={styles.actions}>
         {(view.phase === 'ready' || view.phase === 'reading') && view.connection && (
@@ -434,9 +455,20 @@ function PersonalCalendarWorkspace({
   const tronClassSnapshot = tronClassEnabled ? tronClass.view.snapshot : null;
   const tronClassDeadlines = useMemo(() =>
     calendarDeadlinesFromTronClassSnapshot(tronClassSnapshot), [tronClassSnapshot]);
-  const tronClassUndated = Math.max(0, (tronClassSnapshot?.homework.length ?? 0) - tronClassDeadlines.length);
+  const tronClassCoverage = useMemo(() => {
+    const courses = tronClassSnapshot?.courses ?? [];
+    const studentCourses = new Set(courses.filter(course => course.courseRole === 'student').map(course => course.id));
+    return {
+      undated: tronClassSnapshot?.homework.filter(item =>
+        studentCourses.has(item.courseId) && !calendarDeadlineDate(item.deadline)).length ?? 0,
+      hasTeaching: courses.some(course => course.courseRole === 'teacher'),
+      hasUnconfirmedRoles: courses.some(course => course.courseRole !== 'student' && course.courseRole !== 'teacher'),
+    };
+  }, [tronClassSnapshot]);
+  const tronClassUndated = tronClassCoverage.undated;
   const tronClassComplete = !tronClassEnabled || !!tronClassSnapshot &&
-    !tronClassSnapshot.partial && tronClassSnapshot.errors.length === 0 && tronClassUndated === 0;
+    !tronClassSnapshot.partial && tronClassSnapshot.errors.length === 0 && tronClassUndated === 0 &&
+    !tronClassCoverage.hasUnconfirmedRoles;
   const schoolSearch = buildCampusNavigationSearch(
     null,
     scope.schoolId === 'personal' ? null : { id: scope.schoolId },
@@ -1501,7 +1533,9 @@ function PersonalCalendarWorkspace({
           </>
         ) : visibleDues.length === 0 && tronClassComplete ? (
           <p className={styles.empty}>
-            {selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
+            {tronClassCoverage.hasTeaching
+              ? selectedDate ? '這天沒有已確認的個人作業或測驗截止。' : '這段期間沒有已確認的個人作業或測驗截止。'
+              : selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
             <Link href={todayHref}>回今天</Link>
           </p>
         ) : null}
@@ -1523,10 +1557,10 @@ function PersonalCalendarWorkspace({
                   {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
                     ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
-                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
+                <Link className="btn primary" href={item.href}
+                  aria-label={item.source === 'tronclass' ? `查看作業：${item.title}` : undefined}>
                   {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
-                </Link>}
+                </Link>
               </li>
             ))}
           </ul>

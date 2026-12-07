@@ -27,7 +27,8 @@ beforeEach(() => {
 
 it.each([
   ['/library/unavailable', '探索', '/explore'],
-  ['/classroom/course/missing', '課務', '/timetable'],
+  ['/classroom/course/missing', '課務', '/classroom'],
+  ['/timetable', '課務', '/classroom'],
   ['/community/post/missing', '交流', '/connect'],
   ['/student-card/missing', '我的', '/profile'],
   ['/unknown', '今天', '/'],
@@ -46,6 +47,7 @@ it.each([
 
 it.each([
   ['/explore', '今天', '/'],
+  ['/classroom', '今天', '/'],
   ['/life', '探索', '/explore'],
 ])('retries only on request and keeps an alternative out of the failing route %s', (pathname, label, href) => {
   navigation.pathname = pathname;

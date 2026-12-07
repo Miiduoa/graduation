@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
+import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
@@ -200,6 +201,29 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(state.uid).toBe('alice');
 });
 
+it('keeps authorized school coursework visible in a nuni teacher home and removes it on account boundaries', async () => {
+  state.session = { context: 'teacher-context', platformAccountId: 'teaching-and-studying' };
+  state.campusCatalogStatus = 'ready';
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({
+    courses: [{ id: 'teach', name: '教學實習', role: 'owner-teacher', unreadCount: 0 }],
+    tasks: [], unreadCount: 0,
+  });
+  const view = render(<HomePage />);
+  const teacher = await screen.findByTestId('teacher-today');
+  expect(within(teacher).getByRole('region', { name: '測試校方作業來源' })).toBeTruthy();
+  const props = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
+  expect(props.session).toEqual({ accountId: 'teaching-and-studying', context: 'teacher-context' });
+  expect(props.schoolId).toBe('pu');
+  expect(within(teacher).getByRole('link', { name: '教學實習，開啟課程' }).getAttribute('href')).toBe('/teacher/course/teach');
+  state.selectedSchoolId = 'nthu';
+  await act(async () => view.rerender(<HomePage />));
+  expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+  state.selectedSchoolId = 'pu';
+  state.session = null;
+  await act(async () => view.rerender(<HomePage />));
+  expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+});
+
 it.each(['campus', 'selection-loading', 'catalog-loading', 'catalog-unconfirmed', 'session-loading', 'session-error', 'logout'])(
   'removes platform coursework immediately at the %s boundary without falling back to Firebase', async boundary => {
     state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
@@ -254,16 +278,16 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
       ],
     }),
   );
-  render(<HomePage />);
+  state.campusCatalogStatus = 'ready';
+  const page = render(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled><HomePage /></SchoolLmsReadonlyProvider>);
   expect((await screen.findAllByText('Firebase 課程 作業')).length).toBeGreaterThan(0);
   expect(screen.getByRole('link', { name: /分析完整/ }).getAttribute('href')).toBe(
     '/course/firebase#assignment-reviewed',
   );
-  expect(await screen.findByText(/E 校園資料擷取暫停。可獨立連接靜宜 TronClass/)).toBeTruthy();
-  expect(screen.queryByText(/E 校園與 TronClass 的學校來源已停用/)).toBeNull();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
-    '/tronclass',
-  );
+  expect(screen.getByRole('link', { name: '開啟玩課雲課務' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+  state.selectedSchoolId = 'nthu';
+  page.rerender(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled><HomePage /></SchoolLmsReadonlyProvider>);
+  expect(screen.queryByRole('link', { name: '開啟玩課雲課務' })).toBeNull();
   expect(loadHomeData).toHaveBeenCalledWith('alice');
   expect(screen.getByRole('link', { name: '前往 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom',

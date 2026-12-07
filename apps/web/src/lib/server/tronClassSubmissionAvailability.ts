@@ -267,7 +267,7 @@ export function createTronClassSubmissionAvailabilityReader({
           if (Array.isArray(rows) && rows.some(raw => {
             const row = record(raw);
             return row && (row.id === scope.courseId || row.id === String(scope.courseId)) &&
-              own(row, 'role') && row.role !== 'student';
+              ['role', 'enroll_role'].some(key => own(row, key) && row[key] !== 'student');
           })) fail(403, 'TRONCLASS_COURSE_ACCESS_DENIED');
           return rows;
         },

@@ -2,6 +2,11 @@
 
 import Link from 'next/link';
 import type { TronClassAgentGrant } from '@campus/shared/src/tronClassAgentPermissions';
+import {
+  tronClassCourseRoleLabel,
+  tronClassCourseworkState,
+  type TronClassCourseworkState,
+} from '@campus/shared/src/tronClassWorkspacePresentation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTronClassAuthorityError, type TronClassAgentClient, type TronClassAgentQuestion } from '@/lib/tronClassAgentClient';
 import type { TronClassAgentAction } from '@/lib/tronClassAgentTypes';
@@ -15,6 +20,10 @@ import styles from './AssistantTronClassResult.module.css';
 const noAgentWrite = async (): Promise<never> => {
   throw new TronClassRequestError('TRONCLASS_AGENT_WRITE_UNAVAILABLE', '助理目前可準備與預覽作業，正式繳交尚未開放。');
 };
+const homeworkLabels: Record<TronClassCourseworkState, string> = {
+  pending: '尚未繳交', overdue: '已過截止・未繳交', unknown: '尚未確認繳交狀態',
+  submitted: '已繳交', teaching: '授課作業',
+};
 
 export function AssistantTronClassResult({ data, question, client, owner, pending, onAsk, onGrantRead, onAuthorityChanged }: {
   data: NonNullable<V2Turn['tronClass']>;
@@ -27,10 +36,14 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
   onGrantRead: (grant: TronClassAgentGrant, acceptedCurrent: boolean) => void;
 }) {
   const result = data.result;
+  const snapshot = result?.snapshot;
+  const courseworkRoles = new Map(snapshot?.courses.map(course => [course.id, course.courseRole]));
   const [access, setAccess] = useState<'source' | 'current' | null>(data.accessRequired ? 'source' : null);
-  const [selected, setSelected] = useState(() => result?.preparation
+  const [selected, setSelected] = useState(() => result?.preparation &&
+    courseworkRoles.get(result.preparation.courseId) === 'student'
     ? result.snapshot?.homework.find(item => item.courseId === result.preparation!.courseId && item.id === result.preparation!.homeworkId) ?? null
     : null);
+  const selectedCourseRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
   const [changed, setChanged] = useState(false);
   const inactive = changed || !!data.inactive;
   const showAccess = access !== null;
@@ -43,6 +56,12 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
     setChanged(true);
     authorityChanged.current();
   }, []);
+  useEffect(() => {
+    if (selectedCourseRole !== 'student') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a changed course role retires the old student preview
+      setSelected(null);
+    }
+  }, [selectedCourseRole]);
   const preparations = useRef(new Set<AbortController>());
   useEffect(() => {
     const requests = preparations.current;
@@ -50,7 +69,7 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
       for (const controller of requests) controller.abort();
       requests.clear();
     };
-  }, [client, owner, result?.revision, inactive]);
+  }, [client, owner, result?.revision, inactive, selectedCourseRole]);
   const preparationClient = useMemo(() => ({
     prepare: async (courseId: number, homeworkId: number, revision: string) => {
       const controller = new AbortController();
@@ -64,9 +83,10 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
     },
     upload: noAgentWrite, submit: noAgentWrite, reconcile: noAgentWrite,
   }), [client, invalidate]);
-  const snapshot = result?.snapshot;
   const showHomework = result && ['homework', 'prepare'].includes(result.intent);
   const showMaterials = result && ['materials', 'download'].includes(result.intent);
+  // A conversation result describes the snapshot at its displayed query time.
+  const now = result ? Date.parse(result.fetchedAt) : 0;
   return <div className={styles.result} aria-label="TronClass 查詢結果">
     {data.unconnected && <Link className="btn" href="/tronclass">連接 TronClass</Link>}
     {result && <>
@@ -76,19 +96,25 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
           onClick={() => onAsk({ question: result.selection === 'course' ? question : '查詢 TronClass 作業', courseId: course.id, revision: result.revision })}>
           <strong>{course.name}</strong>
           <span>{[course.code, course.semester, ...course.teachers].filter(Boolean).join(' · ')}</span>
+          <span>{tronClassCourseRoleLabel(course.courseRole)}</span>
           <span>{result.selection === 'course' ? '選擇這門課繼續' : '查詢這門課的作業'}</span>
         </button>)}
       </div> : null}
       {showHomework && !!snapshot?.homework.length && <ul className={styles.items} aria-label="TronClass 作業">
         {snapshot.homework.map(homework => {
+          const courseRole = courseworkRoles.get(homework.courseId);
+          const state = tronClassCourseworkState(homework, now, courseRole);
           const action = result.actions.find(action => action.kind === 'prepare_homework' && action.courseId === homework.courseId && action.homeworkId === homework.id);
           return <li key={`${homework.courseId}:${homework.id}`}>
             <h4>{homework.title}</h4>
             <p className={styles.meta}>{homework.courseName} · {homework.deadline ? `${tronClassTime(homework.deadline)} 截止` : homework.deadlineLabel || '未提供截止時間'}</p>
-            <p className={styles.meta}>{homework.submitted === true ? '已繳交' : homework.submitted === false ? '尚未繳交' : '尚未確認繳交狀態'}</p>
+            <p className={styles.meta}><span>{tronClassCourseRoleLabel(courseRole)}</span> · <span>{homeworkLabels[state]}</span></p>
             {homework.description && <details><summary>作業要求</summary><p className={styles.literal}>{homework.description}</p></details>}
-            {action && <button className="btn" disabled={pending || inactive}
+            {action && courseRole === 'student' && <button className="btn" disabled={pending || inactive}
               onClick={() => onAsk({ question: '幫我準備 TronClass 作業', courseId: homework.courseId, homeworkId: homework.id, revision: result.revision })}>準備 {homework.title}</button>}
+            {courseRole !== 'student' && <SourceLink href={homework.href}>
+              {courseRole === 'teacher' ? '查看授課作業來源' : '查看作業來源'}
+            </SourceLink>}
           </li>;
         })}
       </ul>}
@@ -102,6 +128,7 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
       {showMaterials && !!snapshot?.materials.length && <ul className={styles.items} aria-label="TronClass 教材">
         {snapshot.materials.map(material => <li key={`${material.courseId}:${material.id}`}>
           <h4>{material.title}</h4><p className={styles.meta}>{material.courseName}</p>
+          {material.content && <p className={styles.literal}>{material.content}</p>}
           {material.files.map((file, index) => {
             const action = result.actions.find(action => action.kind === 'download_material' && action.courseId === material.courseId && String(action.activityId) === String(material.id) && action.uploadKey === tronClassUploadKey(file.downloadHref));
             return action ? null : <p key={index} className={styles.meta}>{file.name}{!file.allowDownload ? ' · 此附件未開放下載' : !result.capabilities.downloadMaterials ? ' · 尚未允許助理下載' : ' · 尚無可確認的下載方式'}</p>;
@@ -113,7 +140,7 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
       </ul>}
       {snapshot?.partial && <p className={styles.notice}>部分資料尚未查詢完成，這份清單可能不完整。請依下方紀錄重新查詢。</p>}
       {!!snapshot?.errors.length && <ul className={styles.meta}>{snapshot.errors.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
-      {selected && !inactive && <TronClassAssignment key={`${owner}:${result.revision}:${selected.courseId}:${selected.id}`}
+      {selected && selectedCourseRole === 'student' && !inactive && <TronClassAssignment key={`${owner}:${result.revision}:${selected.courseId}:${selected.id}`}
         client={preparationClient} revision={result.revision} owner={owner} homework={selected} prepareOnly
         onClose={() => setSelected(null)} onBusy={() => undefined} onSubmitted={() => undefined}
         onConnectionChanged={invalidate} />}

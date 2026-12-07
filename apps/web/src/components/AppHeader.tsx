@@ -431,7 +431,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 aria-current={activeSection === destination.id ? 'page' : undefined}
                 title={
                   destination.id === 'study'
-                    ? '課務：課表、課程與作業、成績'
+                    ? '課務：課程、作業與課表'
                     : destination.id === 'life'
                       ? '探索：發現 nuni 的用法與校園服務'
                       : undefined

@@ -1,4 +1,3 @@
-// @ts-nocheck — 此既有原生傳輸模組尚未完成型別遷移。
 /**
  * TronClass API Client for Providence University (靜宜大學)
  *
@@ -48,6 +47,11 @@ const TC_BASE = 'https://tronclass.pu.edu.tw';
 const TC_BACKEND_SESSION_KEY = 'campus.tronclass.backend-session.v1';
 const TC_LEGACY_SESSION_KEY = '@pu_cache:tc_backend_session';
 const TC_SESSION_CHANGED_MESSAGE = '課程連線已變更，請重新讀取課程。';
+
+/** Preserve optional school text without coercing missing or structured values into strings. */
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
 
 class TCSessionChangedError extends Error {
   constructor() {
@@ -1004,11 +1008,13 @@ async function tcFetchAllPages<T>(
   dataKey: string,
   params: Record<string, string> = {},
   pageSize = 20,
+  assertCurrentSession?: () => void,
 ): Promise<T[]> {
   const allItems: T[] = [];
   let page = 1;
 
   while (true) {
+    assertCurrentSession?.();
     const queryParams = new URLSearchParams({
       ...params,
       page: String(page),
@@ -1016,6 +1022,7 @@ async function tcFetchAllPages<T>(
     });
     const url = `${TC_BASE}/${basePath}?${queryParams.toString()}`;
     const data = await tcFetchJSON<Record<string, unknown>>(url);
+    assertCurrentSession?.();
     if (!data) break;
 
     const items = data[dataKey];
@@ -1028,6 +1035,7 @@ async function tcFetchAllPages<T>(
     page++;
   }
 
+  assertCurrentSession?.();
   return allItems;
 }
 
@@ -1158,9 +1166,16 @@ export async function tcFetchCourses(
 
 /** 取得課程的模組（週次/單元）*/
 export async function tcFetchModules(courseId: number): Promise<TCModule[]> {
+  const revision = _tcBackendSessionRevision;
+  const assertCurrentSession = () => {
+    if (revision !== _tcBackendSessionRevision) throw new TCSessionChangedError();
+  };
   await ensureBackendSessionLoaded();
+  assertCurrentSession();
   if (shouldUseBackendSession()) {
-    return await fetchTronClassBackend<TCModule[]>('modules', { courseId });
+    const modules = await fetchTronClassBackend<TCModule[]>('modules', { courseId });
+    assertCurrentSession();
+    return modules;
   }
 
   // 只使用 /api/courses/{id}/modules （not /course-modules）
@@ -1177,10 +1192,10 @@ export async function tcFetchModules(courseId: number): Promise<TCModule[]> {
   };
 
   const data = await tcFetchJSON<APIResponse>(url);
+  assertCurrentSession();
   const modules = data?.modules;
-
-  if (modules && Array.isArray(modules) && modules.length > 0) {
-    return modules.map(
+  if (!Array.isArray(modules)) throw new Error('課程章節資料不完整，請重新讀取。');
+  return modules.map(
       (m): TCModule => ({
         id: m.id,
         course_id: courseId,
@@ -1191,19 +1206,6 @@ export async function tcFetchModules(courseId: number): Promise<TCModule[]> {
         syllabuses: m.syllabuses ?? [],
       }),
     );
-  }
-
-  return modules
-    .filter(m => m.is_hidden !== 1)
-    .map((m): TCModule => ({
-      id: m.id,
-      course_id: courseId,
-      title: m.name ?? `Module ${m.sort ?? 0}`,
-      description: null,
-      position: m.sort ?? 0,
-      published: true,
-      activities: actByModule.get(m.id) ?? [],
-    }));
 }
 
 /**
@@ -1211,9 +1213,16 @@ export async function tcFetchModules(courseId: number): Promise<TCModule[]> {
  * 使用 GET /api/courses/{id}/activities?sub_course_id=0
  */
 export async function tcFetchActivities(courseId: number): Promise<TCActivity[]> {
+  const revision = _tcBackendSessionRevision;
+  const assertCurrentSession = () => {
+    if (revision !== _tcBackendSessionRevision) throw new TCSessionChangedError();
+  };
   await ensureBackendSessionLoaded();
+  assertCurrentSession();
   if (shouldUseBackendSession()) {
-    return await fetchTronClassBackend<TCActivity[]>('activities', { courseId });
+    const activities = await fetchTronClassBackend<TCActivity[]>('activities', { courseId });
+    assertCurrentSession();
+    return activities;
   }
 
   // 先抓一般活動 (note: sub_course_id=0)
@@ -1241,7 +1250,9 @@ export async function tcFetchActivities(courseId: number): Promise<TCActivity[]>
   const data = await tcFetchJSON<{ activities?: RawActivity[] }>(
     `${TC_BASE}/api/courses/${courseId}/activities?sub_course_id=0`
   );
-  const activities = data?.activities ?? [];
+  assertCurrentSession();
+  if (!Array.isArray(data?.activities)) throw new Error('課程活動資料不完整，請重新讀取。');
+  const activities = data.activities;
 
   // 也抓作業活動（可能是另一個 endpoint）
   const hwData = await tcFetchAllPages<RawActivity>(
@@ -1249,13 +1260,16 @@ export async function tcFetchActivities(courseId: number): Promise<TCActivity[]>
     'homework_activities',
     {},
     50,
-  ).catch(() => [] as RawActivity[]);
+    assertCurrentSession,
+  ).catch(() => { assertCurrentSession(); return [] as RawActivity[]; });
+  assertCurrentSession();
 
-  // Merge activities and exams
+  // Combine the two collections already read; exams have their own reader.
+  const homeworkIds = new Set(hwData.map(row => row.id));
   const seen = new Set<number>();
   const all: TCActivity[] = [];
 
-  for (const a of activities) {
+  for (const a of [...activities, ...hwData.map(row => ({ ...row, type: row.type ?? 'homework' }))]) {
     if (seen.has(a.id)) continue;
     seen.add(a.id);
 
@@ -1266,7 +1280,7 @@ export async function tcFetchActivities(courseId: number): Promise<TCActivity[]>
     all.push({
       id: a.id,
       course_id: courseId,
-      type: a.type ?? 'material',
+      type: a.type ?? (homeworkIds.has(a.id) ? 'homework' : 'material'),
       title: a.title ?? '',
       description:
         readOptionalString(a.description) ?? readOptionalString(a.data?.description) ?? null,
@@ -1282,26 +1296,7 @@ export async function tcFetchActivities(courseId: number): Promise<TCActivity[]>
     });
   }
 
-  for (const e of exams) {
-    if (seen.has(e.id)) continue;
-    seen.add(e.id);
-    all.push({
-      id: e.id,
-      course_id: courseId,
-      type: "exam",
-      title: e.title ?? "",
-      description: null,
-      begin_date: e.start_time ?? null,
-      end_date: e.end_time ?? null,
-      score: e.score ?? null,
-      total_score: e.total_score ?? null,
-      status: "pending",
-      weight: null,
-      module_id: e.module_id ?? null,
-      completion_criterion: null,
-    });
-  }
-
+  assertCurrentSession();
   console.log(`[TronClass] Got ${all.length} activities for course ${courseId}`);
   return all;
 }
@@ -2352,6 +2347,10 @@ export type TCExamInfo = {
  * 不能只抓 `courseware_activity` 一種。改成抓全部 activities 再過濾「非作業非考試」。
  */
 export async function tcFetchCourseActivities(courseId: number): Promise<TCCourseActivity[]> {
+  const revision = _tcBackendSessionRevision;
+  const assertCurrentSession = () => {
+    if (revision !== _tcBackendSessionRevision) throw new TCSessionChangedError();
+  };
   // 抓全部 activities（不加 type filter）
   const urls = [
     `${TC_BASE}/api/courses/${courseId}/activities`,
@@ -2362,7 +2361,9 @@ export async function tcFetchCourseActivities(courseId: number): Promise<TCCours
   const seen = new Set<number>();
 
   for (const url of urls) {
+    assertCurrentSession();
     const data = await tcFetchJSON<{ activities?: Record<string, unknown>[] }>(url);
+    assertCurrentSession();
     if (!data?.activities) continue;
     for (const a of data.activities) {
       const id = Number(a.id ?? 0);
@@ -2377,6 +2378,7 @@ export async function tcFetchCourseActivities(courseId: number): Promise<TCCours
   const cwData = await tcFetchJSON<{ activities?: Record<string, unknown>[] }>(
     `${TC_BASE}/api/courses/${courseId}/activities?type=courseware_activity`,
   );
+  assertCurrentSession();
   if (cwData?.activities) {
     for (const a of cwData.activities) {
       const id = Number(a.id ?? 0);
@@ -2387,6 +2389,7 @@ export async function tcFetchCourseActivities(courseId: number): Promise<TCCours
     }
   }
 
+  assertCurrentSession();
   return allActivities
     .filter((a) => isMaterialActivityType(a.type))
     .map(
@@ -2777,12 +2780,4 @@ export function tcBuildFileDownloadUrl(uploadKey: string): string {
   return `${TC_BASE}/api/uploads/${uploadKey}/blob`;
 }
 
-/** 構建考試檢視 URL */
-export function tcBuildExamViewUrl(courseId: number, examId: number): string {
-  return `${TC_BASE}/course/${courseId}/content#/exam/${examId}`;
-}
-
-/** 構建課程成績頁面 URL */
-export function tcBuildScoreUrl(courseId: number): string {
-  return `${TC_BASE}/course/${courseId}/score#/`;
-}
+export { tcBuildExamViewUrl, tcBuildScoreUrl } from '@campus/shared/src/tronClassCourseLinks';

@@ -7,7 +7,7 @@ import {
   type NuniWorkspace,
 } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { tronClassWorkspaceHref } from './tronClassWorkspaceLink';
 import type { TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   calendarDeadlineDate,
@@ -75,12 +75,15 @@ export function calendarDeadlinesFromLmsTasks(
   );
 }
 
-/** Calendar display only: callers must first verify the snapshot's current owner and binding. */
+/**
+ * Personal deadlines only; callers must first verify the current owner and binding.
+ * A source course role is display context, never write permission.
+ */
 export function calendarDeadlinesFromTronClassSnapshot(
   snapshot: TronClassSnapshot | null,
 ): CalendarCourseDeadline[] {
   if (!snapshot) return [];
-  const courses = new Set(snapshot.courses.map((course) => course.id));
+  const courses = new Set(snapshot.courses.filter((course) => course.courseRole === 'student').map((course) => course.id));
   const rows = new Map<string, CalendarCourseDeadline>();
   for (const item of snapshot.homework) {
     const deadline = calendarDeadlineDate(item.deadline);
@@ -95,7 +98,7 @@ export function calendarDeadlinesFromTronClassSnapshot(
       courseId: String(item.courseId),
       ...deadline,
       kind: 'assignment',
-      href: tronClassActivityHref(item.courseId, item.id),
+      href: tronClassWorkspaceHref(item.courseId, item.id),
       source: 'tronclass',
       sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
       submissionStatus: item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown',
