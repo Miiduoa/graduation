@@ -900,3 +900,20 @@ it('shows real tool progress while an answer streams, then only the final reply'
   await within(panel).findByText('先整理目標，再確認需要的資料。');
   expect(within(panel).queryByRole('list', { name: '已完成的查詢' })).toBeNull();
 });
+
+it('lists recent questions for this account and reopens one as a draft without sending', async () => {
+  render(<Fixture />);
+  const panel = await openQuestion('協助我思考報告的開場');
+  fireEvent.click(within(panel).getByRole('checkbox'));
+  fireEvent.submit(within(panel).getByRole('form', { name: '傳送問題' }));
+  await within(panel).findByText('先整理目標，再確認需要的資料。');
+  const recent = screen.getByRole('region', { name: '最近問題' });
+  const item = within(recent).getByRole('button', { name: '協助我思考報告的開場' });
+  expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '');
+  fireEvent.click(item);
+  await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '協助我思考報告的開場'));
+  expect(askRequests()).toHaveLength(1);
+  fireEvent.click(within(recent).getByRole('button', { name: '清除' }));
+  expect(screen.queryByRole('region', { name: '最近問題' })).toBeNull();
+  expect(localStorage.getItem('nuni:assistant-recent:alpha')).toBeNull();
+});

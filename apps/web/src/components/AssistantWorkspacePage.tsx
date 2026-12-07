@@ -92,7 +92,13 @@ export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
         <section className={workspaceStyles.wsPageSetup} aria-label="選擇助理使用的校園">
           {campus.status === 'loading' && <p role="status">正在確認校園，完成後就能接著開始。</p>}
           {campus.status === 'unselected' && <>
-            <p>先選擇校園，助理才能找到對應的課程與服務。</p>
+            <div className={workspaceStyles.wsCampusAsk}>
+              <span className={workspaceStyles.wsCampusOrb} aria-hidden="true" />
+              <p>
+                你在哪個校園？選好後，我會用那裡的課程、地點與服務回答。
+                {prompt && sameIdentity && !seed.invalidated ? '剛才的問題會留著，等你決定送出。' : ''}
+              </p>
+            </div>
             <SchoolSelector />
           </>}
           {campus.status === 'error' && <>

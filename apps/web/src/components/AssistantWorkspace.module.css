@@ -298,6 +298,36 @@
   color: var(--muted);
 }
 
+/* nuni asks for the missing campus as part of the conversation. */
+.wsCampusAsk {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-block-end: 14px;
+}
+
+.wsCampusAsk > p {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-body-size);
+  line-height: 1.7;
+}
+
+.wsCampusOrb {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.45em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--presence) 55%, #fff), var(--presence) 70%);
+}
+
+@media (forced-colors: active) {
+  .wsCampusOrb {
+    background: CanvasText;
+  }
+}
+
 @media (max-width: 760px) {
   .wsPageMain {
     padding: 12px 12px calc(var(--mobile-nav-offset, 76px) + 12px);

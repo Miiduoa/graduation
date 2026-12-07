@@ -19,6 +19,7 @@ import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
 import { forgetAssistantConsent, rememberAssistantConsent, useRememberedAssistantConsent } from '@/lib/assistantConsentPreference';
+import { rememberAssistantQuestion } from '@/lib/assistantRecentQuestions';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
 import { readAssistantResponse, type AssistantLiveStep } from './assistant/stepStreamClient';
@@ -758,6 +759,7 @@ function V2Conversation({
    */
   async function askQuestion() {
     const current = question.trim();
+    if (accountId && current && !busy.current) rememberAssistantQuestion(accountId, current);
     if (parseAgentAwarenessIntent(current)) return ask();
     const clauses = taskProfile === 'student' && current && !busy.current ? tronClassCompoundClauses(current) : [];
     if (!clauses.length) return ask();

@@ -28,6 +28,7 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+import { AssistantRecentQuestions } from './AssistantRecentQuestions';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 
 const CampusAssistantEntry = lazy(async () => ({
@@ -443,6 +444,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               </Link>
             ))}
           </nav>
+          <AssistantRecentQuestions />
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
             <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
               <CampusIcon name="map" size={18} />
