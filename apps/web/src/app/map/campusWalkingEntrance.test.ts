@@ -279,7 +279,8 @@ describe('reviewed outdoor entrance route handoff', () => {
   });
 
   it('rejects legacy highway=ford at either endpoint, including cached candidates', () => {
-    for (const tags of [{ highway: 'ford' }, { highway: 'ford', ford: 'no' }]) {
+    const restricted: Record<string, string>[] = [{ highway: 'ford' }, { highway: 'ford', ford: 'no' }];
+    for (const tags of restricted) {
       for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, {}, tags)]) {
         expect(data.graph.edges[0].access).toBe('restricted');
         expect(routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now).status)
@@ -290,7 +291,8 @@ describe('reviewed outdoor entrance route handoff', () => {
           .toBe('route-unavailable');
       }
     }
-    for (const tags of [{ highway: 'crossing' }, { highway: 'crossing', ford: 'no' }, {}]) {
+    const eligible: Record<string, string>[] = [{ highway: 'crossing' }, { highway: 'crossing', ford: 'no' }, {}];
+    for (const tags of eligible) {
       for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, {}, tags)]) {
         expect(data.graph.edges[0].access).toBe('unknown');
         expect(routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now).status)
