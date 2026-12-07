@@ -84,6 +84,21 @@ describe('resolveAccountWork', () => {
     expect(overview.roles[1].nextStep).toBeUndefined();
   });
 
+  it('does not turn closed applications into permanent merchant work', () => {
+    const overview = resolveAccountWork({
+      isPlatformOperator: false,
+      evidence: {
+        ...none,
+        applications: ok([
+          { brandName: '舊店', state: 'rejected' as const, stateLabel: '未通過' },
+          { brandName: '另一店', state: 'withdrawn' as const, stateLabel: '已撤回' },
+        ]),
+      },
+    });
+    expect(overview.roles).toEqual([]);
+    expect(accountWorkAccessGuideFor(overview).map((entry) => entry.id)).toContain('merchant');
+  });
+
   it('keeps a failed lookup as unknown instead of an empty work list', () => {
     const overview = resolveAccountWork({
       isPlatformOperator: false,
@@ -121,8 +136,16 @@ describe('school work', () => {
     expect(schoolWorkLinks(null)).toEqual([]);
     expect(schoolWorkLinks('student')).toEqual([]);
     expect(schoolWorkLinks('vendor')).toEqual([]);
-    expect(schoolWorkLinks('teacher').map((link) => link.id)).toEqual(['appeals']);
-    expect(schoolWorkLinks('editor').map((link) => link.id)).toEqual(['appeals', 'announcements']);
+    // 與伺服器相同：課務申訴＝本校管理員或有授課指派；公告＝管理員或編輯。
+    expect(schoolWorkLinks('teacher')).toEqual([]);
+    expect(schoolWorkLinks('member', { appealsAssigned: true }).map((link) => link.id)).toEqual([
+      'appeals',
+    ]);
+    expect(schoolWorkLinks(null, { appealsAssigned: true })).toEqual([]);
+    expect(schoolWorkLinks('editor').map((link) => link.id)).toEqual(['announcements']);
+    expect(
+      schoolWorkLinks('editor', { appealsAssigned: true }).map((link) => link.id),
+    ).toEqual(['appeals', 'announcements']);
     expect(schoolWorkLinks('admin').map((link) => link.id)).toEqual(['appeals', 'announcements']);
   });
 
@@ -188,6 +211,38 @@ describe('loadAccountWorkEvidence', () => {
     expect(evidence.stores).toEqual({ status: 'ok', items: [] });
     expect(evidence.applications).toEqual({ status: 'ok', items: [] });
     expect(evidence.merchantNextStep).toBeDefined();
+  });
+
+  it('treats a store row without readiness as unconfirmed, not as a failed lookup', async () => {
+    const transport = vi.fn(async (path: string) => {
+      if (path === 'merchant-applications') return { applications: [] };
+      if (path === 'merchant-workspaces')
+        return {
+          workspaces: [
+            {
+              tenantId: 'tenant-1',
+              tenantName: '靜宜',
+              merchantName: '阿英餐廳',
+              locationId: 'loc-1',
+              locationName: '主館',
+              campusName: '靜宜',
+              merchantStatus: 'active',
+              locationStatus: 'open',
+              publicAccess: true,
+            },
+          ],
+        };
+      return { workspaces: [] };
+    });
+    const evidence = await loadAccountWorkEvidence(transport, account, { readTeaching: false });
+    expect(evidence.stores).toEqual({
+      status: 'ok',
+      items: [expect.objectContaining({ statusLabel: '營運狀態待確認', open: false })],
+    });
+    expect(evidence.merchantNextStep).toBeUndefined();
+    const overview = resolveAccountWork({ evidence, isPlatformOperator: false });
+    expect(overview.failed).toBe(false);
+    expect(overview.roles.map((role) => role.id)).toEqual(['merchant']);
   });
 
   it('isolates a failing source and omits the merchant next step', async () => {

@@ -23,6 +23,9 @@ import styles from './home.module.css';
 const teachingRoles = ['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher'];
 const courseHref = (course: HomeCourse) =>
   course.href ?? `/course/${encodeURIComponent(course.id)}`;
+/** 授課課程開教師工作台（批改、成績），與純教師首頁一致；nuni 課程保留原目的地。 */
+const teachingCourseHref = (course: HomeCourse) =>
+  courseHref(course).replace(/^\/course\//, '/teacher/course/');
 
 export default function HomePage() {
   const assistantEntry = useRef<TodayAssistantHandle>(null);
@@ -56,6 +59,7 @@ export default function HomePage() {
     error: sessionError,
     isPlatformOperator,
     rawSchoolRole: role,
+    appealsAssigned,
     campusRole,
     activeSources: sources,
     refreshSession,
@@ -175,14 +179,14 @@ export default function HomePage() {
                   ? course.role
                   : 'owner-teacher'
               ],
-            href: courseHref(course),
+            href: teachingCourseHref(course),
           })),
         }
       : { status: 'pending' };
 
   // 校方工作只看目前選定學校、已確認的本校成員角色；沒有學校連線時不推測。
   const schoolRole = uid ? role : null;
-  const hasSchoolWork = schoolWorkLinks(schoolRole).length > 0;
+  const hasSchoolWork = schoolWorkLinks(schoolRole, { appealsAssigned }).length > 0;
   const workspaces =
     signedIn && platformSession ? (
       <AccountIdentity
@@ -193,6 +197,7 @@ export default function HomePage() {
         includeTeaching={!teacherOnly}
         teaching={teachingIdentity}
         schoolRole={schoolRole}
+        appealsAssigned={appealsAssigned}
       />
     ) : signedIn && !sessionLoading && ((!teacherOnly && teaching.length) || hasSchoolWork) ? (
       <AccountWorkspaces
@@ -204,6 +209,7 @@ export default function HomePage() {
         isPlatformOperator={false}
         loading={false}
         schoolRole={schoolRole}
+        appealsAssigned={appealsAssigned}
         onRetry={() => void refresh()}
       />
     ) : null;

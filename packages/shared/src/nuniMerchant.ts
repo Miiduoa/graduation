@@ -154,15 +154,27 @@ export async function loadMerchantOverview(
   view: MerchantOverviewView = 'overview',
 ) {
   const [programs, applications, workspaces] = await Promise.all([
-    view === 'workspace' ? { programs: [] } : transport('merchant-onboarding-programs'),
+    view === 'workspace'
+      ? { programs: [] }
+      : // 開放申請的場域只影響申請表單；讀不到時不能連既有門市與申請一起擋住。
+        transport('merchant-onboarding-programs').catch((error: unknown) => {
+          if (
+            error instanceof NuniError &&
+            (error.status === 401 || error.code === 'SESSION_CHANGED')
+          )
+            throw error;
+          return null;
+        }),
     transport('merchant-applications'),
     view === 'apply' ? { workspaces: [] } : transport('merchant-workspaces'),
   ]);
   return {
     ...parseMerchantOverview({
-      programs: nuniRecord(programs).programs,
+      programs: programs === null ? [] : nuniRecord(programs).programs,
       applications: nuniRecord(applications).applications,
     }),
+    /** 讀不到開放場域；畫面應提示重新載入，不能說成「沒有開放申請」。 */
+    ...(programs === null ? { programsUnavailable: true as const } : {}),
     workspaces: parseMerchantWorkspaces(workspaces),
   };
 }

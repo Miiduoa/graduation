@@ -431,6 +431,23 @@ test('refreshing a revoked assignment removes management while preserving teache
   });
 });
 
+test('refreshing the same account keeps the school session mounted while it reloads', async () => {
+  records.set(membershipPath, { role: 'editor', status: 'active' });
+  mountProvider();
+  await signIn();
+  expect(auth.profileLoading).toBe(false);
+  let pending: Promise<void> | undefined;
+  act(() => {
+    pending = auth.refreshProfile();
+  });
+  // profileLoading 會讓學校 session 不就緒並卸載整個學校分頁；同一帳號重新讀取時不能觸發。
+  expect(auth.profileLoading).toBe(false);
+  expect(auth.profile?.uid).toBe('u1');
+  expect(auth.isEditor).toBe(true);
+  await act(async () => pending);
+  expect(auth.isEditor).toBe(true);
+});
+
 test('a failed profile refresh clears previously verified management authority', async () => {
   records.set(membershipPath, { role: 'admin', status: 'active' });
   mountProvider();

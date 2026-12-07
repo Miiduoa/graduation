@@ -281,7 +281,7 @@ it('opens a task-specific login without asking for school credentials or grantin
     await fireEventAsync.press(view.getByRole('button', { name: '教師課程' }));
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
     await fireEventAsync.press(view.getByRole('link', { name: '校方人員登入（網頁）' }));
-    expect(web).toHaveBeenLastCalledWith('https://nuni.tw/auth/account?method=school');
+    expect(web).toHaveBeenLastCalledWith('https://nuni.tw/login?reconnect=school&returnUrl=%2F');
     await fireEventAsync.press(view.getByRole('link', { name: '平台管理員登入（網頁）' }));
     expect(web).toHaveBeenLastCalledWith('https://nuni.tw/admin/login');
     expect(mockAuth.signIn).not.toHaveBeenCalled();

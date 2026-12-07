@@ -501,6 +501,8 @@ export function AuthProvider(props: { children: React.ReactNode }) {
   const isSigningOutRef = useRef(false);
   const currentUserRef = useRef(user);
   currentUserRef.current = user;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const isAdmin = useMemo(() => {
     return (
@@ -627,7 +629,9 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     }
 
     const currentRequestId = ++requestIdRef.current;
-    setProfileLoading(true);
+    // 同一帳號重新讀取資料（儲存個人資料、重新載入門市指派、登入後更新角色）時保留現有資料；
+    // profileLoading 會讓學校 session 暫時不就緒，整個學校分頁被卸載、回到首頁。
+    if (profileRef.current?.uid !== currentUser.uid) setProfileLoading(true);
 
     try {
       // 等待一小段時間確保 Firebase Auth 狀態已完全同步

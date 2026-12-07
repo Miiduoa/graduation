@@ -9,6 +9,7 @@ import {
   validateMerchantApplicationInput,
 } from '@campus/shared/src/nuniMerchant';
 import { parseNuniMemberships } from '@campus/shared/src/nuniAccount';
+import { NuniError } from '@campus/shared/src/nuni';
 
 const current = { sessionHandle: `ps_${'a'.repeat(43)}`, expiresAt: Date.now() + 3600_000 };
 const input = {
@@ -159,6 +160,23 @@ it('never turns a failed merchant list into an empty onboarding result', async (
       return path === 'merchant-applications' ? { applications: [] } : { programs: [] };
     }),
   ).rejects.toThrow('offline');
+});
+it('keeps stores and applications when only the open programs cannot be read', async () => {
+  const overview = await loadMerchantOverview(async (path) => {
+    if (path === 'merchant-onboarding-programs') throw new NuniError(503, 'UNAVAILABLE');
+    return path === 'merchant-applications' ? { applications: [] } : { workspaces: [] };
+  });
+  expect(overview.programs).toEqual([]);
+  expect(overview.programsUnavailable).toBe(true);
+  expect(overview.workspaces).toEqual([]);
+});
+it('still treats an expired session on the programs read as a session failure', async () => {
+  await expect(
+    loadMerchantOverview(async (path) => {
+      if (path === 'merchant-onboarding-programs') throw new NuniError(401, 'UNAUTHENTICATED');
+      return path === 'merchant-applications' ? { applications: [] } : { workspaces: [] };
+    }),
+  ).rejects.toMatchObject({ status: 401 });
 });
 it('distinguishes approval, activation, temporary closure and suspension', () => {
   const workspace = {

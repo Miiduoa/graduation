@@ -96,3 +96,42 @@ export function useSchoolRole(
 export function isTeacherRole(role: SchoolRole | null) {
   return role === 'teacher' || role === 'admin' || role === 'editor';
 }
+
+/**
+ * 課務申訴由伺服器以「本校管理員」或「courseTeachers 指派」授權（teacherAppeals.js），
+ * membership 角色 editor／member 本身不代表有申訴要處理。這裡只查有沒有任何一筆指派；
+ * Firestore 規則允許老師列出含自己的指派。查詢失敗或尚未確認時回傳 false（不顯示入口），
+ * 管理員不必查詢。
+ */
+export function useAppealReviewAssignment(
+  uid: string | null | undefined,
+  schoolId: string | null | undefined,
+  schoolRole: SchoolRole | null,
+): boolean {
+  const key =
+    uid && schoolId && schoolRole && schoolRole !== 'admin' ? JSON.stringify([schoolId, uid]) : '';
+  const [result, setResult] = useState<{ key: string; assigned: boolean } | null>(null);
+  useEffect(() => {
+    if (!key || !uid || !schoolId || !isFirebaseConfigured()) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const { collection, getDocs, limit, query, where } = await import('firebase/firestore');
+        const snapshot = await getDocs(
+          query(
+            collection(getDb(), 'schools', schoolId, 'courseTeachers'),
+            where('teacherUids', 'array-contains', uid),
+            limit(1),
+          ),
+        );
+        if (alive) setResult({ key, assigned: !snapshot.empty });
+      } catch {
+        if (alive) setResult({ key, assigned: false });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [key, uid, schoolId]);
+  return Boolean(key) && result?.key === key && result.assigned;
+}

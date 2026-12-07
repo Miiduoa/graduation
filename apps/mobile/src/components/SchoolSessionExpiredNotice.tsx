@@ -5,34 +5,29 @@ import { useAuth } from '../state/auth';
 import { AppActionIcon } from '../ui/AppActionIcon';
 import { theme, softShadowStyle } from '../ui/theme';
 
-type SchoolAuth = Pick<ReturnType<typeof useAuth>, 'user' | 'tokenExpired' | 'signOut'>;
+type SchoolAuth = Pick<ReturnType<typeof useAuth>, 'user' | 'tokenExpired' | 'signOutWithWarning'>;
 
 /**
  * 學校連線過期時說明原因。學校 session 過期會讓 App 立刻離開學校分頁、回到公開入口，
  * 所以這個提示必須掛在學校 session 守門之外；否則使用者只會看到畫面突然換掉。
  * 「稍後再說」只關閉提示，不清除過期狀態，學校資料維持鎖定，不會以過期憑證重新進入。
+ * 「重新登入」走 signOutWithWarning：有未同步的離線資料時先詢問，失敗時由它提示。
  */
 export function SchoolSessionExpiredNotice({ auth }: { auth: SchoolAuth }) {
   const expired = auth.tokenExpired && !!auth.user && !auth.user.isAnonymous;
   const [dismissed, setDismissed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (expired) return;
-    setDismissed(false);
-    setFailed(false);
+    if (!expired) setDismissed(false);
   }, [expired]);
 
   if (!expired || dismissed) return null;
 
   const signInAgain = async () => {
     setSigningOut(true);
-    setFailed(false);
     try {
-      await auth.signOut();
-    } catch {
-      setFailed(true);
+      await auth.signOutWithWarning();
     } finally {
       setSigningOut(false);
     }
@@ -141,14 +136,6 @@ export function SchoolSessionExpiredNotice({ auth }: { auth: SchoolAuth }) {
               )}
             </Pressable>
           </View>
-          {failed ? (
-            <Text
-              accessibilityRole="alert"
-              style={{ color: theme.colors.danger, fontSize: 12, textAlign: 'center', marginTop: 14 }}
-            >
-              沒有完成登出，請再按一次「重新登入」。
-            </Text>
-          ) : null}
         </View>
       </View>
     </Modal>

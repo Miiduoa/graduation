@@ -25,6 +25,8 @@ type Props = {
   attempted?: boolean;
   /** 目前選定學校、已確認的本校成員角色；只決定入口，目的頁仍會重新核對。 */
   schoolRole?: string | null;
+  /** 伺服器確認此帳號在本校有授課指派；課務申訴入口與伺服器授權同條件。 */
+  appealsAssigned?: boolean;
   onRetry: () => void;
 };
 
@@ -38,6 +40,7 @@ export function AccountWorkspaces({
   includeTeaching = true,
   attempted = false,
   schoolRole = null,
+  appealsAssigned = false,
   onRetry,
 }: Props) {
   const headingId = useId();
@@ -51,7 +54,7 @@ export function AccountWorkspaces({
     data?.stores.status === 'error' ||
     data?.applications.status === 'error';
   const hasMerchantWork = stores.length > 0 || applications.length > 0;
-  const school = schoolWorkLinks(schoolRole);
+  const school = schoolWorkLinks(schoolRole, { appealsAssigned });
   const hasWork = teaching.length > 0 || hasMerchantWork || school.length > 0 || isPlatformOperator;
   const teachingLink = (course: TeachingIdentity) => (
     <li key={course.id}>

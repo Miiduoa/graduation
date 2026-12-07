@@ -25,6 +25,7 @@ type Props = {
   includeTeaching?: boolean;
   teaching?: IdentityPart<TeachingIdentity[]>;
   schoolRole?: string | null;
+  appealsAssigned?: boolean;
 };
 
 export function AccountIdentity(props: Props) {
@@ -39,6 +40,7 @@ function IdentityReader({
   includeTeaching = true,
   teaching: confirmedTeaching,
   schoolRole = null,
+  appealsAssigned = false,
 }: Props) {
   const [data, setData] = useState<Identity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,6 +102,7 @@ function IdentityReader({
         isPlatformOperator={isPlatformOperator}
         includeTeaching={includeTeaching}
         schoolRole={schoolRole}
+        appealsAssigned={appealsAssigned}
         attempted={attempt > 0}
         onRetry={() => setAttempt((value) => value + 1)}
       />

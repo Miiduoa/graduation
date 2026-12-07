@@ -26,7 +26,7 @@ describe('AccountWorkspaces', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('gives a school editor a direct entry to announcement management', () => {
+  it('gives a school editor announcement management but not appeals they cannot open', () => {
     view({ schoolRole: 'editor' });
     const section = screen.getByRole('region', { name: '校方工作' });
     expect(
@@ -34,17 +34,19 @@ describe('AccountWorkspaces', () => {
         .getByRole('link', { name: /校園公告管理/ })
         .getAttribute('href'),
     ).toBe('/admin/announcements');
-    expect(
-      within(section)
-        .getByRole('link', { name: /課務申訴審核/ })
-        .getAttribute('href'),
-    ).toBe('/teacher');
+    // 伺服器只讓管理員或有授課指派的成員審核申訴。
+    expect(within(section).queryByRole('link', { name: /課務申訴審核/ })).toBeNull();
   });
 
-  it('gives a school teacher appeals review without announcement management', () => {
-    view({ schoolRole: 'teacher' });
-    expect(screen.getByRole('link', { name: /課務申訴審核/ })).toBeTruthy();
+  it('gives an assigned teacher appeals review without announcement management', () => {
+    view({ schoolRole: 'member', appealsAssigned: true });
+    expect(screen.getByRole('link', { name: /課務申訴審核/ }).getAttribute('href')).toBe('/teacher');
     expect(screen.queryByRole('link', { name: /校園公告管理/ })).toBeNull();
+  });
+
+  it('does not offer appeals to a member without a teaching assignment', () => {
+    const { container } = view({ schoolRole: 'member' });
+    expect(container.firstChild).toBeNull();
   });
 
   it('names the platform operator entry the same way as the header menu', () => {

@@ -1057,7 +1057,8 @@ it('puts account sign-in first and reveals specialist work entries on request', 
   expect(screen.getByRole('link', { name: '第一次申請店家進駐' }).getAttribute('href')).toBe('/merchant/apply');
   expect(screen.getByRole('link', { name: '查看申請或進入門市' }).getAttribute('href')).toBe('/merchant/workspace');
   expect(screen.getByRole('link', { name: '學生與教師進入課程' }).getAttribute('href')).toBe('/classroom');
-  expect(screen.getByRole('link', { name: '校方人員登入' }).getAttribute('href')).toBe('/auth/account?method=school');
+  // 校方工作由學校連線授權；登入後回首頁「我的工作」。
+  expect(screen.getByRole('link', { name: '校方人員登入' }).getAttribute('href')).toBe('/login?reconnect=school&returnUrl=%2F');
   expect(screen.getByRole('link', { name: '平台管理員登入' }).getAttribute('href')).toBe('/admin/login');
   fireEvent.click(roles.querySelector('summary')!);
   expect(roles.open).toBe(false);

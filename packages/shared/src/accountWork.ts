@@ -16,6 +16,7 @@ import {
   parseMerchantWorkspaces,
   type MerchantApplicationState,
   type NuniMerchantWorkspace,
+  type NuniMerchantWorkspaceListRow,
 } from './nuniMerchant';
 import { merchantOverviewNextStep } from './merchantJourney';
 import type { AssistantWorkContext } from './assistantRoleWorkflows';
@@ -104,17 +105,40 @@ export function merchantLocationOpen(
   );
 }
 
-function locationRef(workspace: NuniMerchantWorkspace): AccountMerchantLocation {
+/** 清單列可能沒有開店完成狀態（網頁代理會原樣保留缺漏）；缺漏是「待確認」，不是讀取失敗。 */
+function readinessKnown(workspace: NuniMerchantWorkspaceListRow): NuniMerchantWorkspace | null {
+  return typeof workspace.activated === 'boolean'
+    ? {
+        ...workspace,
+        activated: workspace.activated,
+        missingRequirements: workspace.missingRequirements ?? [],
+      }
+    : null;
+}
+
+function locationRef(workspace: NuniMerchantWorkspaceListRow): AccountMerchantLocation {
+  const known = readinessKnown(workspace);
   return {
     tenantId: workspace.tenantId,
     locationId: workspace.locationId,
     locationName: workspace.locationName,
     merchantName: workspace.merchantName,
     campusName: workspace.campusName,
-    statusLabel: merchantWorkspaceStateLabel(workspace),
-    open: merchantLocationOpen(workspace),
+    statusLabel: known ? merchantWorkspaceStateLabel(known) : '營運狀態待確認',
+    open: known ? merchantLocationOpen(known) : false,
   };
 }
+
+/**
+ * 仍在進行中的申請才算店家工作；未通過或已撤回的申請只是紀錄，
+ * 不讓帳號永久出現「店家」工作。取得方式仍列在「其他身分與工作入口」。
+ */
+const OPEN_APPLICATION_STATES: ReadonlySet<MerchantApplicationState> = new Set([
+  'submitted',
+  'under-review',
+  'needs-information',
+  'approved',
+]);
 
 async function settle<T>(load: () => Promise<T>): Promise<AccountWorkLookup<T>> {
   try {
@@ -156,8 +180,16 @@ export async function loadAccountWorkEvidence(
             .applications,
         }).applications,
     ),
-    settle(async () => parseMerchantWorkspaces(await transport('merchant-workspaces'))),
+    settle(async () =>
+      parseMerchantWorkspaces(await transport('merchant-workspaces'), {
+        preserveMissingReadiness: true,
+      }),
+    ),
   ]);
+  // 下一步需要每間門市的開店完成狀態；有任何一間待確認時不猜測下一步。
+  const knownWorkspaces =
+    workspaces.status === 'ok' ? workspaces.items.map(readinessKnown) : [];
+  const allReadinessKnown = knownWorkspaces.every((item) => item !== null);
   return {
     teaching,
     stores:
@@ -175,11 +207,11 @@ export async function loadAccountWorkEvidence(
             })),
           }
         : applications,
-    ...(applications.status === 'ok' && workspaces.status === 'ok'
+    ...(applications.status === 'ok' && workspaces.status === 'ok' && allReadinessKnown
       ? {
           merchantNextStep: merchantOverviewNextStep({
             applications: applications.items,
-            workspaces: workspaces.items,
+            workspaces: knownWorkspaces.filter((item) => item !== null),
           }),
         }
       : {}),
@@ -195,12 +227,18 @@ export type SchoolWorkLink = {
 };
 
 /**
- * 本校成員角色可進入的校方工作。輸入必須是伺服器確認的本校 membership 角色，
- * 不是瀏覽選校、職稱或自填資料；目的頁仍會重新核對。
+ * 本校成員可進入的校方工作，條件與伺服器授權相同：
+ * - 課務申訴：本校管理員，或已被指派授課（courseTeachers）的本校成員。
+ *   membership 的 editor／member 本身不代表有申訴要處理。
+ * - 校園公告：本校管理員或公告編輯。
+ * 輸入必須是伺服器確認的資料，不是瀏覽選校、職稱或自填資料；目的頁仍會重新核對。
  */
-export function schoolWorkLinks(schoolRole: string | null | undefined): SchoolWorkLink[] {
+export function schoolWorkLinks(
+  schoolRole: string | null | undefined,
+  { appealsAssigned = false }: { appealsAssigned?: boolean } = {},
+): SchoolWorkLink[] {
   const links: SchoolWorkLink[] = [];
-  if (schoolRole === 'teacher' || schoolRole === 'admin' || schoolRole === 'editor') {
+  if (schoolRole === 'admin' || (Boolean(schoolRole) && appealsAssigned)) {
     links.push({ id: 'appeals', label: '課務申訴審核', detail: '看學生送來的課程申訴' });
   }
   if (schoolRole === 'admin' || schoolRole === 'editor') {
@@ -240,11 +278,14 @@ export function resolveAccountWork({
   evidence,
   isPlatformOperator,
   schoolRole = null,
+  appealsAssigned = false,
 }: {
   evidence: AccountWorkEvidence | null;
   isPlatformOperator: boolean;
   /** 目前選定學校、已確認的本校成員角色；沒有學校連線時為 null。 */
   schoolRole?: string | null;
+  /** 伺服器確認此帳號在本校有授課指派（courseTeachers）。 */
+  appealsAssigned?: boolean;
 }): AccountWorkOverview {
   const roles: AccountWorkRole[] = [];
   const parts = evidence ? [evidence.teaching, evidence.stores, evidence.applications] : [];
@@ -263,7 +304,10 @@ export function resolveAccountWork({
   }
 
   const stores = evidence?.stores.status === 'ok' ? evidence.stores.items : [];
-  const applications = evidence?.applications.status === 'ok' ? evidence.applications.items : [];
+  const applications =
+    evidence?.applications.status === 'ok'
+      ? evidence.applications.items.filter((item) => OPEN_APPLICATION_STATES.has(item.state))
+      : [];
   if (stores.length || applications.length) {
     const summary = [
       stores.length ? `${stores.length} 間已授權門市` : '',
@@ -281,7 +325,7 @@ export function resolveAccountWork({
     });
   }
 
-  const school = schoolWorkLinks(schoolRole);
+  const school = schoolWorkLinks(schoolRole, { appealsAssigned });
   if (school.length) {
     roles.push({
       id: 'school',
@@ -319,11 +363,18 @@ export function availableAssistantWorkContexts(
  * 還沒有對應工作身分的人，如何取得入口。只說明途徑，不代替審核。
  * `webPath` 表示要在網頁完成；其餘在 nuni 帳號內完成。
  */
+/**
+ * 校方工作（課務申訴、公告、宿舍）由學校連線授權，所以「校方人員登入」連到學校連線，
+ * 完成後回首頁「我的工作」。另一個「校方帳號」（/auth/account?method=school）
+ * 目前只提供學校資訊，不會開啟這些工作。
+ */
+export const SCHOOL_STAFF_SIGN_IN_PATH = '/login?reconnect=school&returnUrl=%2F';
+
 export const ACCOUNT_WORK_ACCESS_GUIDE = [
   {
     id: 'teaching',
     title: '教師課程',
-    detail: '用 nuni 帳號建立課程，或請負責老師把你加入課程。',
+    detail: '用 nuni 帳號建立自己的課程。邀請碼只會加入修課身分；助教與共同授課需由平台協助設定。',
   },
   {
     id: 'merchant',
@@ -334,7 +385,7 @@ export const ACCOUNT_WORK_ACCESS_GUIDE = [
     id: 'school',
     title: '校方人員登入',
     detail: '使用學校核發的帳號，業務權限由所屬單位指派。',
-    webPath: '/auth/account?method=school',
+    webPath: SCHOOL_STAFF_SIGN_IN_PATH,
   },
   {
     id: 'platform',

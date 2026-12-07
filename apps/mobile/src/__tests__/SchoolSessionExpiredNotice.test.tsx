@@ -11,11 +11,13 @@ afterEach(cleanup);
 
 const student = { uid: 'pu-student', isAnonymous: false } as never;
 
-function schoolAuth(overrides: Partial<{ user: unknown; tokenExpired: boolean; signOut: () => Promise<unknown> }> = {}) {
+function schoolAuth(
+  overrides: Partial<{ user: unknown; tokenExpired: boolean; signOutWithWarning: () => Promise<boolean> }> = {},
+) {
   return {
     user: student,
     tokenExpired: true,
-    signOut: jest.fn(async () => ({ success: true })),
+    signOutWithWarning: jest.fn(async () => true),
     ...overrides,
   } as never;
 }
@@ -66,23 +68,19 @@ describe('學校連線過期提示', () => {
     expect(view.getByTestId('school-session-expired')).toBeTruthy();
   });
 
-  test('「重新登入」登出學校帳號；失敗時留在提示並可再試', async () => {
-    const signOut = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ success: true });
-    const view = render(<SchoolSessionExpiredNotice auth={schoolAuth({ signOut })} />);
+  test('「重新登入」先經過未同步資料的確認；取消時留在提示', async () => {
+    const signOutWithWarning = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const view = render(<SchoolSessionExpiredNotice auth={schoolAuth({ signOutWithWarning })} />);
 
     await act(async () => {
       fireEvent.press(view.getByRole('button', { name: '重新登入學校帳號' }));
     });
-    expect(signOut).toHaveBeenCalledTimes(1);
-    expect(view.getByText('沒有完成登出，請再按一次「重新登入」。')).toBeTruthy();
+    expect(signOutWithWarning).toHaveBeenCalledTimes(1);
+    expect(view.getByTestId('school-session-expired')).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(view.getByRole('button', { name: '重新登入學校帳號' }));
     });
-    expect(signOut).toHaveBeenCalledTimes(2);
-    expect(view.queryByText('沒有完成登出，請再按一次「重新登入」。')).toBeNull();
+    expect(signOutWithWarning).toHaveBeenCalledTimes(2);
   });
 });

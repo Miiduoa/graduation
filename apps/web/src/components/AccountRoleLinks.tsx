@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { ACCOUNT_TERMS, SCHOOL_STAFF_SIGN_IN_PATH } from '@campus/shared/src/accountWork';
 import styles from './AccountRoleLinks.module.css';
 
 export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean }) {
@@ -30,7 +30,7 @@ export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean 
           </li>
           {showSchool && (
             <li>
-              <Link href="/auth/account?method=school">校方人員登入</Link>
+              <Link href={SCHOOL_STAFF_SIGN_IN_PATH}>校方人員登入</Link>
             </li>
           )}
           <li>

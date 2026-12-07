@@ -382,7 +382,9 @@ function MerchantAccount({ context }: { context: string }) {
             <Text accessibilityRole="header" style={styles.title}>
               申請進駐
             </Text>
-            {!overview.programs.length ? (
+            {overview.programsUnavailable ? (
+              <Text style={styles.text}>目前讀不到開放申請的場域，請重新載入店家資料。</Text>
+            ) : !overview.programs.length ? (
               <Text style={styles.text}>目前沒有開放申請的場域，請稍後再查看。</Text>
             ) : hasMerchantRecords && !addingLocation && !pending ? (
               <Action onPress={() => setAddingLocation(true)}>申請另一間門市</Action>
