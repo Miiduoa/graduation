@@ -98,7 +98,12 @@
   animation: reveal var(--motion-normal) var(--ease-out) both;
 }
 
+/* Where the sheet is the only scroller (phones, short windows) the title row and the
+   close button stay at its top, so the way out is always in reach. */
 .menuHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -106,6 +111,7 @@
   gap: 16px;
   padding: 14px 20px 14px 28px;
   border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .menuHead h2 {

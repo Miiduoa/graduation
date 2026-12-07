@@ -33,8 +33,9 @@ export default function OfficialEntranceReference({
       <details key={`${schoolId}:${location.id}`} className={styles.details}>
         <summary className={styles.summary}>來源與說明</summary>
         <p className={styles.building}>{reference.sourceBuildingName}</p>
+        {/* The span keeps the label and mark in one inline run; the link is a flex box. */}
         <a className={styles.source} href={reference.sourceUrl} target="_blank" rel="noopener noreferrer">
-          查看校方原表（PDF 第 {reference.page} 頁）<ExternalMark />
+          <span>查看校方原表（PDF 第 {reference.page} 頁）<ExternalMark /></span>
         </a>
         <p className={styles.metadata}>
           查閱日期：<time dateTime={reference.retrievedAt}>{reference.retrievedAt}</time>；原表未註明更新日期。
