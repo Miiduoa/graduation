@@ -3,6 +3,7 @@
  *   node evaluate.mjs rules   --data FILE [--data FILE] --output FILE
  *   node evaluate.mjs parity  --data FILE [--data FILE] --python-scores FILE --output FILE
  *   node evaluate.mjs compare --baseline SHA --data FILE --output FILE [--rows FILE] [--no-runner] [--near FILE ...]
+ *                             [--read-heldout]
  *   node evaluate.mjs invariants --baseline SHA --data FILE [--data FILE] --output FILE
  *   node evaluate.mjs drift   --accepted SHA --data FILE [--data FILE] --output FILE
  *   node evaluate.mjs fresh   [--ref COMMIT] --report FILE [--report FILE]
@@ -13,6 +14,8 @@
  * the gates and summaries; `--rows` also writes one line per row (ids, no text).
  * `--near` names training files: the counts are repeated without the rows whose
  * text nearly repeats a training row, as a sensitivity without a gate.
+ * No command takes the held-out set, by its path, through a link or as a copy under another name;
+ * `--read-heldout` lets this one comparison read it as --data, which was done once (reports/heldout.json).
  * `invariants` checks the G4 invariants alone, for the training and validation rows.
  * `parity` compares the runtime with the Python reference: logits on the question the
  * router is given, the list selectTools() returns, and how each code point is read.
@@ -27,13 +30,14 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { realpathSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
-  esbuildVersion, loadRouter, loadSystem, readJsonl, root, routerModelPath, routerPath, sha256,
+  esbuildVersion, loadRouter, loadSystem, root, routerModelPath, routerPath, sha256,
 } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -164,29 +168,69 @@ const HELDOUT_REFUSAL = 'this is the held-out set: it was evaluated once (report
   'see README, 驗收之後';
 
 const repositoryName = (file) => path.relative(root, path.resolve(file)).split(path.sep).join('/');
+const readPlan = async () => JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
 
 /** Is this the held-out set: the path the plan names, or its bytes under another name. */
 export const isHeldout = (plan, name, digest = null) =>
   name === plan.heldout.path || (digest !== null && digest === plan.heldout.sha256);
 
+/** One file under two paths: through a symbolic link, or under a second name (a hard link). Where
+ * nothing is, or a part of the path is not a folder, there is no file to be the same; a path that cannot
+ * be looked at for another reason ends the command. */
+function sameFile(left, right) {
+  try {
+    const [first, second] = [left, right].map((file) => statSync(file, { bigint: true }));
+    return first.ino !== 0n && first.dev === second.dev && first.ino === second.ino;
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+
+/** Does a path argument lead to the held-out file: by its name in the repository, or as the same file
+ * reached another way. The commands open path.resolve() of an argument, which drops a trailing slash and
+ * folds `folder/..` without following a link, so that path can be another file than the one the system
+ * finds under the argument as given: both are looked at. Nothing is read for this, so it also holds for a
+ * path that is to be written. */
+export const leadsToHeldout = (plan, file) => {
+  const opened = path.resolve(file), heldout = path.join(root, plan.heldout.path);
+  return isHeldout(plan, repositoryName(opened)) || sameFile(opened, heldout) || sameFile(file, heldout);
+};
+
+/** Refuses path arguments that lead to the held-out file, before any of them is opened or written. */
+export async function refuseHeldoutPaths(files) {
+  const plan = await readPlan();
+  if (files.some((file) => leadsToHeldout(plan, file))) throw new Error(HELDOUT_REFUSAL);
+}
+
+/** Every input file is read here, once: its digest, and the text of the bytes the digest was taken of,
+ * so what is parsed is what was checked. A file with the bytes of the held-out set is refused before any
+ * of it is parsed, whatever it is called; only the one comparison that may read the set asks for it. */
+async function readInput(plan, file, { heldout = 'refuse' } = {}) {
+  const bytes = await readFile(file);
+  const digest = sha256(bytes), isTheHeldoutSet = isHeldout(plan, repositoryName(file), digest);
+  if (isTheHeldoutSet && heldout !== 'read') throw new Error(HELDOUT_REFUSAL);
+  return { digest, isTheHeldoutSet, text: bytes.toString('utf8') };
+}
+
+/** Rows of the text of a .jsonl file, as readJsonl() of the harness reads them from the file. */
+const jsonl = (text) => text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+
 /** Rows of the given files. The held-out set was read once, by the comparison that reports/heldout.json
- * records; a later read is a new look at the same rows. No command takes a path argument that names it
- * (see the end of this file), and `compare` takes it as --data only when asked with --read-heldout. Here
- * every name is checked before a file is opened, and each file is checked by its digest before a row of
- * it is parsed, which also stops a copy under another name. */
+ * records; a later read is a new look at the same rows. No command takes a path argument that leads to it
+ * (that is checked at the end of this file, before a command starts), and `compare` takes it as --data
+ * only when asked with --read-heldout. Here each file is checked by its digest before a row of it is
+ * parsed, which stops a copy under another name. */
 async function readRows(files, { heldout = 'refuse' } = {}) {
-  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
+  const plan = await readPlan();
   const named = files.map((file) => [path.resolve(file), repositoryName(file)]);
-  if (heldout !== 'read' && named.some(([, name]) => isHeldout(plan, name))) throw new Error(HELDOUT_REFUSAL);
   const rows = [], fingerprints = {};
   let heldoutUsed = false;
   for (const [absolute, name] of named) {
-    fingerprints[name] = sha256(await readFile(absolute));
-    if (isHeldout(plan, name, fingerprints[name])) {
-      if (heldout !== 'read') throw new Error(HELDOUT_REFUSAL);
-      heldoutUsed = true;
-    }
-    rows.push(...await readJsonl(absolute));
+    const input = await readInput(plan, absolute, { heldout });
+    fingerprints[name] = input.digest;
+    if (input.isTheHeldoutSet) heldoutUsed = true;
+    rows.push(...jsonl(input.text));
   }
   const ids = new Set(rows.map((row) => row.id));
   if (ids.size !== rows.length) throw new Error('duplicate row ids');
@@ -259,7 +303,8 @@ export function readingFingerprint(router, unassigned) {
 /** The TypeScript runtime against the Python reference on the same rows. */
 async function parity({ data, pythonScores, output }) {
   const { rows, fingerprints } = await readRows(data);
-  const python = new Map((await readJsonl(pythonScores)).map((entry) => [entry.id, entry]));
+  const scores = await readInput(await readPlan(), pythonScores);
+  const python = new Map(jsonl(scores.text).map((entry) => [entry.id, entry]));
   await withTemporary(async (directory) => {
     const router = await loadRouter({ outfile: path.join(directory, 'router.mjs') });
     const real = await loadSystem({ student: 'real', outfile: path.join(directory, 'real.mjs') });
@@ -328,10 +373,12 @@ async function parity({ data, pythonScores, output }) {
 }
 
 async function compare({ baseline, data, output, rows: rowsOutput, runner, near = [], readHeldout = false }) {
-  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
+  const plan = await readPlan();
   const coverage = plan.harness.coverage;
   const routed = new Set(Object.keys(coverage));
   const { rows, fingerprints, heldoutUsed } = await readRows(data, { heldout: readHeldout ? 'read' : 'refuse' });
+  // Read before anything is built: a copy of the held-out set among the training files is refused at once.
+  const training = near.length ? await readRows(near) : null;
   const report = await withTemporary(async (directory) => {
     const file = (name) => path.join(directory, name + '.mjs');
     const before = await loadSystem({ ref: baseline, student: 'real', outfile: file('before') });
@@ -464,8 +511,7 @@ async function compare({ baseline, data, output, rows: rowsOutput, runner, near 
       },
     };
     // Reported without a gate: the gate counts again without the rows whose text nearly repeats a training row.
-    if (near.length) {
-      const training = await readRows(near);
+    if (training) {
       const trained = training.rows.map((row) => normalized(row.text)).filter((own) => own.length >= NEAR_LENGTH);
       const nearIds = new Set(rows.filter((row) => {
         const own = normalized(row.text);
@@ -658,13 +704,18 @@ async function invariants({ baseline, data, output }) {
  * gain or lose a required source by it, and which tools the final list no longer offers or newly
  * offers (readers and proposal cards alike). The held-out set is refused: it was used once. */
 async function drift({ accepted, data, output }) {
-  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
+  const plan = await readPlan();
   const coverage = plan.harness.coverage;
   const routed = new Set(Object.keys(coverage));
   const same = (left, right) => left.length === right.length && left.every((name, index) => name === right[index]);
   const named = data.map((file) => [path.resolve(file), repositoryName(file)]);
-  if (named.some(([, name]) => isHeldout(plan, name))) throw new Error(HELDOUT_REFUSAL);
   if (new Set(named.map(([, name]) => name)).size !== named.length) throw new Error('a data file is given twice');
+  // Each file is read, checked by its digest and parsed before the systems are built.
+  const fingerprints = {}, rowsOf = {};
+  for (const [absolute, name] of named) {
+    const input = await readInput(plan, absolute);
+    [fingerprints[name], rowsOf[name]] = [input.digest, jsonl(input.text)];
+  }
   const report = await withTemporary(async (directory) => {
     const load = (ref, student, name) => loadSystem({ ref, student, outfile: path.join(directory, name + '.mjs') });
     const then = { real: await load(accepted, 'real', 'then'), rules: await load(accepted, 'identity', 'then-rules'),
@@ -678,10 +729,12 @@ async function drift({ accepted, data, output }) {
       rowsThatNeedNothing: 0, withAdditionsByAccepted: 0, withAdditionsNow: 0,
       selectionChangedIds: [], routerNewlyConsultedIds: [], toolsNoLongerOffered: {}, toolsNewlyOffered: {} });
     // Per tool: the rows it left or entered the final list on, by the teacher action label of the row.
-    const tally = (table, tool, action) => {
-      const entry = table[tool] ??= { rows: 0, byTeacherAction: {} };
+    const tally = (table, tool, row) => {
+      const entry = table[tool] ??= { rows: 0, byTeacherAction: {}, ids: [] };
+      const action = row.action || 'none';
       entry.rows++;
       entry.byTeacherAction[action] = (entry.byTeacherAction[action] ?? 0) + 1;
+      entry.ids.push(row.id);
     };
     // Counts add up, id lists join and the per-tool tables merge.
     const add = (into, from) => {
@@ -696,13 +749,11 @@ async function drift({ accepted, data, output }) {
       : Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])));
     const tables = (count) => ({ ...count, toolsNoLongerOffered: sorted(count.toolsNoLongerOffered),
       toolsNewlyOffered: sorted(count.toolsNewlyOffered) });
-    const files = {}, fingerprints = {}, ids = new Set();
+    const files = {}, ids = new Set(), selectionNow = {};
     let total = empty();
-    for (const [absolute, name] of named) {
-      fingerprints[name] = sha256(await readFile(absolute));
-      if (isHeldout(plan, name, fingerprints[name])) throw new Error(HELDOUT_REFUSAL);
+    for (const [, name] of named) {
       const count = empty();
-      for (const row of await readJsonl(absolute)) {
+      for (const row of rowsOf[name]) {
         if (ids.has(row.id)) throw new Error('duplicate row ids');
         ids.add(row.id);
         const { required, optional } = gold(row);
@@ -716,10 +767,10 @@ async function drift({ accepted, data, output }) {
         if (!same(final[0], final[1])) {
           count.selectionChanged++;
           count.selectionChangedIds.push(row.id);
+          selectionNow[row.id] = final[1].join(',');
           if (same(rule[0], rule[1])) count.selectionChangedWithTheSameRuleLayer++;
-          const action = row.action || 'none';
-          for (const tool of final[0]) if (!final[1].includes(tool)) tally(count.toolsNoLongerOffered, tool, action);
-          for (const tool of final[1]) if (!final[0].includes(tool)) tally(count.toolsNewlyOffered, tool, action);
+          for (const tool of final[0]) if (!final[1].includes(tool)) tally(count.toolsNoLongerOffered, tool, row);
+          for (const tool of final[1]) if (!final[0].includes(tool)) tally(count.toolsNewlyOffered, tool, row);
         }
         if (consulted[1] && !consulted[0]) {
           count.routerNewlyConsulted++;
@@ -748,22 +799,26 @@ async function drift({ accepted, data, output }) {
       if (then.real.inputs[source] !== now.real.inputs[source])
         differing[source] = { accepted: then.real.inputs[source] ?? null, workingTree: now.real.inputs[source] ?? null };
     return {
-      format: 'nuni-retrieval-v5-drift-v2',
+      format: 'nuni-retrieval-v5-drift-v3',
       scope: "selectTools(text, false, 'pu') of the accepted commit against the working tree, selection level; " +
         'a required source counts as served when one of its covering tools is in the list',
       reading: {
-        selectionChangedIds: 'the rows whose final list differs',
+        selectionChangedIds: 'the rows whose final list differs, in its tools or only in their order',
+        selectionNow: 'for each of those rows, the final list the working tree gives, its tools joined by commas',
         routerNewlyConsulted: 'rows where selectTools() asks the router now and did not at the accepted commit; ' +
           'WithAdditions counts those whose final list is longer than their rule-layer list',
         toolsNoLongerOffered: 'per tool, the rows whose final list had it at the accepted commit and has it no longer, ' +
-          'by the teacher action label of the row; proposal cards are counted here and nowhere else in this report',
-        toolsNewlyOffered: 'per tool, the rows whose final list has it now and had it not at the accepted commit',
+          'with their ids and by the teacher action label of the row; readers and proposal cards alike. gained, lost and the served ' +
+          'counts read the required sources only, so a proposal card is itemised in these two tables alone; its ' +
+          'row also counts in selectionChanged, and in ruleLayerChanged where the rule-layer lists differ',
+        toolsNewlyOffered: 'per tool, the rows whose final list has it now and had it not at the accepted commit, ' +
+          'with their ids and by the teacher action label of the row',
       },
       acceptedRef: accepted, data: fingerprints, heldoutUsed: false,
       modelSha256: { accepted: then.real.inputs[routerModelPath], workingTree: now.real.inputs[routerModelPath] },
       modelUnchanged: then.real.inputs[routerModelPath] === now.real.inputs[routerModelPath],
       acceptancePlanSha256: sha256(await readFile(path.join(here, 'acceptance-plan.json'))),
-      sourcesThatDiffer: differing, files, total: tables(total),
+      sourcesThatDiffer: differing, files, total: tables(total), selectionNow,
       candidateSources: now.real.inputs,
       languageModelCalled: false, liveUserDataUsed: false,
     };
@@ -779,6 +834,7 @@ async function drift({ accepted, data, output }) {
 
 /** Were these reports measured on the sources of the working tree, or of the commit `ref`? */
 async function fresh({ reports, ref = null }) {
+  const plan = await readPlan();
   const stale = [];
   const digestAt = async (source) => {
     if (ref === null) return readFile(path.join(root, source)).then(sha256, () => 'missing');
@@ -786,7 +842,7 @@ async function fresh({ reports, ref = null }) {
     catch { return 'missing'; }
   };
   for (const file of reports) {
-    const report = JSON.parse(await readFile(file, 'utf8'));
+    const report = JSON.parse((await readInput(plan, file)).text);
     const recorded = report.ruleLayerSources ?? report.candidateSources ?? report.sources?.candidateFiles;
     const name = path.relative(root, file).split(path.sep).join('/');
     // A stub stands for a file the bundle replaced; a report of stubs alone names no source to compare.
@@ -802,7 +858,12 @@ async function fresh({ reports, ref = null }) {
   if (stale.length) process.exitCode = 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Run as a command, also when the script was started through a path with a symbolic link in it.
+const startedAsCommand = () => {
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }   // no script was named, or what was named is not a file (`node -e`)
+};
+if (startedAsCommand()) {
   const [command, ...rest] = process.argv.slice(2);
   const { values } = parseArgs({ args: rest, options: {
     data: { type: 'string', multiple: true }, output: { type: 'string' }, baseline: { type: 'string' },
@@ -822,13 +883,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
     } catch { throw new Error('--' + name + ': ' + values[name] + ' is not a commit of this repository'); }
   };
-  // The held-out set is refused by name wherever a path is given, as input and as output; only
-  // `compare --read-heldout` takes it, and only as --data. readRows() and drift() check again, by digest too.
-  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
-  const names = (files) => files.filter((file) => file !== undefined).some((file) => isHeldout(plan, repositoryName(file)));
+  // The held-out file is refused wherever a path is given, as input and as output, by its name and as the
+  // same file behind a link; only `compare --read-heldout` takes it, and only as --data. Every input is
+  // checked again by its digest before it is parsed, which stops a copy under another name.
   const dataMayBeTheHeldoutSet = command === 'compare' && values['read-heldout'] === true;
-  if (names([values.output, values.rows, values['python-scores'], ...(values.near ?? []), ...(values.report ?? [])]) ||
-      (!dataMayBeTheHeldoutSet && names(values.data ?? []))) throw new Error(HELDOUT_REFUSAL);
+  await refuseHeldoutPaths([values.output, values.rows, values['python-scores'], ...(values.near ?? []),
+    ...(values.report ?? []), ...(dataMayBeTheHeldoutSet ? [] : values.data ?? [])].filter((file) => file !== undefined));
   if (command === 'fresh') {
     if (!values.report?.length) throw new Error('--report is required');
     await fresh({ reports: values.report.map((file) => path.resolve(file)), ref: values.ref === undefined ? null : resolved('ref') });

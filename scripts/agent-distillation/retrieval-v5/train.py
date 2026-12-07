@@ -91,18 +91,38 @@ def heldout_sha256() -> str:
     return json.loads(plan.read_text(encoding="utf-8"))["heldout"]["sha256"]
 
 
+def leads_to_heldout(path) -> bool:
+    """The held-out file by its path, through a symbolic link or under a second name (a hard link).
+    Nothing is opened for this."""
+    path = Path(path)
+    if path.resolve() == HELDOUT:
+        return True
+    try:
+        return path.samefile(HELDOUT)
+    except (FileNotFoundError, NotADirectoryError):   # one of the two is not there
+        return False
+
+
 def refuse_heldout(paths) -> None:
-    """No path may name the held-out set; main() checks every path argument before a file is opened."""
-    if any(Path(path).resolve() == HELDOUT for path in paths):
+    """No path argument may lead to the held-out file: main() checks every one, input and output, before
+    a file is opened."""
+    if any(leads_to_heldout(path) for path in paths):
         raise SystemExit(HELDOUT_REFUSAL)
+
+
+def read_input(path: Path) -> str:
+    """The text of an input file; every input is read here, once. The path is checked before the file is
+    opened, and what is parsed are the bytes whose digest was checked: the bytes of the held-out set are
+    refused under any name, also when they arrive through a pipe."""
+    refuse_heldout([path])
+    data = Path(path).read_bytes()
+    if "sha256:" + hashlib.sha256(data).hexdigest() == heldout_sha256():
+        raise SystemExit(HELDOUT_REFUSAL)
+    return data.decode("utf-8")
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    refuse_heldout([path])
-    # The same bytes under another name are the held-out set too.
-    if sha256(path) == heldout_sha256():
-        raise SystemExit(HELDOUT_REFUSAL)
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in read_input(path).splitlines() if line.strip()]
 
 
 def soft_matrix(rows: list[dict]) -> np.ndarray:
@@ -460,7 +480,7 @@ def dump_model(model: dict, path: Path) -> None:
 
 def load_rule_layer(path: Path, files: list[Path]) -> dict:
     """Rule-layer facts per row id; refuses a snapshot of other data or of an older rule layer."""
-    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    snapshot = json.loads(read_input(path))
     if snapshot.get("format") != "nuni-retrieval-v5-rule-layer-v3":
         raise ValueError("rule-layer file has another format: run `node evaluate.mjs rules` again")
     for file in files:
@@ -482,7 +502,7 @@ def parse_weights(values: list[str], files: list[Path]) -> list[float]:
 
 
 def command_fit(args) -> int:
-    plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    plan = json.loads(read_input(args.plan))
     coverage = plan["harness"]["coverage"]
     if list(coverage) != LABELS:
         raise ValueError("acceptance plan coverage does not match the routed labels")
@@ -689,11 +709,13 @@ def command_fit(args) -> int:
 
 
 def command_scores(args) -> int:
-    model = json.loads(args.model.read_text(encoding="utf-8"))
+    model = json.loads(read_input(args.model))
+    # The rows are read before anything else looks at their files, and every input before the output is opened.
+    files = [read_jsonl(path) for path in args.data]
     rule_layer = load_rule_layer(args.rule_layer, args.data) if args.rule_layer else None
     with args.output.open("w", encoding="utf-8") as out:
-        for path in args.data:
-            for position, row in enumerate(read_jsonl(path)):
+        for rows in files:
+            for position, row in enumerate(rows):
                 text = routed_text(rule_layer[row["id"]], row) if rule_layer is not None else row["text"]
                 # A sample keeps each row whose question the router reads in another form.
                 if position % args.every and text == row["text"]:
@@ -723,12 +745,12 @@ def command_crossvalidate(args) -> int:
     result is counted on the unseen half. Weights are those of the artifact, so this measures the
     calibration rule, not the training.
     """
-    model = json.loads(args.model.read_text(encoding="utf-8"))
+    model = json.loads(read_input(args.model))
     if "need" not in model or [label["id"] for label in model["labels"]] != LABELS:
         raise ValueError("the artifact has dropped a head, so its boundaries cannot be calibrated again")
-    coverage = json.loads(args.plan.read_text(encoding="utf-8"))["harness"]["coverage"]
+    coverage = json.loads(read_input(args.plan))["harness"]["coverage"]
+    groups = [(file.stem, read_jsonl(file)) for file in args.validation]   # before the snapshot looks at the files
     rule_layer = load_rule_layer(args.rule_layer, args.validation)
-    groups = [(file.stem, read_jsonl(file)) for file in args.validation]
     rows = [row for _, rows in groups for row in rows]
     logits, need, scored = runtime_logits(model, [routed_text(rule_layer[row["id"]], row) for row in rows])
     scenarios = sorted({row["scenario"] for row in rows if row.get("scenario")})

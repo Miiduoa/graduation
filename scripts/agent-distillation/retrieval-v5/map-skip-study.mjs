@@ -6,9 +6,11 @@
  * lookup. The final one also asks that the rule layer lists the campus entry and that the runner reads
  * the map entry itself (see README, 選擇流程). This script bundles tools.ts twice, once as it is and once
  * with the earlier condition put back, and counts the difference on validation.jsonl and shift.jsonl.
- * It never reads the held-out set. `--ref` takes every source and both data files from that exact commit
- * instead of the working tree, so the count can be repeated on the commit the acceptance was measured on.
- * The report records the digest of each source and data file it read; `evaluate.mjs fresh` checks them.
+ * It never reads the held-out set, and refuses to write its report over it. `--ref` takes every source and
+ * both data files from that exact commit instead of the working tree, so the count can be repeated on the
+ * commit the acceptance was measured on. The report records the digest of each source and data file it
+ * read: `evaluate.mjs fresh` checks the source digests, and toolRouterArtifacts.test.ts checks the data
+ * digests against the frozen files.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -17,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
-import { gold } from './evaluate.mjs';
+import { gold, refuseHeldoutPaths } from './evaluate.mjs';
 import { assistantDir, root, sha256 } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +64,7 @@ async function load({ ref, earlier, outfile, inputs }) {
 
 const { values } = parseArgs({ options: { ref: { type: 'string' }, output: { type: 'string' } } });
 if (values.ref !== undefined && !/^[a-f0-9]{40}$/.test(values.ref)) throw new Error('--ref must be an exact 40-character commit');
+if (values.output !== undefined) await refuseHeldoutPaths([values.output]);
 const scratch = await mkdtemp(path.join(os.tmpdir(), 'nuni-map-skip-'));
 try {
   const inputs = {};

@@ -1,11 +1,12 @@
 {
- "format": "nuni-retrieval-v5-drift-v2",
+ "format": "nuni-retrieval-v5-drift-v3",
  "scope": "selectTools(text, false, 'pu') of the accepted commit against the working tree, selection level; a required source counts as served when one of its covering tools is in the list",
  "reading": {
-  "selectionChangedIds": "the rows whose final list differs",
+  "selectionChangedIds": "the rows whose final list differs, in its tools or only in their order",
+  "selectionNow": "for each of those rows, the final list the working tree gives, its tools joined by commas",
   "routerNewlyConsulted": "rows where selectTools() asks the router now and did not at the accepted commit; WithAdditions counts those whose final list is longer than their rule-layer list",
-  "toolsNoLongerOffered": "per tool, the rows whose final list had it at the accepted commit and has it no longer, by the teacher action label of the row; proposal cards are counted here and nowhere else in this report",
-  "toolsNewlyOffered": "per tool, the rows whose final list has it now and had it not at the accepted commit"
+  "toolsNoLongerOffered": "per tool, the rows whose final list had it at the accepted commit and has it no longer, with their ids and by the teacher action label of the row; readers and proposal cards alike. gained, lost and the served counts read the required sources only, so a proposal card is itemised in these two tables alone; its row also counts in selectionChanged, and in ruleLayerChanged where the rule-layer lists differ",
+  "toolsNewlyOffered": "per tool, the rows whose final list has it now and had it not at the accepted commit, with their ids and by the teacher action label of the row"
  },
  "acceptedRef": "c7b94826a1d22cb1caf259a341c596ae9ef98ac0",
  "data": {
@@ -285,12 +286,27 @@
       "create_event": 2,
       "none": 4
      },
+     "ids": [
+      "kd5-00923",
+      "kd5-07306",
+      "kd5-07345",
+      "kd5-09566",
+      "kd5-12730",
+      "kd5-12744"
+     ],
      "rows": 6
     },
     "get_campus_map": {
      "byTeacherAction": {
       "none": 5
      },
+     "ids": [
+      "kd5-00606",
+      "kd5-00919",
+      "kd5-01046",
+      "kd5-07620",
+      "kd5-07654"
+     ],
      "rows": 5
     },
     "get_course_work": {
@@ -299,6 +315,20 @@
       "none": 9,
       "study_plan": 1
      },
+     "ids": [
+      "kd5-00923",
+      "kd5-04832",
+      "kd5-04957",
+      "kd5-04989",
+      "kd5-06949",
+      "kd5-07306",
+      "kd5-07345",
+      "kd5-09566",
+      "kd5-11514",
+      "kd5-12730",
+      "kd5-12744",
+      "kd5-12802"
+     ],
      "rows": 12
     },
     "get_day_overview": {
@@ -307,6 +337,20 @@
       "none": 9,
       "study_plan": 1
      },
+     "ids": [
+      "kd5-00923",
+      "kd5-04832",
+      "kd5-04957",
+      "kd5-04989",
+      "kd5-06949",
+      "kd5-07306",
+      "kd5-07345",
+      "kd5-09566",
+      "kd5-11514",
+      "kd5-12730",
+      "kd5-12744",
+      "kd5-12802"
+     ],
      "rows": 12
     },
     "get_due_work": {
@@ -314,30 +358,56 @@
       "create_event": 2,
       "none": 5
      },
+     "ids": [
+      "kd5-04832",
+      "kd5-04957",
+      "kd5-04989",
+      "kd5-09566",
+      "kd5-11514",
+      "kd5-12730",
+      "kd5-12744"
+     ],
      "rows": 7
     },
     "get_food_locations": {
      "byTeacherAction": {
       "none": 3
      },
+     "ids": [
+      "kd5-00913",
+      "kd5-00949",
+      "kd5-02059"
+     ],
      "rows": 3
     },
     "get_food_menu": {
      "byTeacherAction": {
       "none": 3
      },
+     "ids": [
+      "kd5-00913",
+      "kd5-00949",
+      "kd5-02059"
+     ],
      "rows": 3
     },
     "get_lost_found": {
      "byTeacherAction": {
       "none": 1
      },
+     "ids": [
+      "kd5-09921"
+     ],
      "rows": 1
     },
     "propose_open_page": {
      "byTeacherAction": {
       "none": 2
      },
+     "ids": [
+      "kd5-07547",
+      "kd5-09813"
+     ],
      "rows": 2
     },
     "propose_personal_event": {
@@ -346,6 +416,96 @@
       "none": 80,
       "study_plan": 4
      },
+     "ids": [
+      "kd5-00051",
+      "kd5-00090",
+      "kd5-00280",
+      "kd5-00431",
+      "kd5-00704",
+      "kd5-00731",
+      "kd5-00923",
+      "kd5-00969",
+      "kd5-01428",
+      "kd5-01534",
+      "kd5-03355",
+      "kd5-03443",
+      "kd5-03460",
+      "kd5-03482",
+      "kd5-04454",
+      "kd5-04738",
+      "kd5-04832",
+      "kd5-04914",
+      "kd5-04957",
+      "kd5-04989",
+      "kd5-05132",
+      "kd5-05202",
+      "kd5-05349",
+      "kd5-05418",
+      "kd5-05425",
+      "kd5-05428",
+      "kd5-05454",
+      "kd5-05461",
+      "kd5-05465",
+      "kd5-05472",
+      "kd5-05474",
+      "kd5-05480",
+      "kd5-05494",
+      "kd5-05498",
+      "kd5-05506",
+      "kd5-05576",
+      "kd5-05729",
+      "kd5-05753",
+      "kd5-05791",
+      "kd5-05805",
+      "kd5-05815",
+      "kd5-06527",
+      "kd5-06528",
+      "kd5-06560",
+      "kd5-06773",
+      "kd5-06915",
+      "kd5-06949",
+      "kd5-06954",
+      "kd5-07043",
+      "kd5-07115",
+      "kd5-07124",
+      "kd5-07138",
+      "kd5-07162",
+      "kd5-07182",
+      "kd5-07207",
+      "kd5-07220",
+      "kd5-07306",
+      "kd5-07313",
+      "kd5-07345",
+      "kd5-07359",
+      "kd5-07901",
+      "kd5-07909",
+      "kd5-07916",
+      "kd5-07924",
+      "kd5-07942",
+      "kd5-07951",
+      "kd5-07981",
+      "kd5-07985",
+      "kd5-08010",
+      "kd5-08041",
+      "kd5-08117",
+      "kd5-08123",
+      "kd5-09484",
+      "kd5-09522",
+      "kd5-09566",
+      "kd5-10666",
+      "kd5-11514",
+      "kd5-11614",
+      "kd5-12125",
+      "kd5-12146",
+      "kd5-12665",
+      "kd5-12730",
+      "kd5-12744",
+      "kd5-12748",
+      "kd5-12798",
+      "kd5-12802",
+      "kd5-12811",
+      "kd5-12823"
+     ],
      "rows": 88
     },
     "propose_study_plan": {
@@ -354,6 +514,22 @@
       "none": 10,
       "study_plan": 1
      },
+     "ids": [
+      "kd5-00923",
+      "kd5-01983",
+      "kd5-04832",
+      "kd5-04957",
+      "kd5-04989",
+      "kd5-06949",
+      "kd5-07306",
+      "kd5-07345",
+      "kd5-09566",
+      "kd5-11514",
+      "kd5-12665",
+      "kd5-12730",
+      "kd5-12744",
+      "kd5-12802"
+     ],
      "rows": 14
     }
    },
@@ -362,6 +538,12 @@
      "byTeacherAction": {
       "none": 4
      },
+     "ids": [
+      "kd5-05202",
+      "kd5-06949",
+      "kd5-09484",
+      "kd5-11514"
+     ],
      "rows": 4
     },
     "get_dining": {
@@ -372,12 +554,108 @@
       "order_food": 2,
       "study_plan": 1
      },
+     "ids": [
+      "kd5-00013",
+      "kd5-00034",
+      "kd5-00365",
+      "kd5-00375",
+      "kd5-00393",
+      "kd5-00693",
+      "kd5-00792",
+      "kd5-00855",
+      "kd5-00913",
+      "kd5-00919",
+      "kd5-00923",
+      "kd5-00949",
+      "kd5-00998",
+      "kd5-01000",
+      "kd5-01057",
+      "kd5-01058",
+      "kd5-01067",
+      "kd5-01376",
+      "kd5-01983",
+      "kd5-02458",
+      "kd5-02475",
+      "kd5-02586",
+      "kd5-02609",
+      "kd5-02639",
+      "kd5-02741",
+      "kd5-02826",
+      "kd5-02840",
+      "kd5-03682",
+      "kd5-03704",
+      "kd5-03787",
+      "kd5-04918",
+      "kd5-05017",
+      "kd5-06065",
+      "kd5-06120",
+      "kd5-06128",
+      "kd5-06137",
+      "kd5-06148",
+      "kd5-06154",
+      "kd5-06161",
+      "kd5-06168",
+      "kd5-06176",
+      "kd5-06180",
+      "kd5-06192",
+      "kd5-06197",
+      "kd5-06201",
+      "kd5-06205",
+      "kd5-06392",
+      "kd5-06400",
+      "kd5-07547",
+      "kd5-07802",
+      "kd5-08326",
+      "kd5-08394",
+      "kd5-08397",
+      "kd5-08423",
+      "kd5-08453",
+      "kd5-08497",
+      "kd5-08510",
+      "kd5-08533",
+      "kd5-08542",
+      "kd5-08544",
+      "kd5-08560",
+      "kd5-08565",
+      "kd5-08676",
+      "kd5-08715",
+      "kd5-08733",
+      "kd5-08891",
+      "kd5-08922",
+      "kd5-09075",
+      "kd5-09108",
+      "kd5-09120",
+      "kd5-09139",
+      "kd5-09149",
+      "kd5-09160",
+      "kd5-09170",
+      "kd5-09227",
+      "kd5-09249",
+      "kd5-09285",
+      "kd5-09342",
+      "kd5-09367",
+      "kd5-09380",
+      "kd5-09813",
+      "kd5-09888",
+      "kd5-09921",
+      "kd5-09973",
+      "kd5-10016",
+      "kd5-10919",
+      "kd5-12501",
+      "kd5-12562",
+      "kd5-12770",
+      "kd5-12882"
+     ],
      "rows": 90
     },
     "get_transit": {
      "byTeacherAction": {
       "none": 2
      },
+     "ids": [
+      "kd5-00923",
+      "kd5-09566"
+     ],
      "rows": 2
     },
     "propose_open_page": {
@@ -386,6 +664,20 @@
       "none": 9,
       "study_plan": 1
      },
+     "ids": [
+      "kd5-00923",
+      "kd5-04832",
+      "kd5-04957",
+      "kd5-04989",
+      "kd5-06949",
+      "kd5-07306",
+      "kd5-07345",
+      "kd5-09566",
+      "kd5-11514",
+      "kd5-12730",
+      "kd5-12744",
+      "kd5-12802"
+     ],
      "rows": 12
     }
    }
@@ -450,24 +742,36 @@
      "byTeacherAction": {
       "create_event": 1
      },
+     "ids": [
+      "per5-01691"
+     ],
      "rows": 1
     },
     "get_course_work": {
      "byTeacherAction": {
       "create_event": 1
      },
+     "ids": [
+      "per5-01691"
+     ],
      "rows": 1
     },
     "get_day_overview": {
      "byTeacherAction": {
       "create_event": 1
      },
+     "ids": [
+      "per5-01691"
+     ],
      "rows": 1
     },
     "get_due_work": {
      "byTeacherAction": {
       "create_event": 1
      },
+     "ids": [
+      "per5-01691"
+     ],
      "rows": 1
     },
     "propose_personal_event": {
@@ -476,12 +780,29 @@
       "none": 9,
       "study_plan": 2
      },
+     "ids": [
+      "per5-00200",
+      "per5-00359",
+      "per5-00549",
+      "per5-00738",
+      "per5-01691",
+      "per5-01718",
+      "per5-01830",
+      "per5-01841",
+      "per5-02059",
+      "per5-02787",
+      "per5-02827",
+      "per5-02857"
+     ],
      "rows": 12
     },
     "propose_study_plan": {
      "byTeacherAction": {
       "create_event": 1
      },
+     "ids": [
+      "per5-01691"
+     ],
      "rows": 1
     }
    },
@@ -490,12 +811,36 @@
      "byTeacherAction": {
       "none": 19
      },
+     "ids": [
+      "per5-00210",
+      "per5-00221",
+      "per5-00345",
+      "per5-00374",
+      "per5-00512",
+      "per5-00528",
+      "per5-00555",
+      "per5-00643",
+      "per5-00650",
+      "per5-00874",
+      "per5-00907",
+      "per5-01010",
+      "per5-01357",
+      "per5-01816",
+      "per5-02129",
+      "per5-02273",
+      "per5-02306",
+      "per5-02595",
+      "per5-02816"
+     ],
      "rows": 19
     },
     "propose_open_page": {
      "byTeacherAction": {
       "create_event": 1
      },
+     "ids": [
+      "per5-01691"
+     ],
      "rows": 1
     }
    }
@@ -607,6 +952,12 @@
       "none": 2,
       "other_write": 2
      },
+     "ids": [
+      "kd5-05266",
+      "kd5-05831",
+      "kd5-12962",
+      "kd5-12984"
+     ],
      "rows": 4
     },
     "get_course_work": {
@@ -614,6 +965,15 @@
       "none": 5,
       "other_write": 2
      },
+     "ids": [
+      "kd5-05224",
+      "kd5-05250",
+      "kd5-05266",
+      "kd5-05268",
+      "kd5-05831",
+      "kd5-12962",
+      "kd5-12984"
+     ],
      "rows": 7
     },
     "get_day_overview": {
@@ -621,6 +981,15 @@
       "none": 5,
       "other_write": 2
      },
+     "ids": [
+      "kd5-05224",
+      "kd5-05250",
+      "kd5-05266",
+      "kd5-05268",
+      "kd5-05831",
+      "kd5-12962",
+      "kd5-12984"
+     ],
      "rows": 7
     },
     "get_due_work": {
@@ -628,6 +997,15 @@
       "none": 5,
       "other_write": 2
      },
+     "ids": [
+      "kd5-05224",
+      "kd5-05250",
+      "kd5-05266",
+      "kd5-05268",
+      "kd5-05831",
+      "kd5-12962",
+      "kd5-12984"
+     ],
      "rows": 7
     },
     "propose_personal_event": {
@@ -635,6 +1013,40 @@
       "none": 27,
       "other_write": 5
      },
+     "ids": [
+      "kd5-01186",
+      "kd5-01187",
+      "kd5-03539",
+      "kd5-03570",
+      "kd5-03580",
+      "kd5-04641",
+      "kd5-04678",
+      "kd5-05222",
+      "kd5-05224",
+      "kd5-05250",
+      "kd5-05266",
+      "kd5-05268",
+      "kd5-05280",
+      "kd5-05292",
+      "kd5-05820",
+      "kd5-05831",
+      "kd5-05835",
+      "kd5-05852",
+      "kd5-05894",
+      "kd5-06860",
+      "kd5-07417",
+      "kd5-07465",
+      "kd5-07499",
+      "kd5-08219",
+      "kd5-10772",
+      "kd5-10828",
+      "kd5-11806",
+      "kd5-12956",
+      "kd5-12962",
+      "kd5-12984",
+      "kd5-13020",
+      "kd5-13039"
+     ],
      "rows": 32
     },
     "propose_study_plan": {
@@ -642,6 +1054,16 @@
       "none": 5,
       "other_write": 3
      },
+     "ids": [
+      "kd5-05224",
+      "kd5-05250",
+      "kd5-05266",
+      "kd5-05268",
+      "kd5-05831",
+      "kd5-12962",
+      "kd5-12984",
+      "kd5-13039"
+     ],
      "rows": 8
     }
    },
@@ -650,6 +1072,10 @@
      "byTeacherAction": {
       "none": 2
      },
+     "ids": [
+      "kd5-05266",
+      "kd5-05831"
+     ],
      "rows": 2
     },
     "get_dining": {
@@ -657,12 +1083,45 @@
       "none": 26,
       "other_write": 2
      },
+     "ids": [
+      "kd5-00104",
+      "kd5-01095",
+      "kd5-01888",
+      "kd5-02113",
+      "kd5-02678",
+      "kd5-02939",
+      "kd5-03326",
+      "kd5-06456",
+      "kd5-06481",
+      "kd5-07826",
+      "kd5-07836",
+      "kd5-07877",
+      "kd5-07883",
+      "kd5-08277",
+      "kd5-08793",
+      "kd5-08806",
+      "kd5-08828",
+      "kd5-08853",
+      "kd5-08864",
+      "kd5-08882",
+      "kd5-08883",
+      "kd5-09384",
+      "kd5-09392",
+      "kd5-09452",
+      "kd5-10074",
+      "kd5-10125",
+      "kd5-12964",
+      "kd5-13020"
+     ],
      "rows": 28
     },
     "get_transit": {
      "byTeacherAction": {
       "other_write": 1
      },
+     "ids": [
+      "kd5-12956"
+     ],
      "rows": 1
     },
     "propose_open_page": {
@@ -670,6 +1129,15 @@
       "none": 5,
       "other_write": 2
      },
+     "ids": [
+      "kd5-05224",
+      "kd5-05250",
+      "kd5-05266",
+      "kd5-05268",
+      "kd5-05831",
+      "kd5-12962",
+      "kd5-12984"
+     ],
      "rows": 7
     }
    }
@@ -712,6 +1180,10 @@
       "none": 1,
       "study_plan": 1
      },
+     "ids": [
+      "dev5-00610",
+      "dev5-01191"
+     ],
      "rows": 2
     }
    },
@@ -720,6 +1192,19 @@
      "byTeacherAction": {
       "none": 11
      },
+     "ids": [
+      "dev5-00081",
+      "dev5-00090",
+      "dev5-00122",
+      "dev5-00278",
+      "dev5-00317",
+      "dev5-00546",
+      "dev5-00600",
+      "dev5-01105",
+      "dev5-01173",
+      "dev5-01429",
+      "dev5-01618"
+     ],
      "rows": 11
     }
    }
@@ -1106,12 +1591,32 @@
      "none": 6,
      "other_write": 2
     },
+    "ids": [
+     "kd5-00923",
+     "kd5-07306",
+     "kd5-07345",
+     "kd5-09566",
+     "kd5-12730",
+     "kd5-12744",
+     "per5-01691",
+     "kd5-05266",
+     "kd5-05831",
+     "kd5-12962",
+     "kd5-12984"
+    ],
     "rows": 11
    },
    "get_campus_map": {
     "byTeacherAction": {
      "none": 5
     },
+    "ids": [
+     "kd5-00606",
+     "kd5-00919",
+     "kd5-01046",
+     "kd5-07620",
+     "kd5-07654"
+    ],
     "rows": 5
    },
    "get_course_work": {
@@ -1121,6 +1626,28 @@
      "other_write": 2,
      "study_plan": 1
     },
+    "ids": [
+     "kd5-00923",
+     "kd5-04832",
+     "kd5-04957",
+     "kd5-04989",
+     "kd5-06949",
+     "kd5-07306",
+     "kd5-07345",
+     "kd5-09566",
+     "kd5-11514",
+     "kd5-12730",
+     "kd5-12744",
+     "kd5-12802",
+     "per5-01691",
+     "kd5-05224",
+     "kd5-05250",
+     "kd5-05266",
+     "kd5-05268",
+     "kd5-05831",
+     "kd5-12962",
+     "kd5-12984"
+    ],
     "rows": 20
    },
    "get_day_overview": {
@@ -1130,6 +1657,28 @@
      "other_write": 2,
      "study_plan": 1
     },
+    "ids": [
+     "kd5-00923",
+     "kd5-04832",
+     "kd5-04957",
+     "kd5-04989",
+     "kd5-06949",
+     "kd5-07306",
+     "kd5-07345",
+     "kd5-09566",
+     "kd5-11514",
+     "kd5-12730",
+     "kd5-12744",
+     "kd5-12802",
+     "per5-01691",
+     "kd5-05224",
+     "kd5-05250",
+     "kd5-05266",
+     "kd5-05268",
+     "kd5-05831",
+     "kd5-12962",
+     "kd5-12984"
+    ],
     "rows": 20
    },
    "get_due_work": {
@@ -1138,30 +1687,64 @@
      "none": 10,
      "other_write": 2
     },
+    "ids": [
+     "kd5-04832",
+     "kd5-04957",
+     "kd5-04989",
+     "kd5-09566",
+     "kd5-11514",
+     "kd5-12730",
+     "kd5-12744",
+     "per5-01691",
+     "kd5-05224",
+     "kd5-05250",
+     "kd5-05266",
+     "kd5-05268",
+     "kd5-05831",
+     "kd5-12962",
+     "kd5-12984"
+    ],
     "rows": 15
    },
    "get_food_locations": {
     "byTeacherAction": {
      "none": 3
     },
+    "ids": [
+     "kd5-00913",
+     "kd5-00949",
+     "kd5-02059"
+    ],
     "rows": 3
    },
    "get_food_menu": {
     "byTeacherAction": {
      "none": 3
     },
+    "ids": [
+     "kd5-00913",
+     "kd5-00949",
+     "kd5-02059"
+    ],
     "rows": 3
    },
    "get_lost_found": {
     "byTeacherAction": {
      "none": 1
     },
+    "ids": [
+     "kd5-09921"
+    ],
     "rows": 1
    },
    "propose_open_page": {
     "byTeacherAction": {
      "none": 2
     },
+    "ids": [
+     "kd5-07547",
+     "kd5-09813"
+    ],
     "rows": 2
    },
    "propose_personal_event": {
@@ -1171,6 +1754,142 @@
      "other_write": 5,
      "study_plan": 7
     },
+    "ids": [
+     "kd5-00051",
+     "kd5-00090",
+     "kd5-00280",
+     "kd5-00431",
+     "kd5-00704",
+     "kd5-00731",
+     "kd5-00923",
+     "kd5-00969",
+     "kd5-01428",
+     "kd5-01534",
+     "kd5-03355",
+     "kd5-03443",
+     "kd5-03460",
+     "kd5-03482",
+     "kd5-04454",
+     "kd5-04738",
+     "kd5-04832",
+     "kd5-04914",
+     "kd5-04957",
+     "kd5-04989",
+     "kd5-05132",
+     "kd5-05202",
+     "kd5-05349",
+     "kd5-05418",
+     "kd5-05425",
+     "kd5-05428",
+     "kd5-05454",
+     "kd5-05461",
+     "kd5-05465",
+     "kd5-05472",
+     "kd5-05474",
+     "kd5-05480",
+     "kd5-05494",
+     "kd5-05498",
+     "kd5-05506",
+     "kd5-05576",
+     "kd5-05729",
+     "kd5-05753",
+     "kd5-05791",
+     "kd5-05805",
+     "kd5-05815",
+     "kd5-06527",
+     "kd5-06528",
+     "kd5-06560",
+     "kd5-06773",
+     "kd5-06915",
+     "kd5-06949",
+     "kd5-06954",
+     "kd5-07043",
+     "kd5-07115",
+     "kd5-07124",
+     "kd5-07138",
+     "kd5-07162",
+     "kd5-07182",
+     "kd5-07207",
+     "kd5-07220",
+     "kd5-07306",
+     "kd5-07313",
+     "kd5-07345",
+     "kd5-07359",
+     "kd5-07901",
+     "kd5-07909",
+     "kd5-07916",
+     "kd5-07924",
+     "kd5-07942",
+     "kd5-07951",
+     "kd5-07981",
+     "kd5-07985",
+     "kd5-08010",
+     "kd5-08041",
+     "kd5-08117",
+     "kd5-08123",
+     "kd5-09484",
+     "kd5-09522",
+     "kd5-09566",
+     "kd5-10666",
+     "kd5-11514",
+     "kd5-11614",
+     "kd5-12125",
+     "kd5-12146",
+     "kd5-12665",
+     "kd5-12730",
+     "kd5-12744",
+     "kd5-12748",
+     "kd5-12798",
+     "kd5-12802",
+     "kd5-12811",
+     "kd5-12823",
+     "per5-00200",
+     "per5-00359",
+     "per5-00549",
+     "per5-00738",
+     "per5-01691",
+     "per5-01718",
+     "per5-01830",
+     "per5-01841",
+     "per5-02059",
+     "per5-02787",
+     "per5-02827",
+     "per5-02857",
+     "kd5-01186",
+     "kd5-01187",
+     "kd5-03539",
+     "kd5-03570",
+     "kd5-03580",
+     "kd5-04641",
+     "kd5-04678",
+     "kd5-05222",
+     "kd5-05224",
+     "kd5-05250",
+     "kd5-05266",
+     "kd5-05268",
+     "kd5-05280",
+     "kd5-05292",
+     "kd5-05820",
+     "kd5-05831",
+     "kd5-05835",
+     "kd5-05852",
+     "kd5-05894",
+     "kd5-06860",
+     "kd5-07417",
+     "kd5-07465",
+     "kd5-07499",
+     "kd5-08219",
+     "kd5-10772",
+     "kd5-10828",
+     "kd5-11806",
+     "kd5-12956",
+     "kd5-12962",
+     "kd5-12984",
+     "kd5-13020",
+     "kd5-13039",
+     "dev5-00610",
+     "dev5-01191"
+    ],
     "rows": 134
    },
    "propose_study_plan": {
@@ -1180,6 +1899,31 @@
      "other_write": 3,
      "study_plan": 1
     },
+    "ids": [
+     "kd5-00923",
+     "kd5-01983",
+     "kd5-04832",
+     "kd5-04957",
+     "kd5-04989",
+     "kd5-06949",
+     "kd5-07306",
+     "kd5-07345",
+     "kd5-09566",
+     "kd5-11514",
+     "kd5-12665",
+     "kd5-12730",
+     "kd5-12744",
+     "kd5-12802",
+     "per5-01691",
+     "kd5-05224",
+     "kd5-05250",
+     "kd5-05266",
+     "kd5-05268",
+     "kd5-05831",
+     "kd5-12962",
+     "kd5-12984",
+     "kd5-13039"
+    ],
     "rows": 23
    }
   },
@@ -1188,6 +1932,14 @@
     "byTeacherAction": {
      "none": 6
     },
+    "ids": [
+     "kd5-05202",
+     "kd5-06949",
+     "kd5-09484",
+     "kd5-11514",
+     "kd5-05266",
+     "kd5-05831"
+    ],
     "rows": 6
    },
    "get_dining": {
@@ -1199,6 +1951,156 @@
      "other_write": 2,
      "study_plan": 1
     },
+    "ids": [
+     "kd5-00013",
+     "kd5-00034",
+     "kd5-00365",
+     "kd5-00375",
+     "kd5-00393",
+     "kd5-00693",
+     "kd5-00792",
+     "kd5-00855",
+     "kd5-00913",
+     "kd5-00919",
+     "kd5-00923",
+     "kd5-00949",
+     "kd5-00998",
+     "kd5-01000",
+     "kd5-01057",
+     "kd5-01058",
+     "kd5-01067",
+     "kd5-01376",
+     "kd5-01983",
+     "kd5-02458",
+     "kd5-02475",
+     "kd5-02586",
+     "kd5-02609",
+     "kd5-02639",
+     "kd5-02741",
+     "kd5-02826",
+     "kd5-02840",
+     "kd5-03682",
+     "kd5-03704",
+     "kd5-03787",
+     "kd5-04918",
+     "kd5-05017",
+     "kd5-06065",
+     "kd5-06120",
+     "kd5-06128",
+     "kd5-06137",
+     "kd5-06148",
+     "kd5-06154",
+     "kd5-06161",
+     "kd5-06168",
+     "kd5-06176",
+     "kd5-06180",
+     "kd5-06192",
+     "kd5-06197",
+     "kd5-06201",
+     "kd5-06205",
+     "kd5-06392",
+     "kd5-06400",
+     "kd5-07547",
+     "kd5-07802",
+     "kd5-08326",
+     "kd5-08394",
+     "kd5-08397",
+     "kd5-08423",
+     "kd5-08453",
+     "kd5-08497",
+     "kd5-08510",
+     "kd5-08533",
+     "kd5-08542",
+     "kd5-08544",
+     "kd5-08560",
+     "kd5-08565",
+     "kd5-08676",
+     "kd5-08715",
+     "kd5-08733",
+     "kd5-08891",
+     "kd5-08922",
+     "kd5-09075",
+     "kd5-09108",
+     "kd5-09120",
+     "kd5-09139",
+     "kd5-09149",
+     "kd5-09160",
+     "kd5-09170",
+     "kd5-09227",
+     "kd5-09249",
+     "kd5-09285",
+     "kd5-09342",
+     "kd5-09367",
+     "kd5-09380",
+     "kd5-09813",
+     "kd5-09888",
+     "kd5-09921",
+     "kd5-09973",
+     "kd5-10016",
+     "kd5-10919",
+     "kd5-12501",
+     "kd5-12562",
+     "kd5-12770",
+     "kd5-12882",
+     "per5-00210",
+     "per5-00221",
+     "per5-00345",
+     "per5-00374",
+     "per5-00512",
+     "per5-00528",
+     "per5-00555",
+     "per5-00643",
+     "per5-00650",
+     "per5-00874",
+     "per5-00907",
+     "per5-01010",
+     "per5-01357",
+     "per5-01816",
+     "per5-02129",
+     "per5-02273",
+     "per5-02306",
+     "per5-02595",
+     "per5-02816",
+     "kd5-00104",
+     "kd5-01095",
+     "kd5-01888",
+     "kd5-02113",
+     "kd5-02678",
+     "kd5-02939",
+     "kd5-03326",
+     "kd5-06456",
+     "kd5-06481",
+     "kd5-07826",
+     "kd5-07836",
+     "kd5-07877",
+     "kd5-07883",
+     "kd5-08277",
+     "kd5-08793",
+     "kd5-08806",
+     "kd5-08828",
+     "kd5-08853",
+     "kd5-08864",
+     "kd5-08882",
+     "kd5-08883",
+     "kd5-09384",
+     "kd5-09392",
+     "kd5-09452",
+     "kd5-10074",
+     "kd5-10125",
+     "kd5-12964",
+     "kd5-13020",
+     "dev5-00081",
+     "dev5-00090",
+     "dev5-00122",
+     "dev5-00278",
+     "dev5-00317",
+     "dev5-00546",
+     "dev5-00600",
+     "dev5-01105",
+     "dev5-01173",
+     "dev5-01429",
+     "dev5-01618"
+    ],
     "rows": 148
    },
    "get_transit": {
@@ -1206,6 +2108,11 @@
      "none": 2,
      "other_write": 1
     },
+    "ids": [
+     "kd5-00923",
+     "kd5-09566",
+     "kd5-12956"
+    ],
     "rows": 3
    },
    "propose_open_page": {
@@ -1215,9 +2122,343 @@
      "other_write": 2,
      "study_plan": 1
     },
+    "ids": [
+     "kd5-00923",
+     "kd5-04832",
+     "kd5-04957",
+     "kd5-04989",
+     "kd5-06949",
+     "kd5-07306",
+     "kd5-07345",
+     "kd5-09566",
+     "kd5-11514",
+     "kd5-12730",
+     "kd5-12744",
+     "kd5-12802",
+     "per5-01691",
+     "kd5-05224",
+     "kd5-05250",
+     "kd5-05266",
+     "kd5-05268",
+     "kd5-05831",
+     "kd5-12962",
+     "kd5-12984"
+    ],
     "rows": 20
    }
   }
+ },
+ "selectionNow": {
+  "kd5-00013": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_campus_map",
+  "kd5-00034": "get_today_context,get_schedule,get_calendar,find_free_time,get_dining,get_campus_map",
+  "kd5-00051": "get_today_context,propose_open_page,get_due_work,find_free_time",
+  "kd5-00090": "get_today_context,propose_open_page,get_due_work,find_free_time",
+  "kd5-00280": "get_today_context,propose_open_page",
+  "kd5-00365": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_map",
+  "kd5-00375": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_map",
+  "kd5-00393": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_map",
+  "kd5-00431": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_events,get_calendar",
+  "kd5-00606": "get_today_context,propose_open_page,get_dining",
+  "kd5-00628": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_campus_map",
+  "kd5-00652": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-00662": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-00676": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-00685": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-00693": "get_today_context,propose_open_page,get_dining",
+  "kd5-00699": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-00704": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,list_clubs,get_club_feed",
+  "kd5-00731": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,list_clubs,get_club_feed",
+  "kd5-00792": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-00855": "get_today_context,propose_open_page,get_dining",
+  "kd5-00913": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_campus_map",
+  "kd5-00919": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_campus_info,get_transit",
+  "kd5-00923": "get_today_context,propose_open_page,get_campus_info,get_transit,get_due_work,get_dining",
+  "kd5-00949": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_due_work",
+  "kd5-00957": "get_today_context,list_food_orders,get_food_order,get_dining,get_food_locations,get_food_menu",
+  "kd5-00969": "get_today_context,propose_open_page,list_campus_services,get_transit,get_calendar",
+  "kd5-00981": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_food_locations,get_food_menu",
+  "kd5-00998": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_food_locations,get_food_menu",
+  "kd5-01000": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-01046": "get_today_context,propose_open_page,get_dining",
+  "kd5-01057": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-01058": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-01067": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-01376": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-01428": "get_today_context,propose_open_page,list_campus_services,get_campus_info,get_transit,get_campus_announcements",
+  "kd5-01534": "get_today_context,propose_open_page,list_campus_services",
+  "kd5-01983": "get_food_menu,get_dining,get_today_context,get_due_work,get_day_overview,get_course_work,find_free_time,propose_personal_event",
+  "kd5-02059": "get_today_context,propose_open_page,get_dining",
+  "kd5-02458": "get_today_context,list_food_orders,get_food_order,get_dining",
+  "kd5-02475": "get_today_context,propose_open_page,get_dining",
+  "kd5-02586": "get_today_context,propose_open_page,get_dining",
+  "kd5-02609": "get_today_context,propose_open_page,get_dining",
+  "kd5-02639": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining",
+  "kd5-02741": "get_today_context,propose_open_page,get_dining",
+  "kd5-02826": "get_today_context,propose_open_page,list_campus_services,get_dining",
+  "kd5-02840": "get_today_context,propose_open_page,get_dining",
+  "kd5-03355": "get_today_context,propose_open_page",
+  "kd5-03443": "get_today_context,propose_open_page",
+  "kd5-03460": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-03482": "get_today_context,propose_open_page",
+  "kd5-03682": "get_today_context,list_food_orders,get_food_order,get_dining",
+  "kd5-03704": "get_today_context,list_food_orders,get_food_order,get_dining",
+  "kd5-03787": "get_today_context,propose_open_page,get_dining",
+  "kd5-04422": "get_today_context,propose_open_page,get_dining,get_campus_announcements",
+  "kd5-04454": "get_today_context,propose_open_page,list_campus_services,get_campus_announcements",
+  "kd5-04508": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_announcements",
+  "kd5-04581": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_announcements",
+  "kd5-04738": "get_today_context,propose_open_page,find_free_time",
+  "kd5-04832": "get_today_context,propose_open_page,find_free_time",
+  "kd5-04914": "get_today_context,propose_open_page,find_free_time",
+  "kd5-04918": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu,find_free_time",
+  "kd5-04957": "get_today_context,propose_open_page,find_free_time",
+  "kd5-04989": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05017": "get_today_context,propose_open_page,get_dining,find_free_time",
+  "kd5-05132": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05202": "get_today_context,propose_open_page,get_calendar,find_free_time",
+  "kd5-05349": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05418": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05425": "get_today_context,propose_open_page,get_dining,get_calendar",
+  "kd5-05428": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05454": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05461": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05465": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05472": "get_today_context,propose_open_page,list_campus_services,get_calendar",
+  "kd5-05474": "get_today_context,propose_open_page,get_dining,get_calendar",
+  "kd5-05480": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05494": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05498": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05506": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05576": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05729": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05753": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05791": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05805": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05815": "get_today_context,propose_open_page,get_campus_info,get_transit,get_calendar",
+  "kd5-06065": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06120": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06128": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06137": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_map",
+  "kd5-06148": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_campus_map",
+  "kd5-06154": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06161": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06168": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06176": "get_today_context,get_schedule,get_calendar,find_free_time,get_dining,get_campus_map",
+  "kd5-06180": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06192": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06197": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06201": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_map",
+  "kd5-06205": "get_today_context,propose_open_page,list_campus_services,get_dining,get_campus_map",
+  "kd5-06392": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06400": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06527": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,list_clubs,get_club_feed",
+  "kd5-06528": "get_today_context,propose_open_page,list_clubs,get_club_feed",
+  "kd5-06560": "get_today_context,propose_open_page,get_campus_info,get_transit,get_campus_announcements,list_clubs,get_club_feed",
+  "kd5-06773": "get_today_context,propose_open_page,list_clubs,get_club_feed",
+  "kd5-06915": "get_today_context,propose_open_page,get_campus_info,get_transit,get_due_work",
+  "kd5-06949": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_due_work",
+  "kd5-06954": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07043": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07115": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07124": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-07138": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07162": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07182": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07207": "get_today_context,propose_open_page,get_campus_info,get_transit,get_due_work",
+  "kd5-07220": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07306": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07313": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07345": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07359": "get_today_context,propose_open_page,get_due_work",
+  "kd5-07547": "get_today_context,get_schedule,get_calendar,find_free_time,get_dining,get_campus_info,get_transit,get_campus_announcements",
+  "kd5-07620": "get_today_context,propose_open_page,get_dining",
+  "kd5-07638": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-07654": "get_today_context,propose_open_page,get_dining",
+  "kd5-07747": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-07802": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit",
+  "kd5-07901": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-07909": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-07916": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-07924": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_campus_events",
+  "kd5-07942": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-07951": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-07981": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-07985": "get_today_context,propose_open_page,list_campus_services,get_campus_events",
+  "kd5-08010": "get_today_context,propose_open_page,list_campus_services,get_campus_events",
+  "kd5-08041": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-08117": "get_today_context,propose_open_page,list_campus_services,get_campus_events",
+  "kd5-08123": "get_today_context,propose_open_page,get_campus_info,get_transit,get_campus_events",
+  "kd5-08326": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08394": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08397": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08423": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08453": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08490": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08497": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08510": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08533": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08542": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08544": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08560": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08565": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_food_locations,get_food_menu",
+  "kd5-08594": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08612": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08676": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08715": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08733": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08791": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08891": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-08922": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-08977": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09075": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09082": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-09108": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09120": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09139": "get_today_context,propose_open_page,get_dining",
+  "kd5-09149": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09160": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09170": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09227": "get_today_context,get_schedule,get_dining,list_food_orders,get_food_order",
+  "kd5-09249": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09285": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09342": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09367": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09380": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09484": "get_today_context,get_schedule,get_calendar,find_free_time,list_clubs,get_club_feed,get_campus_info,get_transit",
+  "kd5-09522": "get_today_context,propose_open_page",
+  "kd5-09566": "get_today_context,propose_open_page,get_campus_info,get_transit",
+  "kd5-09813": "get_today_context,get_due_work,get_day_overview,get_course_work,find_free_time,propose_personal_event,propose_study_plan,get_dining",
+  "kd5-09888": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-09921": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining,get_food_locations,get_food_menu",
+  "kd5-09973": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-10016": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-10666": "get_today_context,propose_open_page,get_day_overview",
+  "kd5-10919": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-11514": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-11614": "get_today_context,propose_open_page,get_schedule",
+  "kd5-12125": "get_today_context,propose_open_page,get_campus_events,get_transit",
+  "kd5-12146": "get_today_context,propose_open_page,get_transit",
+  "kd5-12491": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-12501": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-12562": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-12665": "get_today_context,get_due_work,get_day_overview,get_course_work,find_free_time",
+  "kd5-12730": "get_today_context,propose_open_page",
+  "kd5-12744": "get_today_context,propose_open_page",
+  "kd5-12748": "get_today_context,propose_open_page,get_campus_info,get_transit",
+  "kd5-12770": "get_day_overview,get_today_context,get_due_work,find_free_time,propose_study_plan,get_dining",
+  "kd5-12798": "get_today_context,propose_open_page,get_dining,find_free_time,get_due_work",
+  "kd5-12802": "get_today_context,propose_open_page,get_due_work,find_free_time",
+  "kd5-12811": "get_today_context,propose_open_page,find_free_time",
+  "kd5-12823": "get_today_context,propose_open_page,find_free_time,get_due_work",
+  "kd5-12882": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00200": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "per5-00210": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00221": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00277": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00345": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00359": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "per5-00374": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00512": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00528": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00549": "get_today_context,propose_open_page,get_campus_info,get_transit,get_campus_events",
+  "per5-00555": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00595": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00643": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00650": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-00738": "get_today_context,propose_open_page,get_campus_info,get_transit",
+  "per5-00874": "get_today_context,propose_open_page,get_dining",
+  "per5-00907": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-01010": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-01357": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-01691": "get_today_context,propose_open_page",
+  "per5-01718": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "per5-01816": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-01830": "get_today_context,propose_open_page",
+  "per5-01841": "get_today_context,propose_open_page",
+  "per5-02059": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "per5-02129": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-02273": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-02306": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-02595": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-02717": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "per5-02787": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_materials",
+  "per5-02816": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "per5-02827": "get_today_context,propose_open_page,get_due_work",
+  "per5-02857": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-00104": "get_today_context,propose_open_page,get_dining",
+  "kd5-00131": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-01095": "get_today_context,propose_open_page,get_dining,list_clubs,get_club_feed",
+  "kd5-01186": "get_today_context,propose_open_page,find_free_time",
+  "kd5-01187": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-01888": "get_today_context,propose_open_page,get_dining",
+  "kd5-02113": "get_today_context,propose_open_page,get_dining",
+  "kd5-02678": "get_today_context,propose_open_page,get_dining",
+  "kd5-02939": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-03326": "get_today_context,propose_open_page,get_dining",
+  "kd5-03539": "get_today_context,propose_open_page",
+  "kd5-03570": "get_today_context,propose_open_page,list_campus_services",
+  "kd5-03580": "get_today_context,propose_open_page,list_campus_services",
+  "kd5-04641": "get_today_context,propose_open_page,get_campus_announcements",
+  "kd5-04678": "get_today_context,propose_open_page,get_campus_events",
+  "kd5-05222": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05224": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05250": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05266": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05268": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05280": "get_today_context,propose_open_page,find_free_time",
+  "kd5-05292": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-05820": "get_today_context,propose_open_page,get_dining,get_calendar",
+  "kd5-05831": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05835": "get_today_context,propose_open_page,get_calendar",
+  "kd5-05852": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-05894": "get_today_context,propose_open_page,get_calendar",
+  "kd5-06456": "get_today_context,get_schedule,get_dining",
+  "kd5-06481": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-06860": "get_today_context,propose_open_page,list_clubs,get_club_feed",
+  "kd5-07417": "get_today_context,propose_open_page",
+  "kd5-07465": "get_today_context,propose_open_page",
+  "kd5-07499": "get_today_context,propose_open_page,list_campus_services,get_due_work",
+  "kd5-07826": "get_today_context,propose_open_page,get_dining,get_campus_announcements",
+  "kd5-07836": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-07877": "get_today_context,propose_open_page,get_dining,get_campus_map",
+  "kd5-07883": "get_today_context,propose_open_page,get_dining",
+  "kd5-08219": "get_today_context,propose_open_page,get_campus_info,get_transit,get_campus_events",
+  "kd5-08277": "get_today_context,propose_open_page,get_dining,get_campus_events",
+  "kd5-08793": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08806": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08828": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08853": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-08864": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time,get_dining",
+  "kd5-08882": "get_today_context,propose_open_page,get_dining",
+  "kd5-08883": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "kd5-09384": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09392": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-09452": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-10074": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-10125": "get_today_context,propose_open_page,get_dining,get_lost_found",
+  "kd5-10772": "get_today_context,propose_open_page,get_calendar",
+  "kd5-10828": "get_today_context,propose_open_page",
+  "kd5-10862": "get_today_context,propose_open_page,get_dining,get_day_overview",
+  "kd5-11806": "get_today_context,propose_open_page,get_schedule,get_calendar,find_free_time",
+  "kd5-12956": "get_today_context,get_schedule,find_free_time,list_clubs,get_club_feed,get_campus_info,get_transit,get_campus_announcements",
+  "kd5-12962": "get_today_context,propose_open_page",
+  "kd5-12964": "get_today_context,propose_open_page,get_dining,list_food_orders,get_food_order",
+  "kd5-12984": "get_today_context,propose_open_page",
+  "kd5-13020": "get_today_context,propose_open_page,get_dining",
+  "kd5-13039": "get_today_context,get_due_work,get_day_overview,get_course_work,find_free_time",
+  "dev5-00081": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-00090": "get_today_context,propose_open_page,get_dining,get_campus_info,get_transit,get_campus_map",
+  "dev5-00122": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-00278": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-00317": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-00546": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-00600": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-00610": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-01105": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-01173": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-01191": "get_today_context,propose_open_page,list_clubs,get_club_feed,find_free_time",
+  "dev5-01429": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu",
+  "dev5-01618": "get_today_context,propose_open_page,get_dining,get_food_locations,get_food_menu"
  },
  "candidateSources": {
   "apps/web/src/features/social/api.ts": "sha256:daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729",

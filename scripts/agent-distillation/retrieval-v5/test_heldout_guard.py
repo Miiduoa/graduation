@@ -2,15 +2,25 @@
 
   python3 -m unittest discover -s scripts/agent-distillation/retrieval-v5 -p 'test_*.py' -v
 
-Every call names the held-out file by its path. The tools refuse a path argument that names it before
-they open anything, and each call here is built so that the file is not opened even if that refusal
-were lost: an input that does not exist comes first, or the file reads are replaced by a failure.
+Every call that names the held-out file names it by its path, or by a symbolic link made here. The tools
+refuse a path argument that leads to it before they open anything, and each such call is built so that
+the file is neither opened nor written even if that refusal were lost. evaluate.mjs is given an input that
+does not exist first; map-skip-study.mjs a commit that does not exist; and train.py is called in this
+process, with every read and write of a file replaced by a failure.
 
-The digest check, which stops a copy of the file under another name, is not run on the real file: that
-would take a copy of it. Its predicate is tested with made-up values, and train.py with a made-up file.
+A copy under another name (stopped by the digest check), a second name of the file itself (a hard link),
+a path that is another file once it is normalised, and bytes that arrive through a pipe are not tried on
+the real file: that would take a copy or a link of it. evaluate.mjs and map-skip-study.mjs are tried on a
+stand-in: a scratch tree with a copy of the scripts, a made-up file where the plan names the held-out
+set, and a plan that holds the digest of that file. The stand-in is not JSON, so a tool that parsed it
+before the check would fail in another way, and none of those calls gets as far as a bundle. For
+train.py the path and the digest it compares with are replaced, in this process, by those of a made-up file.
 
 The tests of train.py need the training environment (numpy and scipy); without it they are skipped.
 """
+import contextlib
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -21,9 +31,20 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
 HELDOUT = HERE / "heldout" / "heldout.jsonl"
 NO_COMMIT = "0" * 40
 REFUSAL = "this is the held-out set"
+STAND_IN = "a made-up stand-in for the held-out set: not one of its rows, and not JSON\n"
+
+
+def link(make, target: Path, name: Path, test: unittest.TestCase) -> Path:
+    """A symbolic link (os.symlink) or a second name (os.link) of the target, where the system allows one."""
+    try:
+        make(target, name)
+    except (OSError, NotImplementedError) as error:
+        test.skipTest("no link can be made here: " + str(error))
+    return name
 
 
 class EvaluateRefusesTheHeldoutSet(unittest.TestCase):
@@ -78,6 +99,21 @@ class EvaluateRefusesTheHeldoutSet(unittest.TestCase):
         self.assert_refused("rules", "--data", self.missing, "--output", str(HELDOUT))
         self.assert_refused("compare", "--baseline", NO_COMMIT, "--data", self.missing,
                             "--output", str(self.output), "--rows", str(HELDOUT))
+        done = subprocess.run([self.node, str(HERE / "map-skip-study.mjs"), "--ref", NO_COMMIT, "--output", str(HELDOUT)],
+                              capture_output=True, text=True, cwd=HERE, timeout=120)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(REFUSAL, done.stderr)
+        after = HELDOUT.stat()
+        self.assertEqual((after.st_size, after.st_mtime_ns), (self.before.st_size, self.before.st_mtime_ns))
+
+    def test_a_symbolic_link_to_it_is_refused_like_its_path(self):
+        name = str(link(os.symlink, HELDOUT, self.scratch / "another-name.jsonl", self))
+        self.assert_refused("rules", "--data", self.missing, "--data", name, "--output", str(self.output))
+        self.assert_refused("rules", "--data", self.missing, "--output", name)
+        self.assert_refused("compare", "--baseline", NO_COMMIT, "--data", self.missing,
+                            "--output", str(self.output), "--rows", name)
+        self.assert_refused("parity", "--python-scores", name, "--data", self.missing, "--output", str(self.output))
+        self.assert_refused("fresh", "--report", self.missing, "--report", name)
 
     def test_a_copy_under_another_name_counts_as_the_set(self):
         script = ("import(process.argv[1]).then(({ isHeldout }) => { "
@@ -90,11 +126,192 @@ class EvaluateRefusesTheHeldoutSet(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "[true,true,false,false]", done.stderr)
 
 
+class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
+    """The checks that cannot be tried on the real file, on a made-up one in a scratch copy of the scripts."""
+
+    def setUp(self):
+        self.node = shutil.which("node")
+        if self.node is None:
+            self.skipTest("node is not installed")
+        if not (ROOT / "node_modules" / "esbuild").exists():
+            self.skipTest("the packages of the repository are not installed")
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        # Resolved: node finds a script by its real path, and the temporary folder may be behind a link.
+        self.tree = Path(scratch.name).resolve() / "tree"
+        tree = self.tree
+        self.folder = tree / "scripts" / "agent-distillation" / "retrieval-v5"
+        (self.folder / "heldout").mkdir(parents=True)
+        for name in ("evaluate.mjs", "harness.mjs", "map-skip-study.mjs"):
+            shutil.copy(HERE / name, self.folder / name)
+        link(os.symlink, ROOT / "node_modules", tree / "node_modules", self)
+        self.standin = self.folder / "heldout" / "heldout.jsonl"
+        self.standin.write_text(STAND_IN, encoding="utf-8")
+        plan = json.loads((HERE / "acceptance-plan.json").read_text(encoding="utf-8"))
+        plan["heldout"]["sha256"] = "sha256:" + hashlib.sha256(STAND_IN.encode("utf-8")).hexdigest()
+        (self.folder / "acceptance-plan.json").write_text(json.dumps(plan), encoding="utf-8")
+        self.rows = self.folder / "rows.jsonl"
+        self.rows.write_text('{"id": "made-up", "text": "x", "soft": {}}\n', encoding="utf-8")
+        self.output = self.folder / "report.json"
+        self.other = self.folder / "elsewhere"
+        self.other.mkdir()
+
+    def run_script(self, script, *arguments, stdin=None):
+        return subprocess.run([self.node, str(self.folder / script), *map(str, arguments)], input=stdin,
+                              stdin=subprocess.DEVNULL if stdin is None else None,
+                              capture_output=True, text=True, cwd=self.folder, timeout=120)
+
+    def assert_refused(self, *arguments, script="evaluate.mjs", stdin=None):
+        done = self.run_script(script, *arguments, stdin=stdin)
+        self.assertNotEqual(done.returncode, 0, arguments)
+        self.assertIn(REFUSAL, done.stderr, arguments)
+        self.assertFalse(self.output.exists(), arguments)
+        self.assertEqual(self.standin.read_text(encoding="utf-8"), STAND_IN, arguments)
+
+    def as_input(self, name):
+        """Every way a command takes an input, with the stand-in under the given name."""
+        self.assert_refused("rules", "--data", name, "--output", self.output)
+        self.assert_refused("invariants", "--baseline", NO_COMMIT, "--data", name, "--output", self.output)
+        self.assert_refused("compare", "--baseline", NO_COMMIT, "--data", name, "--output", self.output)
+        self.assert_refused("compare", "--baseline", NO_COMMIT, "--data", self.rows, "--near", name, "--output", self.output)
+        self.assert_refused("compare", "--baseline", NO_COMMIT, "--read-heldout", "--data", self.rows, "--near", name,
+                            "--output", self.output)
+        self.assert_refused("parity", "--data", name, "--python-scores", self.rows, "--output", self.output)
+        self.assert_refused("parity", "--data", self.rows, "--python-scores", name, "--output", self.output)
+        self.assert_refused("drift", "--accepted", NO_COMMIT, "--data", name, "--output", self.output)
+        self.assert_refused("fresh", "--report", name)
+
+    def as_output(self, name):
+        self.assert_refused("rules", "--data", self.rows, "--output", name)
+        self.assert_refused("compare", "--baseline", NO_COMMIT, "--data", self.rows, "--output", self.output, "--rows", name)
+        self.assert_refused("--ref", NO_COMMIT, "--output", name, script="map-skip-study.mjs")
+
+    def test_the_stand_in_is_what_the_scratch_plan_names(self):
+        self.as_input(self.standin)
+        self.as_output(self.standin)
+        # Without the stand-in the same calls end in another way: the refusal above is not what every call
+        # gets. Nor does a path that is no file as it is given (a trailing slash) and another file as it is opened.
+        for report in (str(self.rows), str(self.rows) + os.sep):
+            done = self.run_script("evaluate.mjs", "fresh", "--report", report)
+            self.assertNotIn(REFUSAL, done.stderr, report)
+            self.assertIn("records no sources", done.stdout, report)
+        # And the one comparison that may read the set gets as far as parsing it: the stand-in is not JSON.
+        done = self.run_script("evaluate.mjs", "compare", "--baseline", NO_COMMIT, "--read-heldout",
+                               "--data", self.standin, "--output", self.output)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn(REFUSAL, done.stderr)
+        self.assertIn("SyntaxError", done.stderr)
+
+    def test_the_path_is_refused_whatever_is_there(self):
+        """With other bytes than the plan records, and with no file: the path alone is enough."""
+        calls = (["rules", "--data", self.standin, "--output", self.output],
+                 ["compare", "--baseline", NO_COMMIT, "--read-heldout", "--data", self.rows, "--near", self.standin,
+                  "--output", self.output],
+                 ["parity", "--data", self.rows, "--python-scores", self.standin, "--output", self.output],
+                 ["drift", "--accepted", NO_COMMIT, "--data", self.standin, "--output", self.output],
+                 ["fresh", "--report", self.standin],
+                 ["rules", "--data", self.rows, "--output", self.standin],
+                 # Only `compare` may be asked to read it: the option frees no other command.
+                 ["rules", "--read-heldout", "--data", self.standin, "--output", self.output])
+        other = "other bytes than the plan records\n"
+        self.standin.write_text(other, encoding="utf-8")
+        for arguments in calls:
+            done = self.run_script("evaluate.mjs", *arguments)
+            self.assertNotEqual(done.returncode, 0, arguments)
+            self.assertIn(REFUSAL, done.stderr, arguments)
+            self.assertEqual(self.standin.read_text(encoding="utf-8"), other, arguments)
+        self.standin.unlink()
+        for arguments in calls:
+            done = self.run_script("evaluate.mjs", *arguments)
+            self.assertNotEqual(done.returncode, 0, arguments)
+            self.assertIn(REFUSAL, done.stderr, arguments)
+            self.assertFalse(self.standin.exists(), arguments)
+        self.assertFalse(self.output.exists())
+
+    def test_a_copy_under_another_name_is_refused_before_it_is_parsed(self):
+        copy = self.other / "rows-of-something.jsonl"
+        shutil.copy(self.standin, copy)
+        self.as_input(copy)
+
+    def test_a_symbolic_link_is_refused_as_input_and_as_output(self):
+        name = link(os.symlink, self.standin, self.other / "link.jsonl", self)
+        self.as_input(name)
+        self.as_output(name)
+        # Also through a directory that is a link.
+        folder = link(os.symlink, self.folder / "heldout", self.other / "folder", self)
+        self.as_input(folder / "heldout.jsonl")
+        self.as_output(folder / "heldout.jsonl")
+
+    def test_a_second_name_of_the_file_is_refused_as_input_and_as_output(self):
+        name = link(os.link, self.standin, self.other / "second-name.jsonl", self)
+        self.as_input(name)
+        self.as_output(name)
+
+    def test_a_path_is_looked_at_as_the_command_opens_it_and_as_it_is_given(self):
+        """The commands open path.resolve() of an argument: without a trailing slash, and with `folder/..`
+        folded before a link is followed. Either that path or the path as given can be the stand-in."""
+        symbolic = link(os.symlink, self.standin, self.other / "link.jsonl", self)
+        second = link(os.link, self.standin, self.other / "second-name.jsonl", self)
+        # For the system `elsewhere/detour/..` is the folder of the scripts; for path.resolve() it is `elsewhere`.
+        detour = link(os.symlink, self.folder / "heldout", self.other / "detour", self)
+        for name in (str(symbolic) + os.sep,                                   # no file as given, the link as opened
+                     str(second) + os.sep,
+                     os.path.join(str(detour), os.pardir, "link.jsonl"),       # no file as given, the link as opened
+                     os.path.join(str(detour), os.pardir, "heldout", "heldout.jsonl")):   # the stand-in as given only
+            self.as_output(name)
+            self.as_input(name)
+
+    def test_a_path_that_cannot_be_looked_at_ends_the_command(self):
+        """Not every failure to look at a path means that nothing is there: two links that point at each other."""
+        first, second = self.other / "round", self.other / "and-round"
+        link(os.symlink, second, first, self)
+        link(os.symlink, first, second, self)
+        done = self.run_script("evaluate.mjs", "rules", "--data", self.other / "no-such-file.jsonl", "--output", first)
+        self.assertNotEqual(done.returncode, 0)
+        # The command ended on its paths: it did not get as far as the data file that does not exist.
+        self.assertIn("ELOOP", done.stderr)
+        self.assertNotIn("no-such-file", done.stderr)
+
+    def test_the_script_runs_and_refuses_when_it_is_reached_through_a_link(self):
+        alias = link(os.symlink, self.tree, self.tree.parent / "alias", self)
+        folder = alias / self.folder.relative_to(self.tree)
+        run = lambda *arguments: subprocess.run([self.node, str(folder / "evaluate.mjs"), *map(str, arguments)],
+                                                capture_output=True, text=True, cwd=folder, timeout=120)
+        done = run("fresh", "--report", folder / "rows.jsonl")
+        self.assertIn("records no sources", done.stdout, done.stderr)
+        for arguments in (["rules", "--data", folder / "heldout" / "heldout.jsonl", "--output", folder / "report.json"],
+                          ["rules", "--data", folder / "rows.jsonl", "--output", folder / "heldout" / "heldout.jsonl"]):
+            done = run(*arguments)
+            self.assertNotEqual(done.returncode, 0, arguments)
+            self.assertIn(REFUSAL, done.stderr, arguments)
+            self.assertFalse(self.output.exists(), arguments)
+            self.assertEqual(self.standin.read_text(encoding="utf-8"), STAND_IN, arguments)
+
+    def test_what_arrives_through_a_pipe_is_checked_and_then_parsed(self):
+        """A pipe can be read once. Its bytes are checked like those of a file, and what is parsed are the
+        bytes that were checked: a second read would find the pipe empty and parse nothing."""
+        pipe = "/dev/stdin"
+        if not os.path.exists(pipe):
+            self.skipTest("no " + pipe + " here")
+        calls = (["rules", "--data", pipe, "--output", self.output],
+                 ["parity", "--data", self.rows, "--python-scores", pipe, "--output", self.output],
+                 ["drift", "--accepted", NO_COMMIT, "--data", pipe, "--output", self.output])
+        for arguments in (*calls, ["fresh", "--report", pipe]):
+            self.assert_refused(*arguments, stdin=STAND_IN)
+        for arguments in calls:
+            done = self.run_script("evaluate.mjs", *arguments, stdin="not a row\n")
+            self.assertNotEqual(done.returncode, 0, arguments)
+            self.assertNotIn(REFUSAL, done.stderr, arguments)
+            self.assertIn("SyntaxError", done.stderr, arguments)
+
+
 class TrainRefusesTheHeldoutSet(unittest.TestCase):
     def setUp(self):
         try:
             import train
-        except ImportError as error:  # numpy or scipy: the training environment of the README
+        except ModuleNotFoundError as error:  # numpy or scipy: the training environment of the README
+            if error.name not in ("numpy", "scipy"):
+                raise
             self.skipTest("train.py needs the training environment: " + str(error))
         self.train = train
 
@@ -115,14 +332,98 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
             other = Path(directory) / "rows.jsonl"
             other.write_text('{"id": "made-up", "text": "x"}\n', encoding="utf-8")
             self.assertEqual(self.train.read_jsonl(other), [{"id": "made-up", "text": "x"}])
+            output = Path(directory) / "out.jsonl"
             with mock.patch.object(self.train, "heldout_sha256", return_value=self.train.sha256(other)):
                 with self.assertRaises(SystemExit) as refusal:
                     self.train.read_jsonl(other)
-            self.assertIn("held-out", str(refusal.exception))
+                self.assertIn("held-out", str(refusal.exception))
+                # And for a whole command, as an input that is not a file of rows.
+                arguments = ["train.py", "scores", "--model", str(other), "--data", str(Path(directory) / "no-such-file"),
+                             "--output", str(output)]
+                with mock.patch.object(sys, "argv", arguments), self.assertRaises(SystemExit) as refusal:
+                    self.train.main()
+                self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL)
+                # Rows are read, and refused, before the rule-layer snapshot looks at their files: the command
+                # ends on the refusal, not on a snapshot that was made from other data.
+                snapshot = Path(directory) / "snapshot.json"
+                snapshot.write_text(json.dumps({"format": "nuni-retrieval-v5-rule-layer-v3", "data": {},
+                                                "ruleLayerSources": {}, "rows": {}}), encoding="utf-8")
+                model = str(ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json")
+                for command in (
+                        ["scores", "--model", model, "--data", str(other), "--rule-layer", str(snapshot),
+                         "--output", str(output)],
+                        ["crossvalidate", "--model", model, "--validation", str(other), "--rule-layer", str(snapshot),
+                         "--plan", str(HERE / "acceptance-plan.json"), "--output", str(output)]):
+                    with mock.patch.object(sys, "argv", ["train.py", *command]), \
+                            self.assertRaises(SystemExit) as refusal:
+                        self.train.main()
+                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, command)
+            self.assertFalse(output.exists())
+
+    def test_a_link_to_a_stand_in_is_refused_like_its_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            standin, missing = Path(directory) / "stand-in.jsonl", str(Path(directory) / "no-such-file")
+            standin.write_text(STAND_IN, encoding="utf-8")
+            other = Path(directory) / "other.jsonl"
+            other.write_text(STAND_IN, encoding="utf-8")
+            names = [link(os.symlink, standin, Path(directory) / "link.jsonl", self),
+                     link(os.link, standin, Path(directory) / "second-name.jsonl", self)]
+            with mock.patch.object(self.train, "HELDOUT", standin.resolve()):
+                self.train.refuse_heldout([other, Path(missing)])
+                for name in names:
+                    with self.assertRaises(SystemExit) as refusal:
+                        self.train.refuse_heldout([name])
+                    self.assertIn("held-out", str(refusal.exception))
+                    # The whole command: its output is the first file it would open to write. The model it
+                    # reads before that does not exist, so nothing is written even if the refusal were lost.
+                    arguments = ["train.py", "scores", "--model", missing, "--data", missing, "--output", str(name)]
+                    with mock.patch.object(sys, "argv", arguments), self.assertRaises(SystemExit) as refusal:
+                        self.train.main()
+                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL)
+            self.assertEqual(standin.read_text(encoding="utf-8"), STAND_IN)
+            # By its path alone where no file is.
+            gone = (Path(directory) / "gone.jsonl").resolve()
+            with mock.patch.object(self.train, "HELDOUT", gone), self.assertRaises(SystemExit):
+                self.train.refuse_heldout([Path(directory) / "gone.jsonl"])
+
+    def test_bytes_that_arrive_through_a_pipe_are_checked_before_they_are_parsed(self):
+        """A pipe has no bytes to compare until it is read: what is read is checked, and only then parsed."""
+        if not Path("/dev/fd").is_dir():
+            self.skipTest("no /dev/fd here")
+
+        def piped(data: bytes) -> Path:
+            reader, writer = os.pipe()
+            self.addCleanup(os.close, reader)
+            os.write(writer, data)
+            os.close(writer)
+            return Path("/dev/fd") / str(reader)
+
+        rows = b'{"id": "made-up", "text": "x"}\n'
+        self.assertEqual(self.train.read_jsonl(piped(rows)), [{"id": "made-up", "text": "x"}])
+        model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
+        with tempfile.TemporaryDirectory() as directory:
+            missing, output = str(Path(directory) / "no-such-file"), Path(directory) / "out.jsonl"
+            digest = "sha256:" + hashlib.sha256(rows).hexdigest()
+            with mock.patch.object(self.train, "heldout_sha256", return_value=digest):
+                with self.assertRaises(SystemExit) as refusal:
+                    self.train.read_jsonl(piped(rows))
+                self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL)
+                # A whole command: as the rows to score, after a model that is read first, and as the model.
+                for arguments in (["--model", str(model), "--data", str(piped(rows))],
+                                  ["--model", str(piped(rows)), "--data", missing]):
+                    command = ["train.py", "scores", *arguments, "--output", str(output)]
+                    with mock.patch.object(sys, "argv", command), self.assertRaises(SystemExit) as refusal:
+                        self.train.main()
+                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, arguments)
+            # Every input was read before the output was opened.
+            self.assertFalse(output.exists())
 
     def test_no_command_takes_it_as_an_argument(self):
+        """In this process, with every read and write of a file replaced by a failure: the path is enough to
+        refuse, and the held-out file would stay unopened even if that refusal were lost."""
         with tempfile.TemporaryDirectory() as directory:
             missing, output = str(Path(directory) / "no-such-file"), str(Path(directory) / "out.json")
+            name = str(link(os.symlink, HELDOUT, Path(directory) / "another-name.jsonl", self))
             commands = [
                 ["fit", "--train", missing, "--train", str(HELDOUT), "--validation", missing, "--rule-layer", missing,
                  "--plan", missing, "--output", output, "--report", output],
@@ -132,17 +433,24 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                 ["crossvalidate", "--model", missing, "--validation", missing, "--validation", str(HELDOUT),
                  "--rule-layer", missing, "--plan", missing, "--output", output],
                 ["scores", "--model", missing, "--data", missing, "--output", str(HELDOUT)],
+                ["scores", "--model", missing, "--data", missing, "--data", name, "--output", output],
+                ["scores", "--model", missing, "--data", missing, "--output", name],
             ]
             before = HELDOUT.stat()
-            for command in commands:
-                done = subprocess.run([sys.executable, "-B", str(HERE / "train.py"), *command], capture_output=True,
-                                      text=True, cwd=HERE, timeout=300,
-                                      env={**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"})
-                self.assertNotEqual(done.returncode, 0, command)
-                self.assertIn("held-out set is never read", done.stderr, command)
-                self.assertFalse(Path(output).exists(), command)
+            opened = AssertionError("a file was opened")
+            with contextlib.ExitStack() as patches:
+                for method in ("open", "read_text", "read_bytes", "write_text", "write_bytes"):
+                    patches.enter_context(mock.patch.object(Path, method, side_effect=opened))
+                for command in commands:
+                    with mock.patch.object(sys, "argv", ["train.py", *command]), \
+                            self.assertRaises(SystemExit) as refusal:
+                        self.train.main()
+                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, command)
+            self.assertFalse(Path(output).exists())
             after = HELDOUT.stat()
             self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
+            # The message is what a command line ends on: a refusal is an exit with it, not a traceback.
+            self.assertIn("held-out set is never read", self.train.HELDOUT_REFUSAL)
 
 
 if __name__ == "__main__":

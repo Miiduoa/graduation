@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import artifact from './toolRouterModel.json';
 import {
   augmentWithToolRouter,
@@ -28,6 +30,10 @@ const modelPath = 'apps/web/src/lib/nuni/assistantV2/toolRouterModel.json';
 const json = (path: string) => JSON.parse(read(round + path).toString());
 const jsonl = (path: string) => read(round + path).toString().split('\n').filter(Boolean).map((line) => JSON.parse(line));
 const labelIds = Object.keys(TOOL_ROUTER_DOMAINS);
+// The commit the model was accepted on, once, on the held-out set (README, 盲測驗收).
+const ACCEPTED_COMMIT = 'c7b94826a1d22cb1caf259a341c596ae9ef98ac0';
+// The guard tests at the end of this file make links; on Windows that takes a privilege, so they are skipped there.
+const LINKS = process.platform !== 'win32';
 // Hand-written after training as regression examples; they are not acceptance evidence.
 const SERVED_EXAMPLES: [string, string][] = [
   ['學生證不見了怎麼辦 有人撿到嗎', 'get_lost_found'],
@@ -62,14 +68,17 @@ const MOVED_BY_MAIN: Record<string, string[]> = {
   'dev5-00600': ['get_today_context', 'propose_open_page', 'get_dining', 'get_food_locations', 'get_food_menu'],
   'dev5-00610': ['get_today_context', 'propose_open_page', 'get_dining', 'get_food_locations', 'get_food_menu'],
 };
-// A row that a later edit of the rule layer moves is named here with its new selection, once
-// `evaluate.mjs drift` has shown what the edit does on the training and calibration rows (README,
-// 規則層再改動時). The record of the re-check and the list above stay as they are.
-const MOVED_SINCE_THE_RECHECK: Record<string, string[]> = {};
-const RULE_LAYER_MOVED_A_ROW = 'selectTools() no longer gives the recorded selection for a row of the sample. ' +
-  'If the rule layer was edited, run `node evaluate.mjs drift` (scripts/agent-distillation/retrieval-v5/README.md, ' +
-  '規則層再改動時) to see what the edit does to the accepted model on the training and calibration rows, and ' +
-  'only then name the row, with its new selection, in MOVED_SINCE_THE_RECHECK';
+const RECHECK_DRIFT = 'reports/merged-main/drift.json';
+// A row that a later edit of the rule layer moves is named here with its new selection and with the report
+// of `evaluate.mjs drift` that shows what the edit does on the training and calibration rows: a file
+// under reports/rule-layer-changes/, committed with the edit (README, 規則層再改動時). The record of the
+// re-check and the list above stay as they are.
+const MOVED_SINCE_THE_RECHECK: Record<string, { selection: string[]; drift: string }> = {};
+const RULE_LAYER_MOVED_A_ROW = 'selectTools() no longer gives the recorded selection for the rows of the sample ' +
+  'listed here, each with what it gives now. If the rule layer was edited, run `node evaluate.mjs drift` ' +
+  '(scripts/agent-distillation/retrieval-v5/README.md, 規則層再改動時) to see what the edit does to the accepted ' +
+  'model on the training and calibration rows, commit its report, and only then name each row, with its new ' +
+  'selection and that report, in MOVED_SINCE_THE_RECHECK';
 
 describe('trained tool router artifact', () => {
   it('is a schema 3 artifact whose heads fit its sorted, duplicate-free vocabulary', () => {
@@ -240,7 +249,7 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
     expect(parity.repertoire.everyOtherCodePointIsReadAlike).toBe(true);
   });
 
-  it('reproduces the reference scores and what the router decides of the selection on a validation sample', () => {
+  it("reproduces the reference scores, the router's part of the selection and the whole selection of selectTools() on a validation sample", () => {
     const texts = new Map([...jsonl('data/validation.jsonl'), ...jsonl('data/shift.jsonl')]
       .map((row) => [row.id, row.text as string]));
     const sample = jsonl('reports/parity-sample.jsonl') as {
@@ -248,7 +257,11 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
       eligible: boolean; rule: string[]; skip: (keyof typeof TOOL_ROUTER_DOMAINS)[]; suggested: string[]; final: string[];
     }[];
     expect(sample.length).toBeGreaterThanOrEqual(400);
-    const moved: Record<string, string[]> = { ...MOVED_BY_MAIN, ...MOVED_SINCE_THE_RECHECK };
+    const moved: Record<string, { selection: string[]; drift: string }> = {
+      ...Object.fromEntries(Object.entries(MOVED_BY_MAIN).map(([id, selection]) => [id, { selection, drift: RECHECK_DRIFT }])),
+      ...MOVED_SINCE_THE_RECHECK,
+    };
+    const live: Record<string, string[]> = {};
     let asked = 0;
     for (const expected of sample) {
       const text = texts.get(expected.id) as string;
@@ -270,17 +283,36 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
       expect([expected.id, built]).toEqual([expected.id, expected.final]);
       // And the whole chain on the row text, as the product calls it. The rule layer is edited on main
       // without a new model, so a selection that differs from the recorded one is not by itself a fault of
-      // the router: this line is the tripwire that says the measured rows have moved.
-      expect([expected.id, selectTools(text, false, 'pu')], RULE_LAYER_MOVED_A_ROW)
-        .toEqual([expected.id, moved[expected.id] ?? expected.final]);
+      // the router: this is the tripwire that says the measured rows have moved. Every such row is
+      // collected, so that one run names them all.
+      const selection = selectTools(text, false, 'pu');
+      if (JSON.stringify(selection) !== JSON.stringify(moved[expected.id]?.selection ?? expected.final))
+        live[expected.id] = selection;
       if (expected.eligible) asked += 1;
     }
+    expect(live, RULE_LAYER_MOVED_A_ROW).toEqual({});
     // The first list names the sample rows that the re-check lists as changed by main, all of them and no
     // other; every named row is a row of the sample.
-    const changed = new Set<string>(json('reports/merged-main/drift.json').total.selectionChangedIds);
+    const changed = new Set<string>(json(RECHECK_DRIFT).total.selectionChangedIds);
     const ids = sample.map((row) => row.id);
     expect(ids.filter((id) => changed.has(id)).sort()).toEqual(Object.keys(MOVED_BY_MAIN).sort());
     expect(Object.keys(moved).filter((id) => !ids.includes(id))).toEqual([]);
+    // Each named row comes with a drift report against the accepted commit that measured a rule layer
+    // which gives the row the selection named here: the list the report records for a row it lists as
+    // changed, or the recorded selection where it lists no change (a row that is back where it was). A
+    // report of an earlier edit, which gave the row another selection, does not pass.
+    for (const [id, entry] of Object.entries(moved)) {
+      const report = json(entry.drift) as { format: string; acceptedRef: string;
+        total: { selectionChangedIds: string[] }; selectionNow: Record<string, string> };
+      expect([id, report.format, report.acceptedRef]).toEqual([id, 'nuni-retrieval-v5-drift-v3', ACCEPTED_COMMIT]);
+      const recorded = sample.find((row) => row.id === id)?.final;
+      const measured = report.total.selectionChangedIds.includes(id)
+        ? report.selectionNow[id].split(',').filter(Boolean) : recorded;
+      expect([id, measured]).toEqual([id, entry.selection]);
+    }
+    // A report of a later edit is a file of its own, kept apart from the reports of the accepted commit.
+    for (const [id, entry] of Object.entries(MOVED_SINCE_THE_RECHECK))
+      expect([id, entry.drift]).toEqual([id, expect.stringMatching(/^reports\/rule-layer-changes\/[\w.-]+\.json$/)]);
     expect(asked).toBeGreaterThanOrEqual(400);
     expect(sample.some((row) => !row.eligible)).toBe(true);
     expect(sample.some((row) => row.suggested.length > 0 && row.suggested.some((name) => !row.final.includes(name))))
@@ -297,7 +329,7 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
 describe('recorded re-check of the accepted model on the rule layer merged from main', () => {
   const model = digest(read(modelPath));
   const plan = digest(read(round + 'acceptance-plan.json'));
-  const accepted = 'c7b94826a1d22cb1caf259a341c596ae9ef98ac0';
+  const accepted = ACCEPTED_COMMIT;
   const main = 'bb7c4fdff9a0828d0e9fd2b4ab7691d1e4921765';
   const merged = (name: string) => json('reports/merged-main/' + name);
   const calibration = ['validation', 'shift'];
@@ -401,13 +433,14 @@ describe('recorded re-check of the accepted model on the rule layer merged from 
     }
   });
 
-  it('names the rows main moved, those the router is newly asked about and the tools they are no longer offered', () => {
-    type Tools = Record<string, { rows: number; byTeacherAction: Record<string, number> }>;
+  it('records the rows main moved, those the router is newly asked about and the tools they are no longer offered, as the README quotes them', () => {
+    type Tools = Record<string, { rows: number; byTeacherAction: Record<string, number>; ids: string[] }>;
     type Counts = { selectionChanged: number; selectionChangedIds: string[]; routerNewlyConsulted: number;
       routerNewlyConsultedIds: string[]; routerNewlyConsultedWithAdditions: number;
       toolsNoLongerOffered: Tools; toolsNewlyOffered: Tools };
-    const drift = merged('drift.json') as { format: string; files: Record<string, Counts>; total: Counts };
-    expect(drift.format).toBe('nuni-retrieval-v5-drift-v2');
+    const drift = merged('drift.json') as { format: string; files: Record<string, Counts>; total: Counts;
+      selectionNow: Record<string, string> };
+    expect(drift.format).toBe('nuni-retrieval-v5-drift-v3');
     const files = Object.values(drift.files);
     const sum = (values: number[]) => values.reduce((left, right) => left + right, 0);
     for (const counts of [drift.total, ...files]) {
@@ -415,22 +448,51 @@ describe('recorded re-check of the accepted model on the rule layer merged from 
       expect(counts.routerNewlyConsultedIds).toHaveLength(counts.routerNewlyConsulted);
       expect(counts.routerNewlyConsultedWithAdditions).toBeLessThanOrEqual(counts.routerNewlyConsulted);
       for (const tools of [counts.toolsNoLongerOffered, counts.toolsNewlyOffered])
-        for (const [tool, count] of Object.entries(tools))
+        for (const [tool, count] of Object.entries(tools)) {
           expect([tool, sum(Object.values(count.byTeacherAction))]).toEqual([tool, count.rows]);
+          expect([tool, new Set(count.ids).size]).toEqual([tool, count.rows]);
+          expect([tool, count.ids.filter((id) => !counts.selectionChangedIds.includes(id))]).toEqual([tool, []]);
+        }
+    }
+    // The tables of the files add up to those of the total.
+    for (const table of ['toolsNoLongerOffered', 'toolsNewlyOffered'] as const) {
+      const added: Tools = {};
+      for (const counts of files)
+        for (const [tool, count] of Object.entries(counts[table])) {
+          const entry = added[tool] ??= { rows: 0, byTeacherAction: {}, ids: [] };
+          entry.rows += count.rows;
+          entry.ids.push(...count.ids);
+          for (const [action, rows] of Object.entries(count.byTeacherAction))
+            entry.byTeacherAction[action] = (entry.byTeacherAction[action] ?? 0) + rows;
+        }
+      expect([table, added]).toEqual([table, drift.total[table]]);
     }
     expect(files.flatMap((counts) => counts.selectionChangedIds).sort()).toEqual([...drift.total.selectionChangedIds].sort());
     expect(new Set(drift.total.selectionChangedIds).size).toBe(drift.total.selectionChanged);
+    // The selection the merged tree gives is recorded for the rows whose final list changed, and for no other.
+    expect(Object.keys(drift.selectionNow).sort()).toEqual([...drift.total.selectionChangedIds].sort());
+    expect(new Set(drift.total.routerNewlyConsultedIds).size).toBe(drift.total.routerNewlyConsulted);
     expect(files.flatMap((counts) => counts.routerNewlyConsultedIds).sort())
       .toEqual([...drift.total.routerNewlyConsultedIds].sort());
     expect(sum(files.map((counts) => counts.routerNewlyConsultedWithAdditions)))
       .toBe(drift.total.routerNewlyConsultedWithAdditions);
     // The figures the README quotes (驗收之後 and 已知限制). The proposal cards main's rule layer withdrew
-    // are no reader of the router, so the plan's gates do not count them; they are counted here.
+    // are no reader of the router: against main the gates of the plan do not fail on them, and this is
+    // where they are counted.
     expect([drift.total.routerNewlyConsulted, drift.total.routerNewlyConsultedWithAdditions]).toEqual([22, 13]);
-    expect(drift.total.toolsNoLongerOffered.propose_personal_event).toEqual({
-      byTeacherAction: { create_event: 5, none: 117, other_write: 5, study_plan: 7 }, rows: 134,
-    });
-    expect(drift.total.toolsNoLongerOffered.propose_study_plan.rows).toBe(23);
+    const { propose_personal_event: event, propose_study_plan: study } = drift.total.toolsNoLongerOffered;
+    expect([event.rows, event.byTeacherAction]).toEqual([134, { create_event: 5, none: 117, other_write: 5, study_plan: 7 }]);
+    expect(study.rows).toBe(23);
+    // All but one of the rows that lost the study-plan card also lost the event card, as did every row the
+    // router is newly asked about.
+    expect(study.ids.filter((id) => !event.ids.includes(id))).toEqual(['kd5-01983']);
+    expect(drift.total.routerNewlyConsultedIds.filter((id) => !event.ids.includes(id))).toEqual([]);
+    // Every row that lost the event card says 今晚 or 明晚. Of all rows, 168 say 今晚, 今夜 or 明晚: 34 of
+    // them kept the card or had none.
+    const texts = new Map(everyFile.flatMap((file) => read(file).toString().split('\n').filter(Boolean)
+      .map((line) => JSON.parse(line) as { id: string; text: string })).map((row) => [row.id, row.text]));
+    expect(event.ids.filter((id) => !/今晚|明晚/.test(texts.get(id) ?? ''))).toEqual([]);
+    expect([...texts.values()].filter((text) => /今晚|今夜|明晚/.test(text))).toHaveLength(168);
   });
 
   // shadow-fit.json is the summary of a comparison made on scratch files that were not committed. This
@@ -598,17 +660,25 @@ describe('tool selection with the trained router', () => {
   });
 });
 
-// The held-out set was evaluated once. test_heldout_guard.py tests the refusal of both tools and is run by
-// hand; this block is the part CI runs. Every call names a file that does not exist before the held-out
-// set, so the set would stay unread even if the refusal were lost, and none of them reaches a bundle.
-describe('the evaluation script refuses the held-out set', () => {
+// The held-out set was evaluated once. test_heldout_guard.py tests the refusal of evaluate.mjs,
+// map-skip-study.mjs and train.py and is run by hand; the two blocks below are the part CI runs. In this one
+// each call names the file itself, by its path or by a symbolic link, and would end on an input that does
+// not exist before the held-out file is opened or written: the set stays unread and unchanged even if the
+// refusal were lost. None of them reaches a bundle.
+describe('the evaluation scripts refuse the held-out set', () => {
   const script = fileURLToPath(new URL(round + 'evaluate.mjs', root));
   const heldout = fileURLToPath(new URL(round + 'heldout/heldout.jsonl', root));
-  const scratch = mkdtempSync(join(tmpdir(), 'nuni-heldout-guard-'));
+  // Made when the block runs, not when the file is collected: a filtered run leaves nothing behind.
+  const scratch = join(tmpdir(), 'nuni-heldout-guard-' + randomUUID());
   const missing = join(scratch, 'no-such-file.jsonl');
   const output = join(scratch, 'report.json');
+  const linked = join(scratch, 'another-name.jsonl');
   const commit = '0'.repeat(40);
   const before = statSync(heldout);
+  beforeAll(() => {
+    mkdirSync(scratch);
+    if (LINKS) symlinkSync(heldout, linked);
+  });
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
   it.each<[string, string[]]>([
@@ -624,6 +694,13 @@ describe('the evaluation script refuses the held-out set', () => {
     ['drift', ['drift', '--accepted', commit, '--data', missing, '--data', heldout, '--output', output]],
     ['fresh', ['fresh', '--report', missing, '--report', heldout]],
     ['any command, as the file to write', ['rules', '--data', missing, '--output', heldout]],
+    ...(LINKS ? [
+      ['rules, through a symbolic link', ['rules', '--data', missing, '--data', linked, '--output', output]],
+      ['parity, as reference scores through a symbolic link', ['parity', '--python-scores', linked, '--data', missing,
+        '--output', output]],
+      ['fresh, through a symbolic link', ['fresh', '--report', missing, '--report', linked]],
+      ['any command, as the file to write through a symbolic link', ['rules', '--data', missing, '--output', linked]],
+    ] satisfies [string, string[]][] : []),
   ])('refuses it for %s', (_case, parameters) => {
     const done = spawnSync(process.execPath, [script, ...parameters], { encoding: 'utf8', timeout: 60_000 });
     // The script ran and ended on the refusal: no failure to start it, no time-out.
@@ -633,5 +710,192 @@ describe('the evaluation script refuses the held-out set', () => {
     expect(existsSync(output)).toBe(false);
     const after = statSync(heldout);
     expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
+  }, 90_000);
+});
+
+// What cannot be tried on the real file is tried on a stand-in: a copy under another name, which the digest
+// check stops, a second name of the file itself (a hard link), a path that is another file once it is
+// normalised, and bytes that arrive through a pipe. The scratch tree holds a copy of the scripts, a made-up
+// file where the plan names the held-out set and a plan with the digest of that file. The stand-in is not
+// JSON, so a script that parsed it before the check would end in another way; and no call gets as far as a
+// bundle, which the scratch tree could not build.
+describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-out set under any name', () => {
+  // The real path of the temporary folder: node finds a script by its real path, and on some systems the
+  // temporary folder is behind a link.
+  const tree = join(realpathSync(tmpdir()), 'nuni-heldout-stand-in-' + randomUUID());
+  const alias = tree + '-alias';
+  const folder = join(tree, ...round.split('/').filter(Boolean));
+  const standIn = 'a made-up stand-in for the held-out set: not one of its rows, and not JSON\n';
+  const heldout = join(folder, 'heldout', 'heldout.jsonl');
+  const rows = join(folder, 'rows.jsonl');
+  const output = join(folder, 'report.json');
+  const [copy, link, second, throughFolder] = ['copy.jsonl', 'link.jsonl', 'second-name.jsonl', 'folder/heldout.jsonl']
+    .map((name) => join(folder, 'elsewhere', name));
+  // `elsewhere/folder` is a link to the folder of the stand-in. For the system `elsewhere/folder/..` is the
+  // folder of the scripts; for path.resolve(), which the scripts open a path with, it is `elsewhere`. Not
+  // built with join(), which would fold the `..` here.
+  const foldsToTheLink = [join(folder, 'elsewhere', 'folder'), '..', 'link.jsonl'].join(sep);
+  const theFileAsGivenOnly = [join(folder, 'elsewhere', 'folder'), '..', 'heldout', 'heldout.jsonl'].join(sep);
+  const [round1, round2] = ['round', 'and-round'].map((name) => join(folder, 'elsewhere', name));
+  const missing = join(folder, 'elsewhere', 'no-such-file.jsonl');
+  const notRows = join(folder, 'elsewhere', 'not-rows.txt');
+  const commit = '0'.repeat(40);
+  beforeAll(() => {
+    mkdirSync(join(folder, 'heldout'), { recursive: true });
+    mkdirSync(join(folder, 'elsewhere'));
+    for (const name of ['evaluate.mjs', 'harness.mjs', 'map-skip-study.mjs'])
+      copyFileSync(fileURLToPath(new URL(round + name, root)), join(folder, name));
+    // The scripts import esbuild; the copy finds the packages of the repository through this link.
+    symlinkSync(fileURLToPath(new URL('node_modules', root)), join(tree, 'node_modules'), 'dir');
+    writeFileSync(heldout, standIn);
+    const plan = json('acceptance-plan.json');
+    plan.heldout.sha256 = digest(Buffer.from(standIn));
+    writeFileSync(join(folder, 'acceptance-plan.json'), JSON.stringify(plan));
+    writeFileSync(rows, '{"id": "made-up", "text": "x", "soft": {}}\n');
+    copyFileSync(heldout, copy);
+    symlinkSync(heldout, link);
+    linkSync(heldout, second);
+    symlinkSync(join(folder, 'heldout'), join(folder, 'elsewhere', 'folder'), 'dir');
+    // Two links that point at each other, and a second way to the whole tree.
+    symlinkSync(round2, round1);
+    symlinkSync(round1, round2);
+    symlinkSync(tree, alias, 'dir');
+    writeFileSync(notRows, 'not a row\n');
+  });
+  afterAll(() => {
+    rmSync(alias, { force: true });
+    rmSync(tree, { recursive: true, force: true });
+  });
+  const run = (script: string, parameters: string[], from = folder) =>
+    spawnSync(process.execPath, [join(from, script), ...parameters], { encoding: 'utf8', timeout: 60_000 });
+  // evaluate.mjs with a file piped into it by a shell. (What spawnSync() passes as input arrives on a
+  // socket, which cannot be opened by the name /dev/stdin.)
+  const piped = (file: string, parameters: string[]) =>
+    spawnSync('/bin/sh', ['-c', 'cat "$0" | "$@"', file, process.execPath, join(folder, 'evaluate.mjs'), ...parameters],
+      { encoding: 'utf8', timeout: 60_000 });
+
+  it('runs from the scratch tree, and does not refuse a file that is not the stand-in', () => {
+    // Also a path that is no file as it is given (a trailing slash) and another file as it is opened.
+    for (const report of [rows, rows + sep]) {
+      const done = run('evaluate.mjs', ['fresh', '--report', report]);
+      expect(done.error).toBeUndefined();
+      expect(done.stderr).not.toContain('this is the held-out set');
+      expect(done.stdout).toContain('records no sources');
+    }
+    // The one comparison that may read the set gets as far as parsing it: the stand-in is not JSON.
+    const asked = run('evaluate.mjs', ['compare', '--baseline', commit, '--read-heldout', '--data', heldout, '--output', output]);
+    expect([asked.status, asked.stderr.includes('this is the held-out set'), asked.stderr.includes('SyntaxError')])
+      .toEqual([1, false, true]);
+  }, 90_000);
+
+  it.each<[string, string, string[]]>([
+    ['a copy as data, before a row is parsed', 'evaluate.mjs', ['rules', '--data', copy, '--output', output]],
+    ['a copy as training rows, before anything is built', 'evaluate.mjs', ['compare', '--baseline', commit, '--data', rows,
+      '--near', copy, '--output', output]],
+    ['a copy as reference scores', 'evaluate.mjs', ['parity', '--data', rows, '--python-scores', copy, '--output', output]],
+    ['a copy as data of drift, before anything is built', 'evaluate.mjs', ['drift', '--accepted', commit, '--data', copy,
+      '--output', output]],
+    ['a copy as a report', 'evaluate.mjs', ['fresh', '--report', copy]],
+    ['a copy as data of compare, which was not asked to read the set', 'evaluate.mjs', ['compare', '--baseline', commit,
+      '--data', copy, '--output', output]],
+    ['a copy as training rows of the comparison that may read the set', 'evaluate.mjs', ['compare', '--baseline', commit,
+      '--read-heldout', '--data', rows, '--near', copy, '--output', output]],
+    ['a symbolic link as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', link]],
+    ['a symbolic link as the file of per-row output', 'evaluate.mjs', ['compare', '--baseline', commit, '--data', rows,
+      '--output', output, '--rows', link]],
+    ['a path through a linked folder as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', throughFolder]],
+    ['a second name of the file as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', second]],
+    ['a second name of the file as a report', 'evaluate.mjs', ['fresh', '--report', second]],
+    ['the file itself as the report of the map study', 'map-skip-study.mjs', ['--ref', commit, '--output', heldout]],
+    ['a symbolic link as the report of the map study', 'map-skip-study.mjs', ['--ref', commit, '--output', link]],
+    // The scripts open path.resolve() of an argument: that path and the path as given are both looked at.
+    ['a symbolic link with a trailing slash as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', link + sep]],
+    ['a second name with a trailing slash as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', second + sep]],
+    ['a path that is the link once `folder/..` is folded, as the file to write', 'evaluate.mjs', ['rules', '--data', rows,
+      '--output', foldsToTheLink]],
+    ['a path that is the link once `folder/..` is folded, as data', 'evaluate.mjs', ['rules', '--data', foldsToTheLink,
+      '--output', output]],
+    ['a path that is the file as it is given only, as the file to write', 'evaluate.mjs', ['rules', '--data', rows,
+      '--output', theFileAsGivenOnly]],
+    ['a symbolic link with a trailing slash as the report of the map study', 'map-skip-study.mjs', ['--ref', commit,
+      '--output', link + sep]],
+  ])('refuses %s', (_case, script, parameters) => {
+    const done = run(script, parameters);
+    expect(done.error).toBeUndefined();
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('this is the held-out set');
+    expect(existsSync(output)).toBe(false);
+    expect(readFileSync(heldout, 'utf8')).toBe(standIn);
+  }, 90_000);
+
+  it('ends on a path it cannot look at, before it reads anything', () => {
+    const done = run('evaluate.mjs', ['rules', '--data', missing, '--output', round1]);
+    // Not every failure to look at a path means that nothing is there. The command ended on its paths: it
+    // did not get as far as the data file that does not exist.
+    expect([done.status, done.stderr.includes('ELOOP'), done.stderr.includes('no-such-file')]).toEqual([1, true, false]);
+  }, 90_000);
+
+  it('runs and refuses when the script itself is reached through a link', () => {
+    const there = join(alias, ...round.split('/').filter(Boolean));
+    const started = run('evaluate.mjs', ['fresh', '--report', join(there, 'rows.jsonl')], there);
+    expect(started.stdout).toContain('records no sources');
+    for (const parameters of [
+      ['rules', '--data', join(there, 'heldout', 'heldout.jsonl'), '--output', join(there, 'report.json')],
+      ['rules', '--data', join(there, 'rows.jsonl'), '--output', join(there, 'heldout', 'heldout.jsonl')],
+    ]) {
+      const done = run('evaluate.mjs', parameters, there);
+      expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
+      expect(existsSync(output)).toBe(false);
+      expect(readFileSync(heldout, 'utf8')).toBe(standIn);
+    }
+  }, 90_000);
+
+  // A pipe can be read once. Its bytes are checked like those of a file, and what is parsed are the bytes
+  // that were checked: a second read would find the pipe empty and parse nothing.
+  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('checks what arrives through a pipe, and parses what it checked', () => {
+    const calls = [
+      ['rules', '--data', '/dev/stdin', '--output', output],
+      ['parity', '--data', rows, '--python-scores', '/dev/stdin', '--output', output],
+      ['drift', '--accepted', commit, '--data', '/dev/stdin', '--output', output],
+    ];
+    // A copy of the stand-in, and then a file that is no row.
+    for (const parameters of [...calls, ['fresh', '--report', '/dev/stdin']]) {
+      const done = piped(copy, parameters);
+      expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
+    }
+    for (const parameters of calls) {
+      const done = piped(notRows, parameters);
+      expect([parameters, done.status, done.stderr.includes('this is the held-out set'), done.stderr.includes('SyntaxError')])
+        .toEqual([parameters, 1, false, true]);
+    }
+    expect(existsSync(output)).toBe(false);
+  }, 90_000);
+
+  // The last case of this block: it changes the stand-in and then takes it away. The path alone is enough,
+  // whatever is there: bytes the plan does not record, or no file.
+  it('refuses the path the plan names whatever is there', () => {
+    const calls = [
+      ['rules', '--data', heldout, '--output', output],
+      // Only `compare` may be asked to read the set: the option frees no other command.
+      ['rules', '--read-heldout', '--data', heldout, '--output', output],
+      ['compare', '--baseline', commit, '--read-heldout', '--data', rows, '--near', heldout, '--output', output],
+      ['parity', '--data', rows, '--python-scores', heldout, '--output', output],
+      ['fresh', '--report', heldout],
+      ['rules', '--data', rows, '--output', heldout],
+    ];
+    const other = 'other bytes than the plan records\n';
+    writeFileSync(heldout, other);
+    for (const parameters of calls) {
+      const done = run('evaluate.mjs', parameters);
+      expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
+      expect(readFileSync(heldout, 'utf8')).toBe(other);
+    }
+    rmSync(heldout);
+    for (const parameters of calls) {
+      const done = run('evaluate.mjs', parameters);
+      expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
+      expect(existsSync(heldout)).toBe(false);
+    }
+    expect(existsSync(output)).toBe(false);
   }, 90_000);
 });
