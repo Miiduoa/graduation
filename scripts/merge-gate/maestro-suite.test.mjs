@@ -12,7 +12,7 @@ test('the actual full-suite shell runs every flow and preserves any failure', t 
   mkdirSync(join(root, 'bin'));
   const flows = new URL('../../apps/mobile/.maestro/flows/', import.meta.url);
   const names = readdirSync(flows).filter(name => name.endsWith('.yaml')).sort();
-  assert.equal(names.length, 13);
+  assert.equal(names.length, 14);
   for (const name of names) copyFileSync(new URL(name, flows), join(root, '.maestro/flows', name));
   const workflow = readFileSync(new URL('../../.github/workflows/maestro-e2e.yml', import.meta.url), 'utf8');
   const step = workflow.split('      - name: Run Full Test Suite\n')[1].split('\n      - name:')[0];
