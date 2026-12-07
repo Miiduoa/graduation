@@ -549,6 +549,44 @@
   .smartGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* 窄螢幕或放大字級時，使用條件移到服務名稱下方，名稱保有整列寬度。 */
+  .service {
+    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
+    grid-template-areas:
+      'icon body go'
+      'icon access go';
+    column-gap: 12px;
+    row-gap: 2px;
+  }
+
+  .secondaryService {
+    grid-template-columns: minmax(0, 1fr) 1.125rem;
+    grid-template-areas:
+      'body go'
+      'access go';
+  }
+
+  .icon {
+    grid-area: icon;
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .serviceBody {
+    grid-area: body;
+  }
+
+  .service > .access {
+    grid-area: access;
+    justify-self: start;
+    max-width: none;
+    text-align: start;
+  }
+
+  .service > svg {
+    grid-area: go;
+  }
 }
 
 @media (max-width: 24rem) {
