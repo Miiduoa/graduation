@@ -139,7 +139,7 @@ function SimpleLineChart({
         }}
       >
         {labels.map((label, i) => (
-          <Text key={i} style={{ color: theme.colors.muted, fontSize: 10 }}>
+          <Text key={i} style={{ color: theme.colors.muted, fontSize: 11 }}>
             {label}
           </Text>
         ))}
@@ -242,7 +242,7 @@ function RadarChart({ axes, values, color }: { axes: string[]; values: number[];
                   top: pt.y - 8,
                   width: 36,
                   color: theme.colors.text,
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: '700',
                   textAlign: 'center',
                 }}
@@ -273,7 +273,7 @@ function HeatmapGrid({ title, data }: { title: string; data: number[][] }) {
           {hours.map((h) => (
             <Text
               key={h}
-              style={{ color: theme.colors.muted, fontSize: 9, width: 20, textAlign: 'right' }}
+              style={{ color: theme.colors.muted, fontSize: 11, width: 20, textAlign: 'right' }}
             >
               {h}
             </Text>
@@ -304,7 +304,7 @@ function HeatmapGrid({ title, data }: { title: string; data: number[][] }) {
             {days.map((d, di) => (
               <Text
                 key={di}
-                style={{ color: theme.colors.muted, fontSize: 9, width: 30, textAlign: 'center' }}
+                style={{ color: theme.colors.muted, fontSize: 11, width: 30, textAlign: 'center' }}
               >
                 {d}
               </Text>

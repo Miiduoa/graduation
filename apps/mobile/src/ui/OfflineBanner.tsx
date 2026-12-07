@@ -383,7 +383,7 @@ export function OfflineIndicator() {
       }}
     >
       <Ionicons name="cloud-offline" size={12} color={theme.colors.warning} />
-      <Text style={{ color: theme.colors.warning, fontSize: 10, fontWeight: '700' }}>離線</Text>
+      <Text style={{ color: theme.colors.warning, fontSize: 11, fontWeight: '700' }}>離線</Text>
     </View>
   );
 }

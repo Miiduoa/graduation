@@ -26,6 +26,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { theme } from '../ui/theme';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { useThemeMode } from '../state/theme';
@@ -145,6 +146,7 @@ export function AcademicInsightsScreen() {
   const [expandedSemester, setExpandedSemester] = useState<string | null>(null);
   const [diffSort, setDiffSort] = useState<'difficulty' | 'deviation'>('difficulty');
   const riskAnim = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   const xpEarned = useRef(false);
 
   const load = useCallback(async () => {
@@ -169,15 +171,18 @@ export function AcademicInsightsScreen() {
   }, [load]);
 
   useEffect(() => {
-    if (data?.riskAssessment) {
-      Animated.spring(riskAnim, {
-        toValue: data.riskAssessment.riskScore,
-        useNativeDriver: false,
-        tension: 40,
-        friction: 8,
-      }).start();
+    if (!data?.riskAssessment) return;
+    if (reducedMotion) {
+      riskAnim.setValue(data.riskAssessment.riskScore);
+      return;
     }
-  }, [data?.riskAssessment]);
+    Animated.spring(riskAnim, {
+      toValue: data.riskAssessment.riskScore,
+      useNativeDriver: false,
+      tension: 40,
+      friction: 8,
+    }).start();
+  }, [data?.riskAssessment, reducedMotion]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -491,7 +496,7 @@ function GpaTrendChart({ prediction }: { prediction: GpaPrediction }) {
                 width: 28,
                 textAlign: 'center',
                 color: t.predicted ? theme.colors.accent : theme.colors.text,
-                fontSize: 9,
+                fontSize: 11,
                 fontWeight: '600',
               }}
             >
@@ -508,7 +513,7 @@ function GpaTrendChart({ prediction }: { prediction: GpaPrediction }) {
             key={i}
             style={{
               color: t.predicted ? theme.colors.accent : theme.colors.textSecondary,
-              fontSize: 9,
+              fontSize: 11,
               fontWeight: t.predicted ? '600' : '400',
             }}
           >
@@ -877,7 +882,7 @@ function CourseDifficultyCard({ course }: { course: CourseDifficulty }) {
               marginTop: 3,
             }}
           >
-            <Text style={{ color: theme.colors.accent, fontSize: 10 }}>{course.category}</Text>
+            <Text style={{ color: theme.colors.accent, fontSize: 11 }}>{course.category}</Text>
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -1067,7 +1072,7 @@ function RecommendationCard({ rec }: { rec: StudyRecommendation }) {
             paddingVertical: 2,
           }}
         >
-          <Text style={{ color, fontSize: 10, fontWeight: '600' }}>{recTypeLabel(rec.type)}</Text>
+          <Text style={{ color, fontSize: 11, fontWeight: '600' }}>{recTypeLabel(rec.type)}</Text>
         </View>
       </View>
       <Text style={{ color: theme.colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
