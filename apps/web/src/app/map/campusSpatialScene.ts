@@ -258,8 +258,13 @@ export function createCampusSpatialScene(
     options.onCameraChange(normalized);
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (!canInteract() || !options.onCameraChange || event.target !== container ||
-      container.ownerDocument.activeElement !== container || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Do not rotate while an IME is handling keys or another handler has consumed them.
+    // Shift is needed to type '+' and '_' on common keyboards, but shifted
+    // navigation keys belong to the browser/assistive technology.
+    if (!canInteract() || !options.onCameraChange || event.defaultPrevented || event.isComposing ||
+      event.target !== container || container.ownerDocument.activeElement !== container ||
+      event.altKey || event.ctrlKey || event.metaKey ||
+      (event.shiftKey && event.key !== '+' && event.key !== '_')) return;
     let next: CampusSpatialCamera;
     switch (event.key) {
       case 'ArrowLeft': next = { ...requestedCamera, bearing: requestedCamera.bearing - SPATIAL_ROTATION_STEP }; break;
@@ -285,7 +290,8 @@ export function createCampusSpatialScene(
       cancelDrag();
       return;
     }
-    if (event.button !== 0 || !width) return;
+    // A handled press belongs to another control, not to camera rotation.
+    if (event.defaultPrevented || event.button !== 0 || !width) return;
     // Only a deliberate primary press may clear a prior drag's click guard.
     // A context-menu or auxiliary-button press must not re-enable stale clicks.
     suppressDragClick = false;
@@ -298,6 +304,8 @@ export function createCampusSpatialScene(
   }
   function onPointerMove(event: PointerEvent) {
     if (disposed || !active || !drag || drag.pointerId !== event.pointerId) return;
+    // Respect a gesture claimed elsewhere; keep any drag-click guard intact.
+    if (event.defaultPrevented) { cancelDrag(); return; }
     // Mouse pointerup fires only when the last held button is released. Stop
     // rotating as soon as the primary button is no longer held, even if a
     // secondary button keeps the pointer active.
