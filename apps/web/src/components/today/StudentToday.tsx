@@ -36,6 +36,7 @@ import { loginHref } from '@/lib/navigation';
 import { assignmentHref, assignmentSubmitHref, todayClassesFromSchedule } from '@/lib/todayScreen';
 import styles from './StudentToday.module.css';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
+import { TodayBrief } from './TodayBrief';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
 import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
 import {
@@ -223,6 +224,9 @@ export function StudentToday(props: Props) {
       ) : null}
       <div className={styles.taskEntry} data-testid="today-workspace-entry">
         {props.assistant}
+        {!props.unsigned && !props.skeleton && props.now ? (
+          <TodayBrief classes={props.classes} todos={props.todos} now={props.now} />
+        ) : null}
       </div>
       {showWelcome && (
         <div data-testid={showSignedInSetup ? 'next-action' : undefined}>

@@ -55,11 +55,12 @@ it('provides honest per-category progress and accessible category switching', as
   expect(view.getByRole('tab', { name: '交通' }).props.accessibilityState.selected).toBe(true);
 });
 
-it('keeps an OLED background and never forces the old white palette', async () => {
+it('keeps the dark theme background and never forces the old white palette', async () => {
   applyTheme('dark');
   const view = render(<CompanionCollectionScreen />);
   await waitFor(() => expect(view.getByTestId('companion-collection')).toBeTruthy());
-  expect(view.getByTestId('companion-collection-screen').props.style.backgroundColor).toBe('#000000');
+  // v2 深色底色與 web 一致（#1A1A1A）。
+  expect(view.getByTestId('companion-collection-screen').props.style.backgroundColor).toBe('#1A1A1A');
 });
 
 it('shows a retry action when device records cannot be read', async () => {

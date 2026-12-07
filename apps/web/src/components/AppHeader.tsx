@@ -29,6 +29,7 @@ import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+import { AssistantRecentQuestions } from './AssistantRecentQuestions';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 
 const CampusAssistantEntry = lazy(async () => ({
@@ -458,6 +459,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               </Link>
             ))}
           </nav>
+          <AssistantRecentQuestions />
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
             {/* 校園生活目錄由「探索」頁的「校園服務」進入，外框不再放第二個入口。 */}
             <Link

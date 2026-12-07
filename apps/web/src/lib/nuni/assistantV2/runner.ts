@@ -237,7 +237,28 @@ export type RunInput = {
   beforeModel?: (input: ModelInput) => Promise<void>;
   previewDeadlineMs?: number;
   log?: (record: Obj) => void;
+  /** Progress only: called as each step is recorded. It never changes the run. */
+  onStep?: (step: Step) => void;
 };
+/** A plain Step[] whose push also reports each new step as it happens. */
+function observedSteps(onStep?: (step: Step) => void): Step[] {
+  const steps: Step[] = [];
+  if (!onStep) return steps;
+  Object.defineProperty(steps, 'push', {
+    value: (...items: Step[]) => {
+      const length = Array.prototype.push.apply(steps, items);
+      for (const item of items) {
+        try {
+          onStep({ ...item });
+        } catch {
+          // A closed progress stream never affects the answer.
+        }
+      }
+      return length;
+    },
+  });
+  return steps;
+}
 export async function run(input: RunInput) {
   const started = Date.now(),
     now = input.now ?? started;
@@ -297,7 +318,7 @@ export async function run(input: RunInput) {
   const planDay = scheduledDate === '昨天' ? addDays(taipeiDate(now), -1)
     : scheduledDate === '前天' ? addDays(taipeiDate(now), -2)
     : scheduledDate || relativeDate;
-  const steps: Step[] = [];
+  const steps = observedSteps(input.onStep);
   let foodFallbackFailure = '';
   const withSelectionNotice = (answer: string) => {
     const completedNames = steps.filter((step) => step.status !== 'error').map((step) => step.name);

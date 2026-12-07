@@ -72,6 +72,7 @@ import {
 import { PlatformServiceControls } from './PlatformServiceControls';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
 import { AgentMemorySettings } from './AgentMemorySettings';
+import { AssistantCloudConsentSettings } from './AssistantCloudConsentSettings';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -877,6 +878,7 @@ function SettingsContent({
         <SectionHeading title="助理權限">
           管理記憶、持續留意的來源、提醒時機與代辦動作。
         </SectionHeading>
+        {showPlatform && <AssistantCloudConsentSettings />}
         {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && <>

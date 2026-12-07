@@ -59,6 +59,13 @@ export const aiTokens = {
   get aiGradientEnd() {
     return theme.colors.bg;
   },
+  /** 只用於 AI 正在運作（思考光點、步驟標記、nuni 標記），不要拿來當一般按鈕色。 */
+  get presence() {
+    return theme.colors.presence;
+  },
+  get presenceSoft() {
+    return theme.colors.presenceSoft;
+  },
   get success() {
     return theme.colors.success;
   },
@@ -83,6 +90,8 @@ export const aiTokens = {
       md: theme.radius.md,
       lg: theme.radius.lg,
       pill: theme.radius.full,
+      /** v2 膠囊輸入框（Web --radius-composer） */
+      composer: 28,
     };
   },
   get space() {

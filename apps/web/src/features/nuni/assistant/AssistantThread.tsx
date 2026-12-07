@@ -1,6 +1,6 @@
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { useAssistantWorkspaceHandoff, useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
-import type { ReactNode } from 'react';
+import { AssistantWorkspaceSendContext, useAssistantWorkspaceHandoff, useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
+import type { CSSProperties, ReactNode } from 'react';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
 import { parseAssistantPublicCourseResults } from '@campus/shared/src/assistantPublicCourseResults';
@@ -12,7 +12,7 @@ import { parseImportedAcademicIntent } from '@campus/shared/src/importedAcademic
 import { resolveAssistantServiceIntent } from '@campus/shared/src/assistantServices';
 import { AssistantRoleContext } from './AssistantRoleContext';
 import { PublicCourseAssistantResult } from '@/components/PublicCourseAssistantResult';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
@@ -35,6 +35,7 @@ import { canAnswerTronClassQuestion, tronClassExplicitNavigationQuestion } from 
 import { courseworkLocationQuestion, courseworkStudyFollowup, parseAssistantCourseworkTargets, type AssistantCourseworkTarget } from '@/lib/assistantCoursework';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { assistantPermissionSettingsHref, stepFamily, stepStatus } from './copy';
+import type { AssistantLiveStep } from './stepStreamClient';
 import { assistantTaskProfileForWorkContext, assistantWorkContextForTaskProfile, assistantWorkContextFromQuestion, getAssistantRoleWorkflow, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { AssistantRoleTasks } from './AssistantRoleTasks';
 import styles from './AssistantReply.module.css';
@@ -68,6 +69,72 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
   };
 }
 
+/** Elapsed time is decoration for sighted users; the status text announces once. */
+function ThinkingElapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return seconds >= 2 ? <span className={styles.thinkingElapsed} aria-hidden="true">{seconds} 秒</span> : null;
+}
+
+/** Real progress from the server, grouped by the same source families the
+ * finished reply lists. Nothing here is simulated or guessed. */
+function LiveSteps({ steps }: { steps: AssistantLiveStep[] }) {
+  const families: { label: string; error: boolean }[] = [];
+  for (const step of steps) {
+    const label = stepFamily(step.name);
+    const last = families.at(-1);
+    if (last?.label === label) last.error = last.error || step.status === 'error';
+    else families.push({ label, error: step.status === 'error' });
+  }
+  return (
+    <ol className={styles.liveSteps} aria-label="已完成的查詢">
+      {families.slice(-4).map((family, index) => (
+        <li key={index + family.label} data-status={family.error ? 'error' : 'ok'}>
+          {family.label}{family.error ? '：未取得' : ''}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Copying is local and explicit; it never sends the reply anywhere. */
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  if (!text.trim()) return null;
+  return (
+    <div className={styles.replyActions}>
+      <button type="button" className={styles.replyAction} aria-label={copied ? '已複製回覆' : '複製回覆'}
+        title={copied ? '已複製' : '複製'}
+        onClick={() => {
+          void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false));
+        }}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          {copied
+            ? <path d="m5 12.5 4.5 4.5L19 7.5" />
+            : <><rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5A2 2 0 0 0 13.5 4.5h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>}
+        </svg>
+      </button>
+      <span className={styles.replyActionStatus} aria-live="polite">{copied ? '已複製' : ''}</span>
+    </div>
+  );
+}
+
+/** A fresh reply unfolds top to bottom; its full text is in the DOM from the start. */
+function revealStyle(answer: string) {
+  const duration = Math.min(1600, Math.max(450, 300 + answer.length * 8));
+  return { '--reveal-duration': `${duration}ms` } as CSSProperties;
+}
+
 function ReplyBody({ reply }: { reply: V2Turn['reply'] }) {
   const briefing = reply.roleBriefing && resolveAssistantRoleBriefing(reply.roleBriefing.profileId, ASSISTANT_ROLE_BRIEFING_PROMPT);
   if (briefing && parseAssistantTaskPlan(reply.taskPlan))
@@ -97,6 +164,8 @@ export function AssistantThread({
   fallback,
   consent,
   onConsent,
+  consentRemembered,
+  onRememberConsent,
   question,
   onQuestion,
   turns,
@@ -104,6 +173,7 @@ export function AssistantThread({
   pending,
   pendingLabel,
   asking,
+  liveSteps = [],
   onStopAsk,
   error,
   recoverableQuestion,
@@ -135,6 +205,9 @@ export function AssistantThread({
   fallback: boolean;
   consent: boolean;
   onConsent: (value: boolean) => void;
+  /** Present only for a signed-in account that can keep a browser grant. */
+  consentRemembered?: boolean;
+  onRememberConsent?: (remember: boolean) => void;
   question: string;
   onQuestion: (value: string) => void;
   turns: V2Turn[];
@@ -142,6 +215,8 @@ export function AssistantThread({
   pending: boolean;
   pendingLabel?: string;
   asking: boolean;
+  /** Advisory progress for the current ask; the final reply replaces it. */
+  liveSteps?: AssistantLiveStep[];
   onStopAsk: () => void;
   error: string;
   recoverableQuestion: string;
@@ -170,6 +245,8 @@ export function AssistantThread({
   const fullWorkspace = inline && workspace?.presentation === 'workspace';
   const fieldId = useId();
   const log = useRef<HTMLDivElement>(null);
+  // Turns already present when this thread mounts are history, not new replies.
+  const [settledTurns] = useState(turns.length);
   const shell = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -336,6 +413,31 @@ export function AssistantThread({
     setDraft(sendComposerDraft(draft, question));
     onAsk();
   }
+  // An entry composer's Enter is the person's send gesture. Honour it once,
+  // only for the exact draft it named, and only through the same checks as
+  // this composer's own send button; otherwise the draft waits here.
+  const sendIntent = useContext(AssistantWorkspaceSendContext);
+  const sendRequest = inline ? sendIntent?.request ?? null : null;
+  const sendFromEntry = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => {
+    sendFromEntry.current = () => {
+      if (!sendRequest) return;
+      sendIntent?.settle(sendRequest.id);
+      if (Date.now() <= sendRequest.expiresAt && sendRequest.prompt === question.trim()) submitQuestion();
+    };
+  });
+  useEffect(() => {
+    if (!sendRequest) return;
+    let cancelled = false;
+    // A child effect runs before the conversation's own lifetime effect. Let
+    // that finish, including any recovered operation that claims the engine.
+    void Promise.resolve().then(() => {
+      if (!cancelled) sendFromEntry.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sendRequest]);
   function applyChip(phrase: string) {
     const suggestionProfile = assistantTaskProfileForWorkContext(workContext);
     if (suggestionProfile !== taskProfile && (taskProfileLocked || !onTaskProfile)) return;
@@ -356,12 +458,27 @@ export function AssistantThread({
     Groq
     {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
   </>;
+  const rememberControl = onRememberConsent ? consentRemembered ? (
+    <p className={styles.consentRemembered}>
+      已記住這個帳號的同意，之後的對話可直接送出。
+      <button type="button" className={styles.consentLink} onClick={() => onRememberConsent(false)}>撤回同意</button>
+    </p>
+  ) : consent ? (
+    <p className={styles.consentRemembered}>
+      <button type="button" className={styles.consentLink} onClick={() => onRememberConsent(true)}>以後都同意</button>
+      ，之後的對話不必再勾選，可隨時在設定撤回。
+    </p>
+  ) : null : null;
   const consentControl = (
-    <label className={styles.consent}>
-      <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} />
-      {consentDescription}
-    </label>
+    <>
+      <label className={styles.consent}>
+        <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} />
+        {consentDescription}
+      </label>
+      {rememberControl}
+    </>
   );
+  const needsConsent = !pending && !onStop && !!question.trim() && !canSubmit && !consent && ready;
   const workContextControl = <AssistantRoleTasks context={workContext} onContext={chooseWorkContext} schoolId={schoolId}
     linkedServiceIds={turns.flatMap(turn => turn.reply.roleGuide ? turn.reply.serviceIds ?? [] : [])}
     disabled={taskProfileLocked} compact={inline || turns.length > 0} />;
@@ -384,6 +501,7 @@ export function AssistantThread({
                 onChange={(event) => onConsent(event.target.checked)} />
               同意在本次對話使用 Groq 雲端回答
             </label>
+            {rememberControl}
             <details className={styles.consentSettings}>
               <summary>本次對話的資料使用設定</summary>
               <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>{consentDescription}</p>
@@ -446,7 +564,9 @@ export function AssistantThread({
               </div>
             </div>
             <div className={`${styles.row} ${styles.rowAssistant}`}>
-              <div className={`${styles.bubble} ${styles.bubbleAssistant}`}>
+              <div className={[styles.bubble, styles.bubbleAssistant,
+                i === turns.length - 1 && i >= settledTurns && styles.reveal].filter(Boolean).join(' ')}
+                style={i === turns.length - 1 && i >= settledTurns ? revealStyle(turn.reply.answer) : undefined}>
                 {turn.publicCourse?.read ? <PublicCourseAssistantResult read={turn.publicCourse.read} /> : turn.publicCourse ? <p>{turn.reply.answer}</p> : inline ? (
                   <SpokenReply text={turn.reply.answer} disabled={pending}>
                     <ReplyBody reply={turn.reply} />
@@ -494,6 +614,7 @@ export function AssistantThread({
                     </ul>
                   </details>
                 ) : null}
+                {!turn.publicCourse?.read && !parseAssistantTaskPlan(turn.reply.taskPlan) && <CopyReply text={turn.reply.answer} />}
               </div>
             </div>
             {renderPlanComparison?.(turn)}
@@ -517,15 +638,15 @@ export function AssistantThread({
         {pending ? (
           <div className={`${styles.row} ${styles.rowAssistant}`}>
             <div className={`${styles.bubble} ${styles.bubbleAssistant} ${styles.typing}`} role="status">
-              <span aria-hidden="true" />
-              <span aria-hidden="true" />
-              <span aria-hidden="true" />
-              <span className={styles.muted}>{pendingLabel ?? (asking ? '正在整理回覆' : '正在核對操作結果')}</span>
+              <span className={styles.presenceOrb} aria-hidden="true" />
+              <span className={styles.thinkingLabel}>{pendingLabel ?? (asking ? '正在整理回覆' : '正在核對操作結果')}</span>
+              <ThinkingElapsed />
               {asking ? (
                 <button type="button" className={styles.stopReply} onClick={onStopAsk} data-assistant-stop-read="true">
                   停止這次回答
                 </button>
               ) : null}
+              {asking && liveSteps.length > 0 && <LiveSteps steps={liveSteps} />}
             </div>
           </div>
         ) : null}
@@ -649,7 +770,9 @@ export function AssistantThread({
           )}
         </form>
         <p id={`${fieldId}-hint`} className={styles.composerHint}>
-          {pending ? '正在處理上一個問題，可以先輸入下一句。' : 'Enter 送出 · Shift + Enter 換行'}
+          {pending ? '正在處理上一個問題，可以先輸入下一句。'
+            : needsConsent ? '這個問題需要雲端回答，先勾選同意後就能送出。'
+            : 'Enter 送出 · Shift + Enter 換行'}
         </p>
         {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled || onTaskProfile) && !turns.length && !question && !pending && (
           <div className={styles.chips} aria-label="試著問">

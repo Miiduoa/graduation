@@ -14,16 +14,20 @@
  * 此處選「最主要展示位置」作為 canonical tab。
  */
 
-export type TabName = 'Today' | '學習' | '校園' | '訊息' | '我的';
+export type TabName = 'Nuni' | 'Today' | '學習' | '校園' | '訊息' | '我的';
 
 /**
  * Source of truth：每個 route 屬於哪個 tab。
  * 若某 route 沒列出 → 視為當前 stack 內路由（不需 cross-tab）。
  */
 export const ROUTE_TO_TAB: Record<string, TabName> = {
+  // ── nuni tab（對話首頁）────────────────────────────────
+  NuniHome: 'Nuni',
+  // 跨分頁開啟對話時留在 nuni 分頁；今天分頁內既有的 AIChat 仍由目前堆疊處理。
+  AIChat: 'Nuni',
+
   // ── Today tab ──────────────────────────────────────────
   TodayHome: 'Today',
-  AIChat: 'Today',
   NuniTimetableAssistant: '我的',
   公告總覽: 'Today',
   公告詳情: 'Today',

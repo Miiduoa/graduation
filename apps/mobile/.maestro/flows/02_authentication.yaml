@@ -41,6 +41,13 @@ tags: [smoke, auth]
     id: maestro-emulator-login
 - assertNotVisible:
     id: maestro-login-error
+# 登入後先落在 nuni 對話首頁，再確認「今天」仍是真實學生首頁。
+- extendedWaitUntil:
+    visible:
+      id: nuni-home
+    timeout: 30000
+- tapOn:
+    id: tab-Today
 - extendedWaitUntil:
     visible:
       id: student-today

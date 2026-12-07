@@ -10,8 +10,15 @@ tags:
 ---
 
 - runFlow: ../helpers/sign-in-student.yaml
+# 分頁列只有 今天｜nuni｜我；探索從「我」的應用清單進入。
 - tapOn:
-    id: tab-校園
+    id: tab-我的
+- extendedWaitUntil:
+    visible:
+      id: me-app-校園
+    timeout: 15000
+- tapOn:
+    id: me-app-校園
 
 - waitForAnimationToEnd:
     timeout: 2500
@@ -62,8 +69,15 @@ tags:
 
 - tapOn: '返回'
 
+# 探索已收進「我」的應用清單。
 - tapOn:
-    id: tab-校園
+    id: tab-我的
+- extendedWaitUntil:
+    visible:
+      id: me-app-校園
+    timeout: 15000
+- tapOn:
+    id: me-app-校園
 
 - retry:
     maxRetries: 2

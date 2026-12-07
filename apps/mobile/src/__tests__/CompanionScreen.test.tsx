@@ -75,12 +75,13 @@ it('shows useful local information and routes cross-tab actions through the regi
   expect(navigation.navigate).toHaveBeenCalledWith('CompanionCollection', undefined);
 });
 
-it('uses OLED background rather than a hardcoded bright layout', async () => {
+it('uses the dark theme background rather than a hardcoded bright layout', async () => {
   applyTheme('dark');
   const view = render(<CompanionScreen navigation={navigation} />);
   await waitFor(() => expect(view.getByTestId('companion-screen')).toBeTruthy());
-  expect(view.getByTestId('companion-screen').props.style.backgroundColor).toBe('#000000');
-  expect(getCurrentTheme().colors.bg).toBe('#000000');
+  // v2 深色底色與 web 一致（#1A1A1A）。
+  expect(view.getByTestId('companion-screen').props.style.backgroundColor).toBe('#1A1A1A');
+  expect(getCurrentTheme().colors.bg).toBe('#1A1A1A');
 });
 
 it('offers retry instead of spinning forever when local records fail', async () => {

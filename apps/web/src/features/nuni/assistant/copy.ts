@@ -1,4 +1,4 @@
-import { formatTaipeiDateTime, taipeiParts } from '@campus/shared/src/taipeiTime';
+import { formatTaipeiDateTime, taipeiParts, taipeiWallTimeToIso } from '@campus/shared/src/taipeiTime';
 import { ASSISTANT_SERVICES } from '@campus/shared/src/assistantServices';
 import { getAssistantRoleWorkflow } from '@campus/shared/src/assistantRoleWorkflows';
 
@@ -106,13 +106,15 @@ export function formatPickup(iso: unknown): string {
   return formatTaipeiDateTime(iso, { seconds: false }) || (iso.length >= 16 ? iso.slice(11, 16) : iso);
 }
 
+/** A due label never invents a year. Engines parse a yearless "11/10 08:00"
+ * as 2001, so month/day text stays month/day and only a dated value is read
+ * as an instant; a wall time without an offset is campus (Taipei) time. */
 export function formatDueInstant(value: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDayLabel(value);
-  const formatted = formatTaipeiDateTime(value, { seconds: false });
-  if (formatted) return formatted;
   const md = value.match(/^(\d{1,2})[/／](\d{1,2})(?:日)?(?:\s*([0-2]?\d)[:：]([0-5]\d))?$/);
-  if (!md) return value;
-  return `${Number(md[1])}月${Number(md[2])}日${md[3] ? ` ${md[3].padStart(2, '0')}:${md[4]}` : ''}`;
+  if (md) return `${Number(md[1])}月${Number(md[2])}日${md[3] ? ` ${md[3].padStart(2, '0')}:${md[4]}` : ''}`;
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) return value;
+  return formatTaipeiDateTime(taipeiWallTimeToIso(value) ?? value, { seconds: false }) || value;
 }
 
 export function stepFamily(name: string): string {

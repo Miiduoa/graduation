@@ -92,6 +92,13 @@ export type ThemeColors = {
   chromeTabBar: string;
   chromeTabBorder: string;
   chromeTabItemActive: string;
+  /**
+   * nuni 存在感：只用於「AI 正在運作」（思考光點、步驟標記、nuni 標記、語音聆聽）。
+   * 一般按鈕與連結不使用此色；看到綠色就代表 AI 在動作或剛完成動作。
+   */
+  presence: string;
+  /** presence 的淡色光暈／底色 */
+  presenceSoft: string;
 };
 
 export type ThemeShadow = {
@@ -358,10 +365,14 @@ const sharedAnimation: ThemeAnimation = {
 };
 
 // Product controls share one palette; school identity remains available as brand metadata.
-const DEFAULT_ACCENT = '#214C3D';
-const DEFAULT_ACCENT_DARK = '#8FC4A3';
+// v2 視覺語言（與 Web globals.css 對齊）：主要操作為墨黑／白，介面以單色為主。
+const DEFAULT_ACCENT = '#0D0D0D';
+const DEFAULT_ACCENT_DARK = '#F3F3F3';
 const DEFAULT_GOLD = '#7F5512';
 const DEFAULT_GOLD_DARK = '#E2C17D';
+/** 只代表「AI 正在運作」的存在感綠（Web --presence）。 */
+const PRESENCE_LIGHT = '#1F7A5A';
+const PRESENCE_DARK = '#5FD0A4';
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -399,34 +410,36 @@ export function createDarkTheme(
   brand?: SchoolBrand,
 ): Theme {
   const gold = brand?.secondary ?? DEFAULT_GOLD_DARK;
-  const orbLilac = lighten(accent, 0.36);
-  const orbPeri = lighten(accent, 0.1);
+  // 預設主色是白色墨水：lighten 幾乎沒有差異，按下狀態改用固定灰階。
+  const inkAccent = accent === DEFAULT_ACCENT_DARK;
+  const presence = PRESENCE_DARK;
   return {
     mode: 'dark',
     colors: {
-      bg: '#000000',
-      background: '#000000',
-      surface: '#111312',
-      surface2: '#1A1D1B',
-      surface3: '#242826',
-      surfaceElevated: '#1A1D1B',
-      surfaceInteractive: '#1E2220',
-      surfaceInteractiveStrong: '#2A2F2C',
-      surfaceMuted: '#0A0B0A',
-      border: '#262A28',
-      separator: '#262A28',
-      text: '#F3F4F2',
-      textSecondary: '#C5CBC7',
-      muted: '#969E99',
+      // v2 暗色：#1a1a1a 主畫面、#131313 側欄、#212121 表面、#2a2a2a 面板
+      bg: '#1A1A1A',
+      background: '#1A1A1A',
+      surface: '#212121',
+      surface2: '#2A2A2A',
+      surface3: '#333333',
+      surfaceElevated: '#2A2A2A',
+      surfaceInteractive: '#2A2A2A',
+      surfaceInteractiveStrong: '#333333',
+      surfaceMuted: '#131313',
+      border: '#333333',
+      separator: '#333333',
+      text: '#ECECEC',
+      textSecondary: '#CDCDCD',
+      muted: '#B4B4B4',
       accent,
-      accentSoft: createAccentSoft(accent, 0.14),
-      accentHover: lighten(accent, 0.14),
-      accentStrong: lighten(accent, 0.24),
+      accentSoft: inkAccent ? '#2F2F2F' : createAccentSoft(accent, 0.14),
+      accentHover: inkAccent ? '#D9D9D9' : lighten(accent, 0.14),
+      accentStrong: inkAccent ? '#FFFFFF' : lighten(accent, 0.24),
       gold,
       goldSoft: rgba(gold, 0.18),
-      gradientStart: '#161917',
-      gradientMid: '#0D0F0E',
-      gradientEnd: '#000000',
+      gradientStart: '#212121',
+      gradientMid: '#1C1C1C',
+      gradientEnd: '#1A1A1A',
       // Status labels
       success: '#93C7A1',
       successSoft: 'rgba(147,199,161,0.16)',
@@ -439,8 +452,8 @@ export function createDarkTheme(
       infoSoft: 'rgba(154,197,203,0.16)',
       focusRing: accent,
       overlay: 'rgba(0,0,0,0.68)',
-      disabledBg: 'rgba(255,255,255,0.06)',
-      disabledText: 'rgba(255,255,255,0.3)',
+      disabledBg: '#2A2A2A',
+      disabledText: 'rgba(236,236,236,0.34)',
       cardShadow: 'rgba(0,0,0,0.4)',
       shimmer: 'rgba(255,255,255,0.05)',
       achievement: gold,
@@ -472,16 +485,18 @@ export function createDarkTheme(
       roleTeacherSoft: createAccentSoft(accent, 0.18),
       roleAdmin: gold,
       roleAdminSoft: rgba(gold, 0.18),
-      focusSurface: '#101713',
+      focusSurface: '#212121',
       primary: accent,
       secondary: gold,
-      card: '#111312',
-      onAccent: '#0B1610',
+      card: '#212121',
+      onAccent: inkAccent ? '#0D0D0D' : '#0B1610',
       onDanger: '#1A0B09',
       onSuccess: '#0B1610',
-      chromeTabBar: '#0D0E0D',
-      chromeTabBorder: '#262A28',
+      chromeTabBar: '#1A1A1A',
+      chromeTabBorder: '#333333',
       chromeTabItemActive: createAccentSoft(accent, 0.14),
+      presence,
+      presenceSoft: rgba(presence, 0.16),
     },
     shadows: {
       sm: { color: '#000000', opacity: 0.08, radius: 2, offsetY: 1, elevation: 0 },
@@ -510,10 +525,11 @@ export function createDarkTheme(
     typography: sharedTypography,
     animation: sharedAnimation,
     gradients: {
-      drawerHeader: ['#111312', '#000000'] as const,
-      profileHero: ['#161917', '#0D0F0E', '#000000'] as const,
-      avatar: [lighten(accent, 0.18), accent] as const,
-      aiOrbNormal: [orbLilac, lighten(accent, 0.1), orbPeri] as const,
+      drawerHeader: ['#212121', '#1A1A1A'] as const,
+      profileHero: ['#212121', '#1C1C1C', '#1A1A1A'] as const,
+      avatar: inkAccent ? (['#4A4A4A', '#2A2A2A'] as const) : ([lighten(accent, 0.18), accent] as const),
+      // AI 球代表 nuni 存在感，不跟隨主要操作色。
+      aiOrbNormal: [lighten(presence, 0.36), lighten(presence, 0.1), presence] as const,
       aiOrbUrgent: ['#FF6961', '#F2A79B', '#D70015'] as const,
     },
     schoolId,
@@ -527,38 +543,37 @@ export function createLightTheme(
   brand?: SchoolBrand,
 ): Theme {
   const gold = brand?.secondary ?? DEFAULT_GOLD;
-  /**
-   * AI 球等小面積：必須與 chromeTabBar 白／淺灰底有足夠對比；
-   * 第三段固定在 accent（辨識度）；前兩段略收斂淺色，避免「发白」淡出。
-   */
-  const orbTint = lighten(accent, 0.14);
-  const orbMid = lighten(accent, 0.02);
+  const inkAccent = accent === DEFAULT_ACCENT;
+  /** AI 球代表 nuni 存在感：只用 presence 綠，不跟隨主要操作色。 */
+  const presence = PRESENCE_LIGHT;
   return {
     mode: 'light',
     colors: {
+      // v2 亮色：#ffffff 主畫面、#f9f9f9 側欄、#f4f4f4 面板、#e5e5e5 分隔
       bg: '#FFFFFF',
       background: '#FFFFFF',
       surface: '#FFFFFF',
-      surface2: '#F3F5F4',
-      surface3: '#E7EBE9',
+      surface2: '#F4F4F4',
+      surface3: '#ECECEC',
       surfaceElevated: '#FFFFFF',
-      surfaceInteractive: '#F3F5F4',
-      surfaceInteractiveStrong: '#E7EBE9',
-      surfaceMuted: '#F7F8F8',
-      border: '#DCE2DF',
-      separator: '#DCE2DF',
-      text: '#1C2420',
-      textSecondary: '#44504A',
-      muted: '#5C6761',
+      surfaceInteractive: '#F4F4F4',
+      surfaceInteractiveStrong: '#ECECEC',
+      surfaceMuted: '#F9F9F9',
+      border: '#E5E5E5',
+      separator: '#E5E5E5',
+      text: '#0D0D0D',
+      textSecondary: '#404040',
+      // 白底對比 6.6:1
+      muted: '#5D5D5D',
       accent,
-      accentSoft: accent === DEFAULT_ACCENT ? '#E8F0EC' : createAccentSoft(accent, 0.1),
-      accentHover: lighten(accent, 0.1),
-      accentStrong: lighten(accent, 0.2),
+      accentSoft: inkAccent ? '#EDEDED' : createAccentSoft(accent, 0.1),
+      accentHover: inkAccent ? '#2A2A2A' : lighten(accent, 0.1),
+      accentStrong: inkAccent ? '#3D3D3D' : lighten(accent, 0.2),
       gold,
       goldSoft: rgba(gold, 0.12),
       /** Neutral surfaces keep the campus accent on actions and identification. */
-      gradientStart: '#F3F5F4',
-      gradientMid: '#F7F8F8',
+      gradientStart: '#F9F9F9',
+      gradientMid: '#FCFCFC',
       gradientEnd: '#FFFFFF',
       // Status labels
       success: '#235C3E',
@@ -571,10 +586,10 @@ export function createLightTheme(
       info: '#285963',
       infoSoft: '#E7F0F2',
       focusRing: rgba(accent, 0.26),
-      overlay: 'rgba(23,30,27,0.42)',
-      disabledBg: 'rgba(130,136,132,0.12)',
-      disabledText: 'rgba(92,103,97,0.52)',
-      cardShadow: 'rgba(23,30,27,0.04)',
+      overlay: 'rgba(13,13,13,0.42)',
+      disabledBg: '#F4F4F4',
+      disabledText: 'rgba(13,13,13,0.38)',
+      cardShadow: 'rgba(13,13,13,0.04)',
       shimmer: 'rgba(255,255,255,0.9)',
       achievement: gold,
       achievementSoft: rgba(gold, 0.12),
@@ -605,7 +620,7 @@ export function createLightTheme(
       roleTeacherSoft: createAccentSoft(accent, 0.1),
       roleAdmin: gold,
       roleAdminSoft: rgba(gold, 0.12),
-      focusSurface: '#F2F6F4',
+      focusSurface: '#F9F9F9',
       primary: accent,
       secondary: gold,
       card: '#FFFFFF',
@@ -613,24 +628,26 @@ export function createLightTheme(
       onDanger: '#FFFFFF',
       onSuccess: '#FFFFFF',
       chromeTabBar: 'rgba(255,255,255,0.96)',
-      chromeTabBorder: '#DCE2DF',
+      chromeTabBorder: '#E5E5E5',
       chromeTabItemActive: createAccentSoft(accent, 0.1),
+      presence,
+      presenceSoft: '#E4F1EC',
     },
     shadows: {
-      sm: { color: '#171E1B', opacity: 0.02, radius: 2, offsetY: 1, elevation: 0 },
-      md: { color: '#171E1B', opacity: 0.03, radius: 4, offsetY: 1, elevation: 1 },
-      lg: { color: '#171E1B', opacity: 0.04, radius: 8, offsetY: 2, elevation: 2 },
-      xl: { color: '#171E1B', opacity: 0.06, radius: 12, offsetY: 3, elevation: 3 },
+      sm: { color: '#0D0D0D', opacity: 0.02, radius: 2, offsetY: 1, elevation: 0 },
+      md: { color: '#0D0D0D', opacity: 0.03, radius: 4, offsetY: 1, elevation: 1 },
+      lg: { color: '#0D0D0D', opacity: 0.04, radius: 8, offsetY: 2, elevation: 2 },
+      xl: { color: '#0D0D0D', opacity: 0.06, radius: 12, offsetY: 3, elevation: 3 },
       glow: { color: accent, opacity: 0.04, radius: 6, offsetY: 0, elevation: 0 },
       soft: {
-        shadowColor: '#171E1B',
+        shadowColor: '#0D0D0D',
         shadowOpacity: 0.025,
         shadowRadius: 3,
         shadowOffset: { width: 0, height: 1 },
         elevation: 0,
       },
       inset: {
-        shadowColor: '#171E1B',
+        shadowColor: '#0D0D0D',
         shadowOpacity: 0.02,
         shadowRadius: 1,
         shadowOffset: { width: 0, height: 1 },
@@ -643,10 +660,10 @@ export function createLightTheme(
     typography: sharedTypography,
     animation: sharedAnimation,
     gradients: {
-      drawerHeader: ['#F3F5F4', '#FFFFFF'] as const,
-      profileHero: ['#F3F5F4', '#F7F8F8', '#FFFFFF'] as const,
+      drawerHeader: ['#F9F9F9', '#FFFFFF'] as const,
+      profileHero: ['#F9F9F9', '#FCFCFC', '#FFFFFF'] as const,
       avatar: [lighten(accent, 0.12), accent] as const,
-      aiOrbNormal: [orbTint, orbMid, accent] as const,
+      aiOrbNormal: [lighten(presence, 0.14), lighten(presence, 0.02), presence] as const,
       aiOrbUrgent: ['#FFD2D0', '#FF6961', '#9E2F26'] as const,
     },
     schoolId,

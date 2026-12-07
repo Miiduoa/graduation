@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
@@ -18,8 +18,11 @@ import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessInte
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
+import { forgetAssistantConsent, rememberAssistantConsent, useRememberedAssistantConsent } from '@/lib/assistantConsentPreference';
+import { rememberAssistantQuestion } from '@/lib/assistantRecentQuestions';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
+import { readAssistantResponse, type AssistantLiveStep } from './assistant/stepStreamClient';
 import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
 import { AssistantPlanRevision } from './assistant/AssistantPlanRevision';
 import { AssistantPrecisePlanRevision, AssistantPrecisePlanComparison } from './assistant/AssistantPrecisePlanRevision';
@@ -341,7 +344,11 @@ function V2Conversation({
   const followthrough = useOptionalAssistantFollowthrough({ context, accountId, schoolId });
   const conversation = useRef(crypto.randomUUID());
   const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
-  const [consent, setConsent] = useState(false);
+  // A remembered account grant applies until this conversation makes its own
+  // choice; revoking the grant elsewhere also withdraws it here.
+  const rememberedConsent = useRememberedAssistantConsent(accountId, fallback);
+  const [consentChoice, setConsentChoice] = useState<boolean | null>(null);
+  const consent = consentChoice ?? rememberedConsent;
   const [localQuestion, setLocalQuestion] = useState(initialDraft);
   const question = inlineDraft?.text ?? localQuestion;
   const setQuestion = inlineDraft?.setText ?? setLocalQuestion;
@@ -355,6 +362,7 @@ function V2Conversation({
   const [pending, setPending] = useState(false);
   const [pendingAction, setPendingAction] = useState<keyof typeof ASSISTANT_PENDING_STATUS>('ask');
   const [asking, setAsking] = useState(false);
+  const [liveSteps, setLiveSteps] = useState<AssistantLiveStep[]>([]);
   const askRequest = useRef<AbortController | null>(null);
   const tronClassAskRequest = useRef<AbortController | null>(null);
   const tronClassAuthorityEpoch = useRef(0);
@@ -364,7 +372,8 @@ function V2Conversation({
   const [recoverableQuestion, setRecoverableQuestion] = useState('');
   const routeToken = useRef<string | undefined>(undefined);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
-  const revisionConsent = useRef(false);
+  const revisionConsent = useRef(consent);
+  useLayoutEffect(() => { revisionConsent.current = consent; }, [consent]);
   const revisionTurns = useRef(new Set<V2Turn>());
   const preciseRevisionTurns = useRef(new Set<V2Turn>());
   const selectionRevisionTurns = useRef(new Set<V2Turn>());
@@ -474,7 +483,7 @@ function V2Conversation({
     protectedSelections.current.set(turn, [...indices]);
     refreshProtectedSelections(value => value + 1);
   }
-  async function send(action: string, input: object, askSignal?: AbortSignal) {
+  async function send(action: string, input: object, askSignal?: AbortSignal, onStep?: (step: AssistantLiveStep) => void) {
     const scopeSignal = controller.current!.signal;
     const signal = askSignal ?? scopeSignal;
     return withAssistantRequestDeadline(signal, action === 'ask' || action === 'retry' ? 65000 : action === 'event-preview' ? 25000 : action === 'map-read' ? 20000 : 15000, async (requestSignal) => {
@@ -484,19 +493,22 @@ function V2Conversation({
       cache: 'no-store',
       redirect: 'error',
       signal: requestSignal,
-      headers: { 'Content-Type': 'application/json', 'X-Campus-Session': context },
+      headers: { 'Content-Type': 'application/json', 'X-Campus-Session': context,
+        ...(onStep ? { Accept: 'text/event-stream, application/json' } : {}) },
       body: JSON.stringify({ schoolId, conversationId: conversation.current, ...input }),
     });
-    const result = await response.json();
+    const { status, ok, body } = await readAssistantResponse(response, onStep);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the reply contract is validated by each caller
+    const result = body as any;
     const permissionMessage = assistantPermissionMessage(result.error);
-    if (!response.ok && permissionMessage) throw new AssistantPermissionFailure(permissionMessage);
-    if (!response.ok)
+    if (!ok && permissionMessage) throw new AssistantPermissionFailure(permissionMessage);
+    if (!ok)
       throw new Error(
         typeof result.message === 'string' && result.message
             ? result.message
-            : response.status === 409
+            : status === 409
             ? '資料或登入狀態已變更，請重新提議。'
-            : response.status === 429
+            : status === 429
               ? '已達查詢預算，請稍後再試。'
               : '查詢未完成，請稍後再試。',
       );
@@ -747,6 +759,7 @@ function V2Conversation({
    */
   async function askQuestion() {
     const current = question.trim();
+    if (accountId && current && !busy.current) rememberAssistantQuestion(accountId, current);
     if (parseAgentAwarenessIntent(current)) return ask();
     const clauses = taskProfile === 'student' && current && !busy.current ? tronClassCompoundClauses(current) : [];
     if (!clauses.length) return ask();
@@ -971,6 +984,7 @@ function V2Conversation({
     setAsking(true);
     setPendingAction('ask');
     setPending(true);
+    setLiveSteps([]);
     // A compound clause follows the planner's reply and must not hide its error.
     if (!compoundQuestion) setError('');
     // Free the composer immediately so the next thought can be typed during a slow response.
@@ -1079,13 +1093,18 @@ function V2Conversation({
         { role: 'assistant', content: assistantAnswerWithExecution(t, actionStates.current) },
       ]);
       const studyTarget = studySelection ? courseworkStudyTarget(studySelection) : undefined;
+      // Progress belongs to this ask only; a stop or scope change ignores later events.
+      const onStep = (step: AssistantLiveStep) => {
+        if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
+        setLiveSteps(previous => [...previous, step].slice(-12));
+      };
       let reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
-        ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal);
+        ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal, onStep);
       if (reply.bootstrap) {
         conversation.current = reply.conversationId;
         routeToken.current = reply.routeToken;
         reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
-          ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal);
+          ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal, onStep);
       }
       if (roleBriefing && !isAssistantRoleBriefingReply(reply, taskProfile))
         throw new Error('這次工作整理的來源或情境尚未通過核對，請重新查詢。');
@@ -1124,6 +1143,7 @@ function V2Conversation({
       if (!scopeSignal.aborted) {
         setAsking(false);
         setPending(false);
+        setLiveSteps([]);
       }
     }
   }
@@ -1601,7 +1621,17 @@ function V2Conversation({
       foodPickupEnabled={foodPickupEnabled}
       fallback={fallback}
       consent={consent}
-      onConsent={value => { revisionConsent.current = value; setConsent(value); }}
+      onConsent={value => { revisionConsent.current = value; setConsentChoice(value); }}
+      consentRemembered={accountId ? rememberedConsent : undefined}
+      onRememberConsent={accountId ? remember => {
+        if (remember) {
+          if (rememberAssistantConsent(accountId, fallback)) setConsentChoice(true);
+          return;
+        }
+        forgetAssistantConsent(accountId);
+        revisionConsent.current = false;
+        setConsentChoice(false);
+      } : undefined}
       question={question}
       onQuestion={setQuestion}
       turns={turns}
@@ -1609,6 +1639,7 @@ function V2Conversation({
       pending={pending}
       pendingLabel={ASSISTANT_PENDING_STATUS[pendingAction]}
       asking={asking}
+      liveSteps={liveSteps}
       onStopAsk={stopAsk}
       error={error}
       recoverableQuestion={recoverableQuestion}

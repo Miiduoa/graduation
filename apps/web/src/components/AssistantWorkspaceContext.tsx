@@ -30,6 +30,15 @@ export function useAssistantWorkspaceHandoff(enabled: boolean, handler: Assistan
   }, [enabled, handoff]);
 }
 
+/** A single explicit send gesture from an entry composer (Enter or its send
+ * button). It names the exact draft it was made for and expires quickly, so a
+ * stale gesture can never submit a later or edited draft. */
+export type AssistantWorkspaceSendRequest = { id: number; prompt: string; expiresAt: number };
+export const AssistantWorkspaceSendContext = createContext<{
+  request: AssistantWorkspaceSendRequest | null;
+  settle: (id: number) => void;
+} | null>(null);
+
 export interface AssistantWorkspace {
   open: boolean;
   hasStarted: boolean;
@@ -37,6 +46,10 @@ export interface AssistantWorkspace {
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
   openWorkspace(options?: { workContext?: AssistantWorkContext }): void;
+  /** Opens the workspace and asks the mounted conversation to submit the
+   * current draft once. The conversation applies its own consent and readiness
+   * checks; when they do not pass, the draft simply waits in the composer. */
+  submitDraft?(options?: { workContext?: AssistantWorkContext }): void;
   /** Explicit entry only; never sends a request or silently replaces a draft. */
   requestEntry(entry: AssistantWorkspaceEntryRequest): boolean;
   minimize(restoreFocus?: boolean): void;

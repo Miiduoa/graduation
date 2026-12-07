@@ -12,6 +12,11 @@ import { usePermissions } from '../hooks/usePermissions';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
 import { rootNavigateNested } from '../app/rootNavigation';
+import { primaryTabsForRole } from '../app/primaryTabs';
+import { MESSAGE_TAB } from '../app/tabsWithMessages';
+import { unreadBadgeLabel, useUnreadMessagingBadge } from '../app/unreadMessagingBadge';
+import { AppActionIcon } from '../ui/AppActionIcon';
+import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 
 type ListRowProps = {
   title: string;
@@ -39,13 +44,61 @@ function AccountRow({ title, onPress, first, testID, styles: s }: ListRowProps) 
   );
 }
 
+function AppRow({
+  appKey,
+  title,
+  icon,
+  unread = 0,
+  first,
+  onPress,
+  styles: s,
+}: {
+  appKey: string;
+  title: string;
+  icon: GeneratedButtonIconId;
+  unread?: number;
+  first?: boolean;
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <Pressable
+      accessible
+      testID={`me-app-${appKey}`}
+      accessibilityRole="button"
+      accessibilityLabel={unread > 0 ? `${title}，${unread} 則未讀訊息` : title}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, !first && s.rowBorder, pressed && s.rowPressed]}
+    >
+      <AppActionIcon name={icon} size={20} fallback="ionicon" color={theme.colors.text} />
+      <View style={s.rowCopy} accessible={false}>
+        <Text accessible={false} style={s.rowTitle}>{title}</Text>
+      </View>
+      {unread > 0 ? (
+        <View
+          testID={`me-app-${appKey}-unread`}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={s.unreadBadge}
+        >
+          <Text style={s.unreadText}>{unreadBadgeLabel(unread)}</Text>
+        </View>
+      ) : null}
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+    </Pressable>
+  );
+}
+
 export default function MeAiFirstScreen() {
   const s = useThemeStyleSheet(createStyles);
   const navigation = useNavigation();
   const auth = useAuth();
   const platform = useNuniSession();
   const { signOutWithWarning } = auth;
-  const { isStudent } = usePermissions();
+  const { isStudent, tabs: roleTabs } = usePermissions();
+  const unreadDms = useUnreadMessagingBadge();
+  // 分頁列只留 今天｜nuni｜我；探索、課務（店家帳號為「店家」）與交流從這裡進入。
+  const apps = primaryTabsForRole(roleTabs ?? []).apps;
   const platformReady = !!platform.session && !platform.loading && !platform.error && !platform.pendingLogout;
   const uid = auth.user?.uid;
   const profile = auth.profile?.uid === uid ? auth.profile : null;
@@ -143,6 +196,27 @@ export default function MeAiFirstScreen() {
           </Pressable>
         ) : null}
       </View>
+
+      {apps.length > 0 ? (
+        <View style={s.section} testID="me-apps">
+          <Text accessibilityRole="header" style={s.sectionTitle}>應用</Text>
+          <View style={s.list}>
+            {apps.map((app, index) => (
+              <AppRow
+                key={app.key}
+                appKey={app.key}
+                title={app.label}
+                icon={app.icon}
+                first={index === 0}
+                unread={app.key === MESSAGE_TAB.key ? unreadDms : 0}
+                // 切換到該分頁並保留它原本的頁面堆疊；route 仍註冊在分頁導覽中。
+                onPress={() => (navigation as { navigate?: (name: string) => void } | undefined)?.navigate?.(app.key)}
+                styles={s}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       <View style={s.section}>
         <Text accessibilityRole="header" style={s.sectionTitle}>學校帳號資料</Text>
@@ -397,5 +471,19 @@ const createStyles = () =>
     },
     rowPressed: {
       backgroundColor: theme.colors.surfaceInteractive,
+    },
+    unreadBadge: {
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 6,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.danger,
+    },
+    unreadText: {
+      color: theme.colors.onDanger,
+      fontSize: 11,
+      fontWeight: '700',
     },
   });

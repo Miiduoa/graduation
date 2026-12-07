@@ -30,49 +30,57 @@ textarea::placeholder {
   --motion-enter: 220ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* nuni v2 視覺語言：單色優先，介面退到內容後面。
+     品牌綠只保留給「AI 正在運作」的存在感（--presence），不再用於一般按鈕。 */
+
   /* ── Backgrounds ── */
   --bg: #ffffff;
-  --bg-soft: #f5f6f7;
+  --bg-soft: #f9f9f9;
 
   /* ── Surfaces ── */
   --surface: #ffffff;
   --surface2: var(--bg-soft);
   --surface-strong: #ffffff;
   --surface-raised: #ffffff;
-  --surface-tint: rgba(255, 255, 255, 0.6);
-  --panel: #f0f2f3;
-  --panel2: #e6e8eb;
+  --surface-tint: rgba(255, 255, 255, 0.72);
+  --panel: #f4f4f4;
+  --panel2: #ececec;
 
   /* ── Text ── */
-  --text: #202124;
-  --muted: #62666c;
-  --muted-light: #686e75;
+  --text: #0d0d0d;
+  --muted: #5d5d5d;
+  --muted-light: #6b6b6b;
 
   /* ── Borders & Separators ── */
-  --border: #e0e3e6;
-  --border-strong: #aeb4bb;
-  --control-border: #8a9199;
+  --border: #e5e5e5;
+  --border-strong: #b4b4b4;
+  --control-border: #8f8f8f;
 
-  /* ── Brand ── */
-  --brand: #214c3d;
-  --brand2: #345e4c;
-  --accent-soft: #e5ede5;
+  /* ── Brand：主要操作用墨黑，與 ChatGPT 類工具一致的低干擾層級 ── */
+  --brand: #0d0d0d;
+  --brand2: #2f2f2f;
+  --accent-soft: #ececec;
+
+  /* ── AI presence：思考、串流與 nuni 標記 ── */
+  --presence: #1f7a5a;
+  --presence-soft: rgba(31, 122, 90, 0.1);
+  --presence-glow: rgba(31, 122, 90, 0.28);
 
   /* ── Status ── */
-  --success: #386146;
-  --success-soft: #e6eee4;
-  --danger: #983f32;
-  --danger-soft: #f7e9e3;
-  --warning: #8b631e;
-  --warning-soft: #f6eeda;
-  --info: #41646a;
-  --info-soft: #e6eeee;
+  --success: #2f6b45;
+  --success-soft: #e7f2ea;
+  --danger: #b4372b;
+  --danger-soft: #fbeceb;
+  --warning: #8a5a00;
+  --warning-soft: #fbf1dc;
+  --info: #2d5f86;
+  --info-soft: #e8f0f7;
 
   /* ── Interaction ── */
-  --focus-ring: #237b5e;
-  --overlay: rgba(0, 0, 0, 0.36);
-  --disabled-bg: rgba(142, 142, 147, 0.12);
-  --disabled-text: rgba(142, 142, 147, 0.55);
+  --focus-ring: #1f7a5a;
+  --overlay: rgba(0, 0, 0, 0.4);
+  --disabled-bg: rgba(0, 0, 0, 0.06);
+  --disabled-text: rgba(0, 0, 0, 0.32);
 
   /* ── Progress and reminders ── */
 
@@ -103,16 +111,18 @@ textarea::placeholder {
   --today-night: linear-gradient(135deg, #2c2c2e 0%, #3a3a3c 100%);
 
   /* ── Shadows（克制平面：邊框優先，陰影僅作輕微分層）── */
-  --shadow-sm: 0 1px 2px rgba(36, 59, 53, 0.04);
-  --shadow-md: 0 1px 3px rgba(36, 59, 53, 0.06);
-  --shadow-lg: 0 2px 8px rgba(36, 59, 53, 0.08);
-  --shadow-inset: inset 0 1px 1px rgba(17, 25, 60, 0.04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-inset: inset 0 1px 1px rgba(0, 0, 0, 0.04);
+  --shadow-composer: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 4px 18px rgba(0, 0, 0, 0.06);
 
   /* ── Border Radius ── */
-  --radius-xs: 4px;
-  --radius-sm: 10px;
-  --radius: 14px;
-  --radius-lg: 20px;
+  --radius-xs: 6px;
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 24px;
+  --radius-composer: 28px;
   --radius-pill: 999px;
 
   /* ── Spacing ── */
@@ -150,43 +160,47 @@ textarea::placeholder {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --on-brand: #0b140e;
-    --nuni-mark-filter: brightness(0) invert(86%);
+    --on-brand: #0d0d0d;
+    --nuni-mark-filter: brightness(0) invert(92%);
     color-scheme: dark;
-    --bg: #000000;
-    --bg-soft: #080808;
-    --surface: #151614;
-    --surface-strong: #1b1c19;
-    --surface-raised: #252621;
+    --bg: #1a1a1a;
+    --bg-soft: #131313;
+    --surface: #212121;
+    --surface-strong: #262626;
+    --surface-raised: #2c2c2c;
     --surface-tint: rgba(255, 255, 255, 0.06);
-    --panel: #181916;
-    --panel2: #24251f;
-    --text: #f2f0e8;
-    --muted: #b3b4aa;
-    --muted-light: #9b9e93;
-    --border: #34362f;
-    --border-strong: #55584e;
-    --control-border: #777a6f;
-    --brand: #b6d0b9;
-    --brand2: #ccddce;
-    --accent-soft: rgba(182, 208, 185, 0.14);
-    --success: #a6ca9e;
-    --success-soft: rgba(48, 209, 88, 0.16);
-    --danger: #efac9a;
-    --danger-soft: rgba(255, 69, 58, 0.18);
-    --warning: #dec080;
-    --warning-soft: rgba(255, 159, 10, 0.16);
-    --info: #a7c7ca;
-    --info-soft: rgba(167, 199, 202, 0.16);
-    --focus-ring: #d6b16a;
+    --panel: #2a2a2a;
+    --panel2: #333333;
+    --text: #ececec;
+    --muted: #b4b4b4;
+    --muted-light: #9b9b9b;
+    --border: #333333;
+    --border-strong: #565656;
+    --control-border: #7c7c7c;
+    --brand: #f3f3f3;
+    --brand2: #d6d6d6;
+    --accent-soft: rgba(255, 255, 255, 0.08);
+    --presence: #5fd0a4;
+    --presence-soft: rgba(95, 208, 164, 0.12);
+    --presence-glow: rgba(95, 208, 164, 0.3);
+    --success: #8fd3a4;
+    --success-soft: rgba(143, 211, 164, 0.14);
+    --danger: #f2a197;
+    --danger-soft: rgba(242, 161, 151, 0.16);
+    --warning: #e6c27a;
+    --warning-soft: rgba(230, 194, 122, 0.16);
+    --info: #9fc3e3;
+    --info-soft: rgba(159, 195, 227, 0.16);
+    --focus-ring: #5fd0a4;
     --overlay: rgba(0, 0, 0, 0.6);
     --disabled-bg: rgba(255, 255, 255, 0.08);
-    --disabled-text: rgba(255, 255, 255, 0.28);
-    /* OLED：以邊框分層，陰影極淡 */
+    --disabled-text: rgba(255, 255, 255, 0.3);
+    /* 深色以邊框分層，陰影極淡 */
     --shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.04);
     --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.45);
-    --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
     --shadow-inset: inset 0 1px 1px rgba(0, 0, 0, 0.35);
+    --shadow-composer: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 24px rgba(0, 0, 0, 0.35);
     /* Dark emotional palette */
     --achievement: #ff9f0a;
     --achievement-soft: rgba(255, 159, 10, 0.18);
@@ -206,43 +220,47 @@ textarea::placeholder {
 }
 
 :root[data-theme='dark'] {
-  --on-brand: #0b140e;
-  --nuni-mark-filter: brightness(0) invert(86%);
+  --on-brand: #0d0d0d;
+  --nuni-mark-filter: brightness(0) invert(92%);
   color-scheme: dark;
-  --bg: #000000;
-  --bg-soft: #080808;
-  --surface: #151614;
-  --surface-strong: #1b1c19;
-  --surface-raised: #252621;
+  --bg: #1a1a1a;
+  --bg-soft: #131313;
+  --surface: #212121;
+  --surface-strong: #262626;
+  --surface-raised: #2c2c2c;
   --surface-tint: rgba(255, 255, 255, 0.06);
-  --panel: #181916;
-  --panel2: #24251f;
-  --text: #f2f0e8;
-  --muted: #b3b4aa;
-  --muted-light: #9b9e93;
-  --border: #34362f;
-  --border-strong: #55584e;
-  --control-border: #777a6f;
-  --brand: #b6d0b9;
-  --brand2: #ccddce;
-  --accent-soft: rgba(182, 208, 185, 0.14);
-  --success: #a6ca9e;
-  --success-soft: rgba(48, 209, 88, 0.16);
-  --danger: #efac9a;
-  --danger-soft: rgba(255, 69, 58, 0.18);
-  --warning: #dec080;
-  --warning-soft: rgba(255, 159, 10, 0.16);
-  --info: #a7c7ca;
-  --info-soft: rgba(167, 199, 202, 0.16);
-  --focus-ring: #d6b16a;
+  --panel: #2a2a2a;
+  --panel2: #333333;
+  --text: #ececec;
+  --muted: #b4b4b4;
+  --muted-light: #9b9b9b;
+  --border: #333333;
+  --border-strong: #565656;
+  --control-border: #7c7c7c;
+  --brand: #f3f3f3;
+  --brand2: #d6d6d6;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --presence: #5fd0a4;
+  --presence-soft: rgba(95, 208, 164, 0.12);
+  --presence-glow: rgba(95, 208, 164, 0.3);
+  --success: #8fd3a4;
+  --success-soft: rgba(143, 211, 164, 0.14);
+  --danger: #f2a197;
+  --danger-soft: rgba(242, 161, 151, 0.16);
+  --warning: #e6c27a;
+  --warning-soft: rgba(230, 194, 122, 0.16);
+  --info: #9fc3e3;
+  --info-soft: rgba(159, 195, 227, 0.16);
+  --focus-ring: #5fd0a4;
   --overlay: rgba(0, 0, 0, 0.6);
   --disabled-bg: rgba(255, 255, 255, 0.08);
-  --disabled-text: rgba(255, 255, 255, 0.28);
-  /* OLED：以邊框分層，陰影極淡 */
+  --disabled-text: rgba(255, 255, 255, 0.3);
+  /* 深色以邊框分層，陰影極淡 */
   --shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.04);
   --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
   --shadow-inset: inset 0 1px 1px rgba(0, 0, 0, 0.35);
+  --shadow-composer: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 24px rgba(0, 0, 0, 0.35);
   /* Dark emotional palette */
   --achievement: #ff9f0a;
   --achievement-soft: rgba(255, 159, 10, 0.18);

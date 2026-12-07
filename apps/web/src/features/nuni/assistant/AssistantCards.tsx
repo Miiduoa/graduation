@@ -62,11 +62,11 @@ function EventBody({ args }: { args: Record<string, unknown> }) {
   return (
     <>
       <div className={styles.cardHeader}>
-        <p className={styles.eyebrow}>行程確認</p>
+        <p className={styles.eyebrow}>加入個人行事曆</p>
         <h3>{title}</h3>
+        {when ? <p className={styles.when}>{when}</p> : null}
       </div>
-      {when ? <p className={styles.when}>{when}</p> : null}
-      <p className={styles.note}>確認後才會寫入帳號的個人行事曆，核對後顯示在此裝置。不會發送推播提醒。</p>
+      <p className={styles.note}>按下確認才會寫入並讀回核對，不會發送推播提醒。</p>
     </>
   );
 }
@@ -112,7 +112,7 @@ function FoodBody({ card }: { card: V2Card }) {
       {reason ? <p className={styles.reason}>{reason}</p> : null}
       <p className={styles.note}>
         {pageOnly
-          ? '這份內容只會帶到點餐頁，沒有送出訂單或付款。'
+          ? '只會帶到點餐頁，不會送出訂單或付款。'
           : '按下確認可能直接送出訂單。請先核對品項、金額與取餐時間；付款狀態以店家實際紀錄為準。'}
       </p>
       {pageOnly && href ? (
@@ -133,7 +133,7 @@ function PageBody({ card }: { card: V2Card }) {
         <p className={styles.eyebrow}>開啟頁面</p>
         <h3>{pageLabel('/' + String(page).replace(/^\//, ''))}</h3>
       </div>
-      <p className={styles.note}>確認後才會前往，尚未開啟任何頁面。</p>
+      <p className={styles.note}>按下確認才會前往。</p>
     </>
   );
 }
