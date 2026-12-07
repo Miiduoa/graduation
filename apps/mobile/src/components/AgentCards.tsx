@@ -338,23 +338,31 @@ function OrderDraftCard({ payload }: { payload: any }) {
         <Text style={styles.totalValueBold}>${payload.total || 0}</Text>
       </View>
       <Text style={styles.paymentLabel}>付款方式</Text>
-      <View style={styles.paymentRow}>
+      <View style={styles.paymentRow} accessibilityRole="radiogroup">
         {[
           { id: 'campus_card', label: '校園卡' },
           { id: 'tappay', label: 'TapPay\n(sandbox待審)' },
           { id: 'linepay', label: 'LinePay\n(sandbox待審)' },
-        ].map((opt) => (
-          <TouchableOpacity
-            key={opt.id}
-            style={[styles.payChip, paymentMethod === opt.id && styles.payChipSel]}
-            onPress={() => setPaymentMethod(opt.id)}
-            disabled={submitting || Boolean(result?.ok)}
-          >
-            <Text style={[styles.payChipText, paymentMethod === opt.id && styles.payChipTextSel]}>
-              {opt.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+        ].map((opt) => {
+          const selected = paymentMethod === opt.id;
+          const paymentLocked = submitting || Boolean(result?.ok);
+          return (
+            <TouchableOpacity
+              key={opt.id}
+              // A screen reader hears one name per chip, not the line break drawn inside it.
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected, disabled: paymentLocked }}
+              accessibilityLabel={opt.label.replace(/\n/g, ' ')}
+              style={[styles.payChip, selected && styles.payChipSel]}
+              onPress={() => setPaymentMethod(opt.id)}
+              disabled={paymentLocked}
+            >
+              <Text style={[styles.payChipText, selected && styles.payChipTextSel]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
       {result ? (
         <View style={[styles.resultBox, result.ok ? styles.resultOk : styles.resultErr]}>
