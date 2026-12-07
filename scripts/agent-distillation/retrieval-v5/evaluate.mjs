@@ -14,8 +14,9 @@
  * the gates and summaries; `--rows` also writes one line per row (ids, no text).
  * `--near` names training files: the counts are repeated without the rows whose
  * text nearly repeats a training row, as a sensitivity without a gate.
- * No command takes the held-out set, by its path, through a link or as a copy under another name;
- * `--read-heldout` lets this one comparison read it as --data, which was done once (reports/heldout.json).
+ * No command takes the held-out set, by its path, through a link or as a copy under another name, and
+ * `fresh` refuses a report that names it as a source; `--read-heldout` lets this one comparison read it
+ * as --data, which was done once (reports/heldout.json).
  * `invariants` checks the G4 invariants alone, for the training and validation rows.
  * `parity` compares the runtime with the Python reference: logits on the question the
  * router is given, the list selectTools() returns, and how each code point is read.
@@ -213,7 +214,7 @@ async function readInput(plan, file, { heldout = 'refuse' } = {}) {
   return { digest, isTheHeldoutSet, text: bytes.toString('utf8') };
 }
 
-/** Rows of the text of a .jsonl file, as readJsonl() of the harness reads them from the file. */
+/** Rows of the text of a .jsonl file: one JSON value per line, blank lines skipped. */
 const jsonl = (text) => text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
 
 /** Rows of the given files. The held-out set was read once, by the comparison that reports/heldout.json
@@ -837,7 +838,12 @@ async function fresh({ reports, ref = null }) {
   const plan = await readPlan();
   const stale = [];
   const digestAt = async (source) => {
-    if (ref === null) return readFile(path.join(root, source)).then(sha256, () => 'missing');
+    // A source is a path the report holds, not an argument: it is looked at like one before it is opened,
+    // in the working tree or in a commit. Reports name the files a candidate was bundled from, which the
+    // held-out file never is.
+    const file = path.join(root, source);
+    if (leadsToHeldout(plan, file)) throw new Error(HELDOUT_REFUSAL);
+    if (ref === null) return readFile(file).then(sha256, () => 'missing');
     try { return sha256(execFileSync('git', ['show', ref + ':' + source], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })); }
     catch { return 'missing'; }
   };

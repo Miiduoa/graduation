@@ -300,11 +300,16 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
     // Each named row comes with a drift report against the accepted commit that measured a rule layer
     // which gives the row the selection named here: the list the report records for a row it lists as
     // changed, or the recorded selection where it lists no change (a row that is back where it was). A
-    // report of an earlier edit, which gave the row another selection, does not pass.
+    // report of an earlier edit, which gave the row another selection, does not pass. Nor does a report
+    // that left out the two files the sample is drawn from: it lists no row of the sample at all, and
+    // would otherwise do for any row that is said to be back where it was.
+    const sampled = Object.fromEntries(['data/validation.jsonl', 'data/shift.jsonl']
+      .map((file) => [round + file, digest(read(round + file))]));
     for (const [id, entry] of Object.entries(moved)) {
-      const report = json(entry.drift) as { format: string; acceptedRef: string;
+      const report = json(entry.drift) as { format: string; acceptedRef: string; data: Record<string, string>;
         total: { selectionChangedIds: string[] }; selectionNow: Record<string, string> };
       expect([id, report.format, report.acceptedRef]).toEqual([id, 'nuni-retrieval-v5-drift-v3', ACCEPTED_COMMIT]);
+      expect([id, Object.fromEntries(Object.keys(sampled).map((file) => [file, report.data[file]]))]).toEqual([id, sampled]);
       const recorded = sample.find((row) => row.id === id)?.final;
       const measured = report.total.selectionChangedIds.includes(id)
         ? report.selectionNow[id].split(',').filter(Boolean) : recorded;
@@ -711,6 +716,14 @@ describe('the evaluation scripts refuse the held-out set', () => {
     const after = statSync(heldout);
     expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
   }, 90_000);
+
+  // Each script reads its inputs through one reader of its own, which checks what it read before any of it
+  // is parsed. The harness, kept as the acceptance was measured with it, still has a reader that checks
+  // nothing; no script uses it, and neither may go back to it.
+  it('read no input through the unchecked reader of the harness', () => {
+    for (const name of ['evaluate.mjs', 'map-skip-study.mjs'])
+      expect([name, read(round + name).toString().includes('readJsonl')]).toEqual([name, false]);
+  });
 });
 
 // What cannot be tried on the real file is tried on a stand-in: a copy under another name, which the digest
@@ -739,6 +752,8 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
   const [round1, round2] = ['round', 'and-round'].map((name) => join(folder, 'elsewhere', name));
   const missing = join(folder, 'elsewhere', 'no-such-file.jsonl');
   const notRows = join(folder, 'elsewhere', 'not-rows.txt');
+  const [namesTheFile, namesALink] = ['report-that-names-the-file.json', 'report-that-names-a-link.json']
+    .map((name) => join(folder, 'elsewhere', name));
   const commit = '0'.repeat(40);
   beforeAll(() => {
     mkdirSync(join(folder, 'heldout'), { recursive: true });
@@ -761,6 +776,12 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
     symlinkSync(round1, round2);
     symlinkSync(tree, alias, 'dir');
     writeFileSync(notRows, 'not a row\n');
+    // Reports that name the stand-in among the sources they were bundled from: by its path, after a source
+    // that is another file, and by a link to it.
+    const unlike = 'sha256:' + '0'.repeat(64);
+    writeFileSync(namesTheFile, JSON.stringify({ candidateSources: {
+      [round + 'rows.jsonl']: unlike, [round + 'heldout/heldout.jsonl']: unlike } }));
+    writeFileSync(namesALink, JSON.stringify({ ruleLayerSources: { [round + 'elsewhere/link.jsonl']: unlike } }));
   });
   afterAll(() => {
     rmSync(alias, { force: true });
@@ -800,6 +821,12 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
       '--data', copy, '--output', output]],
     ['a copy as training rows of the comparison that may read the set', 'evaluate.mjs', ['compare', '--baseline', commit,
       '--read-heldout', '--data', rows, '--near', copy, '--output', output]],
+    ['a copy as data of the invariants', 'evaluate.mjs', ['invariants', '--baseline', commit, '--data', copy,
+      '--output', output]],
+    // `fresh` opens the sources a report names. They are not arguments, and are looked at like arguments
+    // before one is opened.
+    ['a report that names the file as one of its sources', 'evaluate.mjs', ['fresh', '--report', namesTheFile]],
+    ['a report that names a link to the file as one of its sources', 'evaluate.mjs', ['fresh', '--report', namesALink]],
     ['a symbolic link as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', link]],
     ['a symbolic link as the file of per-row output', 'evaluate.mjs', ['compare', '--baseline', commit, '--data', rows,
       '--output', output, '--rows', link]],
@@ -824,6 +851,8 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
     expect(done.error).toBeUndefined();
     expect(done.status).toBe(1);
     expect(done.stderr).toContain('this is the held-out set');
+    // Nothing was compared with the stand-in either: its digest is not in what the script printed.
+    expect(done.stdout).not.toContain(digest(Buffer.from(standIn)));
     expect(existsSync(output)).toBe(false);
     expect(readFileSync(heldout, 'utf8')).toBe(standIn);
   }, 90_000);
@@ -868,11 +897,16 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
       expect([parameters, done.status, done.stderr.includes('this is the held-out set'), done.stderr.includes('SyntaxError')])
         .toEqual([parameters, 1, false, true]);
     }
+    // A report is parsed from what was checked too: this one is JSON and names no source, and an empty
+    // second read would be no JSON at all.
+    const report = piped(rows, ['fresh', '--report', '/dev/stdin']);
+    expect([report.status, report.stdout.includes('records no sources')]).toEqual([1, true]);
     expect(existsSync(output)).toBe(false);
   }, 90_000);
 
-  // The last case of this block: it changes the stand-in and then takes it away. The path alone is enough,
-  // whatever is there: bytes the plan does not record, or no file.
+  // The path alone is enough, whatever is there: bytes the plan does not record, or no file. This case
+  // changes the stand-in and then takes it away; at its end it puts back what the other cases find, so the
+  // block does not depend on the order its cases run in.
   it('refuses the path the plan names whatever is there', () => {
     const calls = [
       ['rules', '--data', heldout, '--output', output],
@@ -884,18 +918,27 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
       ['rules', '--data', rows, '--output', heldout],
     ];
     const other = 'other bytes than the plan records\n';
-    writeFileSync(heldout, other);
-    for (const parameters of calls) {
-      const done = run('evaluate.mjs', parameters);
-      expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
-      expect(readFileSync(heldout, 'utf8')).toBe(other);
+    try {
+      writeFileSync(heldout, other);
+      for (const parameters of calls) {
+        const done = run('evaluate.mjs', parameters);
+        expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
+        expect(readFileSync(heldout, 'utf8')).toBe(other);
+      }
+      rmSync(heldout);
+      for (const parameters of calls) {
+        const done = run('evaluate.mjs', parameters);
+        expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
+        expect(existsSync(heldout)).toBe(false);
+      }
+      expect(existsSync(output)).toBe(false);
+    } finally {
+      // The stand-in again, as a new file, and its second name with it. The symbolic links and the copy
+      // are as they were.
+      rmSync(heldout, { force: true });
+      rmSync(second, { force: true });
+      writeFileSync(heldout, standIn);
+      linkSync(heldout, second);
     }
-    rmSync(heldout);
-    for (const parameters of calls) {
-      const done = run('evaluate.mjs', parameters);
-      expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
-      expect(existsSync(heldout)).toBe(false);
-    }
-    expect(existsSync(output)).toBe(false);
   }, 90_000);
 });

@@ -9,8 +9,9 @@ does not exist first; map-skip-study.mjs a commit that does not exist; and train
 process, with every read and write of a file replaced by a failure.
 
 A copy under another name (stopped by the digest check), a second name of the file itself (a hard link),
-a path that is another file once it is normalised, and bytes that arrive through a pipe are not tried on
-the real file: that would take a copy or a link of it. evaluate.mjs and map-skip-study.mjs are tried on a
+a path that is another file once it is normalised, bytes that arrive through a pipe, and a report or a
+snapshot that names the file as one of its sources are not tried on the real file: that would take a copy
+or a link of it, or open it if the refusal were lost. evaluate.mjs and map-skip-study.mjs are tried on a
 stand-in: a scratch tree with a copy of the scripts, a made-up file where the plan names the held-out
 set, and a plan that holds the digest of that file. The stand-in is not JSON, so a tool that parsed it
 before the check would fail in another way, and none of those calls gets as far as a bundle. For
@@ -19,13 +20,16 @@ train.py the path and the digest it compares with are replaced, in this process,
 The tests of train.py need the training environment (numpy and scipy); without it they are skipped.
 """
 import contextlib
+import errno
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -291,8 +295,8 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
         """A pipe can be read once. Its bytes are checked like those of a file, and what is parsed are the
         bytes that were checked: a second read would find the pipe empty and parse nothing."""
         pipe = "/dev/stdin"
-        if not os.path.exists(pipe):
-            self.skipTest("no " + pipe + " here")
+        if not Path("/dev/fd").is_dir():   # the script is given a pipe of its own: this process may have no input
+            self.skipTest("no /dev/fd here")
         calls = (["rules", "--data", pipe, "--output", self.output],
                  ["parity", "--data", self.rows, "--python-scores", pipe, "--output", self.output],
                  ["drift", "--accepted", NO_COMMIT, "--data", pipe, "--output", self.output])
@@ -303,6 +307,40 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, arguments)
             self.assertNotIn(REFUSAL, done.stderr, arguments)
             self.assertIn("SyntaxError", done.stderr, arguments)
+        # A report is parsed from what was checked too: this one is JSON and names no source, and an empty
+        # second read would be no JSON at all.
+        done = self.run_script("evaluate.mjs", "fresh", "--report", pipe, stdin='{"made-up": true}\n')
+        self.assertIn("records no sources", done.stdout, done.stderr)
+
+    def test_a_source_that_a_report_names_is_looked_at_like_an_argument(self):
+        """`fresh` opens the files a report names as its sources. They are not arguments, and one that leads
+        to the stand-in is refused all the same before it is opened: its digest is not printed."""
+        digest = "sha256:" + hashlib.sha256(STAND_IN.encode("utf-8")).hexdigest()
+        name = lambda file: Path(file).relative_to(self.tree).as_posix()
+        symbolic = link(os.symlink, self.standin, self.other / "link.jsonl", self)
+        report = self.other / "report-that-names-it.json"
+        for sources in ({"candidateSources": {name(self.standin): "sha256:" + "0" * 64}},
+                        {"ruleLayerSources": {name(self.standin): "sha256:" + "0" * 64}},
+                        {"sources": {"candidateFiles": {name(self.standin): "sha256:" + "0" * 64}}},
+                        {"candidateSources": {name(symbolic): "sha256:" + "0" * 64}},
+                        # After a source that is another file, which was compared.
+                        {"candidateSources": {name(self.rows): "sha256:" + "0" * 64, name(self.standin): digest}}):
+            report.write_text(json.dumps(sources), encoding="utf-8")
+            done = self.run_script("evaluate.mjs", "fresh", "--report", report)
+            self.assertNotEqual(done.returncode, 0, sources)
+            self.assertIn(REFUSAL, done.stderr, sources)
+            self.assertNotIn(digest, done.stdout, sources)
+            self.assertEqual(self.standin.read_text(encoding="utf-8"), STAND_IN, sources)
+        # The refusal is not what every report gets: a source that is another file is opened and compared.
+        report.write_text(json.dumps({"candidateSources": {name(self.rows): "sha256:" + "0" * 64}}), encoding="utf-8")
+        done = self.run_script("evaluate.mjs", "fresh", "--report", report)
+        self.assertNotIn(REFUSAL, done.stderr)
+        self.assertIn("sha256:" + hashlib.sha256(self.rows.read_bytes()).hexdigest(), done.stdout, done.stderr)
+        # Nor is a source the bundle replaced, which stands for no file: nothing is opened for it.
+        report.write_text(json.dumps({"candidateSources": {name(self.standin): "stub:made-up"}}), encoding="utf-8")
+        done = self.run_script("evaluate.mjs", "fresh", "--report", report)
+        self.assertNotIn(REFUSAL, done.stderr)
+        self.assertIn("records no sources", done.stdout, done.stderr)
 
 
 class TrainRefusesTheHeldoutSet(unittest.TestCase):
@@ -314,6 +352,28 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                 raise
             self.skipTest("train.py needs the training environment: " + str(error))
         self.train = train
+
+    def piped(self, data: bytes) -> Path:
+        """A pipe that holds the data, under the name its reading end has in this process. It is fed by a
+        writer of its own, so the data may be more than a pipe holds at once."""
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+
+        def feed():
+            try:
+                with os.fdopen(writer, "wb") as out:
+                    out.write(data)
+            except BrokenPipeError:   # it was not read
+                pass
+
+        threading.Thread(target=feed, daemon=True).start()
+        return Path("/dev/fd") / str(reader)
+
+    def run_command(self, *arguments):
+        """A command of train.py in this process; what it prints is dropped."""
+        with mock.patch.object(sys, "argv", ["train.py", *map(str, arguments)]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return self.train.main()
 
     def test_read_jsonl_refuses_it_before_it_opens_a_file(self):
         self.assertEqual(self.train.HELDOUT, HELDOUT)
@@ -333,7 +393,8 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
             other.write_text('{"id": "made-up", "text": "x"}\n', encoding="utf-8")
             self.assertEqual(self.train.read_jsonl(other), [{"id": "made-up", "text": "x"}])
             output = Path(directory) / "out.jsonl"
-            with mock.patch.object(self.train, "heldout_sha256", return_value=self.train.sha256(other)):
+            digest = "sha256:" + hashlib.sha256(other.read_bytes()).hexdigest()
+            with mock.patch.object(self.train, "heldout_sha256", return_value=digest):
                 with self.assertRaises(SystemExit) as refusal:
                     self.train.read_jsonl(other)
                 self.assertIn("held-out", str(refusal.exception))
@@ -366,38 +427,32 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
             standin.write_text(STAND_IN, encoding="utf-8")
             other = Path(directory) / "other.jsonl"
             other.write_text(STAND_IN, encoding="utf-8")
-            names = [link(os.symlink, standin, Path(directory) / "link.jsonl", self),
-                     link(os.link, standin, Path(directory) / "second-name.jsonl", self)]
-            with mock.patch.object(self.train, "HELDOUT", standin.resolve()):
-                self.train.refuse_heldout([other, Path(missing)])
-                for name in names:
-                    with self.assertRaises(SystemExit) as refusal:
-                        self.train.refuse_heldout([name])
-                    self.assertIn("held-out", str(refusal.exception))
-                    # The whole command: its output is the first file it would open to write. The model it
-                    # reads before that does not exist, so nothing is written even if the refusal were lost.
-                    arguments = ["train.py", "scores", "--model", missing, "--data", missing, "--output", str(name)]
-                    with mock.patch.object(sys, "argv", arguments), self.assertRaises(SystemExit) as refusal:
-                        self.train.main()
-                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL)
-            self.assertEqual(standin.read_text(encoding="utf-8"), STAND_IN)
             # By its path alone where no file is.
             gone = (Path(directory) / "gone.jsonl").resolve()
             with mock.patch.object(self.train, "HELDOUT", gone), self.assertRaises(SystemExit):
                 self.train.refuse_heldout([Path(directory) / "gone.jsonl"])
+            with mock.patch.object(self.train, "HELDOUT", standin.resolve()):
+                self.train.refuse_heldout([other, Path(missing)])
+                # Each kind of link on its own: where the system cannot make one, the other is still tried.
+                for make in (os.symlink, os.link):
+                    with self.subTest(link=make.__name__):
+                        name = link(make, standin, Path(directory) / (make.__name__ + ".jsonl"), self)
+                        with self.assertRaises(SystemExit) as refusal:
+                            self.train.refuse_heldout([name])
+                        self.assertIn("held-out", str(refusal.exception))
+                        # The whole command: its output is the first file it would open to write. The model
+                        # it reads before that does not exist, so nothing is written even if the refusal
+                        # were lost.
+                        with self.assertRaises(SystemExit) as refusal:
+                            self.run_command("scores", "--model", missing, "--data", missing, "--output", name)
+                        self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL)
+            self.assertEqual(standin.read_text(encoding="utf-8"), STAND_IN)
 
     def test_bytes_that_arrive_through_a_pipe_are_checked_before_they_are_parsed(self):
         """A pipe has no bytes to compare until it is read: what is read is checked, and only then parsed."""
         if not Path("/dev/fd").is_dir():
             self.skipTest("no /dev/fd here")
-
-        def piped(data: bytes) -> Path:
-            reader, writer = os.pipe()
-            self.addCleanup(os.close, reader)
-            os.write(writer, data)
-            os.close(writer)
-            return Path("/dev/fd") / str(reader)
-
+        piped = self.piped
         rows = b'{"id": "made-up", "text": "x"}\n'
         self.assertEqual(self.train.read_jsonl(piped(rows)), [{"id": "made-up", "text": "x"}])
         model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
@@ -423,7 +478,6 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
         refuse, and the held-out file would stay unopened even if that refusal were lost."""
         with tempfile.TemporaryDirectory() as directory:
             missing, output = str(Path(directory) / "no-such-file"), str(Path(directory) / "out.json")
-            name = str(link(os.symlink, HELDOUT, Path(directory) / "another-name.jsonl", self))
             commands = [
                 ["fit", "--train", missing, "--train", str(HELDOUT), "--validation", missing, "--rule-layer", missing,
                  "--plan", missing, "--output", output, "--report", output],
@@ -433,24 +487,192 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                 ["crossvalidate", "--model", missing, "--validation", missing, "--validation", str(HELDOUT),
                  "--rule-layer", missing, "--plan", missing, "--output", output],
                 ["scores", "--model", missing, "--data", missing, "--output", str(HELDOUT)],
-                ["scores", "--model", missing, "--data", missing, "--data", name, "--output", output],
-                ["scores", "--model", missing, "--data", missing, "--output", name],
             ]
             before = HELDOUT.stat()
             opened = AssertionError("a file was opened")
-            with contextlib.ExitStack() as patches:
-                for method in ("open", "read_text", "read_bytes", "write_text", "write_bytes"):
-                    patches.enter_context(mock.patch.object(Path, method, side_effect=opened))
-                for command in commands:
-                    with mock.patch.object(sys, "argv", ["train.py", *command]), \
-                            self.assertRaises(SystemExit) as refusal:
-                        self.train.main()
-                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, command)
+
+            def refused(commands):
+                with contextlib.ExitStack() as patches:
+                    for method in ("open", "read_text", "read_bytes", "write_text", "write_bytes"):
+                        patches.enter_context(mock.patch.object(Path, method, side_effect=opened))
+                    for command in commands:
+                        with self.assertRaises(SystemExit) as refusal:
+                            self.run_command(*command)
+                        self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, command)
+
+            refused(commands)
+            # And through a symbolic link, where the system can make one.
+            with self.subTest("through a symbolic link"):
+                name = str(link(os.symlink, HELDOUT, Path(directory) / "another-name.jsonl", self))
+                refused([["scores", "--model", missing, "--data", missing, "--data", name, "--output", output],
+                         ["scores", "--model", missing, "--data", missing, "--output", name]])
             self.assertFalse(Path(output).exists())
             after = HELDOUT.stat()
             self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
             # The message is what a command line ends on: a refusal is an exit with it, not a traceback.
             self.assertIn("held-out set is never read", self.train.HELDOUT_REFUSAL)
+
+    def test_a_path_that_cannot_be_looked_at_ends_the_command(self):
+        """Not every failure to look at a path means that nothing is there. A path through a file, where
+        nothing can be, is no file, like one that is missing; two links that point at each other end the
+        command before it opens anything."""
+        with tempfile.TemporaryDirectory() as directory:
+            missing, a_file = Path(directory) / "no-such-file", Path(directory) / "a-file"
+            a_file.write_text("x", encoding="utf-8")
+            self.assertIsNone(self.train.refuse_heldout([missing, a_file / "below-a-file"]))
+            first, second = Path(directory) / "round", Path(directory) / "and-round"
+            link(os.symlink, second, first, self)
+            link(os.symlink, first, second, self)
+            opened = AssertionError("a file was opened")
+            with contextlib.ExitStack() as patches:
+                for method in ("open", "read_text", "read_bytes", "write_text", "write_bytes"):
+                    patches.enter_context(mock.patch.object(Path, method, side_effect=opened))
+                # (Python before 3.13 reports the loop as a RuntimeError, when it resolves the path.)
+                with self.assertRaises((OSError, RuntimeError)) as failure:
+                    self.run_command("scores", "--model", missing, "--data", missing, "--output", first)
+            if isinstance(failure.exception, OSError):
+                self.assertEqual(failure.exception.errno, errno.ELOOP)
+
+    def test_a_plan_and_a_snapshot_are_checked_like_any_other_input(self):
+        """Not only rows and models: under any name, the bytes of the set are refused as the acceptance plan
+        and as the rule-layer snapshot as well, before they are parsed (the made-up file is not JSON)."""
+        model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
+        plan = HERE / "acceptance-plan.json"
+        with tempfile.TemporaryDirectory() as directory:
+            standin, output = Path(directory) / "plan-or-snapshot.json", Path(directory) / "out.json"
+            standin.write_text(STAND_IN, encoding="utf-8")
+            missing = Path(directory) / "no-such-file"
+            first, second = Path(directory) / "first.jsonl", Path(directory) / "second.jsonl"
+            first.write_text('{"id": "made-up-1", "text": "x"}\n', encoding="utf-8")
+            second.write_text('{"id": "made-up-2", "text": "x"}\n', encoding="utf-8")
+            digest = "sha256:" + hashlib.sha256(STAND_IN.encode("utf-8")).hexdigest()
+            commands = (
+                # As the plan: the first input `fit` reads, and the one `crossvalidate` reads after its model.
+                ["fit", "--plan", standin, "--train", missing, "--validation", missing, "--rule-layer", missing,
+                 "--output", output, "--report", output],
+                ["crossvalidate", "--model", model, "--plan", standin, "--validation", missing,
+                 "--rule-layer", missing, "--output", output],
+                # As the snapshot, which each command reads after its rows.
+                ["fit", "--plan", plan, "--train", first, "--validation", second, "--rule-layer", standin,
+                 "--output", output, "--report", output],
+                ["scores", "--model", model, "--data", first, "--rule-layer", standin, "--output", output],
+                ["crossvalidate", "--model", model, "--plan", plan, "--validation", first, "--rule-layer", standin,
+                 "--output", output])
+            with mock.patch.object(self.train, "heldout_sha256", return_value=digest):
+                for command in commands:
+                    with self.assertRaises(SystemExit) as refusal:
+                        self.run_command(*command)
+                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, command[:1] + command[3:5])
+            self.assertFalse(output.exists())
+
+    def test_a_source_that_a_snapshot_names_is_looked_at_like_an_argument(self):
+        """A rule-layer snapshot names the files it was made from, and each is opened to compare its digest.
+        They are not arguments; one that leads to the held-out file is refused all the same, before it is
+        opened."""
+        model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
+        with tempfile.TemporaryDirectory() as directory:
+            standin, rows, source = (Path(directory) / name for name in ("stand-in.jsonl", "rows.jsonl", "a-source.ts"))
+            standin.write_text(STAND_IN, encoding="utf-8")
+            rows.write_text('{"id": "made-up", "text": "x"}\n', encoding="utf-8")
+            source.write_text("a made-up source\n", encoding="utf-8")
+            snapshot, output = Path(directory) / "snapshot.json", Path(directory) / "out.jsonl"
+            digest = lambda file: "sha256:" + hashlib.sha256(file.read_bytes()).hexdigest()
+            unlike = "sha256:" + "0" * 64
+            # As a snapshot names a file: from the root of the repository. (Not resolved: a link keeps its name.)
+            name = lambda file: os.path.relpath(file, ROOT)
+
+            def write(sources):
+                snapshot.write_text(json.dumps({
+                    "format": "nuni-retrieval-v5-rule-layer-v3", "data": {self.train.relative(rows): digest(rows)},
+                    "ruleLayerSources": sources, "rows": {"made-up": ["", 0, "", ""]}}), encoding="utf-8")
+
+            opened, read_bytes = [], Path.read_bytes
+
+            def watched(path):
+                opened.append(Path(path).resolve())
+                return read_bytes(path)
+
+            command = ("scores", "--model", model, "--data", rows, "--rule-layer", snapshot, "--output", output)
+            with mock.patch.object(self.train, "HELDOUT", standin.resolve()), \
+                    mock.patch.object(Path, "read_bytes", watched):
+                names = [name(standin), str(standin)]   # from the root, and as a path of its own
+                with self.subTest("through a symbolic link"):
+                    names.append(name(link(os.symlink, standin, Path(directory) / "link.jsonl", self)))
+                for held in names:
+                    # After a source that is another file, which is opened and compared.
+                    write({name(source): digest(source), held: unlike})
+                    with self.assertRaises(SystemExit) as refusal:
+                        self.run_command(*command)
+                    self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, held)
+                self.assertIn(source.resolve(), opened)
+                self.assertNotIn(standin.resolve(), opened)
+                self.assertFalse(output.exists())
+                # The refusal is not what every snapshot gets. A source that is another file is compared,
+                write({name(source): unlike})
+                with self.assertRaises(ValueError) as stale:
+                    self.run_command(*command)
+                self.assertIn("older than", str(stale.exception))
+                # and one that the bundle replaced stands for no file: nothing is opened for it.
+                write({name(source): digest(source), name(standin): "stub:made-up"})
+                self.assertEqual(self.run_command(*command), 0)
+                self.assertNotIn(standin.resolve(), opened)
+            self.assertTrue(output.exists())
+            self.assertEqual(standin.read_text(encoding="utf-8"), STAND_IN)
+
+    def test_a_report_records_the_digest_of_the_bytes_that_were_parsed(self):
+        """Every input through a pipe, which can be read once: a second read for the digest would find
+        nothing. The snapshot is compared with the rows that were parsed, and the report records the model,
+        the rows and the snapshot that were used. (The halves are not counted here: that takes real rows.)"""
+        if not Path("/dev/fd").is_dir():
+            self.skipTest("no /dev/fd here")
+        digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+        model = (ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json").read_bytes()
+        plan = (HERE / "acceptance-plan.json").read_bytes()
+        ids = ["made-up-%d" % number for number in range(4)]
+        rows = "".join(json.dumps({"id": name, "text": "x", "scenario": "scenario of " + name}) + "\n"
+                       for name in ids).encode("utf-8")
+        row_pipe = self.piped(rows)
+        relative = self.train.relative
+        snapshot = json.dumps({"format": "nuni-retrieval-v5-rule-layer-v3", "data": {relative(row_pipe): digest(rows)},
+                               "ruleLayerSources": {}, "rows": {name: ["", 0, "", ""] for name in ids}}).encode("utf-8")
+        model_pipe, plan_pipe, snapshot_pipe = self.piped(model), self.piped(plan), self.piped(snapshot)
+        half = {"within": True, "pureNegativeAdditionRate": 0.0, "regressionRate": 0.0, "servedByBaseline": 0.0,
+                "servedWithStudent": 0.0, "additionPrecisionAnySupport": 1.0}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report.json"
+            with mock.patch.object(self.train, "cross_job", return_value={"seen": {"within": True}, "unseen": half}):
+                self.assertEqual(self.run_command("crossvalidate", "--model", model_pipe, "--plan", plan_pipe,
+                                                  "--validation", row_pipe, "--rule-layer", snapshot_pipe,
+                                                  "--output", output), 0)
+            report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report["modelSha256"], digest(model))
+        self.assertEqual(report["data"], {"validation": {relative(row_pipe): digest(rows)},
+                                          "ruleLayer": {relative(snapshot_pipe): digest(snapshot)}})
+        # The plan is not in this report; `fit` records it, from the same one read.
+        self.assertEqual(self.train.input_digest(plan_pipe), digest(plan))
+
+    def test_an_input_that_is_named_twice_has_to_be_the_same_both_times(self):
+        """One digest stands for an input in a report. A pipe that is named twice is empty the second time."""
+        if not Path("/dev/fd").is_dir():
+            self.skipTest("no /dev/fd here")
+        model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
+        rows = b'{"id": "made-up", "text": "x"}\n'
+        with tempfile.TemporaryDirectory() as directory:
+            output, pipe = Path(directory) / "out.jsonl", self.piped(rows)
+            with self.assertRaises(SystemExit) as failure:
+                self.run_command("scores", "--model", model, "--data", pipe, "--data", pipe, "--output", output)
+            self.assertIn("read twice", str(failure.exception))
+            self.assertFalse(output.exists())
+            # A file that is named twice is the same both times,
+            file = Path(directory) / "rows.jsonl"
+            file.write_bytes(rows)
+            self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--data", file,
+                                              "--output", output), 0)
+            self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
+            # and each command starts anew: the file may have changed since the command before.
+            file.write_bytes(rows + rows.replace(b"made-up", b"made-up-2"))
+            self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--output", output), 0)
+            self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
 
 
 if __name__ == "__main__":

@@ -77,10 +77,6 @@ CROSS_VALIDATION_SEED = 20261206
 ACCEPTANCE_LIMITS = {"pureNegativeAdditionRate": 0.05, "regressionRate": 0.01}
 
 
-def sha256(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def relative(path: Path) -> str:
     """Path from the repository root, as evaluate.mjs names a file (also one outside the repository)."""
     return Path(os.path.relpath(path.resolve(), ROOT)).as_posix()
@@ -110,15 +106,44 @@ def refuse_heldout(paths) -> None:
         raise SystemExit(HELDOUT_REFUSAL)
 
 
+# The digest of every input of the command, by its path as it was given: taken by read_input() from the
+# bytes it parsed. main() starts each command with none.
+INPUT_DIGESTS: dict[str, str] = {}
+
+
 def read_input(path: Path) -> str:
     """The text of an input file; every input is read here, once. The path is checked before the file is
     opened, and what is parsed are the bytes whose digest was checked: the bytes of the held-out set are
-    refused under any name, also when they arrive through a pipe."""
+    refused under any name, also when they arrive through a pipe. The digest is kept, so what a report
+    records for an input (input_digest) is the digest of the bytes that were used."""
     refuse_heldout([path])
     data = Path(path).read_bytes()
-    if "sha256:" + hashlib.sha256(data).hexdigest() == heldout_sha256():
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    if digest == heldout_sha256():
         raise SystemExit(HELDOUT_REFUSAL)
+    if INPUT_DIGESTS.setdefault(str(path), digest) != digest:
+        # Named twice, and other bytes the second time (a pipe, a file that was changed): one digest
+        # cannot stand for both.
+        raise SystemExit("an input was read twice and was not the same both times: " + str(path))
     return data.decode("utf-8")
+
+
+def input_digest(path: Path) -> str:
+    """The digest of the bytes read_input() parsed for this path. No input is opened again for it, so a
+    path that was not read is an error here."""
+    return INPUT_DIGESTS[str(path)]
+
+
+def recorded(files) -> dict[str, str]:
+    """For a report: each input by its name in the repository, with the digest of the bytes that were read."""
+    return {relative(file): input_digest(file) for file in files}
+
+
+def sha256(path: Path) -> str:
+    """The digest of a file that is not an input and is not parsed: a source that a rule-layer snapshot
+    names, or the model just written. Its path is looked at like an argument before the file is opened."""
+    refuse_heldout([path])
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -483,9 +508,10 @@ def load_rule_layer(path: Path, files: list[Path]) -> dict:
     snapshot = json.loads(read_input(path))
     if snapshot.get("format") != "nuni-retrieval-v5-rule-layer-v3":
         raise ValueError("rule-layer file has another format: run `node evaluate.mjs rules` again")
-    for file in files:
-        if snapshot["data"].get(relative(file)) != sha256(file):
+    for file in files:   # read before this by the caller: the digest is that of the rows it parsed
+        if snapshot["data"].get(relative(file)) != input_digest(file):
             raise ValueError("rule-layer file was not produced from " + relative(file))
+    # The sources are paths the snapshot holds, not arguments: sha256() looks at each before it opens it.
     for source, digest in snapshot["ruleLayerSources"].items():
         if not digest.startswith("stub:") and sha256(ROOT / source) != digest:
             raise ValueError("rule-layer file is older than " + source + ": run `node evaluate.mjs rules` again")
@@ -610,9 +636,8 @@ def command_fit(args) -> int:
         model["need"]["threshold"] = round(float(expit(point["needBoundary"])), 6)
     if point["suggestionFloor"] is not None:
         model["suggestionFloorLogit"] = point["suggestionFloor"]
-    data = {"train": {relative(file): sha256(file) for file in args.train},
-            "validation": {relative(file): sha256(file) for file in args.validation},
-            "ruleLayer": {relative(args.rule_layer): sha256(args.rule_layer)}}
+    data = {"train": recorded(args.train), "validation": recorded(args.validation),
+            "ruleLayer": recorded([args.rule_layer])}
     weights_by_file = {relative(file): weight for file, weight in zip(args.train, file_weights)}
     model["training"] = {
         "teacher": "assistant-teacher-synthetic",
@@ -662,7 +687,7 @@ def command_fit(args) -> int:
         "modelId": model["modelId"], "modelSha256": sha256(args.output), "modelBytes": args.output.stat().st_size,
         "featureVersion": FEATURE_VERSION,
         "data": {**data, "trainRows": len(train), "validationRows": len(validation_rows),
-                 "rowWeights": weights_by_file, "acceptancePlanSha256": sha256(args.plan)},
+                 "rowWeights": weights_by_file, "acceptancePlanSha256": input_digest(args.plan)},
         "search": {"distinctTrainingFeatures": len(frequency), "iterationLimit": ITERATIONS,
                    "regularizationAndPositiveWeight": [strip(entry) for entry in grid],
                    "minimumDocumentFrequency": [strip(entry) for entry in sizes], "coverageFloors": floors,
@@ -776,9 +801,8 @@ def command_crossvalidate(args) -> int:
     negatives, regressions = column("pureNegativeAdditionRate"), column("regressionRate")
     report = {
         "format": "nuni-retrieval-v5-calibration-cv-v2",
-        "modelId": model["modelId"], "modelSha256": sha256(args.model),
-        "data": {"validation": {relative(file): sha256(file) for file in args.validation},
-                 "ruleLayer": {relative(args.rule_layer): sha256(args.rule_layer)}},
+        "modelId": model["modelId"], "modelSha256": input_digest(args.model),
+        "data": {"validation": recorded(args.validation), "ruleLayer": recorded([args.rule_layer])},
         "method": "the scenarios of the validation rows are split in half at random; the operating-point rule of "
                   "`fit` sees every validation row outside the unseen half, and its choice is counted on the "
                   "unseen half; the weights are the artifact's and are not fitted again",
@@ -841,6 +865,7 @@ def main() -> int:
     args = parser.parse_args()
     refuse_heldout(path for value in vars(args).values()
                    for path in (value if isinstance(value, list) else [value]) if isinstance(path, Path))
+    INPUT_DIGESTS.clear()
     return args.run(args)
 
 
