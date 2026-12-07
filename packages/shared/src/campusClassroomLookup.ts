@@ -569,11 +569,14 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
   query: rawQuery,
   locations,
   publicNameLocations = locations,
+  intent = 'classroom',
 }: {
   schoolId: string | null | undefined;
   query: unknown;
   locations: readonly T[];
   publicNameLocations?: readonly CampusMapPlaceLike[];
+  /** Public search may retain primary building candidates alongside exact public places. */
+  intent?: 'classroom' | 'public-search';
 }): CampusClassroomResolution<T> {
   const query = normalizeCampusClassroomQuery(rawQuery);
   if (!query) return { query, status: 'empty', matches: [] };
@@ -714,9 +717,12 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     const [match] = matches;
     // An inferred room (including a primary building-prefix or verified-code
     // match) must yield to another exact public name, even a non-classroom POI.
-    // Preserve a primary match whose own public name is exactly the query.
+    // A general public search instead keeps primary candidates so its caller
+    // can show both places as ambiguous, not silently prefer a transit stop.
+    // Catalog/alias fallback vetoes remain identical for both intents.
     const publicNameQuery = comparablePublicName(rawQuery);
-    const inferredDestination = matchKind !== 'primary' || comparablePublicName(match.name) !== publicNameQuery;
+    const inferredDestination = matchKind !== 'primary' ||
+      (intent === 'classroom' && comparablePublicName(match.name) !== publicNameQuery);
     // A formatting-tolerant venue fallback must not outrank a public POI
     // whose exact name differs only in the same punctuation spacing.
     const publishedMatch = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(match.id) : undefined;
