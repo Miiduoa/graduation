@@ -837,11 +837,38 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
   });
   const run = (script: string, parameters: string[], from = folder) =>
     spawnSync(process.execPath, [join(from, script), ...parameters], { encoding: 'utf8', timeout: 60_000 });
-  // evaluate.mjs with a file piped into it by a shell. (What spawnSync() passes as input arrives on a
-  // socket, which cannot be opened by the name /dev/stdin.)
+  // A file piped into a command by a shell. (What spawnSync() passes as input arrives on a socket, which
+  // cannot be opened by the name /dev/stdin, and a named FIFO would block a second open instead of reading
+  // nothing.) The script is a fixed string; the file and the command are positional parameters, which the
+  // shell quotes: nothing in them is expanded. The case below holds this.
+  const pipeInto = (file: string, command: string[]) =>
+    spawnSync('/bin/sh', ['-c', 'cat "$0" | "$@"', file, ...command], { encoding: 'utf8', timeout: 60_000 });
   const piped = (file: string, parameters: string[]) =>
-    spawnSync('/bin/sh', ['-c', 'cat "$0" | "$@"', file, process.execPath, join(folder, 'evaluate.mjs'), ...parameters],
-      { encoding: 'utf8', timeout: 60_000 });
+    pipeInto(file, [process.execPath, join(folder, 'evaluate.mjs'), ...parameters]);
+
+  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('pipes a file without expanding its name or the arguments', () => {
+    // Any expansion would create this file in the directory the shell runs in or in the scratch tree.
+    const marker = `nuni-pipe-expanded-${process.pid}`;
+    const traces = [join(process.cwd(), marker), join(folder, marker)];
+    const strange = join(folder, `name with 'quotes' $(touch ${marker}) ; *`);
+    const content = 'first line\nsecond line with $HOME and `id`\n';
+    writeFileSync(strange, content);
+    const parameters = ['a b', "'q'", '"d"', '$HOME', '`touch ' + marker + '`', `$(touch ${marker})`, ';echo x', '*', '|', ''];
+    const probe = `const fs = require('node:fs');
+      const fifo = fs.fstatSync(0).isFIFO();
+      const first = fs.readFileSync('/dev/stdin', 'utf8');
+      const second = fs.readFileSync('/dev/stdin', 'utf8');
+      process.stdout.write(JSON.stringify({ argv: process.argv.slice(1), fifo, first, second }));`;
+    const done = pipeInto(strange, [process.execPath, '-e', probe, ...parameters]);
+    try {
+      expect([done.status, done.stderr]).toEqual([0, '']);
+      expect(JSON.parse(done.stdout)).toEqual({ argv: parameters, fifo: true, first: content, second: '' });
+      expect(traces.filter((trace) => existsSync(trace))).toEqual([]);
+    } finally {
+      rmSync(strange, { force: true });
+      for (const trace of traces) rmSync(trace, { force: true });
+    }
+  });
 
   it('runs from the scratch tree, and does not refuse a file that is not the stand-in', () => {
     // Also a path that is no file as it is given (a trailing slash) and another file as it is opened.
