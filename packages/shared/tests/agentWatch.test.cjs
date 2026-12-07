@@ -1171,3 +1171,71 @@ test('a name that ends in 吧 is tried as it was said before the 吧 is taken fo
   const jazzBar = watchFor('幫我留意爵士吧');
   assert.deepEqual(ids([jazz, jazzBar], '取消留意爵士吧'), [jazzBar.id]);
 });
+
+// ---------------------------------------------------------------------------
+// Eighth review, third part: a removal that says what stays.
+// ---------------------------------------------------------------------------
+test('parseAgentWatchRemoval: what is to stay is kept apart from what is to go', () => {
+  const read = (text) => W.parseAgentWatchRemoval(text);
+  // A clause beside the sentence.
+  for (const [text, kept] of [
+    ['除了實習，不用再留意了', '除了實習'],
+    ['不用留意了，只留實習', '只留實習'],
+    ['不用留意了，實習還是要留意', '實習還是要留意'],
+    ['不用留意了，留下獎學金就好', '留下獎學金就好'],
+    ['不用留意了，不過獎學金還是要', '不過獎學金還是要'],
+    ['學籍保留，不用留意了', '學籍保留'],
+  ])
+    assert.deepEqual(read(text), { all: false, topic: '', unnamed: true, kept }, text);
+  // In place of what is named.
+  assert.deepEqual(read('除了實習以外都不用留意了'), { all: false, topic: '除了實習以外都', unnamed: true, kept: '除了實習以外都' });
+  assert.deepEqual(read('不用再留意實習以外的了'), { all: false, topic: '實習以外', unnamed: true, kept: '實習以外的' });
+  assert.deepEqual(read('取消實習以外的留意'), { all: false, topic: '實習以外', unnamed: true, kept: '實習以外' });
+  assert.deepEqual(read('把除了實習以外的留意都刪掉'), { all: false, topic: '除了實習以外', unnamed: true, kept: '除了實習以外' });
+  assert.deepEqual(read('不用再留意意料之外了'), { all: false, topic: '意料之外', unnamed: true, kept: '意料之外' });
+  // "The rest" names none of them.
+  assert.deepEqual(read('除了實習之外，其他都不用留意了'), { all: false, topic: '', unnamed: true, kept: '除了實習之外，其他都' });
+  assert.deepEqual(read('只要留意實習就好，其他不用留意了'), { all: false, topic: '', unnamed: true, kept: '只要留意實習就好，其他' });
+  // One to go and one to stay: the topic is the one to go.
+  assert.deepEqual(read('不用留意獎學金了，實習還是要'), { all: false, topic: '獎學金', kept: '實習還是要' });
+  assert.deepEqual(read('實習還是要，獎學金不用留意了'), { all: false, topic: '獎學金', kept: '實習還是要' });
+  assert.deepEqual(read('不用再留意獎學金了，但實習要繼續'), { all: false, topic: '獎學金', kept: '但實習要繼續' });
+  assert.deepEqual(read('取消留意獎學金，實習留著'), { all: false, topic: '獎學金', kept: '實習留著' });
+  // The same characters inside a name, or a clause that says why, are not that.
+  assert.deepEqual(read('不用再留意繼續教育了'), { all: false, topic: '繼續教育' });
+  assert.deepEqual(read('不用留意繼續教育，太遠了'), { all: false, topic: '繼續教育，太遠' });
+  assert.deepEqual(read('不用再留意只有今天的優惠了'), { all: false, topic: '只有今天的優惠' });
+  assert.deepEqual(read('繼續教育，不用留意了'), { all: false, topic: '', unnamed: true, aside: '繼續教育' });
+  assert.deepEqual(read('只有今天的優惠，不用留意了'), { all: false, topic: '', unnamed: true, aside: '只有今天的優惠' });
+  assert.deepEqual(read('不用留意了，但丁的書已經買了'), { all: false, topic: '', unnamed: true, aside: '但丁的書已經買' });
+  assert.deepEqual(read('不用留意了，獎學金已經公布了'), { all: false, topic: '', unnamed: true, aside: '獎學金已經公布' });
+  assert.deepEqual(read('不用留意獎學金了，我已經找到了'), { all: false, topic: '獎學金了，我已經找到' });
+  assert.deepEqual(read('不用留意獎學金、實習了'), { all: false, topic: '獎學金、實習' });
+});
+
+test('agentWatchesMatchingRemoval removes nothing that is to stay, and agentWatchesKept names what stays', () => {
+  const watch = (topic) => watchFor(`幫我留意${topic}`);
+  const list = ['獎學金', '實習', '但丁', '意料之外', '學籍保留'].map(watch);
+  const match = (text) => W.agentWatchesMatchingRemoval(list, W.parseAgentWatchRemoval(text)).map((found) => found.terms[0]);
+  const kept = (text) => W.agentWatchesKept(list, W.parseAgentWatchRemoval(text)).map((found) => found.terms[0]);
+  for (const text of ['除了實習，不用再留意了', '不用留意了，只留實習', '除了實習以外都不用留意了', '不用再留意實習以外的了', '取消實習以外的留意', '除了實習之外，其他都不用留意了']) {
+    assert.deepEqual(match(text), [], text);
+    assert.deepEqual(kept(text), ['實習'], text);
+  }
+  assert.deepEqual(kept('除了獎學金和實習，不用再留意了'), ['獎學金', '實習']);
+  assert.deepEqual(match('除了獎學金和實習，不用再留意了'), []);
+  // The one named to go, beside one that stays.
+  assert.deepEqual(match('不用留意獎學金了，實習還是要'), ['獎學金']);
+  assert.deepEqual(match('實習還是要，獎學金不用留意了'), ['獎學金']);
+  // A watch that goes by the very words said is the one named.
+  assert.deepEqual(match('不用再留意意料之外了'), ['意料之外']);
+  assert.deepEqual(match('學籍保留，不用留意了'), ['學籍保留']);
+  // With one watch on the list, what stays is still not removed.
+  const only = [watch('實習')];
+  assert.deepEqual(W.agentWatchesMatchingRemoval(only, W.parseAgentWatchRemoval('除了實習，不用再留意了')), []);
+  assert.deepEqual(W.agentWatchesMatchingRemoval(only, W.parseAgentWatchRemoval('除了獎學金，不用再留意了')), []);
+  assert.deepEqual(W.agentWatchesMatchingRemoval(only, W.parseAgentWatchRemoval('不用再留意了')), only);
+  // A sentence that says no such thing keeps nothing apart.
+  assert.deepEqual(kept('不用再留意獎學金了'), []);
+  assert.deepEqual(kept('取消所有留意'), []);
+});

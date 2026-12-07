@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { agentAskDefersToConversation, parseAgentAsk, type AgentAskReply } from '@campus/shared/src/agentAsk';
 import { agentDayStart, agentWhen } from '@campus/shared/src/agentPerception';
-import { upcomingAgentReminders, agentReminderRepeatLabel } from '@campus/shared/src/agentReminders';
+import { upcomingAgentReminders, agentReminderRepeatLabel, agentReminderTextAt } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
 import { useOptionalAgentPerception } from './AgentPerceptionContext';
@@ -434,7 +434,7 @@ export function AgentNoticed({
                     {reminders.map((reminder) => (
                       <li key={reminder.id}>
                         <span>
-                          <strong>{reminder.text}</strong>
+                          <strong>{agentReminderTextAt(reminder, now)}</strong>
                           <small>
                             {agentWhen(reminder.at, now)}
                             {reminder.repeat ? `・${agentReminderRepeatLabel(reminder.repeat)}重複` : ''}
@@ -446,7 +446,7 @@ export function AgentNoticed({
                             keepFocus(event, moreSummary);
                             perception.cancelReminders([reminder.id]);
                           }}
-                          aria-label={`取消提醒：${reminder.text}`}
+                          aria-label={`取消提醒：${agentReminderTextAt(reminder, now)}（${agentWhen(reminder.at, now)}）`}
                         >
                           取消
                         </button>

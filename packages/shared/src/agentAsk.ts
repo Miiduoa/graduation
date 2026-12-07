@@ -2,6 +2,7 @@ import { agentActivityAreaLabel, summarizeAgentActivity } from './agentActivity'
 import { activeAgentInsights } from './agentInsights';
 import {
   agentMemoriesNamed,
+  agentMemoriesNamedOnly,
   agentMemoryFromText,
   agentMemoryKindLabel,
   learnFromUtterance,
@@ -43,11 +44,15 @@ import {
 import {
   AGENT_REMINDER_MAX,
   AGENT_REMINDER_PLACEHOLDER,
+  agentEveningLeft,
   agentReminderRepeatLabel,
   agentReminderSentence,
+  agentReminderTextAt,
+  agentReminderTextOn,
   agentRemindersInScope,
   agentRemindersMatching,
   dueAgentReminders,
+  nextAgentReminderAt,
   parseAgentReminderRemoval,
   parseAgentReminderRequest,
   parseAgentWhen,
@@ -59,6 +64,7 @@ import {
 } from './agentReminders';
 import {
   AGENT_WATCH_MAX,
+  agentWatchesKept,
   agentWatchesMatchingRemoval,
   createAgentWatch,
   describeAgentWatch,
@@ -106,7 +112,8 @@ export type AgentAskIntent =
   | { type: 'remind_remove'; removal: AgentReminderRemoval }
   | { type: 'reminders' }
   | { type: 'remember'; candidate: AgentMemoryCandidate }
-  | { type: 'forget'; query: string }
+  /** `every`: the sentence said all of them ("把有關牛肉的都忘了"), so several that hold the words all go. */
+  | { type: 'forget'; query: string; every?: true }
   | { type: 'forget_all' }
   | { type: 'learned'; candidates: AgentMemoryCandidate[] };
 
@@ -293,6 +300,12 @@ const FORGET_FEELING =
   /^(?:(?:這|那)些)?(?:不開心|不愉快|不快樂|難過|傷心|煩惱|煩心|痛苦|討厭|不好|壞|悲傷|過去|以前|從前)(?:的)?(?:事情|事|回憶|記憶|東西)?$/u;
 /** What the topic of a "忘記…" opens with when it only says whose words they were: "我說過的關於宿舍" names 宿舍. */
 const FORGET_TOLD = new RegExp(`^(?:${FORGET_SAID})?(?:關於|有關(?![係聯心]))?`, 'u');
+/** "把微積分都忘掉": the 都 is the sentence's; the 都 of 京都 or 東京都 is the name's. */
+const FORGET_EVERY_AFTER = /(?<![京首成古故國帝東花港雨])(?:都|全部)$/u;
+/** "忘記所有關於宿舍的事": a quantity before 關於 or 有關 is the sentence's too. */
+const FORGET_EVERY_BEFORE = /^(?:所有|全部|一切)(?:的)?(?=關於|有關(?![係聯心]))/u;
+/** "忘記關於宿舍的所有事" */
+const FORGET_EVERY_OF = /的(?:所有|全部|一切)(?:事情|事|東西|內容)?$/u;
 /** What is left of "把全部刪掉" once the verb is taken off: a quantity, not something that was remembered. */
 const FORGET_NOTHING_NAMED = /^(?:你記得的|你記住的|關於我的|我的)?(?:全部|所有|一切)(?:的)?(?:事情|事|東西|內容|資料)?(?:都|全部)?$/u;
 /**
@@ -319,7 +332,7 @@ const ANSWER_LEAD =
 const ANSWER_TAIL = /[，,、\s]*(?:好了|就好|就行|就可以了?|(?:可以|好|行|ok)嗎|可以|吧|啦|喔|哦|啊|呀|囉|唷)+$/iu;
 
 /** What a caller passes of the assistant's state: the question it last asked, and what a sentence may point at. */
-type AskedState = Pick<AgentMindState, 'asked'> & Partial<Pick<AgentMindState, 'reminders' | 'memories'>>;
+type AskedState = Pick<AgentMindState, 'asked'> & Partial<Pick<AgentMindState, 'reminders' | 'memories' | 'world' | 'settings' | 'schoolId'>>;
 
 /** The question the assistant last asked, while it is still fresh. */
 function openAsked(state: AskedState | null | undefined, now: number): AgentAskedReminder | null {
@@ -368,15 +381,30 @@ function answerToAsked(input: string, now: number, state: AskedState | null | un
   const once = new RegExp(ONLY_ONCE.source, 'u').test(heard) || (IS_ENOUGH.test(heard) && !!day && day.dayless !== true);
   const repeating = once ? null : asked.repeat;
   const said = once ? heard.replace(ONLY_ONCE, '').trim() : heard;
+  // The timetable, where the caller has it: a class said in answer is one only when it is found there.
+  const world = state?.settings?.enabled && state.world && state.world.schoolId === state.schoolId ? state.world : null;
+  // "明天下課後" names no class; "最後一堂下課後" names one by its place; "英文下課後" by a title the timetable has.
+  // "我剛下課" and "老師說下課後" say something else.
+  const classKnown = (by: NonNullable<AgentReminderRequest['byClass']>) => {
+    if (!by.name || classPlace(by.name, by.anchor)) return true;
+    const { named, among } = world ? classesNamed(timetableClasses(world), by.name) : { named: [], among: [] };
+    return named.length > 0 || among.length > 0;
+  };
   const read = (sentence: string, at: number): AgentReminderRequest | null => {
     const first = parseAgentReminderRequest(sentence, at);
     // A repeat that was asked for stays: after "每天提醒我吃藥", "早上八點" is eight o'clock every day.
     const request = repeating && first && !first.repeat ? parseAgentReminderRequest(`${agentReminderRepeatLabel(repeating)}${sentence}`, at) : first;
-    if (!request || (request.at === null && request.anchor === null && !request.past)) return null;
-    if (request.text === AGENT_REMINDER_PLACEHOLDER || (!nameless && flat(request.text) === flat(asked.text))) return request;
+    if (!request || (request.at === null && request.anchor === null && !request.past && !request.byClass)) return null;
+    const known = !!request.byClass && classKnown(request.byClass);
+    // "我剛下課": the words before 下課 are no class, and with nothing after it they are no task either.
+    if (request.byClass && !known && !request.byClass.task) return null;
+    // "英文下課後" / "明天下課後": only a class is said, by its name or its day, and that is the time asked for.
+    // "英文下課後交作業", of the task asked about, says the same.
+    const byClass = known && (!request.byClass!.task || (!nameless && flat(request.byClass!.task) === flat(asked.text)));
+    if (request.text === AGENT_REMINDER_PLACEHOLDER || byClass || (!nameless && flat(request.text) === flat(asked.text))) return request;
     // "設定提醒" → "明天九點交作業": the task comes with the time. What is left must not hold a second time
     // ("九點還是十點"), and must be something to do. A reminder that is already set takes only a new time.
-    return nameless && !moved && request.text.length >= 2 && !parseAgentWhen(request.text, at) && !NOT_AN_ANSWER.test(heard) && !NOT_A_TASK.test(request.text)
+    return nameless && !moved && request.text.length >= 2 && !parseAgentWhen(request.text, at, { strict: true }) && !NOT_AN_ANSWER.test(heard) && !NOT_A_TASK.test(request.text)
       ? request
       : null;
   };
@@ -404,15 +432,52 @@ function answerToAsked(input: string, now: number, state: AskedState | null | un
     const kept = agentDayStart(found.at) + (moved.at - agentDayStart(moved.at));
     if (kept > now) found = { ...found, at: kept };
   }
+  // "晚上", said once the evening has come to a question about a thing of today or tomorrow ("準備明天的考試"):
+  // what is left of this evening, for the next one would come too late.
+  if (!moved && !nameless && found.text === AGENT_REMINDER_PLACEHOLDER && found.at !== null && !(found.repeat ?? repeating)) {
+    const only = parseAgentWhen(asRequest ? said : words, now);
+    const left = only && only.at === found.at ? agentEveningLeft(only, asked.text, asked.said ?? asked.at, now) : only;
+    if (left && left !== only) found = { ...found, at: left.at, exact: false };
+  }
+  // "英文下課後", of a task asked about: the task is that one. The words before 下課 stay with it for a
+  // timetable that has no such class, as they do in "英文下課後提醒我交作業".
+  const classOnly = !!found.byClass && !found.byClass.task;
+  const timeOnly = found.text === AGENT_REMINDER_PLACEHOLDER || classOnly;
+  // "下課後", of a reminder set for another day: the class of that day, as "十點" is ten o'clock on it. Where
+  // the timetable shows none, the reminder stays as it is.
+  const itsDay =
+    moved &&
+    Number.isFinite(moved.at) &&
+    found.at === null &&
+    found.anchor &&
+    found.byClass?.day === undefined &&
+    !(found.repeat ?? repeating) &&
+    agentDayStart(moved.at) > agentDayStart(now)
+      ? { day: agentDayStart(moved.at), at: moved.at, anchor: found.anchor }
+      : null;
+  const byClass = itsDay
+    ? { anchor: itsDay.anchor, name: found.byClass?.name ?? '', task: nameless ? '' : asked.text, day: itsDay.day }
+    : found.byClass
+      ? classOnly && !nameless
+        ? { ...found.byClass, task: asked.text }
+        : found.byClass
+      : null;
   return {
-    text: found.text === AGENT_REMINDER_PLACEHOLDER ? asked.text : agentPlainText(found.text, 80),
-    at: found.at,
+    text:
+      found.text === AGENT_REMINDER_PLACEHOLDER || itsDay
+        ? asked.text
+        : agentPlainText(classOnly && !nameless ? `${found.text} ${asked.text}` : found.text, 80),
+    at: itsDay ? itsDay.at : found.at,
     exact: found.exact,
     past: found.past,
     repeat: found.repeat ?? repeating,
-    anchor: found.anchor,
+    anchor: itsDay ? null : found.anchor,
     ...(found.unkept ? { unkept: found.unkept } : {}),
     ...(moved ? { moves: moved.id } : {}),
+    // Only the time is said now: the words of the task are the ones asked about, said when they were.
+    ...(timeOnly && !nameless ? { said: asked.said ?? asked.at } : {}),
+    ...(byClass ? { byClass } : {}),
+    ...(found.shift !== undefined ? { shift: found.shift } : {}),
   };
 }
 
@@ -547,10 +612,15 @@ export function parseAgentAsk(input: string, now: number, state?: AskedState | n
     fronted;
   // Said object-first, "都" and "的事" belong to the sentence: "把微積分的事都忘掉" names 微積分, "把京都忘掉" names 京都.
   // Whose words they were is not the topic either: "把我說過的關於宿舍的事都忘掉" names 宿舍.
+  const captured = forget ? forget[1].trim() : '';
+  // "把有關牛肉的都忘了" / "忘記所有關於宿舍的事" / "忘記關於宿舍的所有事": every one of them, said so.
+  const every = (forget === fronted && FORGET_EVERY_AFTER.test(captured)) || FORGET_EVERY_BEFORE.test(captured) || FORGET_EVERY_OF.test(captured);
   const forgotten = forget
-    ? (forget === fronted ? forget[1].replace(/(?<![京首成古故國帝東花港雨])(?:都|全部)$/u, '').replace(/的(?:事情|事)$/u, '') : forget[1])
+    ? (forget === fronted ? captured.replace(FORGET_EVERY_AFTER, '').replace(/的(?:事情|事)$/u, '') : captured)
         .trim()
+        .replace(FORGET_EVERY_BEFORE, '')
         .replace(FORGET_TOLD, '')
+        .replace(FORGET_EVERY_OF, '')
         .replace(/的(?:事情|事)?$/u, '')
         .trim()
     : '';
@@ -558,11 +628,13 @@ export function parseAgentAsk(input: string, now: number, state?: AskedState | n
   // "關於" or "這件事" naming a memory), 忘了 and 忘記 ask for something to be forgotten when it is something
   // that was remembered, or, after 忘記, a thing about the person ("忘記我喜歡拿鐵"); what was forgotten to
   // be said or asked never is.
-  const lapse =
+  const plainly =
     !!forget &&
     forget !== fronted &&
     /^(?:忘記|忘了)(?!掉|我說過的|我說的|關於|有關)/u.test(plain) &&
-    !/(?:吧|的?(?:記憶|這件事|那件事))$/u.test(plain) &&
+    !/(?:吧|的?(?:記憶|這件事|那件事))$/u.test(plain);
+  const lapse =
+    plainly &&
     (/^(?:說|講|跟|和|告訴|問|提到?)/u.test(forgotten) ||
       (Array.isArray(state?.memories) && !agentMemoriesNamed(state.memories, forgotten).length && !(/^忘記/u.test(plain) && /^我/u.test(forgotten))));
   if (
@@ -573,15 +645,22 @@ export function parseAgentAsk(input: string, now: number, state?: AskedState | n
     !FORGET_FEELING.test(forgotten) &&
     // "你忘了我對花生過敏" / "你忘記提醒我了" tell the assistant what it forgot. Asking it to forget says 請, or 忘掉.
     !/^(?:你|妳)(?:忘了|忘記)/u.test(plain) &&
-    // "忘記帶傘" / "忘記交作業了" / "忘了提醒我交作業" / "忘記你是誰" report a lapse or ask something; they are not instructions.
-    !/^(?:帶|拿|交|寫|做|去|你|妳|吃|關|開|鎖|繳|買|回|(?:提醒|通知|告訴)(?:我|你|妳))/u.test(forgotten) &&
+    // "忘記帶傘" / "忘記交作業了" / "忘了提醒我交作業" / "忘記你是誰" report a lapse or ask something; they are not
+    // instructions. Told to forget in so many words ("忘掉拿鐵", "把拿鐵忘掉", "請忘記拿鐵", "忘記：拿鐵"),
+    // something that is remembered may begin the same way: the 拿 of 拿鐵, with "喜歡拿鐵" held.
+    (!/^(?:帶|拿|交|寫|做|去|你|妳|吃|關|開|鎖|繳|買|回|(?:提醒|通知|告訴)(?:我|你|妳))/u.test(forgotten) ||
+      ((!plainly || /^(?:忘記|忘了)\s*[:：]/u.test(plain)) &&
+        /^[帶拿交寫做去吃關開鎖繳買回]/u.test(forgotten) &&
+        Array.isArray(state?.memories) &&
+        agentMemoriesNamed(state.memories, forgotten).length > 0)) &&
     !/了$|密碼|帳號|帳密/u.test(forgotten) &&
     !FORGET_NOTHING_NAMED.test(forget[1].trim()) &&
     // "把提醒刪掉" is about a reminder or a watch, not about something remembered.
     (/^(?:請)?(?:你)?(?:忘記|忘掉|忘了|不要記|別記|不用記)/u.test(plain) || !/(?:提醒|留意)(?:事項|項目|清單|列表)?(?:都|全部)?$/u.test(forget[1].trim())) &&
     !FORGET_UNNAMED.test(forgotten)
-  )
-    return { type: 'forget', query: forgotten };
+  ) {
+    return { type: 'forget', query: forgotten, ...(every ? { every: true as const } : {}) };
+  }
 
   const remember =
     /^(?:請|麻煩)?(?:你)?(?:幫我)?(?:要)?(記住|記下來|記下|記一下|記起來|記著|記得)(偏好|目標|備註|筆記)?(?:這件事)?([:：，,\s]*)(.{2,120})$/u.exec(q);
@@ -909,7 +988,7 @@ function reminderTimes(request: AgentReminderRequest, now: number, tonight: bool
  * said back; null when no wording is that sure (two reminders that say the same).
  */
 function cancelSentence(live: readonly AgentReminder[], item: AgentReminder, now: number, otherwise: readonly string[] = []): string | null {
-  const named = `取消提醒${item.text}`;
+  const named = `取消提醒${agentReminderTextAt(item, now)}`;
   // By when it is due: for a reminder whose words name nothing ("時間到了"), or say what another one says.
   // The date is said as it is ("12月8日"), not as 明天: the sentence may be used after midnight.
   const due = new Date(item.at + 8 * HOUR);
@@ -1015,7 +1094,9 @@ function lastReminded(state: AgentMindState, now: number): string | null {
     const moment = Math.max(item.createdAt, item.at <= now ? item.at : -Infinity);
     if (!(moment <= now) || now - moment > DAY || moment <= latest) continue;
     latest = moment;
-    text = item.text;
+    // Asked for again on another day, it is the task as it reads by now; one that repeats spoke from the day
+    // it last came on.
+    text = item.text === AGENT_REMINDER_PLACEHOLDER ? item.text : item.repeat ? agentReminderTextOn(item.text, moment, now) : agentReminderTextAt(item, now);
   }
   return text !== null && text !== AGENT_REMINDER_PLACEHOLDER ? text : null;
 }
@@ -1064,6 +1145,161 @@ function dropAsked(
     };
   const what = asked.text === AGENT_REMINDER_PLACEHOLDER ? '這個提醒就先不設' : `「${agentPlainText(asked.text, 40)}」就先不設提醒`;
   return { state: closed, reply: reply(`好，${what}。${set ? '已經設好的提醒都沒有動。' : ''}`, { suggestions }) };
+}
+
+/** The classes the timetable shows, as far as it was read. */
+function timetableClasses(world: AgentWorld): AgentSignal[] {
+  return world.signals.filter(
+    (signal) =>
+      signal.domain === 'class' && signal.state !== 'cancelled' && signal.startsAt !== null && signal.endsAt !== null && typeof signal.title === 'string',
+  );
+}
+
+/** The class running or coming today: what "下課後" and "上課前" mean with nothing said of which class. */
+function nearestClass(world: AgentWorld, anchor: 'after_class' | 'before_class', now: number): AgentSignal | null {
+  const classes = readAgentNow(world, now).today.filter((signal) => signal.domain === 'class');
+  const running = classes.find((signal) => signal.startsAt! <= now);
+  const coming = classes.find((signal) => signal.startsAt! > now);
+  return (anchor === 'after_class' ? (running ?? coming) : coming) ?? null;
+}
+
+/**
+ * The meetings of the course that words before 下課 or 上課前 name ("英文" of "英文下課後", "請 第二節英文"): the
+ * course whose title closes them, as it is written ("英文二" for 英文（二）) or without its number ("英文"), the
+ * longest such; or the only course whose title holds them ("微積" of 微積分). Several courses that merely hold
+ * them ("物理" of 普通物理 and 物理實驗) are not told apart here: their meetings come back as `among`, and none
+ * is named. Anything else there ("第一節", "最後一堂課") names none.
+ */
+function classesNamed(classes: readonly AgentSignal[], words: string): { named: AgentSignal[]; among: AgentSignal[] } {
+  const squash = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+  // Brackets and marks are not said aloud.
+  const plain = (value: string) => squash(value).replace(/[()[\]{}<>【】〔〕「」『』《》〈〉\-–—_·・:：,，、.。]/gu, '');
+  const said = plain(words).replace(/課$/u, '');
+  if (said.length < 2) return { named: [], among: [] };
+  const base = (title: string) =>
+    plain(squash(title).replace(/[([{【〔].*$/u, '')).replace(/(?:[0-9一二三四五六七八九十上下甲乙丙]|(?<=\p{Script=Han})(?:i{1,3}|iv|v))+$/u, '');
+  const closes = (signal: AgentSignal) =>
+    Math.max(0, ...[plain(signal.title), base(signal.title)].filter((title) => title.length >= 2 && said.endsWith(title)).map((title) => title.length));
+  const longest = Math.max(0, ...classes.map(closes));
+  if (longest) return { named: classes.filter((signal) => closes(signal) === longest), among: [] };
+  const holding = classes.filter((signal) => plain(signal.title).includes(said));
+  return new Set(holding.map((signal) => plain(signal.title))).size === 1 ? { named: holding, among: [] } : { named: [], among: holding };
+}
+
+/**
+ * "最後一堂" / "第一堂課" / "第二堂" / "下一堂課", said before 下課 or 上課前: a class by its place in the day.
+ * 節 counts periods, which need not be classes: only "最後一節", and "第一節" before a class begins, are read so.
+ */
+function classPlace(words: string, anchor: 'after_class' | 'before_class'): { nth: number | 'last' | 'next'; said: string } | null {
+  const text = words.replace(/\s+/gu, '').replace(/^的/u, '');
+  if (/^最後(?:一|那)?[堂節]課?$/u.test(text)) return { nth: 'last', said: '最後一堂' };
+  if (/^下一?[堂節]課?$/u.test(text)) return { nth: 'next', said: '下一堂' };
+  const nth = /^第([一二三四五六七八九])堂課?$/u.exec(text) ?? (anchor === 'before_class' ? /^第(一)節課?$/u.exec(text) : null);
+  return nth ? { nth: DIGIT[nth[1]], said: `第${nth[1]}堂` } : null;
+}
+
+/**
+ * The class a reminder is asked by, where its words say which: named ("英文下課後提醒我交作業"), on a day
+ * ("明天下課後", "今天上課前"), or both ("明天物理下課後"). Returns the request as it reads by that class, and
+ * the meeting meant: of a class named, its next one that has yet to end (or to begin), on the day said where
+ * one is; with only a day said, today's class running or coming, and on a later day the last class to end, or
+ * the first to begin (`place` then says so, where the day has several).
+ *
+ * `target` is null where the class is in the timetable and no meeting of it is ahead (today, when today is
+ * said): another class is not put in its place, and the time is asked for. On a later day that shows no such
+ * meeting, the request stays as the day alone reads; `absent` then names what the timetable does not show
+ * there, said only of a day the reading reaches (one with a class on it or after it). Null where the words
+ * settle nothing: no course is by that name.
+ *
+ * Words that several courses hold ("物理", of 普通物理 and 物理實驗) mean the one of them running or coming next
+ * today, or the only one of them meeting on the day said. Where that settles none, which one is not guessed:
+ * `among` lists them, to be asked about (`idle`: today was said and none of them has a meeting left), and on
+ * a later day the request stays as the day alone reads.
+ *
+ * A class said by its place ("最後一堂下課後", "明天第一堂課上課前", "下一堂課下課後") is that one of the day
+ * said, or of today; `over` is the one meant when it is today's and no longer ahead.
+ */
+function classAskedBy(
+  world: AgentWorld,
+  request: AgentReminderRequest,
+  now: number,
+): {
+  request: AgentReminderRequest;
+  target: AgentSignal | null;
+  course: AgentSignal | null;
+  place: string;
+  absent: string;
+  among?: { courses: AgentSignal[]; idle: boolean };
+  over?: { signal: AgentSignal; place: string };
+} | null {
+  const said = request.byClass;
+  // Without a day, the class is when only where nothing else is.
+  if (!said || (said.day === undefined && (request.at !== null || request.anchor !== said.anchor))) return null;
+  const day = said.day ?? null;
+  const today = agentDayStart(now);
+  const classes = timetableClasses(world);
+  const ahead = (signal: AgentSignal) => (said.anchor === 'after_class' ? signal.endsAt! > now : signal.startsAt! > now);
+  const then = (signal: AgentSignal) => day === null || agentDayStart(signal.startsAt!) === day;
+  const byThat: AgentReminderRequest = {
+    ...request,
+    text: said.task || AGENT_REMINDER_PLACEHOLDER,
+    at: null,
+    exact: false,
+    past: false,
+    anchor: said.anchor,
+  };
+  // What the timetable does not show on a later day is said only as far as the reading goes.
+  const reached = day !== null && classes.some((signal) => agentDayStart(signal.startsAt!) >= day);
+  const dayName = day === null ? '' : agentWhen(day, now).replace(/\s*\d{1,2}:\d{2}$/u, '');
+  const placed = said.name ? classPlace(said.name, said.anchor) : null;
+  if (placed) {
+    const on = day ?? today;
+    const those = classes.filter((signal) => agentDayStart(signal.startsAt!) === on).sort((a, b) => a.startsAt! - b.startsAt!);
+    if (placed.nth === 'next') {
+      // The class after the one running: only today has one.
+      if (on !== today) return null;
+      return { request: byThat, target: those.find((signal) => signal.startsAt! > now) ?? null, course: null, place: '', absent: '' };
+    }
+    const later = (a: AgentSignal, b: AgentSignal) => (said.anchor === 'after_class' ? a.endsAt! > b.endsAt! : a.startsAt! > b.startsAt!);
+    const pick =
+      placed.nth === 'last' ? (those.length ? those.reduce((last, signal) => (later(signal, last) ? signal : last)) : null) : (those[placed.nth - 1] ?? null);
+    if (pick && ahead(pick)) return { request: byThat, target: pick, course: null, place: placed.said, absent: '' };
+    if (on === today) return { request: byThat, target: null, course: null, place: '', absent: '', ...(pick ? { over: { signal: pick, place: placed.said } } : {}) };
+    return { request, target: null, course: null, place: '', absent: !those.length && reached ? `我讀到的課表裡，${dayName}沒有課。` : '' };
+  }
+  if (said.name) {
+    const { named, among } = classesNamed(classes, said.name);
+    if (!named.length) {
+      if (!among.length) return null;
+      const only = (on: number) => {
+        const pool = among.filter((signal) => ahead(signal) && agentDayStart(signal.startsAt!) === on).sort((a, b) => a.startsAt! - b.startsAt!);
+        return { some: pool.length > 0, one: new Set(pool.map((signal) => signal.title)).size === 1 ? pool[0] : null };
+      };
+      const near = day === null || day === today ? nearestClass(world, said.anchor, now) : null;
+      const thatDay = only(day ?? today);
+      const target = (near && among.some((signal) => signal.id === near.id) ? near : null) ?? thatDay.one;
+      if (target) return { request: byThat, target, course: target, place: '', absent: '' };
+      if (day !== null && day !== today) return null;
+      const courses = among.filter((signal, index) => among.findIndex((other) => other.title === signal.title) === index);
+      return { request: byThat, target: null, course: null, place: '', absent: '', among: { courses, idle: day === today && !thatDay.some } };
+    }
+    const [target = null] = named.filter((signal) => ahead(signal) && then(signal)).sort((a, b) => a.startsAt! - b.startsAt!);
+    if (target || day === null || day === today) return { request: byThat, target, course: named[0], place: '', absent: '' };
+    return { request, target: null, course: named[0], place: '', absent: reached ? `我讀到的課表裡，${name(named[0])}${dayName}沒有課。` : '' };
+  }
+  if (day === null) return null;
+  if (day === today) return { request: byThat, target: nearestClass(world, said.anchor, now), course: null, place: '', absent: '' };
+  const those = classes.filter((signal) => then(signal) && ahead(signal)).sort((a, b) => a.startsAt! - b.startsAt!);
+  if (!those.length) return { request, target: null, course: null, place: '', absent: reached ? `我讀到的課表裡，${dayName}沒有課。` : '' };
+  // "明天下課後" is once that day's classes are over; "明天上課前" is before the first of them.
+  const target = said.anchor === 'after_class' ? those.reduce((last, signal) => (signal.endsAt! > last.endsAt! ? signal : last)) : those[0];
+  return {
+    request: byThat,
+    target,
+    course: null,
+    place: those.length > 1 ? (said.anchor === 'after_class' ? '最後一堂' : '第一堂') : '',
+    absent: '',
+  };
 }
 
 function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): { state: AgentMindState; reply: AgentAskReply } {
@@ -1117,15 +1353,34 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
       const removal = intent.removal;
       const targets = agentWatchesMatchingRemoval(state.watches, removal);
       const label = (watch: AgentWatch) => `「${watch.terms.join('、') || watch.text}」`;
+      // Each offered sentence is checked to remove exactly that watch when it is said back.
+      const removing = (watch: AgentWatch) => {
+        const sentence = watch.terms.length ? `不用再留意${watch.terms[0]}了` : '';
+        const parsed = sentence ? parseAgentWatchRemoval(sentence) : null;
+        const found = parsed ? agentWatchesMatchingRemoval(state.watches, parsed) : [];
+        return found.length === 1 && found[0].id === watch.id ? [sentence] : [];
+      };
+      // "除了實習，不用再留意了" / "不用留意了，只留實習" say what stays. Which of the others go is not said, so
+      // none does: they are told, and the sentences that remove them are offered.
+      const staying = removal.all !== true && removal.unnamed === true ? agentWatchesKept(state.watches, removal) : [];
+      if (!targets.length && staying.length) {
+        const others = state.watches.filter((watch) => !staying.includes(watch));
+        const kept = staying.slice(0, 6).map(label).join('、');
+        if (!others.length)
+          return { state, reply: reply(`${kept}我會繼續留意。除此之外我沒有在留意別的，所以沒有取消任何一項。`, { suggestions: ['你在留意什麼'] }) };
+        return {
+          state,
+          reply: reply(
+            `${kept}我會繼續留意，目前沒有取消任何一項。其他在留意的還有：${others.slice(0, 6).map(label).join('、')}${
+              others.length > 6 ? `等 ${others.length} 項` : ''
+            }，要我不再留意哪一項？`,
+            { suggestions: [...others.slice(0, 3).flatMap(removing), '你在留意什麼'] },
+          ),
+        };
+      }
       // "不用再留意了" with several watches on the list: it is asked which one, and nothing is removed.
       if (!targets.length && removal.all !== true && removal.unnamed === true && state.watches.length > 1) {
-        // Each offered sentence is checked to remove exactly that watch when it is said back.
-        const offers = state.watches.slice(0, 3).flatMap((watch) => {
-          const sentence = watch.terms.length ? `不用再留意${watch.terms[0]}了` : '';
-          const parsed = sentence ? parseAgentWatchRemoval(sentence) : null;
-          const found = parsed ? agentWatchesMatchingRemoval(state.watches, parsed) : [];
-          return found.length === 1 && found[0].id === watch.id ? [sentence] : [];
-        });
+        const offers = state.watches.slice(0, 3).flatMap(removing);
         return {
           state,
           reply: reply(
@@ -1136,14 +1391,12 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
           ),
         };
       }
-      // "不用留意了，獎學金已經公布了", with one watch, on 實習: what was said beside it is not that watch, so it
-      // stays, and the sentence that does remove it is offered.
-      if (!targets.length && removal.all !== true && removal.unnamed === true && removal.aside && state.watches.length === 1) {
+      // "不用留意了，獎學金已經公布了" / "除了獎學金，不用再留意了", with one watch, on 實習: what was said beside it
+      // is not that watch, so it stays, and the sentence that does remove it is offered.
+      if (!targets.length && removal.all !== true && removal.unnamed === true && (removal.aside || removal.kept) && state.watches.length === 1) {
         const only = state.watches[0];
-        const sentence = only.terms.length ? `不用再留意${only.terms[0]}了` : '';
-        const parsed = sentence ? parseAgentWatchRemoval(sentence) : null;
-        const found = parsed ? agentWatchesMatchingRemoval(state.watches, parsed) : [];
-        const sure = found.length === 1 && found[0].id === only.id;
+        const [sentence = ''] = removing(only);
+        const sure = sentence !== '';
         return {
           state,
           reply: reply(
@@ -1225,7 +1478,43 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
         reply: reply(state.memories.length ? `好，我把記得的 ${state.memories.length} 件事都忘了。` : '我本來就沒有記住任何關於你的事。'),
       };
     case 'forget': {
-      const targets = agentMemoriesNamed(state.memories, intent.query);
+      // By a word that several things hold ("忘記：喜歡"), none of them is named: they are told, and nothing
+      // goes. Said of all of them ("把有關牛肉的都忘了"), all of them go.
+      const found = agentMemoriesNamedOnly(state.memories, intent.query);
+      const targets = intent.every === true ? [...found.named, ...found.unsure] : found.named;
+      if (!targets.length && found.unsure.length) {
+        // Each sentence offered is checked to do what it says when it is said back: forget exactly that
+        // one, or all of these and nothing else.
+        const forgets = (sentence: string) => {
+          const parsed = parseAgentAsk(sentence, now, state);
+          if (parsed?.type !== 'forget') return [];
+          const again = agentMemoriesNamedOnly(state.memories, parsed.query);
+          return parsed.every === true ? [...again.named, ...again.unsure] : again.named;
+        };
+        const offers = found.unsure
+          .slice(0, 3)
+          .map((memory) => ({ memory, sentence: `忘記：${memory.text}` }))
+          .filter(({ memory, sentence }) => {
+            const gone = forgets(sentence);
+            return gone.length === 1 && gone[0].id === memory.id;
+          })
+          .map(({ sentence }) => sentence);
+        const all = `把有關${intent.query}的都忘掉`;
+        const everyone = forgets(all);
+        const allWorks = everyone.length === found.unsure.length && found.unsure.every((memory) => everyone.some((other) => other.id === memory.id));
+        return {
+          state,
+          reply: reply(
+            `我記的事情裡有 ${found.unsure.length} 件和「${agentPlainText(intent.query, 30)}」相近（${found.unsure
+              .slice(0, 5)
+              .map((memory) => `「${agentPlainText(memory.text, 30)}」`)
+              .join('、')}${found.unsure.length > 5 ? '…' : ''}），不確定你指的是哪一件，所以沒有刪除。請把要忘掉的那一件完整說出來${
+              allWorks ? `；都要忘掉的話，請說「${all}」` : ''
+            }。`,
+            { suggestions: [...offers, '你記得我什麼'] },
+          ),
+        };
+      }
       if (!targets.length)
         return { state, reply: reply(`我沒有記住和「${agentPlainText(intent.query, 30)}」有關的事。`, { suggestions: state.memories.length ? ['你記得我什麼'] : [] }) };
       return {
@@ -1236,10 +1525,25 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
     case 'remind_add': {
       // "明天九點再提醒我一次" names no task: it is the one reminded of last.
       const again = intent.request.again === true && intent.request.text === AGENT_REMINDER_PLACEHOLDER ? lastReminded(state, now) : null;
-      const request: AgentReminderRequest = again ? { ...intent.request, text: again } : intent.request;
-      // The reminder a question is asked about is kept, so that an answer of only a time completes it.
+      // Its words are as they read now, so a day they name is read from now, whatever time is said with them.
+      const stated: AgentReminderRequest = again ? { ...intent.request, text: again, said: now } : intent.request;
+      // "英文下課後提醒我交作業" / "明天下課後提醒我…": the class named, or the class of the day said, is the one
+      // meant, and neither its name nor the day is part of the task.
+      const meant = world ? classAskedBy(world, stated, now) : null;
+      const request: AgentReminderRequest = meant ? meant.request : stated;
+      // The reminder a question is asked about is kept, so that an answer of only a time completes it. Asked
+      // again, its words are still the ones said the first time.
       const asking = () =>
-        askInAgentMind(state, { text: request.text, repeat: request.repeat, ...(request.moves ? { moves: request.moves } : {}) }, now);
+        askInAgentMind(
+          state,
+          {
+            text: request.text,
+            repeat: request.repeat,
+            ...(request.moves ? { moves: request.moves } : {}),
+            ...(request.said !== undefined ? { said: request.said } : {}),
+          },
+          now,
+        );
       // A request with no body ("記得叫我") carries the placeholder text, which is not worth quoting back.
       const bodyless = request.text === AGENT_REMINDER_PLACEHOLDER;
       const label = bodyless ? '' : `「${agentPlainText(request.text, 40)}」`;
@@ -1255,30 +1559,84 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
       } else if (at === null && request.anchor && world && !readAgentNow(world, now).scheduleKnown) {
         unanchored = scheduleMissing(world).split('。')[0] + '。';
       }
+      // A class named, or the class of a day said, may meet on another day: the day is then said with the hour.
+      const clock = (time: number) => (agentDayStart(time) === agentDayStart(now) ? agentClock(time) : agentWhen(time, now));
+      const placed = (signal: AgentSignal, place: string) => `${agentWhen(signal.startsAt!, now).replace(/\s*\d{1,2}:\d{2}$/u, '')}${place}是${name(signal)}`;
+      const stretch = (minutes: number) =>
+        minutes % 60 === 0 ? `${minutes / 60} 小時` : minutes > 60 ? `${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分鐘` : `${minutes} 分鐘`;
+      let late = '';
       if (at === null && request.anchor && world) {
-        const classes = readAgentNow(world, now).today.filter((signal) => signal.domain === 'class');
-        const running = classes.find((signal) => signal.startsAt! <= now);
-        const coming = classes.find((signal) => signal.startsAt! > now);
-        const target = request.anchor === 'after_class' ? (running ?? coming) : coming;
+        const target = meant ? meant.target : nearestClass(world, request.anchor, now);
         if (target) {
-          at = request.anchor === 'after_class' ? target.endsAt! : Math.max(now + MINUTE, target.startsAt! - 10 * MINUTE);
-          anchored =
-            request.anchor === 'after_class'
-              ? `依你的課表，${name(target)}${agentClock(target.endsAt!)} 下課。`
-              : `依你的課表，${name(target)}${agentClock(target.startsAt!)} 上課，我提前 10 分鐘提醒。`;
+          const ends = request.anchor === 'after_class';
+          const point = ends ? target.endsAt! : target.startsAt!;
+          // "上課前半小時" / "下課十分鐘後": the stretch said, from the class time. With none said, the end of class
+          // itself, or ten minutes before it begins.
+          const shift = request.shift;
+          const due = shift === undefined ? (ends ? point : Math.max(now + MINUTE, point - 10 * MINUTE)) : point + shift * MINUTE;
+          const which = meant?.place ? placed(target, meant.place) : name(target);
+          const basis = `依你的課表，${which}${meant?.place ? `，${agentClock(point)}` : clock(point)} ${ends ? '下課' : '上課'}`;
+          if (due > now || request.repeat) {
+            // "每天上課前半小時", said twenty minutes before the class: a repeat begins at its next time.
+            at = due > now ? due : nextAgentReminderAt({ at: due, repeat: request.repeat }, now);
+            anchored =
+              shift === undefined
+                ? `${basis}${ends ? '' : '，我提前 10 分鐘提醒'}。`
+                : shift < 0
+                  ? `${basis}，我提前 ${stretch(-shift)}提醒。`
+                  : `${basis}，我在${ends ? '下課' : '上課'}後 ${stretch(shift)}提醒。`;
+          } else {
+            // "上課前半小時", said twenty minutes before the class: that time has gone by, and another is asked for.
+            late = `${basis}，提前 ${stretch(Math.abs(shift ?? 0))}（${agentClock(due)}）已經過了，`;
+          }
         }
       }
       if (at === null) {
+        // "物理下課後…", of 普通物理 and 物理實驗: the courses the words could mean, and a sentence for each that names it.
+        const unsure = meant?.among ?? null;
+        const held = unsure
+          ? `名稱有「${agentPlainText(request.byClass?.name ?? '', 20)}」的課${unsure.idle ? '' : '不只一門'}（${unsure.courses.slice(0, 4).map(name).join('、')}${
+              unsure.courses.length > 4 ? '…' : ''
+            }）`
+          : '';
+        const shifted = request.shift;
+        const moment =
+          shifted === undefined
+            ? request.anchor === 'after_class'
+              ? '下課後'
+              : '上課前'
+            : `${request.anchor === 'after_class' ? '下課' : '上課'}${shifted < 0 ? '前' : '後'}${Math.abs(shifted)}分鐘`;
+        const naming = (unsure && world ? unsure.courses.slice(0, 3) : []).flatMap((course) => {
+          const sentence = `${agentPlainText(course.title, 30)}${moment}提醒我${bodyless ? '' : request.text}`;
+          const back = parseAgentReminderRequest(sentence, now);
+          const read = back && world ? classAskedBy(world, back, now) : null;
+          // Offered only where it reads as that course, this task and this stretch.
+          return read?.course?.title === course.title && read.request.text === request.text && read.request.shift === shifted ? [sentence] : [];
+        });
+        const gone = meant?.over ?? null;
         const why = request.past
           ? `你說的時間已經過了，${label}要改成什麼時候提醒？`
           : unanchored
             ? `${unanchored}${label}要幾點提醒？`
+            : late
+              ? `${late}${label}要幾點提醒？`
+            : gone
+              ? `依你的課表，${placed(gone.signal, gone.place)}，${
+                  request.anchor === 'after_class' ? `${agentClock(gone.signal.endsAt!)} 已經下課了` : `${agentClock(gone.signal.startsAt!)} 已經上課了`
+                }，${label}要幾點提醒？`
+            : unsure
+              ? unsure.idle
+                ? `我讀到的課表裡，${held}今天接下來都沒有課可以對照，${label}要幾點提醒？`
+                : `我讀到的課表裡，${held}，不確定你指的是哪一門。請把課名說完整，或直接說${label || '這個提醒'}要幾點提醒。`
+            : meant?.course
+              ? `我讀到的課表裡，${name(meant.course)}${request.byClass?.day !== undefined ? '今天' : ''}接下來沒有課可以對照，${label}要幾點提醒？`
             : request.anchor
             ? `我在今天的課表裡找不到可以對照的課，${label}要幾點提醒？`
             : unkept
               ? `${unkept}，要一次一次設。${label}這一次要什麼時候提醒？`
               : `好，${label}要什麼時候提醒你？`;
-        return { state: asking(), reply: reply(why, { suggestions: reminderTimes(request, now, true) }) };
+        const times = reminderTimes(request, now, true);
+        return { state: asking(), reply: reply(why, { suggestions: naming.length ? [...naming, times[0]] : times }) };
       }
       // A time that is not ahead of now is refused before the list is even looked at.
       if (!Number.isFinite(at) || at <= now)
@@ -1295,13 +1653,17 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
         return {
           state,
           reply: reply(
-            `${label || '這個提醒'}已經設在${agentWhen(moved.at, now)}${
+            `${request.byClass && !anchored ? meant?.absent || '我讀到的課表裡對照不到你說的課。' : ''}${label || '這個提醒'}已經設在${agentWhen(moved.at, now)}${
               moved.repeat ? `（${agentReminderRepeatLabel(moved.repeat)}重複）` : ''
             }，沒有更動。`,
             { suggestions: ['我有哪些提醒'], basis: '提醒存在這台裝置' },
           ),
         };
-      const result = remindInAgentMind(moved ? cancelAgentReminders(state, [moved.id], now) : state, { text: request.text, at, repeat: request.repeat }, now);
+      // "準備明天的考試", set for another day than it was said on, says which day that was: 明天 would mean a
+      // different one by then. Said in one breath with its time ("明天早上提醒我今天要交作業"), 今天 by itself
+      // speaks from the day the reminder comes; in a task that was said before its time, from the day it was said.
+      const named = request.repeat ? request.text : agentPlainText(agentReminderTextOn(request.text, request.said ?? now, at, request.said ?? at), 80);
+      const result = remindInAgentMind(moved ? cancelAgentReminders(state, [moved.id], now) : state, { text: named, at, repeat: request.repeat }, now);
       if (!result.reminder) {
         // Counted the way the list counts them, so the number matches what the user can cancel.
         const live = liveReminders(state, now);
@@ -1321,10 +1683,12 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
       // A time the assistant picked can be changed by saying one: the reminder stays in mind for that.
       const picked = !anchored && !request.exact && !request.anchor;
       const lines = [
-        `好，${moved ? '改成' : ''}${agentWhen(result.reminder.at, now)} 提醒你${label}${
+        // The task as it is kept: "準備12/8的考試", where the day it was said with would read wrong by then.
+        `好，${moved ? '改成' : ''}${agentWhen(result.reminder.at, now)} 提醒你${bodyless ? '' : `「${agentPlainText(result.reminder.text, 40)}」`}${
           result.reminder.repeat ? `，之後${agentReminderRepeatLabel(result.reminder.repeat)}同一時間都會提醒` : ''
         }。`,
         anchored,
+        meant?.absent ?? '',
         picked ? '你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。' : '',
         unkept ? `${unkept}，所以這個只會提醒這一次。` : '',
         state.settings.enabled ? '' : '持續留意目前是關閉的，提醒不會跳出來；打開後我才能準時提醒。',
@@ -1354,7 +1718,7 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
       const newestAt = open.reduce((latest, item) => Math.max(latest, item.createdAt), -Infinity);
       const newestTied = open.filter((item) => item.createdAt === newestAt).length > 1;
       const timed = (item: AgentReminder) =>
-        `「${agentPlainText(item.text, 30)}」（${item.repeat ? `${agentReminderRepeatLabel(item.repeat)}，下次` : ''}${agentWhen(item.at, now)}）`;
+        `「${agentPlainText(agentReminderTextAt(item, now), 30)}」（${item.repeat ? `${agentReminderRepeatLabel(item.repeat)}，下次` : ''}${agentWhen(item.at, now)}）`;
       // Named by a day ("明天的提醒"), a repeating reminder is left alone: one of its times cannot be cancelled by itself.
       const kept = scope ? agentRemindersInScope(live, scope, now).repeating : [];
       const said = agentPlainText(removal.all === true ? '全部' : removal.topic, 30);
@@ -1399,7 +1763,11 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
             // Named by when they are due, or not named at all, each is said with its time, so that what went can be checked;
             // so are ones that say the same, which the words alone would not tell apart.
             `好，取消了：${targets
-              .map((item) => (scope || unnamed || targets.some((other) => other !== item && other.text === item.text) ? timed(item) : `「${item.text}」`))
+              .map((item) =>
+                scope || unnamed || targets.some((other) => other !== item && agentReminderTextAt(other, now) === agentReminderTextAt(item, now))
+                  ? timed(item)
+                  : `「${agentReminderTextAt(item, now)}」`,
+              )
               .join('、')}。`,
             still,
           ]
@@ -1419,7 +1787,8 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
           reply: reply('你目前沒有設定提醒。可以直接說「明天早上九點提醒我交作業」或「下課提醒我買午餐」。'),
         };
       const line = (item: AgentReminder) =>
-        `${agentWhen(item.at, now)} ${item.text}${item.repeat ? `（${agentReminderRepeatLabel(item.repeat)}）` : ''}`;
+        // One still waiting from yesterday is told as it reads today: "準備12/8的考試", not "準備明天的考試".
+        `${agentWhen(item.at, now)} ${agentReminderTextAt(item, now)}${item.repeat ? `（${agentReminderRepeatLabel(item.repeat)}）` : ''}`;
       const lines = [
         due.length ? `時間到了還沒處理：\n${bullet(due.map(line))}` : '',
         upcoming.length ? `接下來會提醒你 ${upcoming.length} 件事：\n${bullet(upcoming.slice(0, 8).map(line))}${upcoming.length > 8 ? `\n…還有 ${upcoming.length - 8} 件` : ''}` : '',
@@ -2017,7 +2386,7 @@ export function buildAgentSituation(state: AgentMindState, now: number, maxChars
     if (reading.tomorrowFirst) parts.push(`明天首堂：${agentClock(reading.tomorrowFirst.startsAt!)} ${quote(reading.tomorrowFirst.title)}`);
   }
   const reminder = upcomingAgentReminders(liveReminders(state, now), now)[0];
-  if (reminder) parts.push(`已設提醒：${agentWhen(reminder.at, now)} ${quote(reminder.text)}`);
+  if (reminder) parts.push(`已設提醒：${agentWhen(reminder.at, now)} ${quote(agentReminderTextAt(reminder, now))}`);
   const remembered = liveMemories(state);
   const callName = agentPreferredName(remembered);
   if (callName) parts.push(`稱呼：${quote(callName, 12)}`);

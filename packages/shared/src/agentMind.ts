@@ -61,6 +61,8 @@ import {
   addAgentReminder,
   agentReminderIdOfInsight,
   agentReminderInsightId,
+  agentReminderTextAt,
+  agentReminderTextOn,
   completeAgentReminder,
   createAgentReminder,
   missedAgentReminders,
@@ -110,8 +112,10 @@ export type AgentKindStats = { raised: number; opened: number; dismissed: number
 /**
  * A reminder the assistant asked a time for, and when it asked. With `moves` it is one already set, at a time
  * the assistant picked ("你沒說幾點，我先抓這個時間"): a time said next moves that reminder instead of naming a new one.
+ * `said` is when the words of the task were said, where the question has been asked again since: a day they
+ * name ("準備明天的考試") is still read from then.
  */
-export type AgentAskedReminder = { text: string; repeat: AgentReminderRepeat | null; at: number; moves?: string };
+export type AgentAskedReminder = { text: string; repeat: AgentReminderRepeat | null; at: number; moves?: string; said?: number };
 
 export type AgentMindState = {
   version: 1;
@@ -327,7 +331,8 @@ export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentIn
       reminders = state.reminders.filter((item) => item.id !== reminder.id);
     } else {
       if (reminder.repeat) {
-        const later = createAgentReminder({ text: reminder.text, at: action.until }, now);
+        // The copy is of this occurrence: a day its words name ("明天要早起") is the one they named when it came.
+        const later = createAgentReminder({ text: agentReminderTextOn(reminder.text, reminder.at, action.until), at: action.until }, now);
         const added = addAgentReminder(
           state.reminders.map((item) => (item.id === reminder.id ? completeAgentReminder(item, now) : item)),
           later,
@@ -441,7 +446,7 @@ export function remindInAgentMind(
  */
 export function askInAgentMind(
   state: AgentMindState,
-  asked: { text: string; repeat?: AgentReminderRepeat | null; moves?: string } | null,
+  asked: { text: string; repeat?: AgentReminderRepeat | null; moves?: string; said?: number } | null,
   now: number,
 ): AgentMindState {
   if (!asked) {
@@ -453,6 +458,7 @@ export function askInAgentMind(
   const at = instant(now);
   if (at === null) return state;
   const moves = reminderIdOf(asked.moves);
+  const said = instant(asked.said);
   return {
     ...state,
     asked: {
@@ -460,6 +466,7 @@ export function askInAgentMind(
       repeat: oneOf(asked.repeat, ['daily', 'weekdays', 'weekly'] as const),
       at,
       ...(moves ? { moves } : {}),
+      ...(said !== null && said < at ? { said } : {}),
     },
     updatedAt: stampOf(state, now),
   };
@@ -883,7 +890,7 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
     lines.push(
       `今天還會提醒你：${reminding
         .slice(0, 3)
-        .map((item) => `${agentClock(item.at)} ${agentPlainText(item.text, 16)}`)
+        .map((item) => `${agentClock(item.at)} ${agentPlainText(agentReminderTextAt(item, now), 16)}`)
         .join('、')}${reminding.length > 3 ? ` 等 ${reminding.length} 件` : ''}。`,
     );
   }
@@ -1126,7 +1133,14 @@ function parseAsked(value: unknown): AgentAskedReminder | null {
   const at = row ? instant(row.at) : null;
   if (!row || !text || at === null) return null;
   const moves = reminderIdOf(row.moves);
-  return { text, repeat: oneOf(row.repeat, ['daily', 'weekdays', 'weekly'] as const), at, ...(moves ? { moves } : {}) };
+  const said = instant(row.said);
+  return {
+    text,
+    repeat: oneOf(row.repeat, ['daily', 'weekdays', 'weekly'] as const),
+    at,
+    ...(moves ? { moves } : {}),
+    ...(said !== null && said < at ? { said } : {}),
+  };
 }
 
 /**
