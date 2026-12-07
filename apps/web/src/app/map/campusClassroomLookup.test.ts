@@ -432,3 +432,22 @@ it('keeps the same full-catalogue safety check in the shared resolver for anothe
   expect(resolve([{ ...marker, lat: marker.lat + 0.001 }]).status).toBe('unmatched');
   expect(resolve([]).status).toBe('unmatched');
 });
+
+it.each(['主顧樓303', 'PH303'])('does not route inferred primary classroom %s over an exact public place', (query) => {
+  const marker = { ...hall, schoolId: 'pu' };
+  const stop = { ...hall, id: 'exact-stop', name: query, category: '公車站', schoolId: 'pu' };
+  const resolve = (publicNameLocations: readonly CampusMapPlaceLike[]) =>
+    resolveCampusClassroom({ schoolId: 'pu', query, locations: [marker], publicNameLocations });
+  expect(resolve([marker]).matches).toEqual([marker]);
+  expect(resolve([marker, stop]).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [marker, stop] }).status).toBe('unmatched');
+  expect(resolve([marker, { ...stop, schoolId: 'other-school' }]).matches).toEqual([marker]);
+});
+
+it('preserves an exact eligible primary name and guards inferred rooms on other campuses', () => {
+  const marker = { ...hall, schoolId: 'school-a' };
+  const stop = { ...hall, id: 'exact-stop', name: '主顧樓303', category: '公車站', schoolId: 'school-a' };
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query: stop.name, locations: [marker, stop] }).status).toBe('unmatched');
+  const exact = { ...marker, name: '主顧樓303' };
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query: exact.name, locations: [exact] }).matches).toEqual([exact]);
+});
