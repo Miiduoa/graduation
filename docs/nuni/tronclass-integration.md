@@ -223,7 +223,7 @@ Agent grant 存在既有 server-only 綁定文件中，每次更新以 `revision
 - 平台登入使用伺服器驗證過的 `platform:pa_UUID`；Firebase 使用 `firebase:UID`，兩個身分空間不互相替代。
 - 瀏覽器平台請求使用 HttpOnly cookie 與 `X-Campus-Session`。原生平台請求可用 `Authorization: Platform …`；Firebase 使用 Bearer ID token，後端檢查撤銷與帳號狀態。
 - 明確但不合法的 Authorization 不會退回另一個 cookie 帳號。平台登入載入、失敗或登出中，UI 不會轉用背景 Firebase 身分。
-- 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。唯一例外是 App 的「在這台裝置記住密碼」：預設關閉，學生在連接表單明確開啟後，密碼只存在該裝置的系統鑰匙圈（`WHEN_UNLOCKED_THIS_DEVICE_ONLY`，無其他儲存或網頁備援），用於連線到期時自動重新連接；登出、解除連接、校方拒絕密碼或保存滿 120 天即刪除。
+- 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。唯一例外是 App 的「在這台裝置記住密碼」：預設關閉，學生在連接表單明確開啟後，密碼只存在該裝置的系統鑰匙圈（`WHEN_UNLOCKED_THIS_DEVICE_ONLY`，無其他儲存或網頁備援），用於連線到期時自動重新連接；登出、解除連接、校方拒絕密碼或保存滿 120 天即刪除。Web 端不保存密碼：支援 Credential Management API 的瀏覽器（Chromium 系）可勾選「讓瀏覽器記住這組校方帳號密碼」（預設不勾），由瀏覽器自己的密碼管理員詢問並保存；nuni 只在重新連接當下向瀏覽器取回、核對與綁定帳號相同後送出，不寫入任何 nuni 儲存。校方拒絕密碼或解除連接時呼叫 `preventSilentAccess()` 停止自動登入。
 - 校方 session 以 AES-256-GCM 加密存放，驗證資料包含 owner 與 revision；密鑰僅在伺服器。連線在閒置 3 天後到期；每次成功讀取課程清單會延長期限（每小時最多寫入一次），但自首次登入起最長 14 天，可用 `TRONCLASS_BINDING_IDLE_HOURS`、`TRONCLASS_BINDING_MAX_DAYS` 調整。延長不更換 revision，也保留 Agent 授權；重新綁定才會更換 revision。校方拒絕 session 時，伺服器立即將該 revision 標記到期。
 - 解除連接保留失效 revision，刪除帳號與 cookie 等連線資料，防止進行中的舊請求重新寫回。
 - 長時間讀取結束會再驗證 nuni 身分與校方綁定；使用者換帳號、重新連線或解除連線後，舊資料不會送回新畫面。
@@ -244,6 +244,7 @@ Agent grant 存在既有 server-only 綁定文件中，每次更新以 `revision
 | `disconnect` | `expectedRevision` | 解除目前綁定 |
 | `courses` | 無 | 僅讀取本人課程清單，回傳 `kind: "course-index"`；不讀作業、公告或教材 |
 | `sync` | 無；可加 `courseId` | 讀取全部本人課程與作業；選定課程時讀公告、教材 |
+| `announcements` | `revision` | 讀取進行中課程的公告（最多 20 門、每課 10 則、共 60 則，新到舊，內容最多 1,000 字），回傳 `kind: "announcements"`；不讀作業或教材。獨立 3 次／分鐘配額，延長與結束連線的規則同 `sync` |
 | `prepare` | `courseId`, `homeworkId` | 讀取作業資訊、可送出條件及獨立的本人歷史 `history`；歷史不構成 `receipt` |
 | `submit` | `courseId`, `homeworkId`, `revision`, `operationId`, `content`, `attachments`, `confirmed: true` | 最終送出；attachments 為本次已驗證的 fileId，非來源 upload key |
 | `reconcile` | `operationId`, `revision` | 只查證原操作，不重新送出 |
