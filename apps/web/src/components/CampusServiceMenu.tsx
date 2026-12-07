@@ -147,6 +147,8 @@ export function CampusServiceMenu() {
   // When the sheet is the only scroller, the sticky title row covers its top. The row's measured
   // height is the scroll padding, so a focused row lands just below it at any text size, and
   // never beyond the sheet itself (a fixed rem value overshoots short windows at large text).
+  // The root <details> is keyed by pathname, so a navigation remounts the sheet and head. Measure
+  // again on each pathname, so the new nodes get the height and the observer watches the new head.
   useLayoutEffect(() => {
     const sheetElement = sheet.current;
     const headElement = head.current;
@@ -158,9 +160,11 @@ export function CampusServiceMenu() {
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(headElement);
+    // Border box: the title row's vertical padding changes at short heights, which a content-box
+    // observer does not report.
+    observer.observe(headElement, { box: 'border-box' });
     return () => observer.disconnect();
-  }, []);
+  }, [pathname]);
   useEffect(() => {
     function dismiss(event: PointerEvent) {
       const element = menu.current;
