@@ -114,7 +114,7 @@ it('shows all six raw source fields, including absent endDate and exclusive all-
   expect(within(items[2]).getAllByRole('definition').map(node => node.textContent)).toEqual([
     '原提議的全天活動', '2030-11-13', '2030-11-15', '是', '未設定', '未設定',
   ]);
-  expect(screen.getByText(/行程尚未建立/)).toBeTruthy();
+  expect(screen.getByText(/不代表行程已建立/)).toBeTruthy();
 });
 
 it('displays text safely without showing execution or scope metadata', () => {
