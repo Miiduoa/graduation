@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
@@ -49,6 +49,48 @@ describe('TronClass exams tab', () => {
     expect(within(row).getByRole('link', { name: /在 TronClass 查看/ })).toBeTruthy();
     expect(within(row).queryByRole('link', { name: /到 TronClass 作答/ })).toBeNull();
     expect(screen.getByText(/不顯示作答紀錄與成績/)).toBeTruthy();
+  });
+
+  it.each(['teacher', 'unknown'] as const)('hides unexpected personal results for %s', async role => {
+    setup(vi.fn().mockResolvedValue(list([exam({})], true)), '', role);
+    await screen.findByRole('heading', { name: '期中考' });
+    expect(screen.queryByText(/TronClass 成績 87.5/)).toBeNull();
+    expect(screen.queryByText(/已作答/)).toBeNull();
+    expect(screen.queryByText(/部分成績這次沒有讀到/)).toBeNull();
+  });
+
+  it('never carries the previous client’s results into a new account read', async () => {
+    const first = { exams: vi.fn().mockResolvedValue(list([exam({})])) } as unknown as TronClassClient;
+    let finish!: (value: TronClassCourseExams) => void;
+    const next = { exams: vi.fn(() => new Promise<TronClassCourseExams>(resolve => { finish = resolve; })) } as unknown as TronClassClient;
+    const props = { revision, courseId: 12, courseRole: 'student' as const, query: '', onConnectionChanged: vi.fn() };
+    const view = render(<TronClassExams {...props} client={first} />);
+    await screen.findByText('已作答 · TronClass 成績 87.5');
+    view.rerender(<TronClassExams {...props} client={next} />);
+    expect(screen.queryByText('已作答 · TronClass 成績 87.5')).toBeNull();
+    expect(screen.queryByRole('list', { name: '測驗清單' })).toBeNull();
+    await act(async () => { finish(list([exam({ title: '新帳號測驗', score: '72' })])); });
+    expect(screen.getByText('已作答 · TronClass 成績 72')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '期中考' })).toBeNull();
+  });
+
+  it('ignores a retired account’s late conflict rather than notifying the new account', async () => {
+    let reject!: (reason: unknown) => void;
+    const oldRead = vi.fn((_courseId: number, _signal: AbortSignal, _revision: string) =>
+      new Promise<TronClassCourseExams>((_resolve, failure) => { reject = failure; }));
+    const first = { exams: oldRead } as unknown as TronClassClient;
+    const next = { exams: vi.fn().mockResolvedValue(list([exam({ title: '新帳號測驗' })])) } as unknown as TronClassClient;
+    const props = { revision, courseId: 12, courseRole: 'student' as const, query: '', onConnectionChanged: vi.fn() };
+    const view = render(<TronClassExams {...props} client={first} />);
+    const signal = oldRead.mock.calls[0][1];
+    const latest = vi.fn();
+    view.rerender(<TronClassExams {...props} client={next} onConnectionChanged={latest} />);
+    await screen.findByRole('heading', { name: '新帳號測驗' });
+    expect(signal.aborted).toBe(true);
+    await act(async () => { reject(new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連線已更新。', 409)); });
+    expect(latest).not.toHaveBeenCalled();
+    expect(props.onConnectionChanged).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: '新帳號測驗' })).toBeTruthy();
   });
 
   it('never presents a withheld or unread score as a result', async () => {
