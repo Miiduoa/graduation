@@ -54,6 +54,35 @@ afterEach(() => {
 });
 
 describe('public Providence building geometry route', () => {
+  it('shares a pending successful geometry response even after its Retry-After header starts cooldown', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    let releaseBody!: (value: string) => void;
+    const payload = new Promise<string>((resolve) => { releaseBody = resolve; });
+    let markBodyRead!: () => void;
+    const bodyRead = new Promise<void>((resolve) => { markBodyRead = resolve; });
+    const upstream = vi.fn().mockResolvedValue({
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '3600' }),
+      text: () => { markBodyRead(); return payload; },
+    });
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const first = GET();
+    await bodyRead;
+    // At this point the only interpreter is cooling, but the first response's
+    // checked body has not arrived. The second request must join that refresh.
+    const second = GET();
+    releaseBody(osmPayload);
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    const firstBody = await a.json();
+    expect(firstBody.buildings).toHaveLength(1);
+    expect(firstBody.stale).toBe(false);
+    expect(await b.json()).toEqual(firstBody);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
   it('queries only a fixed set of OSM building ways and caches the inspected outlines', async () => {
     const mockedFetch = vi.fn().mockResolvedValue({
       ok: true,
