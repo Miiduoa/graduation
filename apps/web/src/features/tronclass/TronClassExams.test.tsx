@@ -167,6 +167,29 @@ describe('TronClass exams tab', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it.each([401, 403])('clears private rows on an unclassified HTTP %s without replaying credentials', async status => {
+    const read = vi.fn()
+      .mockResolvedValueOnce(Response.json(list([exam({})])))
+      .mockResolvedValueOnce(Response.json({ error: 'REQUEST_FAILED', message: '目前無法確認課程存取權。' }, { status }))
+      .mockResolvedValueOnce(Response.json(list([exam({ title: '重新讀取成功', score: '72' })])));
+    vi.stubGlobal('fetch', read);
+    const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
+    const onConnectionChanged = vi.fn();
+    render(<TronClassExams client={client} revision={revision} courseId={12}
+      courseRole="student" query="" onConnectionChanged={onConnectionChanged} />);
+    await screen.findByText('已作答 · TronClass 成績 87.5');
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('目前無法確認課程存取權。');
+    expect(screen.queryByRole('list', { name: '測驗清單' })).toBeNull();
+    expect(screen.queryByText('已作答 · TronClass 成績 87.5')).toBeNull();
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect(await screen.findByText('已作答 · TronClass 成績 72')).toBeTruthy();
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps last-good exam rows on a transient source failure without revalidating the binding', async () => {
     const reason = new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '暫時無法讀取 TronClass。', 503);
     const read = vi.fn().mockResolvedValueOnce(list([exam({})])).mockRejectedValueOnce(reason);
