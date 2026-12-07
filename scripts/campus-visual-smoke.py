@@ -2337,7 +2337,11 @@ async def main():
                 else:
                     # Both legacy admin URLs now use the unified AdminWorkspace gate.
                     await expect(shot.get_by_role('heading', name='沒有管理權限')).to_be_visible()
-                    await expect(shot.get_by_text('目前帳號無法查看或修改平台管理資料。這與學校管理員身分不同。', exact=True)).to_be_visible()
+                    await expect(shot.get_by_text('這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。', exact=True)).to_be_visible()
+                    # A school admin who lands here gets a way to their own page instead of a dead end.
+                    await expect(shot.get_by_role('link', name='前往學校管理頁', exact=True)).to_have_attribute(
+                        'href', '/school/admin',
+                    )
                 await shot.screenshot(
                     path=str(OUT / f'school-review-{name}.png'),
                     full_page=True,
@@ -2346,7 +2350,8 @@ async def main():
                 await shot.goto(BASE + '/admin/ops', wait_until='load')
                 if operator:
                     # The legacy ops entry defaults to schools; overview lives at /admin.
-                    await expect(shot.get_by_role('heading', name='學校管理', exact=True)).to_be_visible()
+                    await expect(shot.get_by_role('heading', name='學校', exact=True, level=1)).to_be_visible()
+                    await expect(shot.get_by_role('heading', name='所有學校', exact=True)).to_be_visible()
                     await expect(shot).to_have_url(BASE + '/admin#schools')
                     await shot.get_by_role('button', name='回工作總覽', exact=True).click()
                     await expect(shot.get_by_role('heading', name='工作總覽', exact=True)).to_be_visible()
@@ -2355,7 +2360,7 @@ async def main():
                     await expect(shot.get_by_text('目前沒有待審核的店家申請。', exact=True)).to_be_visible()
                     await expect(shot.get_by_text('目前沒有待審核的掛靠申請。', exact=True)).to_be_visible()
                     await expect(shot.get_by_text('目前沒有待處理的社群檢舉。', exact=True)).to_be_visible()
-                    await expect(shot.get_by_role('button', name='確認管理員：待開放學校', exact=True)).to_be_visible()
+                    await expect(shot.get_by_role('button', name='繼續開通待開放學校', exact=True)).to_be_visible()
                 else:
                     await expect(shot.get_by_role('heading', name='沒有管理權限')).to_be_visible()
                 await shot.screenshot(
