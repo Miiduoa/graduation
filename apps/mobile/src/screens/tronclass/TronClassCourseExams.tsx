@@ -102,7 +102,18 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     void scope.client.exams(scope.revision, scope.courseId, controller.signal).then(
       (result) => {
         // The reply can arrive after expiry, before the next foreground or clock check.
-        if (current() && !expired()) setRead({ scope, value: result, error: '', loading: false });
+        if (!current()) return;
+        if (result.revision !== scope.revision) {
+          setRead({ scope, value: null, error: '', loading: false });
+          onError.current(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+          return;
+        }
+        if (expired()) return;
+        if (result.courseId !== scope.courseId || result.exams.some(row => row.courseId !== scope.courseId)) {
+          setRead({ scope, value: null, error: nativeTronClassError(new NuniError(502, 'TRONCLASS_EXAM_SCOPE_MISMATCH')), loading: false });
+          return;
+        }
+        setRead({ scope, value: result, error: '', loading: false });
       },
       (failure) => {
         if (!current()) return;
@@ -115,7 +126,12 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
           setRead({ scope, value: null, error: nativeTronClassError(failure), loading: false });
           return;
         }
-        // Keep the last list visible with its read time; access errors clear it upstream.
+        if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+          setRead({ scope, value: null, error: '', loading: false });
+          onError.current(failure);
+          return;
+        }
+        // Keep the last list visible with its read time; other access errors clear it upstream.
         setRead(previous => ({ scope, value: previous?.scope === scope ? previous.value : null, error: nativeTronClassError(failure), loading: false }));
         onError.current(failure);
       },
