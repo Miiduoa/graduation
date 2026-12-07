@@ -488,7 +488,7 @@ export default function LoginLandingScreen() {
           <SchoolBrowsingControl />
         </View>
 
-        <View style={s.flatSection}>
+        <View style={[s.flatSection, s.afterSchoolControl]}>
           <Pressable
             testID="platform-lost-found-start"
             accessibilityRole="button"
@@ -765,6 +765,8 @@ const createStyles = () =>
     schoolControlWrap: {
       marginTop: 20,
     },
+    // The school control already draws a rule below itself.
+    afterSchoolControl: { marginTop: 0, borderTopWidth: 0 },
     flatSection: {
       marginTop: 28,
       paddingTop: 20,
