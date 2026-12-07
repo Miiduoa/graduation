@@ -34,6 +34,7 @@ import { linkingOpenWithPuTronClassGate } from '../../services/tronClassWebUiGat
 import { isTeachingRole } from '../../utils/campusOs';
 import { safeNavigate } from '../../utils/safeNavigate';
 import { useTronClassCoursework } from '../../hooks/useTronClassCoursework';
+import { openTronClassWorkspace as navigateToTronClassWorkspace } from '../../navigation/tronClassLinks';
 import type { InboxTask } from '../../data/types';
 import {
   pickAndParseICalFile,
@@ -544,11 +545,15 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
   );
 
   const openTronClassWorkspace = useCallback(() => {
-    safeNavigate(nav, 'TronClassWorkspace', undefined, {
-      crossTabInitialRoute: 'destination',
-      fallbackMessage: '「玩課雲課務」目前無法開啟，請返回後再試一次。',
-    });
+    navigateToTronClassWorkspace(nav);
   }, [nav]);
+  /** Opens the tapped homework itself, not only the workspace front page. */
+  const openTronClassDeadline = useCallback(
+    (item: TronClassCalendarDeadline) => {
+      navigateToTronClassWorkspace(nav, { courseId: item.courseId, homeworkId: item.homeworkId });
+    },
+    [nav],
+  );
 
   const goToPrevMonth = () => {
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
@@ -827,7 +832,7 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
                         key={entry.key}
                         item={entry.item}
                         now={today.getTime()}
-                        onPress={openTronClassWorkspace}
+                        onPress={() => openTronClassDeadline(entry.item)}
                       />
                     );
                   }
@@ -935,7 +940,7 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
                       <TronClassUpcomingRow
                         key={entry.key}
                         item={entry.item}
-                        onPress={openTronClassWorkspace}
+                        onPress={() => openTronClassDeadline(entry.item)}
                       />
                     );
                   }

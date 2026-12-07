@@ -35,6 +35,8 @@ import { TronClassRememberLogin } from './tronclass/TronClassRememberLogin';
 import { onTronClassReconnected } from '../services/tronClassCourseworkStore';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
+import { tronClassWorkspaceTarget, type TronClassWorkspaceTarget } from '../navigation/tronClassLinks';
+import type { PreAuthStackParamList } from './preAuthTypes';
 import {
   NativeTronClassFileCache,
   purgeAbandonedNativeTronClassFiles,
@@ -67,10 +69,12 @@ const homeworkLabels: Record<TronClassHomeworkState, string> = {
 function isCourseAccessFailure(error: unknown): boolean {
   return error instanceof NuniError && error.code === 'TRONCLASS_COURSE_NOT_FOUND';
 }
+type WorkspaceParams = PreAuthStackParamList['TronClassWorkspace'];
+const LINK_NOT_FOUND = '找不到這份作業，可能已移除或不在目前的課程中。';
 
-export function TronClassWorkspaceScreen() {
+export function TronClassWorkspaceScreen({ route }: { route?: { params?: WorkspaceParams } } = {}) {
   const navigation = React.useContext(NavigationContext);
-  if (isTronClassDataFetchEnabled()) return <EnabledTronClassWorkspace />;
+  if (isTronClassDataFetchEnabled()) return <EnabledTronClassWorkspace params={route?.params} />;
 
   return (
     <AIScreen>
@@ -91,10 +95,14 @@ export function TronClassWorkspaceScreen() {
 }
 
 /** One independently verified BFF owner, with platform-session precedence over Firebase. */
-function EnabledTronClassWorkspace() {
+function EnabledTronClassWorkspace({ params }: { params?: WorkspaceParams }) {
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const { platform, school, platformBlocked, owner, scope, access } = useNativeTronClassAccess();
   const navigation = React.useContext(NavigationContext);
+  // A link belongs to the owner it first reached; an owner switch never inherits it.
+  const linkScope = useRef<{ params?: WorkspaceParams; scope: string }>({ scope: '' });
+  if (access && linkScope.current.params !== params) linkScope.current = { params, scope };
+  const linkParams = access && linkScope.current.scope === scope ? params : undefined;
   if (platform.loading || (!platform.session && school.loading))
     return (
       <AIScreen>
@@ -131,13 +139,15 @@ function EnabledTronClassWorkspace() {
         </AICard>
       </AIScreen>
     );
-  return <NativeTronClassWorkspace key={scope} client={access.client} owner={owner} bindingConsent={bindingConsent} />;
+  return <NativeTronClassWorkspace key={scope} client={access.client} owner={owner} bindingConsent={bindingConsent}
+    linkParams={linkParams} />;
 }
 
-function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
+function NativeTronClassWorkspace({ client, owner, bindingConsent, linkParams }: {
   client: NativeTronClassClient;
   owner: string;
   bindingConsent: TronClassBindingConsent;
+  linkParams?: WorkspaceParams;
 }) {
   const navigation = React.useContext(NavigationContext);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
@@ -166,6 +176,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const retainedDrafts = useRef<TronClassLocalDraft[]>([]);
   const [courseLoading, setCourseLoading] = useState(false);
   const [fileCache] = useState(() => new NativeTronClassFileCache());
+  // A course or homework opened from another screen; `read` once its course read was requested.
+  const [link, setLink] = useState<(TronClassWorkspaceTarget & { read: boolean }) | null>(null);
+  const [linkNote, setLinkNote] = useState('');
   const courseRequest = useRef(0);
   const indexRequest = useRef(0);
   const directorySequence = useRef(0);
@@ -503,6 +516,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setBusy('正在解除連接…');
     setError('');
     clearDrafts();
+    setLink(null);
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
@@ -546,6 +560,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (!current() || lock.current || assignmentBusy || !statusKnown || awaitingBindingConsent || !connection?.connected || !connection.revision) return;
     const directory = courseIndex?.courses ?? snapshot?.courses;
     if (target !== null && !directory?.some((course) => course.id === target)) return;
+    // Choosing another course replaces a link opened from another screen.
+    if (target !== link?.courseId) setLink(null);
+    setLinkNote('');
     await readCourseData(connection, target);
   }
   function showCourseDirectory() {
@@ -560,6 +577,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setQuery('');
     setHomeworkFilter('all');
     setTab('homework');
+    setLink(null);
+    setLinkNote('');
   }
   function revokeCourseAccess() {
     ++courseRequest.current;
@@ -574,6 +593,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setQuery('');
     setHomeworkFilter('all');
     setTab('homework');
+    setLink(null);
     setError('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
   }
   async function downloadMaterial(
@@ -665,6 +685,45 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setError('');
     setSelected(row);
   };
+  useEffect(() => {
+    const target = tronClassWorkspaceTarget(linkParams);
+    // The consumed params cleared below are not a new navigation.
+    if (!target && linkParams && linkParams.courseId === undefined && linkParams.homeworkId === undefined) return;
+    // Any other navigation replaces a pending link; one without a valid target opens the front page.
+    setLink(target && { ...target, read: false });
+    setLinkNote('');
+    // Consume the params so closing the homework, or a remount, never reopens it.
+    if (target) navigation?.setParams?.({ courseId: undefined, homeworkId: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkParams]);
+  useEffect(() => {
+    // Wait for a live, confirmed connection and its course list (also after connecting or reconnecting here).
+    if (!link || !current() || lock.current || busy || assignmentBusy || reconnecting || awaitingBindingConsent ||
+      !statusKnown || !connection?.connected || !connection.revision || indexLoading || courseLoading) return;
+    if (link.read && courseId === link.courseId) {
+      // A failed course read keeps the link for the student's retry.
+      if (!snapshot) return;
+      setLink(null);
+      if (link.homeworkId === undefined) return;
+      const row = snapshot.homework.find((item) => item.courseId === link.courseId && item.id === link.homeworkId);
+      // The same step as tapping the homework row, including draft restore.
+      if (row) chooseAssignment(row);
+      else setLinkNote(LINK_NOT_FOUND);
+      return;
+    }
+    const directory = courseIndex?.courses ?? snapshot?.courses;
+    if (!directory) return;
+    if (!directory.some((course) => course.id === link.courseId)) {
+      setLink(null);
+      setLinkNote(LINK_NOT_FOUND);
+      return;
+    }
+    // Always read the course fresh: the link may be newer than this page's coursework.
+    setLink({ ...link, read: true });
+    void selectCourse(link.courseId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [link, connection, statusKnown, awaitingBindingConsent, reconnecting, busy, assignmentBusy,
+    courseIndex, indexLoading, courseId, courseLoading, snapshot]);
   return (
     <AIScreen keyboardShouldPersistTaps="handled">
       <AIHero
@@ -810,6 +869,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           {canReadCourses && !snapshot && !courseLoading && courseId !== undefined && (
             <AIButton label="重試讀取課務" variant="ghost" onPress={() => void selectCourse(courseId)} />
           )}
+        </AICard>
+      ) : null}
+      {linkNote && !selected ? (
+        <AICard>
+          <Text accessibilityLiveRegion="polite" style={copy}>{linkNote}</Text>
         </AICard>
       ) : null}
       {drafts.length > 0 && !ready ? (

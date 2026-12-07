@@ -282,6 +282,214 @@ describe('one connection across the app', () => {
     expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
   });
 });
+describe('opening a homework linked from another screen', () => {
+  const LINK_NOT_FOUND = '找不到這份作業，可能已移除或不在目前的課程中。';
+  const second = { ...homework, id: 21, title: '第二份作業' };
+  type Params = Record<string, unknown> | undefined;
+  /** A stack route stand-in: setParams merges into the params like React Navigation does. */
+  function linkedWorkspace(initial: Params) {
+    const setParams = jest.fn();
+    let navigateTo: (params: Params) => void = () => undefined;
+    function Route() {
+      const [params, setRouteParams] = React.useState<Params>(initial);
+      navigateTo = setRouteParams;
+      const navigation = React.useMemo(() => ({
+        isFocused: () => true,
+        addListener: () => () => undefined,
+        setParams: (next: Record<string, unknown>) => {
+          setParams(next);
+          setRouteParams((value) => ({ ...value, ...next }));
+        },
+      }), []);
+      return (
+        <NavigationContext.Provider value={navigation as never}>
+          <TronClassWorkspaceScreen route={{ params: params as never }} />
+        </NavigationContext.Provider>
+      );
+    }
+    const view = render(<Route />);
+    const navigate = async (params: Params) => {
+      await act(async () => navigateTo(params));
+    };
+    return { view, setParams, navigate };
+  }
+  async function settle() {
+    await act(async () => {
+      for (let step = 0; step < 10; step++) await Promise.resolve();
+    });
+  }
+  async function editorOpen(view: ReturnType<typeof render>, homeworkId: number) {
+    await waitFor(() => expect(view.getByRole('button', { name: '預覽並重新核對' })).not.toBeDisabled());
+    expect(actions('prepare').at(-1)).toMatchObject({ courseId: 10, homeworkId });
+  }
+  beforeEach(() => {
+    mockSnapshot = { ...snapshot, homework: [homework, second] };
+    mockBffRequest.mockImplementation((path, context, input) => input.action === 'prepare'
+      ? Promise.resolve({ ...mockPreparation, homeworkId: input.homeworkId,
+        title: input.homeworkId === second.id ? second.title : homework.title })
+      : defaultRequest(path, context, input));
+  });
+
+  it('selects the course and opens the linked homework once the course list is ready', async () => {
+    const { view, setParams } = linkedWorkspace({ courseId: 10, homeworkId: 20 });
+    await editorOpen(view, homework.id);
+    expect(mockBffRequest.mock.calls.map((call) => call[2].action).slice(0, 3)).toEqual(['status', 'courses', 'sync']);
+    expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
+    expect(setParams).toHaveBeenCalledWith({ courseId: undefined, homeworkId: undefined });
+    fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+    expect(view.getByText('程式設計的作業')).toBeTruthy();
+    expect(view.getByRole('button', { name: second.title })).toBeTruthy();
+  });
+
+  it.each([
+    ['a non-positive course id', { courseId: 0, homeworkId: 20 }],
+    ['a fractional homework id', { courseId: 10, homeworkId: 20.5 }],
+    ['text ids', { courseId: '10', homeworkId: '20' }],
+    ['an unsafe integer', { courseId: Number.MAX_SAFE_INTEGER + 1, homeworkId: 20 }],
+  ])('ignores %s and keeps the course list', async (_label, params) => {
+    const { view, setParams } = linkedWorkspace(params);
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    await settle();
+    expect(mockBffRequest.mock.calls.map((call) => call[2].action)).toEqual(['status', 'courses']);
+    expect(view.queryByText(LINK_NOT_FOUND)).toBeNull();
+    expect(setParams).not.toHaveBeenCalled();
+  });
+
+  it('notes a homework missing from its course and keeps the course view', async () => {
+    const { view } = linkedWorkspace({ courseId: 10, homeworkId: 99 });
+    expect(await view.findByText(LINK_NOT_FOUND)).toBeTruthy();
+    expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
+    expect(view.getByText('程式設計的作業')).toBeTruthy();
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: second.title }));
+    await editorOpen(view, second.id);
+    expect(view.queryByText(LINK_NOT_FOUND)).toBeNull();
+  });
+
+  it('notes a course missing from the course list without reading any coursework', async () => {
+    const { view } = linkedWorkspace({ courseId: 77, homeworkId: 20 });
+    expect(await view.findByText(LINK_NOT_FOUND)).toBeTruthy();
+    expect(view.getByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeTruthy();
+    expect(actions('sync')).toHaveLength(0);
+    fireEvent.press(view.getByRole('button', { name: '程式設計 · 115-1 · CS101' }));
+    await view.findByRole('button', { name: homework.title });
+    expect(view.queryByText(LINK_NOT_FOUND)).toBeNull();
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+  });
+
+  it('opens the linked homework after the student connects during this visit', async () => {
+    mockConnection = { ...disconnected };
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'connect') {
+        mockConnection = { ...connection };
+        return Promise.resolve(connection);
+      }
+      if (input.action === 'prepare') return Promise.resolve(mockPreparation);
+      return defaultRequest(path, context, input);
+    });
+    const { view } = linkedWorkspace({ courseId: 10, homeworkId: 20 });
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    await settle();
+    expect(actions('sync')).toHaveLength(0);
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await editorOpen(view, homework.id);
+    expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
+  });
+
+  it('keeps the link through a lost connection and opens it after reconnecting', async () => {
+    let expired = true;
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'sync' && expired) {
+        expired = false;
+        mockConnection = { ...connection, connected: false, studentKey: null };
+        return Promise.reject(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      }
+      if (input.action === 'connect') {
+        mockConnection = { ...connection };
+        return Promise.resolve(connection);
+      }
+      if (input.action === 'prepare') return Promise.resolve(mockPreparation);
+      return defaultRequest(path, context, input);
+    });
+    const { view } = linkedWorkspace({ courseId: 10, homeworkId: 20 });
+    await view.findByText('TronClass 登入已到期，請重新連接。');
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    fireEvent.changeText(await view.findByLabelText('TronClass 密碼'), 'synthetic-password');
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await editorOpen(view, homework.id);
+    expect(actions('sync')).toHaveLength(2);
+  });
+
+  it('opens once per navigation, again for each new link, and restores the draft', async () => {
+    const { view, navigate } = linkedWorkspace({ courseId: 10, homeworkId: 20 });
+    await editorOpen(view, homework.id);
+    fireEvent.changeText(view.getByLabelText('作業內容'), '從行事曆開啟的草稿');
+    fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+    await settle();
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+    expect(view.getByRole('button', { name: second.title })).toBeTruthy();
+
+    await navigate({ courseId: 10, homeworkId: second.id });
+    await editorOpen(view, second.id);
+    expect(view.getByLabelText('作業內容').props.value).toBe('');
+    fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+
+    // The same homework again is a new navigation; its draft comes back as on a tap.
+    await navigate({ courseId: 10, homeworkId: homework.id });
+    await editorOpen(view, homework.id);
+    expect(await view.findByDisplayValue('從行事曆開啟的草稿')).toBeTruthy();
+    expect(actions('sync')).toHaveLength(3);
+  });
+
+  it('drops a pending link when the workspace is opened again without one', async () => {
+    mockConnection = { ...disconnected };
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'connect') {
+        mockConnection = { ...connection };
+        return Promise.resolve(connection);
+      }
+      return defaultRequest(path, context, input);
+    });
+    const { view, navigate } = linkedWorkspace({ courseId: 10, homeworkId: 20 });
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    await navigate(undefined);
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    await settle();
+    expect(actions('sync')).toHaveLength(0);
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+  });
+
+  it('tracks each navigation by its params when the route cannot clear them', async () => {
+    const params = { courseId: 10, homeworkId: 20 };
+    const view = render(<TronClassWorkspaceScreen route={{ params }} />);
+    await editorOpen(view, homework.id);
+    fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+    view.rerender(<TronClassWorkspaceScreen route={{ params }} />);
+    await settle();
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+    view.rerender(<TronClassWorkspaceScreen route={{ params: { ...params } }} />);
+    await editorOpen(view, homework.id);
+    expect(actions('sync')).toHaveLength(2);
+  });
+
+  it('never carries a link into another nuni owner', async () => {
+    const params = { courseId: 10, homeworkId: 20 };
+    const view = render(<TronClassWorkspaceScreen route={{ params }} />);
+    await editorOpen(view, homework.id);
+    fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+    mockAuth = { ...mockAuth, session: { platformAccountId: accountB, context: 'context-b' } };
+    view.rerender(<TronClassWorkspaceScreen route={{ params }} />);
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    await settle();
+    expect(mockBffRequest.mock.calls.filter((call) => call[1] === 'context-b').map((call) => call[2].action))
+      .toEqual(['status', 'courses']);
+    expect(view.queryByRole('button', { name: '預覽並重新核對' })).toBeNull();
+  });
+});
 function returnToCourses(view: ReturnType<typeof render>) {
   const back = view.queryByRole('button', { name: '返回課程清單' });
   if (back) fireEvent.press(back);

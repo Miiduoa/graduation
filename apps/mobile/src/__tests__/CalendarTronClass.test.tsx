@@ -52,6 +52,12 @@ const WORKSPACE_NAVIGATION = [
   '學習',
   { screen: 'TronClassWorkspace', params: undefined, initial: true },
 ] as const;
+/** The tapped homework itself: the workspace selects its course and opens it. */
+const homeworkNavigation = (courseId: number, homeworkId: number) =>
+  [
+    '學習',
+    { screen: 'TronClassWorkspace', params: { courseId, homeworkId }, initial: true },
+  ] as const;
 
 function homework(overrides: Partial<TronClassHomework>): TronClassHomework {
   return {
@@ -131,12 +137,20 @@ test('待交的玩課雲作業依台灣時間放在截止當天，標示課程�
   expect(screen.queryByText(EMPTY_DAY)).toBeNull();
 });
 
-test('點玩課雲截止項目開啟玩課雲課務，不走站內作業詳情', async () => {
-  mockView = view({ snapshot: snapshot([homework({})]) });
+test('點玩課雲截止項目直接開啟那份作業，不走站內作業詳情', async () => {
+  mockView = view({
+    snapshot: snapshot([
+      homework({ id: 31, courseId: 12, title: '期末報告' }),
+      homework({ id: 32, courseId: 13, courseName: '演算法', title: '另一份作業' }),
+    ]),
+  });
   const screen = await renderNextMonthDay();
   fireEvent.press(screen.getByRole('button', { name: `${dayLabel(15)}，有作業截止` }));
   fireEvent.press(screen.getByRole('button', { name: '查看玩課雲作業：期末報告，資料結構' }));
-  expect(mockNavigation.navigate).toHaveBeenCalledWith(...WORKSPACE_NAVIGATION);
+  expect(mockNavigation.navigate).toHaveBeenCalledTimes(1);
+  expect(mockNavigation.navigate).toHaveBeenCalledWith(...homeworkNavigation(12, 31));
+  fireEvent.press(screen.getByRole('button', { name: '查看玩課雲作業：另一份作業，演算法' }));
+  expect(mockNavigation.navigate).toHaveBeenLastCalledWith(...homeworkNavigation(13, 32));
   expect(navigateFromInboxTask).not.toHaveBeenCalled();
 });
 
@@ -186,16 +200,33 @@ test('繳交狀態未確認與已過截止的作業仍顯示並說明狀態', as
   expect(screen.getByText('繳交狀態待確認')).toBeTruthy();
 });
 
-test('未來 7 天列表合併玩課雲截止，點擊同樣開啟玩課雲課務', async () => {
+test('未來 7 天列表合併玩課雲截止，點擊同樣開啟那份作業', async () => {
   const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
-  mockView = view({ snapshot: snapshot([homework({ title: '小考準備', deadline: soon })]) });
+  mockView = view({ snapshot: snapshot([homework({ id: 7, title: '小考準備', deadline: soon })]) });
   const screen = render(<CalendarPanel navigation={mockNavigation} />);
   await screen.findByText(EMPTY_DAY);
   expect(screen.getByText('小考準備')).toBeTruthy();
   expect(screen.getByText('玩課雲 · 資料結構')).toBeTruthy();
   expect(screen.queryByText('未來 7 天沒有校園活動或作業截止。')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: '查看玩課雲作業：小考準備，資料結構' }));
-  expect(mockNavigation.navigate).toHaveBeenCalledWith(...WORKSPACE_NAVIGATION);
+  expect(mockNavigation.navigate).toHaveBeenCalledWith(...homeworkNavigation(10, 7));
+});
+
+test('行事曆所在分頁已有玩課雲課務時，直接帶作業參數開啟', async () => {
+  const stackNavigation = {
+    navigate: jest.fn(),
+    getState: () => ({ routeNames: ['Calendar', 'TronClassWorkspace'] }),
+  };
+  mockView = view({ snapshot: snapshot([homework({ id: 8, courseId: 11 })]) });
+  const screen = render(<CalendarPanel navigation={stackNavigation} />);
+  await screen.findByText(EMPTY_DAY);
+  fireEvent.press(screen.getByRole('button', { name: '下一個月' }));
+  fireEvent.press(screen.getByRole('button', { name: `${dayLabel(15)}，有作業截止` }));
+  fireEvent.press(screen.getByRole('button', { name: '查看玩課雲作業：期末報告，資料結構' }));
+  expect(stackNavigation.navigate).toHaveBeenCalledWith('TronClassWorkspace', {
+    courseId: 11,
+    homeworkId: 8,
+  });
 });
 
 test.each([

@@ -9,7 +9,8 @@ import type { TronClassSnapshot } from '../../services/tronClassIntegrationTypes
  *
  * Derived from the in-memory coursework snapshot at render time only. It is not
  * a nuni/Firestore assignment: it has no in-app assignment id, is never written
- * anywhere, and opens the TronClass workspace instead of an assignment screen.
+ * anywhere, and opens that homework (`courseId` + `homeworkId`) in the TronClass
+ * workspace instead of an assignment screen.
  */
 export type TronClassCalendarDeadline = {
   key: string;

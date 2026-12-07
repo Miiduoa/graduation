@@ -13,6 +13,9 @@ import {
 
 export const TRONCLASS_SOURCE_LABEL = '玩課雲';
 
+/** A deadline opens that homework in the workspace, not only its front page. */
+const DEADLINE_HINT = '在玩課雲課務開啟這份作業';
+
 function accessibilityName(item: TronClassCalendarDeadline): string {
   return `查看玩課雲作業：${item.title}${item.courseName ? `，${item.courseName}` : ''}`;
 }
@@ -29,7 +32,7 @@ export function TronClassDeadlineRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityName(item)}
-      accessibilityHint="開啟玩課雲課務"
+      accessibilityHint={DEADLINE_HINT}
       onPress={props.onPress}
       style={({ pressed }) => ({
         paddingVertical: 14,
@@ -81,7 +84,7 @@ export function TronClassUpcomingRow(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityName(item)}
-      accessibilityHint="開啟玩課雲課務"
+      accessibilityHint={DEADLINE_HINT}
       onPress={props.onPress}
       style={({ pressed }) => ({
         flexDirection: 'row',

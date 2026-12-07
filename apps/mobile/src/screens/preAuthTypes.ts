@@ -25,7 +25,8 @@ export type PreAuthStackParamList = {
   PlatformLostFound: { id?: string; schoolId?: string } | undefined;
   Career: undefined;
   SSOLogin: undefined;
-  TronClassWorkspace: undefined;
+  /** Opens this course, and this homework when given, once the connection is ready. */
+  TronClassWorkspace: { courseId?: number; homeworkId?: number } | undefined;
   /** `prompt` only pre-fills the composer; the student still chooses to send it. */
   NuniTimetableAssistant: AssistantDraftParams;
   PersonalImport: { kind?: 'timetable' | 'grades' | 'events' } | undefined;
