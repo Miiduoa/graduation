@@ -21,7 +21,7 @@ import {
 } from '../services/agentPerception/engine';
 import { agentIdentityReader, agentMindIdentityFromScope, type AgentMindIdentity } from '../services/agentPerception/identity';
 import { publishAgentCourseworkReading, resetAgentReadings } from '../services/agentPerception/readings';
-import { agentMindStorageKey, flushAgentMindWrites, readAgentMind, writeAgentMind } from '../services/agentPerception/store';
+import { agentMindFingerprint, agentMindStorageKey, flushAgentMindWrites, readAgentMind, writeAgentMind } from '../services/agentPerception/store';
 import type { AgentCourseworkReading } from '../services/agentPerception/readings';
 
 const MINUTE = 60_000;
@@ -287,6 +287,29 @@ describe('writes', () => {
     expect(setItem).toHaveBeenCalledTimes(2);
     const stored = await readAgentMind(firebase);
     expect(stored.status === 'ok' && stored.state.settings.leadMinutes).toBe(30);
+    await engine.dispose();
+  });
+
+  test('an unchanged mind is planned again once 12 hours have moved on, and not within them', async () => {
+    const onPlanNeeded = jest.fn();
+    // Kept alive for days: going to the background and back never restarts the engine.
+    const engine = engineFor(nuni, { onPlanNeeded });
+    await engine.start();
+    await engine.refresh('background');
+    const print = agentMindFingerprint(engine.getState()!);
+    const planned = onPlanNeeded.mock.calls.length;
+    expect(planned).toBeGreaterThan(0);
+    // The 12-hour steps are counted from the epoch, so the test does not depend on the time zone.
+    const bucket = 12 * HOUR;
+    const start = Math.floor(t / bucket) * bucket;
+    t = start + bucket - MINUTE;
+    await engine.refresh('background');
+    expect(agentMindFingerprint(engine.getState()!)).toBe(print);
+    expect(onPlanNeeded).toHaveBeenCalledTimes(planned);
+    t = start + bucket + MINUTE;
+    await engine.refresh('background');
+    expect(agentMindFingerprint(engine.getState()!)).toBe(print);
+    expect(onPlanNeeded).toHaveBeenCalledTimes(planned + 1);
     await engine.dispose();
   });
 

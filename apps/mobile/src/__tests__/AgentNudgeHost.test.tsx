@@ -59,6 +59,7 @@ function value(patch: Partial<AgentPerceptionValue> = {}, state: AgentMindState 
     canAnswer: () => false,
     grounded: () => false,
     ask: async () => null,
+    heard: () => undefined,
     learn: () => [],
     act: jest.fn(),
     open: jest.fn(),

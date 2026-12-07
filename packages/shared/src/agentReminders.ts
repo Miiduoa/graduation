@@ -84,8 +84,62 @@ export type AgentWhen = {
 const PARTS = '凌晨|清晨|一早|明早|明晚|今晚|早上|上午|中午|下午|傍晚|晚上|半夜|睡前';
 /** A part of day or a clock right after a day-sized span: "三天後早上九點" picks the day, not the instant. */
 const TIME_FOLLOWS = new RegExp(`^\\s*(?:的)?\\s*(?:${PARTS}|\\d{1,2}\\s*[:：]\\s*\\d{2}|${NUM}\\s*[點時])`, 'u');
-/** A spoken clock: "九點" / "八點半" / "八點一刻" / "十點零五分". "第二點" is an ordinal. */
-const SPOKEN_CLOCK = `(?<![第\\d])(${NUM})\\s*[點时時]\\s*(半|[一二兩两三]刻|${NUM}\\s*分?|整)?`;
+/** One more numeral after a number means the number is longer than what was read. */
+const NUMERAL = '[\\d零一二兩两三四五六七八九十]';
+/**
+ * A word that can only be a measure says the number before it is not minutes: "九點十五號要繳費",
+ * "八點二十個同學", "三點15個人要來", "十點三十頁". Words that merely begin like one are left alone:
+ * "二十個人報告", "十五日文課", "三十元旦晚會", "十五樓下集合".
+ */
+const MEASURE =
+  '(?:號|日(?![文語本記期常曆光劇式幣])|個(?!人(?:報告|作業|簡報|面談|發表|申請|專題|心得|賽)|別)|份|頁|篇|件|位(?!置)|杯|塊|元(?![旦宵])|歲|題(?!目)|次(?!要)|樓(?![下上梯頂]))';
+/** What 一 begins when it is a word of its own and not the last numeral of the minutes: "一起", "一定", "一下". */
+const ONE_WORD =
+  '(?:起(?![床來飛身])|定(?![期時位])|直(?![播達])|下(?![課班樓車午雨])|會兒|早(?![餐上自])|些|樣|共|同(?![學事])|般|旦|邊|路(?![上過口線])|律|切|向|再|半|併|堆)';
+const TENS = '[二三四五]?十';
+/**
+ * Minutes said without 分. Two numerals are minutes ("九點十五交作業", "六點四十起床", "9點30開會")
+ * unless a measure follows; a padded one always is ("九點零五", "9點05"). A single numeral is minutes
+ * only where the phrase ends, because it far more often begins the next word: "八點一定要起床",
+ * "九點兩個人開會", "九點三餐都要吃".
+ */
+const BARE_MINUTES =
+  `0\\d(?!\\d)|[1-5]\\d(?!\\d|\\s*${MEASURE})` +
+  `|${TENS}[二三四五六七八九](?!${NUMERAL}|\\s*${MEASURE})` +
+  // "七點五十一的火車" is 7:51, "八點二十一起去吃飯" is 8:20 and the 一 belongs to 一起.
+  `|${TENS}一(?!${NUMERAL}|\\s*${MEASURE}|${ONE_WORD})` +
+  `|${TENS}(?=一${ONE_WORD}|(?!${NUMERAL}))(?!\\s*${MEASURE})` +
+  `|零[一二三四五六七八九](?!${NUMERAL})` +
+  `|(?:\\d|[一二三四五六七八九])(?=$|[\\s，,。.、!！的])`;
+/** Said after a clock, it is about how exact the time is, not about the task: "九點左右". */
+const ROUGHLY = '(?:\\s*(?:左右|前後))?';
+/** A spoken clock: "九點" / "三點鐘" / "八點半" / "八點一刻" / "十點零五分" / "九點十五". "第二點" is an ordinal. */
+const SPOKEN_CLOCK = `(?<![第\\d])(${NUM})\\s*[點时時]鐘?\\s*(半|[一二兩两三]刻|${NUM}\\s*分|${BARE_MINUTES}|整)?${ROUGHLY}`;
+/** The end of a range said after its first clock: "九點到十點開會", "9:00-10:30". Only the start is a time to be reminded at. */
+const RANGE_END = new RegExp(
+  `^\\s*(?:-|~|–|—|到|至)\\s*(?:${PARTS})?\\s*(?:\\d{1,2}\\s*[:：]\\s*\\d{2}|${NUM}\\s*[點时時]鐘?\\s*(?:半|[一二兩两三]刻|${NUM}\\s*分|${BARE_MINUTES}|整)?)${ROUGHLY}`,
+  'u',
+);
+/** A range said with one 點: "9-10點開會", "九到十點". Group 1 is the hour it starts at. */
+const HOUR_RANGE = new RegExp(
+  `(?<![第\\d.零一二兩两三四五六七八九十])(${NUM})\\s*(?:-|~|–|—|到|至)\\s*${NUM}\\s*[點时時]鐘?(?!\\s*(?:半|[一二兩两三]刻|\\d|[零一二兩两三四五六七八九十]))${ROUGHLY}`,
+  'u',
+);
+/** A day of the month said alone: "15號", "二十號", "下個月一號". */
+const DAY_OF_MONTH = '(?:\\d{1,2}|[一二三]?十[一二三四五六七八九]?|[一二三四五六七八九])';
+/** What makes "N號" a numbered thing and not a date: "3號館", "15號公車", "2號出口", "10號球衣". */
+const NUMBERED_THING = '(?:館|樓|教室|公車|車|線|出口|門|床|桌|房|窗口|櫃|月台|球|碼|機|店|倉|廳|室|場|棟|宿舍|電池|國道|省道|公路|字)';
+/**
+ * "15號" / "下個月一號" / "十二月二十號" / "20日": a date named by its day of the month. Group 1 is 這個月 or
+ * 下個月, group 2 a month in Chinese numerals, group 3 the day before 號 and group 4 the day before 日.
+ * Right after a clock the number belongs to what follows it: "九點十五號要繳費" is at nine, about the 15th.
+ * 日 counts only after a number that is not a word of its own ("一日三餐", "一日遊").
+ */
+const MONTH_DAY = new RegExp(
+  `(?:(這個?月|本月|下個?月)\\s*(?:的)?\\s*|(?<![\\d零一二兩两三四五六七八九十])(十[一二]?|[一二三四五六七八九])月\\s*|(?<![\\d/第點时時:：月零一二兩两三四五六七八九十]))` +
+    `(?:(${DAY_OF_MONTH})\\s*號(?!${NUMBERED_THING})|(\\d{1,2}|[一二三]?十[一二三四五六七八九]?)\\s*日(?![文語本記期常曆光劇式幣遊子後內夜用間系程誌報]))(?!\\d)`,
+  'u',
+);
 
 /**
  * Whether a clock appears anywhere in the text. A bare part of day is left out: "把晚上的作業交了"
@@ -104,7 +158,7 @@ function namesClock(text: string): boolean {
  * them ("一百天後早上九點") would be read alone and land on tomorrow.
  */
 const VAGUE =
-  /[一二兩两三四五六七八九]{2}\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|(?:幾|好幾|十多|多)\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|過(?:幾|一兩|兩三)天|月底|月初|月中|下個?月|個月(?:之後|以後|後)|[百千萬來]\s*個?\s*(?:分鐘|分|小時|鐘頭|天|週|周|星期|禮拜|年)\s*(?:之後|以後|後)|(?:\d|[一二兩两三四五六七八九十半])\s*個?\s*年(?:之後|以後|後)/u;
+  /[一二兩两三四五六七八九]{2}\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|(?:幾|好幾|十多|多)\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|過(?:幾|一兩|兩三)天|月底|月初|月中|下個?月(?!\s*(?:的)?\s*(?:\d{1,2}|[一二三]?十[一二三四五六七八九]?|[一二三四五六七八九])\s*[號日])|個月(?:之後|以後|後)|[百千萬來]\s*個?\s*(?:分鐘|分|小時|鐘頭|天|週|周|星期|禮拜|年)\s*(?:之後|以後|後)|(?:\d|[一二兩两三四五六七八九十半])\s*個?\s*年(?:之後|以後|後)/u;
 
 function taipeiDate(year: number, month: number, dayOfMonth: number): number | null {
   const at = Date.UTC(year, month - 1, dayOfMonth) - TAIPEI_OFFSET;
@@ -114,10 +168,45 @@ function taipeiDate(year: number, month: number, dayOfMonth: number): number | n
 }
 
 /**
+ * The start of the Taipei day a day of the month names: in this month or the next when that was said
+ * (`which`), and otherwise the next time that day comes, today included. "31號" said in a month without
+ * one is the next month's that has it. Null when the month named has no such day.
+ */
+function dayOfMonthStart(dayStart: number, dayOfMonth: number, which: 'this' | 'next' | null): number | null {
+  const today = new Date(dayStart + TAIPEI_OFFSET);
+  const inMonth = (ahead: number) => {
+    const months = today.getUTCMonth() + ahead;
+    return taipeiDate(today.getUTCFullYear() + Math.floor(months / 12), (months % 12) + 1, dayOfMonth);
+  };
+  if (which) return inMonth(which === 'next' ? 1 : 0);
+  for (const ahead of [0, 1, 2]) {
+    const candidate = inMonth(ahead);
+    if (candidate !== null && candidate >= dayStart) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Whether a bare "一點" is one o'clock. It is when it opens the phrase ("一點開會", and "明天一點…" once the
+ * day is taken out) and no amount follows: "多喝一點水", "有一點事", "一點都不想去", "一點一滴" are amounts.
+ */
+function oneOClock(rest: string, match: RegExpExecArray): boolean {
+  if (/點鐘/u.test(match[0])) return true;
+  if (!match[0].includes('點')) return false;
+  const before = rest.slice(0, match.index);
+  if (before && !/(?:[\s，,、]|在|於)$/u.test(before)) return false;
+  return !/^\s*(?:都|也|兒|點|一|小|事|東西|建議|意見|時間|空間|錢|水|心|力|忙|頭緒|概念|印象|進度|進展|想法|問題|不|沒)/u.test(
+    rest.slice(match.index + match[0].length),
+  );
+}
+
+/**
  * Read one time expression out of a sentence, in Taipei time.
  * Returns null when the sentence names no time, or names one too vaguely to schedule.
+ * A clock with no part of day that has gone by today is read as its next coming ("七點" said at ten is
+ * 19:00), except for a reminder that repeats: its hour does not depend on when it was asked for.
  */
-export function parseAgentWhen(input: string, now: number): AgentWhen | null {
+export function parseAgentWhen(input: string, now: number, options: { repeating?: boolean } = {}): AgentWhen | null {
   const text = agentPlainText(input, 200).normalize('NFKC');
   if (!text || !Number.isFinite(now)) return null;
   if (VAGUE.test(text)) return null;
@@ -174,24 +263,48 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
       if (day === null) return null;
     }
   }
+  /**
+   * The nearest such date that is not more than ~30 days gone: "12/25" said on 12/31 is a date that
+   * just passed (reported as past), "1/1" said then is next year's.
+   */
+  const nearest = (month: number, dayOfMonth: number): number | null => {
+    if (month < 1 || month > 12 || dayOfMonth < 1 || dayOfMonth > 31) return null;
+    for (const y of [year - 1, year, year + 1]) {
+      const candidate = taipeiDate(y, month, dayOfMonth);
+      // Never more than a year ahead: "2/29" said in a common year is not two years off.
+      if (candidate !== null && candidate >= dayStart - 30 * DAY && candidate <= dayStart + 366 * DAY) return candidate;
+    }
+    return null;
+  };
   if (!span && day === null) {
     // "第3/4頁" and "3/4章" are pages and fractions, not March 4.
     const date = take(/(?<![\d/第])(\d{1,2})\s*(?:\/|月)\s*(\d{1,2})\s*(?:日|號)?(?![\d/]|\s*(?:頁|章|題|節))/u);
     if (date) {
-      const month = Number(date[1]);
-      const dayOfMonth = Number(date[2]);
-      if (month < 1 || month > 12 || dayOfMonth < 1 || dayOfMonth > 31) return null;
-      // The nearest such date that is not more than ~30 days gone: "12/25" said on 12/31 is a
-      // date that just passed (reported as past), "1/1" said then is next year's.
-      for (const y of [year - 1, year, year + 1]) {
-        const candidate = taipeiDate(y, month, dayOfMonth);
-        // Never more than a year ahead: "2/29" said in a common year is not two years off.
-        if (candidate !== null && candidate >= dayStart - 30 * DAY && candidate <= dayStart + 366 * DAY) {
-          day = candidate;
-          break;
-        }
-      }
+      day = nearest(Number(date[1]), Number(date[2]));
       if (day === null) return null;
+    }
+  }
+  if (!span && day === null) {
+    const dated = MONTH_DAY.exec(rest);
+    const dayOfMonth = dated ? number(dated[3] ?? dated[4]) : null;
+    // "32號" is not a day of any month: it is left in the words, as a numbered thing would be.
+    if (dated && dayOfMonth !== null && dayOfMonth >= 1 && dayOfMonth <= 31) {
+      rest = cut(rest, dated);
+      day = dated[2]
+        ? nearest(number(dated[2]) ?? 0, dayOfMonth)
+        : dayOfMonthStart(dayStart, dayOfMonth, !dated[1] ? null : /下/u.test(dated[1]) ? 'next' : 'this');
+      if (day === null) return null;
+    }
+  }
+  if (!span && day === null) {
+    // "週末提醒我打掃" / "下週末提醒我回家": the weekend is its Saturday where it leads the words, and today when
+    // it is said on one. Inside a task ("規劃週末行程") it is part of the task.
+    const weekend = /^(下下|下|這|本)?\s*個?\s*(?:週|周)末(?:的時候|時)?(?![\d零一二兩两三四五六七八九十])/u.exec(rest);
+    if (weekend) {
+      const monday = (new Date(dayStart + TAIPEI_OFFSET).getUTCDay() + 6) % 7;
+      const ahead = weekend[1] === '下下' ? 14 : weekend[1] === '下' ? 7 : 0;
+      day = dayStart + (ahead === 0 && monday >= 5 ? 0 : 5 - monday + ahead) * DAY;
+      rest = cut(rest, weekend);
     }
   }
   if (!span && day === null) {
@@ -220,27 +333,48 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
     if (label === '明早' || label === '明晚') day = dayStart + DAY;
     else if (label === '今晚') day = dayStart;
   }
-  let clock = take(/(\d{1,2})\s*[:：]\s*(\d{2})/u);
-  const digital = !!clock;
-  if (!clock) {
-    // "第二點" is an ordinal, not two o'clock.
-    const spoken = new RegExp(SPOKEN_CLOCK, 'u').exec(rest);
-    // "八點四刻" is no quarter there is; better to ask than to read it as 8:04.
-    if (spoken && /^\s*刻/u.test(rest.slice(spoken.index + spoken[0].length))) return null;
-    // "多喝一點水" is an amount, not one o'clock.
-    if (spoken && !(spoken[1] === '一' && !spoken[2] && !label)) {
-      clock = spoken;
-      rest = cut(rest, spoken);
+  /** Takes a clock out of the words, with the end of a range said after it. */
+  const takeClock = (match: RegExpExecArray) => {
+    const tail = rest.slice(match.index + match[0].length);
+    const end = RANGE_END.exec(tail);
+    rest = `${rest.slice(0, match.index)} ${end ? tail.slice(end[0].length) : tail}`.replace(/\s+/gu, ' ').trim();
+  };
+  /** The hour and the minutes as they were said, once a clock is found. */
+  let clock: { hour: string; minutes: string } | null = null;
+  const written = new RegExp(`(\\d{1,2})\\s*[:：]\\s*(\\d{2})${ROUGHLY}`, 'u').exec(rest);
+  const digital = !!written;
+  if (written) {
+    clock = { hour: written[1], minutes: written[2] };
+    takeClock(written);
+  } else {
+    const range = HOUR_RANGE.exec(rest);
+    // "第二點" is an ordinal, not two o'clock, and "第2-3點" are two of them.
+    const ordinals = /第\s*(?:\d+|[一二兩两三四五六七八九十]+)\s*(?:-|~|–|—|到|至|、|和|跟)\s*(?:\d+|[一二兩两三四五六七八九十]+)\s*點/u.exec(rest);
+    const found = range ? null : new RegExp(SPOKEN_CLOCK, 'u').exec(rest);
+    const spoken = found && ordinals && found.index >= ordinals.index && found.index < ordinals.index + ordinals[0].length ? null : found;
+    // "八點四刻" is no quarter there is; better to ask than to read it as eight o'clock, or as 8:04.
+    if (spoken && /^\s*[\d零一二兩两三四五六七八九十]*\s*刻/u.test(rest.slice(spoken.index + spoken[0].length))) return null;
+    if (range) {
+      // "9-10點開會" starts at nine.
+      clock = { hour: range[1], minutes: '' };
+      rest = cut(rest, range);
+    } else if (spoken && !(spoken[1] === '一' && !spoken[2] && !label && !oneOClock(rest, spoken))) {
+      // "多喝一點水" is an amount, not one o'clock.
+      clock = { hour: spoken[1], minutes: spoken[2] ?? '' };
+      takeClock(spoken);
     }
   }
   let hour: number | null = null;
   let minute = 0;
   const wake = /起床|早起|晨|早餐|日出/u.test(text);
+  // "十一點睡覺" is at night and "兩點睡覺" after midnight, whatever the hour looks like alone.
+  const bedtime =
+    !label && !digital && /(?:[點时時半刻分整鐘]|\d)\s*(?:就|要|該|得|準時|去|乖乖|早點|關燈)*(?:上床)?(?:睡覺|就寢|熄燈|睡了)/u.test(text);
   if (clock) {
-    hour = number(clock[1]);
-    const tail = (clock[2] ?? '').replace(/\s*分?$/u, '');
+    hour = number(clock.hour);
+    const tail = clock.minutes.replace(/\s*分?$/u, '');
     minute = digital
-      ? Number(clock[2])
+      ? Number(clock.minutes)
       : tail === '半'
         ? 30
         : tail === '一刻'
@@ -261,8 +395,9 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
     else if (/晚上|今晚|明晚|半夜/u.test(label) && hour === 12) hour = 24;
     // "凌晨十二點" is midnight, not noon.
     else if (label === '凌晨' && hour === 12) hour = 0;
-    // "3 點" with nothing else said means the afternoon, unless it is about getting up.
-    else if (!label && !digital && hour >= 1 && hour <= 5 && !wake) hour += 12;
+    else if (bedtime && hour >= 9 && hour <= 12) hour += 12;
+    // "3 點" with nothing else said means the afternoon, unless it is about getting up or going to bed.
+    else if (!label && !digital && hour >= 1 && hour <= 5 && !wake && !bedtime) hour += 12;
   }
   if (day === null && hour === null && !label) {
     const soon = /等一下|待會兒?|等會兒?|等等|晚點|晚一點|稍後|稍晚|過一會兒?/u.exec(text);
@@ -274,8 +409,11 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
   let past = false;
   let ask = false;
   if (at <= now) {
-    // 00:30 is never 12:30, and a wake-up time is never moved to the evening.
-    const laterToday = !!clock && !label && !wake && hour >= 1 && hour < 12 && at + 12 * HOUR > now;
+    // 00:30 is never 12:30, and a wake-up time is never moved to the evening. "十二點" said in the
+    // afternoon is the midnight that follows; written as 12:00 it is noon. A reminder that repeats keeps
+    // the hour it was given: "每天七點" is 07:00 whether it is asked for at six or at ten.
+    const laterToday =
+      !!clock && !label && !wake && !bedtime && !options.repeating && hour >= 1 && (hour < 12 || (hour === 12 && !digital)) && at + 12 * HOUR > now;
     if (day === null) {
       // No day was named: the next time this clock time comes around.
       at += laterToday ? 12 * HOUR : DAY;
@@ -308,10 +446,42 @@ export type AgentReminderRequest = {
   repeat: AgentReminderRepeat | null;
   /** "下課提醒我…" / "上課前提醒我…": resolved against the timetable when answering. */
   anchor: 'after_class' | 'before_class' | null;
+  /** "明天九點再提醒我一次": no task is named because it is the one reminded of last. */
+  again?: true;
+  /** "每個月15號提醒我繳房租": a repeat that was asked for and cannot be kept, as it was said ("每個月"). */
+  unkept?: string;
 };
 
 const EVERY =
-  /每(?:個)?(?:週|周|星期|禮拜)(?:的)?([一二三四五六日天])?|平日|每個?(?:上課日|工作日)|(?:週|周)一到(?:週|周)五|每天|每日|天天|每晚|每個?早上|每個?晚上|每早/u;
+  /每(?:一)?(?:個)?(?:週|周|星期|禮拜)(?:的)?([一二三四五六日天末])?|平日|每個?(?:上課日|工作日)|(?:週|周)一到(?:週|周)五|每一?天|每日|天天|每晚|每個?早上|每個?晚上|每早/u;
+
+/**
+ * A repeat the device cannot keep: 每個月, 每年, 每季, 每學期, 每小時, 每兩週, 每三天, 每隔一天, 每次, 隔週. "每一天"
+ * and "每一週" are ones it can, so a lone 一 does not count here.
+ */
+const UNKEPT_EVERY =
+  /每(?:一)?(?:個)?(?:月|年|季|學期|(?:半)?(?:個)?(?:小時|鐘頭))|每隔\s*(?:\d+|[一二兩两三四五六七八九十半]+)?\s*(?:個)?(?:半)?(?:天|日|週|周|星期|禮拜|月|年|小時|鐘頭|分鐘)|每\s*(?:\d+|[二兩两三四五六七八九十半][一二兩两三四五六七八九十]*)\s*(?:個)?(?:半)?(?:天|日|週|周|星期|禮拜|月|年|小時|鐘頭|分鐘)|每一?次|隔(?:週|周)/u;
+/** What may come before such a repeat for it to be about the reminding: the asking, and where it starts. */
+const UNKEPT_LEAD = /^(?:請|麻煩|拜託|你|幫我|幫忙|替我|在|從|今天|今日|明天|明日|後天|現在|開始|起|以後|之後|今後|往後|[，,、\s])*$/u;
+
+/**
+ * Takes a repeat that cannot be kept out of the words: "每個月15號" leaves "15號" and "每個月底" leaves "月底".
+ * Null when there is none, or when it describes a thing ("每個月的報表") instead of the reminding.
+ */
+function unkeptRepeat(source: string): { said: string; rest: string } | null {
+  const found = UNKEPT_EVERY.exec(source);
+  if (!found || !UNKEPT_LEAD.test(source.slice(0, found.index))) return null;
+  let tail = source.slice(found.index + found[0].length);
+  if (/^的/u.test(tail)) {
+    // "每個月的15號" is still a day; "每個月的報表" is a report.
+    if (!/^的\s*(?:(?:\d{1,2}|[一二三]?十[一二三四五六七八九]?|[一二三四五六七八九])\s*[號日]|月?[初底]|最後一?天)/u.test(tail)) return null;
+    tail = tail.slice(1);
+  }
+  // What the repeat is said on stays to be read as a time: "每個月底" is 月底, "每個月最後一天" too, "隔週五" is 週五.
+  if (/月$/u.test(found[0])) tail = tail.replace(/^(?:的)?最後一?天/u, '底');
+  const kept = /月$/u.test(found[0]) && /^(?:初|底|尾|中旬)/u.test(tail) ? '月' : /^隔/u.test(found[0]) && /^[一二三四五六日天末]/u.test(tail) ? '週' : '';
+  return { said: found[0].replace(/\s+/gu, ''), rest: `${source.slice(0, found.index)}${kept}${tail}`.trim() };
+}
 
 const REPEATS: readonly AgentReminderRepeat[] = ['daily', 'weekdays', 'weekly'];
 
@@ -343,7 +513,7 @@ const ONLY_QUESTION =
  * 幾 only asks at the end ("報告要交幾頁"); before a noun it is "a few" ("買幾個便當"), and 幾何 is a word.
  */
 const TASK_QUESTION =
-  /什麼|甚麼|啥|哪|多少|怎麼|怎樣|如何|為什麼|為何|是不是|有沒有|要不要|是否|對不對|幾點|幾號|幾月|幾時|何時|多久|幾(?!何)\S?(?:呢|啊|呀)?$/u;
+  /什麼|甚麼|啥|哪|多少|怎麼|怎樣|如何|為什麼|為何|是不是|有沒有|要不要|會不會|能不能|可不可以|好不好|行不行|是否|對不對|幾點|幾號|幾月|幾時|何時|多久|幾(?!何)\S?(?:呢|啊|呀)?$/u;
 /** "去哪裡都要帶傘" / "什麼時候都可以": a question word before 都/也 means "any", not a question. */
 const ANY_WORD = /(?:什麼|甚麼|哪(?:裡|裏|邊|兒|個|些|間|天)?|多少|幾\S)[^都也，,\s]{0,6}?[都也]/gu;
 /** Asking about a time before the verb ("何時提醒我繳費") or asking about the reminding itself ("你怎麼沒提醒我"). */
@@ -358,7 +528,7 @@ const ASKING_TASK =
  * "明天特別提醒我交作業" is a reminder to 交作業, and "改天提醒我" is not a reminder called 改天.
  */
 const TELLING =
-  '(?:特別|一定要?|務必|千萬要?|順便|記得要?|可?(?:不要|別)忘(?:了|記)(?:要)?|到時候?|屆時|改天|下次|哪天|有一天|過(?:兩|一)天|過一?陣子' +
+  '(?:特別|一定要?|務必|千萬要?|順便|記得要?|可?(?:不要|別)忘(?:了|記)(?:要)?|到時候?|屆時|改天|下次|哪天|有一天|那一?天|那個?時候|過(?:兩|一)天|過一?陣子' +
   '|(?<![明今清])[早快]一?點|準時|按時|即時|及時|大聲|小聲|盡量|儘量|盡快|儘快|趕快|馬上|立刻|直接|好好' +
   '|(?:提前|提早|事先|預先)(?:\\s*(?:\\d+|[一二兩两三四五六七八九十半]+)\\s*個?(?:分鐘|小時|天|週|周|星期|禮拜))?' +
   '|常常|經常|時常|不時|隨時|定期|定時|每次|一直|持續|不斷|(?<![很好許太更最不麼眾諸大居繁過])多|(?<![首京成大古國故帝])都' +
@@ -366,6 +536,8 @@ const TELLING =
   '|也|(?<![成遷將早高屈造])就|(?<![歸償退交要該得去來])還(?:要|是)?|(?<![重需必主摘綱只想扼首機紀概簡提大])要)';
 /** Those words right before the verb: "明天特別提醒我交作業", "明天別忘了提醒我", "改天再提醒我". */
 const ASK_ADVERB = new RegExp(`${TELLING}+$`, 'u');
+/** Nothing but those words. */
+const ONLY_MANNER = new RegExp(`^${TELLING}+$`, 'u');
 /** Of those, the ones that ask for a habit, which is nothing to schedule: "多提醒我", "隨時提醒我", "以後都提醒我". */
 const HOW_OFTEN = /常常|經常|時常|不時|隨時|定期|定時|每次|一直|持續|不斷|多|都/u;
 /** What is left of a lead that only says "from now on" or "afterwards". */
@@ -384,7 +556,7 @@ export function agentOnlyAboutTelling(words: string): boolean {
 }
 
 /** A moment or a manner of telling, as opposed to emphasis ("也", "一定要") and how often ("都", "常常"). */
-const MOMENT = /到時|屆時|改天|下次|哪天|有一天|過(?:兩|一)天|過一?陣子|提前|提早|事先|預先|[早快]一?點|準時|按時|順便/u;
+const MOMENT = /到時|屆時|改天|下次|哪天|有一天|那一?天|那個?時候|過(?:兩|一)天|過一?陣子|提前|提早|事先|預先|[早快]一?點|準時|按時|順便/u;
 
 /**
  * The words about the telling at the end of `words` ("作業也" → "也", "考試到時候" → "到時候"), what comes
@@ -396,6 +568,141 @@ export function agentTellingTail(words: string): { head: string; tail: string; m
   const tail = ASK_ADVERB.exec(text)?.[0] ?? '';
   return { head: text.slice(0, text.length - tail.length).trim(), tail, moment: MOMENT.test(tail) };
 }
+
+/**
+ * Who else can be the one reminding, telling or calling: "老師叫我明天去辦公室", "系辦通知我去領證書".
+ * Single-character kin terms count only after 我 ("我爸"); 同學會 is a reunion, 其他 and 吉他 are words.
+ */
+const OTHER_PARTY =
+  '(?:老師|教授|助教|導師|班導|教官|教練|系辦|系上|學校|校方|班代|同學(?!會)|室友|朋友|學長|學姊|學姐|學弟|學妹' +
+  '|爸爸|媽媽|爸媽|父母|家人|哥哥|姊姊|姐姐|弟弟|妹妹|老爸|老媽|阿公|阿嬤|爺爺|奶奶|男友|女友|男朋友|女朋友|老公|老婆' +
+  '|老闆|主管|同事|醫生|醫師|房東|店員|客服|(?<=我)[爸媽哥姊姐弟妹]|(?<![其吉])他們?|她們?|有人|別人|人家|大家|手機|鬧鐘|行事曆|日曆)';
+/**
+ * The words before the verb end with someone else as its subject: the sentence reports what they said
+ * ("老師提醒我們明天要考試") or will do ("我請他明天提醒我"). After a verb or a preposition the same
+ * word is not the subject: "見到老師提醒我問成績", "去系辦的時候提醒我拿證書", "明天要聯絡教授提醒我" and
+ * "明天要 email 助教提醒我" still ask, and "用手機提醒我" says what to remind with.
+ */
+const REPORTED_BY = new RegExp(
+  `(?<![到見找問跟和給遇碰看等陪幫把被對向與同替為是在去回離從往進出接載約絡訪覆訊送還用A-Za-z])${OTHER_PARTY}` +
+    '(?:剛剛|剛才|今天|昨天|明天|後天|早上|上午|中午|下午|晚上|上課時?|下課時?|已經|有|也|都|又|還|就|才|會|要|說|一直|常常|每天|每次|特別|特地|再三)*$',
+  'u',
+);
+/** The same subject followed by a word for speaking: what follows is what they said. */
+const QUOTED_FROM = new RegExp(`^${OTHER_PARTY}(?:們)?(?:剛剛|剛才|今天|昨天|已經|有|也|都|又|還)*(?:說|講|表示|提到|告訴)`, 'u');
+
+/**
+ * Whether the words before a telling verb name someone else as the one who told ("老師告訴我",
+ * "學長有跟我說") or quote them ("老師說有獎學金再告訴我"). A sentence that says news is awaited
+ * ("老師有公告通知我": `awaited`) is about that person's news, so only a quotation rules it out.
+ */
+export function agentToldByOthers(words: string, awaited: boolean): boolean {
+  const text = agentPlainText(words, 80).normalize('NFKC').replace(/\s+/gu, '');
+  return QUOTED_FROM.test(text) || (!awaited && REPORTED_BY.test(text));
+}
+/** "我叫我媽明天去郵局": the user is the one telling. */
+const TOLD_BY_USER =
+  /^(?:今天|明天|後天|昨天|剛剛|剛才|早上|上午|中午|下午|晚上|今晚|明早|明晚|等一下|待會兒?|[，,\s])*我(?:剛剛|剛才|已經|有|也|會|要|想|得|該|再|就|才|先)*$/u;
+/** "謝謝你提醒我" / "幸好你提醒我帶傘" / "還好有你提醒我": thanks for a reminder that already came. */
+const THANKS_FOR =
+  /(?:謝謝|感謝|多謝|感恩|謝啦|幸好|還好|好險|多虧|好在|幸虧)(?:有)?(?:你|妳|您)?(?:的)?(?:有|還|都|也|一直|總是|每次|及時|即時|剛剛|剛才|特別|特地|今天|昨天|早上|記得|會|來)*$/u;
+/** "你剛剛提醒我了" / "昨天你提醒我交作業了": the reminding is in the past. */
+const LOOKING_BACK =
+  /(?:剛剛|剛才|方才|昨天|昨晚|前天|上次|上週|上周|上禮拜|上星期|已經|早就)(?:你|妳|您)?(?:有|就|才|也|都|已經|還)*$/u;
+/** What follows 我 only says how the reminding went: "你提醒我了", "你提醒我太晚了", "你每天都提醒我好煩". */
+const JUDGED =
+  /^(?:(?:過)?了|(?:得)?(?:太|好|很|真的?|超級?|蠻|滿|挺|非常|有夠|有點|這麼|那麼)(?:晚|早|慢|快|多次?|少|煩|吵|頻繁|準時?|即時|及時|貼心|棒|好|久|兇|大聲|小聲|囉嗦))(?:了|啦|喔|哦|啊|耶|欸|吧|呢)*$/u;
+
+/**
+ * A first word that only asks for the reminder: what is left of "幫我明天九點提醒我…", "明天九點請提醒我…"
+ * or "我想要你明天提醒我…" once the time is taken out. It is a word of its own there, so "幫我買牛奶" stays whole.
+ */
+const ASKING_WORD =
+  /^(?:(?:拜託|請麻煩|請|麻煩|幫忙)(?:你|妳|您)?(?:幫我|替我|幫忙)?(?:在)?|(?:幫我|替我)?在|(?:你|妳|您)?(?:可以|能不能|可不可以|能)?(?:幫我|替我)(?:找(?:個|一個)?時間|設定|設置|設|訂)?|(?:你|妳|您)?(?:可以|能不能|可不可以|能)|(?:我)?(?:想要|想說|想請|想|希望|需要|要)(?:請)?(?:你|妳|您)?|你|妳|您|我)(?:\s+|$)/u;
+/**
+ * The same request with 提醒 as a noun: "幫我設一個明天九點的提醒", "設定提醒：明天九點交作業",
+ * "新增提醒 下午三點開會", "幫我設定吃藥提醒". Groups: 1 the verb, 2 a counter (一個), 3 what stands before
+ * 提醒, 4 a 的 before it, 5 the mark after it, 6 the words after that.
+ * "設定提醒時間" and "設定提醒音效" are about settings, and "設定…提醒我…" is the verb form.
+ */
+const SET_REMINDER =
+  /^(?:請|麻煩)?(?:你|妳|您)?(?:可以)?(?:幫我|替我)?(設定|設置|新增|建立|加入|設|加|訂)(?:一下)?(一個|個)?(.*?)(的)?提醒(?:事項)?(?!我|你|妳|您|時間|音效|鈴聲|聲音|方式|功能|設定|頻率|開關|通知|清單|列表|名單|項目)([：:，,、\s]*)(.*)$/u;
+/** The same with only a time said first: "明天九點幫我設一個提醒". Group 1 is what stands before the asking. */
+const SET_REMINDER_AFTER =
+  /^(.{1,30}?)[，,、\s]*(?:請|麻煩)?(?:你|妳|您)?(?:可以)?(?:幫我|替我)?(?:設定|設置|新增|建立|加入|設|加|訂)(?:一下)?(?:一個|個)?提醒(?:事項)?(?:吧|喔|哦|啦|囉)?$/u;
+/** What makes 設 / 加 / 訂 the start of another word: "設計提醒 App", "加強提醒", "訂閱提醒". */
+const SET_COMPOUND: Record<string, RegExp> = {
+  設: /^[計備法施想立宴限防局身]/u,
+  加: /^[強油班上大速深重總減法值薪碼熱工倍分選簽保購點緊劇害以州]/u,
+  訂: /^[購閱單位票房餐正定製做金婚戶立出下]/u,
+};
+/** Kinds of notice the app has its own settings or lists for, which a one-off reminder is not: "設定作業提醒", "設定上課提醒". */
+const REMINDER_KIND =
+  /^(?:(?:作業|功課)(?:截止|到期|繳交)?(?:日期?)?|截止(?:日期?)?|到期|繳交|上課前?|下課|課前|課程|課表|公告|活動|通知|訊息|消息|新聞|行事曆|成績|推播|系統|手機|鬧鐘|日曆)$/u;
+/** How a time opens: what lets "設定提醒明天九點交作業" be read with no mark after 提醒. */
+const TIME_LEAD =
+  /^(?:今天|今日|明天|明日|後天|大後天|今晚|今早|明早|明晚|早上|上午|中午|下午|傍晚|晚上|凌晨|半夜|睡前|每|平日|(?:下下|下|這|本)?個?(?:週|周|禮拜|星期)[一二三四五六日天]|\d|[零一二兩两三四五六七八九十半]+\s*(?:點|時|分鐘|個|小時|鐘頭|天後|號|月))/u;
+/** The words after 提醒 are about the reminder, not something to be reminded of: "設定提醒好難", "設定提醒明天再說". */
+const NOT_A_TASK =
+  /^(?:好|很|太|真|超|有夠|有點|蠻|滿|挺|非常|一直|還是|也|都|就|卻|又|才|會|不|沒|已經|成功|失敗|完成)|了$|再(?:說|看|想|決定|討論|處理|弄|設|來)(?:吧|啦|喔)?$|(?:比較|最|更)(?:好|方便|保險|安全|合適|適合|重要|有用|有效)(?:吧|啦|喔)?$|會不會|能不能|可不可以|好不好|行不行|是不是|有沒有|要不要|對不對|怎麼|如何|為什麼|為何|哪|什麼|甚麼|幾點|多久|多少/u;
+/** "下課" / "上課前" said alone: a moment the timetable gives. */
+const CLASS_MOMENT = /^(?:(?:這堂課?|這節課?)?(?:下課|上完課|課後)(?:之後|以後|後|的時候|時)?|(?:下一?堂課?|下節課?)?(?:上課|課)(?:之前|以前|前))$/u;
+
+/**
+ * Reads "幫我設一個明天九點的提醒" as the verb form it stands for ("提醒我明天九點"). Null when the sentence
+ * only has that shape: a statement or a question about reminders ("設定提醒好難", "設好明天九點的提醒了",
+ * "設定提醒在下午三點會不會太晚"), another word ("加強提醒", "設計提醒 App") or a kind of notice the app has
+ * its own place for ("設定作業提醒"). Reading one of those as a request would set an alarm nobody asked for.
+ */
+function reminderNounForm(text: string, now: number): string | null {
+  const match = SET_REMINDER.exec(text);
+  if (!match) {
+    // "明天九點幫我設一個提醒": the time said first is all there is to the request.
+    const timed = SET_REMINDER_AFTER.exec(text);
+    const said = timed ? timed[1].trim() : '';
+    return said && (parseAgentWhen(said, now)?.rest === '' || CLASS_MOMENT.test(said)) ? `${said}提醒我` : null;
+  }
+  const [, verb, counter, before, of, mark, after] = match;
+  let head = before.trim();
+  // "設定好提醒", "設了提醒還是遲到" and "設定的提醒不見了" tell what happened to one.
+  if (/^[好了過完著的]/u.test(head) || (!head && of)) return null;
+  if (!counter && SET_COMPOUND[verb]?.test(head)) return null;
+  // "設一個重要的提醒" and "設一個早一點的提醒" say nothing about what it is for.
+  head = head.replace(/^(?:在|於)(?=\S)/u, '').replace(/^(?:很|非常|超)?(?:重要|緊急|新|特別)$/u, '');
+  if (ONLY_MANNER.test(head)) head = '';
+  let tail = after
+    .trim()
+    .replace(/[，,、\s]*(?:謝謝(?:你|妳|您)?|謝啦|感謝)$/u, '')
+    .replace(/^(?:吧|喔|哦|啦|囉|唷|好了|一下)+$/u, '');
+  // "設一個提醒提醒我交作業": the request follows in its verb form.
+  if (/^(?:再)?(?:提醒|叫|通知)(?:一下)?我/u.test(tail)) return `${head} ${tail}`.trim();
+  if (!tail) {
+    // Not a task but a kind of notice, with or without a day: "設定作業提醒", "幫我設定明天上課提醒".
+    const named = (parseAgentWhen(head, now)?.rest ?? head).replace(/\s+/gu, '');
+    return REMINDER_KIND.test(named) ? null : `提醒我${head}`;
+  }
+  if (!/[：:]/u.test(mark)) {
+    if (NOT_A_TASK.test(tail)) return null;
+    if (!mark) {
+      // With nothing in between, only a time shows where the reminder's own words begin.
+      tail = tail.replace(/^(?:在|於)(?=\S)/u, '');
+      const when = parseAgentWhen(tail, now);
+      if (!when || !when.exact) return null;
+      const task = when.rest.replace(/\s+/gu, '');
+      const timeLast = task.length >= 2 && !/^[在到於跟和與給把被]/u.test(task) && tail.replace(/\s+/gu, '').startsWith(task);
+      if (!TIME_LEAD.test(tail) && !timeLast) return null;
+    }
+  }
+  return `提醒我${head} ${tail}`.trim();
+}
+
+/** A word of acknowledgement before the request: "好，…", "謝謝，…", "嗯嗯…". */
+const ACKNOWLEDGING = '(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝|好的?|好喔|好啊|嗯+|ok(?:ay)?|收到|了解|知道了|沒問題)';
+/** "那就明天提醒我" / "那明天九點叫我": 那 opening the request, as opposed to 那天, 那個, 那堂課. */
+const THEN_LEAD =
+  /^那(?:就|麼)?(?=今天|明天|後天|大後天|今晚|明早|明晚|早上|上午|中午|下午|晚上|\d|[一二兩两三四五六七八九十半]+\s*(?:點|分鐘|個|小時)|等一下|待會|晚點|下課|上課|每|平日|週|周|星期|禮拜|提醒|叫我|記得|幫我|請|麻煩|到時|改天|下次|設|新增)/u;
+/** "幫我提醒交作業": 提醒 with the 我 left out, and no one else named after it. */
+const HELP_REMIND = new RegExp(`(?:幫我|替我)提醒(?:一下)?(?!我|你|妳|您|他|她|它|牠|們|大家|自己|一下|的|$|${OTHER_PARTY})`, 'u');
 
 /** A task said in quotes, and the mark that stands for it while the rest of the sentence is read. */
 const QUOTED_TASK = /「([^「」]{1,80})」|『([^『』]{1,80})』/gu;
@@ -414,9 +721,22 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     // The marks that stand for a quoted task below are never part of what someone typed.
     .replace(/[\uE000-\uF8FF]/gu, '')
     .replace(/[。.!！~～\s]+$/u, '')
+    // "謝謝，明天九點也提醒我吃藥" / "好，明天提醒我": a word of acknowledgement set off at the start is not the task.
+    .replace(new RegExp(`^(?:${ACKNOWLEDGING}[，,、。.!！~～\\s]+)+(?:那(?:就|麼)?(?![天個些裡邊時位種樣]))?`, 'iu'), '')
+    // "好那明天九點提醒我" / "那就明天提醒我": the same said without a comma, before a time or the asking itself.
+    .replace(new RegExp(`^${ACKNOWLEDGING}(?=那)`, 'iu'), '')
+    .replace(THEN_LEAD, '')
     // "不要忘記提醒我…" / "別忘了叫我起床" ask for the reminder; only the plain "不要提醒我" refuses.
-    .replace(/^(?:請)?(?:你)?(?:不要|別|不能|不可以)忘(?:記|了|掉)(?:了)?(?:要)?/u, '');
-  if (plain.length < 4 || plain.length > 100) return null;
+    .replace(/^(?:請)?(?:你)?(?:不要|別|不能|不可以)忘(?:記|了|掉)(?:了)?(?:要)?(?=提醒|叫|通知)/u, '記得')
+    .replace(/^(?:請)?(?:你)?(?:不要|別|不能|不可以)忘(?:記|了|掉)(?:了)?(?:要)?/u, '')
+    // "設一個鬧鐘提醒我交作業" / "幫我設鬧鐘明天七點叫我起床": the alarm is how, the rest is the request.
+    .replace(/^((?:請|麻煩)?(?:你|妳|您)?(?:幫我|替我)?)(?:設定?|訂|開|調)(?:一下)?(?:一個|個)?鬧(?:鐘|鈴)(?=.*(?:提醒|叫)我)/u, '$1')
+    // "幫我提醒交作業" / "明天幫我提醒一下交作業" leave out the 我; "幫我提醒老師" is about someone else.
+    .replace(HELP_REMIND, '提醒我')
+    // "十分鐘後跟我說一聲" asks to be told then, with nothing to say.
+    .replace(/跟我(?:說|講)一聲/u, '叫我一聲');
+  // "設提醒" / "加提醒" are short, and still ask for one.
+  if ((plain.length < 4 && !/^(?:設|加)個?提醒$/u.test(plain)) || plain.length > 100) return null;
   // A task in quotes is taken as written: "明天九點提醒我「12/20 期末報告」" is not a reminder on 12/20,
   // and "提醒我寫「什麼是 AI」的心得" is not a question. Each quote is held aside under a mark.
   const held: { inner: string; written: string }[] = [];
@@ -438,14 +758,28 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   // enough to ask about. 呢 inside a word ("毛呢外套") is not.
   if (/[?？]|[嗎呢](?=$|[，,。.!！、\s])/u.test(text)) return null;
   if (/^(?:不用|不必|別|不要|取消|停止|暫停)/u.test(text)) return null;
+  // Said with 提醒 as a noun, it is read as the verb form it stands for.
+  const nominal = reminderNounForm(text, now);
+  const request = nominal ?? text;
   const match =
     // The 時 of "下課時" is not part of the task; the 時 of 隨時 / 準時 / 屆時 / 半小時 is part of a word.
-    /^(?:請|麻煩)?(?:你)?(?:記得|到時候|到時|可以|能不能|可不可以)?(.*?)(?:的時候|(?<![隨不定準按屆到即及同平有臨暫小])時)?(?:再)?(提醒|叫|通知)(?:一下)?我(?:一下|一聲)?(.*)$/u.exec(text) ??
-    /^(?:please\s+)?()(remind) me (?:to\s+)?(.*)$/iu.exec(text);
+    /^(?:請|麻煩)?(?:你)?(?:記得|到時候|到時|可以|能不能|可不可以)?(.*?)(?:的時候|(?<![隨不定準按屆到即及同平有臨暫小])時)?(再)?(提醒|叫|通知)(?:一下)?我(?:們)?(?:一下|一聲)?(.*)$/u.exec(request) ??
+    /^(?:please\s+)?()()(remind) me (?:to\s+)?(.*)$/iu.exec(request);
   if (!match) return null;
   const before = match[1].trim();
-  const verb = match[2].toLowerCase() === 'remind' ? '提醒' : match[2];
-  const after = match[3].trim();
+  // "明天九點再提醒我一次": again, the thing reminded of before.
+  const again = !!match[2] || /再$/u.test(before);
+  const verb = match[3].toLowerCase() === 'remind' ? '提醒' : match[3];
+  // "提醒我自己明天交作業": reminding oneself is still asking for the reminder.
+  const toSelf = /^自己/u.test(match[4].trim());
+  const after = match[4]
+    .trim()
+    .replace(/^自己(?:一下|一聲)?/u, '')
+    .trim()
+    // "明天九點再提醒我一次" names no task. Taken off here, before the time is read from the whole.
+    .replace(/^(?:一次|一遍|一回|一下下?)$/u, '')
+    // "再提醒我一次交作業": once more, and then the task.
+    .replace(again ? /^(?:一次|一遍|一回)(?=\S)/u : /^$/u, '');
   // "明天不要提醒我" / "明天就不用再叫我了" / "明天要不要提醒我" refuse or ask; they set nothing.
   // "特別提醒我" / "分別提醒我" are not 別.
   if (/(?:不用|不必|(?<![特分區識類告個級辨])別|不要|不需要|不需|無須|毋須|甭)(?:再)?$/u.test(before)) return null;
@@ -453,18 +787,30 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   if (/(?:沒有?|(?<!不要|別)忘(?:了|記)(?:了)?)$/u.test(before)) return null;
   // "你都不提醒我" / "都沒人提醒我" / "你很少提醒我" complain; they ask for nothing to be set.
   if (/(?:不|不會|不肯|不想|不太|沒有?人|無人|很少|難得|懶得|從未|從來沒有?)$/u.test(before)) return null;
+  // "老師叫我明天去辦公室" / "我叫我媽明天去郵局" report what was said between people; "謝謝你提醒我" and
+  // "你剛剛提醒我了" look back on a reminder; "你提醒我太晚了" says how it went. None asks for one.
+  if (REPORTED_BY.test(before) || (!toSelf && TOLD_BY_USER.test(before))) return null;
+  if (THANKS_FOR.test(before) || LOOKING_BACK.test(before) || JUDGED.test(after)) return null;
+  // "剛剛的提醒我沒看到" / "這個提醒我很喜歡" / "明天的提醒我改成十點": 提醒 is a thing there, and 我 begins what is said of it.
+  if (/(?:的|這個?|那個?|這則|那則|這次|那次)$/u.test(before)) return null;
   // "有消息提醒我" is a standing watch, not a timed reminder.
   if (!after && /有(?:新)?(?:的)?(?:消息|公告|更新|通知|動態)|出來|公布|公佈|開放報名|放榜/u.test(before)) return null;
   // Words about the telling come off the end of the lead: "明天特別提醒我交作業", "改天再提醒我".
   const said = ASK_ADVERB.exec(before)?.[0] ?? '';
-  let lead = before.slice(0, before.length - said.length).trim();
+  // "明天九點用手機提醒我交作業": what to remind with is not the task.
+  let lead = before
+    .slice(0, before.length - said.length)
+    .trim()
+    .replace(/用(?:手機|鬧鐘|行事曆|日曆)$/u, '')
+    .trim();
   // "之後提醒我" / "以後都提醒我": what is left of the lead names no task either.
   const afterwards = AFTERWARDS.test(lead);
   if (afterwards) lead = '';
   // "多提醒我" / "隨時提醒我" / "以後都提醒我" ask for a habit, which is nothing to schedule.
   const habit = HOW_OFTEN.test(said);
   // "特別提醒我" / "記得提醒我" / "到時候提醒我" still ask for a reminder with nothing else said.
-  const adverb = !habit && (said !== '' || afterwards || /^(?:請|麻煩)?(?:你)?(?:記得|到時候?)/u.test(text));
+  // "幫我設一個提醒" asks for one as well.
+  const adverb = !habit && (said !== '' || afterwards || nominal !== null || /^(?:請|麻煩)?(?:你)?(?:記得|到時候?)/u.test(text));
   let whole = `${lead} ${after}`.trim();
   // "叫我起床" and "記得叫我" ask for a reminder even before a time is named; "我媽都叫我起床"
   // reports something, and "叫我小安" / "叫我一聲" are not reminders at all.
@@ -473,19 +819,33 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     lead.replace(EVERY, '').trim() === '' &&
     (/^(?:起床|起來)(?:喔|哦|啦|吧|囉)?$/u.test(after) || (!after && adverb));
 
+  // "每逢週五" is every Friday.
+  whole = whole.replace(/每逢(?=(?:週|周|星期|禮拜)\s*[一二三四五六日天末])/u, '每');
   let repeat: AgentReminderRepeat | null = null;
   const every = EVERY.exec(whole);
   if (every) {
     const word = every[0];
     repeat = /平日|上課日|工作日|到/u.test(word) ? 'weekdays' : /週|周|星期|禮拜/u.test(word) ? 'weekly' : 'daily';
-    const stand = repeat === 'weekly' && every[1] ? `週${every[1]}` : /晚/u.test(word) ? '晚上' : /早/u.test(word) ? '早上' : '';
+    // "每週末" is every Saturday.
+    const weekday = every[1] === '末' ? '六' : every[1];
+    const stand = repeat === 'weekly' && weekday ? `週${weekday}` : /晚/u.test(word) ? '晚上' : /早/u.test(word) ? '早上' : '';
     whole = `${whole.slice(0, every.index)}${stand}${whole.slice(every.index + word.length)}`.trim();
+  }
+  // "每個月15號早上九點提醒我繳房租": the repeat cannot be kept, and it is neither the task nor part of the time.
+  // It is taken out and carried, so that what is set is the 15th at nine and the answer can say it is only once.
+  let unkept: string | null = null;
+  if (!repeat) {
+    const leading = unkeptRepeat(lead);
+    const trailing = leading ? null : unkeptRepeat(after);
+    if (leading) whole = `${leading.rest} ${after}`.trim();
+    else if (trailing) whole = `${lead} ${trailing.rest}`.trim();
+    unkept = (leading ?? trailing)?.said ?? null;
   }
 
   let anchor: AgentReminderRequest['anchor'] = null;
-  const afterClass = /(?:這堂課?|這節課?)?(?:下課|上完課|課後)(?:之後|以後|後|的時候|時)?/u.exec(whole);
+  const afterClass = /(?:[這那]堂課?|[這那]節課?)?(?:下課|上完課|課後)(?:之後|以後|後|的時候|時)?/u.exec(whole);
   const beforeClass = /(?:下一?堂課?|下節課?)?(?:上課|課)(?:之前|以前|前)/u.exec(whole);
-  const when = parseAgentWhen(whole, now);
+  const when = parseAgentWhen(whole, now, { repeating: repeat !== null });
   if (!when && (afterClass || beforeClass)) {
     const found = (afterClass ?? beforeClass)!;
     anchor = afterClass ? 'after_class' : 'before_class';
@@ -503,10 +863,13 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   }
   const body = (when ? when.rest : whole)
     .replace(/^(?:[，,、:：]\s*)+/u, '')
+    // "幫我明天九點提醒我交作業" / "明天九點請提醒我交作業": the asking, said before the verb, is not the task.
+    .replace(lead ? ASKING_WORD : /^$/u, '')
+    .replace(lead ? /^用(?:手機|鬧鐘|行事曆|日曆)(?:\s+|$)/u : /^$/u, '')
     // What is left of "今天開始…" / "從今天起…" once the day is taken out.
     .replace(/^(?:從\s*)?(?:開始|起)\s+/u, '')
     // What is left of "以後每天早上八點…" / "每次上課前…" once the time is taken out.
-    .replace(/^(?:以後|之後|今後|往後|從今以後|從現在開始|從現在起|每一?次)\s+/u, '')
+    .replace(/^(?:以後|之後|今後|往後|從今以後|從現在開始|從現在起|每一?次)(?:\s+|$)/u, '')
     // "去" stays: "去實驗室" without it would read as just a place.
     .replace(/^(?:要記得|記得|要|該|得|說)\s*/u, '')
     // What is left of "十點的會" once the time is taken out; "的確" and "的士" are words.
@@ -517,7 +880,7 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     .replace(/\s+/gu, ' ')
     .trim()
     // "再提醒我一次" names no task, and neither does the 沒事 of "下課沒事提醒我".
-    .replace(/^(?:一次|一遍|一回|一下下?|沒事|有空|有時間|等我(?:一下)?|時間到了?)(?:的話|的時候|時)?$/u, '');
+    .replace(/^(?:一次|一遍|一回|一下下?|沒事|有空|有時間|等我(?:一下)?|時間到了?|好了|就好|就行|就可以了?|即可)(?:的話|的時候|時)?$/u, '');
   // "特別提醒我" / "每天提醒我" alone still ask for a reminder; what and when are asked back.
   if (!body && !when && !anchor && !wakeCall && !adverb && !vague && !repeat) return null;
   // The sentence is itself a question when the task is only a question phrase, or holds a question
@@ -528,7 +891,7 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   if (!asking && TASK_QUESTION.test(task.replace(ANY_WORD, ''))) return null;
   // "何時提醒我繳費" / "你怎麼沒提醒我" / "明天幾點都可以，提醒我…": the 時 of 何時 is read as "when"
   // above, so the words before the verb are checked as written.
-  const written = text.slice(0, text.length - match[3].length).replace(/\s+/gu, '');
+  const written = text.slice(0, text.length - match[4].length).replace(/\s+/gu, '');
   if (!ASKING_TASK.test(written) && LEAD_QUESTION.test(written)) return null;
   let at = when && !when.past && !when.ask ? when.at : null;
   let past = when?.past ?? false;
@@ -538,13 +901,16 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     past = false;
   }
   if (at !== null && repeat === 'weekdays') at = nextAgentReminderAt({ at, repeat }, at - 1);
+  const named = agentPlainText(unheld(body), 80);
   return {
-    text: agentPlainText(unheld(body), 80) || AGENT_REMINDER_PLACEHOLDER,
+    text: named || AGENT_REMINDER_PLACEHOLDER,
     at,
     exact: when?.exact ?? false,
     past,
     repeat,
     anchor,
+    ...(again && !named ? { again: true as const } : {}),
+    ...(unkept ? { unkept } : {}),
   };
 }
 
@@ -730,7 +1096,44 @@ export function dueAgentReminders(reminders: readonly AgentReminder[], now: numb
     .sort((a, b) => a.at - b.at || agentCompareCodeUnits(a.id, b.id));
 }
 
-export type AgentReminderRemoval = { all: true } | { all: false; topic: string };
+/**
+ * Which reminders a removal names by when they are due, not by what they say: "把明天的提醒取消",
+ * "取消晚上九點的提醒", "把每天的提醒都刪掉", "取消剛剛設的提醒". Every constraint given has to hold.
+ */
+export type AgentReminderScope = {
+  /**
+   * One reminder, pointed at: 'recent' ("剛剛設的") is the one set last, within the hour; 'last'
+   * ("上一個") the one set last; 'this' ("這個") the one that is due now, or else the one just set.
+   */
+  latest?: 'recent' | 'last' | 'this';
+  /** Only repeating reminders: of this kind, or of any kind ("重複的"). */
+  repeat?: AgentReminderRepeat | 'any';
+  /** The weekday (0 Sunday) a weekly repeat falls on: "每週一的提醒". */
+  on?: number;
+  /** Days from today in Taipei: 0 today, 1 tomorrow. */
+  day?: number;
+  /** A weekday (0 Sunday): its next coming (`week` null), this week's (0), next week's (1) or the one after (2). */
+  weekday?: { day: number; week: 0 | 1 | 2 | null };
+  /** A month and day: the next time that date comes, today included. */
+  date?: { month: number; day: number };
+  /** A day of the month ("15號"): the next time it comes, today included, or this month's or next month's when that was said. */
+  monthDay?: { day: number; month: 'this' | 'next' | null };
+  /** Minutes of the Taipei day the reminder's time falls in, `from` included and `to` not; `from` > `to` runs past midnight. */
+  from?: number;
+  to?: number;
+  /** The same clock read as the afternoon or evening ("九點" is also 21:00), used when nothing is due at the first reading. */
+  later?: number;
+};
+
+export type AgentReminderRemoval =
+  | { all: true }
+  | {
+      all: false;
+      topic: string;
+      scope?: AgentReminderScope;
+      /** "取消提醒" names no reminder: it stands for the only one there is, and for none when there are several. */
+      unnamed?: true;
+    };
 
 const REMOVAL_LEAD = '(?:請|麻煩)?(?:你)?(?:幫我)?';
 const REMOVAL_VERB = '(?:取消|刪掉|刪除|移除|清除|清掉)(?:掉)?';
@@ -743,45 +1146,296 @@ const REMINDER_FRONTED = new RegExp(`^${REMOVAL_LEAD}把(.*?)(?:的)?提醒(?:�
  * 所有提醒都取消 / 提醒全部取消: said without 把, only "all of them" is clear enough to act on.
  * 把要提醒我的事都取消: everything the assistant was to remind of.
  */
+/** 明天的提醒都取消 / 晚上九點的提醒取消: without 把, acted on only when group 1 is a time (see reminderScope). */
+const REMINDER_TIMED_FRONTED = new RegExp(`^${REMOVAL_LEAD}(.+?)(?:的)?提醒(?:事項)?${REMOVAL_EACH}?${REMOVAL_VERB}(?:吧)?$`, 'u');
 const REMINDER_ALL_FRONTED = new RegExp(
   `^${REMOVAL_LEAD}(?:${REMOVAL_EVERY}(?:的)?提醒(?:事項)?${REMOVAL_EACH}?|提醒(?:事項)?${REMOVAL_EACH}|把(?:你)?(?:要)?提醒我的(?:事情|事|東西|項目)?${REMOVAL_EACH}?)${REMOVAL_VERB}(?:吧)?$`,
   'u',
 );
 
-/** 取消提醒交作業 / 不用提醒我倒垃圾了 / 取消全部提醒 / 把交作業的提醒取消 / 所有提醒都取消 */
+const SCOPE_DAY: Record<string, number> = { 今天: 0, 今日: 0, 明天: 1, 明日: 1, 後天: 2, 大後天: 3 };
+/** The stretch of the day each part names, in minutes; 半夜 runs past midnight. Each holds its PART_DEFAULT hour. */
+const SCOPE_PART: Record<string, readonly [number, number]> = {
+  凌晨: [0, 6 * 60],
+  清晨: [5 * 60, 8 * 60],
+  一早: [5 * 60, 9 * 60],
+  明早: [5 * 60, 12 * 60],
+  早上: [5 * 60, 12 * 60],
+  上午: [6 * 60, 12 * 60],
+  中午: [11 * 60, 14 * 60],
+  下午: [12 * 60, 18 * 60],
+  傍晚: [17 * 60, 19 * 60],
+  晚上: [18 * 60, 24 * 60],
+  今晚: [18 * 60, 24 * 60],
+  明晚: [18 * 60, 24 * 60],
+  睡前: [21 * 60, 24 * 60],
+  半夜: [23 * 60, 5 * 60],
+};
+const SCOPE_RECENT = /^(?:我)?(?:剛剛|剛才|方才|剛)(?:才)?(?:設定好?|設好?|加|新增|建立|說|講|弄)?(?:的)?(?:那個|那一個)?$/u;
+const SCOPE_LAST = /^(?:上一個|上個|最後(?:一個|那個)|最新(?:的|那個)?|最近(?:設定?|加|新增)的)$/u;
+const SCOPE_THIS = /^(?:這|那)(?:一)?(?:個|則|項)$/u;
+const SCOPE_REPEAT_ANY = /^(?:重複|重覆|定期|固定|例行|循環)(?:的)?$/u;
+/**
+ * A day, then a part of day, then a clock, each optional: all that a topic naming only a time can hold.
+ * Groups: 1 a named day, 2-3 a weekday and which week, 4-5 a month and day, 6-7 which month and a day
+ * of the month, 8 a part of day, 9-10 a digital clock, 11-12 a spoken one.
+ */
+const SCOPE_TIME = new RegExp(
+  '^(?:(?:(今天|今日|明天|明日|後天|大後天)|(下下|下|這|本)?個?(?:週|周|星期|禮拜)([一二三四五六日天])' +
+    `|(\\d{1,2}|十[一二]?|[一二三四五六七八九])\\s*(?:\\/|月)\\s*(${DAY_OF_MONTH})\\s*(?:日|號)?` +
+    `|(這個?月|本月|下個?月)?(?:的)?(${DAY_OF_MONTH})\\s*[號日])(?:的)?)?` +
+    `(?:(${PARTS})(?:的)?)?(?:(\\d{1,2})\\s*[:：]\\s*(\\d{2})|${SPOKEN_CLOCK})?(?:的)?$`,
+  'u',
+);
+
+/**
+ * What a removal's topic names when it is only a time, a repeat or a pointer ("剛剛設的", "這個"), or
+ * null when it says what the reminder is about ("交作業", "明天交作業").
+ */
+function reminderScope(topic: string): AgentReminderScope | null {
+  const text = topic.replace(/\s+/gu, '');
+  if (!text) return null;
+  if (SCOPE_RECENT.test(text)) return { latest: 'recent' };
+  if (SCOPE_LAST.test(text)) return { latest: 'last' };
+  if (SCOPE_THIS.test(text)) return { latest: 'this' };
+  if (SCOPE_REPEAT_ANY.test(text)) return { repeat: 'any' };
+  const scope: AgentReminderScope = {};
+  let rest = text;
+  const every = EVERY.exec(text);
+  if (every && every.index === 0) {
+    const word = every[0];
+    scope.repeat = /平日|上課日|工作日|到/u.test(word) ? 'weekdays' : /週|周|星期|禮拜/u.test(word) ? 'weekly' : 'daily';
+    if (every[1]) scope.on = every[1] === '末' ? 6 : WEEKDAY[every[1]];
+    // "每晚" / "每天早上" say a part of day as well.
+    rest = `${/晚/u.test(word) ? '晚上' : /早/u.test(word) ? '早上' : ''}${text.slice(word.length).replace(/^的/u, '')}`;
+  }
+  const match = SCOPE_TIME.exec(rest);
+  if (!match) return null;
+  const [, dayWord, week, weekday, month, dayOfMonth, whichMonth, monthDay, part, digitalHour, digitalMinute, spokenHour, spokenMinute] = match;
+  const dated = dayWord !== undefined || weekday !== undefined || month !== undefined || monthDay !== undefined;
+  // A repeat has no day of its own: "每天明天的提醒" names nothing.
+  if (dated && scope.repeat !== undefined) return null;
+  if (dayWord !== undefined) scope.day = SCOPE_DAY[dayWord];
+  if (weekday !== undefined) scope.weekday = { day: WEEKDAY[weekday], week: week === '下下' ? 2 : week === '下' ? 1 : week ? 0 : null };
+  if (month !== undefined) {
+    // "12/20", "12月20號" and "十二月二十號" are the same date.
+    const m = number(month);
+    const d = number(dayOfMonth);
+    if (m === null || d === null || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    scope.date = { month: m, day: d };
+  }
+  if (monthDay !== undefined) {
+    const day = number(monthDay);
+    if (day === null || day < 1 || day > 31) return null;
+    scope.monthDay = { day, month: whichMonth === undefined ? null : /下/u.test(whichMonth) ? 'next' : 'this' };
+  }
+  if (part !== undefined && !dated && scope.repeat === undefined) {
+    if (part === '明早' || part === '明晚') scope.day = 1;
+    else if (part === '今晚') scope.day = 0;
+  }
+  if (digitalHour !== undefined) {
+    const hour = Number(digitalHour);
+    const minute = Number(digitalMinute);
+    if (hour > 23 || minute > 59) return null;
+    scope.from = hour * 60 + minute;
+    scope.to = scope.from + 1;
+  } else if (spokenHour !== undefined) {
+    let hour = number(spokenHour);
+    const tail = (spokenMinute ?? '').replace(/\s*分?$/u, '');
+    const minute =
+      tail === '半' ? 30 : tail === '一刻' ? 15 : /^[二兩两]刻$/u.test(tail) ? 30 : tail === '三刻' ? 45 : tail && tail !== '整' ? (number(tail) ?? -1) : 0;
+    if (hour === null || hour > 23 || minute < 0 || minute > 59) return null;
+    // The clock is read the way parseAgentWhen reads it, so that a reminder set with the same words is found.
+    // "晚上一點" is after midnight, on a day this does not work out: the reminder's text is the way to name it.
+    if (part !== undefined && /晚上|今晚|明晚|睡前/u.test(part) && hour >= 1 && hour <= 4) return null;
+    if (part !== undefined && EVENING.test(part) && hour < 12) hour += 12;
+    else if (part === '半夜' && hour >= 9 && hour < 12) hour += 12;
+    else if (part === '中午' && hour < 11) hour += 12;
+    else if (part === '凌晨' && hour === 12) hour = 0;
+    else if (part === undefined && hour >= 1 && hour <= 11) scope.later = (hour + 12) * 60 + minute;
+    if (hour > 23) return null;
+    scope.from = hour * 60 + minute;
+    scope.to = scope.from + 1;
+  } else if (part !== undefined) {
+    [scope.from, scope.to] = SCOPE_PART[part];
+  }
+  return scope.repeat !== undefined || dated || scope.day !== undefined || scope.from !== undefined ? scope : null;
+}
+
+/** 取消提醒交作業 / 不用提醒我倒垃圾了 / 取消全部提醒 / 把交作業的提醒取消 / 所有提醒都取消 / 把明天的提醒取消 / 取消提醒 */
 export function parseAgentReminderRemoval(input: string): AgentReminderRemoval | null {
   const text = agentPlainText(input, 120)
     .normalize('NFKC')
-    .replace(/[。.!！~～\s]+$/u, '');
+    .replace(/[。.!！~～\s]+$/u, '')
+    // "不用提醒我倒垃圾了，謝謝": thanks are not part of what is named.
+    .replace(/[，,、\s]*(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝|感恩|thanks|thx)$/iu, '')
+    .replace(/[。.!！~～\s]+$/u, '')
+    // "取消提醒交作業好了" / "把明天的提醒取消算了": said to settle it, not part of what is named.
+    .replace(/(?<=\S)(?:好了|算了|就好)$/u, '');
   if (!text || text.length > 60 || /[?？]$|嗎$/u.test(text)) return null;
   if (REMINDER_ALL_FRONTED.test(text)) return { all: true };
+  const named = (topic: string): AgentReminderRemoval | null => {
+    const scope = reminderScope(topic);
+    if (scope) return { all: false, topic, scope };
+    // A time this cannot place ("三天後", "下個月", "晚上一點") is not what a reminder says either: matched
+    // against the texts it would only come back as "no such reminder", which may well be false.
+    const when = parseAgentWhen(topic, 0);
+    if ((when && !when.rest.trim()) || ONLY_TELLING.test(topic.replace(/\s+/gu, ''))) return null;
+    return { all: false, topic };
+  };
   const fronted = REMINDER_FRONTED.exec(text);
   if (fronted) {
-    const named = fronted[1].trim();
-    if (REMOVAL_ONLY_EVERY.test(named) || (!named && fronted[2])) return { all: true };
-    // "把提醒取消" names no reminder, and "老師把明天的提醒取消" is not said to the assistant.
-    return named && !/[把被讓]/u.test(named) ? { all: false, topic: named } : null;
+    const topic = fronted[1].trim();
+    if (REMOVAL_ONLY_EVERY.test(topic) || (!topic && fronted[2])) return { all: true };
+    // "把提醒取消" names no reminder: it can only mean the one there is.
+    if (!topic) return { all: false, topic: '', unnamed: true };
+    // "老師把明天的提醒取消" is not said to the assistant.
+    return !/[把被讓]/u.test(topic) ? named(topic) : null;
   }
+  // Without 把, a time names the reminders as clearly as "all of them" does; anything else is left alone.
+  const timed = REMINDER_TIMED_FRONTED.exec(text);
+  if (timed) {
+    const scope = reminderScope(timed[1].trim());
+    if (scope) return { all: false, topic: timed[1].trim(), scope };
+  }
+  const cancelled =
+    /^(?:請|麻煩)?(?:你)?(?:幫我)?(?:取消|刪掉|刪除|移除|清除|清掉)(?:掉|一下)?(.*?)(?:的)?提醒(?:事項(?=$|[了囉啦喔哦啊呀耶吧]))?(?:我)?(.*?)(?:了|囉|啦|喔|哦|啊|呀|耶|吧)*$/u.exec(text);
+  // "取消提醒通知" / "取消提醒音效" / "取消提醒要怎麼做" are about the feature or how to use it, not about a reminder.
+  // "取消提醒時間到了" names the reminder that says only that.
+  if (cancelled && /^(?:的)?(?:時間(?!到)|音效|聲音|鈴聲|功能|設定|通知|推播|權限|方法|方式|按鈕|頁面|開關|頻率|清單|列表)|怎麼|怎樣|如何|在哪|哪裡/u.test(cancelled[2])) return null;
   const match =
-    /^(?:請|麻煩)?(?:你)?(?:幫我)?(?:取消|刪掉|刪除|移除|清除|清掉)(?:掉)?(.*?)(?:的)?提醒(?:我)?(.*?)(?:了|吧)?$/u.exec(text) ??
-    /^(?:請|麻煩)?(?:你)?(?:不用|不必|別|不要)(?:再)?提醒我(.*?)()(?:了|囉|啦)?$/u.exec(text);
+    cancelled ??
+    // A run of closing particles is tone: "不用提醒我倒垃圾了啦" names 倒垃圾, and "不用提醒我了啦" names nothing.
+    /^(?:請|麻煩)?(?:你)?(?:不用|不必|別|不要)(?:再)?提醒我(.*?)()(?:了|囉|啦|喔|哦|啊|呀|耶)*$/u.exec(text);
   if (!match) return null;
   const topic = `${match[1]} ${match[2]}`
     .replace(/^\s*(?:要|去|記得)\s*/u, '')
     .replace(/\s+/gu, ' ')
     .trim();
-  if (!topic) return null;
+  // "取消提醒" asks for a cancellation without naming one, and so does one said with only tone after it
+  // ("取消提醒好了", "取消提醒算了", "取消提醒一下"). "不用提醒我了" asks for quiet, which is not this.
+  if (!topic || /^(?:了|囉|啦|喔|哦|啊|呀|耶|吧|的|好了?|算了?|就好|一下|先|就)+$/u.test(topic)) {
+    // "取消提醒了" may just as well say that it was cancelled, or ask whether it was.
+    return cancelled && !/提醒(?:事項)?了$/u.test(text) ? { all: false, topic: '', unnamed: true } : null;
+  }
   if (REMOVAL_ONLY_EVERY.test(topic)) return { all: true };
-  return { all: false, topic };
+  return named(topic);
 }
 
-export function agentRemindersMatching(reminders: readonly AgentReminder[], removal: AgentReminderRemoval): AgentReminder[] {
+function minuteOfTaipeiDay(at: number): number {
+  return Math.floor((at - agentDayStart(at)) / MINUTE);
+}
+
+/** The start of the Taipei day a scope names, or null when it names none (or one that does not exist). */
+function scopeDay(scope: AgentReminderScope, now: number): number | null | undefined {
+  const today = agentDayStart(now);
+  if (scope.day !== undefined) return today + scope.day * DAY;
+  if (scope.weekday) {
+    // Weeks run Monday to Sunday, as parseAgentWhen reads them; a bare weekday is its next coming, today included.
+    const offset = ((scope.weekday.day + 6) % 7) - ((weekdayOf(today) + 6) % 7);
+    let delta = offset + (scope.weekday.week === 2 ? 14 : scope.weekday.week === 1 ? 7 : 0);
+    if (scope.weekday.week === null && delta < 0) delta += 7;
+    return today + delta * DAY;
+  }
+  if (scope.date) {
+    const year = new Date(today + TAIPEI_OFFSET).getUTCFullYear();
+    for (const y of [year, year + 1]) {
+      const candidate = taipeiDate(y, scope.date.month, scope.date.day);
+      if (candidate !== null && candidate >= today) return candidate;
+    }
+    return null;
+  }
+  if (scope.monthDay) return dayOfMonthStart(today, scope.monthDay.day, scope.monthDay.month);
+  return undefined;
+}
+
+/**
+ * The open reminders a time scope names, and the repeating ones it leaves alone. A day names one
+ * occurrence, and one occurrence of a repeating reminder cannot be cancelled by itself: those are
+ * returned as `repeating`, so that the answer can say they still stand.
+ */
+export function agentRemindersInScope(
+  reminders: readonly AgentReminder[],
+  scope: AgentReminderScope,
+  now: number,
+): { targets: AgentReminder[]; repeating: AgentReminder[] } {
+  const none = { targets: [], repeating: [] };
+  if (!validInstant(now) || !Array.isArray(reminders)) return none;
+  const open = reminders
+    .filter((item) => !!item && typeof item === 'object' && item.doneAt === null && validInstant(item.at))
+    .sort((a, b) => a.at - b.at || agentCompareCodeUnits(a.id, b.id));
+  if (scope.latest) {
+    const byNewest = [...open].sort((a, b) => b.createdAt - a.createdAt || agentCompareCodeUnits(a.id, b.id));
+    // Two set at the same moment: nothing says which of them is "the last one", so neither is.
+    const newest = byNewest.length > 1 && byNewest[0].createdAt === byNewest[1].createdAt ? undefined : byNewest[0];
+    const justSet = !!newest && now - newest.createdAt >= 0 && now - newest.createdAt <= HOUR;
+    if (scope.latest === 'this') {
+      // "這個提醒" is the one on screen: the one whose time has come, or else the one just set.
+      const due = open.filter((item) => item.at <= now && now - item.at <= AGENT_REMINDER_LAPSE_MS);
+      return { targets: due.length === 1 ? due : !due.length && justSet ? [newest] : [], repeating: [] };
+    }
+    return { targets: newest && (scope.latest === 'last' || justSet) ? [newest] : [], repeating: [] };
+  }
+  const named = scopeDay(scope, now);
+  if (named === null) return none;
+  const from = scope.from;
+  const to = scope.to;
+  const clocked = from !== undefined && to !== undefined;
+  /** A part of day ("晚上") rather than one minute ("九點"). */
+  const span = clocked && (to - from + 24 * 60) % (24 * 60) > 1;
+  const within = (minute: number, start: number, end: number) => (start <= end ? minute >= start && minute < end : minute >= start || minute < end);
+  const kind = (item: AgentReminder) =>
+    scope.repeat === undefined ||
+    (item.repeat !== null && (scope.repeat === 'any' || item.repeat === scope.repeat) && (scope.on === undefined || weekdayOf(item.at) === scope.on));
+  /** Whether the reminder is due on the named day at all: a repeating one from its next time on. */
+  const onDay = (item: AgentReminder) => {
+    if (named === undefined) return true;
+    const first = agentDayStart(item.at);
+    if (!item.repeat) return first === named;
+    if (named < first) return false;
+    const weekday = weekdayOf(named);
+    return item.repeat === 'daily' || (item.repeat === 'weekdays' ? weekday >= 1 && weekday <= 5 : weekday === weekdayOf(first));
+  };
+  const pick = (shift: number) =>
+    open.filter((item) => kind(item) && onDay(item) && (!clocked || within(minuteOfTaipeiDay(item.at), from + shift, to + shift)));
+  let found = pick(0);
+  // "九點" is also 21:00.
+  let later = scope.later !== undefined && from !== undefined ? pick(scope.later - from) : [];
+  // "晚上的提醒" / "九點的提醒" name no day: the next day that has one is meant, not every day there is.
+  if (named === undefined && clocked && scope.repeat === undefined && found.length + later.length > 0) {
+    const soonest = Math.min(...[...found, ...later].map((item) => agentDayStart(item.at)));
+    found = found.filter((item) => agentDayStart(item.at) === soonest);
+    later = later.filter((item) => agentDayStart(item.at) === soonest);
+  }
+  if (!found.length) found = later;
+  // Named by its repeat or by its clock, a repeating reminder is the thing meant; a day or a part of day names only one of its times.
+  const whole = scope.repeat !== undefined || (named === undefined && !span);
+  return {
+    targets: found.filter((item) => whole || !item.repeat),
+    repeating: found.filter((item) => !whole && !!item.repeat),
+  };
+}
+
+/** The open reminders a removal names. A removal that names them by time needs `now` to place the day. */
+export function agentRemindersMatching(
+  reminders: readonly AgentReminder[],
+  removal: AgentReminderRemoval,
+  now?: number,
+): AgentReminder[] {
   const open = reminders.filter((item) => item.doneAt === null);
   if (removal.all === true) return open;
+  // Nothing named: the only reminder there is, and none of them when there are several.
+  if (removal.unnamed === true) return open.length === 1 ? open : [];
+  if (removal.scope !== undefined && now !== undefined) return agentRemindersInScope(reminders, removal.scope, now).targets;
   const flat = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
   const needle = flat(removal.topic);
   if (!needle) return [];
-  return open.filter((item) => flat(item.text).includes(needle) || (needle.length >= 2 && needle.includes(flat(item.text))));
+  // A lone particle or function word ("了", "的", "a") names nothing, unless it is all the reminder says.
+  const weak = needle.length === 1 && (!/^\p{Script=Han}$/u.test(needle) || /^[了的啦喔哦吧啊呀耶囉嗎呢我你妳要去在是有個和跟也都就還再]$/u.test(needle));
+  return open.filter((item) => {
+    const text = flat(item.text);
+    return weak ? text === needle : text.includes(needle) || (needle.length >= 2 && needle.includes(text));
+  });
 }
 
 const REMINDER_INSIGHT = /^reminder:(rem_[0-9a-f]{16}):/u;

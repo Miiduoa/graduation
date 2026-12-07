@@ -11,6 +11,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const A = require('../src/agentAsk.ts');
 const M = require('../src/agentMind.ts');
 const P = require('../src/agentPerception.ts');
+const R = require('../src/agentReminders.ts');
 require.extensions['.ts'] = previous;
 
 // Monday 2026-12-07, Asia/Taipei.
@@ -57,6 +58,16 @@ function ask(state, text, now) {
   assert.ok(intent, `expected an intent for ${text}`);
   return A.answerAgentAsk(state, intent, now);
 }
+
+/** The same, read the way a host reads it: with the state, so that an answer to what was just asked is understood. */
+function say(state, text, now) {
+  const heard = A.agentAskHeard(state, text, now);
+  const intent = A.parseAgentAsk(text, now, heard);
+  return intent ? A.answerAgentAsk(heard, intent, now) : { state: heard, reply: null };
+}
+
+/** A state with the question it holds open, and when it changed, left out: what an answer that only asks may not touch. */
+const settled = (state) => ({ ...state, asked: undefined, updatedAt: 0 });
 
 const sameOrigin = (href) => href.startsWith('/') && !href.startsWith('//') && !/^\/*[a-z]+:/iu.test(href);
 
@@ -1216,10 +1227,11 @@ test('a sentence about how or when to be reminded is a reminder, never a watch o
     assert.equal(intent?.type, 'remind_add', text);
     assert.equal(intent.request.text, body, text);
     assert.equal(intent.request.at, null, text);
-    // With no time named, the answer asks for one and sets nothing.
+    // With no time named, the answer asks for one and sets nothing: it only keeps what it asked about.
     const state = mind(MON_0955);
     const answer = A.answerAgentAsk(state, intent, MON_0955);
-    assert.equal(answer.state, state, text);
+    assert.deepEqual(settled(answer.state), settled(state), text);
+    assert.deepEqual(answer.state.asked, { text: body, repeat: null, at: MON_0955 }, text);
     assert.match(answer.reply.text, /要什麼時候提醒你/u, text);
     assert.ok(answer.reply.suggestions.length >= 2, text);
     for (const next of answer.reply.suggestions) {
@@ -1259,7 +1271,8 @@ test('a repeat with no time keeps its repeat in every suggested time', () => {
   ]) {
     const state = mind(MON_0955);
     const answer = ask(state, text, MON_0955);
-    assert.equal(answer.state, state, text);
+    assert.deepEqual(settled(answer.state), settled(state), text);
+    assert.deepEqual(answer.state.asked, { text: body, repeat, at: MON_0955 }, text);
     assert.match(answer.reply.text, /要什麼時候提醒你/u, text);
     assert.equal(answer.reply.suggestions.length, 2, text);
     for (const next of answer.reply.suggestions) {
@@ -1643,7 +1656,7 @@ test('an empty answer about coursework claims nothing past the last day a window
   const today = windowedMind(MON_0955, endOfDay('2026-12-07'));
   assert.equal(ask(today, '最近要交什麼', MON_0955).reply.text, '到今天為止沒有待繳的作業或測驗；更晚截止的還沒讀到。');
   assert.equal(ask(today, '今天要交什麼', MON_0955).reply.text, '今天沒有待繳的作業或測驗。');
-  assert.match(ask(today, '明天有什麼', MON_0955).reply.text, /\n讀到的部分裡，明天沒有要交的項目。$/u);
+  assert.match(ask(today, '明天有什麼', MON_0955).reply.text, /\n明天截止的作業還沒讀到。$/u);
   // One that ends before today is over covers no whole day: no day is named.
   for (const until of [MON_0955 + HOUR, MON_0955 - 24 * HOUR]) {
     const short = windowedMind(MON_0955, until);
@@ -1740,8 +1753,11 @@ test('reminders and watches named before the verb are removed, never looked up a
   }
   // Asking to see the list is still asking to see it.
   for (const text of ['留意清單', '我的留意', '看一下留意清單', '你在留意什麼']) assert.equal(type(text), 'watching', text);
-  // No reminder or watch is named: nothing on the device is touched, and no memory called "提醒" is searched for.
-  for (const text of ['把提醒刪掉', '把提醒取消', '把留意取消', '我把提醒都刪掉了']) assert.equal(type(text), null, text);
+  // No reminder or watch is named: it is never a search for a memory called "提醒", and with several on
+  // the device nothing is touched (see the tests of unnamed removals).
+  for (const text of ['把提醒刪掉', '把提醒取消']) assert.equal(type(text), 'remind_remove', text);
+  assert.equal(type('把留意取消'), 'watch_remove');
+  assert.equal(type('我把提醒都刪掉了'), null);
   // A memory is still found by its own words, in either order.
   assert.deepEqual(A.parseAgentAsk('把花生的記憶刪掉', MON_0955), { type: 'forget', query: '花生' });
   assert.deepEqual(A.parseAgentAsk('把牛忘了', MON_0955), { type: 'forget', query: '牛' });
@@ -1755,6 +1771,8 @@ test('reminders and watches named before the verb are removed, never looked up a
   state = ask(state, '記住我住男一舍', MON_0955).state;
   const open = (s) => s.reminders.filter((item) => item.doneAt === null).map((item) => item.text);
   assert.deepEqual(open(state).sort(), ['交作業', '倒垃圾'].sort());
+  // Two reminders and none named: neither is touched.
+  assert.deepEqual(open(ask(state, '把提醒取消', MON_0955).state).sort(), ['交作業', '倒垃圾'].sort());
   state = ask(state, '把倒垃圾的提醒取消', MON_0955).state;
   assert.deepEqual(open(state), ['交作業']);
   state = ask(state, '把所有提醒都刪掉', MON_0955).state;
@@ -1765,4 +1783,550 @@ test('reminders and watches named before the verb are removed, never looked up a
   assert.equal(state.memories.length, 1, 'what was remembered is untouched by either removal');
   state = ask(state, '幫我清除所有記憶', MON_0955).state;
   assert.equal(state.memories.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Final review
+// ---------------------------------------------------------------------------
+
+test('asked about tomorrow alone, a windowed read speaks only for the part of tomorrow it reached', () => {
+  // Stops when today ends: nothing of tomorrow was read, so nothing is called clear, least of all today, which was not asked about.
+  const today = windowedMind(MON_0955, endOfDay('2026-12-07'));
+  assert.equal(ask(today, '明天要交什麼', MON_0955).reply.text, '明天截止的作業或測驗還沒讀到，這裡只讀到今天截止的項目。');
+  assert.match(ask(today, '明天有什麼', MON_0955).reply.text, /\n明天截止的作業還沒讀到。$/u);
+  // Stops during tomorrow: what was read of it is clear, and the rest is said to be unread.
+  const noon = windowedMind(MON_0955, at('2026-12-08T12:00:00+08:00'));
+  assert.equal(ask(noon, '明天要交什麼', MON_0955).reply.text, '讀到的範圍裡明天沒有待繳的作業或測驗；更晚截止的還沒讀到。');
+  assert.match(ask(noon, '明天有什麼', MON_0955).reply.text, /\n讀到的範圍裡，明天沒有要交的項目；更晚截止的還沒讀到。$/u);
+  assert.equal(
+    ask(noon, '明天有小考嗎', MON_0955).reply.text,
+    '讀到的範圍裡明天沒有待繳的作業或測驗；更晚截止的還沒讀到。課堂上的小考或考試不一定會列在這裡。',
+  );
+  // Covers all of tomorrow: the plain answer.
+  for (const until of [endOfDay('2026-12-08'), endOfDay('2026-12-13')]) {
+    const whole = windowedMind(MON_0955, until);
+    assert.equal(ask(whole, '明天要交什麼', MON_0955).reply.text, '明天沒有待繳的作業或測驗。');
+    assert.match(ask(whole, '明天有什麼', MON_0955).reply.text, /\n明天沒有要交的項目。$/u);
+  }
+  // Covers no whole day: no day is named, and still nothing is claimed about tomorrow.
+  for (const until of [MON_0955 + HOUR, MON_0955 - 24 * HOUR]) {
+    const short = windowedMind(MON_0955, until);
+    assert.equal(ask(short, '明天要交什麼', MON_0955).reply.text, '明天截止的作業或測驗還沒讀到。');
+    assert.match(ask(short, '明天有什麼', MON_0955).reply.text, /\n明天截止的作業還沒讀到。$/u);
+  }
+  // Read in part as well: one hedge, not two.
+  assert.equal(
+    ask(windowedMind(MON_0955, at('2026-12-08T12:00:00+08:00'), [], 'partial'), '明天要交什麼', MON_0955).reply.text,
+    '讀到的部分裡，明天沒有待繳的作業或測驗；更晚截止的還沒讀到。有些課程這次沒讀到，清單可能不完整。',
+  );
+  assert.match(
+    ask(windowedMind(MON_0955, at('2026-12-08T12:00:00+08:00'), [], 'partial'), '明天有什麼', MON_0955).reply.text,
+    /\n讀到的部分裡，明天沒有要交的項目；更晚截止的還沒讀到。$/u,
+  );
+  // Something due tomorrow that is known all the same is listed, with where the read stops.
+  const listed = windowedMind(MON_0955, endOfDay('2026-12-07'), [work('w1', '作業三', '2026-12-08T23:59:00+08:00')]);
+  assert.equal(
+    ask(listed, '明天要交什麼', MON_0955).reply.text,
+    '明天待繳 1 項：\n・作業三（微積分）：明天 23:59 截止，還有 1 天 14 小時\n這裡只讀到今天截止的項目，更晚的還沒讀到。',
+  );
+  // No answer about tomorrow ever speaks of "up to today".
+  for (const state of [today, noon, windowedMind(MON_0955, MON_0955 + HOUR)]) {
+    for (const question of ['明天要交什麼', '明天有什麼']) assert.doesNotMatch(ask(state, question, MON_0955).reply.text, /到今天為止/u);
+  }
+});
+
+test('"nothing to rush before then" is said only of coursework that was read that far', () => {
+  const early = at('2026-12-07T08:00:00+08:00');
+  const text = (state) => ask(state, '我現在該做什麼', early).reply.text;
+  const plain = '下一件事是 10:10 的「微積分」，在主顧 101，在那之前沒有要趕的事。';
+  assert.equal(text(mind(early)), plain);
+  assert.equal(text(windowedMind(early, endOfDay('2026-12-07'))), plain);
+  // Read in part, or only up to a moment before that class: the claim is limited to what was read.
+  const hedged = '下一件事是 10:10 的「微積分」，在主顧 101，讀到的部分裡在那之前沒有要趕的事。';
+  assert.equal(text(mind(early, { coursework: 'partial' })), hedged);
+  assert.equal(text(windowedMind(early, early + HOUR)), hedged);
+  // Not read at all: the next thing is named, nothing is claimed about work, and the missing source is said once.
+  for (const coursework of ['unavailable', null]) {
+    const said = text(mind(early, { coursework }));
+    assert.match(said, /^下一件事是 10:10 的「微積分」，在主顧 101。\n/u);
+    assert.doesNotMatch(said, /沒有要趕的事/u);
+  }
+});
+
+test('deleting reaches a memory only when the sentence names it as one', () => {
+  // 把…刪掉 is said of files, messages, courses and events far more often than of something remembered.
+  for (const text of ['把微積分刪掉', '把珍奶刪除', '把作業刪掉', '把課表刪除', '把明天的行程刪掉', '把照片刪掉', '把那封信刪除', '把我說的話刪掉',
+    '把我說過的都刪掉', '刪掉我說過的所有事'])
+    assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+  // Named as a memory, or said with a verb that can only be about one, it is found.
+  const forgets = {
+    把微積分的記憶刪掉: '微積分', 刪掉珍奶的記憶: '珍奶', 把我住男一舍這件事刪掉: '我住男一舍', 把你記得的珍奶刪掉: '珍奶',
+    把珍奶忘掉: '珍奶', 把微積分都忘掉: '微積分', 把微積分的事都忘掉: '微積分', 把珍奶的事忘了: '珍奶', 把京都忘掉: '京都',
+  };
+  for (const [text, query] of Object.entries(forgets)) assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget', query }, text);
+  // End to end: the goal survives "把微積分刪掉" and goes with "把微積分的記憶刪掉".
+  let state = ask(mind(MON_0955), '記住目標：期末考微積分考到80分', MON_0955).state;
+  assert.equal(state.memories.length, 1);
+  assert.equal(A.parseAgentAsk('把微積分刪掉', MON_0955), null);
+  const gone = ask(state, '把微積分的記憶刪掉', MON_0955);
+  assert.equal(gone.reply.text, '好，我忘掉了：期末考微積分考到80分。');
+  assert.equal(gone.state.memories.length, 0);
+});
+
+test('wiping the memory said object-first, and "everything I told you"', () => {
+  const all = [
+    '把記憶刪除', '把記憶都刪掉', '把記憶全部刪掉', '把我的記憶刪掉', '把記憶清空', '把你的記憶清除', '記憶全部刪掉', '你的記憶清掉吧',
+    '把我說過的都忘記', '把我告訴你的都忘記', '把以前說的都忘掉', '把我說過的話全部忘掉', '請把我說過的一切忘了', '把我說過的都忘了',
+    '忘掉我跟你說過的所有事', '忘記我說過的一切',
+  ];
+  for (const text of all) assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget_all' }, text);
+  // Not the assistant's memory, a lapse being reported, or nothing named: nothing is wiped and nothing is looked up.
+  const not = [
+    '把記憶體清除', '記憶卡全部刪掉', '記憶刪除', '我說過的都忘了', '我說過的都忘記了', '忘記我說過的話', '把我說的話忘掉', '忘記我', '忘了我', '把我忘了',
+    '忘記話', '把記憶忘掉', '忘記剛剛說的', '忘記我剛剛說的', '忘記這件事', '把這件事忘了', '把這些都忘掉', '別記這個',
+  ];
+  for (const text of not) assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+});
+
+test('"你忘了…" tells the assistant what it forgot; it does not ask it to forget', () => {
+  const complaints = [
+    '你忘了提醒我交作業', '你忘記提醒我複習', '你忘了叫我起床', '你忘了我對花生過敏', '你忘記我住男一舍', '你忘了我對花生過敏吧',
+    '忘了提醒我交作業', '忘記告訴你我住男一舍', '你忘了告訴我明天要考試', '你忘了提醒我交作業了',
+  ];
+  for (const text of complaints) assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+  // Asked for, it is still done.
+  for (const text of ['忘記我住男一舍', '請你忘記我住男一舍', '你忘掉我住男一舍', '忘了我住男一舍', '不要記我住男一舍'])
+    assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget', query: '我住男一舍' }, text);
+  assert.deepEqual(A.parseAgentAsk('忘記叫我小安', MON_0955), { type: 'forget', query: '叫我小安' });
+  // The memory survives the complaint, whichever host hears it.
+  const state = ask(mind(MON_0955), '記住我對花生過敏', MON_0955).state;
+  assert.equal(state.memories.length, 1);
+  assert.equal(A.parseAgentAsk('你忘了我對花生過敏', MON_0955), null);
+});
+
+test('closing particles and thanks do not turn "stop reminding me" into a reminder to cancel', () => {
+  for (const text of ['不用提醒我了啦', '不用提醒我了喔', '不用提醒我了，謝謝', '不用提醒我了吧', '別提醒我了啦', '不用再提醒我了喔', '不必提醒我了謝謝', '我要專心了啦'])
+    assert.equal(A.parseAgentAsk(text, MON_0955)?.type, 'pause', text);
+  // A span said after the particle is still the span.
+  assert.equal(A.parseAgentAsk('不要提醒我啦，三小時', MON_0955).until, MON_0955 + 3 * HOUR);
+  // A reminder that is named is still the thing cancelled, and a word that only starts like a particle is part of it.
+  assert.deepEqual(A.parseAgentAsk('不用提醒我交作業了啦', MON_0955), { type: 'remind_remove', removal: { all: false, topic: '交作業' } });
+  assert.deepEqual(A.parseAgentAsk('不用提醒我吧台訂位了', MON_0955), { type: 'remind_remove', removal: { all: false, topic: '吧台訂位' } });
+  // End to end: reminders whose text holds 了 are not cancelled by a particle.
+  let state = mind(MON_0955);
+  state = ask(state, '明天下午三點提醒我了解報名流程', MON_0955).state;
+  state = ask(state, '明天早上九點提醒我交作業', MON_0955).state;
+  const quiet = ask(state, '不用提醒我了啦', MON_0955);
+  assert.match(quiet.reply.text, /前我不會主動提醒/u);
+  assert.equal(quiet.state.reminders.filter((item) => item.doneAt === null).length, 2);
+  assert.notEqual(quiet.state.pausedUntil, null);
+});
+
+test('reminders named by when they are due are cancelled, and the answer says which and what stays', () => {
+  let state = mind(MON_0955);
+  // Set a minute apart: "the one just set" is the last of them.
+  const setting = ['明天早上九點提醒我交作業', '每天晚上十點提醒我背單字', '今天晚上八點提醒我打電話給媽媽', '明天下午三點提醒我去郵局'];
+  setting.forEach((text, index) => {
+    state = ask(state, text, MON_0955 - (setting.length - 1 - index) * MINUTE).state;
+  });
+  const open = (s) => s.reminders.filter((item) => item.doneAt === null).map((item) => item.text).sort();
+  // A day: the one-off reminders go, each with its time; the repeating one is named and stays, with a way to cancel it.
+  const tomorrow = ask(state, '把明天的提醒取消', MON_0955);
+  assert.equal(
+    tomorrow.reply.text,
+    '好，取消了：「交作業」（明天 09:00）、「去郵局」（明天 15:00）。\n重複的提醒沒有動：「背單字」（每天）。要整個取消，請說「取消提醒＋內容」。',
+  );
+  assert.deepEqual(open(tomorrow.state), ['打電話給媽媽', '背單字'].sort());
+  assert.deepEqual(tomorrow.reply.suggestions, ['取消提醒背單字']);
+  // The offered sentence cancels exactly that reminder.
+  assert.deepEqual(open(ask(tomorrow.state, '取消提醒背單字', MON_0955).state), ['打電話給媽媽']);
+  // Only a repeating reminder is due that day: nothing is cancelled, and that is what is said.
+  const later = ask(state, '取消後天的提醒', MON_0955);
+  assert.equal(later.reply.text, '「後天」沒有單次的提醒。重複的提醒沒有動：「背單字」（每天）。要整個取消，請說「取消提醒＋內容」。');
+  assert.deepEqual(open(later.state), open(state));
+  assert.deepEqual(later.reply.suggestions, ['我有哪些提醒', '取消提醒背單字']);
+  // A repeat names the repeating reminder itself.
+  const daily = ask(state, '把每天的提醒都刪掉', MON_0955);
+  assert.equal(daily.reply.text, '好，取消了：「背單字」（每天，下次今天 22:00）。');
+  assert.deepEqual(open(daily.state), ['交作業', '打電話給媽媽', '去郵局'].sort());
+  // A clock, and the reminder just set.
+  assert.equal(ask(state, '取消今天晚上八點的提醒', MON_0955).reply.text, '好，取消了：「打電話給媽媽」（今天 20:00）。');
+  assert.equal(ask(state, '把剛剛設的提醒取消', MON_0955).reply.text, '好，取消了：「去郵局」（明天 15:00）。');
+  assert.equal(ask(state, '把剛剛設的提醒取消', MON_0955 + 2 * HOUR).reply.text, '我沒有找到剛設定的提醒。');
+  // Nothing at that time: no reminder is touched and nothing is said to be missing but the time.
+  const none = ask(state, '取消下午五點的提醒', MON_0955);
+  assert.equal(none.reply.text, '我沒有找到時間是「下午五點」的提醒。');
+  assert.deepEqual(open(none.state), open(state));
+  // Named by what it says, the answer is the one it always was.
+  assert.equal(ask(state, '把交作業的提醒取消', MON_0955).reply.text, '好，取消了：「交作業」。');
+  // With no reminders at all, that is the answer whatever was named.
+  assert.equal(ask(mind(MON_0955), '把明天的提醒取消', MON_0955).reply.text, '你目前沒有設定任何提醒。');
+});
+
+test('"stop watching" with nothing named asks which, unless there is only one', () => {
+  let state = mind(MON_0955);
+  // Nothing is watched.
+  assert.equal(ask(state, '不用再留意了', MON_0955).reply.text, '我目前沒有被交代要特別留意的事。');
+  // One watch: that one is meant.
+  state = ask(state, '幫我留意獎學金', MON_0955).state;
+  const one = ask(state, '不用再留意了', MON_0955);
+  assert.equal(one.reply.text, '好，不再留意：「獎學金」。');
+  assert.equal(one.state.watches.length, 0);
+  // Several: nothing is removed, the list is read back, and each offered sentence removes exactly one.
+  state = ask(state, '幫我留意實習', MON_0955).state;
+  state = ask(state, '幫我留意課程停課', MON_0955).state;
+  for (const text of ['不用再留意了', '取消留意', '不用留意了啦', '停止追蹤']) {
+    const asked = ask(state, text, MON_0955);
+    assert.equal(asked.reply.text, '你要我不再留意哪一項？目前在留意：「獎學金」、「實習」、「課程停課」。全部都不用的話，請說「取消所有留意」。', text);
+    assert.equal(asked.state.watches.length, 3, text);
+    assert.deepEqual(asked.reply.suggestions, ['不用再留意獎學金了', '不用再留意實習了', '不用再留意課程停課了', '取消所有留意'], text);
+    for (const [index, suggestion] of asked.reply.suggestions.slice(0, 3).entries()) {
+      const after = ask(state, suggestion, MON_0955).state.watches.map((watch) => watch.id);
+      assert.deepEqual(after, state.watches.filter((_, i) => i !== index).map((watch) => watch.id), suggestion);
+    }
+    assert.equal(ask(state, asked.reply.suggestions[3], MON_0955).state.watches.length, 0);
+  }
+  // Saying everything still clears the list.
+  assert.equal(ask(state, '全部都不用留意了', MON_0955).state.watches.length, 0);
+  assert.equal(ask(state, '都不用留意了', MON_0955).state.watches.length, 0);
+});
+
+test('"cancel the reminder" with none named cancels the only one there is, and asks which when there are several', () => {
+  const open = (s) => s.reminders.filter((item) => item.doneAt === null).map((item) => item.text).sort();
+  let state = mind(MON_0955);
+  // No reminders: that is the answer.
+  assert.equal(ask(state, '取消提醒', MON_0955).reply.text, '你目前沒有設定任何提醒。');
+  // One: that one is meant, and it is said with its time so that what went can be checked.
+  state = ask(state, '明天早上九點提醒我交作業', MON_0955).state;
+  for (const text of ['取消提醒', '把提醒取消', '請幫我取消提醒', '刪掉提醒吧']) {
+    const one = ask(state, text, MON_0955);
+    assert.equal(one.reply.text, '好，取消了：「交作業」（明天 09:00）。', text);
+    assert.deepEqual(open(one.state), [], text);
+  }
+  // Several: nothing is cancelled, they are read back with their times, and each offered sentence does what it says.
+  state = ask(state, '每天晚上十點提醒我背單字', MON_0955).state;
+  state = ask(state, '後天下午三點提醒我去郵局', MON_0955).state;
+  for (const text of ['取消提醒', '把提醒取消', '取消提醒事項']) {
+    const asked = ask(state, text, MON_0955);
+    assert.equal(
+      asked.reply.text,
+      '你要取消哪一個提醒？目前有：「背單字」（每天，下次今天 22:00）、「交作業」（明天 09:00）、「去郵局」（後天 15:00）。全部都不要的話，請說「取消所有提醒」。',
+      text,
+    );
+    assert.deepEqual(open(asked.state), open(state), text);
+    assert.deepEqual(asked.reply.suggestions, ['取消提醒背單字', '取消提醒交作業', '取消所有提醒'], text);
+    assert.deepEqual(open(ask(state, asked.reply.suggestions[0], MON_0955).state), ['交作業', '去郵局'].sort(), text);
+    assert.deepEqual(open(ask(state, asked.reply.suggestions[1], MON_0955).state), ['背單字', '去郵局'].sort(), text);
+    assert.deepEqual(open(ask(state, asked.reply.suggestions[2], MON_0955).state), [], text);
+  }
+  // More than are read back: the count says so.
+  let many = state;
+  for (const text of ['明天下午兩點提醒我開會', '週五中午提醒我交報告', '明天晚上八點提醒我打電話給媽媽', '後天早上七點提醒我跑步', '12/20早上九點提醒我繳費'])
+    many = ask(many, text, MON_0955).state;
+  assert.match(ask(many, '取消提醒', MON_0955).reply.text, /^你要取消哪一個提醒？目前有：(?:「[^」]+」（[^）]+）、){5}「[^」]+」（[^）]+）等 8 個。全部都不要的話，請說「取消所有提醒」。$/u);
+  // Named by a time without 把: the same answer as with it.
+  assert.equal(
+    ask(state, '明天的提醒都取消', MON_0955).reply.text,
+    '好，取消了：「交作業」（明天 09:00）。\n重複的提醒沒有動：「背單字」（每天）。要整個取消，請說「取消提醒＋內容」。',
+  );
+  // Asking for quiet is still not a cancellation.
+  const quiet = ask(state, '不用提醒我了', MON_0955);
+  assert.deepEqual(open(quiet.state), open(state));
+  assert.notEqual(quiet.state.pausedUntil, null);
+});
+
+test('"everything I told you" is everything, however "every" is said', () => {
+  let state = mind(MON_0955);
+  state = ask(state, '記住我住男一舍', MON_0955).state;
+  state = ask(state, '記住我不吃牛', MON_0955).state;
+  for (const text of ['忘記我說過的每一件事', '把每件事都忘掉', '忘記每一件事', '把我跟你說過的每一件事都忘掉']) {
+    assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget_all' }, text);
+    assert.equal(ask(state, text, MON_0955).state.memories.length, 0, text);
+  }
+  // One thing named is still one thing.
+  assert.deepEqual(A.parseAgentAsk('忘記我不吃牛這件事', MON_0955), { type: 'forget', query: '我不吃牛' });
+  assert.equal(ask(state, '忘記我不吃牛這件事', MON_0955).state.memories.length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Sixth review: the question the assistant asks stays open for its answer.
+// ---------------------------------------------------------------------------
+const clock = (instant) => new Date(instant + 8 * HOUR).toISOString().slice(0, 16).replace('T', ' ');
+const openReminders = (state) => state.reminders.filter((item) => item.doneAt === null);
+const reminderLines = (state) => openReminders(state).map((item) => `${item.text}@${clock(item.at)}${item.repeat ? `/${item.repeat}` : ''}`).sort();
+
+test('a time said by itself answers "when should I remind you?"', () => {
+  const asked = say(mind(MON_0955), '提醒我交作業', MON_0955);
+  assert.equal(asked.reply.text, '好，「交作業」要什麼時候提醒你？');
+  assert.deepEqual(asked.state.asked, { text: '交作業', repeat: null, at: MON_0955 });
+  assert.deepEqual(reminderLines(asked.state), []);
+  for (const [answer, time] of [
+    ['明天九點', '2026-12-08 09:00'],
+    ['明天九點吧', '2026-12-08 09:00'],
+    ['明天九點提醒我', '2026-12-08 09:00'],
+    ['好，大概明天九點吧', '2026-12-08 09:00'],
+    ['明天九點可以嗎', '2026-12-08 09:00'],
+    ['那就明天九點', '2026-12-08 09:00'],
+    ['改成後天下午三點', '2026-12-09 15:00'],
+    ['十分鐘後', '2026-12-07 10:06'],
+    ['12/20', '2026-12-20 09:00'],
+    ['明天', '2026-12-08 09:00'],
+    ['晚上', '2026-12-07 20:00'],
+    ['等一下', '2026-12-07 10:26'],
+    // A class is a time as well: 微積分 ends at 12:00.
+    ['下課後', '2026-12-07 12:00'],
+  ]) {
+    const done = say(asked.state, answer, MON_0955 + MINUTE);
+    assert.ok(done.reply, answer);
+    assert.deepEqual(reminderLines(done.state), [`交作業@${time}`], answer);
+    // Answered, the question is closed.
+    assert.equal(done.state.asked, undefined, answer);
+  }
+  // The reply is the one the whole sentence would have got.
+  assert.equal(say(asked.state, '明天九點', MON_0955 + MINUTE).reply.text, '好，明天 09:00 提醒你「交作業」。');
+  assert.equal(say(asked.state, '明天', MON_0955 + MINUTE).reply.text, '好，明天 09:00 提醒你「交作業」。\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。');
+});
+
+test('the answer keeps the repeat that was asked for, and a question with no task takes one with the time', () => {
+  const daily = say(mind(MON_0955), '每天提醒我吃藥', MON_0955);
+  assert.deepEqual(daily.state.asked, { text: '吃藥', repeat: 'daily', at: MON_0955 });
+  const eight = say(daily.state, '早上八點', MON_0955);
+  assert.equal(eight.reply.text, '好，明天 08:00 提醒你「吃藥」，之後每天同一時間都會提醒。');
+  assert.deepEqual(reminderLines(eight.state), ['吃藥@2026-12-08 08:00/daily']);
+  const weekly = say(say(mind(MON_0955), '每週提醒我倒垃圾', MON_0955).state, '週三晚上九點', MON_0955);
+  assert.deepEqual(reminderLines(weekly.state), ['倒垃圾@2026-12-09 21:00/weekly']);
+  // No task was named yet: the answer may bring it.
+  const bare = say(mind(MON_0955), '設定提醒', MON_0955);
+  assert.equal(bare.reply.text, '好，要什麼時候提醒你？');
+  assert.deepEqual(bare.state.asked, { text: P.agentPlainText('時間到了', 80), repeat: null, at: MON_0955 });
+  assert.deepEqual(reminderLines(say(bare.state, '明天九點交作業', MON_0955).state), ['交作業@2026-12-08 09:00']);
+  assert.deepEqual(reminderLines(say(bare.state, '明天九點', MON_0955).state), ['時間到了@2026-12-08 09:00']);
+  // A task was named: another one is not an answer, and neither is a choice between two times.
+  const named = say(mind(MON_0955), '提醒我交作業', MON_0955);
+  for (const answer of ['明天九點帶傘', '明天九點還是十點', '月底', '算了', '不用了', '今天天氣如何']) {
+    const other = say(named.state, answer, MON_0955);
+    assert.deepEqual(reminderLines(other.state), [], answer);
+  }
+  // A time that has gone by is said, and the question stays open for the next one.
+  const gone = say(named.state, '今天早上八點', MON_0955);
+  assert.equal(gone.reply.text, '你說的時間已經過了，「交作業」要改成什麼時候提醒？');
+  assert.deepEqual(gone.state.asked, { text: '交作業', repeat: null, at: MON_0955 });
+  assert.deepEqual(reminderLines(say(gone.state, '明天早上八點', MON_0955 + MINUTE).state), ['交作業@2026-12-08 08:00']);
+});
+
+test('the question closes after five minutes, or as soon as something else is said', () => {
+  const asked = say(mind(MON_0955), '提醒我交作業', MON_0955).state;
+  // In time.
+  assert.deepEqual(reminderLines(say(asked, '明天九點', MON_0955 + A.AGENT_ASKED_WINDOW_MS).state), ['交作業@2026-12-08 09:00']);
+  // Too late: "明天九點" is not for the device any more, and the question is gone.
+  const late = say(asked, '明天九點', MON_0955 + A.AGENT_ASKED_WINDOW_MS + 1);
+  assert.equal(late.reply, null);
+  assert.equal(late.state.asked, undefined);
+  assert.equal(A.parseAgentAsk('明天九點', MON_0955 + A.AGENT_ASKED_WINDOW_MS + 1, asked), null);
+  // A clock that ran backwards answers nothing.
+  assert.equal(A.parseAgentAsk('明天九點', MON_0955 - MINUTE, asked), null);
+  // Something else was said in between, to the cloud conversation: the time after it is not an answer.
+  const other = say(asked, '今天天氣如何', MON_0955 + MINUTE);
+  assert.equal(other.reply, null);
+  assert.equal(other.state.asked, undefined);
+  assert.equal(say(other.state, '明天九點', MON_0955 + 2 * MINUTE).reply, null);
+  // Something else the device answered itself closes it as well.
+  const listed = say(asked, '我有哪些提醒', MON_0955 + MINUTE);
+  assert.equal(listed.state.asked, undefined);
+  assert.equal(say(listed.state, '明天九點', MON_0955 + 2 * MINUTE).reply, null);
+  // A new question replaces the old one.
+  const second = say(asked, '提醒我去郵局', MON_0955 + MINUTE);
+  assert.deepEqual(second.state.asked, { text: '去郵局', repeat: null, at: MON_0955 + MINUTE });
+  assert.deepEqual(reminderLines(say(second.state, '明天九點', MON_0955 + 2 * MINUTE).state), ['去郵局@2026-12-08 09:00']);
+});
+
+test('agentAskHeard closes an open question only for a sentence that does not answer it', () => {
+  const idle = mind(MON_0955);
+  // Nothing was asked: the state comes back as it is.
+  assert.equal(A.agentAskHeard(idle, '今天天氣如何', MON_0955), idle);
+  const asked = say(idle, '提醒我交作業', MON_0955).state;
+  // An answer leaves the question for the parser to complete.
+  assert.equal(A.agentAskHeard(asked, '明天九點', MON_0955 + MINUTE), asked);
+  // Anything else closes it and changes nothing else.
+  const closed = A.agentAskHeard(asked, '今天天氣如何', MON_0955 + MINUTE);
+  assert.equal(closed.asked, undefined);
+  assert.equal('asked' in closed, false);
+  assert.deepEqual(settled(closed), settled(asked));
+  // So does an answer that comes too late.
+  assert.equal(A.agentAskHeard(asked, '明天九點', MON_0955 + A.AGENT_ASKED_WINDOW_MS + 1).asked, undefined);
+  // Without the state, or with nothing asked, a bare time is not for the device.
+  assert.equal(A.parseAgentAsk('明天九點', MON_0955), null);
+  assert.equal(A.parseAgentAsk('明天九點', MON_0955, idle), null);
+  assert.equal(A.parseAgentAsk('明天九點', MON_0955, null), null);
+  // A question that storage brought back broken answers nothing.
+  for (const broken of [{ text: '', repeat: null, at: MON_0955 }, { text: '交作業', repeat: null, at: 'now' }, { repeat: null, at: MON_0955 }])
+    assert.equal(A.parseAgentAsk('明天九點', MON_0955, { asked: broken }), null);
+  // Sentences that are requests of their own are read as they always were, question or not.
+  assert.deepEqual(reminderLines(say(asked, '明天早上九點提醒我去郵局', MON_0955 + MINUTE).state), ['去郵局@2026-12-08 09:00']);
+  assert.equal(A.parseAgentAsk('今天有什麼課', MON_0955, asked).type, 'today');
+});
+
+test('"once more" stands for the reminder that was set or came due last', () => {
+  // Just set.
+  const set = say(mind(MON_0955), '明天早上九點提醒我交作業', MON_0955);
+  const again = say(set.state, '十分鐘後再提醒我', MON_0955 + MINUTE);
+  assert.equal(again.reply.text, '好，今天 10:06 提醒你「交作業」。');
+  assert.deepEqual(reminderLines(again.state), ['交作業@2026-12-07 10:06', '交作業@2026-12-08 09:00']);
+  // Came due a moment ago.
+  const water = say(mind(MON_0955), '十分鐘後提醒我喝水', MON_0955);
+  const later = say(water.state, '明天九點再提醒我一次', MON_0955 + 11 * MINUTE);
+  assert.equal(later.reply.text, '好，明天 09:00 提醒你「喝水」。');
+  // Nothing to stand for: a reminder with no name, as before.
+  assert.equal(say(mind(MON_0955), '十分鐘後再提醒我', MON_0955).reply.text, '好，今天 10:05 提醒你。');
+  // More than a day ago is not "again" any more.
+  assert.equal(say(water.state, '十分鐘後再提醒我', MON_0955 + 49 * HOUR).reply.text, `好，${P.agentWhen(MON_0955 + 49 * HOUR + 10 * MINUTE, MON_0955 + 49 * HOUR)} 提醒你。`);
+  // With its own task it is that task.
+  assert.equal(say(water.state, '明天九點再提醒我一次交作業', MON_0955 + MINUTE).reply.text, '好，明天 09:00 提醒你「交作業」。');
+  // No time either: the task it stands for is asked about, and the answer completes it.
+  const when = say(set.state, '改天再提醒我', MON_0955 + MINUTE);
+  assert.equal(when.reply.text, '好，「交作業」要什麼時候提醒你？');
+  assert.deepEqual(reminderLines(say(when.state, '後天下午三點', MON_0955 + 2 * MINUTE).state), ['交作業@2026-12-08 09:00', '交作業@2026-12-09 15:00']);
+});
+
+test('every sentence offered for cancelling cancels exactly the reminder it is offered for', () => {
+  /** Says each 取消… suggestion of a reply back and checks that one reminder, and only one, goes. */
+  const checked = (state, reply, now, expected) => {
+    const offers = reply.suggestions.filter((text) => /^取消/u.test(text) && text !== '取消所有提醒');
+    if (expected !== undefined) assert.deepEqual(offers, expected);
+    for (const offer of offers) {
+      const after = ask(state, offer, now).state;
+      assert.equal(openReminders(after).length, openReminders(state).length - 1, offer);
+    }
+    return offers;
+  };
+  // A reminder with no words of its own is named as the one just set.
+  const bare = say(mind(MON_0955), '明天九點叫我', MON_0955);
+  assert.equal(bare.reply.text, '好，明天 09:00 提醒你。');
+  checked(bare.state, bare.reply, MON_0955, ['取消剛剛設的提醒']);
+  // Two that say the same: the second is "the one just set", and in a list each is named by its time.
+  let state = say(mind(MON_0955), '明天早上九點提醒我交作業', MON_0955).state;
+  const twin = say(state, '後天早上九點提醒我交作業', MON_0955 + MINUTE);
+  checked(twin.state, twin.reply, MON_0955 + MINUTE, ['取消剛剛設的提醒']);
+  const list = say(twin.state, '我有哪些提醒', MON_0955 + 2 * MINUTE);
+  checked(twin.state, list.reply, MON_0955 + 2 * MINUTE, ['取消明天 09:00 的提醒']);
+  assert.deepEqual(reminderLines(ask(twin.state, '取消明天 09:00 的提醒', MON_0955 + 2 * MINUTE).state), ['交作業@2026-12-09 09:00']);
+  // Named by their words, both go, and each is said with its time.
+  assert.equal(ask(twin.state, '取消提醒交作業', MON_0955 + 2 * MINUTE).reply.text, '好，取消了：「交作業」（明天 09:00）、「交作業」（後天 09:00）。');
+  // Several with no words: "which one?" offers only sentences that work, by time and by date.
+  state = mind(MON_0955);
+  for (const [index, text] of ['每天早上八點叫我', '明天九點叫我', '12/20早上九點叫我', '週五中午十二點叫我'].entries())
+    state = say(state, text, MON_0955 + index * MINUTE).state;
+  const which = say(state, '取消提醒', MON_0955 + 5 * MINUTE);
+  assert.match(which.reply.text, /^你要取消哪一個提醒？/u);
+  checked(state, which.reply, MON_0955 + 5 * MINUTE, ['取消明天 09:00 的提醒']);
+  for (const [offer, left] of [['取消12/20 09:00 的提醒', 3], ['取消週五 12:00 的提醒', 3], ['取消提醒時間到了', 0]])
+    assert.equal(openReminders(ask(state, offer, MON_0955 + 5 * MINUTE).state).length, left, offer);
+  // The limit: the example given is one that can be said.
+  let full = mind(MON_0955);
+  for (let index = 0; index < R.AGENT_REMINDER_MAX; index += 1)
+    full = say(full, `明天早上九點提醒我第${index + 1}件事`, MON_0955 + index * MINUTE).state;
+  assert.equal(openReminders(full).length, R.AGENT_REMINDER_MAX);
+  const refused = say(full, '明天早上十點提醒我多一件事', MON_0955 + R.AGENT_REMINDER_MAX * MINUTE);
+  assert.match(refused.reply.text, /^你已經有 \d+ 個提醒，到上限了/u);
+  assert.deepEqual(reminderLines(refused.state), reminderLines(full));
+  assert.equal(checked(full, refused.reply, MON_0955 + R.AGENT_REMINDER_MAX * MINUTE).length, 1);
+});
+
+test('two reminders set at the same moment: "the one just set" names neither', () => {
+  let state = mind(MON_0955);
+  state = ask(state, '明天早上九點提醒我交作業', MON_0955).state;
+  state = ask(state, '後天下午三點提醒我去郵局', MON_0955).state;
+  for (const text of ['取消剛剛設的提醒', '把剛剛設的提醒取消', '把這個提醒取消']) {
+    const unsure = ask(state, text, MON_0955);
+    assert.equal(unsure.reply.text, '我不確定你指的是哪一個提醒。請說「取消提醒＋內容」，或先看「我有哪些提醒」。', text);
+    assert.deepEqual(unsure.reply.suggestions, ['我有哪些提醒'], text);
+    assert.deepEqual(reminderLines(unsure.state), reminderLines(state), text);
+  }
+  // One set later is the one just set.
+  const third = ask(state, '明天晚上八點提醒我打電話', MON_0955 + MINUTE).state;
+  assert.equal(ask(third, '取消剛剛設的提醒', MON_0955 + MINUTE).reply.text, '好，取消了：「打電話」（明天 20:00）。');
+});
+
+test('a repeat that cannot be kept is said: set once when a time came with it, asked about when none did', () => {
+  const NOTE = '我只能每天、平日或每週重複提醒，';
+  const monthly = say(mind(MON_0955), '每個月15號早上九點提醒我繳房租', MON_0955);
+  assert.equal(monthly.reply.text, `好，12/15（週二）09:00 提醒你「繳房租」。\n${NOTE}「每個月」做不到，所以這個只會提醒這一次。`);
+  assert.deepEqual(reminderLines(monthly.state), ['繳房租@2026-12-15 09:00']);
+  // No time: nothing is set, the limit is said, and the task is asked about without the repeat in its name.
+  const bare = say(mind(MON_0955), '每個月提醒我繳房租', MON_0955);
+  assert.equal(bare.reply.text, `${NOTE}「每個月」做不到，要一次一次設。「繳房租」這一次要什麼時候提醒？`);
+  assert.deepEqual(bare.reply.suggestions, ['30 分鐘後提醒我繳房租', '今晚八點提醒我繳房租', '明天早上九點提醒我繳房租']);
+  assert.deepEqual(reminderLines(bare.state), []);
+  assert.deepEqual(bare.state.asked, { text: '繳房租', repeat: null, at: MON_0955 });
+  assert.deepEqual(reminderLines(say(bare.state, '15號', MON_0955 + MINUTE).state), ['繳房租@2026-12-15 09:00']);
+  for (const [text, said, task] of [
+    ['每兩個小時提醒我喝水', '每兩個小時', '喝水'],
+    ['每兩週提醒我倒垃圾', '每兩週', '倒垃圾'],
+    ['每年提醒我繳稅', '每年', '繳稅'],
+    ['每隔三天提醒我澆花', '每隔三天', '澆花'],
+  ])
+    assert.equal(say(mind(MON_0955), text, MON_0955).reply.text, `${NOTE}「${said}」做不到，要一次一次設。「${task}」這一次要什麼時候提醒？`, text);
+  // "Every time before class" is kept for the next class, and says so.
+  const each = say(mind(MON_0955), '每次上課前提醒我帶筆電', MON_0955);
+  assert.equal(
+    each.reply.text,
+    `好，今天 10:00 提醒你「帶筆電」。\n依你的課表，「微積分」10:10 上課，我提前 10 分鐘提醒。\n${NOTE}「每次」做不到，所以這個只會提醒這一次。`,
+  );
+  // Said as the answer to an open question, the limit is said there.
+  const answered = say(say(mind(MON_0955), '設定提醒', MON_0955).state, '每個月15號繳房租', MON_0955 + MINUTE);
+  assert.match(answered.reply.text, /^好，12\/15（週二）09:00 提醒你「繳房租」。\n.*\n我只能每天、平日或每週重複提醒，「每個月」做不到，所以這個只會提醒這一次。$/u);
+  // Repeats that can be kept say nothing of the kind.
+  for (const text of ['每天早上八點提醒我吃藥', '每週五晚上九點提醒我倒垃圾', '每週末提醒我打掃', '明天九點提醒我交作業'])
+    assert.equal(say(mind(MON_0955), text, MON_0955).reply.text.includes('做不到'), false, text);
+  assert.equal(
+    say(mind(MON_0955), '每週末提醒我打掃', MON_0955).reply.text,
+    '好，週六 09:00 提醒你「打掃」，之後每週同一時間都會提醒。\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。',
+  );
+});
+
+test('"you forget everything" is a complaint, and feelings to let go of are not memories', () => {
+  let state = mind(MON_0955);
+  for (const text of ['記住我住男一舍', '記住我不吃牛肉', '記住宿舍門禁是十一點']) state = ask(state, text, MON_0955).state;
+  for (const text of [
+    '你每件事都忘記', '你每一件事都忘記', '你所有事都忘記', '你所有的事情都忘記', '你全部都忘記', '每件事都忘記', '妳一切都忘掉',
+    '把不開心的事都忘了吧', '把煩惱都忘了吧', '忘掉煩惱', '忘記過去', '忘掉不愉快的回憶', '把難過的事忘掉', '忘記那些不開心的事情',
+  ]) {
+    assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+    assert.equal(say(state, text, MON_0955).state.memories.length, 3, text);
+  }
+  // Asked for, it is still everything.
+  for (const text of ['請把每件事都忘記', '把每件事都忘掉', '把所有事都忘掉', '忘記所有的事'])
+    assert.equal(ask(state, text, MON_0955).state.memories.length, 0, text);
+  // "what I told you about X" is the memory about X, and nothing else.
+  const dorm = ask(state, '請把我說過的關於宿舍的事都忘掉', MON_0955);
+  assert.equal(dorm.reply.text, '好，我忘掉了：宿舍門禁是十一點。');
+  assert.deepEqual(dorm.state.memories.map((memory) => memory.text), ['住在男一舍', '不吃牛肉']);
+  const beef = ask(state, '把有關牛肉的都忘了', MON_0955);
+  assert.equal(beef.reply.text, '好，我忘掉了：不吃牛肉。');
+  assert.equal(beef.state.memories.length, 2);
+});
+
+test('a word of acknowledgement, thanks or a closing particle is not what was being watched', () => {
+  let state = mind(MON_0955);
+  state = ask(state, '幫我留意獎學金', MON_0955).state;
+  state = ask(state, '幫我留意實習', MON_0955).state;
+  for (const text of [
+    '不用再留意獎學金了，謝謝', '好，不用再留意獎學金了', '嗯，取消留意獎學金', 'ok 不用再留意獎學金了', '不用再留意獎學金了謝謝',
+    '取消留意獎學金吧', '別再留意獎學金了啦', '那就不用留意獎學金了', '不用再留意獎學金了喔',
+  ]) {
+    const gone = say(state, text, MON_0955);
+    assert.ok(gone.reply, text);
+    assert.equal(gone.reply.text, '好，不再留意：「獎學金」。', text);
+    assert.deepEqual(gone.state.watches.map((watch) => watch.terms[0]), ['實習'], text);
+  }
+  // With nothing named, and another clause that names nothing either, it is asked which.
+  for (const text of ['不用再留意了，謝謝', '好的，取消留意', '不用留意了，我找到了', '找到了，不用留意了', '取消留意囉']) {
+    const which = say(state, text, MON_0955);
+    assert.match(which.reply.text, /^你要我不再留意哪一項？/u, text);
+    assert.equal(which.state.watches.length, 2, text);
+  }
+  // Settling words before other instructions are not part of them either.
+  assert.deepEqual(A.parseAgentAsk('那就取消提醒交作業', MON_0955), { type: 'remind_remove', removal: { all: false, topic: '交作業' } });
+  assert.equal(A.parseAgentAsk('那就幫我留意獎學金', MON_0955).type, 'watch_add');
+  for (const text of ['那就好', '那就這樣', '那就算了', '那就取消吧', '那就麻煩你了', '謝謝你留意獎學金', '好，留意獎學金']) assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
 });

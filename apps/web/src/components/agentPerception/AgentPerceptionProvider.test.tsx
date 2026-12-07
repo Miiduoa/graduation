@@ -495,6 +495,48 @@ describe('ask', () => {
     expect(reply!.text.length).toBeGreaterThan(0);
   });
 
+  it('keeps the question it asked, so that a time said by itself answers it', async () => {
+    render(tree());
+    expect(value().canAnswer('明天九點')).toBe(false);
+    await act(async () => {
+      await value().ask('提醒我交作業');
+    });
+    expect(stored()?.asked).toEqual({ text: '交作業', repeat: null, at: NOW });
+    expect(stored()?.reminders).toEqual([]);
+    // The bare time is now a sentence for this device, and it sets the reminder that was asked about.
+    expect(value().canAnswer('明天九點')).toBe(true);
+    expect(value().grounded('明天九點')).toBe(true);
+    let reply: Awaited<ReturnType<AgentPerceptionValue['ask']>> = null;
+    await act(async () => {
+      value().heard('明天九點');
+      reply = await value().ask('明天九點');
+    });
+    expect(reply!.text).toContain('提醒你「交作業」');
+    expect(stored()?.reminders).toHaveLength(1);
+    expect(stored()?.reminders[0]).toMatchObject({ text: '交作業', at: new Date('2026-12-08T09:00:00+08:00').getTime() });
+    expect(stored()?.asked).toBeUndefined();
+    expect(value().canAnswer('明天九點')).toBe(false);
+  });
+
+  it('heard() closes the open question for a sentence that does not answer it, and writes nothing otherwise', async () => {
+    render(tree());
+    const writes = vi.spyOn(storageOwner(), 'setItem');
+    // Nothing was asked: nothing to close, nothing to store.
+    act(() => value().heard('幫我寫一封信給教授'));
+    expect(writes).not.toHaveBeenCalled();
+    await act(async () => {
+      await value().ask('提醒我交作業');
+    });
+    expect(stored()?.asked?.text).toBe('交作業');
+    // Something else is said, to a conversation in the cloud: the question is over.
+    act(() => value().heard('幫我寫一封信給教授'));
+    expect(stored()?.asked).toBeUndefined();
+    expect(value().state?.asked).toBeUndefined();
+    expect(value().canAnswer('明天九點')).toBe(false);
+    await expect(value().ask('明天九點')).resolves.toBeNull();
+    expect(stored()?.reminders).toEqual([]);
+  });
+
   it('returns null for a general question so the chat can send it to the server', async () => {
     render(tree());
     const question = '幫我寫一封信給教授';
@@ -719,6 +761,7 @@ describe('decisions are stored at once', () => {
       current.updateSettings({ nudge: false });
       current.refresh();
       current.erase();
+      current.heard('明天九點');
     }).not.toThrow();
     expect(current.learn('我不吃牛')).toEqual([]);
     await expect(current.ask('明天早上八點提醒我帶報告')).resolves.toBeNull();

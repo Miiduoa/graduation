@@ -33,7 +33,12 @@ function normalize(value: string) {
   return value.normalize('NFKC').replace(/\s/g, '').replace(/[？！?!。]+$/u, '');
 }
 
+/** "先不用提醒" / "不要提醒了" / "不用提醒我了": said while a reminder is being reviewed, it turns that reminder down. */
+const DECLINED = /^(?:先)?不(?:用|要)(?:設定?)?提醒(?:我)?了?$/u;
+
 function reminderRequest(text: string): { action: ReminderAction; ref: string } | undefined {
+  // "設定提醒" / "幫我設作業截止提醒": asked for by name, with no assignment named.
+  if (/^(?:請)?(?:幫我|替我)?(?:為這份(?:作業)?)?設(?:定)?(?:一?個)?(?:作業)?(?:截止)?提醒$/u.test(text)) return { action: 'set', ref: '' };
   const set = /^(?:請)?(?:幫我)?提醒我(?:要|記得)?(?:繳交|提交|交|繳)(.*)$/u.exec(text);
   const remove = /^(?:請)?(?:幫我)?取消(.*?)的?(?:作業)?提醒$/u.exec(text);
   if (!set && !remove) return;
@@ -44,6 +49,27 @@ function reminderRequest(text: string): { action: ReminderAction; ref: string } 
 
 export function isCourseworkReminderQuestion(question: string) {
   return !!reminderRequest(normalize(question));
+}
+
+/**
+ * Whether a reminder sentence typed after a list of assignments is about that list: it names no
+ * assignment of its own ("提醒我交這份作業", "設定提醒", "取消提醒"), gives a position ("提醒我交第二份") or
+ * a title that is on the list. Anything else it names, a time included, is not this list's to answer;
+ * and a reply that listed no assignments (the course is not linked, say) is not such a list.
+ */
+export function isListedCourseworkReminder(read: CourseworkRead | undefined, question: string): boolean {
+  const request = reminderRequest(normalize(question));
+  if (!request || read?.result.kind !== 'assignments') return false;
+  if (!request.ref || assignmentOrdinal(request.ref) !== null) return true;
+  return read.result.assignments.some((row) => normalize(row.title) === request.ref);
+}
+
+/**
+ * Whether the sentence turns down the reminder under review ("先不用提醒", "不要提醒了"). Said anywhere
+ * else the same words ask the phone for quiet; here they answer the question on screen.
+ */
+export function isCourseworkReminderDeclined(read: CourseworkRead | undefined, question: string): boolean {
+  return read?.view?.kind === 'reminder' && read.view.step === 'review' && DECLINED.test(normalize(question));
 }
 
 function respond(read: CourseworkRead, view: CourseworkView): Reply {
@@ -75,7 +101,8 @@ export async function answerCourseworkReminder(
   const choosing = previous?.step === 'choose';
   const ordinal = assignmentOrdinal(request?.ref ?? text);
   const reviewing = previous?.step === 'review' || previous?.step === 'cancel-review';
-  const discard = !choice && reviewing && /^(?:放棄設定|保留提醒|先不用了?)$/u.test(text);
+  // While a cancellation is reviewed, "不要提醒" could mean either answer, so it is not read as one.
+  const discard = !choice && reviewing && (/^(?:放棄設定|保留提醒|先不用了?)$/u.test(text) || (previous?.step === 'review' && DECLINED.test(text)));
   const typedConfirm = !choice && reviewing && /^(?:確認(?:設定|取消)?(?:提醒)?|確定|好)$/u.test(text);
   const typedLead = previous?.step === 'review' && reminderLeads.find((item) => normalize(item.label) === text);
   const titleMatch = choosing && read?.result.kind === 'assignments' &&

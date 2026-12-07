@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import {
+  agentAskHeard,
   agentAskIsGrounded,
   analyzeAgentUtterance,
   answerAgentAsk,
@@ -113,16 +114,23 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
 
   const actions = useMemo(
     () => ({
-      canAnswer: (question: string) => parseAgentAsk(question, Date.now()) !== null,
+      // Read with the state, so that an answer to what the device just asked ("明天九點") is understood.
+      canAnswer: (question: string) => parseAgentAsk(question, Date.now(), engineRef.current?.getState()) !== null,
       grounded: (question: string) => {
         const current = engineRef.current?.getState();
         const at = Date.now();
-        const intent = parseAgentAsk(question, at);
+        const intent = parseAgentAsk(question, at, current);
         return !!current && !!intent && agentAskIsGrounded(current, intent, at);
+      },
+      heard: (sentence: string) => {
+        const engine = engineRef.current;
+        // Nothing left open is the usual case: then there is nothing to write.
+        if (!engine?.getState()?.asked) return;
+        engine.mutate((current, at) => ({ state: agentAskHeard(current, sentence, at), result: null }));
       },
       ask: async (question: string) => {
         const engine = engineRef.current;
-        const intent = engine ? parseAgentAsk(question, Date.now()) : null;
+        const intent = engine ? parseAgentAsk(question, Date.now(), engine.getState()) : null;
         if (!engine || !intent) return null;
         if (
           intent.type === 'watch_add' &&

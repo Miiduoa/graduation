@@ -3,6 +3,7 @@ import { attendAgentMind, pickAgentNudge, type AgentMindState } from '@campus/sh
 import { agentDayStart, buildAgentWorld, type AgentWorld } from '@campus/shared/src/agentPerception';
 import {
   AGENT_REMINDER_LAPSE_MS,
+  agentReminderIdOfInsight,
   agentReminderInsightId,
   nextAgentReminderAt,
   type AgentReminder,
@@ -244,6 +245,15 @@ export function planAgentNotifications(input: AgentPlanInput): AgentPlanItem[] {
     if (!pass.raised.length) continue;
     const pick = announced(sim, pass.raised, at, exclude);
     if (pick) items.push(itemOf(scopeKey, pick, at));
+    // pickAgentNudge names one record, but every reminder the person set is an alarm of its own:
+    // two set for the same minute each get a notification, as they do beyond the horizon.
+    const raised = new Set(pass.raised.map((record) => record.id));
+    for (const record of sim.insights) {
+      if (items.length >= budget) break;
+      if (!raised.has(record.id) || record.kind !== 'reminder' || exclude.has(record.kind)) continue;
+      if (agentReminderIdOfInsight(record.id) === null || (pick && record.id === pick.id)) continue;
+      items.push(itemOf(scopeKey, record, at));
+    }
   }
 
   // Beyond it, up to a week: each reminder occurrence on its own, with no world.

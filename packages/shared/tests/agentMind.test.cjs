@@ -549,6 +549,33 @@ test('a due reminder passes through pause, quiet hours and the nudge switch, but
   assert.equal(M.pickAgentNudge(disabled, night, 'system'), null);
 });
 
+test('the notice that reminders were missed is not an alarm: it waits like everything else the assistant notices', () => {
+  const day = T('2026-12-07T14:00:00');
+  const night = T('2026-12-07T23:00:00');
+  const missed = insightRecord({ id: 'missed:rem_0123456789abcdef', kind: 'reminder', level: 'soon', score: 70, raisedAt: day - MINUTE });
+  const more = insightRecord({ id: 'missed:more:rem_0123456789abcdef', kind: 'reminder', level: 'soon', score: 60, raisedAt: day - MINUTE });
+  const base = { ...fresh(day), insights: [missed, more] };
+  // In the app, with nothing in the way, it is offered like any other "soon" item.
+  assert.equal(M.pickAgentNudge(base, day, 'app').id, missed.id);
+  // The nudge switch and a pause hold it back, as they hold back everything but an alarm.
+  assert.equal(M.pickAgentNudge(M.updateAgentMindSettings(base, { nudge: false }, day), day, 'app'), null);
+  assert.equal(M.pickAgentNudge(M.pauseAgentMind(base, day + HOUR, day), day, 'app'), null);
+  // It is never worth a system notification: only "now" items interrupt from the background, in or out of quiet hours.
+  const system = M.updateAgentMindSettings(base, { systemNotify: true }, day);
+  assert.equal(M.pickAgentNudge(system, day, 'system'), null);
+  assert.equal(M.pickAgentNudge(system, night, 'system'), null);
+  // Even one that was stored as urgent stays behind quiet hours and a pause on the system channel.
+  const urgent = { ...system, insights: [{ ...missed, level: 'now' }] };
+  assert.equal(M.pickAgentNudge(urgent, night, 'system'), null);
+  assert.equal(M.pickAgentNudge(M.pauseAgentMind(urgent, day + HOUR, day), day, 'system'), null);
+  // A reminder that is due right now still rings through all of it, ahead of the notice.
+  const due = insightRecord({ id: 'reminder:rem_fedcba9876543210:1', kind: 'reminder', level: 'now', score: 98, raisedAt: day - MINUTE });
+  let held = M.updateAgentMindSettings({ ...system, insights: [missed, due] }, { nudge: false }, day);
+  held = M.pauseAgentMind(held, day + HOUR, day);
+  assert.equal(M.pickAgentNudge(held, day, 'app').id, due.id);
+  assert.equal(M.pickAgentNudge(held, day, 'system').id, due.id);
+});
+
 test('countNewAgentInsights counts only new, still-valid records', () => {
   const at = T('2026-12-07T14:00:00');
   const state = {
@@ -2036,4 +2063,58 @@ test('the brief speaks only for what a windowed read reaches', () => {
   // A read in part keeps its own wording.
   const partial = M.composeAgentBrief(M.attendAgentMind(fresh(at), { world: windowedCapture(at, T('2026-12-08T23:59:59.999'), [], 'partial'), now: at }).state, at).lines;
   assert.ok(partial.includes('已讀到的課程中，三天內沒有要交的作業或測驗。'));
+});
+
+// ---------------------------------------------------------------------------
+// The reminder a time was asked for
+// ---------------------------------------------------------------------------
+
+test('the question the assistant asked is kept, survives storage, and is closed by null or a reset', () => {
+  const at = T('2026-12-07T09:55:00');
+  const idle = fresh(at);
+  assert.equal('asked' in idle, false);
+  // Closing nothing changes nothing, not even the object.
+  assert.equal(M.askInAgentMind(idle, null, at), idle);
+  const asked = M.askInAgentMind(idle, { text: '交作業', repeat: 'daily' }, at);
+  assert.deepEqual(asked.asked, { text: '交作業', repeat: 'daily', at });
+  // Everything else is as it was.
+  assert.deepEqual({ ...asked, asked: undefined }, { ...idle, asked: undefined });
+  // It is stored and read back as it is.
+  assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(asked), SCHOOL), asked);
+  // No repeat, or one that is not a repeat, is none; a task with no words is the placeholder.
+  assert.deepEqual(M.askInAgentMind(idle, { text: '交作業' }, at).asked, { text: '交作業', repeat: null, at });
+  assert.deepEqual(M.askInAgentMind(idle, { text: '交作業', repeat: 'monthly' }, at).asked, { text: '交作業', repeat: null, at });
+  assert.deepEqual(M.askInAgentMind(idle, { text: '  ', repeat: null }, at).asked, { text: R.AGENT_REMINDER_PLACEHOLDER, repeat: null, at });
+  assert.equal(M.askInAgentMind(idle, { text: '很'.repeat(200), repeat: null }, at).asked.text.length <= 80, true);
+  // A new question replaces the old one.
+  assert.deepEqual(M.askInAgentMind(asked, { text: '去郵局', repeat: null }, at + MINUTE).asked, { text: '去郵局', repeat: null, at: at + MINUTE });
+  // Closed, the key is gone, so the stored form is the one it had before anything was asked.
+  const closed = M.askInAgentMind(asked, null, at + MINUTE);
+  assert.equal('asked' in closed, false);
+  assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(closed), SCHOOL), closed);
+  // The other reducers carry it along; clearing everything drops it.
+  const reminded = M.remindInAgentMind(asked, { text: '喝水', at: at + HOUR }, at).state;
+  assert.deepEqual(reminded.asked, asked.asked);
+  assert.deepEqual(attend(asked, at + MINUTE).state.asked, asked.asked);
+  assert.equal('asked' in M.resetAgentMind(asked, at + MINUTE), false);
+  // A broken clock asks nothing rather than storing a time that cannot be read back.
+  assert.equal(M.askInAgentMind(idle, { text: '交作業' }, Number.NaN), idle);
+});
+
+test('a stored question that cannot be read is dropped without losing the rest of the mind', () => {
+  const at = T('2026-12-07T09:55:00');
+  const asked = M.remindInAgentMind(M.askInAgentMind(fresh(at), { text: '交作業', repeat: null }, at), { text: '喝水', at: at + HOUR }, at).state;
+  const raw = JSON.parse(M.serializeAgentMind(asked));
+  for (const broken of [null, 'soon', 7, [], {}, { text: '', repeat: null, at }, { text: '交作業', repeat: null, at: 'now' }, { text: '交作業', repeat: null, at: -1 }, { text: 5, repeat: null, at }]) {
+    const parsed = M.parseAgentMind(JSON.stringify({ ...raw, asked: broken }), SCHOOL);
+    assert.ok(parsed, JSON.stringify(broken));
+    assert.equal('asked' in parsed, false, JSON.stringify(broken));
+    assert.deepEqual(parsed.reminders, asked.reminders, JSON.stringify(broken));
+  }
+  // A repeat it does not know is read as none; text is cleaned as any stored text is.
+  const odd = M.parseAgentMind(JSON.stringify({ ...raw, asked: { text: ' 交作業\u0000 ', repeat: 'hourly', at } }), SCHOOL);
+  assert.deepEqual(odd.asked, { text: '交作業', repeat: null, at });
+  // A mind stored before there was such a thing reads as it always did.
+  const { asked: _dropped, ...older } = raw;
+  assert.equal('asked' in M.parseAgentMind(JSON.stringify(older), SCHOOL), false);
 });

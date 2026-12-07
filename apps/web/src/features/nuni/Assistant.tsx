@@ -16,7 +16,7 @@ import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowt
 import { assistantFollowthroughAnswer, isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
-import { agentChatRoute } from '@/components/agentPerception/chatRoute';
+import { agentChatDefersToConversation, agentChatForgetTargets, agentChatRoute } from '@/components/agentPerception/chatRoute';
 import { AssistantPerceptionReply } from './assistant/AssistantPerceptionReply';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
@@ -814,6 +814,8 @@ function V2Conversation({
       ? `幫「${selection.target.title}」${selection.date ? '在 ' + selection.date + ' ' : ''}找 30 分鐘準備時間`
       : question.trim());
     if (!current || busy.current || ((selection || tronClassSelection) && taskProfile !== 'student')) return;
+    // Whatever is said next closes a question the device left open ("要什麼時候提醒你？"), unless it answers it.
+    perception?.heard(current);
     const awareness = !selection && !tronClassSelection ? parseAgentAwarenessIntent(current) : null;
     // "What needs my attention" is answered from what this device already sees. The account
     // brief stays in use wherever the device has nothing to say about the sentence.
@@ -847,6 +849,13 @@ function V2Conversation({
           perception?.forget('all');
           text += '\n這台裝置上記下的也一併清除了。';
         }
+        // "忘記：…" also reaches the copy this device keeps of the same thing, and only says so when there is one.
+        // The line does not say "also": the account may have found nothing to delete.
+        const forgotten = awareness.kind === 'forget' && perception ? agentChatForgetTargets(perception, current) : [];
+        if (forgotten.length) {
+          perception?.forget(forgotten.map(memory => memory.id));
+          text += '\n這台裝置上記下的' + forgotten.map(memory => '「' + memory.text + '」').join('、') + '已經忘掉了。';
+        }
         setTurns(previous => [...previous, { question: current, taskProfile,
           reply: { answer: text, steps: [], cards: [], dataRead: true } }]);
         setRecoverableQuestion(previous => previous === current ? '' : previous);
@@ -874,6 +883,15 @@ function V2Conversation({
     if (!selection && !tronClassSelection && deviceRoute(current) === 'instruction' &&
       !accountDemoAssistantIntent(current) && !parseCampusMapCommand(current) && !parseCampusEventCommand(current) &&
       !isAssistantTaskRetryQuestion(current) && parseAssistantFoodPickupIntent(current) === null) {
+      await answerOnDevice(current);
+      return;
+    }
+    // Finding time and ordering work are given to the cloud conversation first. Without it, only the
+    // student routes below fall back to the device; for any other profile the device answers here,
+    // rather than leaving the sentence unanswered or giving the generic role guide.
+    if (!selection && !tronClassSelection && (!consent || !ready) && taskProfile !== 'student' &&
+      agentChatDefersToConversation(perception, current) && !accountDemoAssistantIntent(current) &&
+      !parseCampusMapCommand(current) && !parseCampusEventCommand(current)) {
       await answerOnDevice(current);
       return;
     }
@@ -1720,7 +1738,7 @@ function V2Conversation({
       demoScope={{ context, accountId, schoolId }}
       deviceAnswerable={text => {
         const route = deviceRoute(text);
-        return route === 'instruction' || (route === 'read' && taskProfile === 'student');
+        return route === 'instruction' || (route === 'read' && (taskProfile === 'student' || agentChatDefersToConversation(perception, text)));
       }}
       deviceSituationShared={!!perception?.enabled}
       renderPerception={turn => {

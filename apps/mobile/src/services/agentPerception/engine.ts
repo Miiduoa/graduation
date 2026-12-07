@@ -63,6 +63,8 @@ export const AGENT_RETRY_MS = 5 * MINUTE;
 /** Leave the screens' own first requests alone before reading anything ourselves. */
 export const AGENT_FIRST_READ_DELAY_MS = 8_000;
 export const AGENT_SETTLE_MS = 150;
+/** Even an unchanged mind is planned again once this much time has moved on. */
+const PLAN_BUCKET_MS = 12 * HOUR;
 export const AGENT_MIN_TIMER_MS = 1_000;
 export const AGENT_MAX_TIMER_MS = 5 * MINUTE;
 
@@ -201,12 +203,14 @@ export function createAgentMindEngine(deps: AgentEngineDeps): AgentMindEngine {
     for (const listener of [...listeners]) safely(listener);
   };
 
-  const plan = () => {
+  const plan = (now: number) => {
     const current = state;
     // A mind that is not the stored one knows none of the stored reminders: planning from it would
     // cancel their alarms.
     if (!current || !alive() || !writable) return;
-    const print = agentMindFingerprint(current);
+    // The plan reaches only 36 hours (a week for reminders) ahead, so a mind that stays the same
+    // while the app is kept alive for days is still planned again every 12 hours.
+    const print = `${agentMindFingerprint(current)}|${Math.floor(now / PLAN_BUCKET_MS)}`;
     if (print === planned) return;
     planned = print;
     safely(() => deps.onPlanNeeded?.(current, current.world));
@@ -301,7 +305,7 @@ export function createAgentMindEngine(deps: AgentEngineDeps): AgentMindEngine {
     if (result.raised.length) safely(() => deps.onRaised?.(result.raised, result.state, now));
     emit();
     await persist(false);
-    plan();
+    plan(now);
   };
 
   const runPass = (reason: AgentRefreshReason): Promise<void> => {
@@ -439,7 +443,7 @@ export function createAgentMindEngine(deps: AgentEngineDeps): AgentMindEngine {
       state = next;
       emit();
       await persist((opts.persist ?? 'now') === 'now');
-      plan();
+      plan(clock());
       // What was decided may change what is worth saying right now.
       void passSoon();
     }
@@ -474,7 +478,7 @@ export function createAgentMindEngine(deps: AgentEngineDeps): AgentMindEngine {
       emit();
       // A copy another sign-in had read is stored again without what that sign-in read.
       if (read.status === 'ok' && state !== base) await persist(false);
-      plan();
+      plan(clock());
     },
     async dispose(opts = {}) {
       if (disposed) return;
@@ -544,7 +548,7 @@ export function createAgentMindEngine(deps: AgentEngineDeps): AgentMindEngine {
         state = current;
         emit();
         await persist(false);
-        plan();
+        plan(now);
       });
     },
     readAnnouncements,
@@ -583,7 +587,7 @@ export function createAgentMindEngine(deps: AgentEngineDeps): AgentMindEngine {
       state = own(resetAgentMind(state, now), now);
       emit();
       await persist(true);
-      plan();
+      plan(clock());
       void passSoon();
     },
     async flush() {

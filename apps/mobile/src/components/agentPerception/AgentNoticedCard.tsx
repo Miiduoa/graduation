@@ -307,6 +307,8 @@ export function AgentNoticedCard({
   /** Resolves true when the sentence was taken: answered here, or handed on. */
   const ask = async (question: string): Promise<boolean> => {
     if (asking || pending.current) return false;
+    // Whatever is said or tapped next closes a question the phone left open, unless it answers it.
+    perception.heard(question);
     if (!perception.canAnswer(question)) return handOn(question);
     pending.current = true;
     setAsking(question);
@@ -335,7 +337,10 @@ export function AgentNoticedCard({
       if (taken) setTyped((current) => (current.trim() === sentence ? '' : current));
     };
     if (perception.canAnswer(sentence)) void ask(sentence).then(sent);
-    else sent(handOn(sentence));
+    else {
+      perception.heard(sentence);
+      sent(handOn(sentence));
+    }
   };
 
   return (

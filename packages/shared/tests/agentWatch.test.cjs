@@ -430,7 +430,8 @@ test('parseAgentWatchRemoval understands the documented removal phrasings', () =
   assert.deepEqual(W.parseAgentWatchRemoval('取消留意實習'), { all: false, topic: '實習' });
   assert.deepEqual(W.parseAgentWatchRemoval('實習的消息不用再留意了'), { all: false, topic: '實習' });
   assert.deepEqual(W.parseAgentWatchRemoval('全部都不用留意了'), { all: true });
-  assert.deepEqual(W.parseAgentWatchRemoval('不用再留意了'), { all: true });
+  // Nothing is named: that is not the same as naming everything.
+  assert.deepEqual(W.parseAgentWatchRemoval('不用再留意了'), { all: false, topic: '', unnamed: true });
   assert.deepEqual(W.parseAgentWatchRemoval('stop watching scholarships'), { all: false, topic: 'scholarships' });
 });
 
@@ -838,9 +839,13 @@ test('review: removing a kind word removes only the watches of that kind, never 
   assert.deepEqual(ids('公告不用再留意了'), [scholarship.id]);
   assert.deepEqual(ids('不用再留意活動了'), [events.id]);
   assert.deepEqual(ids('不用再留意消息了'), [scholarship.id]);
+  // A sentence that names nothing removes nothing from a list of several, and the only watch from a list of one.
+  assert.deepEqual(ids('不用再留意了'), []);
+  assert.deepEqual(W.agentWatchesMatchingRemoval([events], W.parseAgentWatchRemoval('不用再留意了')).map((w) => w.id), [events.id]);
+  assert.deepEqual(W.agentWatchesMatchingRemoval([], W.parseAgentWatchRemoval('不用再留意了')), []);
   // The explicit "everything" phrasings still clear the list.
-  assert.deepEqual(ids('不用再留意了'), list.map((w) => w.id));
   assert.deepEqual(ids('全部都不用留意了'), list.map((w) => w.id));
+  assert.deepEqual(ids('都不用留意了'), list.map((w) => w.id));
   assert.deepEqual(ids('stop watching everything'), list.map((w) => w.id));
 });
 
@@ -1031,8 +1036,10 @@ test('emphasis before the telling verb is not part of the topic', () => {
 
 test('parseAgentWatchRemoval: 留意 as the thing kept, named before or after the verb', () => {
   const all = ['取消所有留意', '取消全部的留意', '把所有留意都刪除', '把所有留意取消', '把留意都取消', '所有留意都取消', '幫我清除所有的留意',
-    '把留意清單清空', '清空留意清單', '取消留意清單', '刪除留意清單', '清空留意', '清除留意項目', '把留意列表都刪掉', '把所有留意都刪除!', '取消留意。'];
+    '把留意清單清空', '清空留意清單', '取消留意清單', '刪除留意清單', '清空留意', '清除留意項目', '把留意列表都刪掉', '把所有留意都刪除!'];
   for (const text of all) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: true }, text);
+  // 取消 says to stop, not to empty the list: with nothing named it is asked which.
+  assert.deepEqual(W.parseAgentWatchRemoval('取消留意。'), { all: false, topic: '', unnamed: true });
   assert.deepEqual(W.parseAgentWatchRemoval('取消獎學金的留意'), { all: false, topic: '獎學金' });
   assert.deepEqual(W.parseAgentWatchRemoval('刪掉實習的留意'), { all: false, topic: '實習' });
   assert.deepEqual(W.parseAgentWatchRemoval('把獎學金的留意刪掉'), { all: false, topic: '獎學金' });
@@ -1041,12 +1048,72 @@ test('parseAgentWatchRemoval: 留意 as the thing kept, named before or after th
   // The phrasings that were already understood keep their reading.
   assert.deepEqual(W.parseAgentWatchRemoval('取消留意實習'), { all: false, topic: '實習' });
   assert.deepEqual(W.parseAgentWatchRemoval('不用再留意獎學金了'), { all: false, topic: '獎學金' });
-  // Names nothing, or is about someone else's doing.
-  for (const text of ['把留意取消', '把留意刪掉', '老師把獎學金的留意取消', '留意取消']) assert.equal(W.parseAgentWatchRemoval(text), null, text);
+  // Names nothing: as with 取消留意, it is asked which (or stands for the only watch there is).
+  for (const text of ['把留意取消', '把留意刪掉']) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '', unnamed: true }, text);
+  // About someone else's doing, or not an instruction.
+  for (const text of ['老師把獎學金的留意取消', '留意取消']) assert.equal(W.parseAgentWatchRemoval(text), null, text);
   // Two topics in one sentence reach both watches.
   const scholarship = W.createAgentWatch(W.parseAgentWatchRequest('幫我留意獎學金的公告'), now);
   const intern = W.createAgentWatch(W.parseAgentWatchRequest('幫我留意實習消息'), now + 1);
   const matched = W.agentWatchesMatchingRemoval([scholarship, intern], W.parseAgentWatchRemoval('把獎學金跟實習的留意都取消'));
   assert.deepEqual(matched.map((item) => item.id).sort(), [scholarship.id, intern.id].sort());
   assert.deepEqual(W.agentWatchesMatchingRemoval([scholarship, intern], W.parseAgentWatchRemoval('把獎學金的留意取消')).map((item) => item.id), [scholarship.id]);
+});
+
+// ---------------------------------------------------------------------------
+// Final review
+// ---------------------------------------------------------------------------
+
+test('a removal that names nothing is not a removal of everything', () => {
+  const unnamed = ['不用再留意了', '不用留意了', '不要留意了', '取消留意', '停止留意', '別再留意了', '不用再幫我留意了', '不用留意了啦', '取消追蹤', '取消關注', '停止追蹤', '不用再注意了'];
+  for (const text of unnamed) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '', unnamed: true }, text);
+  // Everything takes the word for it.
+  for (const text of ['全部都不用留意了', '都不用留意了', '通通不用留意了', '取消所有留意', '取消全部留意', '清空留意清單', 'stop watching everything'])
+    assert.deepEqual(W.parseAgentWatchRemoval(text), { all: true }, text);
+  // A named topic never carries the mark, so stored and compared removals keep their shape.
+  assert.deepEqual(W.parseAgentWatchRemoval('不用再留意獎學金了'), { all: false, topic: '獎學金' });
+  const a = watchFor('幫我留意獎學金的公告');
+  const b = watchFor('幫我留意實習消息');
+  const removal = W.parseAgentWatchRemoval('不用留意了');
+  assert.deepEqual(W.agentWatchesMatchingRemoval([a, b], removal), []);
+  assert.deepEqual(W.agentWatchesMatchingRemoval([a], removal), [a]);
+  assert.deepEqual(W.agentWatchesMatchingRemoval([], removal), []);
+  // The same removal object is not changed by matching.
+  assert.deepEqual(removal, { all: false, topic: '', unnamed: true });
+});
+
+test('who told the user, or what someone was quoted as saying, is not a watch', () => {
+  const not = ['老師告訴我', '學長跟我說', '室友通知我', '同學都跟我說', '老師有跟我說', '獎學金有通知我', '老師說有獎學金再告訴我', '學長說有實習的公告會通知我',
+    '忘記告訴我', '忘記跟我說', '偷偷告訴我', '是誰告訴我', '誰通知我'];
+  for (const text of not) assert.equal(W.parseAgentWatchRequest(text), null, text);
+  // News about that person, or about what they do, is still something to wait for.
+  assert.deepEqual(W.parseAgentWatchRequest('老師有公告通知我')?.terms, ['老師']);
+  assert.deepEqual(W.parseAgentWatchRequest('老師請假通知我')?.terms, ['老師請假']);
+  assert.deepEqual(W.parseAgentWatchRequest('同學會有消息跟我說')?.terms, ['同學會']);
+  assert.deepEqual(W.parseAgentWatchRequest('停課通知我')?.terms, ['停課']);
+  assert.deepEqual(W.parseAgentWatchRequest('獎學金有消息跟我說')?.terms, ['獎學金']);
+  for (const text of ['獎學金有的話跟我說', '獎學金有了告訴我', '獎學金有就告訴我', '有獎學金告訴我'])
+    assert.deepEqual(W.parseAgentWatchRequest(text)?.terms, ['獎學金'], text);
+});
+
+test('thanks, a word of acknowledgement and closing particles are not the topic of a removal', () => {
+  const named = [
+    '不用再留意獎學金了，謝謝', '不用再留意獎學金了謝謝', '不用再留意獎學金了，謝謝你', '不用再留意獎學金了 thanks', '好，不用再留意獎學金了',
+    '好的，不用再留意獎學金了', '嗯，取消留意獎學金', '嗯嗯 取消留意獎學金', 'ok 不用再留意獎學金了', 'OK，不用再留意獎學金了', '算了，不用留意獎學金了',
+    '那就不用留意獎學金了', '那不用留意獎學金了', '取消留意獎學金吧', '別再留意獎學金了啦', '不用再留意獎學金了喔', '不用再留意獎學金囉',
+  ];
+  for (const text of named) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '獎學金' }, text);
+  // A place whose name ends like a particle keeps its name.
+  assert.deepEqual(W.parseAgentWatchRemoval('不用再留意酒吧了'), { all: false, topic: '酒吧' });
+  assert.deepEqual(W.parseAgentWatchRemoval('取消留意酒吧'), { all: false, topic: '酒吧' });
+  // With nothing named, what is said around it names nothing either: it is asked which.
+  const unnamed = [
+    '不用再留意了，謝謝', '好的，取消留意', '取消留意，謝謝你', '不用留意了喔，謝謝', '取消留意囉', '那不用留意了',
+    // The other clause says why, not which.
+    '不用留意了，我已經找到了', '找到了，不用再留意了', '獎學金，不用留意了', '不用留意了，獎學金',
+  ];
+  for (const text of unnamed) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '', unnamed: true }, text);
+  // Words that only settle something, with no watch in them, remove nothing.
+  for (const text of ['謝謝你留意獎學金', '好，留意獎學金', '不用了謝謝', '算了', '好的謝謝', '那就這樣吧', '那就取消吧', '謝謝', '好'])
+    assert.equal(W.parseAgentWatchRemoval(text), null, text);
 });

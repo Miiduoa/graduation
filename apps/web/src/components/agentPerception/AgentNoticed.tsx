@@ -159,13 +159,15 @@ export function AgentNoticed({
   const conversationFirst = (question: string): boolean => {
     if (withField || !onAsk) return false;
     // Which kind of sentence this is does not depend on the time; the clock of the last look will do.
-    const intent = parseAgentAsk(question, now);
+    const intent = parseAgentAsk(question, now, perception.state);
     return intent !== null && agentAskDefersToConversation(intent);
   };
 
   /** Resolves true when the sentence was taken: answered here, or handed on. */
   const ask = async (question: string): Promise<boolean> => {
     if (asking || pending.current) return false;
+    // Whatever is said or tapped next closes a question the device left open, unless it answers it.
+    perception.heard(question);
     if (!perception.canAnswer(question)) return handOn(question);
     if (conversationFirst(question) && onAsk?.(question) !== false) {
       setNote('');
@@ -201,7 +203,10 @@ export function AgentNoticed({
       if (taken) setTyped((current) => (current.trim() === sentence ? '' : current));
     };
     if (perception.canAnswer(sentence)) void ask(sentence).then(sent);
-    else sent(handOn(sentence));
+    else {
+      perception.heard(sentence);
+      sent(handOn(sentence));
+    }
   };
 
   /** After an item goes away, land on the item that took its place, else the one before, else the heading. */

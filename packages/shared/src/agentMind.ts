@@ -57,6 +57,7 @@ import {
 } from './agentPerception';
 import {
   AGENT_REMINDER_MAX,
+  AGENT_REMINDER_PLACEHOLDER,
   addAgentReminder,
   agentReminderIdOfInsight,
   agentReminderInsightId,
@@ -106,6 +107,9 @@ export type AgentMindSettings = {
 
 export type AgentKindStats = { raised: number; opened: number; dismissed: number };
 
+/** A reminder the assistant asked a time for, and when it asked. */
+export type AgentAskedReminder = { text: string; repeat: AgentReminderRepeat | null; at: number };
+
 export type AgentMindState = {
   version: 1;
   schoolId: string;
@@ -129,6 +133,12 @@ export type AgentMindState = {
    * when unknown. An opaque label the host gives to claimAgentSources and nothing here interprets.
    */
   reader: string | null;
+  /**
+   * The reminder the assistant last asked a time for ("「交作業」要什麼時候提醒你？"), so that an answer
+   * that is only a time ("明天九點") completes it. Absent when no such question is open: the next thing
+   * said to the assistant closes it.
+   */
+  asked?: AgentAskedReminder;
   updatedAt: number;
 };
 
@@ -422,6 +432,34 @@ export function remindInAgentMind(
   return { state: { ...state, reminders, updatedAt: stampOf(state, now) }, reminder: saved };
 }
 
+/**
+ * Keep the reminder a time was just asked for, or close that question with null. An answer of only a
+ * time is read against it for a few minutes (see parseAgentAsk).
+ */
+export function askInAgentMind(
+  state: AgentMindState,
+  asked: { text: string; repeat?: AgentReminderRepeat | null } | null,
+  now: number,
+): AgentMindState {
+  if (!asked) {
+    if (state.asked === undefined) return state;
+    const closed = { ...state, updatedAt: stampOf(state, now) };
+    delete closed.asked;
+    return closed;
+  }
+  const at = instant(now);
+  if (at === null) return state;
+  return {
+    ...state,
+    asked: {
+      text: agentPlainText(asked.text, 80) || AGENT_REMINDER_PLACEHOLDER,
+      repeat: oneOf(asked.repeat, ['daily', 'weekdays', 'weekly'] as const),
+      at,
+    },
+    updatedAt: stampOf(state, now),
+  };
+}
+
 export function cancelAgentReminders(state: AgentMindState, ids: readonly string[], now: number): AgentMindState {
   const reminders = state.reminders.filter((item) => !ids.includes(item.id));
   if (reminders.length === state.reminders.length) return state;
@@ -580,7 +618,9 @@ export function pickAgentNudge(
   if (channel === 'system' && !state.settings.systemNotify) return null;
   const fresh = activeAgentInsights(state.insights, now).filter((record) => record.state === 'new');
   // A reminder is an alarm the user set: like an alarm clock, it is not held back by pause, quiet hours or the nudge switch.
-  const reminder = fresh.find((record) => record.kind === 'reminder');
+  // Only the reminder itself rings like that. The notice that some were missed while the app was closed is
+  // the assistant's own remark about the past, and waits like everything else it notices.
+  const reminder = fresh.find((record) => record.kind === 'reminder' && agentReminderIdOfInsight(record.id) !== null);
   if (reminder) return reminder;
   if (channel === 'app' && !state.settings.nudge) return null;
   if (state.pausedUntil !== null && state.pausedUntil > now) return null;
@@ -1070,6 +1110,14 @@ function parseReminder(value: unknown): AgentReminder | null {
   };
 }
 
+function parseAsked(value: unknown): AgentAskedReminder | null {
+  const row = record(value);
+  const text = row ? agentPlainText(row.text, 80) : '';
+  const at = row ? instant(row.at) : null;
+  if (!row || !text || at === null) return null;
+  return { text, repeat: oneOf(row.repeat, ['daily', 'weekdays', 'weekly'] as const), at };
+}
+
 /**
  * Finished reminders are kept for a day next to up to AGENT_REMINDER_MAX open ones, so a busy day can
  * hold more than the stored cap. Open ones are what the user still waits for: they are kept first, and
@@ -1129,6 +1177,7 @@ export function parseAgentMind(input: unknown, schoolId: string): AgentMindState
     };
     stats[kind] = { raised: count('raised'), opened: count('opened'), dismissed: count('dismissed') };
   }
+  const asked = parseAsked(row.asked);
   return {
     version: 1,
     schoolId,
@@ -1148,6 +1197,7 @@ export function parseAgentMind(input: unknown, schoolId: string): AgentMindState
     lastActiveAt: instant(row.lastActiveAt),
     pausedUntil: instant(row.pausedUntil),
     reader: readerLabel(row.reader),
+    ...(asked ? { asked } : {}),
     updatedAt,
   };
 }

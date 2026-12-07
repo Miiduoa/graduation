@@ -19,6 +19,7 @@ import {
 import { createAgentWatch } from '@campus/shared/src/agentWatch';
 import { AgentPerceptionContext, type AgentPerceptionValue } from './AgentPerceptionContext';
 import { AgentNoticed } from './AgentNoticed';
+import { devicePerception, noticedMind } from './perception.testSupport';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -96,6 +97,7 @@ function perception(patch: Partial<AgentPerceptionValue> = {}): AgentPerceptionV
     canAnswer: vi.fn(() => true),
     grounded: vi.fn(() => true),
     ask: vi.fn(async () => null),
+    heard: vi.fn(),
     learn: vi.fn(() => []),
     act: vi.fn(),
     open: vi.fn(),
@@ -503,6 +505,64 @@ describe('AgentNoticed: saying something to it where there is no conversation fi
     expect(onAsk).toHaveBeenCalledExactlyOnceWith('學生證掉了怎麼辦');
     expect(value.ask).not.toHaveBeenCalled();
     expect(field().value).toBe('');
+  });
+
+  it('tells the device every sentence before anything takes it, so a question it left open can be closed', async () => {
+    const order: string[] = [];
+    const onAsk = vi.fn((sentence: string) => void order.push(`conversation:${sentence}`));
+    const canAnswer = vi.fn((sentence: string) => sentence !== '學生證掉了怎麼辦');
+    const value = perception({
+      canAnswer,
+      heard: vi.fn((sentence: string) => void order.push(`heard:${sentence}`)),
+      ask: vi.fn(async (sentence: string) => {
+        order.push(`ask:${sentence}`);
+        return reply({ suggestions: ['我什麼時候有空'] });
+      }),
+    });
+    show(value, { onAsk, withField: true });
+    say('你注意到什麼');
+    await settle();
+    say('學生證掉了怎麼辦');
+    // A follow-up that is tapped is a sentence as well.
+    fireEvent.click(screen.getByRole('button', { name: '我什麼時候有空' }));
+    await settle();
+    expect(order).toEqual([
+      'heard:你注意到什麼',
+      'ask:你注意到什麼',
+      'heard:學生證掉了怎麼辦',
+      'conversation:學生證掉了怎麼辦',
+      'heard:我什麼時候有空',
+      'ask:我什麼時候有空',
+    ]);
+  });
+
+  it('takes a time typed by itself as the answer to what the device just asked', async () => {
+    const device = devicePerception(noticedMind({}, NOW));
+    const onAsk = vi.fn();
+    show(device.value, { onAsk, withField: true });
+    say('提醒我交作業');
+    await settle();
+    expect(screen.getByText('好，「交作業」要什麼時候提醒你？')).toBeTruthy();
+    say('明天九點');
+    await settle();
+    expect(screen.getByText('好，明天 09:00 提醒你「交作業」。')).toBeTruthy();
+    expect(device.current().reminders.map((reminder) => reminder.text)).toEqual(['交作業']);
+    expect(device.current().asked).toBeUndefined();
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it('gives a time typed after something else to the conversation, not to the question that was open', async () => {
+    const device = devicePerception(noticedMind({}, NOW));
+    const onAsk = vi.fn();
+    show(device.value, { onAsk, withField: true });
+    say('提醒我交作業');
+    await settle();
+    say('學生證掉了怎麼辦');
+    expect(device.current().asked).toBeUndefined();
+    say('明天九點');
+    await settle();
+    expect(onAsk.mock.calls.map((call) => call[0])).toEqual(['學生證掉了怎麼辦', '明天九點']);
+    expect(device.current().reminders).toEqual([]);
   });
 
   it('ignores an empty or blank sentence', () => {

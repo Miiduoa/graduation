@@ -350,8 +350,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [ownerKey, generation, setSaved],
   );
   const openWorkspace = useCallback(
-    (options?: { workContext?: AssistantWorkContext }) =>
-      reveal(options, noticedNow.current > 0 && !options?.workContext),
+    (options?: { workContext?: AssistantWorkContext; toType?: boolean }) =>
+      reveal(options, noticedNow.current > 0 && !options?.workContext && !options?.toType),
     [reveal],
   );
 

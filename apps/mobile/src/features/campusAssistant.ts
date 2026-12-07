@@ -24,13 +24,13 @@ import {
   isSavedClassGapQuestion, isSavedClassGapRefinement, type SavedClassGapQuery,
 } from '../services/savedClassGapQuery';
 import { answerSavedClassQuery, savedClassQuery, type SavedClassRead } from '../services/savedClassQuery';
-import { answerCourseworkReminder, isCourseworkReminderQuestion } from './nuniCourseworkReminder';
+import { answerCourseworkReminder, isCourseworkReminderDeclined, isCourseworkReminderQuestion, isListedCourseworkReminder } from './nuniCourseworkReminder';
 import { courseworkSnapshotAnswer } from './nuniCourseworkSnapshot';
 import { answerCourseworkStudyIntent, type CourseworkStudyChoice, type CourseworkStudySelection } from './nuniCourseworkStudyIntent';
 import { answerNuniCoursework, classCourseworkQuestion, type CourseworkChoice,
   type CourseworkRead, type CourseworkRequests } from './nuniCourseworkFollowUp';
 import { taipeiDayNumber } from '../services/campusStudyAgenda';
-import { assignmentFollowUp } from '../services/assignmentFollowUp';
+import { assignmentFollowUp, isAssignmentReminderFollowUp } from '../services/assignmentFollowUp';
 import type { AssistantServiceSelection } from '../services/assistantServiceNavigation';
 import { parseAssistantCalendarIntent } from '../services/assistantCalendarIntent';
 import { parseAssistantCalendarBatchIntent } from '../services/assistantCalendarBatchIntent';
@@ -268,8 +268,21 @@ export async function askCampusAssistant(input: {
   const profile = platform ? getAssistantRoleProfile(input.taskProfile === undefined ? 'student' : input.taskProfile) : null;
   if (platform && !profile) throw new Error('Unknown assistant task profile');
   const perception = input.perception?.ready ? input.perception : null;
+  // Whatever is said next closes a question the phone left open ("要什麼時候提醒你？"), unless it answers it.
+  perception?.heard(original);
+  // A reminder asked for right after a list of assignments, about an assignment on that list
+  // ("提醒我交第二份", "設定提醒", "取消這份作業的提醒"), is that assignment's own reminder: it follows the
+  // deadline and whether the work was handed in, so the list's flow takes it as it did before the
+  // phone had reminders of its own. With no such list in front, or when the sentence names something
+  // that is not on it ("提醒我交報告，明天早上八點", "取消吃藥的提醒"), the words are the phone's.
+  // "先不用提醒" while that reminder is being reviewed turns it down; it does not ask the phone for quiet.
+  const listed = mode === 'device' ? input.messages[input.messages.length - 2] : undefined;
+  const listFollowUp = listed?.role === 'assistant' && (
+    (!!platform && !!listed.courseworkRead &&
+      (isListedCourseworkReminder(listed.courseworkRead, question) || isCourseworkReminderDeclined(listed.courseworkRead, question))) ||
+    (!!listed.assignmentRead && isAssignmentReminderFollowUp(question)));
   // A button-chosen follow-up (a coursework choice) belongs to the conversation, not to the phone.
-  const deviceRoute: AgentDeviceRoute = perception && !input.courseworkChoice && !input.courseworkStudyChoice
+  const deviceRoute: AgentDeviceRoute = perception && !input.courseworkChoice && !input.courseworkStudyChoice && !listFollowUp
     ? perception.route(original) : null;
   /** The phone's own answer. Null when it had none, so the usual chain goes on. */
   const deviceReply = async (note = '') => {
@@ -344,9 +357,17 @@ export async function askCampusAssistant(input: {
     // As on the web: the account's memory and this phone's own notes are two stores, and a clean-up
     // of "everything you remember" covers both, once the account's was really cleared.
     const alsoCleared = cleared && perception?.forgetAll() ? '\n這支手機上記下的也一併清除了。' : '';
+    // 「忘記：…」 names one thing: the phone forgets its own copy too, and says so only when it had one.
+    // Asked in the phone's own words, so 「請幫我忘記：…」 and 「刪除記憶：…」 reach it as well; the
+    // phone's own checks (a password is never a memory to look up, and so on) still apply.
+    const forgotten = awarenessIntent.kind === 'forget' && !unreachable && perception
+      ? perception.forgetMatching(`忘記：${awarenessIntent.text}`) : [];
+    // "已經", not "也": the account may have had nothing by that name, and the line must stay true then.
+    const alsoForgot = forgotten.length ? `\n這支手機上記下的「${forgotten.join('」、「')}」已經忘掉了。` : '';
     return { ...result, source: 'device',
       ...(memories ? { content: `${result.content}\n\n這支手機上另外記得（不會同步到其他裝置）：${memories}` } : {}),
-      ...(alsoCleared ? { content: `${result.content}${alsoCleared}` } : {}) };
+      ...(alsoCleared ? { content: `${result.content}${alsoCleared}` } : {}),
+      ...(alsoForgot ? { content: `${result.content}${alsoForgot}` } : {}) };
   }
   // An instruction to the assistant itself ("提醒我…", "幫我留意…", "記住…") is carried out on this
   // phone before a data route can read it as a question about coursework or the calendar.
@@ -856,7 +877,10 @@ export async function askCampusAssistant(input: {
 
   // As on the web: a question the phone can answer from what it really read (its own reminders,
   // watches, the timetable it holds) is answered here, before the campus assistant is called.
-  const read = await deviceRead();
+  // Events and announcements are what the campus assistant reads, not the phone: a question about
+  // them goes there even when the phone would read it as a question about the day.
+  const campusContent = /活動|講座|公告|新聞|消息/u.test(original);
+  const read = campusContent ? null : await deviceRead();
   if (read) return read;
 
   const callable = httpsCallable<

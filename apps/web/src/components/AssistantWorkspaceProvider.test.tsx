@@ -10,6 +10,7 @@ import {
   type AgentPerceptionValue,
 } from './agentPerception/AgentPerceptionContext';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
+import { AssistantWorkspaceEntry } from './AssistantWorkspaceEntry';
 import {
   ASSISTANT_WORKSPACE_ID,
   AssistantWorkspacePageHostContext,
@@ -1028,6 +1029,7 @@ describe('what nuni noticed on this device', () => {
       canAnswer: vi.fn(() => false),
       grounded: vi.fn(() => false),
       ask: vi.fn(async () => null),
+      heard: vi.fn(),
       learn: vi.fn(() => []),
       act: vi.fn(),
       open: vi.fn(),
@@ -1272,6 +1274,40 @@ describe('what nuni noticed on this device', () => {
       const field = await openWorkspace('授課助理');
       await waitFor(() => expect(document.activeElement).toBe(field));
       expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+
+    /** The home page composer, 「想完成的事」, inside the real provider. */
+    function HomeComposer() {
+      const workspace = useOptionalAssistantWorkspace();
+      return workspace ? <AssistantWorkspaceEntry workspace={workspace} /> : null;
+    }
+    const homeTree = (value: AgentPerceptionValue) => (
+      <AgentPerceptionContext.Provider value={value}>
+        <AssistantWorkspaceProvider><HomeComposer /></AssistantWorkspaceProvider>
+      </AgentPerceptionContext.Provider>
+    );
+
+    it('a draft typed on the home page keeps the typing field when it is opened, even with things to read', async () => {
+      touchScreen();
+      render(homeTree(perception({ badgeCount: 2 })));
+      const composer = screen.getByRole('textbox', { name: '想完成的事' });
+      fireEvent.change(composer, { target: { value: '這週有哪些作業？' } });
+      composer.focus();
+      fireEvent.keyDown(composer, { key: 'Enter' });
+      const field = await screen.findByRole('textbox', { name: '助理輸入' });
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect((field as HTMLInputElement).value).toBe('這週有哪些作業？');
+      expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+
+    it('an empty home composer still opens to read what was noticed', async () => {
+      touchScreen();
+      render(homeTree(perception({ badgeCount: 2 })));
+      fireEvent.click(screen.getByRole('button', { name: '開啟助理' }));
+      const field = await screen.findByRole('textbox', { name: '助理輸入' });
+      await act(async () => {});
+      expect(document.activeElement).toBe(panel());
+      expect(document.activeElement).not.toBe(field);
     });
 
     it('starts the panel at its top when it is opened to read, and keeps the place otherwise', async () => {

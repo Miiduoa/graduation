@@ -74,8 +74,10 @@ function port(over: Partial<AgentDevicePort> & { learnOn?: boolean } = {}) {
     route: (text: string) => routeAgentDeviceAsk(text, { ready: true, learn: learnOn, now: NOW }),
     grounded,
     ask,
+    heard: jest.fn((_text: string) => undefined),
     memoriesText: jest.fn(() => null as string | null),
     forgetAll: jest.fn(() => false),
+    forgetMatching: jest.fn((_text: string) => [] as string[]),
     situation: jest.fn(() => null as string | null),
     ...rest,
   };
@@ -266,6 +268,46 @@ describe('the account memory and the phone', () => {
     expect(other.forgetAll).not.toHaveBeenCalled();
   });
 
+  test('忘記 on the account also forgets the matching memory on this phone, and says so only when it had one', async () => {
+    const snapshot = awarenessSnapshot();
+    const account = () => ({ scope: { accountId: awarenessAccount, schoolId: 'pu' },
+      read: jest.fn().mockResolvedValue(snapshot), mutate: jest.fn().mockResolvedValue(snapshot) }) satisfies NativeAgentAwarenessClient;
+    const route = (awareness: NativeAgentAwarenessClient, perception: AgentDevicePort) => ({ scope: { uid: '', schoolId: 'pu' },
+      platformTimetable: { accountId: awarenessAccount, isCurrent: () => true }, awareness, perception });
+
+    const without = await ask('忘記：住在宿舍A棟', route(account(), port()));
+    const perception = port({ forgetMatching: jest.fn(() => ['住在宿舍A棟']) });
+    const result = await ask('忘記：住在宿舍A棟', route(account(), perception));
+    expect(perception.forgetMatching).toHaveBeenCalledWith('忘記：住在宿舍A棟');
+    expect(result.tool).toBe('agent-awareness');
+    expect(result.content).toBe(`${without.content}\n這支手機上記下的「住在宿舍A棟」已經忘掉了。`);
+    expect(perception.ask).not.toHaveBeenCalled();
+    expect(perception.forgetAll).not.toHaveBeenCalled();
+
+    // Nothing matching on the phone: the reply is the account's alone.
+    const empty = port();
+    const plain = await ask('忘記：住在宿舍A棟', route(account(), empty));
+    expect(empty.forgetMatching).toHaveBeenCalledTimes(1);
+    expect(plain.content).toBe(without.content);
+
+    // The account's other ways of saying it reach the phone too, in the phone's own words.
+    for (const sentence of ['請幫我忘記：住在宿舍A棟', '刪除記憶：住在宿舍A棟']) {
+      const polite = port({ forgetMatching: jest.fn(() => ['住在宿舍A棟']) });
+      const answer = await ask(sentence, route(account(), polite));
+      expect(polite.forgetMatching).toHaveBeenCalledWith('忘記：住在宿舍A棟');
+      expect(answer.content).toBe(`${without.content}\n這支手機上記下的「住在宿舍A棟」已經忘掉了。`);
+    }
+
+    // Another memory command, or an account that could not be read, never forgets on the phone this way.
+    const other = port({ forgetMatching: jest.fn(() => ['住在宿舍A棟']) });
+    await ask('把記憶「住在宿舍A棟」改成「住在宿舍B棟」', route(account(), other));
+    await ask('清除全部記憶', route(account(), other));
+    await ask('記住：我是資工系', route(account(), other));
+    const offline = { ...account(), read: jest.fn().mockRejectedValue(new Error('offline')) };
+    await ask('忘記：住在宿舍A棟', route(offline, other));
+    expect(other.forgetMatching).not.toHaveBeenCalled();
+  });
+
   test('when the account cannot be read, the phone does what it can and says the account did not change', async () => {
     const awareness = { scope: { accountId: awarenessAccount, schoolId: 'pu' },
       read: jest.fn().mockRejectedValue(new Error('offline')), mutate: jest.fn() } satisfies NativeAgentAwarenessClient;
@@ -343,6 +385,33 @@ describe('questions the phone can answer from what it read', () => {
     expect(cloud.source).toBe('campus');
     expect(unread.grounded).toHaveBeenCalledWith('我今天有什麼事');
     expect(unread.ask).not.toHaveBeenCalled();
+  });
+
+  test('in campus mode a question about events or announcements goes to the campus assistant', async () => {
+    for (const question of ['今天有什麼活動', '最近有什麼新公告']) {
+      // The phone would read these as questions about the day, but it reads no events or announcements.
+      expect(routeAgentDeviceAsk(question, { ready: true, learn: false, now: NOW })?.kind).toBe('read');
+      const perception = port();
+      const result = await ask(question, { mode: 'campus', perception });
+      expect(result).toEqual({ content: '雲端回答', hasActions: false, source: 'campus' });
+      expect(perception.ask).not.toHaveBeenCalled();
+    }
+    expect(mockCallable).toHaveBeenCalledTimes(2);
+    // A greeting and a question about the week are still the phone's to answer.
+    for (const question of ['你好', '我這週忙嗎']) {
+      const perception = port();
+      const result = await ask(question, { mode: 'campus', perception });
+      expect(result.tool).toBe('agent-device');
+    }
+    // Standing instructions that name them are still carried out on the phone.
+    for (const instruction of ['幫我留意獎學金公告', '不用再留意活動了']) {
+      expect(routeAgentDeviceAsk(instruction, { ready: true, learn: false, now: NOW })?.kind).toBe('instruction');
+      const perception = port();
+      const result = await ask(instruction, { mode: 'campus', perception });
+      expect(perception.ask).toHaveBeenCalledWith(instruction);
+      expect(result.tool).toBe('agent-device');
+    }
+    expect(mockCallable).toHaveBeenCalledTimes(2);
   });
 
   test('on the platform route a grounded read comes before the usage hint', async () => {

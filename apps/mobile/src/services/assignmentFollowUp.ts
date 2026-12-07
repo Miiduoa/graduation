@@ -9,7 +9,15 @@ import { isNuniReceiptStatusFollowUp } from './nuniReceiptQuery';
 
 type FollowUp = { question: string; filter: string; page?: AssignmentPageRequest } | { reply: OfflineCampusToolResult };
 
-const reminder = /^(?:這份(?:作業)?|這個(?:作業)?)?(?:請)?(?:幫我|替我|我要|我想)?(?:為這份(?:作業)?)?(?:設(?:定)?(?:一?個)?(?:截止)?提醒|提醒我)(?:交(?:這份)?作業)?$/u;
+const reminder = /^(?:這份(?:作業)?|這個(?:作業)?)?(?:請)?(?:幫我|替我|我要|我想)?(?:為這份(?:作業)?)?(?:設(?:定)?(?:一?個)?(?:作業)?(?:截止)?提醒|提醒我)(?:交(?:這份)?作業)?$/u;
+
+/**
+ * Whether the sentence asks for a reminder about an assignment that was just listed
+ * ("設定提醒", "設定作業提醒", "提醒我交這份作業"). After such a list it continues the list; it is not a new request.
+ */
+export function isAssignmentReminderFollowUp(question: string): boolean {
+  return reminder.test(question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!。！？，,、]+$/u, ''));
+}
 
 export function assignmentFollowUp(
   question: string,

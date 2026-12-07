@@ -38,6 +38,12 @@ export type AgentPerceptionValue = {
   grounded(question: string): boolean;
   /** Answer or carry out; null when the sentence is not for the device. */
   ask(question: string): Promise<AgentAskReply | null>;
+  /**
+   * A sentence was said in a conversation, whoever answers it. A question the device left open
+   * ("要什麼時候提醒你？") stays open only for a sentence that answers it, so a time said later,
+   * about something else, is never taken for that answer.
+   */
+  heard(sentence: string): void;
   /** Pick up what a message says about the user. Returns what was newly remembered. */
   learn(message: string): AgentMindMemory[];
   act(action: Exclude<AgentInsightAction, { type: 'seen' }>): void;

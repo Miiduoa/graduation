@@ -17,6 +17,7 @@ const {
   agentMemoryFromText,
   upsertAgentMindMemory,
   findAgentMindMemories,
+  agentMemoriesNamed,
   agentMemoryKindLabel,
   rankAgentMindMemories,
   AGENT_MIND_MAX_MEMORIES,
@@ -454,6 +455,25 @@ test('find never matches on particles, a single Latin letter fragment, or empty 
   assert.deepEqual(findAgentMindMemories([memory('note', 'bubble tea', 'told:b')], 'b'), []);
   // An exact whole-text match is still found.
   assert.deepEqual(findAgentMindMemories(sample, 'A').map((m) => m.text), ['a']);
+});
+
+test('a memory is named by its own words, or by the sentence it was learned from', () => {
+  const texts = (query) => agentMemoriesNamed(sample, query).map((m) => m.text);
+  // Its own words.
+  assert.deepEqual(texts('男一舍'), ['住在男一舍']);
+  assert.deepEqual(texts('牛'), ['不吃牛']);
+  // The way the user first said it: "我住男一舍" was stored as "住在男一舍".
+  assert.deepEqual(texts('我住男一舍'), ['住在男一舍']);
+  assert.deepEqual(texts('住男一舍'), ['住在男一舍']);
+  assert.deepEqual(texts('我不吃牛肉'), []);
+  assert.deepEqual(texts('我不吃牛'), ['不吃牛']);
+  // Nothing named, nothing found; and the stored list is never changed.
+  for (const query of ['', '了', '我', '住女一舍', '我住女一舍']) assert.deepEqual(texts(query), [], JSON.stringify(query));
+  assert.equal(sample.length, 5);
+  // Storage garbage and wrong types never throw.
+  assert.deepEqual(agentMemoriesNamed(null, '男一舍'), []);
+  assert.deepEqual(agentMemoriesNamed(sample, null), []);
+  assert.deepEqual(agentMemoriesNamed([null, 42, { text: null }, sample[2]], '我住男一舍').map((m) => m.text), ['住在男一舍']);
 });
 
 test('agentMemoryKindLabel gives the Chinese label for each kind', () => {

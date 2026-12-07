@@ -571,6 +571,19 @@ export function findAgentMindMemories(memories: readonly AgentMindMemory[], quer
   });
 }
 
+/**
+ * The memories a "忘記…" names: found by their own words, or else by what the user first said
+ * ("忘記我住男一舍" names the memory "住在男一舍"). Every host that forgets on the device uses this,
+ * so the same sentence forgets the same thing wherever it is heard.
+ */
+export function agentMemoriesNamed(memories: readonly AgentMindMemory[], query: string): AgentMindMemory[] {
+  if (!Array.isArray(memories) || typeof query !== 'string') return [];
+  const found = findAgentMindMemories(memories, query);
+  if (found.length) return found;
+  const said = learnFromUtterance(query.startsWith('我') ? query : `我${query}`)[0];
+  return said ? memories.filter(isMemoryLike).filter((memory) => memory.topic === said.topic && memory.text === said.text) : [];
+}
+
 const KIND_LABEL: Record<AgentMindMemoryKind, string> = { preference: '偏好', goal: '目標', note: '關於你' };
 
 export function agentMemoryKindLabel(kind: AgentMindMemoryKind): string {

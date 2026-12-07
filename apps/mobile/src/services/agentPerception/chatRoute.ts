@@ -1,5 +1,7 @@
 import { agentPlainText } from '@campus/shared/src/agentPerception';
 import { parseAgentAsk } from '@campus/shared/src/agentAsk';
+import { agentMemoriesNamed } from '@campus/shared/src/agentLearning';
+import type { AgentMindState } from '@campus/shared/src/agentMind';
 import type { AgentDevicePort, AgentDeviceRoute, AgentPerceptionValue } from './types';
 
 /**
@@ -29,14 +31,16 @@ export type AgentChatRoute = 'instruction' | 'read' | null;
 
 /**
  * `ready`: the engine has loaded this identity's mind. `learn`: learning from conversation is on;
- * a plain statement about oneself is only for the phone while it is.
+ * a plain statement about oneself is only for the phone while it is. `state`: the mind as it is now,
+ * so that an answer to what the phone just asked ("明天九點", after "要什麼時候提醒你？") is an
+ * instruction too.
  */
 export function routeAgentDeviceAsk(
   text: string,
-  opts: { ready: boolean; learn: boolean; now?: number },
+  opts: { ready: boolean; learn: boolean; now?: number; state?: Pick<AgentMindState, 'asked'> | null },
 ): AgentDeviceRoute {
   if (!opts?.ready || typeof text !== 'string') return null;
-  const intent = parseAgentAsk(text, opts.now ?? Date.now());
+  const intent = parseAgentAsk(text, opts.now ?? Date.now(), opts.state);
   if (!intent) return null;
   if (intent.type === 'learned') return opts.learn ? { kind: 'instruction', intent: intent.type } : null;
   return { kind: AGENT_DEVICE_INSTRUCTIONS.has(intent.type) ? 'instruction' : 'read', intent: intent.type };
@@ -52,6 +56,7 @@ export function agentChatRoute(
     ready: !!perception?.ready,
     learn: !!perception?.state?.settings.learn,
     now,
+    state: perception?.state,
   });
   return route ? route.kind : null;
 }
@@ -78,14 +83,26 @@ export function agentDevicePort(perception: AgentPerceptionValue | null): AgentD
     ready: perception.ready,
     enabled: perception.enabled,
     learn: learn(),
-    route: (text) => routeAgentDeviceAsk(text, { ready: perception.ready, learn: learn() }),
+    route: (text) => routeAgentDeviceAsk(text, { ready: perception.ready, learn: learn(), state: perception.state }),
     grounded: (text) => perception.grounded(text),
     ask: (text) => perception.ask(text),
+    heard: (text) => perception.heard(text),
     memoriesText: () => agentMemoriesText(perception),
     forgetAll: () => {
       if (!perception.ready || !perception.state?.memories.length) return false;
       perception.forget('all');
       return true;
+    },
+    forgetMatching: (text) => {
+      const memories = perception.state?.memories ?? [];
+      if (!perception.ready || !memories.length) return [];
+      const intent = parseAgentAsk(text, Date.now(), perception.state);
+      if (!intent || intent.type !== 'forget') return [];
+      // The engine's own matching, so the phone forgets what it would forget when told directly.
+      const targets = agentMemoriesNamed(memories, intent.query);
+      if (!targets.length) return [];
+      perception.forget(targets.map((memory) => memory.id));
+      return targets.map((memory) => memory.text);
     },
     situation: () => {
       if (!perception.ready || !perception.enabled || !learn()) return null;

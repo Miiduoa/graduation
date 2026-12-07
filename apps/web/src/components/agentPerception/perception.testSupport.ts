@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { agentAskIsGrounded, answerAgentAsk, analyzeAgentUtterance, buildAgentSituation, parseAgentAsk } from '@campus/shared/src/agentAsk';
+import { agentAskHeard, agentAskIsGrounded, answerAgentAsk, analyzeAgentUtterance, buildAgentSituation, parseAgentAsk } from '@campus/shared/src/agentAsk';
 import type { AgentMindMemory } from '@campus/shared/src/agentLearning';
 import { activeAgentInsights } from '@campus/shared/src/agentInsights';
 import {
@@ -82,13 +82,16 @@ export function devicePerception(initial: AgentMindState) {
     get coverage() {
       return state.settings.enabled ? agentCoverageLines(state.world) : [];
     },
-    canAnswer: (question: string) => parseAgentAsk(question, Date.now()) !== null,
+    canAnswer: (question: string) => parseAgentAsk(question, Date.now(), state) !== null,
     grounded: (question: string) => {
-      const intent = parseAgentAsk(question, Date.now());
+      const intent = parseAgentAsk(question, Date.now(), state);
       return !!intent && agentAskIsGrounded(state, intent, Date.now());
     },
+    heard: vi.fn((sentence: string) => {
+      state = agentAskHeard(state, sentence, Date.now());
+    }),
     ask: vi.fn(async (question: string) => {
-      const intent = parseAgentAsk(question, Date.now());
+      const intent = parseAgentAsk(question, Date.now(), state);
       if (!intent) return null;
       const result = answerAgentAsk(state, intent, Date.now());
       state = result.state;
@@ -121,5 +124,5 @@ export function devicePerception(initial: AgentMindState) {
     notificationPermission: 'default',
     requestSystemNotifications: vi.fn(async () => 'default' as const),
   } satisfies AgentPerceptionValue;
-  return { value: value as AgentPerceptionValue, current: () => state, ask: value.ask, learn: value.learn, forget: value.forget };
+  return { value: value as AgentPerceptionValue, current: () => state, ask: value.ask, heard: value.heard, learn: value.learn, forget: value.forget };
 }

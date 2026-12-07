@@ -150,6 +150,7 @@ function perception(patch: Partial<AgentPerceptionValue> = {}): AgentPerceptionV
     canAnswer: jest.fn(() => true),
     grounded: jest.fn(() => true),
     ask: jest.fn(async () => null),
+    heard: jest.fn(),
     learn: jest.fn(() => []),
     act: jest.fn(),
     open: jest.fn(),
@@ -608,6 +609,40 @@ describe('AgentNoticedCard: a field of its own', () => {
     fireEvent.press(screen.getByRole('button', { name: '送出' }));
     expect(onAsk).toHaveBeenCalledWith('幫我寫一封信');
     expect(screen.getByLabelText('交代或詢問 nuni').props.value).toBe('');
+  });
+});
+
+describe('AgentNoticedCard: a question the phone left open', () => {
+  test('every sentence, typed or tapped, is told to the phone before anything takes it', async () => {
+    const order: string[] = [];
+    const onAsk = jest.fn((sentence: string) => {
+      order.push(`conversation:${sentence}`);
+      return true;
+    });
+    const value = perception({
+      canAnswer: jest.fn((sentence: string) => sentence !== '幫我寫一封信'),
+      heard: jest.fn((sentence: string) => void order.push(`heard:${sentence}`)),
+      ask: jest.fn(async (sentence: string) => {
+        order.push(`ask:${sentence}`);
+        return reply({ text: '好。', suggestions: ['我有哪些提醒'] });
+      }),
+    });
+    show(value, { withField: true, onAsk });
+    fireEvent.changeText(screen.getByLabelText('交代或詢問 nuni'), '提醒我交作業');
+    fireEvent.press(screen.getByRole('button', { name: '送出' }));
+    await settle();
+    fireEvent.changeText(screen.getByLabelText('交代或詢問 nuni'), '幫我寫一封信');
+    fireEvent.press(screen.getByRole('button', { name: '送出' }));
+    fireEvent.press(screen.getByRole('button', { name: '我有哪些提醒' }));
+    await settle();
+    expect(order).toEqual([
+      'heard:提醒我交作業',
+      'ask:提醒我交作業',
+      'heard:幫我寫一封信',
+      'conversation:幫我寫一封信',
+      'heard:我有哪些提醒',
+      'ask:我有哪些提醒',
+    ]);
   });
 });
 

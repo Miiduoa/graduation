@@ -130,6 +130,7 @@ function perception(
     canAnswer: jest.fn(() => false),
     grounded: jest.fn(() => false),
     ask: jest.fn(async () => null),
+    heard: jest.fn(),
     learn: jest.fn(() => []),
     act: jest.fn(),
     open: jest.fn(),

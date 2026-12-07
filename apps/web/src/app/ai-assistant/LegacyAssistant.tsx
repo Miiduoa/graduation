@@ -40,7 +40,7 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { AssistantPerceptionReply } from '@/features/nuni/assistant/AssistantPerceptionReply';
 import type { V2Turn } from '@/features/nuni/assistant/types';
 import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
-import { agentChatRoute } from '@/components/agentPerception/chatRoute';
+import { agentChatDefersToConversation, agentChatRoute } from '@/components/agentPerception/chatRoute';
 import { useOptionalCampusDraft } from '@/components/CampusDraftProvider';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -150,10 +150,13 @@ export function AssistantConversation({
   const publicCourseIntent = resolvePublicCourseAssistantIntent(draft, schoolId);
   const localQuestion = Boolean(roleGuide) || canAnswerAssistantLocally(draft);
   // Reminders, standing watches and things to remember work for every role; reading what the
-  // device noticed about classes and coursework is the student's own view.
+  // device noticed about classes and coursework is the student's own view. Finding time and
+  // ordering work are the exception: they are given to the cloud conversation first, and where
+  // there is none the device answers for every role rather than leaving the sentence unanswered.
   const deviceRoute = (text: string) => {
     const route = agentChatRoute(perception, text);
-    return route === 'read' && taskProfile !== 'student' ? null : route;
+    if (route !== 'read' || taskProfile === 'student') return route;
+    return !functionsReady && agentChatDefersToConversation(perception, text) ? route : null;
   };
   const deviceQuestion = deviceRoute(draft) !== null;
   const examples = taskProfile !== 'student'
@@ -237,6 +240,8 @@ export function AssistantConversation({
     const content = draft.trim();
     if (!content || request.current) return;
     if (inline) stopSpokenReply();
+    // Whatever is said next closes a question the device left open ("要什麼時候提醒你？"), unless it answers it.
+    perception?.heard(content);
     const submittedRoleGuide = assistantRoleTaskGuide(taskProfile, content, Date.now(), false);
     const route = deviceRoute(content);
     // An instruction to the assistant itself ("提醒我…", "幫我留意…", "記住…") is carried out on this
@@ -245,14 +250,17 @@ export function AssistantConversation({
       await answerOnDevice(content);
       return;
     }
-    const local: LocalAssistantResult | null = submittedRoleGuide
+    // Another role's read is the device's only for finding time or ordering work with no cloud
+    // conversation to take it (see deviceRoute); the device answers that, not the generic role guide.
+    const guide = route === 'read' && taskProfile !== 'student' ? null : submittedRoleGuide;
+    const local: LocalAssistantResult | null = guide
       ? {
           kind: 'services',
           content: '這個助理入口尚未連接此類工作資料。請到對應服務核對，工作區會確認你的帳號與權限。這次沒有讀取或變更工作資料。',
-          serviceIds: [...submittedRoleGuide.serviceIds],
+          serviceIds: [...guide.serviceIds],
         }
       : answerAssistantLocally(content, { owner: localOwner, schoolId }, { preferCampusReads: functionsReady });
-    if (local && (submittedRoleGuide || !publicCourseIntent)) {
+    if (local && (guide || !publicCourseIntent)) {
       setMessages((previous) => [...previous, { role: 'user', content },
         { role: 'assistant', content: local.content, response: { content: local.content }, local }]);
       setDraft('');

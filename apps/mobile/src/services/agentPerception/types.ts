@@ -49,6 +49,12 @@ export type AgentPerceptionValue = {
   grounded(question: string): boolean;
   /** Answer or carry out; null when the sentence is not for the phone. */
   ask(question: string): Promise<AgentAskReply | null>;
+  /**
+   * A sentence was said in a conversation, whoever answers it. A question the phone left open
+   * ("要什麼時候提醒你？") stays open only for a sentence that answers it, so a time said later,
+   * about something else, is never taken for that answer.
+   */
+  heard(sentence: string): void;
   /** Pick up what a message says about the user. Returns what was newly remembered. */
   learn(message: string): AgentMindMemory[];
   act(action: Exclude<AgentInsightAction, { type: 'seen' }>): void;
@@ -95,10 +101,17 @@ export type AgentDevicePort = {
   /** Whether a read of this sentence rests on sources the phone has read (agentAskIsGrounded). */
   grounded(text: string): boolean;
   ask(text: string): Promise<AgentAskReply | null>;
+  /** The chat was sent this sentence, whoever answers it: closes a question the phone left open unless it answers it. */
+  heard(text: string): void;
   /** What the phone remembers about the user, as one line; null when nothing. */
   memoriesText(): string | null;
   /** Forget everything the phone remembers about the user. False when it remembered nothing. */
   forgetAll(): boolean;
+  /**
+   * Forget what the phone remembers that a 「忘記…」 sentence names, as the phone's own forget would.
+   * The texts forgotten; empty when the sentence is not a forget or nothing on the phone matches.
+   */
+  forgetMatching(text: string): string[];
   /** buildAgentSituation for a local model prompt; null when there is none or learning is off. */
   situation(): string | null;
 };

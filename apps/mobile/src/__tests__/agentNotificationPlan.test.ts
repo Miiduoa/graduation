@@ -195,6 +195,25 @@ describe('planAgentNotifications', () => {
     expect(two).toEqual(all.slice(0, 2));
   });
 
+  test('two reminders set for the same minute within the horizon each get a notification', () => {
+    const world = worldOf([]);
+    const nine = at('2026-03-02T09:00:00');
+    const state = mindAfterPass(world, {}, (s) => remind(remind(s, '交報告', nine), '買午餐', nine));
+    const ids = state.reminders.map((reminder) => agentReminderInsightId(reminder));
+    const plan = planAgentNotifications({ state, world, now: NOW, scopeKey: SCOPE, budget: 8 });
+    const reminders = plan.filter((item) => item.kind === 'reminder');
+    expect(reminders.map((item) => item.insightId).sort()).toEqual([...ids].sort());
+    expect(reminders.every((item) => item.fireAt === nine)).toBe(true);
+    expect(reminders.map((item) => item.body.split('\n')[0]).sort()).toEqual(['提醒：交報告', '提醒：買午餐'].sort());
+    // The budget and the exclusion list still hold.
+    expect(planAgentNotifications({ state, world, now: NOW, scopeKey: SCOPE, budget: 1 })).toHaveLength(1);
+    expect(
+      planAgentNotifications({ state, world, now: NOW, scopeKey: SCOPE, budget: 8, excludeKinds: new Set(['reminder']) }).filter(
+        (item) => item.kind === 'reminder',
+      ),
+    ).toEqual([]);
+  });
+
   test('excluded kinds are left to the feature that already alarms for them; others at the same pass still go', () => {
     const lab = classSignal('lab', '實驗課', '2026-03-02T14:20:00', '2026-03-02T16:00:00');
     // The lab's 14:00 lead and the report's three-hour step fall on the same pass.

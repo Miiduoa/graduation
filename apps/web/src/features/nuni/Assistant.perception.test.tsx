@@ -12,7 +12,8 @@ vi.mock('./Session', () => ({
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: { context: 'a'.repeat(43), platformAccountId: 'alice' } }),
 }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+const search = vi.hoisted(() => ({ value: '' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search.value) }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({
   useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'pu' }),
 }));
@@ -55,6 +56,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.mocked(answerAgentAwarenessQuestion).mockReset();
+  search.value = '';
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -200,4 +202,127 @@ it('changes nothing for a sentence the device has no part in', async () => {
   await screen.findByText('雲端回覆');
   expect(device.ask).not.toHaveBeenCalled();
   expect(bodies).toHaveLength(1);
+});
+
+it.each([
+  ['幫我在這週找時間：考過多益 800'],
+  ['幫我排這幾項作業的先後順序'],
+  ['幫我安排時間完成「批改期中考」'],
+])('answers 「%s」 on the device for a teacher without cloud consent, instead of a dead end or the role guide', async (text) => {
+  search.value = 'taskProfile=teacher';
+  const bodies = stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我的目標是考過多益 800').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  renderAssistant(device);
+  await send(text);
+  await waitFor(() => expect(device.ask).toHaveBeenCalledWith(text));
+  const reply = await device.ask.mock.results[0].value;
+  expect(reply?.text).toBeTruthy();
+  const log = await screen.findByRole('log', { name: '對話紀錄' });
+  expect(await within(log).findByText(reply!.text.split('\n')[0], { exact: false })).toBeTruthy();
+  expect(within(log).queryByText(/授課工作從你有權限的課程開始/)).toBeNull();
+  expect(bodies).toEqual([]);
+});
+
+it('leaves a plan sentence to the cloud conversation for a teacher who consented', async () => {
+  search.value = 'taskProfile=teacher';
+  const bodies = stubCloud();
+  const device = devicePerception(noticedMind());
+  renderAssistant(device);
+  fireEvent.click(await screen.findByRole('checkbox'));
+  await send('幫我在這週找時間：寫完報告');
+  await screen.findByText('雲端回覆');
+  expect(device.ask).not.toHaveBeenCalled();
+  expect(bodies).toHaveLength(1);
+});
+
+it('also forgets the matching note kept on this device when the account forgets a memory', async () => {
+  stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我住在宿舍A棟').candidates[0], 'learned', Date.now()).state;
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我比較喜歡早上讀書').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  const kept = device.current().memories.map((memory) => memory.text);
+  expect(kept.some((text) => text.includes('宿舍A棟'))).toBe(true);
+  vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('已從你的帳號記憶中刪除這筆內容。');
+  renderAssistant(device);
+  await send('忘記：住在宿舍A棟');
+  expect(await screen.findByText(/已從你的帳號記憶中刪除這筆內容。\s這台裝置上記下的「[^」]*宿舍A棟[^」]*」已經忘掉了。/)).toBeTruthy();
+  expect(device.current().memories.map((memory) => memory.text)).toEqual(kept.filter((text) => !text.includes('宿舍A棟')));
+  expect(device.ask).not.toHaveBeenCalled();
+});
+
+it('does not say "also" for the device note when the account had nothing to delete', async () => {
+  stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我住在宿舍A棟').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('找不到全文相同的記憶。請說「你記得我什麼」，再指定要修改或刪除的完整內容。');
+  renderAssistant(device);
+  await send('忘記：住在宿舍A棟');
+  const reply = await screen.findByText(/找不到全文相同的記憶/);
+  expect(reply.textContent).toMatch(/這台裝置上記下的「[^」]*宿舍A棟[^」]*」已經忘掉了。$/);
+  expect(reply.textContent).not.toContain('也忘掉');
+  expect(device.current().memories.some((memory) => memory.text.includes('宿舍A棟'))).toBe(false);
+});
+
+it('says nothing about this device when it kept no matching note', async () => {
+  stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我比較喜歡早上讀書').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('找不到全文相同的記憶。請說「你記得我什麼」，再指定要修改或刪除的完整內容。');
+  renderAssistant(device);
+  await send('忘記：住在宿舍A棟');
+  expect(await screen.findByText(/找不到全文相同的記憶/)).toBeTruthy();
+  expect(screen.queryByText(/這台裝置上記下的/)).toBeNull();
+  expect(device.forget).not.toHaveBeenCalled();
+  expect(device.current().memories).toHaveLength(1);
+});
+
+it('leaves the device notes alone when an account memory is edited', async () => {
+  stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我住在宿舍A棟').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('已更新帳號記憶：住在宿舍B棟');
+  renderAssistant(device);
+  await send('把記憶「住在宿舍A棟」改成「住在宿舍B棟」');
+  expect(await screen.findByText('已更新帳號記憶：住在宿舍B棟')).toBeTruthy();
+  expect(device.forget).not.toHaveBeenCalled();
+  expect(device.current().memories).toHaveLength(1);
+});
+
+it('takes a time said by itself as the answer to what the device just asked', async () => {
+  const bodies = stubCloud();
+  const device = devicePerception(noticedMind());
+  renderAssistant(device);
+  await send('提醒我交作業');
+  const log = await screen.findByRole('log', { name: '對話紀錄' });
+  expect(await within(log).findByText('好，「交作業」要什麼時候提醒你？')).toBeTruthy();
+  expect(device.current().asked?.text).toBe('交作業');
+  expect(device.current().reminders).toEqual([]);
+  await send('明天九點');
+  expect(await within(log).findByText(/提醒你「交作業」/)).toBeTruthy();
+  expect(device.current().reminders.map((reminder) => reminder.text)).toEqual(['交作業']);
+  expect(device.current().asked).toBeUndefined();
+  expect(bodies).toEqual([]);
+});
+
+it('closes the question once something else is said, so a time said later is not taken as its answer', async () => {
+  const bodies = stubCloud();
+  const device = devicePerception(noticedMind());
+  renderAssistant(device);
+  fireEvent.click(await screen.findByRole('checkbox'));
+  await send('提醒我交作業');
+  await screen.findByText('好，「交作業」要什麼時候提醒你？');
+  await send('附近餐廳有哪些');
+  await screen.findByText('雲端回覆');
+  expect(device.heard).toHaveBeenCalledWith('附近餐廳有哪些');
+  expect(device.current().asked).toBeUndefined();
+  await send('明天九點');
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(JSON.stringify(bodies[1])).toContain('明天九點');
+  expect(device.current().reminders).toEqual([]);
 });

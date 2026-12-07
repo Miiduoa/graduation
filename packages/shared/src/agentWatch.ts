@@ -7,7 +7,7 @@ import {
   type AgentSignalDomain,
   type AgentWorld,
 } from './agentPerception';
-import { agentOnlyAboutTelling, agentTellingTail } from './agentReminders';
+import { agentOnlyAboutTelling, agentTellingTail, agentToldByOthers } from './agentReminders';
 
 /**
  * Standing instructions: "幫我留意獎學金的公告", "實習有消息跟我說".
@@ -62,7 +62,7 @@ const TIME_SCOPED = /^(?:早上|上午|中午|下午|傍晚|晚上|半夜|凌晨
  * Topics that are about the conversation itself ("謝謝你", "等你查好", "不懂的地方"),
  * or a bare state ("好了", "到了", "想到"), never something to match items on.
  */
-const NOT_A_TOPIC = /(?<!迷)你|妳|您|(?:找|叫|等|輪到|換|問|幫|讓)我|沒有?人|無人|不$|不懂|不清楚|不知道|不確定|疑問|[?？]|^(?:想到|看到|查好|弄好|做好|好|到|出來|公布|公佈|開放|更新|出現|可以|結束|開始|完成|搞定|時間到|快到|到站)了?$|^(?:安全|身體|健康|休息|保暖|作息|飲食)$/u;
+const NOT_A_TOPIC = /(?<!迷)你|妳|您|(?:找|叫|等|輪到|換|問|幫|讓)我|沒有?人|無人|不$|不懂|不清楚|不知道|不確定|疑問|[?？]|^(?:想到|看到|查好|弄好|做好|好|到|出來|公布|公佈|開放|更新|出現|可以|結束|開始|完成|搞定|時間到|快到|到站|忘記|忘掉|忘|偷偷|悄悄|私下|老實|坦白|誠實)了?$|^(?:安全|身體|健康|休息|保暖|作息|飲食)$/u;
 /** English references to the conversation ("it", "your day") name nothing to match items on. */
 const NOT_A_TOPIC_EN = /^(?:it|that|this|these|those|them|him|her|me|everything|anything|something|nothing|what .*|how .*)$|\b(?:you|your|yours|yourself)\b/iu;
 /** Kinds of item named on their own; a watch phrased with one of them is about that kind. */
@@ -138,7 +138,7 @@ export function parseAgentWatchRequest(input: string): AgentWatchRequest | null 
   // "幫我留意獎學金，謝謝" / "有獎學金就告訴我喔": the courtesy is not part of the topic.
   text = text.replace(COURTESY_TAIL, '').replace(PARTICLE_TAIL, '').trim();
   if (text.length < 4) return null;
-  if (/什麼|哪些|哪裡|怎麼|多少|幾個/u.test(text)) return null;
+  if (/什麼|哪些|哪裡|怎麼|多少|幾個|(?<![無])誰/u.test(text)) return null;
   // "可以幫我留意…嗎" is a polite request, not a question about the watch list.
   const polite = /^(?:請|麻煩)?(?:你)?(?:可以|能|可不可以|能不能)(?:幫我|替我)(?:持續|繼續|一直|多|隨時)?(?:留意|注意|盯著|盯|關注|追蹤)/u;
   const asked = /\s*(?:嗎|呢)?[?？]?[。.!！\s]*$/u;
@@ -165,6 +165,8 @@ export function parseAgentWatchRequest(input: string): AgentWatchRequest | null 
     // Whether the sentence itself says there is news to wait for ("有…", "…出來", "…的公告", "只要…").
     let marked = told && !!(match[1] || match[2] || match[4] || kind);
     if (told) {
+      // "老師有跟我說" / "獎學金有通知我": 有 right before the verb says the telling already happened.
+      if (/有(?:跟我說|告訴我|通知我|提醒我|叫我|讓我知道)(?:一聲|一下)?[。.!！\s]*$/u.test(text)) return null;
       // "特別提醒我" / "到時候記得提醒我" / "提前一天告訴我" say how or when to tell, not what to look for.
       if (agentOnlyAboutTelling(topic)) return null;
       const telling = agentTellingTail(topic);
@@ -180,6 +182,8 @@ export function parseAgentWatchRequest(input: string): AgentWatchRequest | null 
     }
     if (!topic || CONDITIONAL.test(topic) || TIME_SCOPED.test(topic) || NOT_A_TOPIC.test(topic) || NOT_A_TOPIC_EN.test(topic))
       return null;
+    // "老師告訴我" / "學長有跟我說" say who told the user, and "老師說有獎學金再告訴我" quotes them: none asks for a watch.
+    if (told && agentToldByOthers(topic, marked)) return null;
     // "吃飯叫我" / "還書提醒我" / "作業要交提醒我" ask to be called or reminded, at a moment the assistant
     // may not even be able to see. 叫我 and 提醒我 report news only when the sentence says there is some
     // ("成績出來叫我", "有實習的公告提醒我", "只要停課就提醒我").
@@ -334,7 +338,11 @@ export function addAgentWatch(watches: readonly AgentWatch[], watch: AgentWatch)
   return [...rest, watch];
 }
 
-export type AgentWatchRemoval = { all: true } | { all: false; topic: string };
+/**
+ * `unnamed`: the sentence says to stop watching without saying what ("不用再留意了"). With one watch it
+ * can only mean that one; with several it is asked which, and nothing is removed.
+ */
+export type AgentWatchRemoval = { all: true } | { all: false; topic: string; unnamed?: true };
 
 /** A kind of item named on its own in a removal: "公告" / "活動" / "news". */
 const REMOVABLE_KIND = /^(?:消息|公告|通知|新聞|更新|活動|講座|作業|成績|訂單|announcements?|news|notifications?|events?)$/iu;
@@ -357,7 +365,7 @@ const WATCH_ALL_BEFORE = new RegExp(
   `^${WATCH_REMOVAL_LEAD}(?:(?:全部|所有|每一個|一切)(?:的)?${WATCH_NOUN}${WATCH_EACH}?|${WATCH_NOUN}${WATCH_EACH})${WATCH_REMOVAL_VERB}(?:吧)?[。.!！\\s]*$`,
   'u',
 );
-const WATCH_EVERYTHING = /^(?:全部|所有|任何(?:東西|事)?|everything|all|這些|那些)(?:的?(?:東西|事情|項目))?(?:都|也)?$/iu;
+const WATCH_EVERYTHING = /^(?:(?:全部|所有|任何(?:東西|事)?|everything|all|這些|那些)(?:的?(?:東西|事情|項目))?(?:都|也)?|都|全都|通通|統統)$/iu;
 
 /** The watch named by a removal that uses 留意 as a noun; undefined when the sentence is not one. */
 function nominalWatchRemoval(text: string): AgentWatchRemoval | null | undefined {
@@ -367,23 +375,41 @@ function nominalWatchRemoval(text: string): AgentWatchRemoval | null | undefined
   if (named === undefined) return undefined;
   const topic = named.trim().replace(/^(?:有關|關於)/u, '').replace(/的$/u, '').trim();
   if (WATCH_EVERYTHING.test(topic) || (!topic && before?.[2])) return { all: true };
-  // "把留意取消" names nothing, and "老師把獎學金的留意取消" is not said to the assistant.
-  return topic && !/[把被讓]/u.test(topic) ? { all: false, topic } : null;
+  // "把留意取消" names nothing: it can only mean the one watch there is.
+  if (!topic) return before ? { all: false, topic: '', unnamed: true } : null;
+  // "老師把獎學金的留意取消" is not said to the assistant.
+  return !/[把被讓]/u.test(topic) ? { all: false, topic } : null;
 }
 
 /** 不用再留意獎學金了 / 取消留意實習 / 全部都不用留意了 / 取消獎學金的留意 / 把所有留意都刪除 */
 export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null {
-  const text = agentPlainText(input, 120);
+  const text = agentPlainText(input, 120)
+    .replace(/[。.!！~～\s]+$/u, '')
+    // "不用留意了，謝謝" / "好，不用留意了": thanks and a word of acknowledgement are not what was being watched.
+    .replace(/[，,、\s]*(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝|感恩|thanks|thx)$/iu, '')
+    // A closing particle is tone ("取消留意獎學金吧"); "酒吧" and "網吧" are places.
+    .replace(/(?<=\S)(?:喔|哦|啦|囉|唷|(?<![酒網貼氧書水琴])吧)+$/u, '')
+    .replace(/^(?:好的?|好喔|好啊|嗯+|ok(?:ay)?|那就?|算了)[，,、\s]+/iu, '')
+    // "那就不用留意獎學金了": said to settle it, with no pause after.
+    .replace(/^(?:那就?|那麼)(?=不用|不必|別|不要|停止|取消)/u, '');
   if (!text || text.length > 80) return null;
   const nominal = nominalWatchRemoval(text);
   if (nominal !== undefined) return nominal;
-  const match =
+  const verbFirst =
     /^(?:請|麻煩)?(?:你)?(?:可以)?(?:不用|不必|別|不要|停止|取消|別再|不要再|不用再|不必再)(?:再)?(?:幫我)?(?:繼續)?(?:留意|注意|盯著|盯|關注|追蹤|監看)(?:了)?(.*?)(?:了|囉|啦)?[。.!！\s]*$/u.exec(
       text,
-    ) ??
-    /^(.+?)(?:的(?:消息|公告|通知))?(?:不用|不必|別|不要)(?:再)?(?:幫我)?(?:留意|注意|盯著|盯|關注|追蹤)(?:了|囉|啦)?[。.!！\s]*$/u.exec(text) ??
+    );
+  const topicFirst = verbFirst
+    ? null
+    : /^(.+?)(?:的(?:消息|公告|通知))?(?:不用|不必|別|不要)(?:再)?(?:幫我)?(?:留意|注意|盯著|盯|關注|追蹤)(?:了|囉|啦)?[。.!！\s]*$/u.exec(text);
+  const match =
+    verbFirst ??
+    topicFirst ??
     /^(?:please\s+)?(?:stop (?:watching|tracking)(?: for)?|take)\s+(.+?)(?:\s+off (?:the|my) list)?[.!\s]*$/iu.exec(text);
   if (!match) return null;
+  // "不用留意了，我已經找到了" / "找到了，不用再留意了": the other clause says why, not which watch.
+  if ((verbFirst && /^[，,、]/u.test(match[1].trim())) || (topicFirst && /[，,、]$/u.test(match[1].trim())))
+    return { all: false, topic: '', unnamed: true };
   const named = match[1].trim().replace(/^(?:有關|關於)/u, '').replace(/^(?:相關)?的?|的$/gu, '').trim();
   const topic = named
     .replace(/(?:相關)?(?:的)?(?:消息|公告|通知|新聞|更新)$/u, '')
@@ -392,13 +418,16 @@ export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null 
   // "不用再留意公告了" names a kind of item, not "everything": keep the kind as the topic so
   // only the watches of that kind go, instead of clearing the whole list.
   if (!topic && REMOVABLE_KIND.test(named)) return { all: false, topic: named };
-  if (!topic || WATCH_EVERYTHING.test(topic)) return { all: true };
+  if (WATCH_EVERYTHING.test(topic)) return { all: true };
+  // Clearing the list takes the word for it ("全部都不用留意了", "取消所有留意"): a sentence that names nothing does not.
+  if (!topic) return { all: false, topic: '', unnamed: true };
   return { all: false, topic };
 }
 
 /** Watches the removal refers to. An unclear topic removes nothing. */
 export function agentWatchesMatchingRemoval(watches: readonly AgentWatch[], removal: AgentWatchRemoval): AgentWatch[] {
   if (removal.all === true) return [...watches];
+  if (removal.unnamed === true) return watches.length === 1 ? [...watches] : [];
   const topic = normalize(removal.topic);
   if (topic.length < 2) return [];
   // Spaced forms keep word edges, so "ai" is found in "ai news" but not in "email".

@@ -126,8 +126,16 @@ const WHEN_TABLE = [
   ['12/31', EOY_2200, '2026-12-31 09:00', '', false, false, true],
   // rest keeps the remaining words
   ['明天早上九點交微積分作業', MON_0900, '2026-12-08 09:00', '交微積分作業', true, false],
+  // "一點" opening the phrase is one o'clock; after a verb or before a noun it is an amount
+  ['一點', MON_0900, '2026-12-07 13:00', '', true, false],
+  ['一點開會', MON_0900, '2026-12-07 13:00', '開會', true, false],
+  ['明天一點開會', MON_0900, '2026-12-08 13:00', '開會', true, false],
+  ['一點鐘集合', MON_0900, '2026-12-07 13:00', '集合', true, false],
   // not times at all
-  ['一點', MON_0900, null],
+  ['一點事情', MON_0900, null],
+  ['一點都不想去', MON_0900, null],
+  ['一點一滴慢慢來', MON_0900, null],
+  ['有一點事', MON_0900, null],
   ['多喝一點水', MON_0900, null],
   ['三個人', MON_0900, null],
   ['第3章', MON_0900, null],
@@ -439,9 +447,11 @@ test('parseAgentReminderRemoval: topics, everything, and non-removals', () => {
   assert.deepEqual(R.parseAgentReminderRemoval('刪掉喝水的提醒'), { all: false, topic: '喝水' });
   assert.deepEqual(R.parseAgentReminderRemoval('取消全部提醒'), { all: true });
   assert.deepEqual(R.parseAgentReminderRemoval('取消所有的提醒'), { all: true });
-  for (const input of ['取消提醒', '取消提醒嗎', '要取消提醒嗎?', '不用提醒我了', '提醒我交作業', '', null]) {
+  for (const input of ['取消提醒嗎', '要取消提醒嗎?', '不用提醒我了', '提醒我交作業', '', null]) {
     assert.equal(R.parseAgentReminderRemoval(input), null, String(input));
   }
+  // "取消提醒" asks for a cancellation and names none: see the test of unnamed removals below.
+  assert.deepEqual(R.parseAgentReminderRemoval('取消提醒'), { all: false, topic: '', unnamed: true });
 });
 
 test('agentRemindersMatching: finds open reminders by topic only', () => {
@@ -1548,10 +1558,12 @@ test('parseAgentReminderRemoval: a reminder named before the verb, and all of th
   assert.deepEqual(R.parseAgentReminderRemoval('把倒垃圾的提醒取消'), { all: false, topic: '倒垃圾' });
   assert.deepEqual(R.parseAgentReminderRemoval('麻煩你幫我把倒垃圾的提醒刪掉。'), { all: false, topic: '倒垃圾' });
   assert.deepEqual(R.parseAgentReminderRemoval('把明天早上八點交作業的提醒取消'), { all: false, topic: '明天早上八點交作業' });
-  // Names no reminder, reports something done, asks, or is about someone else's doing.
-  for (const text of ['把提醒取消', '把提醒刪掉', '我把提醒都刪掉了', '提醒都取消了嗎', '老師把明天的提醒取消', '提醒取消', '把提醒我的事情都記下來']) {
+  // Reports something done, asks, or is about someone else's doing.
+  for (const text of ['我把提醒都刪掉了', '提醒都取消了嗎', '老師把明天的提醒取消', '提醒取消', '把提醒我的事情都記下來']) {
     assert.equal(R.parseAgentReminderRemoval(text), null, text);
   }
+  // Names no reminder: it stands for the only one there is (see the test of unnamed removals).
+  for (const text of ['把提醒取消', '把提醒刪掉']) assert.deepEqual(R.parseAgentReminderRemoval(text), { all: false, topic: '', unnamed: true }, text);
   // Found by what was named, however the sentence is ordered.
   const items = [
     { id: 'rem_0000000000000001', text: '交微積分作業', at: MON_0900 + HOUR, repeat: null, createdAt: MON_0900, doneAt: null },
@@ -1560,4 +1572,712 @@ test('parseAgentReminderRemoval: a reminder named before the verb, and all of th
   assert.deepEqual(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把倒垃圾的提醒取消')).map((item) => item.text), ['倒垃圾']);
   assert.deepEqual(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把明天早上八點交微積分作業的提醒取消')).map((item) => item.text), ['交微積分作業']);
   assert.equal(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把所有提醒都取消')).length, 2);
+});
+
+// ---------------------------------------------------------------------------
+// Final review: reports and thanks are not requests; reminders named by when they are due
+// ---------------------------------------------------------------------------
+
+test('what someone else said or will do, thanks, and remarks about a past reminder set nothing', () => {
+  const not = [
+    // Someone else did the reminding, calling or notifying.
+    '老師提醒我們明天要考試', '老師叫我明天去辦公室', '系辦通知我明天去領證書', '我爸叫我明天回家', '室友叫我明天幫他買早餐', '我叫我媽明天去郵局',
+    '媽媽叫我明天早上八點起床', '老師提醒我明天交作業', '同學提醒我明天要帶課本', '助教通知我明天補課', '教授叫我下週一去找他', '學長叫我明天去練球',
+    '他叫我明天去找他', '有人叫我明天去辦公室', '我請他明天提醒我', '手機提醒我明天要開會',
+    // Thanks, relief, and a verdict on a reminder that already happened.
+    '謝謝你提醒我', '感謝你提醒我交作業', '幸好你提醒我', '還好有你提醒我帶傘', '你提醒我太晚了', '你每天都提醒我好煩', '你剛剛提醒我了', '昨天你提醒我交作業了',
+    '謝謝，你提醒我了',
+  ];
+  for (const text of not) assert.equal(R.parseAgentReminderRequest(text, MON_0900), null, text);
+});
+
+test('a person in the task, or met on the way, does not stop a request', () => {
+  /** [sentence, the task, its Taipei time or null] */
+  const table = [
+    ['明天見到老師提醒我問成績', '見到老師 問成績', '2026-12-08 09:00'],
+    ['明天去系辦的時候提醒我拿證書', '去系辦 拿證書', '2026-12-08 09:00'],
+    ['下週五提醒我媽媽生日', '媽媽生日', '2026-12-18 09:00'],
+    ['明天下午三點提醒我打給房東', '打給房東', '2026-12-08 15:00'],
+    ['晚上八點提醒我回朋友訊息', '回朋友訊息', '2026-12-07 20:00'],
+    ['明天早上八點提醒我跟同學借筆記', '跟同學借筆記', '2026-12-08 08:00'],
+    ['後天提醒我幫室友買早餐', '幫室友買早餐', '2026-12-09 09:00'],
+    ['提醒我明天老師要來', '老師要來', '2026-12-08 09:00'],
+    ['明天提醒我老師叫我去辦公室', '老師叫我去辦公室', '2026-12-08 09:00'],
+    ['明天老師來的時候提醒我問成績', '老師來 問成績', '2026-12-08 09:00'],
+    ['明天練吉他前提醒我調音', '練吉他前 調音', '2026-12-08 09:00'],
+    ['下週同學會提醒我帶禮物', '下週同學會 帶禮物', null],
+    // Reminding "us" or "myself" is still asking to be reminded.
+    ['明天提醒我們開會', '開會', '2026-12-08 09:00'],
+    ['明天九點提醒我自己吃藥', '吃藥', '2026-12-08 09:00'],
+    ['明天十點通知我一下開會', '開會', '2026-12-08 10:00'],
+    // A word of acknowledgement set off at the start is not part of the task.
+    ['謝謝，明天九點也提醒我吃藥', '吃藥', '2026-12-08 09:00'],
+    ['好，明天九點提醒我吃藥', '吃藥', '2026-12-08 09:00'],
+    ['好的，那明天九點提醒我吃藥', '吃藥', '2026-12-08 09:00'],
+    ['OK 明天九點提醒我吃藥', '吃藥', '2026-12-08 09:00'],
+    // …and one that is the start of the task stays in it.
+    ['提醒我好好吃飯', '好好吃飯', null],
+    ['提醒我了解報告格式', '了解報告格式', null],
+  ];
+  for (const [text, task, time] of table) {
+    const request = R.parseAgentReminderRequest(text, MON_0900);
+    assert.ok(request, text);
+    assert.equal(request.text, task, text);
+    assert.equal(request.at, time === null ? null : T(time), text);
+  }
+});
+
+test('agentToldByOthers: who told, and who is quoted', () => {
+  for (const words of ['老師', '學長', '同學都', '老師有', '室友剛剛']) assert.equal(R.agentToldByOthers(words, false), true, words);
+  // When the sentence says news is awaited, the person is who the news is about.
+  for (const words of ['老師', '學長', '同學都']) assert.equal(R.agentToldByOthers(words, true), false, words);
+  // A quotation is one either way.
+  for (const words of ['老師說有獎學金', '學長說有實習', '同學跟我講有活動']) {
+    assert.equal(R.agentToldByOthers(words, true), words !== '同學跟我講有活動', words);
+  }
+  for (const words of ['獎學金', '停課', '老師請假', '同學會', '見到老師', '', '   ']) assert.equal(R.agentToldByOthers(words, false), false, words);
+  for (const value of [null, undefined, 7, {}]) assert.equal(R.agentToldByOthers(value, false), false);
+});
+
+test('parseAgentReminderRemoval: a reminder named by when it is due carries a scope', () => {
+  const scope = (text) => {
+    const removal = R.parseAgentReminderRemoval(text);
+    return removal && removal.all === false ? (removal.scope ?? 'topic') : removal;
+  };
+  const table = {
+    把明天的提醒取消: { day: 1 },
+    取消今天的提醒: { day: 0 },
+    把後天的提醒都刪掉: { day: 2 },
+    取消今晚的提醒: { day: 0, from: 18 * 60, to: 24 * 60 },
+    取消明天早上的提醒: { day: 1, from: 5 * 60, to: 12 * 60 },
+    取消晚上的提醒: { from: 18 * 60, to: 24 * 60 },
+    把九點的提醒取消: { later: 21 * 60, from: 9 * 60, to: 9 * 60 + 1 },
+    取消晚上九點的提醒: { from: 21 * 60, to: 21 * 60 + 1 },
+    '取消21:30的提醒': { from: 21 * 60 + 30, to: 21 * 60 + 31 },
+    取消明天早上九點的提醒: { day: 1, from: 9 * 60, to: 9 * 60 + 1 },
+    把每天的提醒都刪掉: { repeat: 'daily' },
+    取消每晚的提醒: { repeat: 'daily', from: 18 * 60, to: 24 * 60 },
+    取消平日的提醒: { repeat: 'weekdays' },
+    取消每週一的提醒: { repeat: 'weekly', on: 1 },
+    把重複的提醒刪掉: { repeat: 'any' },
+    取消週五的提醒: { weekday: { day: 5, week: null } },
+    取消下週一的提醒: { weekday: { day: 1, week: 1 } },
+    '取消12/20的提醒': { date: { month: 12, day: 20 } },
+    取消12月20日的提醒: { date: { month: 12, day: 20 } },
+    把剛剛設的提醒取消: { latest: 'recent' },
+    取消上一個提醒: { latest: 'last' },
+    取消這個提醒: { latest: 'this' },
+  };
+  for (const [text, expected] of Object.entries(table)) assert.deepEqual(scope(text), expected, text);
+  // What the reminder is about is still a topic, with or without a time beside it.
+  for (const text of ['把交作業的提醒取消', '取消明天交作業的提醒', '取消提醒藥', '把明天早上八點交作業的提醒取消']) assert.equal(scope(text), 'topic', text);
+  // A removal named by its topic has no scope key at all.
+  assert.deepEqual(R.parseAgentReminderRemoval('把交作業的提醒取消'), { all: false, topic: '交作業' });
+  // A time this cannot place names no reminder that could be looked up: nothing is claimed about it.
+  for (const text of ['取消晚上一點的提醒', '取消三天後的提醒', '取消下個月的提醒']) assert.equal(R.parseAgentReminderRemoval(text), null, text);
+  // Still not said to the assistant.
+  assert.equal(R.parseAgentReminderRemoval('老師把明天的提醒取消'), null);
+});
+
+test('agentRemindersInScope: a day never cancels a repeating reminder, a repeat or a clock does', () => {
+  const NOW = MON_0900;
+  const make = (n, text, time, repeat = null, createdAt = NOW - 2 * HOUR) => ({ id: `rem_${String(n).padStart(16, '0')}`, text, at: T(time), repeat, createdAt, doneAt: null });
+  const items = [
+    make(1, '交作業', '2026-12-08 09:00'),
+    make(2, '背單字', '2026-12-07 22:00', 'daily'),
+    make(3, '打電話給媽媽', '2026-12-07 20:00'),
+    make(4, '去郵局', '2026-12-08 15:00'),
+    make(5, '開週會', '2026-12-14 10:00', 'weekly'),
+    make(6, '吃藥', '2026-12-08 21:00'),
+    make(7, '交報告', '2026-12-11 12:00'),
+    make(8, '繳費', '2026-12-20 09:00', null, NOW - 10 * MIN),
+  ];
+  const run = (text) => {
+    const removal = R.parseAgentReminderRemoval(text);
+    const found = R.agentRemindersInScope(items, removal.scope, NOW);
+    // agentRemindersMatching gives the same targets when it is told the time.
+    assert.deepEqual(R.agentRemindersMatching(items, removal, NOW).map((item) => item.id), found.targets.map((item) => item.id), text);
+    return [found.targets.map((item) => item.text), found.repeating.map((item) => item.text)];
+  };
+  // A day: the one-off reminders due that day go; the repeating ones due that day are named, and stay.
+  assert.deepEqual(run('把明天的提醒取消'), [['交作業', '去郵局', '吃藥'], ['背單字']]);
+  assert.deepEqual(run('取消今天的提醒'), [['打電話給媽媽'], ['背單字']]);
+  assert.deepEqual(run('取消後天的提醒'), [[], ['背單字']]);
+  assert.deepEqual(run('取消下週一的提醒'), [[], ['背單字', '開週會']]);
+  assert.deepEqual(run('取消週五的提醒'), [['交報告'], ['背單字']]);
+  assert.deepEqual(run('取消12/20的提醒'), [['繳費'], ['背單字']]);
+  assert.deepEqual(run('取消明天下午的提醒'), [['去郵局'], []]);
+  assert.deepEqual(run('取消明天晚上九點的提醒'), [['吃藥'], []]);
+  // A part of day or a clock with no day: the next day that has one, never every day there is.
+  assert.deepEqual(run('取消晚上的提醒'), [['打電話給媽媽'], ['背單字']]);
+  assert.deepEqual(run('取消早上的提醒'), [['交作業'], []]);
+  assert.deepEqual(run('取消下午的提醒'), [['去郵局'], []]);
+  assert.deepEqual(run('把九點的提醒取消'), [['交作業'], []]);
+  assert.deepEqual(run('取消晚上九點的提醒'), [['吃藥'], []]);
+  // "十點" finds nothing at 10:00 before the 22:00 reminder comes round: the nearer one is meant, repeat and all.
+  assert.deepEqual(run('取消十點的提醒'), [['背單字'], []]);
+  // A repeat names the repeating reminders themselves.
+  assert.deepEqual(run('把每天的提醒都刪掉'), [['背單字'], []]);
+  assert.deepEqual(run('取消每週一的提醒'), [['開週會'], []]);
+  assert.deepEqual(run('取消每週二的提醒'), [[], []]);
+  assert.deepEqual(run('把重複的提醒刪掉'), [['背單字', '開週會'], []]);
+  assert.deepEqual(run('取消平日的提醒'), [[], []]);
+  // Pointers: the one set within the hour, the one set last, the one on screen.
+  assert.deepEqual(run('把剛剛設的提醒取消'), [['繳費'], []]);
+  assert.deepEqual(run('取消上一個提醒'), [['繳費'], []]);
+  assert.deepEqual(run('取消這個提醒'), [['繳費'], []]);
+  const old = items.map((item, index) => ({ ...item, createdAt: NOW - 3 * HOUR - index * MIN }));
+  assert.deepEqual(R.agentRemindersInScope(old, { latest: 'recent' }, NOW).targets, []);
+  assert.deepEqual(R.agentRemindersInScope(old, { latest: 'last' }, NOW).targets.map((item) => item.text), ['交作業']);
+  assert.deepEqual(R.agentRemindersInScope(old, { latest: 'this' }, NOW).targets, []);
+  // Two set at the same moment: nothing says which of them was the last, so neither is picked.
+  const tied = items.map((item) => ({ ...item, createdAt: NOW - 5 * MIN }));
+  for (const latest of ['recent', 'last', 'this']) assert.deepEqual(R.agentRemindersInScope(tied, { latest }, NOW).targets, [], latest);
+  // "這個" while one reminder is ringing is that one, however new another is.
+  const ringing = [...items, make(9, '喝水', '2026-12-07 08:55')];
+  assert.deepEqual(R.agentRemindersInScope(ringing, { latest: 'this' }, NOW).targets.map((item) => item.text), ['喝水']);
+  // A date that does not exist, finished reminders and bad input give nothing, and never throw.
+  assert.deepEqual(R.agentRemindersInScope(items, { date: { month: 2, day: 30 } }, NOW), { targets: [], repeating: [] });
+  assert.deepEqual(R.agentRemindersInScope(items.map((item) => ({ ...item, doneAt: NOW })), { day: 1 }, NOW), { targets: [], repeating: [] });
+  for (const bad of [null, undefined, 'x', [null, 7, {}]]) assert.deepEqual(R.agentRemindersInScope(bad, { day: 1 }, NOW), { targets: [], repeating: [] });
+  assert.deepEqual(R.agentRemindersInScope(items, { day: 1 }, NaN), { targets: [], repeating: [] });
+  // Without the time, a scoped removal falls back to the words, as before.
+  assert.deepEqual(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把明天的提醒取消')), []);
+});
+
+test('closing particles and thanks are tone, not the name of a reminder', () => {
+  // Nothing is named: these are for the caller to read as "stop reminding me".
+  for (const text of ['不用提醒我了啦', '不用提醒我了喔', '不用提醒我了，謝謝', '不用提醒我了', '別提醒我了啦', '不必提醒我了謝謝', '不用再提醒我了喔'])
+    assert.equal(R.parseAgentReminderRemoval(text), null, text);
+  for (const text of ['不用提醒我交作業了', '不用提醒我交作業了啦', '不用提醒我交作業了，謝謝', '不用提醒我交作業了喔'])
+    assert.deepEqual(R.parseAgentReminderRemoval(text), { all: false, topic: '交作業' }, text);
+  // A lone particle or function word matches only a reminder that says nothing else.
+  const items = [
+    { id: 'rem_0000000000000001', text: '了解報名流程', at: MON_0900 + HOUR, repeat: null, createdAt: MON_0900, doneAt: null },
+    { id: 'rem_0000000000000002', text: '吃藥', at: MON_0900 + 2 * HOUR, repeat: null, createdAt: MON_0900, doneAt: null },
+    { id: 'rem_0000000000000003', text: '了', at: MON_0900 + 3 * HOUR, repeat: null, createdAt: MON_0900, doneAt: null },
+  ];
+  const texts = (topic) => R.agentRemindersMatching(items, { all: false, topic }).map((item) => item.text);
+  assert.deepEqual(texts('了'), ['了']);
+  assert.deepEqual(texts('的'), []);
+  assert.deepEqual(texts('a'), []);
+  // One character that names a thing still finds it.
+  assert.deepEqual(texts('藥'), ['吃藥']);
+  assert.deepEqual(R.agentRemindersMatching(items.slice(0, 2), { all: false, topic: '了解' }).map((item) => item.text), ['了解報名流程']);
+});
+
+test('a number that begins another word after the hour is not read as minutes', () => {
+  checkRequests([
+    ['提醒我明天八點一定要起床', MON_1500, '2026-12-08 08:00', '一定要起床'],
+    ['提醒我九點兩個人開會', MON_1500, '2026-12-07 21:00', '兩個人開會'],
+    ['提醒我十點一起吃飯', MON_0900, '2026-12-07 10:00', '一起吃飯'],
+    ['提醒我下午三點兩堂課連上', MON_0900, '2026-12-07 15:00', '兩堂課連上'],
+    ['提醒我七點三個報告要交', MON_1500, '2026-12-07 19:00', '三個報告要交'],
+    ['提醒我五點一到就走', MON_1500, '2026-12-07 17:00', '一到就走'],
+    ['提醒我下午3點15個人要來', MON_0900, '2026-12-07 15:00', '15個人要來'],
+    ['提醒我六點半一起跑步', MON_1500, '2026-12-07 18:30', '一起跑步'],
+    // "再提醒我一次" names no task, and its 一 is not a minute past the hour.
+    ['明天九點再提醒我一次', MON_1500, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['謝謝你，明天九點再提醒我一次', MON_1500, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['提醒我九點一下', MON_1500, '2026-12-07 21:00', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+  // Minutes said without 分 are still minutes: two numerals, or one where the phrase ends.
+  checkRequests([
+    ['提醒我九點十五開會', MON_1500, '2026-12-07 21:15', '開會'],
+    ['提醒我九點三十去圖書館', MON_1500, '2026-12-07 21:30', '去圖書館'],
+    ['提醒我八點零五出門', MON_1500, '2026-12-07 20:05', '出門'],
+    ['提醒我9點30開會', MON_1500, '2026-12-07 21:30', '開會'],
+    ['提醒我3點05開會', MON_0900, '2026-12-07 15:05', '開會'],
+    ['提醒我九點五十', MON_1500, '2026-12-07 21:50', R.AGENT_REMINDER_PLACEHOLDER],
+    ['提醒我晚上八點二十五', MON_1500, '2026-12-07 20:25', R.AGENT_REMINDER_PLACEHOLDER],
+    ['提醒我九點五', MON_1500, '2026-12-07 21:05', R.AGENT_REMINDER_PLACEHOLDER],
+    ['提醒我九點零五分吃藥', MON_1500, '2026-12-07 21:05', '吃藥'],
+    ['提醒我9點5分吃藥', MON_1500, '2026-12-07 21:05', '吃藥'],
+    ['提醒我十點二十分開會', MON_0900, '2026-12-07 10:20', '開會'],
+    ['提醒我八點半起床', MON_1500, '2026-12-08 08:30', '起床'],
+    ['提醒我九點一刻出門', MON_1500, '2026-12-07 21:15', '出門'],
+  ]);
+  // An amount is still not a clock.
+  assert.equal(R.parseAgentReminderRequest('提醒我多喝一點水', MON_1500).at, null);
+  assert.equal(R.parseAgentReminderRequest('提醒我一點一滴慢慢來', MON_1500).at, null);
+  // No quarter there is: asked about, not read as the hour alone.
+  assert.equal(R.parseAgentWhen('八點四刻出門', MON_1500), null);
+  // The same clock words name a reminder to cancel.
+  assert.deepEqual(R.parseAgentReminderRemoval('取消九點十五的提醒').scope, { later: 21 * 60 + 15, from: 9 * 60 + 15, to: 9 * 60 + 16 });
+  assert.deepEqual(R.parseAgentReminderRemoval('取消晚上九點五十的提醒').scope, { from: 21 * 60 + 50, to: 21 * 60 + 51 });
+});
+
+test('a cancellation that names no reminder stands for the only one there is', () => {
+  const unnamed = { all: false, topic: '', unnamed: true };
+  for (const text of [
+    '取消提醒', '取消提醒吧', '取消提醒了啦', '取消提醒囉', '刪掉提醒', '請幫我取消提醒', '把提醒取消', '把提醒刪掉吧', '取消提醒事項', '取消提醒我',
+    // Said with only tone after it, it still names none.
+    '取消提醒好了', '取消提醒算了', '取消提醒一下', '取消提醒就好', '取消一下提醒', '幫我取消掉提醒',
+  ])
+    assert.deepEqual(R.parseAgentReminderRemoval(text), unnamed, text);
+  // Asking for quiet, asking a question and reporting are not this. A bare "取消提醒了" may report that it
+  // was cancelled, or ask whether it was: nothing is deleted on it.
+  for (const text of ['不用提醒我了', '別再提醒我了', '取消提醒嗎', '我取消提醒了', '提醒取消', '確認取消提醒', '取消提醒了', '幫我取消提醒了', '已經取消提醒了'])
+    assert.equal(R.parseAgentReminderRemoval(text), null, text);
+  // About the feature or how to use it, not about a reminder.
+  for (const text of ['取消提醒通知', '取消提醒功能', '取消提醒音效', '取消提醒設定', '取消提醒的方法', '取消提醒按鈕在哪', '取消提醒要怎麼做', '取消提醒時間'])
+    assert.equal(R.parseAgentReminderRemoval(text), null, text);
+  // The reminder that was given no task says only "時間到了", and is named by it.
+  assert.deepEqual(R.parseAgentReminderRemoval('取消提醒時間到了'), { all: false, topic: '時間到' });
+  // A named one is still named, and "all" still takes the word for it.
+  assert.deepEqual(R.parseAgentReminderRemoval('取消提醒交作業'), { all: false, topic: '交作業' });
+  assert.deepEqual(R.parseAgentReminderRemoval('取消所有提醒'), { all: true });
+  const make = (n, text) => ({ id: `rem_${String(n).padStart(16, '0')}`, text, at: MON_0900 + n * HOUR, repeat: null, createdAt: MON_0900, doneAt: null });
+  const one = [make(1, '交作業')];
+  const two = [make(1, '交作業'), make(2, '倒垃圾')];
+  const texts = (items) => R.agentRemindersMatching(items, unnamed, MON_0900).map((item) => item.text);
+  assert.deepEqual(texts(one), ['交作業']);
+  assert.deepEqual(texts(two), []);
+  assert.deepEqual(texts([]), []);
+  // A finished reminder is not one of them: the only open one is still the one meant.
+  assert.deepEqual(texts([{ ...make(1, '交作業'), doneAt: MON_0900 }, make(2, '倒垃圾')]), ['倒垃圾']);
+});
+
+test('reminders named by a time are cancelled without 把 as well; anything else said that way is left alone', () => {
+  assert.deepEqual(R.parseAgentReminderRemoval('明天的提醒都取消'), { all: false, topic: '明天', scope: { day: 1 } });
+  assert.deepEqual(R.parseAgentReminderRemoval('明天的提醒取消'), { all: false, topic: '明天', scope: { day: 1 } });
+  assert.deepEqual(R.parseAgentReminderRemoval('今天晚上的提醒取消掉'), { all: false, topic: '今天晚上', scope: { day: 0, from: 18 * 60, to: 24 * 60 } });
+  assert.deepEqual(R.parseAgentReminderRemoval('明天下午三點的提醒取消吧'), { all: false, topic: '明天下午三點', scope: { day: 1, from: 15 * 60, to: 15 * 60 + 1 } });
+  assert.deepEqual(R.parseAgentReminderRemoval('每天的提醒都取消'), { all: false, topic: '每天', scope: { repeat: 'daily' } });
+  assert.deepEqual(R.parseAgentReminderRemoval('請幫我明天的提醒都刪掉'), { all: false, topic: '明天', scope: { day: 1 } });
+  // Not a time: without 把 it could as well be a report, so nothing is cancelled.
+  for (const text of ['交作業的提醒取消', '老師的提醒取消', '提醒取消', '明天的提醒都取消了嗎']) assert.equal(R.parseAgentReminderRemoval(text), null, text);
+  // "All of them" keeps its reading.
+  assert.deepEqual(R.parseAgentReminderRemoval('所有提醒都取消'), { all: true });
+  assert.deepEqual(R.parseAgentReminderRemoval('提醒都取消'), { all: true });
+});
+
+test('words that ask for the reminder are not part of what it says', () => {
+  checkRequests([
+    ['幫我明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['請幫我明天九點提醒我開會', MON_1500, '2026-12-08 09:00', '開會'],
+    ['麻煩你幫我明天九點提醒我開會', MON_1500, '2026-12-08 09:00', '開會'],
+    ['可以幫我明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['能不能幫我明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['明天九點請提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['明天九點麻煩提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['明天九點幫我提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['我想要你明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['我希望你明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['我需要你明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['想請你明天九點提醒我開會', MON_1500, '2026-12-08 09:00', '開會'],
+    ['我想提醒我自己明天交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['幫我設定明天九點提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['我明天九點提醒我', MON_1500, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    // Without a time there is still a reminder to ask about, with only the task in it.
+    ['幫我提醒我交作業', MON_1500, 'ask', '交作業'],
+    ['幫我找時間提醒我交作業', MON_1500, 'ask', '交作業'],
+  ]);
+  // The same words inside the task belong to it.
+  checkRequests([
+    ['提醒我幫我媽買藥', MON_1500, 'ask', '幫我媽買藥'],
+    ['提醒我明天幫我弟報名', MON_1500, '2026-12-08 09:00', '幫我弟報名'],
+    ['提醒我請假', MON_1500, 'ask', '請假'],
+    ['提醒我你的生日', MON_1500, 'ask', '你的生日'],
+    ['提醒我想一下報告題目', MON_1500, 'ask', '想一下報告題目'],
+    ['明天九點提醒我請老師簽名', MON_1500, '2026-12-08 09:00', '請老師簽名'],
+    ['明天九點提醒我幫我媽買藥', MON_1500, '2026-12-08 09:00', '幫我媽買藥'],
+  ]);
+});
+
+test('setting a reminder is understood with 提醒 as a noun as well', () => {
+  checkRequests([
+    ['幫我設一個明天九點的提醒', MON_1500, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['訂一個明天早上七點的提醒', MON_1500, '2026-12-08 07:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['設定提醒明天九點交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['幫我設提醒：明天九點交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['新增一個提醒，下午三點開會', MON_0900, '2026-12-07 15:00', '開會'],
+    ['幫我加一個明天九點交作業的提醒', MON_1500, '2026-12-08 09:00', '交作業'],
+    // What and when are asked back.
+    ['幫我設一個交作業的提醒', MON_1500, 'ask', '交作業'],
+    ['幫我設一個提醒', MON_1500, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['設定提醒', MON_1500, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+  const daily = R.parseAgentReminderRequest('建立提醒 每天晚上十點背單字', MON_1500);
+  assert.equal(daily.text, '背單字');
+  assert.equal(daily.repeat, 'daily');
+  assert.equal(fmt(daily.at), '2026-12-07 22:00');
+  // About the settings, a question, or another thing that is set: not a reminder.
+  for (const text of ['設定提醒時間', '設定提醒音效', '設定提醒通知', '加入提醒清單', '怎麼設定提醒', '可以設定提醒嗎', '幫我訂明天的便當', '設定鬧鐘'])
+    assert.equal(R.parseAgentReminderRequest(text, MON_1500), null, text);
+});
+
+// ---------------------------------------------------------------------------
+// Sixth review: clock readings, the noun form and everyday wording that adversarial readers broke.
+// ---------------------------------------------------------------------------
+const MON_0955 = T('2026-12-07 09:55');
+
+/** [phrase, expected Taipei time | null, rest, exact] as parseAgentWhen reads it at `now`. */
+function checkWhens(now, rows) {
+  for (const [phrase, expected, rest, exact] of rows) {
+    const read = R.parseAgentWhen(phrase, now);
+    if (expected === null) {
+      assert.equal(read, null, phrase);
+      continue;
+    }
+    assert.ok(read, phrase);
+    assert.equal(fmt(read.at), expected, phrase);
+    assert.equal(read.rest, rest, `${phrase} rest`);
+    assert.equal(read.exact, exact, `${phrase} exact`);
+    assert.equal(read.past, false, `${phrase} past`);
+  }
+}
+
+test('minutes said without 分 come before the task, and a rough or a full hour is still that hour', () => {
+  checkWhens(MON_0955, [
+    ['八點十分起床', '2026-12-08 08:10', '起床', true],
+    ['八點十起床', '2026-12-08 08:10', '起床', true],
+    ['七點05出門', '2026-12-07 19:05', '出門', true],
+    ['七點零五出門', '2026-12-07 19:05', '出門', true],
+    ['九點十五交作業', '2026-12-07 21:15', '交作業', true],
+    ['九點十五分交作業', '2026-12-07 21:15', '交作業', true],
+    ['九點五十開會', '2026-12-07 21:50', '開會', true],
+    ['三點二十去圖書館', '2026-12-07 15:20', '去圖書館', true],
+    ['八點半開會', '2026-12-07 20:30', '開會', true],
+    ['八點一刻出門', '2026-12-07 20:15', '出門', true],
+    ['八點三刻出門', '2026-12-07 20:45', '出門', true],
+    ['十點整開會', '2026-12-07 10:00', '開會', true],
+    ['三點鐘集合', '2026-12-07 15:00', '集合', true],
+    ['九點左右出門', '2026-12-07 21:00', '出門', true],
+    ['晚上九點前後打電話', '2026-12-07 21:00', '打電話', true],
+  ]);
+});
+
+test('a day of the month is a date; a number before 號 that names a building, a bus or an exit is not', () => {
+  checkWhens(MON_0955, [
+    ['15號繳房租', '2026-12-15 09:00', '繳房租', false],
+    ['這個月20號繳電費', '2026-12-20 09:00', '繳電費', false],
+    ['下個月一號繳房租', '2027-01-01 09:00', '繳房租', false],
+    ['下個月5號交報告', '2027-01-05 09:00', '交報告', false],
+    ['十二月二十號交報告', '2026-12-20 09:00', '交報告', false],
+    ['12月20號交報告', '2026-12-20 09:00', '交報告', false],
+    ['二十號交報告', '2026-12-20 09:00', '交報告', false],
+    ['3號館集合', null],
+    ['15號公車到了', null],
+    ['一日三餐要吃', null],
+    // A clock is not followed by minutes that are a date: the date stays in the words.
+    ['九點十五號要繳費', '2026-12-07 21:00', '十五號要繳費', true],
+    ['明天3號出口見', '2026-12-08 09:00', '3號出口見', false],
+  ]);
+  // The day already gone by this month is next month's; a day no month has is not a date.
+  assert.equal(fmt(R.parseAgentWhen('5號交報告', MON_0955).at), '2027-01-05 09:00');
+  assert.equal(R.parseAgentWhen('32號交報告', MON_0955), null);
+  // A month that has no such day is passed over for the next one that does.
+  assert.equal(fmt(R.parseAgentWhen('31號繳費', T('2027-02-10 10:00')).at), '2027-03-31 09:00');
+  // Said with a time of its own, the reminder is on that day at that time.
+  checkRequests([
+    ['15號提醒我繳房租', MON_0955, '2026-12-15 09:00', '繳房租'],
+    ['提醒我這個月20號繳電費', MON_0955, '2026-12-20 09:00', '繳電費'],
+    ['下個月一號提醒我繳房租', MON_0955, '2027-01-01 09:00', '繳房租'],
+    ['15號下午三點提醒我繳房租', MON_0955, '2026-12-15 15:00', '繳房租'],
+  ]);
+});
+
+test('a span of hours starts at its first hour, and an ordinal is not a clock', () => {
+  checkWhens(MON_0955, [
+    ['9-10點開會', '2026-12-07 21:00', '開會', true],
+    ['九到十點開會', '2026-12-07 21:00', '開會', true],
+    ['9點-10點開會', '2026-12-07 21:00', '開會', true],
+    ['九點到十點半開會', '2026-12-07 21:00', '開會', true],
+    ['9:00-10:30開會', '2026-12-07 21:00', '開會', true],
+    ['下午三點到五點上課', '2026-12-07 15:00', '上課', true],
+    ['第2-3點要注意', null],
+  ]);
+  checkRequests([
+    ['提醒我9-10點開會', MON_0955, '2026-12-07 21:00', '開會'],
+    ['明天九點到十點半提醒我開會', MON_0955, '2026-12-08 09:00', '開會'],
+  ]);
+});
+
+test('twelve said late at night is midnight, and the hour to go to bed is at night', () => {
+  checkWhens(MON_0955, [
+    ['十二點吃飯', '2026-12-07 12:00', '吃飯', true],
+    ['12:00吃飯', '2026-12-07 12:00', '吃飯', true],
+    ['十一點睡覺', '2026-12-07 23:00', '睡覺', true],
+    ['兩點睡覺', '2026-12-08 02:00', '睡覺', true],
+    ['十二點睡覺', '2026-12-08 00:00', '睡覺', true],
+  ]);
+  checkWhens(MON_2330, [
+    ['十二點', '2026-12-08 00:00', '', true],
+    // Written as a clock face, 12:00 is noon.
+    ['12:00吃飯', '2026-12-08 12:00', '吃飯', true],
+    ['兩點睡覺', '2026-12-08 02:00', '睡覺', true],
+    ['一點睡覺', '2026-12-08 01:00', '睡覺', true],
+    ['七點起床', '2026-12-08 07:00', '起床', true],
+  ]);
+});
+
+test('a repeating reminder keeps the hour it was given, whatever time it is asked', () => {
+  for (const now of [MON_0955, MON_1500, MON_2330]) {
+    const daily = R.parseAgentReminderRequest('每天七點提醒我起床', now);
+    assert.equal(daily.repeat, 'daily');
+    assert.equal(fmt(daily.at).slice(11), '07:00', fmt(now));
+    const nine = R.parseAgentReminderRequest('每天九點提醒我吃藥', now);
+    assert.equal(fmt(nine.at).slice(11), '09:00', fmt(now));
+    const weekdays = R.parseAgentReminderRequest('平日八點提醒我出門', now);
+    assert.equal(weekdays.repeat, 'weekdays');
+    assert.equal(fmt(weekdays.at).slice(11), '08:00', fmt(now));
+  }
+  // Said once, the same hour is the next time it comes round.
+  assert.equal(fmt(R.parseAgentReminderRequest('七點提醒我出門', MON_0955).at), '2026-12-07 19:00');
+});
+
+test('提醒 as a noun asks for a reminder only where a reminder is the thing being set', () => {
+  checkRequests([
+    ['新增提醒 交作業 明天九點', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['設提醒下午三點開會', MON_0955, '2026-12-07 15:00', '開會'],
+    ['設一個每天早上八點吃藥的提醒', MON_0955, '2026-12-08 08:00', '吃藥'],
+    ['設定提醒：明天交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['明天九點設個提醒', MON_0955, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['幫我設定吃藥提醒', MON_0955, 'ask', '吃藥'],
+    ['幫我設定交作業提醒', MON_0955, 'ask', '交作業'],
+    ['設定讀書提醒', MON_0955, 'ask', '讀書'],
+    ['加個提醒', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['幫我設提醒', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['設提醒', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['加提醒', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    // "早一點" says how, not when.
+    ['設一個早一點的提醒', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+  assert.equal(R.parseAgentReminderRequest('下課後幫我設個提醒', MON_0955).anchor, 'after_class');
+  for (const text of [
+    // Something said about setting one, a report or a judgement.
+    '設定提醒明天再說', '設好明天九點的提醒了', '設定明天九點的提醒成功了', '設定提醒在下午三點會不會太晚', '設提醒明天就不會忘了',
+    '設定提醒好難', '設提醒也沒用', '設定提醒一直失敗', '設了提醒還是遲到', '設定的提醒不見了', '設定好的提醒沒有響',
+    '設定提醒 下午三點會不會太晚', '設定提醒 明天再說', '設提醒明天九點比較好', '設定開會提醒好了嗎', '設定好提醒明天九點交作業',
+    '建立好習慣比提醒有用', '不用設提醒',
+    // Another word that begins the same way.
+    '加強提醒學生注意安全', '加強提醒', '設計提醒App', '設計提醒機制', '設法提醒自己', '訂購提醒', '訂閱提醒', '加油提醒', '加班提醒',
+    '訂單提醒', '設備提醒', '加上提醒', '加大提醒字體',
+    // About the feature, a list or another place to put it.
+    '加提醒到行事曆', '加入提醒社團', '設定作業提醒的方式', '設定提醒時間', '加入提醒清單', '設定提醒在哪裡', '加提醒到明天九點',
+    // A kind of reminder the app keeps for coursework or classes, not one of the phone's own.
+    '幫我設定作業提醒', '設定作業提醒', '幫我設作業截止提醒', '設定截止提醒', '幫我設定上課提醒', '幫我設定明天上課提醒', '幫我設一個作業的提醒',
+  ])
+    assert.equal(R.parseAgentReminderRequest(text, MON_0955), null, text);
+});
+
+test('a reminder that is talked about is not asked for', () => {
+  for (const text of [
+    '剛剛的提醒我沒看到', '剛剛的提醒我沒收到', '剛才那個提醒我沒注意到', '昨天的提醒我沒看到', '這個提醒我很喜歡', '明天的提醒我改成十點',
+    // Someone else reminding, or being reminded.
+    '提醒一下交作業', '提醒他交作業', '幫我提醒他交作業', '幫我提醒老師', '謝謝學長提醒我', '還好老師提醒我', '老師提醒我們要交作業',
+    '同學提醒我明天考試', '昨天他提醒我帶傘', '我請他明天提醒我', '我媽明天會提醒我', '老師明天會提醒我交作業', '我叫我媽明天提醒我',
+    '手機提醒我', '明天手機會提醒我', '明天九點鬧鐘提醒我', '明天要謝謝學長提醒我',
+    // Not a reminder at all.
+    '別忘了交作業', '十分鐘後告訴我', '到了跟我說一聲', '提醒我明天會不會下雨', '明天九點跟我說要開會', '好那', '嗯那就這樣',
+  ])
+    assert.equal(R.parseAgentReminderRequest(text, MON_0955), null, text);
+});
+
+test('what the reminding is done with, how it is asked and who the errand is for are not the task', () => {
+  checkRequests([
+    // An errand that names a person is still the user's own task.
+    ['提醒我明天九點找老師簽名', MON_0955, '2026-12-08 09:00', '找老師簽名'],
+    ['明天九點提醒我打給媽媽', MON_0955, '2026-12-08 09:00', '打給媽媽'],
+    ['提醒我下午三點去接弟弟', MON_0955, '2026-12-07 15:00', '去接弟弟'],
+    ['提醒我明天跟老師請假', MON_0955, '2026-12-08 09:00', '跟老師請假'],
+    ['明天下午兩點要聯絡教授提醒我', MON_0955, '2026-12-08 14:00', '聯絡教授'],
+    ['明天要去接弟弟提醒我', MON_0955, '2026-12-08 09:00', '去接弟弟'],
+    ['明天要回覆教授提醒我', MON_0955, '2026-12-08 09:00', '回覆教授'],
+    ['明天要拿書還學姊提醒我', MON_0955, '2026-12-08 09:00', '拿書還學姊'],
+    ['明天九點接媽媽的時候提醒我', MON_0955, '2026-12-08 09:00', '接媽媽'],
+    ['明天九點請老師簽名提醒我', MON_0955, '2026-12-08 09:00', '請老師簽名'],
+    // With what.
+    ['明天九點用手機提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['用鬧鐘提醒我明天七點起床', MON_0955, '2026-12-08 07:00', '起床'],
+    ['設一個鬧鐘提醒我明天七點起床', MON_0955, '2026-12-08 07:00', '起床'],
+    ['幫我設鬧鐘明天七點叫我起床', MON_0955, '2026-12-08 07:00', '起床'],
+    ['用行事曆提醒我開會', MON_0955, 'ask', '開會'],
+    // "用手機" inside the task belongs to it.
+    ['明天九點用手機查課表提醒我', MON_0955, '2026-12-08 09:00', '用手機查課表'],
+    // How it is asked.
+    ['拜託明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['拜託你明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['請麻煩明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['明天九點幫忙提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['幫我在明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['在明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['你能明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['明天九點左右提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['明天九點提醒我在圖書館還書', MON_0955, '2026-12-08 09:00', '在圖書館還書'],
+    // A word of acknowledgement, with or without a comma.
+    ['好那明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['嗯嗯那就明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['那就明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['好的，那就明天提醒我', MON_0955, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['那天提醒我', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['那個時候提醒我', MON_0955, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['好，那天提醒我交作業', MON_0955, 'ask', '交作業'],
+    // The 我 left out, the request said as "do not forget", and "tell me" for "remind me".
+    ['幫我提醒交作業', MON_0955, 'ask', '交作業'],
+    ['明天幫我提醒一下交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['別忘了提醒我交作業', MON_0955, 'ask', '交作業'],
+    ['別忘了明天九點提醒我交作業', MON_0955, '2026-12-08 09:00', '交作業'],
+    ['明天九點別忘了提醒我', MON_0955, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['別忘了叫我起床', MON_0955, 'ask', '起床'],
+    ['十分鐘後跟我說一聲', MON_0955, '2026-12-07 10:05', R.AGENT_REMINDER_PLACEHOLDER],
+    ['明天跟我說一聲就好', MON_0955, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    // Said to settle it, after the verb.
+    ['明天九點提醒我好了', MON_0955, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+    ['明天九點提醒我就好', MON_0955, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+  // The class a reminder is tied to may be pointed at.
+  for (const text of ['那堂課下課提醒我買午餐', '這堂課下課提醒我交作業', '下課跟我說一聲'])
+    assert.equal(R.parseAgentReminderRequest(text, MON_0955).anchor, 'after_class', text);
+});
+
+test('"once more" with no task carries a mark for the reminder it stands for', () => {
+  for (const text of ['明天九點再提醒我一次', '十分鐘後再提醒我', '改天再提醒我']) {
+    const request = R.parseAgentReminderRequest(text, MON_0955);
+    assert.equal(request.again, true, text);
+    assert.equal(request.text, R.AGENT_REMINDER_PLACEHOLDER, text);
+  }
+  // With the task said, there is nothing left to stand for.
+  for (const [text, task] of [['再提醒我一次交作業', '交作業'], ['明天九點再提醒我一次交作業', '交作業'], ['明天九點提醒我交作業', '交作業']]) {
+    const request = R.parseAgentReminderRequest(text, MON_0955);
+    assert.equal(request.text, task, text);
+    assert.equal('again' in request, false, text);
+  }
+  assert.equal('again' in R.parseAgentReminderRequest('明天九點提醒我', MON_0955), false);
+});
+
+test('a reminder to cancel is named by a day of the month as well, in digits or in words', () => {
+  const scoped = (text) => R.parseAgentReminderRemoval(text)?.scope;
+  assert.deepEqual(scoped('取消15號的提醒'), { monthDay: { day: 15, month: null } });
+  assert.deepEqual(scoped('把這個月20號的提醒取消'), { monthDay: { day: 20, month: 'this' } });
+  assert.deepEqual(scoped('取消下個月一號的提醒'), { monthDay: { day: 1, month: 'next' } });
+  assert.deepEqual(scoped('取消二十號早上九點的提醒'), { monthDay: { day: 20, month: null }, from: 9 * 60, to: 9 * 60 + 1 });
+  for (const text of ['取消12/20的提醒', '取消12月20號的提醒', '取消十二月二十號的提醒']) assert.deepEqual(scoped(text), { date: { month: 12, day: 20 } }, text);
+  assert.deepEqual(scoped('取消一月一號的提醒'), { date: { month: 1, day: 1 } });
+  // No such day: what is left is matched against what the reminders say, as any other words are.
+  assert.deepEqual(R.parseAgentReminderRemoval('取消32號的提醒'), { all: false, topic: '32號' });
+  const make = (n, text, time) => ({ id: `rem_${String(n).padStart(16, '0')}`, text, at: T(time), repeat: null, createdAt: MON_0900 + n, doneAt: null });
+  const items = [make(1, '繳房租', '2026-12-15 09:00'), make(2, '繳電費', '2026-12-20 18:00'), make(3, '繳學費', '2027-01-15 09:00'), make(4, '交報告', '2027-01-01 10:00')];
+  const named = (text) => R.agentRemindersMatching(items, R.parseAgentReminderRemoval(text), MON_0955).map((item) => item.text);
+  assert.deepEqual(named('取消15號的提醒'), ['繳房租']);
+  assert.deepEqual(named('把這個月20號的提醒取消'), ['繳電費']);
+  assert.deepEqual(named('取消下個月一號的提醒'), ['交報告']);
+  assert.deepEqual(named('取消下個月15號的提醒'), ['繳學費']);
+  assert.deepEqual(named('取消十二月二十號的提醒'), ['繳電費']);
+  // The 5th has gone by this month and nothing is due on the next one.
+  assert.deepEqual(named('取消這個月5號的提醒'), []);
+});
+
+test('words that settle a cancellation are not part of what it names', () => {
+  assert.deepEqual(R.parseAgentReminderRemoval('取消提醒交作業好了'), { all: false, topic: '交作業' });
+  assert.deepEqual(R.parseAgentReminderRemoval('取消提醒交作業就好'), { all: false, topic: '交作業' });
+  assert.deepEqual(R.parseAgentReminderRemoval('把交作業的提醒取消好了'), { all: false, topic: '交作業' });
+  assert.deepEqual(R.parseAgentReminderRemoval('取消掉交作業的提醒'), { all: false, topic: '交作業' });
+  assert.deepEqual(R.parseAgentReminderRemoval('把明天的提醒取消算了'), { all: false, topic: '明天', scope: { day: 1 } });
+});
+
+test('a repeat the device cannot keep comes out of the words and is carried, so the answer can say so', () => {
+  // [sentence, task, Taipei time | null when none was named, the repeat as it was said]
+  const rows = [
+    ['每個月15號早上九點提醒我繳房租', '繳房租', '2026-12-15 09:00', '每個月'],
+    ['每個月的15號提醒我繳房租', '繳房租', '2026-12-15 09:00', '每個月'],
+    ['提醒我每個月15號繳房租', '繳房租', '2026-12-15 09:00', '每個月'],
+    ['幫我每個月15號提醒我繳房租', '繳房租', '2026-12-15 09:00', '每個月'],
+    ['每月5號提醒我繳卡費', '繳卡費', '2027-01-05 09:00', '每月'],
+    ['以後每個月5號提醒我繳卡費', '繳卡費', '2027-01-05 09:00', '每個月'],
+    ['每月一號提醒我繳房租', '繳房租', '2027-01-01 09:00', '每月'],
+    ['從明天開始每兩天提醒我澆花', '澆花', '2026-12-08 09:00', '每兩天'],
+    ['隔週五提醒我倒垃圾', '倒垃圾', '2026-12-11 09:00', '隔週'],
+    ['每個月提醒我繳房租', '繳房租', null, '每個月'],
+    ['每個月初提醒我繳房租', '繳房租', null, '每個月'],
+    ['每個月底提醒我繳房租', '繳房租', null, '每個月'],
+    ['每個月最後一天提醒我繳費', '繳費', null, '每個月'],
+    ['每個月的最後一天提醒我繳費', '繳費', null, '每個月'],
+    ['每年提醒我繳稅', '繳稅', null, '每年'],
+    ['每季提醒我報稅', '報稅', null, '每季'],
+    ['每學期提醒我選課', '選課', null, '每學期'],
+    ['每小時提醒我喝水', '喝水', null, '每小時'],
+    ['每半小時提醒我喝水', '喝水', null, '每半小時'],
+    ['每兩個小時提醒我喝水', '喝水', null, '每兩個小時'],
+    ['每30分鐘提醒我休息', '休息', null, '每30分鐘'],
+    ['每兩週提醒我倒垃圾', '倒垃圾', null, '每兩週'],
+    ['提醒我每兩週倒垃圾', '倒垃圾', null, '每兩週'],
+    ['每三天提醒我澆花', '澆花', null, '每三天'],
+    ['每隔三天提醒我澆花', '澆花', null, '每隔三天'],
+    ['每隔一天提醒我吃藥', '吃藥', null, '每隔一天'],
+    ['隔週提醒我倒垃圾', '倒垃圾', null, '隔週'],
+  ];
+  for (const [sentence, task, time, said] of rows) {
+    const request = R.parseAgentReminderRequest(sentence, MON_0955);
+    assert.ok(request, sentence);
+    assert.equal(request.text, task, `${sentence} text`);
+    assert.equal(request.at === null ? null : fmt(request.at), time, `${sentence} time`);
+    assert.equal(request.repeat, null, `${sentence} repeat`);
+    assert.equal(request.unkept, said, `${sentence} unkept`);
+  }
+  // "Every time", before or after a class: the next class is what can be kept.
+  for (const [sentence, task, anchor] of [
+    ['每次上課前提醒我帶筆電', '帶筆電', 'before_class'],
+    ['每次下課提醒我喝水', '喝水', 'after_class'],
+    ['每次上課前提醒我', R.AGENT_REMINDER_PLACEHOLDER, 'before_class'],
+  ]) {
+    const request = R.parseAgentReminderRequest(sentence, MON_0955);
+    assert.equal(request.text, task, sentence);
+    assert.equal(request.anchor, anchor, sentence);
+    assert.equal(request.unkept, '每次', sentence);
+  }
+  // Said of a thing, it is part of the task and no repeat of the reminder.
+  for (const [sentence, task] of [['提醒我明天交每個月的報表', '交每個月的報表'], ['每年的生日提醒我', '每年的生日']]) {
+    const request = R.parseAgentReminderRequest(sentence, MON_0955);
+    assert.equal(request.text, task, sentence);
+    assert.equal('unkept' in request, false, sentence);
+  }
+  // Repeats that can be kept are kept, however "every" is said.
+  for (const [sentence, repeat, time] of [
+    ['每一天早上八點提醒我吃藥', 'daily', '2026-12-08 08:00'],
+    ['每一週提醒我倒垃圾', 'weekly', null],
+    ['每逢週五提醒我倒垃圾', 'weekly', '2026-12-11 09:00'],
+    ['每個禮拜五提醒我倒垃圾', 'weekly', '2026-12-11 09:00'],
+    ['每天提醒我吃藥', 'daily', null],
+  ]) {
+    const request = R.parseAgentReminderRequest(sentence, MON_0955);
+    assert.equal(request.repeat, repeat, sentence);
+    assert.equal(request.at === null ? null : fmt(request.at), time, sentence);
+    assert.equal(request.text, sentence.includes('吃藥') ? '吃藥' : '倒垃圾', sentence);
+    assert.equal('unkept' in request, false, sentence);
+  }
+});
+
+test('the weekend is its Saturday where it leads the words, and every weekend repeats on it', () => {
+  const SAT_0800 = T('2026-12-12 08:00');
+  const SAT_1000 = T('2026-12-12 10:00');
+  const SUN_0800 = T('2026-12-13 08:00');
+  checkRequests([
+    ['週末提醒我打掃', MON_0955, '2026-12-12 09:00', '打掃'],
+    ['這週末提醒我打掃', MON_0955, '2026-12-12 09:00', '打掃'],
+    ['下週末提醒我回家', MON_0955, '2026-12-19 09:00', '回家'],
+    ['下下週末提醒我回家', MON_0955, '2026-12-26 09:00', '回家'],
+    ['提醒我週末要打掃', MON_0955, '2026-12-12 09:00', '打掃'],
+    ['週末早上十點提醒我打掃', MON_0955, '2026-12-12 10:00', '打掃'],
+    ['週末提醒我打掃', FRI_2350, '2026-12-12 09:00', '打掃'],
+    // Inside a task it is part of the task.
+    ['提醒我規劃週末行程', MON_0955, 'ask', '規劃週末行程'],
+    ['明天提醒我訂週末的車票', MON_0955, '2026-12-08 09:00', '訂週末的車票'],
+    // Said on a weekend it is today; once the morning has gone by, the time is asked for.
+    ['週末提醒我打掃', SAT_0800, '2026-12-12 09:00', '打掃'],
+    ['週末提醒我打掃', SAT_1000, 'ask', '打掃'],
+    ['週末晚上八點提醒我打掃', SAT_1000, '2026-12-12 20:00', '打掃'],
+    ['週末提醒我打掃', SUN_0800, '2026-12-13 09:00', '打掃'],
+    ['這週末晚上八點提醒我洗衣服', SUN_0800, '2026-12-13 20:00', '洗衣服'],
+    ['下週末提醒我回家', SUN_0800, '2026-12-19 09:00', '回家'],
+  ]);
+  for (const [sentence, time] of [['每週末提醒我打掃', '2026-12-12 09:00'], ['每個週末提醒我打掃', '2026-12-12 09:00'], ['每週末晚上八點提醒我打掃', '2026-12-12 20:00']]) {
+    const request = R.parseAgentReminderRequest(sentence, MON_0955);
+    assert.equal(request.repeat, 'weekly', sentence);
+    assert.equal(fmt(request.at), time, sentence);
+    assert.equal(request.text, '打掃', sentence);
+  }
+  assert.deepEqual(R.parseAgentReminderRemoval('取消每週末的提醒').scope, { repeat: 'weekly', on: 6 });
+  assert.deepEqual(R.parseAgentReminderRemoval('取消每週六的提醒').scope, { repeat: 'weekly', on: 6 });
 });

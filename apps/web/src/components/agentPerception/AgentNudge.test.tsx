@@ -54,6 +54,7 @@ function perception(patch: Partial<AgentPerceptionValue> = {}): AgentPerceptionV
     canAnswer: vi.fn(() => false),
     grounded: vi.fn(() => false),
     ask: vi.fn(async () => null),
+    heard: vi.fn(),
     learn: vi.fn(() => []),
     act: vi.fn(),
     open: vi.fn(),

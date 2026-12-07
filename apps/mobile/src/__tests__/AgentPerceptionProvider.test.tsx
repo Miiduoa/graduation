@@ -414,3 +414,57 @@ test('requestSystemNotifications turns system notifications on when the phone al
   expect(latest()!.state!.settings.systemNotify).toBe(true);
   view.unmount();
 });
+
+test('the question the phone asked stays open for its answer, and heard() closes it for anything else', async () => {
+  mockScope = { owner: A.owner, schoolId: 'pu' };
+  const view = mount();
+  await settle();
+  expect(latest()!.canAnswer('明天九點')).toBe(false);
+  // Nothing was asked: nothing to close.
+  await act(async () => latest()!.heard('今天天氣如何'));
+  await settle();
+  expect(latest()!.state!.asked).toBeUndefined();
+
+  await act(async () => {
+    await latest()!.ask('提醒我交作業');
+  });
+  await settle();
+  expect(latest()!.state!.asked).toEqual({ text: '交作業', repeat: null, at: expect.any(Number) });
+  expect(latest()!.state!.reminders).toEqual([]);
+  // The bare time is now a sentence for the phone. Hearing it leaves the question for ask() to complete.
+  expect(latest()!.canAnswer('明天九點')).toBe(true);
+  expect(latest()!.grounded('明天九點')).toBe(true);
+  await act(async () => latest()!.heard('明天九點'));
+  await settle();
+  expect(latest()!.state!.asked?.text).toBe('交作業');
+  let reply: Awaited<ReturnType<AgentPerceptionValue['ask']>> = null;
+  await act(async () => {
+    reply = await latest()!.ask('明天九點');
+  });
+  await settle();
+  expect(reply!.text).toContain('提醒你「交作業」');
+  expect(latest()!.state!.reminders.map((reminder) => reminder.text)).toEqual(['交作業']);
+  expect(latest()!.state!.asked).toBeUndefined();
+
+  // Asked again, and then something else is said: the question is over, in memory and in storage.
+  await act(async () => {
+    await latest()!.ask('提醒我去郵局');
+  });
+  await settle();
+  expect(latest()!.state!.asked?.text).toBe('去郵局');
+  await act(async () => latest()!.heard('今天天氣如何'));
+  await settle();
+  expect(latest()!.state!.asked).toBeUndefined();
+  expect(latest()!.canAnswer('明天九點')).toBe(false);
+  let late: Awaited<ReturnType<AgentPerceptionValue['ask']>> = null;
+  await act(async () => {
+    late = await latest()!.ask('明天九點');
+  });
+  expect(late).toBeNull();
+  expect(latest()!.state!.reminders.map((reminder) => reminder.text)).toEqual(['交作業']);
+  await flushAgentMindWrites();
+  const stored = await readAgentMind(A);
+  expect(stored.status).toBe('ok');
+  if (stored.status === 'ok') expect(stored.state.asked).toBeUndefined();
+  view.unmount();
+});

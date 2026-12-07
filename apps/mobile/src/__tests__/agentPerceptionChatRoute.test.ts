@@ -31,6 +31,7 @@ function value(state: AgentMindState | null, overrides: Partial<AgentPerceptionV
     canAnswer: () => true,
     grounded: () => true,
     ask: async () => null,
+    heard: () => undefined,
     learn: () => [],
     act: () => undefined,
     open: () => undefined,
@@ -135,5 +136,58 @@ describe('agentDevicePort', () => {
     forget.mockClear();
     expect(agentDevicePort(value(state, { forget, ready: false }))?.forgetAll()).toBe(false);
     expect(forget).not.toHaveBeenCalled();
+  });
+
+  it('forgets only the memory a 忘記 sentence names, and returns what it forgot', () => {
+    const forget = jest.fn();
+    let state = rememberInAgentMind(mind(), { kind: 'note', text: '住在宿舍A棟', topic: 'dorm' }, 'told', NOW).state;
+    state = rememberInAgentMind(state, { kind: 'preference', text: '我早上比較有空讀書', topic: 'study-time' }, 'told', NOW).state;
+    const ids = Object.fromEntries(state.memories.map((memory) => [memory.text, memory.id]));
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual(['住在宿舍A棟']);
+    expect(forget).toHaveBeenCalledWith([ids['住在宿舍A棟']]);
+    // Nothing on the phone matches, or the sentence is not a forget: nothing is touched.
+    forget.mockClear();
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：我是資工系')).toEqual([]);
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('記住：住在宿舍A棟')).toEqual([]);
+    // What the phone would never look up as a memory stays untouched here too.
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：我的密碼')).toEqual([]);
+    expect(agentDevicePort(value(mind(), { forget }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual([]);
+    expect(agentDevicePort(value(state, { forget, ready: false }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual([]);
+    expect(forget).not.toHaveBeenCalled();
+  });
+});
+
+describe('an answer to what the phone just asked', () => {
+  const asked = (at = NOW): AgentMindState => ({ ...mind(), asked: { text: '交作業', repeat: null, at } });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is an instruction while the question is open, and nothing for the phone otherwise', () => {
+    const open = { ready: true, learn: true, now: NOW + 60_000, state: asked() };
+    expect(routeAgentDeviceAsk('明天九點', open)).toEqual({ kind: 'instruction', intent: 'remind_add' });
+    expect(routeAgentDeviceAsk('明天九點吧', open)).toEqual({ kind: 'instruction', intent: 'remind_add' });
+    // No state, nothing asked, asked too long ago, or the mind not loaded.
+    expect(routeAgentDeviceAsk('明天九點', { ready: true, learn: true, now: NOW })).toBeNull();
+    expect(routeAgentDeviceAsk('明天九點', { ...open, state: mind() })).toBeNull();
+    expect(routeAgentDeviceAsk('明天九點', { ...open, state: null })).toBeNull();
+    expect(routeAgentDeviceAsk('明天九點', { ...open, now: NOW + 6 * 60_000 })).toBeNull();
+    expect(routeAgentDeviceAsk('明天九點', { ...open, ready: false })).toBeNull();
+    // A sentence that is not an answer is read as it always was.
+    expect(routeAgentDeviceAsk('今天有什麼課', open)).toEqual({ kind: 'read', intent: 'today' });
+    expect(routeAgentDeviceAsk('幫我寫一首關於秋天的詩', open)).toBeNull();
+  });
+
+  it('is read with the state the provider holds, by the helper and by the port', () => {
+    expect(agentChatRoute(value(asked()), '明天九點', NOW + 60_000)).toBe('instruction');
+    expect(agentChatRoute(value(mind()), '明天九點', NOW + 60_000)).toBeNull();
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 60_000);
+    expect(agentDevicePort(value(asked()))?.route('明天九點')).toEqual({ kind: 'instruction', intent: 'remind_add' });
+    expect(agentDevicePort(value(mind()))?.route('明天九點')).toBeNull();
+  });
+
+  it('passes what was heard on to the provider', () => {
+    const heard = jest.fn();
+    agentDevicePort(value(mind(), { heard }))?.heard('今天天氣如何');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith('今天天氣如何');
   });
 });

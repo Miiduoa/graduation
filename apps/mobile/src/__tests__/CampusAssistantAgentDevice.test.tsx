@@ -65,6 +65,7 @@ function perceptionFor(owner: string, over: { learn?: boolean; enabled?: boolean
     canAnswer: jest.fn(() => true),
     grounded: jest.fn(() => true),
     ask: jest.fn(async () => null),
+    heard: jest.fn(),
     learn: jest.fn(() => saved),
     act: jest.fn(),
     open: jest.fn(),
