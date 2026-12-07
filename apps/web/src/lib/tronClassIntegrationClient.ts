@@ -204,12 +204,19 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
   }
   if (!isRecord(value)) return invalidResponse();
   if (action === 'exams') {
-    const exams = (typeof input.courseId === 'number' ? decodeTronClassCourseExams(value, input.courseId) : null)
-      ?? invalidResponse();
-    if (input.revision !== undefined && exams.revision !== input.revision) {
-      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409,
-        typeof input.revision === 'string' ? input.revision : undefined);
+    // A successful response with a foreign scope is not evidence of a server-confirmed
+    // binding change. Reject it before decoding, without initiating account recovery.
+    if (isId(input.courseId) && value.kind === 'course-exams' && (
+      (isId(value.courseId) && value.courseId !== input.courseId) ||
+      (isRevision(input.revision) && isRevision(value.revision) && value.revision !== input.revision) ||
+      (Array.isArray(value.exams) && value.exams.length <= 500 &&
+        value.exams.some(row => isRecord(row) && isId(row.courseId) && row.courseId !== input.courseId))
+    )) {
+      throw new TronClassRequestError('TRONCLASS_EXAM_SCOPE_MISMATCH', '測驗資料與目前課程或連線不一致，請重新讀取。');
     }
+    const exams = (isId(input.courseId) ? decodeTronClassCourseExams(value, input.courseId) : null)
+      ?? invalidResponse();
+    if (input.revision !== undefined && exams.revision !== input.revision) return invalidResponse();
     return exams;
   }
   if (['status', 'connect', 'disconnect'].includes(action)) {
