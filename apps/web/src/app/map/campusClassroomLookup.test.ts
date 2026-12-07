@@ -279,3 +279,48 @@ it('does not override an exact public venue name or accept a displaced hall', ()
     schoolId: 'pu', query: stop.name, locations: [{ ...point, lat: point.lat + 0.02 }],
   }).status).toBe('unmatched');
 });
+
+// Official venue equipment list, 2026-09-02, pp.3–4:
+// https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-2.pdf
+it.each([
+  ['任垣樓視聽教室', 'pu-renyuan'],
+  ['任垣樓 視聽教室', 'pu-renyuan'],
+  ['任垣樓語言教室', 'pu-renyuan'],
+  ['任垣樓 語言教室', 'pu-renyuan'],
+  ['任垣藝廊', 'pu-renyuan'],
+  ['主顧樓電腦教室', 'pu-zhugu'],
+  ['主顧樓 電腦教室', 'pu-zhugu'],
+  ['至善樓鏡子教室', 'pu-zhishan'],
+  ['至善樓 鏡子教室', 'pu-zhishan'],
+  ['至善樓動靜教室', 'pu-zhishan'],
+  ['至善樓 動靜教室', 'pu-zhishan'],
+  ['體育館運動資訊中心', 'pu-gym'],
+  ['體育館101會議室', 'pu-gym'],
+  ['體育館 １０１ 會議室', 'pu-gym'],
+  ['體育館飛輪教室', 'pu-gym'],
+  ['體育館攀岩場', 'pu-gym'],
+  ['體育館3F健身中心', 'pu-gym'],
+  ['體育館 ３Ｆ 健身中心', 'pu-gym'],
+  ['體育館舞蹈教室', 'pu-gym'],
+  ['體育館籃排球場', 'pu-gym'],
+  ['體育館多功能教室', 'pu-gym'],
+])('resolves exact published teaching or sports venue %s to %s only', (query, id) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(result.matches[0].floor).toBe(point.floor);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['電腦教室', '體育館4F健身中心', '任垣藝廊入口', '至善樓鏡子教室303', '體育館飛輪教室2F'])('does not infer a destination from %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('keeps a same-campus exact public name ahead of a venue fallback', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gym')!;
+  const stop = { ...point, id: 'test-venue-stop', name: '體育館舞蹈教室', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
+});
