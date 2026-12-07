@@ -1,5 +1,5 @@
 {
-  "format": "nuni-retrieval-v5-calibration-cv-v1",
+  "format": "nuni-retrieval-v5-calibration-cv-v2",
   "modelId": "nuni-tool-router-v5-9e32daefdeecca4d",
   "modelSha256": "sha256:24c59cb4ddd765a858f5c46b7fea98d8b41e6056d25fdeb227d965b135be0aaf",
   "data": {
@@ -26,8 +26,11 @@
       "regressionRate": 0.01
     }
   },
+  "seenRows": {
+    "splitsWhereTheChosenPointIsWithinCalibrationLimits": 20
+  },
   "unseenHalf": {
-    "splitsWithinCalibrationLimits": 20,
+    "splitsWithinCalibrationLimits": 16,
     "pureNegativeAdditionRate": {
       "mean": 0.0284,
       "max": 0.0427,
@@ -65,8 +68,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 978,
         "needBearingRows": 581,
@@ -79,7 +84,9 @@
         "pureNegativeAdditionRate": 0.0264,
         "additionPrecisionAnySupport": 0.9373,
         "meanAddedTools": 0.4826,
-        "meanAddedToolsOfBaseline": 0.1667
+        "meanAddedToolsOfBaseline": 0.1667,
+        "within": true,
+        "risk": 0.8811
       }
     },
     {
@@ -98,8 +105,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.95,
       "suggestionFloor": -1.5,
-      "within": true,
-      "risk": 0.9223,
+      "seen": {
+        "within": true,
+        "risk": 0.9223
+      },
       "unseen": {
         "rows": 978,
         "needBearingRows": 598,
@@ -112,7 +121,9 @@
         "pureNegativeAdditionRate": 0.0413,
         "additionPrecisionAnySupport": 0.9501,
         "meanAddedTools": 0.4744,
-        "meanAddedToolsOfBaseline": 0.1564
+        "meanAddedToolsOfBaseline": 0.1564,
+        "within": false,
+        "risk": 1.3761
       }
     },
     {
@@ -131,8 +142,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.96,
       "suggestionFloor": -0.5,
-      "within": false,
-      "risk": 1.0364,
+      "seen": {
+        "within": false,
+        "risk": 1.0364
+      },
       "unseen": {
         "rows": 977,
         "needBearingRows": 604,
@@ -145,7 +158,9 @@
         "pureNegativeAdditionRate": 0.0178,
         "additionPrecisionAnySupport": 0.9642,
         "meanAddedTools": 0.4524,
-        "meanAddedToolsOfBaseline": 0.176
+        "meanAddedToolsOfBaseline": 0.176,
+        "within": true,
+        "risk": 0.5926
       }
     },
     {
@@ -164,8 +179,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 980,
         "needBearingRows": 606,
@@ -178,7 +195,9 @@
         "pureNegativeAdditionRate": 0.0274,
         "additionPrecisionAnySupport": 0.9515,
         "meanAddedTools": 0.4939,
-        "meanAddedToolsOfBaseline": 0.1745
+        "meanAddedToolsOfBaseline": 0.1745,
+        "within": true,
+        "risk": 0.9132
       }
     },
     {
@@ -197,8 +216,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.95,
       "suggestionFloor": -1.5,
-      "within": true,
-      "risk": 0.9223,
+      "seen": {
+        "within": true,
+        "risk": 0.9223
+      },
       "unseen": {
         "rows": 978,
         "needBearingRows": 589,
@@ -211,7 +232,9 @@
         "pureNegativeAdditionRate": 0.0427,
         "additionPrecisionAnySupport": 0.9434,
         "meanAddedTools": 0.4744,
-        "meanAddedToolsOfBaseline": 0.1748
+        "meanAddedToolsOfBaseline": 0.1748,
+        "within": false,
+        "risk": 1.4218
       }
     },
     {
@@ -230,8 +253,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.96,
       "suggestionFloor": -1.0,
-      "within": false,
-      "risk": 1.0189,
+      "seen": {
+        "within": false,
+        "risk": 1.0189
+      },
       "unseen": {
         "rows": 973,
         "needBearingRows": 591,
@@ -244,7 +269,9 @@
         "pureNegativeAdditionRate": 0.0235,
         "additionPrecisionAnySupport": 0.9617,
         "meanAddedTools": 0.4707,
-        "meanAddedToolsOfBaseline": 0.1531
+        "meanAddedToolsOfBaseline": 0.1531,
+        "within": true,
+        "risk": 0.7825
       }
     },
     {
@@ -263,8 +290,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 979,
         "needBearingRows": 589,
@@ -277,7 +306,9 @@
         "pureNegativeAdditionRate": 0.0213,
         "additionPrecisionAnySupport": 0.9639,
         "meanAddedTools": 0.475,
-        "meanAddedToolsOfBaseline": 0.1706
+        "meanAddedToolsOfBaseline": 0.1706,
+        "within": true,
+        "risk": 0.7092
       }
     },
     {
@@ -296,8 +327,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.95,
       "suggestionFloor": -1.5,
-      "within": true,
-      "risk": 0.9132,
+      "seen": {
+        "within": true,
+        "risk": 0.9132
+      },
       "unseen": {
         "rows": 973,
         "needBearingRows": 598,
@@ -310,7 +343,9 @@
         "pureNegativeAdditionRate": 0.0359,
         "additionPrecisionAnySupport": 0.9517,
         "meanAddedTools": 0.4933,
-        "meanAddedToolsOfBaseline": 0.1727
+        "meanAddedToolsOfBaseline": 0.1727,
+        "within": false,
+        "risk": 1.1958
       }
     },
     {
@@ -329,8 +364,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 973,
         "needBearingRows": 573,
@@ -343,7 +380,9 @@
         "pureNegativeAdditionRate": 0.0263,
         "additionPrecisionAnySupport": 0.9501,
         "meanAddedTools": 0.4676,
-        "meanAddedToolsOfBaseline": 0.1799
+        "meanAddedToolsOfBaseline": 0.1799,
+        "within": true,
+        "risk": 0.8772
       }
     },
     {
@@ -362,8 +401,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 976,
         "needBearingRows": 574,
@@ -376,7 +417,9 @@
         "pureNegativeAdditionRate": 0.0273,
         "additionPrecisionAnySupport": 0.9463,
         "meanAddedTools": 0.4693,
-        "meanAddedToolsOfBaseline": 0.1691
+        "meanAddedToolsOfBaseline": 0.1691,
+        "within": true,
+        "risk": 0.9091
       }
     },
     {
@@ -395,8 +438,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.94,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 978,
         "needBearingRows": 555,
@@ -409,7 +454,9 @@
         "pureNegativeAdditionRate": 0.0265,
         "additionPrecisionAnySupport": 0.9382,
         "meanAddedTools": 0.4693,
-        "meanAddedToolsOfBaseline": 0.181
+        "meanAddedToolsOfBaseline": 0.181,
+        "within": true,
+        "risk": 0.885
       }
     },
     {
@@ -428,8 +475,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.96,
       "suggestionFloor": -1.0,
-      "within": false,
-      "risk": 1.1594,
+      "seen": {
+        "within": false,
+        "risk": 1.1594
+      },
       "unseen": {
         "rows": 976,
         "needBearingRows": 587,
@@ -442,7 +491,9 @@
         "pureNegativeAdditionRate": 0.0142,
         "additionPrecisionAnySupport": 0.9683,
         "meanAddedTools": 0.457,
-        "meanAddedToolsOfBaseline": 0.1609
+        "meanAddedToolsOfBaseline": 0.1609,
+        "within": true,
+        "risk": 0.4717
       }
     },
     {
@@ -461,8 +512,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 977,
         "needBearingRows": 610,
@@ -475,7 +528,9 @@
         "pureNegativeAdditionRate": 0.0318,
         "additionPrecisionAnySupport": 0.9563,
         "meanAddedTools": 0.478,
-        "meanAddedToolsOfBaseline": 0.1607
+        "meanAddedToolsOfBaseline": 0.1607,
+        "within": false,
+        "risk": 1.0606
       }
     },
     {
@@ -494,8 +549,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 977,
         "needBearingRows": 605,
@@ -508,7 +565,9 @@
         "pureNegativeAdditionRate": 0.0274,
         "additionPrecisionAnySupport": 0.9528,
         "meanAddedTools": 0.4841,
-        "meanAddedToolsOfBaseline": 0.1679
+        "meanAddedToolsOfBaseline": 0.1679,
+        "within": true,
+        "risk": 0.9132
       }
     },
     {
@@ -527,8 +586,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 979,
         "needBearingRows": 567,
@@ -541,7 +602,9 @@
         "pureNegativeAdditionRate": 0.0297,
         "additionPrecisionAnySupport": 0.9449,
         "meanAddedTools": 0.4535,
-        "meanAddedToolsOfBaseline": 0.1685
+        "meanAddedToolsOfBaseline": 0.1685,
+        "within": true,
+        "risk": 0.9887
       }
     },
     {
@@ -560,8 +623,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 981,
         "needBearingRows": 574,
@@ -574,7 +639,9 @@
         "pureNegativeAdditionRate": 0.0221,
         "additionPrecisionAnySupport": 0.9499,
         "meanAddedTools": 0.4791,
-        "meanAddedToolsOfBaseline": 0.1713
+        "meanAddedToolsOfBaseline": 0.1713,
+        "within": true,
+        "risk": 0.7375
       }
     },
     {
@@ -593,8 +660,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.95,
       "suggestionFloor": -1.5,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 975,
         "needBearingRows": 605,
@@ -607,7 +676,9 @@
         "pureNegativeAdditionRate": 0.0357,
         "additionPrecisionAnySupport": 0.9587,
         "meanAddedTools": 0.4821,
-        "meanAddedToolsOfBaseline": 0.1641
+        "meanAddedToolsOfBaseline": 0.1641,
+        "within": false,
+        "risk": 1.1905
       }
     },
     {
@@ -626,8 +697,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 982,
         "needBearingRows": 572,
@@ -640,7 +713,9 @@
         "pureNegativeAdditionRate": 0.0256,
         "additionPrecisionAnySupport": 0.9539,
         "meanAddedTools": 0.4745,
-        "meanAddedToolsOfBaseline": 0.1904
+        "meanAddedToolsOfBaseline": 0.1904,
+        "within": true,
+        "risk": 0.8547
       }
     },
     {
@@ -659,8 +734,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.95,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9422,
+      "seen": {
+        "within": true,
+        "risk": 0.9422
+      },
       "unseen": {
         "rows": 976,
         "needBearingRows": 614,
@@ -673,7 +750,9 @@
         "pureNegativeAdditionRate": 0.0278,
         "additionPrecisionAnySupport": 0.9653,
         "meanAddedTools": 0.4877,
-        "meanAddedToolsOfBaseline": 0.1701
+        "meanAddedToolsOfBaseline": 0.1701,
+        "within": true,
+        "risk": 0.9259
       }
     },
     {
@@ -692,8 +771,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.5,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 976,
         "needBearingRows": 608,
@@ -706,7 +787,9 @@
         "pureNegativeAdditionRate": 0.037,
         "additionPrecisionAnySupport": 0.953,
         "meanAddedTools": 0.499,
-        "meanAddedToolsOfBaseline": 0.1762
+        "meanAddedToolsOfBaseline": 0.1762,
+        "within": false,
+        "risk": 1.2346
       }
     },
     {
@@ -725,8 +808,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.96,
       "suggestionFloor": -0.5,
-      "within": false,
-      "risk": 1.0364,
+      "seen": {
+        "within": false,
+        "risk": 1.0364
+      },
       "unseen": {
         "rows": 976,
         "needBearingRows": 605,
@@ -739,7 +824,9 @@
         "pureNegativeAdditionRate": 0.019,
         "additionPrecisionAnySupport": 0.9692,
         "meanAddedTools": 0.4375,
-        "meanAddedToolsOfBaseline": 0.1547
+        "meanAddedToolsOfBaseline": 0.1547,
+        "within": true,
+        "risk": 0.6349
       }
     },
     {
@@ -758,8 +845,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 976,
         "needBearingRows": 604,
@@ -772,7 +861,9 @@
         "pureNegativeAdditionRate": 0.0282,
         "additionPrecisionAnySupport": 0.9603,
         "meanAddedTools": 0.4908,
-        "meanAddedToolsOfBaseline": 0.1762
+        "meanAddedToolsOfBaseline": 0.1762,
+        "within": true,
+        "risk": 0.939
       }
     },
     {
@@ -791,8 +882,10 @@
       "needPassRate": 0.88,
       "precisionTarget": 0.93,
       "suggestionFloor": -1.5,
-      "within": true,
-      "risk": 0.9223,
+      "seen": {
+        "within": true,
+        "risk": 0.9223
+      },
       "unseen": {
         "rows": 970,
         "needBearingRows": 617,
@@ -805,7 +898,9 @@
         "pureNegativeAdditionRate": 0.0314,
         "additionPrecisionAnySupport": 0.9651,
         "meanAddedTools": 0.4948,
-        "meanAddedToolsOfBaseline": 0.1629
+        "meanAddedToolsOfBaseline": 0.1629,
+        "within": false,
+        "risk": 1.0463
       }
     },
     {
@@ -824,8 +919,10 @@
       "needPassRate": 0.92,
       "precisionTarget": 0.94,
       "suggestionFloor": -1.0,
-      "within": true,
-      "risk": 0.9662,
+      "seen": {
+        "within": true,
+        "risk": 0.9662
+      },
       "unseen": {
         "rows": 978,
         "needBearingRows": 590,
@@ -838,7 +935,9 @@
         "pureNegativeAdditionRate": 0.0364,
         "additionPrecisionAnySupport": 0.9488,
         "meanAddedTools": 0.4939,
-        "meanAddedToolsOfBaseline": 0.1677
+        "meanAddedToolsOfBaseline": 0.1677,
+        "within": false,
+        "risk": 1.2121
       }
     }
   ],

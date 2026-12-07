@@ -14,7 +14,7 @@ import {
   toolRouterFeatures,
 } from './toolRouter';
 import { augmentToolSelection } from './toolRetrieval';
-import { campusInfoPrelude, selectTools } from './tools';
+import { campusInfoPrelude, personalSlotSelect, scheduleIntent, selectTools, studyPlanSelect } from './tools';
 
 const root = new URL('../../../../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root));
@@ -214,14 +214,15 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
     expect(parity.repertoire.everyOtherCodePointIsReadAlike).toBe(true);
   });
 
-  it('reproduces the reference scores and selections of the training pipeline on a validation sample', () => {
+  it('reproduces the reference scores and what the router decides of the selection on a validation sample', () => {
     const texts = new Map([...jsonl('data/validation.jsonl'), ...jsonl('data/shift.jsonl')]
       .map((row) => [row.id, row.text as string]));
     const sample = jsonl('reports/parity-sample.jsonl') as {
       id: string; logits: Record<string, number>; need: number | null; labels: string[]; question?: string;
-      rule: string[]; skip: (keyof typeof TOOL_ROUTER_DOMAINS)[]; suggested: string[]; final: string[];
+      eligible: boolean; rule: string[]; skip: (keyof typeof TOOL_ROUTER_DOMAINS)[]; suggested: string[]; final: string[];
     }[];
     expect(sample.length).toBeGreaterThanOrEqual(400);
+    let asked = 0;
     for (const expected of sample) {
       const text = texts.get(expected.id) as string;
       // The reference scores what selectTools() hands the router, recorded where it is not the row text.
@@ -233,13 +234,140 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
       if (expected.need === null) expect(need).toBeNull();
       else expect(need).toBeCloseTo(expected.need, 6);
       expect(routeToolLabels(question)).toEqual(expected.labels);
-      // The whole selection: the rule layer, the reviewed suggestions and the student's own readers.
-      expect(selectTools(text, false, 'pu')).toEqual(expected.final);
+      // The router's part of the selection, from the rule-layer facts recorded with the sample: the rule
+      // list, whether selectTools() asked the router, the labels it skipped and what the first retriever
+      // suggested. The rule layer is edited without a new model, so the sample does not call it; the
+      // examples of the next block call selectTools() itself.
+      expect([expected.id, typeof expected.eligible]).toEqual([expected.id, 'boolean']);
+      const built = expected.eligible
+        ? augmentWithToolRouter(question, expected.rule, expected.skip, expected.suggested) : expected.rule;
+      expect([expected.id, built]).toEqual([expected.id, expected.final]);
+      if (expected.eligible) asked += 1;
     }
+    expect(asked).toBeGreaterThanOrEqual(400);
+    expect(sample.some((row) => !row.eligible)).toBe(true);
     expect(sample.some((row) => row.suggested.length > 0 && row.suggested.some((name) => !row.final.includes(name))))
       .toBe(true);
     expect(sample.some((row) => row.final.length > row.rule.length + row.suggested.length)).toBe(true);
+    // A list the router's readers fill to the limit of eight tools.
+    expect(sample.some((row) => row.eligible && row.final.length === 8 && row.rule.length < 8)).toBe(true);
     expect(sample.some((row) => row.question !== undefined && row.question !== texts.get(row.id))).toBe(true);
+  });
+});
+
+// After the acceptance, main changed the rule layer. The model was kept and the merged tree was measured
+// again on training and calibration rows only; reports/merged-main/ is the record of that day.
+describe('recorded re-check of the accepted model on the rule layer merged from main', () => {
+  const model = digest(read(modelPath));
+  const plan = digest(read(round + 'acceptance-plan.json'));
+  const accepted = 'c7b94826a1d22cb1caf259a341c596ae9ef98ac0';
+  const main = 'bb7c4fdff9a0828d0e9fd2b4ab7691d1e4921765';
+  const merged = (name: string) => json('reports/merged-main/' + name);
+  const calibration = ['validation', 'shift'];
+  const dataFile = (name: string) => round + 'data/' + name + '.jsonl';
+  const everyFile = ['train', 'train-personas', ...calibration].map(dataFile).sort();
+  const frozen = (data: Record<string, string>) =>
+    Object.fromEntries(Object.keys(data).map((path) => [path, digest(read(path))]));
+
+  it('never read the held-out set and measured this artifact under the plan', () => {
+    const heldout = json('acceptance-plan.json').heldout as { path: string; sha256: string };
+    const comparisons = calibration.flatMap((name) => ['compare-main-' + name, 'compare-accepted-' + name]);
+    for (const name of ['drift', 'invariants-main', 'parity', ...comparisons]) {
+      const report = merged(name + '.json');
+      expect(Object.keys(report.data).length).toBeGreaterThan(0);
+      expect(Object.keys(report.data)).not.toContain(heldout.path);
+      expect(Object.values(report.data)).not.toContain(heldout.sha256);
+      expect([name, report.data]).toEqual([name, frozen(report.data)]);
+      const measured = name === 'drift' ? report.modelSha256.workingTree : report.modelSha256;
+      expect([name, measured]).toEqual([name, model]);
+      if (name !== 'parity') expect([name, report.acceptancePlanSha256]).toEqual([name, plan]);
+    }
+    for (const name of ['drift', 'map-skip-study', 'shadow-fit', ...comparisons])
+      expect([name, merged(name + '.json').heldoutUsed]).toEqual([name, false]);
+  });
+
+  it('measured one tree, which differs from the accepted one in two files of main', () => {
+    const drift = merged('drift.json');
+    const sources: Record<string, string> = drift.candidateSources;
+    expect(merged('parity.json').candidateSources).toEqual(sources);
+    expect(merged('invariants-main.json').candidateSources).toEqual(sources);
+    for (const name of calibration) {
+      expect(merged('compare-main-' + name + '.json').sources.candidateFiles).toEqual(sources);
+      expect(merged('compare-accepted-' + name + '.json').sources.candidateFiles).toEqual(sources);
+    }
+    const then: Record<string, string> = json('reports/parity.json').candidateSources;
+    const differing = Object.keys(sources).filter((source) => sources[source] !== then[source]).sort();
+    expect(Object.keys(then).sort()).toEqual(Object.keys(sources).sort());
+    expect(differing).toEqual(['apps/web/src/lib/nuni/assistantV2/tools.ts', 'packages/shared/src/providenceCampusMap.ts']);
+    expect(Object.keys(drift.sourcesThatDiffer).sort()).toEqual(differing);
+    expect(drift.acceptedRef).toBe(accepted);
+    expect(drift.modelUnchanged).toBe(true);
+    // The router itself is the accepted one.
+    expect(merged('parity.json').runtimeSha256).toBe(json('reports/parity.json').runtimeSha256);
+  });
+
+  it('stays within the limits the operating point was chosen under, against main without the router', () => {
+    const limits = json('reports/training.json').search.limits as Record<string, number>;
+    expect(limits).toEqual({ pureNegativeAdditionRate: 0.03, regressionRate: 0.006, supportedAdditions: 0.88 });
+    for (const name of calibration) {
+      const report = merged('compare-main-' + name + '.json');
+      expect(report.baselineRef).toBe(main);
+      expect(Object.keys(report.data)).toEqual([dataFile(name)]);
+      const { G1_fullyServed, G2_regressions, G3_negatives, G3b_additionPrecision, G4_invariants } = report.gates;
+      expect([G1_fullyServed.level, G1_fullyServed.pass]).toEqual(['runner', true]);
+      expect(G3_negatives.share).toBeLessThanOrEqual(limits.pureNegativeAdditionRate);
+      expect(G2_regressions.share).toBeLessThanOrEqual(limits.regressionRate);
+      expect(G3b_additionPrecision.precision).toBeGreaterThanOrEqual(limits.supportedAdditions);
+      expect(G4_invariants.violations).toBe(0);
+    }
+  });
+
+  it('holds the invariants of the plan against main and agrees with the reference on every row', () => {
+    const rows = artifact.training.trainRows + artifact.training.validationRows;
+    const invariants = merged('invariants-main.json');
+    expect(invariants.baselineRef).toBe(main);
+    expect(Object.keys(invariants.data).sort()).toEqual(everyFile);
+    expect([invariants.rows, invariants.violations, invariants.pass]).toEqual([rows, 0, true]);
+    const parity = merged('parity.json');
+    expect(Object.keys(parity.data).sort()).toEqual(everyFile);
+    expect([parity.rows, parity.comparedSelections, parity.rowsWithDifferentLogitsOrLabels, parity.pass])
+      .toEqual([rows, rows, 0, true]);
+  });
+
+  it('names every row that the accepted selection served and the merged one does not', () => {
+    const drift = merged('drift.json');
+    expect(Object.keys(drift.data).sort()).toEqual(everyFile);
+    expect(drift.total.rows).toBe(artifact.training.trainRows + artifact.training.validationRows);
+    expect(drift.total.selectionChangedWithTheSameRuleLayer).toBe(0);
+    expect(drift.total.routerNoLongerConsulted).toBe(0);
+    expect(drift.total.withAdditionsNow).toBeLessThanOrEqual(drift.total.withAdditionsByAccepted);
+    expect(drift.total.servedNow - drift.total.servedByAccepted).toBe(drift.total.gained.length - drift.total.lost.length);
+    for (const name of calibration) {
+      // Against the accepted commit the comparison is a list of what main changed, not a gate run.
+      const report = merged('compare-accepted-' + name + '.json');
+      expect(report.baselineRef).toBe(accepted);
+      expect(report.gates.G2_regressions.ids).toEqual(drift.files[dataFile(name)].lost);
+      expect(Object.keys(report.gates.G4_invariants.byInvariant).every((invariant) => [
+        'rule layer differs from the baseline rule layer',
+        'the student added a tool on a dedicated, order, study-plan or schedule route',
+      ].includes(invariant))).toBe(true);
+      expect(report.gates.G4_invariants.byInvariant['rule layer differs from the baseline rule layer'].rows)
+        .toBe(drift.files[dataFile(name)].ruleLayerChanged);
+    }
+  });
+
+  it('records that training again on the merged rule layer chooses the accepted model', () => {
+    const shadow = merged('shadow-fit.json');
+    expect(shadow.accepted.modelId).toBe(artifact.modelId);
+    expect(shadow.accepted.modelSha256).toBe(model);
+    expect(shadow.ruleLayerSnapshot.accepted.sha256).toBe(digest(read(round + 'data/validation-rule-layer.json')));
+    expect([shadow.sameSelectedSettings, shadow.sameThresholds, shadow.sameVocabularyNeedHeadAndLabelHeads])
+      .toEqual([true, true, true]);
+    expect(shadow.shadow.selected).toEqual(json('reports/training.json').selected);
+    expect([shadow.shadow.committed, shadow.shadow.shipped]).toEqual([false, false]);
+    expect(shadow.decisionRule.writtenBeforeTheFitHadAResult).toBe(true);
+    const study = merged('map-skip-study.json');
+    expect([study.total.lostAnyTool, study.total.otherDifferences]).toEqual([0, 0]);
   });
 });
 
@@ -263,16 +391,26 @@ describe('tool selection with the trained router', () => {
   const personalSlot = ['get_today_context', 'get_due_work', 'get_day_overview', 'get_course_work', 'find_free_time',
     'propose_personal_event', 'propose_study_plan'];
   // The router alone would add the reader named last to the list the rule layer chose; selectTools()
-  // does not ask it on these routes. Taking one guard out fails the first row of its route; the second
-  // planning rows also state a schedule intent and fail once the planning guards go together.
-  it.each<[string, string, string[], string]>([
-    ['study-plan', '微積分講義放哪 幫我排這週念完', studyPlan, 'get_materials'],
-    ['study-plan', '熱舞社最近有在收人嗎 另外幫我排讀書', studyPlan, 'list_clubs'],
-    ['personal-slot', '明晚七點要去聽講座幫我記下來，講座在哪裡辦', personalSlot, 'get_campus_events'],
-    ['personal-slot', '學生證不見了有人撿到嗎 另外幫我留一小時讀書', personalSlot, 'get_lost_found'],
-    ['notification', '有什麼未讀通知，順便看熱舞社最近有在收人嗎', generic, 'list_clubs'],
-    ['notification', '有通知嗎？我訂的餐到了沒', generic, 'list_food_orders'],
-  ])('leaves a %s route as the rule layer chose it: %s', (_route, question, chosen, reader) => {
+  // does not ask it on these routes. Each row states what studyPlanSelect, scheduleIntent and
+  // personalSlotSelect answer for it, so a request the rule layer comes to read differently fails as an
+  // example that no longer reaches its guard, not as a fault of the router. The first row of the study-plan
+  // and of the personal-slot route is held by that one guard: taking it out of selectTools() fails the row.
+  // Whatever states a schedule intent also meets one of the other two predicates (every pattern of
+  // scheduleIntent is a case of one of theirs), so that guard decides no request by itself; the second
+  // planning rows state one and fail once the planning guards go together.
+  // The first personal-slot row once read 明晚七點要去聽講座幫我記下來，講座在哪裡辦. Since commit b2e129d an
+  // evening time alone makes no personal slot: the request has to keep the time or name the user's own
+  // study work. That request does neither, so it reaches the router with the generic list, and the rule
+  // layer offers it no propose_personal_event.
+  it.each<[string, string, [boolean, boolean, boolean], string[], string]>([
+    ['study-plan', '微積分講義放哪 幫我排這週念完', [true, false, false], studyPlan, 'get_materials'],
+    ['study-plan', '熱舞社最近有在收人嗎 另外幫我排讀書', [true, true, false], studyPlan, 'list_clubs'],
+    ['personal-slot', '明晚七點要讀書幫我記下來，講座在哪裡辦', [false, false, true], personalSlot, 'get_campus_events'],
+    ['personal-slot', '學生證不見了有人撿到嗎 另外幫我留一小時讀書', [false, true, true], personalSlot, 'get_lost_found'],
+    ['notification', '有什麼未讀通知，順便看熱舞社最近有在收人嗎', [false, false, false], generic, 'list_clubs'],
+    ['notification', '有通知嗎？我訂的餐到了沒', [false, false, false], generic, 'list_food_orders'],
+  ])('leaves a %s route as the rule layer chose it: %s', (_route, question, predicates, chosen, reader) => {
+    expect([studyPlanSelect(question), scheduleIntent(question), personalSlotSelect(question)]).toEqual(predicates);
     expect(augmentWithToolRouter(question, chosen)).toContain(reader);
     expect(selectTools(question, false)).toEqual(chosen);
   });

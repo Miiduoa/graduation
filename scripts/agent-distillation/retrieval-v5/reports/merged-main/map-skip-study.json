@@ -1,0 +1,46 @@
+{
+ "format": "nuni-retrieval-v5-map-skip-study-v1",
+ "sources": "working tree",
+ "heldoutUsed": false,
+ "files": {
+  "data/validation.jsonl": {
+   "rows": 2938,
+   "reachTheRouter": 2865,
+   "skippedByEarlierCondition": 73,
+   "skippedByFinalCondition": 7,
+   "noLongerSkipped": 66,
+   "gainedMapReader": 14,
+   "gainedWhereRequired": 12,
+   "gainedWhereOptional": 1,
+   "gainedWhereNotNeeded": 1,
+   "lostAnyTool": 0,
+   "otherDifferences": 0
+  },
+  "data/shift.jsonl": {
+   "rows": 1954,
+   "reachTheRouter": 1907,
+   "skippedByEarlierCondition": 43,
+   "skippedByFinalCondition": 4,
+   "noLongerSkipped": 39,
+   "gainedMapReader": 13,
+   "gainedWhereRequired": 13,
+   "gainedWhereOptional": 0,
+   "gainedWhereNotNeeded": 0,
+   "lostAnyTool": 0,
+   "otherDifferences": 0
+  }
+ },
+ "total": {
+  "rows": 4892,
+  "reachTheRouter": 4772,
+  "skippedByEarlierCondition": 116,
+  "skippedByFinalCondition": 11,
+  "noLongerSkipped": 105,
+  "gainedMapReader": 27,
+  "gainedWhereRequired": 25,
+  "gainedWhereOptional": 1,
+  "gainedWhereNotNeeded": 1,
+  "lostAnyTool": 0,
+  "otherDifferences": 0
+ }
+}

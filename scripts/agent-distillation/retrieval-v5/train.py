@@ -38,6 +38,8 @@ from router_features import (FEATURE_VERSION, LABEL_OF_TOOL, MAX_TOOLS, ROUTED_L
                              score_need, select)
 
 ROOT = Path(__file__).resolve().parents[3]
+# Read once, by the comparison of evaluate.mjs that reports/heldout.json records. Nothing here reads it.
+HELDOUT = Path(__file__).resolve().parent / "heldout" / "heldout.jsonl"
 LABELS = list(ROUTED_LABELS)
 MAX_LABELS = 3
 # A feature must occur in at least this many training rows; the first value is the widest vocabulary.
@@ -84,6 +86,8 @@ def relative(path: Path) -> str:
 
 
 def read_jsonl(path: Path) -> list[dict]:
+    if path.resolve() == HELDOUT:
+        raise SystemExit("the held-out set is never read by training, scoring or cross-validation")
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
@@ -123,14 +127,18 @@ def cross_job(job):
     rule_layer, coverage, groups, unseen, calibration_scores, (logits, need, scored) = job
     point, thresholds, outcome, _ = Validation(groups, rule_layer, coverage).choose(*calibration_scores)
     usable = scored if point["needBoundary"] is None else scored & (need >= point["needBoundary"])
-    check = Validation([("unseen", unseen)], rule_layer, coverage).simulate(
-        logits, scored, usable, thresholds, point["suggestionFloor"])["groups"]["unseen"]
+    counted = Validation([("unseen", unseen)], rule_layer, coverage).simulate(
+        logits, scored, usable, thresholds, point["suggestionFloor"])
+    check = counted["groups"]["unseen"]
+    # `seen` is the chosen point on the rows it was chosen from; `unseen` holds the same limits on the other half.
     return {"needPassRate": point["needPassRate"], "precisionTarget": point["precisionTarget"],
-            "suggestionFloor": point["suggestionFloor"], "within": outcome["within"], "risk": outcome["risk"],
-            "unseen": {key: check[key] for key in (
+            "suggestionFloor": point["suggestionFloor"],
+            "seen": {"within": outcome["within"], "risk": outcome["risk"]},
+            "unseen": {**{key: check[key] for key in (
                 "rows", "needBearingRows", "servedByBaseline", "servedWithStudent", "regressions", "regressionRate",
                 "pureNegativeRows", "pureNegativeRowsWithAdditions", "pureNegativeAdditionRate",
-                "additionPrecisionAnySupport", "meanAddedTools", "meanAddedToolsOfBaseline")}}
+                "additionPrecisionAnySupport", "meanAddedTools", "meanAddedToolsOfBaseline")},
+                "within": counted["within"], "risk": counted["risk"]}}
 
 
 def fit_job(job):
@@ -731,7 +739,7 @@ def command_crossvalidate(args) -> int:
     column = lambda key: np.array([result["unseen"][key] for result in results])
     negatives, regressions = column("pureNegativeAdditionRate"), column("regressionRate")
     report = {
-        "format": "nuni-retrieval-v5-calibration-cv-v1",
+        "format": "nuni-retrieval-v5-calibration-cv-v2",
         "modelId": model["modelId"], "modelSha256": sha256(args.model),
         "data": {"validation": {relative(file): sha256(file) for file in args.validation},
                  "ruleLayer": {relative(args.rule_layer): sha256(args.rule_layer)}},
@@ -742,8 +750,10 @@ def command_crossvalidate(args) -> int:
         "limits": {"calibration": {"pureNegativeAdditionRate": MAX_NEGATIVE_ADDITION_RATE,
                                    "regressionRate": MAX_REGRESSION_RATE, "supportedAdditions": MIN_SUPPORTED_ADDITIONS},
                    "acceptance": ACCEPTANCE_LIMITS},
+        "seenRows": {"splitsWhereTheChosenPointIsWithinCalibrationLimits": sum(
+            bool(result["seen"]["within"]) for result in results)},
         "unseenHalf": {
-            "splitsWithinCalibrationLimits": sum(result["within"] for result in results),
+            "splitsWithinCalibrationLimits": sum(bool(result["unseen"]["within"]) for result in results),
             "pureNegativeAdditionRate": {"mean": round(float(negatives.mean()), 4), "max": round(float(negatives.max()), 4),
                                          "splitsAboveAcceptanceLimit": int((
                                              negatives > ACCEPTANCE_LIMITS["pureNegativeAdditionRate"]).sum())},

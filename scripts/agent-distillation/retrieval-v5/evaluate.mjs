@@ -4,7 +4,8 @@
  *   node evaluate.mjs parity  --data FILE [--data FILE] --python-scores FILE --output FILE
  *   node evaluate.mjs compare --baseline SHA --data FILE --output FILE [--rows FILE] [--no-runner] [--near FILE ...]
  *   node evaluate.mjs invariants --baseline SHA --data FILE [--data FILE] --output FILE
- *   node evaluate.mjs fresh   --report FILE [--report FILE]
+ *   node evaluate.mjs drift   --accepted SHA --data FILE [--data FILE] --output FILE
+ *   node evaluate.mjs fresh   [--ref SHA] --report FILE [--report FILE]
  *
  * `compare` runs selectTools() and the assistant runner of the baseline commit and
  * of the working tree on the same rows. It scores tool availability only: no
@@ -15,10 +16,15 @@
  * `invariants` checks the G4 invariants alone, for the training and validation rows.
  * `parity` compares the runtime with the Python reference: logits on the question the
  * router is given, the list selectTools() returns, and how each code point is read.
+ * `drift` is for a rule layer that changed after the acceptance: it lists how selectTools() of the
+ * accepted commit differs from the working tree on training and validation rows, and refuses the
+ * held-out set.
  * Every report records the digest of each repository source its candidate was bundled
  * from. `fresh` reads those back and fails when a file of the working tree has another
- * digest, so reports are not committed for sources they were not measured on.
+ * digest, so reports are not committed for sources they were not measured on. With `--ref`
+ * it compares with the files of that commit instead: the sources a report was measured on.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -101,6 +107,13 @@ function invariantViolations(text, selection, marker, labelOfTool, baselineModul
   return { found, onRowTextOnly: addedTools.length > 0 && marker.eligible && !protectedRoute && planned(text) };
 }
 
+/** Every violated row of each invariant, so a run against another baseline can be read in full. */
+function byInvariant(violations) {
+  const found = {};
+  for (const { id, invariant } of violations) (found[invariant] ??= []).push(id);
+  return Object.fromEntries(Object.entries(found).map(([invariant, ids]) => [invariant, { rows: ids.length, ids }]));
+}
+
 /** Small seeded generator so the bootstrap interval is reproducible. */
 export function mulberry32(seed) {
   let state = seed >>> 0;
@@ -146,16 +159,31 @@ async function withTemporary(callback) {
   finally { await rm(directory, { recursive: true, force: true }); }
 }
 
-async function readRows(files) {
+const HELDOUT_REFUSAL = 'this is the held-out set: it was evaluated once (reports/heldout.json) and is not read again; ' +
+  'see README, 驗收之後';
+
+/** Rows of the given files. The held-out set was read once, by the comparison that reports/heldout.json
+ * records; a later read is a new look at the same rows, so every command refuses it and `compare` takes
+ * it only when asked with --read-heldout. The file is recognised by its path or its digest before a
+ * row of it is parsed. */
+async function readRows(files, { heldout = 'refuse' } = {}) {
+  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
   const rows = [], fingerprints = {};
+  let heldoutUsed = false;
   for (const file of files) {
     const absolute = path.resolve(file);
-    fingerprints[path.relative(root, absolute).split(path.sep).join('/')] = sha256(await readFile(absolute));
+    const name = path.relative(root, absolute).split(path.sep).join('/');
+    if (name === plan.heldout.path && heldout !== 'read') throw new Error(HELDOUT_REFUSAL);
+    fingerprints[name] = sha256(await readFile(absolute));
+    if (name === plan.heldout.path || fingerprints[name] === plan.heldout.sha256) {
+      if (heldout !== 'read') throw new Error(HELDOUT_REFUSAL);
+      heldoutUsed = true;
+    }
     rows.push(...await readJsonl(absolute));
   }
   const ids = new Set(rows.map((row) => row.id));
   if (ids.size !== rows.length) throw new Error('duplicate row ids');
-  return { rows, fingerprints };
+  return { rows, fingerprints, heldoutUsed };
 }
 
 function splitSentinel(selection) {
@@ -292,11 +320,11 @@ async function parity({ data, pythonScores, output }) {
   });
 }
 
-async function compare({ baseline, data, output, rows: rowsOutput, runner, near = [] }) {
+async function compare({ baseline, data, output, rows: rowsOutput, runner, near = [], readHeldout = false }) {
   const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
   const coverage = plan.harness.coverage;
   const routed = new Set(Object.keys(coverage));
-  const { rows, fingerprints } = await readRows(data);
+  const { rows, fingerprints, heldoutUsed } = await readRows(data, { heldout: readHeldout ? 'read' : 'refuse' });
   const report = await withTemporary(async (directory) => {
     const file = (name) => path.join(directory, name + '.mjs');
     const before = await loadSystem({ ref: baseline, student: 'real', outfile: file('before') });
@@ -402,7 +430,8 @@ async function compare({ baseline, data, output, rows: rowsOutput, runner, near 
         pass: added.length > 0 && count(added, (item) => item.supported) >= 0.8 * added.length,
       },
       G4_invariants: {
-        violations: violations.length, examples: violations.slice(0, 20), pass: violations.length === 0,
+        violations: violations.length, byInvariant: byInvariant(violations), examples: violations.slice(0, 20),
+        pass: violations.length === 0,
         route: 'judged on the question the baseline rule layer reads, after it has removed declined planning once',
         studentAddedWhereOnlyTheRowTextReadsAsAPlan: { rows: plannedAsWritten.length, ids: plannedAsWritten },
         notJudged: NOT_JUDGED_BY_G4,
@@ -529,9 +558,13 @@ async function compare({ baseline, data, output, rows: rowsOutput, runner, near 
     }
     const modelBytes = await readFile(path.join(root, routerModelPath));
     return {
-      format: 'nuni-retrieval-v5-comparison-v1',
+      format: 'nuni-retrieval-v5-comparison-v2',
       scope: 'synthetic tool availability with the real selectTools() and assistant runner; not model answers, tool arguments, tool execution or task completion',
-      baselineRef: baseline, data: fingerprints, rows: results.length,
+      // The thresholds of the gates are the plan's, whatever rows they are computed on.
+      role: heldoutUsed
+        ? 'a comparison on the held-out set: the gates below are the ones the plan decides by'
+        : 'a comparison on training or calibration rows: the gates below show the thresholds of the plan for reference and decide nothing',
+      heldoutUsed, baselineRef: baseline, data: fingerprints, rows: results.length,
       modelId: JSON.parse(modelBytes).modelId, modelSha256: sha256(modelBytes),
       runtimeSha256: sha256(await readFile(path.join(root, routerPath))),
       acceptancePlanSha256: sha256(await readFile(path.join(here, 'acceptance-plan.json'))),
@@ -589,14 +622,15 @@ async function invariants({ baseline, data, output }) {
     }
     const modelBytes = await readFile(path.join(root, routerModelPath));
     return {
-      format: 'nuni-retrieval-v5-invariants-v2',
+      format: 'nuni-retrieval-v5-invariants-v3',
       scope: 'the G4 invariants of the acceptance plan on training and validation rows, selection level',
       baselineRef: baseline, data: fingerprints, rows: rows.length, eligibleRows: eligible,
       rowsWhereTheCandidateStudentAdded: added,
       modelId: JSON.parse(modelBytes).modelId, modelSha256: sha256(modelBytes),
       runtimeSha256: sha256(await readFile(path.join(root, routerPath))),
       acceptancePlanSha256: sha256(await readFile(path.join(here, 'acceptance-plan.json'))),
-      violations: violations.length, examples: violations.slice(0, 20), pass: violations.length === 0,
+      violations: violations.length, violationsByInvariant: byInvariant(violations),
+      examples: violations.slice(0, 20), pass: violations.length === 0,
       route: 'judged on the question the baseline rule layer reads, after it has removed declined planning once',
       studentAddedWhereOnlyTheRowTextReadsAsAPlan: { rows: plannedAsWritten.length, ids: plannedAsWritten },
       notJudged: NOT_JUDGED_BY_G4,
@@ -610,9 +644,99 @@ async function invariants({ baseline, data, output }) {
   if (!report.pass) process.exitCode = 1;
 }
 
-/** Were these reports measured on the sources of the working tree? */
-async function fresh({ reports }) {
+/** What a rule layer that changed after the acceptance does to the selections.
+ *
+ * selectTools() of the accepted commit against the working tree, selection level, on training and
+ * validation rows: where the rule layer, the router's eligibility and the final list differ, and which
+ * rows gain or lose a required source by it. The held-out set is refused: it was used once. */
+async function drift({ accepted, data, output }) {
+  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
+  const coverage = plan.harness.coverage;
+  const routed = new Set(Object.keys(coverage));
+  const same = (left, right) => left.length === right.length && left.every((name, index) => name === right[index]);
+  if (data.some((file) => path.relative(root, path.resolve(file)).split(path.sep).join('/') === plan.heldout.path))
+    throw new Error(HELDOUT_REFUSAL);
+  const report = await withTemporary(async (directory) => {
+    const load = (ref, student, name) => loadSystem({ ref, student, outfile: path.join(directory, name + '.mjs') });
+    const then = { real: await load(accepted, 'real', 'then'), rules: await load(accepted, 'identity', 'then-rules'),
+      mark: await load(accepted, 'sentinel', 'then-mark') };
+    const now = { real: await load(null, 'real', 'now'), rules: await load(null, 'identity', 'now-rules'),
+      mark: await load(null, 'sentinel', 'now-mark') };
+    const select = (system, text) => system.module.selectTools(text, false, SCHOOL);
+    const empty = () => ({ rows: 0, ruleLayerChanged: 0, selectionChanged: 0, selectionChangedWithTheSameRuleLayer: 0,
+      routerNewlyConsulted: 0, routerNoLongerConsulted: 0,
+      needBearingRows: 0, servedByAccepted: 0, servedNow: 0, gained: [], lost: [],
+      rowsThatNeedNothing: 0, withAdditionsByAccepted: 0, withAdditionsNow: 0 });
+    const files = {}, fingerprints = {}, total = empty();
+    for (const file of data) {
+      const absolute = path.resolve(file);
+      const name = path.relative(root, absolute).split(path.sep).join('/');
+      fingerprints[name] = sha256(await readFile(absolute));
+      if (fingerprints[name] === plan.heldout.sha256) throw new Error(HELDOUT_REFUSAL);
+      const count = empty();
+      for (const row of await readJsonl(absolute)) {
+        const { required, optional } = gold(row);
+        const need = required.filter((source) => routed.has(source));
+        const rule = [select(then.rules, row.text), select(now.rules, row.text)];
+        const final = [select(then.real, row.text), select(now.real, row.text)];
+        const consulted = [select(then.mark, row.text), select(now.mark, row.text)].map((list) => list.includes('__eligible__'));
+        const served = final.map((list) => need.every((source) => coverage[source].some((tool) => list.includes(tool))));
+        count.rows++;
+        if (!same(rule[0], rule[1])) count.ruleLayerChanged++;
+        if (!same(final[0], final[1])) {
+          count.selectionChanged++;
+          if (same(rule[0], rule[1])) count.selectionChangedWithTheSameRuleLayer++;
+        }
+        if (consulted[1] && !consulted[0]) count.routerNewlyConsulted++;
+        if (consulted[0] && !consulted[1]) count.routerNoLongerConsulted++;
+        if (need.length) {
+          count.needBearingRows++;
+          if (served[0]) count.servedByAccepted++;
+          if (served[1]) count.servedNow++;
+          if (served[1] && !served[0]) count.gained.push(row.id);
+          if (served[0] && !served[1]) count.lost.push(row.id);
+        }
+        if (!required.length && !optional.length) {
+          count.rowsThatNeedNothing++;
+          if (final[0].length > rule[0].length) count.withAdditionsByAccepted++;
+          if (final[1].length > rule[1].length) count.withAdditionsNow++;
+        }
+      }
+      files[name] = count;
+      for (const [key, value] of Object.entries(count)) total[key] = Array.isArray(value) ? [...total[key], ...value] : total[key] + value;
+    }
+    const differing = {};
+    for (const source of new Set([...Object.keys(then.real.inputs), ...Object.keys(now.real.inputs)]))
+      if (then.real.inputs[source] !== now.real.inputs[source])
+        differing[source] = { accepted: then.real.inputs[source] ?? null, workingTree: now.real.inputs[source] ?? null };
+    return {
+      format: 'nuni-retrieval-v5-drift-v1',
+      scope: "selectTools(text, false, 'pu') of the accepted commit against the working tree, selection level; " +
+        'a required source counts as served when one of its covering tools is in the list',
+      acceptedRef: accepted, data: fingerprints, heldoutUsed: false,
+      modelSha256: { accepted: then.real.inputs[routerModelPath], workingTree: now.real.inputs[routerModelPath] },
+      modelUnchanged: then.real.inputs[routerModelPath] === now.real.inputs[routerModelPath],
+      acceptancePlanSha256: sha256(await readFile(path.join(here, 'acceptance-plan.json'))),
+      sourcesThatDiffer: differing, files, total,
+      candidateSources: now.real.inputs,
+      languageModelCalled: false, liveUserDataUsed: false,
+    };
+  });
+  await mkdir(path.dirname(output), { recursive: true });
+  await writeFile(output, JSON.stringify(report, null, 1) + '\n');
+  const { rows, ruleLayerChanged, selectionChanged, servedByAccepted, servedNow, gained, lost } = report.total;
+  console.log(JSON.stringify({ rows, ruleLayerChanged, selectionChanged, servedByAccepted, servedNow,
+    gained: gained.length, lost: lost.length, sourcesThatDiffer: Object.keys(report.sourcesThatDiffer) }));
+}
+
+/** Were these reports measured on the sources of the working tree, or of the commit `ref`? */
+async function fresh({ reports, ref = null }) {
   const stale = [];
+  const digestAt = async (source) => {
+    if (ref === null) return readFile(path.join(root, source)).then(sha256, () => 'missing');
+    try { return sha256(execFileSync('git', ['show', ref + ':' + source], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })); }
+    catch { return 'missing'; }
+  };
   for (const file of reports) {
     const report = JSON.parse(await readFile(file, 'utf8'));
     const recorded = report.ruleLayerSources ?? report.candidateSources ?? report.sources?.candidateFiles;
@@ -621,11 +745,12 @@ async function fresh({ reports }) {
     const files = Object.entries(recorded ?? {}).filter(([, digest]) => !String(digest).startsWith('stub:'));
     if (!files.length) { stale.push({ report: name, problem: 'records no sources' }); continue; }
     for (const [source, digest] of files) {
-      const now = await readFile(path.join(root, source)).then(sha256, () => 'missing');
-      if (now !== digest) stale.push({ report: name, source, recorded: digest, workingTree: now });
+      const found = await digestAt(source);
+      if (found !== digest) stale.push({ report: name, source, recorded: digest, found });
     }
   }
-  console.log(JSON.stringify({ reports: reports.length, stale }, null, 1));
+  console.log(JSON.stringify({ reports: reports.length, comparedWith: ref === null ? 'working tree' : 'commit ' + ref,
+    everyRecordedSourceMatches: stale.length === 0, stale }, null, 1));
   if (stale.length) process.exitCode = 1;
 }
 
@@ -635,20 +760,34 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     data: { type: 'string', multiple: true }, output: { type: 'string' }, baseline: { type: 'string' },
     'python-scores': { type: 'string' }, rows: { type: 'string' }, 'no-runner': { type: 'boolean' },
     near: { type: 'string', multiple: true }, report: { type: 'string', multiple: true },
+    accepted: { type: 'string' }, ref: { type: 'string' }, 'read-heldout': { type: 'boolean' },
   } });
+  const commit = (name) => {
+    if (!/^[a-f0-9]{40}$/.test(values[name] || '')) throw new Error('--' + name + ' must be an exact 40-character commit');
+    return values[name];
+  };
+  // `fresh --ref` also takes a tag or a branch; the output names the commit it stands for.
+  const resolved = (name) => {
+    if (!/^[\w./-]+$/.test(values[name] || '') || values[name].startsWith('-')) throw new Error('--' + name + ' must name a commit, a tag or a branch');
+    try {
+      return execFileSync('git', ['rev-parse', '--verify', '--quiet', values[name] + '^{commit}'],
+        { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+    } catch { throw new Error('--' + name + ': ' + values[name] + ' is not a commit of this repository'); }
+  };
   if (command === 'fresh') {
     if (!values.report?.length) throw new Error('--report is required');
-    await fresh({ reports: values.report.map((file) => path.resolve(file)) });
+    await fresh({ reports: values.report.map((file) => path.resolve(file)), ref: values.ref === undefined ? null : resolved('ref') });
     process.exit();
   }
   if (!values.data?.length || !values.output) throw new Error('--data and --output are required');
   const output = path.resolve(values.output);
   if (command === 'rules') await rules({ data: values.data, output });
   else if (command === 'parity') await parity({ data: values.data, pythonScores: path.resolve(values['python-scores']), output });
+  else if (command === 'drift') await drift({ accepted: commit('accepted'), data: values.data, output });
   else if (command === 'compare' || command === 'invariants') {
-    if (!/^[a-f0-9]{40}$/.test(values.baseline || '')) throw new Error('--baseline must be an exact 40-character commit');
-    if (command === 'invariants') await invariants({ baseline: values.baseline, data: values.data, output });
-    else await compare({ baseline: values.baseline, data: values.data, output,
-      rows: values.rows ? path.resolve(values.rows) : null, runner: !values['no-runner'], near: values.near || [] });
-  } else throw new Error('usage: node evaluate.mjs rules|parity|compare|invariants|fresh …');
+    const baseline = commit('baseline');
+    if (command === 'invariants') await invariants({ baseline, data: values.data, output });
+    else await compare({ baseline, data: values.data, output, rows: values.rows ? path.resolve(values.rows) : null,
+      runner: !values['no-runner'], near: values.near || [], readHeldout: values['read-heldout'] === true });
+  } else throw new Error('usage: node evaluate.mjs rules|parity|compare|invariants|drift|fresh …');
 }
