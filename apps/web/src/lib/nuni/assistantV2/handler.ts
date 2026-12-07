@@ -18,7 +18,8 @@ import { beginProposal, cardIssuer, machineId, confirm, reconcile, revoke, issue
 import { createAdapter } from './adapter';
 import { directReads } from './directRead';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
-import { bounded, hash, history, id, object, text, V2Error, type Obj } from './contracts';
+import { bounded, hash, history, id, object, text, V2Error, type Obj, type Step } from './contracts';
+import { acceptsStepStream, stepStreamResponse } from './stepStream';
 import { hasRoleWorkspaceReader } from './roleWorkspaceReads';
 import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUserMessage } from './groq';
 import { run, safeCode } from './runner';
@@ -114,7 +115,26 @@ function quota(now: number, amount: number) {
   tokens += amount;
   dailyTokens += amount;
 }
-export async function handleV2(request: NextRequest, action: string) {
+/** Streams tool progress for an eligible ask; every other request, and any
+ * request that would fail its cheap preflight, keeps the plain JSON response. */
+export async function handleV2Request(request: NextRequest, action: string) {
+  if (!acceptsStepStream(request, action) || !streamPreflight(request)) return handleV2(request, action);
+  return stepStreamResponse((onStep) => handleV2(request, action, { onStep }));
+}
+
+function streamPreflight(request: NextRequest) {
+  try {
+    if (!nuniEnabled() || process.env.CAMPUS_ASSISTANT_ENABLED !== 'true' ||
+        process.env.CAMPUS_ASSISTANT_V2_ENABLED !== 'true' || request.nextUrl.search) return false;
+    requireSameOrigin(request);
+    requireSession(request);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function handleV2(request: NextRequest, action: string, observer?: { onStep?: (step: Step) => void }) {
   const requestId = randomUUID();
   const stage = ACTIONS.includes(action) ? action : 'unknown';
   const started = Date.now();
@@ -407,6 +427,8 @@ export async function handleV2(request: NextRequest, action: string) {
         writes,
         signal,
         planRevision: protection !== undefined,
+        // A plan replacement is all-or-nothing, so its progress is not shown early.
+        ...(protection === undefined && observer?.onStep ? { onStep: observer.onStep } : {}),
         log,
         model: async (input) => {
           // Model-free task exceptions never authorize a later model fallback.

@@ -709,6 +709,62 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Completed reads arrive while the answer is still being written. */
+.liveSteps {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 24px;
+  list-style: none;
+}
+
+.liveSteps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  animation: liveStepIn 220ms var(--ease-out, ease-out) both;
+}
+
+.liveSteps li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--presence);
+}
+
+.liveSteps li[data-status='error']::before {
+  background: var(--muted-light);
+}
+
+@keyframes liveStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveSteps li {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .liveSteps li::before {
+    background: CanvasText;
+  }
+}
+
 /* A fresh answer unfolds from the top. The text exists in full for assistive
    technology and search from the first frame; only its painting is masked. */
 @property --reveal-edge {

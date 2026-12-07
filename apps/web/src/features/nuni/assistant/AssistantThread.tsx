@@ -35,6 +35,7 @@ import { canAnswerTronClassQuestion, tronClassExplicitNavigationQuestion } from 
 import { courseworkLocationQuestion, courseworkStudyFollowup, parseAssistantCourseworkTargets, type AssistantCourseworkTarget } from '@/lib/assistantCoursework';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { assistantPermissionSettingsHref, stepFamily, stepStatus } from './copy';
+import type { AssistantLiveStep } from './stepStreamClient';
 import { assistantTaskProfileForWorkContext, assistantWorkContextForTaskProfile, assistantWorkContextFromQuestion, getAssistantRoleWorkflow, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { AssistantRoleTasks } from './AssistantRoleTasks';
 import styles from './AssistantReply.module.css';
@@ -77,6 +78,27 @@ function ThinkingElapsed() {
     return () => window.clearInterval(timer);
   }, []);
   return seconds >= 2 ? <span className={styles.thinkingElapsed} aria-hidden="true">{seconds} 秒</span> : null;
+}
+
+/** Real progress from the server, grouped by the same source families the
+ * finished reply lists. Nothing here is simulated or guessed. */
+function LiveSteps({ steps }: { steps: AssistantLiveStep[] }) {
+  const families: { label: string; error: boolean }[] = [];
+  for (const step of steps) {
+    const label = stepFamily(step.name);
+    const last = families.at(-1);
+    if (last?.label === label) last.error = last.error || step.status === 'error';
+    else families.push({ label, error: step.status === 'error' });
+  }
+  return (
+    <ol className={styles.liveSteps} aria-label="已完成的查詢">
+      {families.slice(-4).map((family, index) => (
+        <li key={index + family.label} data-status={family.error ? 'error' : 'ok'}>
+          {family.label}{family.error ? '：未取得' : ''}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /** Copying is local and explicit; it never sends the reply anywhere. */
@@ -151,6 +173,7 @@ export function AssistantThread({
   pending,
   pendingLabel,
   asking,
+  liveSteps = [],
   onStopAsk,
   error,
   recoverableQuestion,
@@ -192,6 +215,8 @@ export function AssistantThread({
   pending: boolean;
   pendingLabel?: string;
   asking: boolean;
+  /** Advisory progress for the current ask; the final reply replaces it. */
+  liveSteps?: AssistantLiveStep[];
   onStopAsk: () => void;
   error: string;
   recoverableQuestion: string;
@@ -616,6 +641,7 @@ export function AssistantThread({
               <span className={styles.presenceOrb} aria-hidden="true" />
               <span className={styles.thinkingLabel}>{pendingLabel ?? (asking ? '正在整理回覆' : '正在核對操作結果')}</span>
               <ThinkingElapsed />
+              {asking && liveSteps.length > 0 && <LiveSteps steps={liveSteps} />}
               {asking ? (
                 <button type="button" className={styles.stopReply} onClick={onStopAsk} data-assistant-stop-read="true">
                   停止這次回答

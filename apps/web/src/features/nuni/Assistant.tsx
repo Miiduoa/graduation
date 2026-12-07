@@ -21,6 +21,7 @@ import { useNuniSession } from './Session';
 import { forgetAssistantConsent, rememberAssistantConsent, useRememberedAssistantConsent } from '@/lib/assistantConsentPreference';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
+import { readAssistantResponse, type AssistantLiveStep } from './assistant/stepStreamClient';
 import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
 import { AssistantPlanRevision } from './assistant/AssistantPlanRevision';
 import { AssistantPrecisePlanRevision, AssistantPrecisePlanComparison } from './assistant/AssistantPrecisePlanRevision';
@@ -360,6 +361,7 @@ function V2Conversation({
   const [pending, setPending] = useState(false);
   const [pendingAction, setPendingAction] = useState<keyof typeof ASSISTANT_PENDING_STATUS>('ask');
   const [asking, setAsking] = useState(false);
+  const [liveSteps, setLiveSteps] = useState<AssistantLiveStep[]>([]);
   const askRequest = useRef<AbortController | null>(null);
   const tronClassAskRequest = useRef<AbortController | null>(null);
   const tronClassAuthorityEpoch = useRef(0);
@@ -480,7 +482,7 @@ function V2Conversation({
     protectedSelections.current.set(turn, [...indices]);
     refreshProtectedSelections(value => value + 1);
   }
-  async function send(action: string, input: object, askSignal?: AbortSignal) {
+  async function send(action: string, input: object, askSignal?: AbortSignal, onStep?: (step: AssistantLiveStep) => void) {
     const scopeSignal = controller.current!.signal;
     const signal = askSignal ?? scopeSignal;
     return withAssistantRequestDeadline(signal, action === 'ask' || action === 'retry' ? 65000 : action === 'event-preview' ? 25000 : action === 'map-read' ? 20000 : 15000, async (requestSignal) => {
@@ -490,19 +492,22 @@ function V2Conversation({
       cache: 'no-store',
       redirect: 'error',
       signal: requestSignal,
-      headers: { 'Content-Type': 'application/json', 'X-Campus-Session': context },
+      headers: { 'Content-Type': 'application/json', 'X-Campus-Session': context,
+        ...(onStep ? { Accept: 'text/event-stream, application/json' } : {}) },
       body: JSON.stringify({ schoolId, conversationId: conversation.current, ...input }),
     });
-    const result = await response.json();
+    const { status, ok, body } = await readAssistantResponse(response, onStep);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the reply contract is validated by each caller
+    const result = body as any;
     const permissionMessage = assistantPermissionMessage(result.error);
-    if (!response.ok && permissionMessage) throw new AssistantPermissionFailure(permissionMessage);
-    if (!response.ok)
+    if (!ok && permissionMessage) throw new AssistantPermissionFailure(permissionMessage);
+    if (!ok)
       throw new Error(
         typeof result.message === 'string' && result.message
             ? result.message
-            : response.status === 409
+            : status === 409
             ? '資料或登入狀態已變更，請重新提議。'
-            : response.status === 429
+            : status === 429
               ? '已達查詢預算，請稍後再試。'
               : '查詢未完成，請稍後再試。',
       );
@@ -977,6 +982,7 @@ function V2Conversation({
     setAsking(true);
     setPendingAction('ask');
     setPending(true);
+    setLiveSteps([]);
     // A compound clause follows the planner's reply and must not hide its error.
     if (!compoundQuestion) setError('');
     // Free the composer immediately so the next thought can be typed during a slow response.
@@ -1085,13 +1091,18 @@ function V2Conversation({
         { role: 'assistant', content: assistantAnswerWithExecution(t, actionStates.current) },
       ]);
       const studyTarget = studySelection ? courseworkStudyTarget(studySelection) : undefined;
+      // Progress belongs to this ask only; a stop or scope change ignores later events.
+      const onStep = (step: AssistantLiveStep) => {
+        if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
+        setLiveSteps(previous => [...previous, step].slice(-12));
+      };
       let reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
-        ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal);
+        ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal, onStep);
       if (reply.bootstrap) {
         conversation.current = reply.conversationId;
         routeToken.current = reply.routeToken;
         reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
-          ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal);
+          ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal, onStep);
       }
       if (roleBriefing && !isAssistantRoleBriefingReply(reply, taskProfile))
         throw new Error('這次工作整理的來源或情境尚未通過核對，請重新查詢。');
@@ -1130,6 +1141,7 @@ function V2Conversation({
       if (!scopeSignal.aborted) {
         setAsking(false);
         setPending(false);
+        setLiveSteps([]);
       }
     }
   }
@@ -1625,6 +1637,7 @@ function V2Conversation({
       pending={pending}
       pendingLabel={ASSISTANT_PENDING_STATUS[pendingAction]}
       asking={asking}
+      liveSteps={liveSteps}
       onStopAsk={stopAsk}
       error={error}
       recoverableQuestion={recoverableQuestion}

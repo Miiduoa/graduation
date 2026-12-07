@@ -863,3 +863,40 @@ it('allows an explicit URL question to bind to its first identity after unknown 
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
   expect(askRequests()).toHaveLength(0);
 });
+
+it('shows real tool progress while an answer streams, then only the final reply', async () => {
+  let push!: (chunk: string) => void;
+  let close!: () => void;
+  fetcher.mockImplementation((url, init) => {
+    if (url === '/api/nuni/assistant/capability')
+      return Promise.resolve(Response.json({ version: 2, enabled: true, ready: true }));
+    if (url === '/api/nuni/assistant/ask') {
+      expect(new Headers(init.headers).get('Accept')).toContain('text/event-stream');
+      const encoder = new TextEncoder();
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          push = (chunk) => controller.enqueue(encoder.encode(chunk));
+          close = () => controller.close();
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }));
+    }
+    throw new Error('Unexpected request: ' + url);
+  });
+  render(<Fixture />);
+  const panel = await openQuestion('協助我思考報告的開場');
+  fireEvent.click(within(panel).getByRole('checkbox'));
+  fireEvent.submit(within(panel).getByRole('form', { name: '傳送問題' }));
+  await waitFor(() => expect(askRequests()).toHaveLength(1));
+  await act(async () => {
+    push('event: step\ndata: {"name":"get_transit","status":"ok"}\n\n');
+  });
+  const progress = await within(panel).findByRole('list', { name: '已完成的查詢' });
+  expect(progress.textContent).toBe('交通資訊');
+  expect(within(panel).getAllByRole('status')).toHaveLength(1);
+  await act(async () => {
+    push('event: result\ndata: {"status":200,"body":{"answer":"先整理目標，再確認需要的資料。","steps":[{"name":"get_transit","status":"ok","summary":"已查詢"}],"cards":[]}}\n\n');
+    close();
+  });
+  await within(panel).findByText('先整理目標，再確認需要的資料。');
+  expect(within(panel).queryByRole('list', { name: '已完成的查詢' })).toBeNull();
+});
