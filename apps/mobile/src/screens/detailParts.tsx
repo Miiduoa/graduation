@@ -265,7 +265,7 @@ export function CoursePageSkeleton({
   testID?: string;
 }) {
   useThemeVersion();
-  const bar = { borderRadius: theme.radius.xs, backgroundColor: theme.colors.surface2 };
+  const bar = { borderRadius: theme.radius.xs, backgroundColor: theme.colors.skeleton };
   return (
     <SkeletonStatus label={label} testID={testID}>
       <SkeletonPulse

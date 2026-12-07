@@ -79,6 +79,59 @@ describe('StatusView', () => {
     expect(screen.getByRole('link', { name: '選擇其他學校' })).toBeTruthy();
   });
 
+  it('opens an external action in a new tab and says so', () => {
+    render(
+      <StatusView
+        kind="unavailable"
+        title="校方系統暫停服務"
+        action={{ label: '前往學校網站', href: 'https://www.pu.edu.tw/', external: true }}
+      />,
+    );
+    const link = screen.getByRole('link', { name: '前往學校網站（在新分頁開啟）' });
+    expect(link.getAttribute('href')).toBe('https://www.pu.edu.tw/');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    // The arrow is decorative; the words carry the meaning.
+    expect(link.querySelector('[aria-hidden="true"]')?.textContent).toBe('↗');
+    expect(link.textContent).toContain(statusViewDefaults.opensNewTab);
+  });
+
+  it('keeps in-app links in the same tab without an external arrow', () => {
+    render(
+      <StatusView
+        kind="empty"
+        title="沒有結果"
+        secondaryAction={{ label: '回到探索', href: '/explore' }}
+      />,
+    );
+    const link = screen.getByRole('link', { name: '回到探索' });
+    expect(link.getAttribute('target')).toBeNull();
+    expect(link.textContent).not.toContain('↗');
+  });
+
+  it('asks to sign in neutrally, with signing in as the primary action', () => {
+    const { container } = render(
+      <StatusView
+        kind="signin"
+        title="登入後查看訊息"
+        description="訊息只會顯示給對話成員。"
+        action={{ label: '前往登入', href: '/login?returnUrl=%2Fmessages' }}
+        secondaryAction={{ label: '先看公開交流', href: '/community' }}
+      />,
+    );
+    const root = container.firstElementChild!;
+    expect(root.getAttribute('data-kind')).toBe('signin');
+    // Needing an account is not an error or a warning.
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('heading', { name: '登入後查看訊息' })).toBeTruthy();
+    const signIn = screen.getByRole('link', { name: '前往登入' });
+    expect(signIn.className).toContain('primary');
+    expect(signIn.getAttribute('href')).toBe('/login?returnUrl=%2Fmessages');
+    expect(screen.getByRole('link', { name: '先看公開交流' }).className).not.toContain('primary');
+    expect(root.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('uses no emoji in any default copy or glyph', () => {
     const { container } = render(
       <>
@@ -86,6 +139,7 @@ describe('StatusView', () => {
         <StatusView kind="error" onRetry={() => {}} />
         <StatusView kind="empty" title="沒有結果" />
         <StatusView kind="unavailable" title="暫停服務" />
+        <StatusView kind="signin" title="請先登入" action={{ label: '登入', href: '/login' }} />
       </>,
     );
     expect(container.textContent).not.toMatch(emoji);

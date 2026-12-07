@@ -1596,7 +1596,7 @@ function ImportWorkspace({
         <ScrollView
           ref={savedScroll}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 18, gap: 16, paddingBottom: 120 }}
+          contentContainerStyle={{ padding: 18, gap: 16, paddingBottom: theme.space.md }}
         >
           <View
             style={{

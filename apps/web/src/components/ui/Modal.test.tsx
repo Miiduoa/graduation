@@ -60,6 +60,26 @@ describe('modal interaction', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('measures the backdrop edge from the layout box, not the 0.96 entry scale', () => {
+    // A 300×400 dialog centred at (200, 300), drawn at 96% while it enters.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this instanceof HTMLDialogElement ? new DOMRect(56, 108, 288, 384) : new DOMRect();
+    });
+    const close = vi.fn();
+    render(<Modal isOpen title="檢視" onClose={close}>內容</Modal>);
+    const dialog = screen.getByRole('dialog');
+    // Inside the final box but outside the scaled one: not a dismissal.
+    fireEvent(dialog, new MouseEvent('pointerdown', { bubbles: true, clientX: 52, clientY: 300 }));
+    fireEvent.click(dialog, { clientX: 52, clientY: 300 });
+    expect(close).not.toHaveBeenCalled();
+    // Outside the final box: dismissal.
+    fireEvent(dialog, new MouseEvent('pointerdown', { bubbles: true, clientX: 48, clientY: 300 }));
+    fireEvent.click(dialog, { clientX: 48, clientY: 300 });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('does not render a portal on the server even when initially open', () => {
     expect(renderToString(<Modal isOpen title="伺服器渲染" onClose={vi.fn()}>內容</Modal>)).toBe('');
     expect(HTMLDialogElement.prototype.showModal).not.toHaveBeenCalled();
@@ -133,6 +153,39 @@ describe('confirmation safety', () => {
     render(<ConfirmModal isOpen title="移除課程" message="確認移除這門課程。" onConfirm={vi.fn()} onClose={vi.fn()} />);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '取消' }));
     expect(screen.getByRole('dialog').scrollTop).toBe(0);
+  });
+
+  it('compares the actions with the visible area in layout pixels during the entry scale', () => {
+    // Layout: a 368px dialog with a 366px client area; the actions sit at
+    // 336–380, past its bottom. Drawn at 96% they look like they fit (the
+    // scaled bottom is 388 against an unscaled client height), so measuring
+    // the transformed boxes would keep focus on the hidden cancel button.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(288);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(368);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(366);
+    vi.spyOn(Element.prototype, 'clientTop', 'get').mockReturnValue(1);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this instanceof HTMLDialogElement) return new DOMRect(21.76, 23.36, 276.48, 353.28);
+      return new DOMRect(36, 23.36 + 336 * 0.96, 248 * 0.96, 44 * 0.96);
+    });
+    render(<ConfirmModal isOpen title="移除課程" message="確認移除這門課程。" onConfirm={vi.fn()} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: '移除課程' }));
+  });
+
+  it('keeps cancel when the actions fit the visible area at the end of the entry scale', () => {
+    // Layout: the actions sit at 320–364 inside a 1–367 client area. Measured
+    // from the scaled dialog's drawn top they are inside; measuring from the
+    // unscaled top would add ~7.7px and wrongly move focus to the title.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(288);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(368);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(366);
+    vi.spyOn(Element.prototype, 'clientTop', 'get').mockReturnValue(1);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this instanceof HTMLDialogElement) return new DOMRect(21.76, 23.36, 276.48, 353.28);
+      return new DOMRect(36, 23.36 + 320 * 0.96, 248 * 0.96, 44 * 0.96);
+    });
+    render(<ConfirmModal isOpen title="移除課程" message="確認移除這門課程。" onConfirm={vi.fn()} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '取消' }));
   });
 
   it('starts an overflowing confirmation at its title and preserves later reading and focus', () => {

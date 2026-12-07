@@ -600,7 +600,7 @@ export function PeerReviewScreen(props: any) {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={courseChipScrollContentStyle(false)}
+        contentContainerStyle={courseChipScrollContentStyle()}
       >
         {activeTab === 'assigned' ? (
           <View style={{ gap: theme.space.md, paddingBottom: theme.space.xl }}>

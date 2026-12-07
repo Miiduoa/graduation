@@ -121,7 +121,7 @@ test('載入中不誤報找不到；載入後找不到場次才提示', async ()
       navigation={navigation}
     />,
   );
-  expect(view.getByText('載入點名資料...')).toBeTruthy();
+  expect(view.getByText('載入點名資料…')).toBeTruthy();
   expect(view.queryByText(SESSION_FOCUS_MISSING)).toBeNull();
 
   await act(async () => {

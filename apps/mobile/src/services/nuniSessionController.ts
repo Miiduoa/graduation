@@ -328,7 +328,8 @@ export class NuniSessionController {
         const rejectedState: NativeNuniState = {
           session: null,
           loading: false,
-          error: '無法確認登入狀態，請重新連線後再試。',
+          // The server closed this session (401／409): the fix is signing in again.
+          error: '這次登入已失效，請重新登入。',
           pendingLogout: this.logoutPending || !!this.record?.pendingLogout,
         };
         if (error.status === 401) {
@@ -352,7 +353,8 @@ export class NuniSessionController {
         finish({
           session: null,
           loading: false,
-          error: '無法確認登入狀態，請重新連線後再試。',
+          // Cause unknown (network, server or storage): say what is known, not a guess.
+          error: '無法確認登入狀態，請稍後再試。',
           pendingLogout: this.logoutPending || !!this.record?.pendingLogout,
         });
     }
@@ -447,7 +449,7 @@ export class NuniSessionController {
               ? '登出尚未完成，請重試以結束這次登入。'
               : cancelled
                 ? ''
-                : '登入沒有完成，請重新連線後再試。',
+                : '登入沒有完成，請再試一次。',
           pendingLogout: this.logoutPending || !!this.record?.pendingLogout,
         });
       if (cancelled) return 'cancelled';

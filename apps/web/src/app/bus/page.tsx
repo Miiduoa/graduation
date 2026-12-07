@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { SiteShell } from '@/components/SiteShell';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { BusContext } from './BusContext';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export default function BusPage() {
   const notice = unavailable ? <OfficialTransitNotice /> : undefined;
   return (
     <div data-campus-bus-shell="true" data-campus-bus-spec="v1">
-      <Suspense fallback={<SiteShell>{notice}<p role="status">讀取校園交通資料…</p></SiteShell>}>
+      <Suspense fallback={<SiteShell>{notice}<PageSkeleton label="讀取校園交通資料…" /></SiteShell>}>
         <BusContext availabilityNotice={notice} />
       </Suspense>
     </div>

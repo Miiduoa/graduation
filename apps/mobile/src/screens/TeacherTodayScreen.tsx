@@ -208,8 +208,8 @@ export default function TeacherTodayScreen({
                 <View key={index} style={s.course}>
                   <View style={[s.skeletonBar, s.skeletonTitle]} />
                   <View style={s.actions}>
-                    <View style={[s.skeletonBar, s.skeletonAction]} />
                     <View style={[s.skeletonBar, s.skeletonPrimary]} />
+                    <View style={[s.skeletonBar, s.skeletonAction]} />
                   </View>
                 </View>
               ))}
@@ -254,22 +254,29 @@ export default function TeacherTodayScreen({
                     starting?.scope === scope && starting.groupId === course.groupId;
                   return (
                     <View key={course.groupId} style={s.course}>
-                      <Text style={s.courseTitle}>{course.name}</Text>
-                      <View style={s.actions}>
-                        <ActionPressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`${course.name}，開啟課程工作台`}
-                          pressScale={1}
-                          onPress={() =>
-                            safeNavigate(navigation, 'CourseHub', {
-                              groupId: course.groupId,
-                              groupName: course.name,
-                            })
-                          }
-                          style={({ pressed }) => [s.secondary, pressed && s.linkPressed]}
+                      {/* The course name opens its workspace, so the card keeps two actions. */}
+                      <ActionPressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${course.name}，開啟課程工作台`}
+                        pressScale={1}
+                        onPress={() =>
+                          safeNavigate(navigation, 'CourseHub', {
+                            groupId: course.groupId,
+                            groupName: course.name,
+                          })
+                        }
+                        style={({ pressed }) => [s.courseHeader, pressed && s.taskPressed]}
+                      >
+                        <Text style={s.courseTitle}>{course.name}</Text>
+                        <Text
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                          style={s.arrow}
                         >
-                          <Text style={s.link}>課程工作台</Text>
-                        </ActionPressable>
+                          ›
+                        </Text>
+                      </ActionPressable>
+                      <View style={s.actions}>
                         {!activeSession?.sessionId && !canStartAttendance(course.role) ? (
                           // 助教可進入已開始的課堂，但點名由授課教師開始（伺服器同樣拒絕）。
                           <Text style={s.link}>點名由授課教師開始</Text>
@@ -398,10 +405,11 @@ const createStyles = () =>
     },
     modeSwitch: { marginBottom: 16 },
     skeleton: { marginTop: 8 },
-    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.surface2 },
+    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.skeleton },
     skeletonSection: { width: 96, height: 16, marginTop: 28, marginBottom: 4 },
-    skeletonTitle: { width: '60%', height: 18 },
-    skeletonAction: { width: 84, height: 20, marginVertical: 12 },
+    // The course name row is 44dp tall: an 18dp bar centred in it.
+    skeletonTitle: { width: '60%', height: 18, marginVertical: 13 },
+    skeletonAction: { width: 56, height: 20, marginVertical: 12, marginLeft: 12 },
     skeletonPrimary: { width: 96, height: 44, borderRadius: 8 },
     linkPressed: { opacity: 0.6 },
     taskPressed: { backgroundColor: theme.colors.surfaceInteractive },
@@ -443,18 +451,34 @@ const createStyles = () =>
       paddingVertical: 14,
     },
     course: {
-      paddingVertical: 16,
+      paddingVertical: 12,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.border,
     },
-    courseTitle: { color: theme.colors.text, fontWeight: '700', fontSize: 17, lineHeight: 24 },
+    courseHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 44,
+      // Bleeds into the page padding so the pressed fill has room around the text.
+      marginHorizontal: -8,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
+    },
+    courseTitle: {
+      ...theme.typography.headline,
+      flex: 1,
+      minWidth: 0,
+      color: theme.colors.text,
+      fontWeight: '700',
+    },
     actions: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignItems: 'center',
       columnGap: 4,
       rowGap: 4,
-      marginTop: 12,
+      marginTop: 8,
     },
     primary: {
       backgroundColor: theme.colors.accent,

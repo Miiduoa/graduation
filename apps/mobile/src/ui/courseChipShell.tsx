@@ -3,21 +3,25 @@
  * （不依賴新套件；使用既有 theme／LoadingState）
  */
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { theme } from './theme';
 import { useThemeVersion } from './useThemeStyleSheet';
-import { TAB_BAR_CONTENT_BOTTOM_PADDING } from './navigationTheme';
 import { LoadingState } from './components';
+import { ActionPressable } from './interactive/ActionPressable';
 
-export const courseChipScrollBottomInset = TAB_BAR_CONTENT_BOTTOM_PADDING;
-
-export function courseChipScrollContentStyle(withBottomInset = true) {
+/**
+ * Content padding of a course-chip page. The tab bar sits in layout below these
+ * pages, so the end only needs modest spacing (`theme.space.xl`, the default). A page
+ * that can also open outside the tabs passes `useTabBarContentBottomPadding()`, which
+ * adds the home-indicator inset there.
+ */
+export function courseChipScrollContentStyle(bottomPadding: number = theme.space.xl) {
   return {
     paddingHorizontal: theme.layout.screenHorizontalPadding,
     paddingTop: theme.space.md,
-    paddingBottom: withBottomInset ? TAB_BAR_CONTENT_BOTTOM_PADDING : theme.space.xl,
+    paddingBottom: bottomPadding,
   };
 }
 
@@ -59,18 +63,9 @@ export function CourseChipHeader(props: {
   const detail = [props.eyebrow, props.meta].filter(Boolean).join(' · ');
   return (
     <View style={{ gap: theme.space.xs, marginBottom: theme.space.md }} accessibilityRole="header">
-      <Text
-        style={{
-          color: theme.colors.text,
-          fontSize: 22,
-          fontWeight: '700',
-          lineHeight: 28,
-        }}
-      >
-        {props.title}
-      </Text>
+      <Text style={{ ...theme.typography.title2, color: theme.colors.text }}>{props.title}</Text>
       {detail ? (
-        <Text style={{ color: theme.colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+        <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
           {detail}
         </Text>
       ) : null}
@@ -94,7 +89,13 @@ export function CourseDemoDataRibbon() {
       accessibilityRole="text"
       accessibilityLabel="Demo 資料"
     >
-      <Text style={{ fontSize: 12, fontWeight: '600', color: theme.colors.textSecondary }}>
+      <Text
+        style={{
+          ...theme.typography.caption1,
+          fontWeight: '600',
+          color: theme.colors.textSecondary,
+        }}
+      >
         Demo 資料
       </Text>
     </View>
@@ -120,14 +121,13 @@ export function CourseChipEmpty(props: {
       }}
       accessibilityRole="summary"
     >
-      <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: '600', lineHeight: 23 }}>
-        {props.title}
-      </Text>
-      <Text style={{ color: theme.colors.textSecondary, fontSize: 14, lineHeight: 22 }}>
+      <Text style={{ ...theme.typography.headline, color: theme.colors.text }}>{props.title}</Text>
+      <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
         {props.body}
       </Text>
       {props.primaryLabel && props.onPrimary ? (
-        <Pressable
+        // Shared press feedback: button scale plus the hover fill, never a dimmed label.
+        <ActionPressable
           accessibilityRole="button"
           accessibilityLabel={props.primaryLabel}
           onPress={props.onPrimary}
@@ -139,14 +139,13 @@ export function CourseChipEmpty(props: {
             paddingVertical: theme.space.sm,
             paddingHorizontal: theme.space.md,
             borderRadius: theme.radius.md,
-            backgroundColor: theme.colors.accent,
-            opacity: pressed ? 0.85 : 1,
+            backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
           })}
         >
-          <Text style={{ color: theme.colors.onAccent, fontWeight: '600', fontSize: 14 }}>
+          <Text style={{ ...theme.typography.label, color: theme.colors.onAccent }}>
             {props.primaryLabel}
           </Text>
-        </Pressable>
+        </ActionPressable>
       ) : null}
     </View>
   );
@@ -169,19 +168,12 @@ export function CourseChipErrorBanner(props: { message: string; onRetry?: () => 
     >
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space.sm }}>
         <Ionicons name="alert-circle" size={20} color={theme.colors.danger} />
-        <Text
-          style={{
-            flex: 1,
-            color: theme.colors.danger,
-            fontSize: 14,
-            lineHeight: 21,
-          }}
-        >
+        <Text style={{ ...theme.typography.bodySmall, flex: 1, color: theme.colors.danger }}>
           {props.message}
         </Text>
       </View>
       {props.onRetry ? (
-        <Pressable
+        <ActionPressable
           accessibilityRole="button"
           accessibilityLabel="重新整理"
           onPress={props.onRetry}
@@ -194,13 +186,11 @@ export function CourseChipErrorBanner(props: { message: string; onRetry?: () => 
             borderRadius: theme.radius.md,
             borderWidth: 1,
             borderColor: theme.colors.muted,
-            opacity: pressed ? 0.85 : 1,
+            backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
           })}
         >
-          <Text style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}>
-            重新整理
-          </Text>
-        </Pressable>
+          <Text style={{ ...theme.typography.label, color: theme.colors.text }}>重新整理</Text>
+        </ActionPressable>
       ) : null}
     </View>
   );

@@ -26,6 +26,7 @@ jest.mock('../state/school', () => ({
 }));
 jest.mock('../ui/useThemeStyleSheet', () => ({
   useThemeStyleSheet: <T,>(create: () => T) => create(),
+  useThemeVersion: () => 0,
 }));
 jest.mock('../services/tronClassDataEnabled', () => ({
   ...jest.requireActual('../services/tronClassDataEnabled'),

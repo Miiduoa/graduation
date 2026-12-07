@@ -1,7 +1,10 @@
+/* Today's section and row language (see StudentToday.module.css): a quiet
+   heading with one text link, rows separated by hairlines, text buttons for
+   secondary steps and press feedback on everything tappable. */
 .panel {
   min-width: 0;
   padding-block: 18px;
-  border-top: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border);
   color: var(--text);
 }
 
@@ -10,7 +13,11 @@
 }
 
 .panel[data-compact] .title {
-  font-size: var(--font-h3-size);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: calc(var(--font-body-size) + 0.0625rem);
+  letter-spacing: normal;
 }
 
 .panel[data-brief] {
@@ -49,7 +56,9 @@
   align-items: center;
   min-height: 44px;
   color: var(--brand);
-  text-underline-offset: 3px;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .taskPicker {
@@ -116,11 +125,14 @@
   min-height: 44px;
   color: var(--brand);
   font-size: var(--font-body-sm-size);
-  text-underline-offset: 3px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
 }
 
 .settings {
   flex-shrink: 0;
+  font-weight: 550;
 }
 
 .progress {
@@ -172,9 +184,14 @@
 }
 
 .listHeading {
-  margin: 0 0 10px;
+  margin: 16px 0 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.taskPicker .listHeading {
+  margin-top: 0;
 }
 
 .tasks {
@@ -187,8 +204,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 0;
+  gap: 16px;
+  min-height: 60px;
+  padding: 12px 0;
 }
 
 .task + .task {
@@ -209,10 +227,10 @@
 }
 
 .taskContent > p {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .taskContent .deadline {
@@ -231,9 +249,21 @@
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
 }
 
-.planButton:disabled {
+/* In the list every row has the same step, so none of them shouts: the
+   brief's single button stays the panel's one filled action. */
+.task .planButton {
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--brand);
+}
+
+.planButton:disabled,
+.task .planButton:disabled {
   border-color: var(--border);
   background: var(--panel);
   color: var(--muted);
@@ -291,12 +321,14 @@
   color: var(--text);
 }
 
+/* A state row: what happened, then the retry beside it (as Today's lists). */
 .error {
-  margin: 12px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 8px 0;
+  color: var(--text);
   font-size: var(--font-body-sm-size);
   line-height: 1.7;
 }
@@ -307,10 +339,15 @@
 
 .textButton {
   border: 0;
-  padding: 4px 0;
+  padding: 8px 0;
   background: transparent;
-  text-decoration: underline;
+  font-family: inherit;
   cursor: pointer;
+}
+
+.textButton:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
 .source {
@@ -366,7 +403,8 @@
   min-height: 44px;
   color: var(--brand);
   font-size: var(--font-body-sm-size);
-  text-underline-offset: 3px;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .followupChecked {
@@ -427,6 +465,53 @@
   color: var(--success);
   font-size: var(--font-body-sm-size);
   line-height: 1.6;
+}
+
+/* Press feedback on every tappable; hover only where a pointer can hover. */
+.settings:active,
+.empty a:active,
+.briefActions a:active,
+.followupActions a:active,
+.textButton:active:not(:disabled) {
+  opacity: 0.7;
+}
+
+.planButton:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.task .planButton:active:not(:disabled) {
+  background: var(--panel2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings:hover,
+  .empty a:hover,
+  .briefActions a:hover,
+  .followupActions a:hover,
+  .textButton:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .planButton:hover:not(:disabled) {
+    background: var(--brand2);
+  }
+  .task .planButton:hover:not(:disabled) {
+    background: var(--panel);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planButton {
+    transition: none;
+  }
+  .planButton:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .planButton:active:not(:disabled) {
+  transform: none;
 }
 
 @media (max-width: 540px) {

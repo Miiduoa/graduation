@@ -86,7 +86,7 @@ function ClassCreateContent() {
         </header>
         {!auth.session ? (
           <StatusView
-            kind="empty"
+            kind="signin"
             size="compact"
             title="請先登入"
             description={`開課班需要已登入的 ${ACCOUNT_TERMS.platformAccount}。登入後會回到這一頁。`}

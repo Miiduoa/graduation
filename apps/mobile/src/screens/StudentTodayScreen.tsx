@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ClassroomMapButton } from '../components/ClassroomMapButton';
+import { normalizeCampusClassroomQuery } from '@campus/shared/src/campusClassroomLookup';
 import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
 import { QuickCampusEntry } from '../components/QuickCampusEntry';
 import { TodayClassCalendarOverlap } from '../components/TodayClassCalendarOverlap';
@@ -336,14 +337,36 @@ export default function StudentTodayScreen() {
   const lmsUnconnected = !unsigned && !error && lmsConnected === false && todos.length === 0;
   // First appearance only: the sections that replace the skeleton enter once, staggered.
   const stagger = useStagger(!firstLoad);
-  const showHero = Boolean(reminder?.task && updatedAt);
+  // The 下一件事 card's class: the current or next class of today's timetable, in the
+  // web hero's order (a class within 30 minutes, then a verified deadline within 24
+  // hours, then the next class). A deadline during a class keeps the reminder card,
+  // which already names both. The row moves into the card instead of repeating below.
+  const timetableOwned =
+    !!timetableScope &&
+    (unsigned ||
+      (timetableScope.owner === `firebase:${uid}` &&
+        !!schoolId &&
+        toPublicSchoolId(timetableScope.schoolId) === toPublicSchoolId(schoolId)));
+  // While coursework is re-checked a shown reminder is withheld; do not let the next
+  // class take its place for that moment and then swap back.
+  const courseworkChecking = !error && Boolean(pulling || data?.checking);
+  const heroSeen = useRef<{ scope: string; kind: 'class' | 'reminder' } | null>(null);
+  const holdReminder =
+    courseworkChecking && heroSeen.current?.scope === scope && heroSeen.current.kind === 'reminder';
+  // The class list keeps showing the last timetable snapshot while it refreshes, so the
+  // card may too; only the reminder depends on coursework being verified right now.
+  const classAction =
+    !conflict && !holdReminder && timetableOwned && timetableStatus === 'ready'
+      ? pickNextAction(classRows, reminder ? [reminder] : [], now)
+      : null;
+  const classFocus = classAction?.type === 'class' ? classAction.class : null;
+  const showReminder = Boolean(reminder?.task && updatedAt) && !classFocus;
+  const showHero = showReminder || !!classFocus;
   // While a shown card is re-verified, hold its space without repeating unverified facts.
-  const heroSeen = useRef<string | null>(null);
-  const heroFirst = showHero && heroSeen.current !== scope;
-  const heroChecking =
-    !showHero && heroSeen.current === scope && !error && Boolean(pulling || data?.checking);
+  const heroFirst = showHero && heroSeen.current?.scope !== scope;
+  const heroChecking = !showHero && heroSeen.current?.scope === scope && courseworkChecking;
   useEffect(() => {
-    if (showHero) heroSeen.current = scope;
+    if (showHero) heroSeen.current = { scope, kind: classFocus ? 'class' : 'reminder' };
   });
 
   const openCourse = (
@@ -402,6 +425,7 @@ export default function StudentTodayScreen() {
         formatTodayHeaderDate(now),
       ])}
       classes={classRows}
+      hiddenKey={classFocus ? todayClassRowKey(classFocus) : undefined}
       nextDay={nextDay}
       unplacedCount={unplacedCount}
       timetableScope={timetableRefreshing ? null : timetableScope}
@@ -478,7 +502,18 @@ export default function StudentTodayScreen() {
           onOpenAssistantRoute={(route) => safeNavigate(navigation, route)}
           onExplore={() => safeNavigate(navigation, 'Explore', { workContext: 'student' })}
         />
-        {showHero && reminder?.task && updatedAt ? (
+        {classFocus ? (
+          <FadeIn delay={stagger(0).delay} disabled={!heroFirst}>
+            <NextClassCard
+              item={classFocus}
+              now={now}
+              scope={timetableScope}
+              refreshing={timetableRefreshing}
+              styles={s}
+              onOpen={() => openCourse(classFocus)}
+            />
+          </FadeIn>
+        ) : showReminder && reminder?.task && updatedAt ? (
           <FadeIn delay={stagger(0).delay} disabled={!heroFirst}>
             <View style={s.reminder} testID="today-next-up">
               <Text accessibilityRole="header" style={s.reminderTitle}>
@@ -491,9 +526,8 @@ export default function StudentTodayScreen() {
                 {conflict?.reason ??
                   [reminder.courseName, formatUpcomingDueLine(reminder)].filter(Boolean).join('｜')}
               </Text>
-              <Text style={s.reminderSource}>
-                依據{conflict ? '你的課表與' : ''}課程待辦 · {formatUpdatedAt(updatedAt)}
-              </Text>
+              {/* Provenance only: the update time is the header's one source-status line. */}
+              <Text style={s.reminderSource}>依據{conflict ? '你的課表與' : ''}課程待辦</Text>
               <ActionPressable
                 accessibilityRole="button"
                 accessibilityLabel={`查看提醒的${reminder.task.kind === 'quiz' ? '測驗' : '作業'}，${reminder.title}`}
@@ -667,6 +701,68 @@ export function TodayLoadingScreen({ title = '今天' }: { title?: string }) {
   );
 }
 
+type ClassItem = TodayClass & {
+  courseWorkNav?: TimetableClassroomDestination;
+  courseCode?: string;
+};
+
+/**
+ * The 下一件事 card for a class (matches the web hero): state, time, course and room.
+ * The card body opens the course like its timetable row; 找教室 is the one action.
+ * While the timetable re-reads, 找教室 is withheld like on the timetable rows, and its
+ * space is kept so the card does not jump when the read finishes.
+ */
+function NextClassCard({
+  item,
+  now,
+  scope,
+  refreshing,
+  styles: s,
+  onOpen,
+}: {
+  item: ClassItem;
+  now: Date;
+  scope: ReturnType<typeof useTodayTimetableData>['scope'];
+  refreshing: boolean;
+  styles: ReturnType<typeof createStyles>;
+  onOpen: () => void;
+}) {
+  const searchableRoom = Boolean(scope && normalizeCampusClassroomQuery(item.location));
+  const time = todayClassTimeLabels(item, now);
+  const ongoing = item.startAt <= now.getTime();
+  const state = ongoing ? '上課中' : TODAY_COPY.nextClass;
+  const room = item.location.trim() || '教室未填';
+  return (
+    <View style={s.reminder} testID="today-next-class">
+      <Text accessibilityRole="header" style={s.reminderTitle}>
+        {'下一件事 · ' + state}
+      </Text>
+      <ActionPressable
+        accessibilityRole="button"
+        accessibilityLabel={[state, item.title, time.start + ' 至 ' + time.end, room].join('，')}
+        accessibilityHint={item.courseId ? TODAY_COPY.viewCourse : TODAY_COPY.findCourse}
+        onPress={onOpen}
+        pressScale={1}
+        style={({ pressed }) => [s.nextClassMain, pressed && s.rowPressed]}
+      >
+        <View style={s.nextClassCopy}>
+          <Text style={s.nextClassTime}>{time.start + '–' + time.end}</Text>
+          <Text style={s.reminderHeading}>{item.title}</Text>
+          <Text style={s.reminderReason}>{room}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+      </ActionPressable>
+      {searchableRoom ? (
+        <View style={s.nextClassAction}>
+          {refreshing ? null : (
+            <ClassroomMapButton location={item.location} scope={scope} variant="prominent" />
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** Same shape as the 下一件事 card: label, title, two facts and the action. */
 function HeroPlaceholder({ styles: s }: { styles: ReturnType<typeof createStyles> }) {
   return (
@@ -811,6 +907,7 @@ function TodaySkeleton({ styles: s }: { styles: ReturnType<typeof createStyles> 
 
 function TodayClassList({
   classes,
+  hiddenKey,
   nextDay,
   unplacedCount,
   timetableScope,
@@ -823,6 +920,8 @@ function TodayClassList({
   onOpenTimetable,
 }: {
   nextDay: ReturnType<typeof useTodayTimetableData>['nextDay'];
+  /** Row key of the class shown in the 下一件事 card instead, so it appears once. */
+  hiddenKey?: string;
   unplacedCount: number;
   timetableScope: ReturnType<typeof useTodayTimetableData>['scope'];
   classes: Array<
@@ -840,7 +939,10 @@ function TodayClassList({
 }) {
   const [expanded, setExpanded] = useState(false);
   const animateNext = useAnimateNextLayout();
-  const visible = expanded ? classes : classes.slice(0, 4);
+  const listed = hiddenKey
+    ? classes.filter((item) => todayClassRowKey(item) !== hiddenKey)
+    : classes;
+  const visible = expanded ? listed : listed.slice(0, 4);
   const nextStart = classes.find((item) => item.startAt > now.getTime())?.startAt;
   return (
     <View style={s.section}>
@@ -870,7 +972,7 @@ function TodayClassList({
           <LinkButton label={TODAY_COPY.importTimetable} onPress={onImport} styles={s} />
         </>
       ) : visible.length === 0 && !unplacedCount ? (
-        <Text style={s.empty}>今天沒有排課。</Text>
+        <Text style={s.empty}>{classes.length ? '今天沒有其他課。' : '今天沒有排課。'}</Text>
       ) : null}
       {status === 'ready' && unplacedCount > 0 && (
         <Text style={s.empty}>部分課程還沒有上課時間，可到完整課表核對。</Text>
@@ -933,9 +1035,9 @@ function TodayClassList({
               </View>
             );
           })}
-          {classes.length > 4 && (
+          {listed.length > 4 && (
             <ExpandButton
-              label={expanded ? '收合課程' : `再看 ${classes.length - visible.length} 堂課`}
+              label={expanded ? '收合課程' : `再看 ${listed.length - visible.length} 堂課`}
               expanded={expanded}
               styles={s}
               onPress={() => {
@@ -1269,6 +1371,25 @@ const createStyles = () =>
       lineHeight: 26,
       fontWeight: '700',
     },
+    nextClassMain: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      // Bleeds into the card padding so the pressed fill frames the text.
+      marginHorizontal: -8,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: theme.radius.sm,
+    },
+    nextClassCopy: { flex: 1, minWidth: 0, gap: 2 },
+    // Same spacing as the reminder card's action; 44 dp kept while 找教室 is withheld.
+    nextClassAction: { minHeight: 44, marginTop: 6 },
+    nextClassTime: {
+      ...theme.typography.subhead,
+      color: theme.colors.text,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
     reminderSource: {
       color: theme.colors.muted,
       fontSize: 12,
@@ -1463,7 +1584,7 @@ const createStyles = () =>
     },
     // Skeleton: the same section header, list rules and row heights as the final layout.
     skeletonStack: { gap: 26 },
-    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.surface2 },
+    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.skeleton },
     skeletonSectionTitle: { width: 88, height: 16, marginVertical: 3.5 },
     skeletonLink: { width: 64, height: 12, marginVertical: 16 },
     skeletonTime: { width: 40, height: 14, marginVertical: 3.5 },
@@ -1477,6 +1598,7 @@ const createStyles = () =>
     loadingBody: { gap: 26 },
     skeletonWorkspace: { gap: 12 },
     skeletonGreeting: { width: '62%', height: 20, marginVertical: 3 },
+    // The composer keeps its own field colour so the real field replaces it in place.
     skeletonComposer: {
       height: 52,
       borderRadius: theme.radius.lg,
@@ -1486,7 +1608,7 @@ const createStyles = () =>
     skeletonChip: {
       height: 36,
       borderRadius: theme.radius.full,
-      backgroundColor: theme.colors.surface2,
+      backgroundColor: theme.colors.skeleton,
     },
     skeletonFootnote: { width: 168, height: 13, marginVertical: 15.5 },
     rowPressed: { backgroundColor: theme.colors.surfaceInteractive },

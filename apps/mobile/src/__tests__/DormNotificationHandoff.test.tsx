@@ -283,6 +283,8 @@ test('an offline verification keeps the OS tap available until the user retries'
   mockRead.mockRejectedValueOnce(new Error('offline'));
   const view = render(root());
   await view.findByText('重試');
+  // Says what happened and what to do, without guessing the cause.
+  expect(view.getByText('這次沒有讀到這則宿舍通知，請重試或到通知列表查看。')).toBeTruthy();
   expect(mockClear).not.toHaveBeenCalled();
   expect(mockNavigate).not.toHaveBeenCalled();
   fireEvent.press(view.getByText('重試'));

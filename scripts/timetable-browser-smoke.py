@@ -77,7 +77,8 @@ async def main():
         await page.route('**/api/schools', local_school_directory)
         try:
             await page.goto(BASE + '/timetable?campus=all', wait_until='networkidle')
-            await expect(page.get_by_role('status').filter(has_text='請先選擇一所學校')).to_be_visible()
+            # The campus prompt is an empty state (StatusView kind="empty", a heading, not a live status).
+            await expect(page.get_by_role('heading', name='請先選擇一所學校', exact=True)).to_be_visible()
             assert await page.get_by_role('button', name='移動課程', exact=True).count() == 0
             results.append('no private timetable is loaded before explicitly selecting a campus')
             await page.locator('header summary[aria-label="切換校園：不限校園"]').click()
@@ -110,7 +111,7 @@ async def main():
             await page.screenshot(path=str(OUT / 'nthu-scoped.png'), full_page=True, animations='disabled')
             await page.locator('header summary[aria-label^="切換校園："]').click()
             await page.get_by_role('combobox', name='瀏覽校園').select_option('')
-            await expect(page.get_by_role('status').filter(has_text='請先選擇一所學校')).to_be_visible()
+            await expect(page.get_by_role('heading', name='請先選擇一所學校', exact=True)).to_be_visible()
             assert await page.get_by_text('清大測試課程', exact=True).count() == 0, 'NTHU content leaked into campus=all'
             assert await page.get_by_text('資料庫管理', exact=True).count() == 0, 'PU content leaked into campus=all'
             assert await page.get_by_role('button', name='移動課程', exact=True).count() == 0, 'Private timetable leaked into campus=all'

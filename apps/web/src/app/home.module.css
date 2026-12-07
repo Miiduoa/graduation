@@ -829,13 +829,15 @@
     transition: none !important;
   }
 }
-.page button {
+/* Zero-specificity defaults: a page's own single-class button styles (font,
+   disabled look) must win over the shell. */
+:where(.page) button {
   font: inherit;
   cursor: pointer;
 }
-.page button:disabled {
+:where(.page) button:disabled {
   opacity: 0.55;
-  cursor: wait;
+  cursor: not-allowed;
 }
 .page button:focus-visible {
   outline: 3px solid var(--focus-ring);

@@ -1212,7 +1212,8 @@ it('keeps the last verified receipt when a later read-only check is unavailable'
   await screen.findByText(/這次查核未完成/);
   expect(screen.getByText('已核對並加入個人行事曆')).toBeTruthy();
   expect(screen.getByRole('link', { name: '開啟這筆行程' })).toBeTruthy();
-  expect(screen.getByLabelText('行程執行進度').textContent).toContain('已核對 1/1 項');
+  // One card carries its own receipt (above); no separate 1/1 progress line repeats it.
+  expect(screen.queryByLabelText('行程執行進度')).toBeNull();
 });
 
 it('saves a scoped recovery card before dispatch and resumes a reload with the original conversation read-only', async () => {

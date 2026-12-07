@@ -914,7 +914,7 @@ function ProvidenceCourseCatalogScreen(props: CatalogScreenProps & {
         ListHeaderComponent={renderHeader()}
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
+          paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
           paddingTop: 4,
         }}
         ListEmptyComponent={

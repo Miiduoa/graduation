@@ -87,6 +87,24 @@ test('the masthead pill names the campus, opens the same picker, and ticks only 
   expect(mockSetSelection).toHaveBeenLastCalledWith(expect.objectContaining({ schoolId: 'ntu' }));
 });
 
+test('the compact header control is the same complete pill, not a partly ruled box', async () => {
+  const view = render(<SchoolBrowsingControl compact />);
+  const pill = view.getByTestId('school-picker-open');
+  expect(pill.props.accessibilityLabel).toBe('目前瀏覽埔里學院，選擇其他學校');
+  expect(view.getByText('埔里學院')).toBeTruthy();
+  expect(view.queryByText('切換')).toBeNull();
+  const flat = (Array.isArray(pill.props.style) ? pill.props.style : [pill.props.style])
+    .flat(Infinity)
+    .filter(Boolean)
+    .reduce((all: Record<string, unknown>, part: Record<string, unknown>) => ({ ...all, ...part }), {});
+  // A full hairline outline on every side (no lone bottom rule) and a 44 dp target.
+  expect(flat.borderWidth).toBeGreaterThan(0);
+  expect(flat.borderBottomWidth).toBeUndefined();
+  expect(flat.minHeight).toBe(44);
+  fireEvent.press(pill);
+  await view.findByText('5 所學校');
+});
+
 test('first-time picker does not preselect a campus; tapping a search match is an explicit choice', async () => {
   mockSchool = { id: '', name: '尚未選校' };
   const view = render(<SchoolBrowsingControl />);

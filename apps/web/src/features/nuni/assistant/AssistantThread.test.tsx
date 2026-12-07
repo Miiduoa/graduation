@@ -749,3 +749,50 @@ it('shows the consent step below the field and describes the field with it', () 
   const described = screen.getByLabelText('問題').getAttribute('aria-describedby')!;
   expect(document.getElementById(described)?.textContent).toMatch(/傳送\s*Groq/);
 });
+
+it('leads the full page with the greeting and composer, then role, availability and consent', () => {
+  render(
+    <AssistantThread {...base} ready={false} workContexts={EVERY_ASSISTANT_WORK_CONTEXT} onTaskProfile={vi.fn()} />,
+  );
+  const greeting = screen.getByRole('heading', { name: '今天想處理什麼？' });
+  const form = screen.getByRole('form', { name: '傳送問題' });
+  const role = screen.getByRole('combobox', { name: '目前要處理' });
+  const notice = screen.getByText('雲端回答暫時無法使用，仍可查已接通的資料與校園服務。');
+  const consent = screen.getByRole('checkbox');
+  const follows = (a: Node, b: Node) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(follows(greeting, form)).toBe(true);
+  for (const control of [role, notice, consent]) expect(follows(form, control)).toBe(true);
+  // Consent stays an explicit, unchecked choice for this conversation.
+  expect((consent as HTMLInputElement).checked).toBe(false);
+});
+
+it('lets Return add a line on touch screens and describes the send button instead of Enter', () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((media: string) => ({
+      matches: media === '(pointer: coarse)',
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+  try {
+    const onAsk = vi.fn();
+    render(<AssistantThread {...base} question="下一堂課在哪裡？" onAsk={onAsk} />);
+    const field = screen.getByLabelText('問題');
+    expect(field.getAttribute('enterkeyhint')).toBe('enter');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onAsk).not.toHaveBeenCalled();
+    expect(screen.queryByText('Enter 送出 · Shift + Enter 換行')).toBeNull();
+    const described = field.getAttribute('aria-describedby')!.split(' ');
+    expect(described.map((id) => document.getElementById(id)?.textContent).join(' ')).toContain(
+      '換行不會送出，按送出按鈕傳送。',
+    );
+    // A hardware keyboard's Ctrl/⌘+Enter still sends.
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    expect(onAsk).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

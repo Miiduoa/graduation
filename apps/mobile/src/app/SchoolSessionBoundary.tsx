@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
@@ -181,6 +181,8 @@ function useColdLaunchHold({ ready, resolving }: { ready: boolean; resolving: bo
   return holding;
 }
 
+const LAUNCH_STATUS_TEXT = '正在確認登入狀態…';
+
 /** Neutral launch view: the splash mark on the app background, then an honest status. */
 function LaunchView({ exiting }: { exiting: boolean }) {
   useThemeVersion();
@@ -193,6 +195,12 @@ function LaunchView({ exiting }: { exiting: boolean }) {
       clearTimeout(fallback);
     };
   }, []);
+  // Android reads the status through its live region; iOS has none, so VoiceOver is
+  // told once when the line appears (not while the view is already leaving).
+  useEffect(() => {
+    if (phase !== 'status' || exiting || Platform.OS !== 'ios') return;
+    AccessibilityInfo.announceForAccessibility?.(LAUNCH_STATUS_TEXT);
+  }, [phase, exiting]);
   const dark = theme.mode === 'dark';
   return (
     <View
@@ -221,7 +229,7 @@ function LaunchView({ exiting }: { exiting: boolean }) {
               accessibilityLiveRegion="polite"
               style={[styles.statusText, { color: theme.colors.textSecondary }]}
             >
-              正在確認登入狀態…
+              {LAUNCH_STATUS_TEXT}
             </Text>
           </FadeIn>
         ) : null}

@@ -28,6 +28,7 @@ import {
   type LeaveKind, type LeavePeriod, type LeaveRequest,
 } from '@/lib/leaveRequests';
 import { LeaveFailurePanel, LeaveStatusPanel } from './LeaveStatusPanel';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from './leave.module.css';
 
 const PROVIDENCE_GUIDE = 'https://osasa.pu.edu.tw/p/412-1063-5627.php?Lang=zh-tw';
@@ -112,7 +113,7 @@ function LeaveRequestLookup({ uid, schoolId, schoolName, requestId, loginHref, b
       </div>
       <p>{schoolName} · 本人站內單號回查</p>
       {!record && <p className={styles.requestId}>站內單號 {requestId}</p>}
-      {view.status === 'loading' ? <p role="status">正在查詢這筆請假紀錄…</p>
+      {view.status === 'loading' ? <PageSkeleton label="正在查詢這筆請假紀錄…" rows={1} toolbar={false} />
         : view.status === 'empty' ? <p role="status">找不到可查看的本人站內請假紀錄，請確認單號、校園與登入帳號。</p>
           : view.status === 'forbidden' ? <p role="alert">目前無法讀取這筆站內請假紀錄，請確認單號、校園與登入帳號。</p>
             : view.status !== 'ready' ? <LeaveFailurePanel kind="submit" failure={view} loginHref={loginHref} onRetry={retry} />
@@ -142,7 +143,7 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
   const query = params.toString();
   const returnUrl = query ? `/leave?${query}` : '/leave';
   if (authLoading) {
-    return <SiteShell title="請假"><p role="status">正在確認學校帳號…</p></SiteShell>;
+    return <SiteShell title="請假"><PageSkeleton label="正在確認學校帳號…" shape="panel" toolbar={false} /></SiteShell>;
   }
   if (school.loading || !school.selectedSchoolId) {
     return <SiteShell title="請假"><SchoolScopePlaceholder /></SiteShell>;

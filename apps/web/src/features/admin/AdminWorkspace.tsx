@@ -84,7 +84,7 @@ export function AdminWorkspace() {
         ) : (
           // Signing in is the one next step, so it is the primary action.
           <StatusView
-            kind="empty"
+            kind="signin"
             title="請先登入管理員帳號"
             description="登入後會確認你的平台管理權限。"
             action={{

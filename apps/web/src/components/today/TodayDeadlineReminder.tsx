@@ -51,7 +51,18 @@ function ReviewedStudentWork({ context, schoolId, workspaceId, todo, children }:
   return verified === todo ? children : null;
 }
 
-export function TodayDeadlineReminder({ classes, todos, now, scopeKey, schoolId, search, leavingTodoIds, platformSession }: {
+/**
+ * 「nuni 提醒」: a deadline that falls during a class. Rendered twice by Today,
+ * and only one of the two ever shows:
+ * - `placement="section"` (default) stands below the 「下一件事」 card and
+ *   qualifies it (e.g. the card shows the class);
+ * - `placement="hero"` is a one-sentence note inside the card when the card
+ *   already shows the same to-do (`heroTodoId`), so the work is not listed twice.
+ */
+export function TodayDeadlineReminder({
+  classes, todos, now, scopeKey, schoolId, search, leavingTodoIds, platformSession,
+  placement = 'section', heroTodoId,
+}: {
   classes: readonly TodayClass[];
   todos: readonly TodayTodo[];
   now: Date;
@@ -60,6 +71,9 @@ export function TodayDeadlineReminder({ classes, todos, now, scopeKey, schoolId,
   search: string;
   leavingTodoIds?: readonly string[];
   platformSession?: ReminderSession;
+  placement?: 'section' | 'hero';
+  /** The to-do the 「下一件事」 card shows, if any. */
+  heroTodoId?: string;
 }) {
   if (!schoolId || schoolId === 'personal' || schoolId === 'all') return null;
   const source = timetableSource(scopeKey, schoolId, platformSession);
@@ -73,10 +87,25 @@ export function TodayDeadlineReminder({ classes, todos, now, scopeKey, schoolId,
   );
   const priority = pickTodayPriority(classes, eligible, now);
   if (priority?.kind !== 'deadline-during-class') return null;
-  const { todo } = priority;
+  const { todo, course } = priority;
   const label = workLabel(todo, coursePath);
   if (!label || !todo.href || !todo.courseId || todo.dueAt === null) return null;
-  const content = (
+  const sameAsHero = heroTodoId === todo.id;
+  if ((placement === 'hero') !== sameAsHero) return null;
+  const period = formatClock(course.startAt) + '–' + formatClock(course.endAt);
+  // The card already names the work, its course, deadline and the way to it;
+  // the note adds only what the card cannot: the class it collides with.
+  const content = placement === 'hero' ? (
+    <p className={styles.heroNote} data-testid="today-priority-reminder">
+      <span className={styles.reminderKind}>nuni 提醒</span>
+      <span>
+        {`截止時間在「${course.title}」上課期間（`}
+        <span className={styles.nowrap}>{period}</span>
+        {'），'}
+        {now.getTime() < course.startAt ? '可以趁上課前處理。' : '課已開始，可先查看繳交狀態。'}
+      </span>
+    </p>
+  ) : (
     <section className={styles.reminder} aria-labelledby="today-priority-title" data-testid="today-priority-reminder">
       <h2 id="today-priority-title" className={styles.reminderKind}>nuni 提醒</h2>
       <p className={styles.reminderTitle}>{priority.title}</p>

@@ -1025,6 +1025,8 @@
     flex-shrink: 0;
   }
 
+  /* Here the assistant entry is a bordered button, so it never takes the
+     text-link underline the other header items use; open reads as selected. */
   :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
     margin-inline-end: 4px;
     padding-inline: 14px;
@@ -1032,6 +1034,24 @@
     border-radius: var(--radius-sm);
     color: var(--text);
     background: var(--surface);
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-instant) var(--ease-standard);
+  }
+
+  :global([data-workspace-shell='true']) > .header .account > .voiceTrigger > span {
+    text-decoration: none;
+  }
+
+  :global([data-workspace-shell='true']) > .header .account > .voiceTrigger[aria-expanded='true'] {
+    border-color: color-mix(in srgb, var(--brand) 40%, var(--border));
+    background: var(--accent-soft);
+    color: var(--brand);
+  }
+
+  :global([data-workspace-shell='true']) > .header .account > .voiceTrigger:active {
+    transform: scale(0.97);
   }
 
   .header .voiceTrigger > span {
@@ -1044,6 +1064,14 @@
 }
 
 @media screen and (min-width: 1140px) and (hover: hover) and (pointer: fine) {
+  :global([data-workspace-shell='true'])
+    > .header
+    .account
+    > .voiceTrigger:not([aria-expanded='true']):hover {
+    border-color: var(--border-strong);
+    background: var(--panel);
+  }
+
   :global([data-workspace-shell='true'])
     .navigationRail
     :is(.nav, .workspaceTools)
@@ -1098,6 +1126,10 @@
   transition: none !important;
 }
 
+:global([data-reduced-motion='true']) .header .voiceTrigger:active {
+  transform: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .header *,
   .header *::after,
@@ -1105,6 +1137,10 @@
   .voicePanel * {
     animation: none !important;
     transition: none !important;
+  }
+
+  .header .voiceTrigger:active {
+    transform: none !important;
   }
 }
 

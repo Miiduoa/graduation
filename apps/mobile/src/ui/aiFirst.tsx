@@ -390,6 +390,8 @@ export function AIRow({
   static: isStatic = false,
   disabled = false,
   testID,
+  haptic,
+  expanded,
 }: {
   icon?: string;
   title: string;
@@ -402,6 +404,13 @@ export function AIRow({
   static?: boolean;
   disabled?: boolean;
   testID?: string;
+  /**
+   * Haptic with the press: `selection` when the row changes a choice or a setting,
+   * `commit` when it sends something. Leave unset for rows that only navigate.
+   */
+  haptic?: 'selection' | 'commit';
+  /** For a row that shows or hides content below it: announced as expanded／collapsed. */
+  expanded?: boolean;
 }) {
   const styles = useVisualStyles();
   const { width, fontScale } = useWindowDimensions();
@@ -444,10 +453,18 @@ export function AIRow({
       testID={testID}
       accessible
       pressScale={1}
+      haptic={interactive ? haptic : undefined}
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
       accessibilityRole={actionable ? 'button' : undefined}
-      accessibilityState={disabled ? { disabled: true } : undefined}
+      accessibilityState={
+        disabled || expanded !== undefined
+          ? {
+              ...(disabled ? { disabled: true } : null),
+              ...(expanded !== undefined ? { expanded } : null),
+            }
+          : undefined
+      }
       accessibilityLabel={tag ? [title, tag].join('，') : title}
       accessibilityHint={hint ?? subtitle}
       style={({ pressed }) => [
@@ -515,7 +532,9 @@ export function AIRow({
         {right ?? null}
         {sectionCtx.inGroup && interactive && !right && !tag ? (
           <Ionicons
-            name="chevron-forward"
+            name={
+              expanded === undefined ? 'chevron-forward' : expanded ? 'chevron-up' : 'chevron-down'
+            }
             size={15}
             color={aiTokens.muted}
             accessibilityElementsHidden
@@ -541,6 +560,10 @@ export function AIButton({
   static: isStatic = false,
   disabled = false,
   accessibilityLabel,
+  accessibilityHint,
+  external = false,
+  haptic,
+  testID,
 }: {
   label: string;
   onPress?: () => void;
@@ -552,6 +575,16 @@ export function AIButton({
   disabled?: boolean;
   /** Read instead of the label where the same label repeats on a screen; it should start with the label. */
   accessibilityLabel?: string;
+  /** What happens beyond the label, e.g. where it goes. One short clause. */
+  accessibilityHint?: string;
+  /**
+   * The press leaves the app (browser, school site). Adds a trailing ↗ that screen
+   * readers skip, and the hint 「在瀏覽器開啟」 unless `accessibilityHint` is given.
+   */
+  external?: boolean;
+  /** `commit` for a button that sends or submits; `selection` for one that changes a choice. */
+  haptic?: 'selection' | 'commit';
+  testID?: string;
 }) {
   useVisualTheme();
   const variantMap = {
@@ -576,10 +609,13 @@ export function AIButton({
   const interactive = !isStatic && !disabled && typeof onPress === 'function';
   return (
     <ActionPressable
+      testID={testID}
+      haptic={interactive ? haptic : undefined}
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint ?? (external ? '在瀏覽器開啟' : undefined)}
       accessibilityState={!interactive ? { disabled: true } : undefined}
       style={({ pressed }) => [
         {
@@ -624,6 +660,16 @@ export function AIButton({
       >
         {label}
       </Text>
+      {external ? (
+        <Text
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={{ color: v.fg, fontSize: sizing.fs, fontWeight: '600' }}
+        >
+          ↗
+        </Text>
+      ) : null}
     </ActionPressable>
   );
 }
@@ -955,6 +1001,10 @@ export function AIDetailScreen({
   // with their content. Dynamic course/shop names must not consume the viewport.
   const headingInContent =
     width / fontScale < 360 || title.length > 24 || (subtitle?.length ?? 0) > 40;
+  // AICard only carries a bottom margin (the gap between cards). When a card opens the
+  // screen right under the header, give it the same breathing room a section gets
+  // instead of letting it touch the header's rule. Sections bring their own top margin.
+  const leadsWithCard = !headingInContent && leadingElement(children)?.type === AICard;
   return (
     <View testID={testID} collapsable={false} style={{ flex: 1, backgroundColor: aiTokens.bg }}>
       <AIDetailHeader
@@ -969,7 +1019,11 @@ export function AIDetailScreen({
         onScroll={onScroll}
         scrollEventThrottle={onScroll ? 16 : undefined}
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: bottomPadding ?? defaultPadding }}
+        testID={testID ? `${testID}-scroll` : undefined}
+        contentContainerStyle={{
+          paddingTop: leadsWithCard ? theme.space.md : 0,
+          paddingBottom: bottomPadding ?? defaultPadding,
+        }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         keyboardDismissMode={keyboardDismissMode}
@@ -991,6 +1045,18 @@ export function AIDetailScreen({
       </ScrollView>
     </View>
   );
+}
+
+/** The first element a screen renders into AIDetailScreen, looking through fragments. */
+function leadingElement(children: React.ReactNode): React.ReactElement | null {
+  for (const child of React.Children.toArray(children)) {
+    if (!React.isValidElement(child)) continue;
+    if (child.type === React.Fragment) {
+      return leadingElement((child.props as { children?: React.ReactNode }).children);
+    }
+    return child;
+  }
+  return null;
 }
 
 // ──────────────────────────────────────────────

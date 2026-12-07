@@ -69,7 +69,7 @@ function BannerView({
           icon: 'sync' as const,
           color: theme.colors.accent,
           bgColor: theme.colors.accentSoft,
-          text: message || '正在同步資料...',
+          text: message || '正在同步資料…',
         };
     }
   };

@@ -30,6 +30,7 @@ jest.mock('../services/schoolLoginAvailability', () => ({
 }));
 jest.mock('../ui/useThemeStyleSheet', () => ({
   useThemeStyleSheet: <T,>(create: () => T) => create(),
+  useThemeVersion: () => 0,
 }));
 
 test('landing opens the isolated oral-exam workspace without school login', () => {

@@ -20,6 +20,9 @@ test('distinguishes genuine empty responses, grades-based credits and unavailabl
   expect(summary.items[1]).toMatchObject({ state: 'received', detail: '已讀取 1 筆成績' });
   expect(summary.items[2].detail).toContain('尚未取得校方完整畢業審核');
   expect(summary.items[3].state).toBe('unavailable');
+  // A missing receipt says what is missing, without guessing it was the connection.
+  expect(summary.items[3].detail).toBe('這次沒有取得課程清單，請稍後再試');
+  for (const item of summary.items) expect(item.detail).not.toMatch(/連線/);
 });
 
 test('disabled learning fetch is identified without claiming zero courses', () => {

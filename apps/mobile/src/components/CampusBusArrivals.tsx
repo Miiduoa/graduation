@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { useTheme } from '../state/theme';
+import { SkeletonPulse } from '../ui/motion';
 import { AICard, AIButton } from '../ui/aiFirst';
 import {
   BUS_FRESHNESS_MS,
@@ -65,9 +66,27 @@ export function CampusBusArrivals({
     <AICard title={`${stop.name} 到站資訊`}>
       <View style={{ gap: theme.space.md }}>
         {loading ? (
-          <Text accessibilityRole="progressbar" style={body}>
-            正在查詢到站資訊…
-          </Text>
+          // Two placeholder lines hold the space of the source line and one arrival.
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="正在查詢到站資訊"
+            accessibilityState={{ busy: true }}
+          >
+            <SkeletonPulse style={{ gap: theme.space.sm, paddingVertical: theme.space.xs }}>
+              {['46%', '64%'].map((width) => (
+                <View
+                  key={width}
+                  style={{
+                    width: width as `${number}%`,
+                    height: 14,
+                    borderRadius: theme.radius.xs,
+                    backgroundColor: theme.colors.skeleton,
+                  }}
+                />
+              ))}
+            </SkeletonPulse>
+          </View>
         ) : null}
         {data?.status === 'error' ? (
           <Text accessibilityRole="alert" style={body}>

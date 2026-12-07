@@ -213,3 +213,19 @@ test('maps navigator routes to shell tabs for the public shell (own testID prefi
   fireEvent.press(view.getByTestId('public-tab-訊息'));
   expect(navigation.navigate).toHaveBeenCalledWith('PublicConnect');
 });
+
+test('campusTabBarHeight matches the bar: tab row capped at 1.3× text, inset padding and hairline', () => {
+  const { campusTabBarHeight } =
+    require('../app/CampusTabBar') as typeof import('../app/CampusTabBar');
+  const { StyleSheet } = require('react-native') as typeof import('react-native');
+  // Default text: the 52 dp touch target wins; no home indicator keeps a 4 dp minimum.
+  expect(campusTabBarHeight(1, 0)).toBe(52 + 4 + StyleSheet.hairlineWidth);
+  // A home indicator replaces the minimum padding.
+  expect(campusTabBarHeight(1, 34)).toBe(52 + 34 + StyleSheet.hairlineWidth);
+  // Larger text grows the label line only up to the chrome cap (1.3×).
+  const capped = campusTabBarHeight(1.3, 34);
+  expect(capped).toBeGreaterThan(campusTabBarHeight(1, 34));
+  expect(campusTabBarHeight(3, 34)).toBe(capped);
+  // Nonsense font scales fall back to 1.
+  expect(campusTabBarHeight(0, 0)).toBe(campusTabBarHeight(1, 0));
+});

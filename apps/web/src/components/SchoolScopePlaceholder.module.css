@@ -1,0 +1,6 @@
+/* A campus-bound page waiting for a school: the status, then the selector. */
+.scope {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}

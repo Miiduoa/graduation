@@ -34,6 +34,7 @@ export function SchoolBrowsingControl({
   variant,
   destination,
 }: {
+  /** Same one-line school pill as `masthead`, left-aligned for a screen header row. */
   compact?: boolean;
   /** `masthead`: a one-line school pill for a page header; the switching note moves into the sheet. */
   variant?: 'masthead';
@@ -165,7 +166,7 @@ export function SchoolBrowsingControl({
         ) : error ? (
           <View style={{ padding: 28, gap: 14 }}>
             <Text accessibilityRole="alert" style={{ color: theme.colors.text }}>
-              無法讀取學校目錄，請檢查網路後重試。
+              這次沒有讀到學校目錄，請重新讀取。
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -286,7 +287,9 @@ export function SchoolBrowsingControl({
     </Modal>
   );
 
-  if (variant === 'masthead') {
+  // Headers (landing masthead, 探索, 全部校園服務, 失物招領) all use one complete pill;
+  // the compact variant used to be a bottom-ruled box with rounded corners.
+  if (variant === 'masthead' || compact) {
     return (
       <>
         <ActionPressable
@@ -297,7 +300,11 @@ export function SchoolBrowsingControl({
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
           hitSlop={{ top: 4, bottom: 4 }}
           onPress={openPicker}
-          style={({ pressed }) => [s.mastheadChoice, pressed && s.mastheadPressed]}
+          style={({ pressed }) => [
+            s.mastheadChoice,
+            compact && s.compactPill,
+            pressed && s.mastheadPressed,
+          ]}
         >
           <Ionicons name="school-outline" size={15} color={theme.colors.accent} />
           <Text numberOfLines={1} style={s.mastheadName}>
@@ -312,7 +319,7 @@ export function SchoolBrowsingControl({
 
   return (
     <>
-      <View style={compact ? s.compactBrowsing : s.browsing}>
+      <View style={s.browsing}>
         <Pressable
           accessibilityRole="button"
           accessible
@@ -320,18 +327,10 @@ export function SchoolBrowsingControl({
           testID="school-picker-open"
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
           onPress={openPicker}
-          style={({ pressed }) => [
-            s.schoolChoice,
-            compact && s.compactChoice,
-            pressed && s.pressed,
-          ]}
+          style={({ pressed }) => [s.schoolChoice, pressed && s.pressed]}
         >
-          <Text style={[s.schoolName, compact && s.compactSchoolName]}>
-            {school.id ? school.name : '選擇我的學校'}
-          </Text>
-          <Text style={s.changeSchool}>
-            {school.id ? (compact ? '切換' : '選擇其他學校') : '搜尋學校'}
-          </Text>
+          <Text style={s.schoolName}>{school.id ? school.name : '選擇我的學校'}</Text>
+          <Text style={s.changeSchool}>{school.id ? '選擇其他學校' : '搜尋學校'}</Text>
         </Pressable>
       </View>
       {sheet}
@@ -347,15 +346,8 @@ const createStyles = () =>
       borderBottomWidth: 1,
       borderColor: theme.colors.border,
     },
-    compactBrowsing: { flex: 1, minWidth: 0 },
-    compactChoice: {
-      minHeight: 44,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
-    },
-    compactSchoolName: { fontSize: 14, lineHeight: 22, flex: 1 },
+    // In a header row the pill keeps its own width and a 44 dp touch target.
+    compactPill: { alignSelf: 'flex-start', minHeight: 44 },
     mastheadChoice: {
       minHeight: 36,
       maxWidth: 240,

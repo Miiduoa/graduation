@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
 import { PERSONAL_IMPORT_MAX_ID_LENGTH } from '@campus/shared/src/imports/types';
 import { MonthCalendar } from './MonthCalendar';
 import {
@@ -302,19 +303,13 @@ export function PersonalCalendar() {
           </button>
         </div>
       ) : authErrorBlocks ? (
-        <div role="alert">
-          <p>目前無法確認帳號，個人行程已暫時隱藏。重新整理會清除未儲存的草稿。</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              if (window.confirm('重新整理會清除未儲存的行程草稿。確定繼續？'))
-                window.location.reload();
-            }}
-          >
-            重新整理頁面
-          </button>
-        </div>
+        <StatusView
+          kind="error"
+          size="compact"
+          title="目前無法確認帳號，個人行程已暫時隱藏"
+          description={retained ? '未儲存的內容仍保留，確認後可繼續。' : '確認帳號後才會顯示個人行程。'}
+          onRetry={auth.retryAuth}
+        />
       ) : context.loading ? (
         <p role="status">正在確認個人行程的儲存位置…</p>
       ) : null}

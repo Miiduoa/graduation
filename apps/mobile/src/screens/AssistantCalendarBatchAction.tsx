@@ -112,6 +112,14 @@ export function AssistantCalendarBatchAction({
         step.state === 'not-started' ||
         (step.state === 'recorded' && step.task.state === 'verified' && !step.task.warning),
     );
+  // A plan nothing has been written for yet offers only 確認／取消: re-reading it could not
+  // change anything, and confirming checks every step again before it writes. Once a
+  // step was sent, stopped or could not be read, 重新核對 stays as the quiet third action.
+  const offerRecheck = !(
+    canContinue &&
+    !batch.stop &&
+    batch.steps.every((step) => step.state === 'not-started')
+  );
   const execute = async (nextAction: 'confirm' | 'check' | 'cancel') => {
     if (
       disabled ||
@@ -419,11 +427,13 @@ export function AssistantCalendarBatchAction({
               />
             ) : null}
           </View>
-          <TextAction
-            label="重新核對整份行程"
-            disabled={disabled}
-            onPress={() => void execute('check')}
-          />
+          {offerRecheck ? (
+            <TextAction
+              label="重新核對整份行程"
+              disabled={disabled}
+              onPress={() => void execute('check')}
+            />
+          ) : null}
         </>
       )}
       <AssistantScopeNote>

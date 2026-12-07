@@ -26,6 +26,7 @@ import { useThemeMode } from '../state/theme';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { motionDuration, motionEasing } from './motion/tokens';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { campusTabBarHeight } from '../app/campusTabBarMetrics';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -498,10 +499,21 @@ export function useSnackbar(): SnackbarContextType {
   return context;
 }
 
-export function SnackbarProvider({ children }: { children: React.ReactNode }) {
+/**
+ * Bottom snackbar. Mount it around the tab navigator: it sits just above CampusTabBar
+ * (which is laid out below the screens). Pass `aboveTabBar={false}` when it wraps a
+ * screen tree without the tab bar; it then clears only the home indicator.
+ */
+export function SnackbarProvider({
+  children,
+  aboveTabBar = true,
+}: {
+  children: React.ReactNode;
+  aboveTabBar?: boolean;
+}) {
   useThemeMode();
   const insets = useSafeInsets();
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const activity = useNotificationActivity();
   const [notification, setNotification] = useState<Toast | null>(null);
@@ -530,7 +542,9 @@ export function SnackbarProvider({ children }: { children: React.ReactNode }) {
             position: 'absolute',
             left: 16,
             right: 16,
-            bottom: insets.bottom + 90,
+            bottom:
+              (aboveTabBar ? campusTabBarHeight(fontScale, insets.bottom) : insets.bottom) +
+              theme.space.sm,
             zIndex: 9999,
           }}
         >

@@ -19,6 +19,7 @@ import {
   type Write,
   type Receipt,
 } from './platformLostFoundUi';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/lost-found/LostFound.module.css';
 
 export function PlatformLostFoundDetail({
@@ -117,7 +118,7 @@ export function PlatformLostFoundDetail({
           {message}
         </p>
       )}
-      {!item && !error && <p role="status">正在讀取刊登內容…</p>}
+      {!item && !error && <PageSkeleton label="正在讀取刊登內容…" shape="panel" toolbar={false} />}
       {item && (
         <>
           <LostFoundItemTag item={item}>

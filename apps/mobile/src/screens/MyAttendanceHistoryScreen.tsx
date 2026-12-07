@@ -117,7 +117,7 @@ export default function MyAttendanceHistoryScreen() {
   return (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={courseChipScrollContentStyle(false)}
+      contentContainerStyle={courseChipScrollContentStyle()}
       accessibilityLabel="個人課堂點名紀錄"
       refreshControl={
         <RefreshControl

@@ -17,6 +17,7 @@ import {
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
 import type { Cafeteria } from '@/lib/firebase';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '../storefront.module.css';
 
 export default function HonestOrderPage(props: {
@@ -89,9 +90,7 @@ function OrderContent({
           返回店面
         </Link>
         {shop === undefined ? (
-          <p role="status" className={styles.muted}>
-            正在確認店家連結…
-          </p>
+          <PageSkeleton label="正在確認店家連結…" shape="panel" toolbar={false} />
         ) : error ? (
           <section className={styles.empty} role="alert">
             <h2>暫時無法確認店家連結</h2>

@@ -136,7 +136,7 @@ test('does nothing on web or when the person turned haptics off', () => {
 });
 
 test('never throws: partial mocks, rejections and synchronous errors are absorbed', async () => {
-  // Shape used by ClubCheckIn.test: only impactAsync + ImpactFeedbackStyle.
+  // A partial mock (only impactAsync + ImpactFeedbackStyle), as some screen tests use.
   for (const key of [
     'selectionAsync',
     'notificationAsync',

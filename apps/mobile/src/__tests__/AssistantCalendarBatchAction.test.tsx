@@ -94,12 +94,18 @@ test('the complete preview needs one explicit confirmation, repeated taps run on
   // Before consent the card still says, without expanding anything, what it does not check.
   expect(view.getByText(/只檢查個人行程是否重疊，課表與校方排程請另外核對。/)).toBeTruthy();
   const confirm = view.getByRole('button', { name: '確認加入 2 筆行程' });
+  // Before anything is written the card offers two choices: confirm or cancel. A re-check
+  // would read nothing back, and confirming checks each step again before it writes.
+  expect(view.getByRole('button', { name: '取消尚未開始的行程' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '重新核對整份行程' })).toBeNull();
   await act(async () => {
     fireEvent.press(confirm);
     fireEvent.press(confirm);
   });
   expect(view.getByText('已逐筆保存並核對 2 筆行程。')).toBeTruthy();
   expect(view.getByLabelText('狀態：已核對')).toBeTruthy();
+  // Saved rows can be read back again later (e.g. after editing the calendar).
+  expect(view.getByRole('button', { name: '重新核對整份行程' })).toBeTruthy();
   expect(mockHaptics.success).toHaveBeenCalledTimes(1);
   expect(mockHaptics.warning).not.toHaveBeenCalled();
   expect(writes()).toHaveLength(2);

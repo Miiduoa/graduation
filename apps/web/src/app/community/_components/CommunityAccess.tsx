@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -11,7 +12,7 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '../community.module.css';
 
 export function CommunityAccess({ children }: { children: ReactNode }) {
-  const { user, loading, error } = useAuth();
+  const { user, loading, error, retryAuth } = useAuth();
   const platform = useOptionalNuniSession();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -29,26 +30,29 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
       </section>
     );
   if (error)
+    // 再試一次 checks the account again in place; a reload would drop a post draft.
     return (
-      <section className={styles.status} role="alert">
-        <h2>暫時無法確認學校帳號</h2>
-        <p>請重新整理頁面後再試。你也可以使用 {ACCOUNT_TERMS.platformAccount}參與公開交流。</p>
-        <Link className="btn primary" href={publicHref}>前往公開交流</Link>
-      </section>
+      <StatusView
+        kind="error"
+        title="暫時無法確認學校帳號"
+        description={`可以先用 ${ACCOUNT_TERMS.platformAccount}參與跨校公開交流。`}
+        onRetry={retryAuth}
+        secondaryAction={{ label: '前往公開交流', href: publicHref }}
+      />
     );
   if (!user)
     return (
-      <section className={styles.status}>
-        <h2>{platformReady ? '前往公開交流，接續校園話題' : `用 ${ACCOUNT_TERMS.platformAccount}參與公開交流`}</h2>
-        <p>
-          {platformReady ? `${ACCOUNT_TERMS.platformAccount}已登入。` : ''}你可以閱讀跨校公開貼文，也能在開放看板發表。
-          校內看板與讀書會需要另外連線學校帳號。
-        </p>
-        <div className={styles.toolbar}>
-          <Link className="btn primary" href={publicHref}>前往公開交流</Link>
-          <Link className="btn" href={schoolLoginHref(returnUrl)}>連線學校帳號</Link>
-        </div>
-      </section>
+      <StatusView
+        kind="signin"
+        title="校內交流需要學校帳號"
+        description={
+          platformReady
+            ? `${ACCOUNT_TERMS.platformAccount}已登入，可以先到公開交流閱讀與發表；校內看板與讀書會需要另外連線學校帳號。`
+            : `可以先用 ${ACCOUNT_TERMS.platformAccount}參與跨校公開交流；校內看板與讀書會需要連線學校帳號。`
+        }
+        action={{ label: '前往公開交流', href: publicHref }}
+        secondaryAction={{ label: '連線學校帳號', href: schoolLoginHref(returnUrl) }}
+      />
     );
   return (
     <div className={styles.content} key={`${user.uid}:${pathname}`}>

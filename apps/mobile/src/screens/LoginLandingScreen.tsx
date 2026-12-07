@@ -260,6 +260,8 @@ export default function LoginLandingScreen() {
         />
       ) : (
         <TodayTimetablePanel
+          // Here the panel follows the public services list, which already ends in a rule.
+          topRule={false}
           onOpenImport={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
           onOpenTimetable={(term) =>
             safeNavigate(navigation, 'PersonalTimetable', term ? { term } : undefined)
@@ -496,7 +498,9 @@ export default function LoginLandingScreen() {
           ) : null}
           {platformReady && hasSchool ? personalPlanner : null}
           {services.length ? (
-            <View style={s.list}>
+            // After the planner the services continue its list: the planner's closing
+            // rule is their top divider (no second rule 8 dp below it).
+            <View style={[s.list, platformReady && hasSchool && s.listContinued]}>
               {services.map(({ route, title, icon }, index) => (
                 <LandingRow
                   key={route}
@@ -782,6 +786,7 @@ const createStyles = () =>
       marginBottom: theme.space.sm,
     },
     planner: { marginTop: theme.space.md },
+    listContinued: { marginTop: 0, borderTopWidth: 0 },
     list: {
       marginTop: theme.space.sm,
       borderTopWidth: StyleSheet.hairlineWidth,

@@ -28,6 +28,13 @@ interface AuthState {
 interface AuthContextType extends AuthState {
   signOutUser: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /**
+   * Check the account again in place after `error`: returns to `loading` and
+   * restarts the Firebase listener, which reports the current account (or
+   * none) once more. Use it for 「再試一次」 instead of reloading the page, which
+   * would also drop unsaved drafts.
+   */
+  retryAuth: () => void;
 }
 
 const initialAuthState: AuthState = { user: null, loading: true, error: null };
@@ -57,6 +64,7 @@ const AuthContext = createContext<{
   store: AuthStore;
   signOutUser: AuthContextType['signOutUser'];
   refreshUser: AuthContextType['refreshUser'];
+  retryAuth: AuthContextType['retryAuth'];
 } | null>(null);
 
 export function GuestAuthProvider({ children }: { children: ReactNode }) {
@@ -67,6 +75,7 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
         store,
         signOutUser: async () => {},
         refreshUser: async () => {},
+        retryAuth: () => {},
       }}
     >
       {children}
@@ -79,9 +88,9 @@ export function useAuth(): AuthContextType {
   if (!context) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
-  const { store, signOutUser, refreshUser } = context;
+  const { store, signOutUser, refreshUser, retryAuth } = context;
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  return { ...state, signOutUser, refreshUser };
+  return { ...state, signOutUser, refreshUser, retryAuth };
 }
 
 interface AuthProviderProps {
@@ -98,6 +107,8 @@ async function clearTeachingSession() {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [store] = useState(() => createAuthStore(initialAuthState));
   const { setState } = store;
+  // Each retry restarts the listener below; the first run is attempt 0.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const auth = getAuth();
@@ -141,7 +152,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       unsubscribe();
       clearTronClassSnapshotContinuity();
     };
-  }, [setState]);
+  }, [setState, attempt]);
+
+  const retryAuth = useCallback(() => {
+    // Only an unresolved account is retried; a confirmed one stays as it is.
+    if (!store.getSnapshot().error) return;
+    setState({ user: null, loading: true, error: null });
+    setAttempt((value) => value + 1);
+  }, [setState, store]);
 
   const signOutUser = useCallback(async () => {
     const auth = getAuth();
@@ -176,8 +194,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [setState]);
 
   const context = useMemo(
-    () => ({ store, signOutUser, refreshUser }),
-    [store, signOutUser, refreshUser],
+    () => ({ store, signOutUser, refreshUser, retryAuth }),
+    [store, signOutUser, refreshUser, retryAuth],
   );
 
   return <AuthContext.Provider value={context}>{children}</AuthContext.Provider>;

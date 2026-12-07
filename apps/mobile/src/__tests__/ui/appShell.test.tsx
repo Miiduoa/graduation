@@ -77,6 +77,9 @@ describe('AppErrorBoundary', () => {
       </AppErrorBoundary>,
     );
     expect(view.getByRole('header', { name: '畫面暫時無法顯示' })).toBeTruthy();
+    // The body adds the next step instead of repeating the button label.
+    expect(view.getByText('若重試後仍出現，請完全關閉 App 再重新開啟。')).toBeTruthy();
+    expect(view.getAllByText(/重新嘗試/)).toHaveLength(1);
     expect(view.queryByText(/reading "map"/)).toBeNull();
 
     const details = view.getByRole('button', { name: '技術細節' });

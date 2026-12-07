@@ -22,6 +22,7 @@ import {
   listLeaveReviewQueue, reviewLeaveRequest, type LeaveReviewRow,
 } from '@/lib/leaveRequests';
 import { LeaveStatusPanel } from '../LeaveStatusPanel';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '../leave.module.css';
 
 type ReviewFilter = 'pending' | 'all' | 'reviewed';
@@ -31,7 +32,7 @@ export function LeaveReviewPageClient({ leaveApiEnabled }: { leaveApiEnabled: bo
   const school = useSelectedSchool();
   const [demoRole] = useDemoRole();
   if (authLoading) {
-    return <SiteShell title="請假核閱"><p role="status">正在確認學校帳號…</p></SiteShell>;
+    return <SiteShell title="請假核閱"><PageSkeleton label="正在確認學校帳號…" shape="panel" toolbar={false} /></SiteShell>;
   }
   if (school.loading || !school.selectedSchoolId) {
     return <SiteShell title="請假核閱"><SchoolScopePlaceholder /></SiteShell>;

@@ -917,7 +917,8 @@ test('a class starting soon keeps the urgent quiz visible in the collapsed list 
   mockTimetable.classes = [todayClass({ startAt: Date.now() + 15 * 60 * 1000 })];
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  await view.findByText(TODAY_COPY.nextClass);
+  // The class within 30 minutes is the 下一件事 card; the quiz stays in the list.
+  await view.findByText('下一件事 · ' + TODAY_COPY.nextClass);
   expect(view.getByRole('button', { name: '期中考，資料結構' })).toBeVisible();
   const headings = view.getAllByRole('header').map((node) => node.props.children);
   expect(headings.indexOf('待處理')).toBeLessThan(headings.indexOf('今天課表'));
@@ -968,7 +969,9 @@ test.each(['assignment', 'quiz'] as const)(
     expect(order.indexOf(cue)).toBeLessThan(order.indexOf(view.getByText('待處理')));
     expect(view.getByText('先看「實作練習」')).toBeVisible();
     expect(view.getByText(/資料結構.*11\/4.*07:00 截止/)).toBeVisible();
-    expect(view.getByText('依據課程待辦 · 08:00 更新')).toBeVisible();
+    expect(view.getByText('依據課程待辦')).toBeVisible();
+    // One source-status line: the update time appears once, under the 今天 title.
+    expect(view.getAllByText(/08:00 更新/)).toHaveLength(1);
     fireEvent.press(
       view.getByLabelText(`查看提醒的${kind === 'quiz' ? '測驗' : '作業'}，實作練習`),
     );
@@ -1182,15 +1185,29 @@ test('distinguishes a class in progress and shows the timetable before non-urgen
     }),
   ];
   const view = render(<StudentTodayScreen />);
-  expect(await view.findByText('上課中')).toBeVisible();
-  expect(view.queryByText(TODAY_COPY.nextClass)).toBeNull();
+  // The class in progress is the 下一件事 card (time, course, room, 找教室) and is not
+  // repeated as a timetable row.
+  expect(await view.findByText('下一件事 · 上課中')).toBeVisible();
+  expect(view.queryByText('下一件事 · ' + TODAY_COPY.nextClass)).toBeNull();
   expect(
     view.getByRole('button', { name: '上課中，資料結構，07:50 至 08:40，主顧 303' }),
   ).toBeVisible();
-  expect(view.getAllByText('07:50')).toHaveLength(1);
-  expect(view.getAllByText('08:40')).toHaveLength(1);
+  expect(view.getAllByRole('button', { name: /^上課中，資料結構/ })).toHaveLength(1);
+  expect(view.getAllByText('07:50–08:40')).toHaveLength(1);
+  expect(view.getByRole('button', { name: '找教室：主顧 303' })).toBeVisible();
+  expect(view.getByText('今天沒有其他課。')).toBeVisible();
   const headings = view.getAllByRole('header').map((node) => node.props.children);
   expect(headings.indexOf('今天課表')).toBeLessThan(headings.indexOf('待處理'));
+
+  // While the timetable re-reads, the card keeps the class but withholds 找教室 (as the
+  // timetable rows do), keeping its space so nothing jumps.
+  mockTimetable.refreshing = true;
+  view.rerender(<StudentTodayScreen />);
+  expect(view.getByText('下一件事 · 上課中')).toBeVisible();
+  expect(view.queryByRole('button', { name: '找教室：主顧 303' })).toBeNull();
+  mockTimetable.refreshing = false;
+  view.rerender(<StudentTodayScreen />);
+  expect(view.getByRole('button', { name: '找教室：主顧 303' })).toBeVisible();
 });
 
 test('the personalization entry stays after urgent work and the timetable', async () => {
@@ -1312,7 +1329,8 @@ test('keeps the next class and its room action reachable after a busy morning, w
     },
   });
   expect(view.queryByText('早課 0')).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
+  // The next class sits in the 下一件事 card, so only the five ended classes are listed.
+  fireEvent.press(view.getByRole('button', { name: '再看 1 堂課' }));
   expect(view.getByText('早課 0')).toBeVisible();
   fireEvent.press(view.getByRole('button', { name: '收合課程' }));
   expect(view.queryByText('早課 0')).toBeNull();
@@ -1383,8 +1401,7 @@ test('marks the prior day on a current overnight class and still warns of unplac
       name: '上課中，資料結構，昨天 23:30 至 今天 08:30，主顧 303',
     }),
   ).toBeVisible();
-  expect(view.getByText('昨天 23:30')).toBeVisible();
-  expect(view.getByText('今天 08:30')).toBeVisible();
+  expect(view.getByText('昨天 23:30–今天 08:30')).toBeVisible();
   mockTimetable.classes = [todayClass({ startAt: Date.now() - 3 * 3_600_000 })];
   view.rerender(<StudentTodayScreen />);
   expect(view.getAllByText('部分課程還沒有上課時間，可到完整課表核對。')).toHaveLength(1);
@@ -1511,8 +1528,9 @@ describe('motion', () => {
       }),
     );
     const view = render(<StudentTodayScreen />);
+    // The first class (in 30 minutes) is the 下一件事 card; five remain in the list.
     const more = await view.findByRole('button', {
-      name: '再看 2 堂課',
+      name: '再看 1 堂課',
       includeHiddenElements: true,
     });
     configure.mockClear();
@@ -1521,7 +1539,7 @@ describe('motion', () => {
     view.unmount();
     mockReducedMotion = true;
     const reduced = render(<StudentTodayScreen />);
-    const again = await reduced.findByRole('button', { name: '再看 2 堂課' });
+    const again = await reduced.findByRole('button', { name: '再看 1 堂課' });
     configure.mockClear();
     fireEvent.press(again);
     expect(configure).not.toHaveBeenCalled();

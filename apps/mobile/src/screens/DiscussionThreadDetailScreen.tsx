@@ -94,7 +94,7 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
-      contentContainerStyle={courseChipScrollContentStyle(true)}
+      contentContainerStyle={courseChipScrollContentStyle()}
       accessibilityLabel="討論串內容"
       refreshControl={
         <RefreshControl

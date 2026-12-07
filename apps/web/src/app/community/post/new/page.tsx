@@ -7,6 +7,7 @@
  * 圖片走 lib/community/media.ts 上傳到 Firebase Storage 後寫入 mediaUrls。
  */
 
+import { StatusView } from '@/components/ui/StatusView';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -202,12 +203,12 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
   }
   if (!user) {
     return (
-      <div className="card" style={{ padding: 32, textAlign: 'center' }}>
-        <p style={{ color: 'var(--muted)' }}>請先登入後再發文</p>
-        <Link href="/login" className="btn primary">
-          前往登入
-        </Link>
-      </div>
+      <StatusView
+        kind="signin"
+        size="compact"
+        title="請先登入後再發文"
+        action={{ label: '前往登入', href: '/login' }}
+      />
     );
   }
 

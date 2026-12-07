@@ -285,13 +285,13 @@ export class PUAdapter extends BaseApiAdapter {
     // 正式後端連線需要重新驗證本人來源，不使用沒有 owner 證明的舊清單。
     if (await getTCBackendSessionId()) {
       const courses = await refreshTCCourses();
-      if (courses === null) throw new Error('尚未取得玩課雲課程，請重新連線後再試。');
+      if (courses === null) throw new Error('這次沒有取得玩課雲課程，請稍後再試。');
       return courses;
     }
     const cached = await getCachedTCCourses();
     if (cached) return cached;
     const courses = await refreshTCCourses();
-    if (courses === null) throw new Error('尚未取得玩課雲課程，請重新連線後再試。');
+    if (courses === null) throw new Error('這次沒有取得玩課雲課程，請稍後再試。');
     return courses;
   }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -730,13 +731,13 @@ function LostFoundPostContent({
     <SiteShell title="刊登失物招領" schoolName={context.schoolName}>
       <div className={styles.stack}>
         {authLoading ? (
-          <p role="status">正在確認登入狀態…</p>
+          <PageSkeleton label="正在確認登入狀態…" shape="panel" toolbar={false} />
         ) : !uid ? (
           <section className={styles.panel}>
             <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
           </section>
         ) : !ready ? (
-          <p role="status">正在準備刊登表單…</p>
+          <PageSkeleton label="正在準備刊登表單…" shape="panel" toolbar={false} />
         ) : (
           <section className={styles.panel}>
             <h2>填寫物品資訊</h2>

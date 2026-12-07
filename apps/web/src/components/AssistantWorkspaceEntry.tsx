@@ -11,7 +11,7 @@ import {
 import { ASSISTANT_ROLE_BRIEFING_PROMPT } from '@campus/shared/src/assistantRoleBriefing';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useNuniSession } from '@/features/nuni/Session';
-import { isImeComposing, shouldSubmitOnEnter } from '@/lib/imeSafeEnter';
+import { isImeComposing, shouldSubmitOnEnter, useComposerEnterKey } from '@/lib/imeSafeEnter';
 import {
   useTodayAssistantSignals,
   type TodayAssistantSignals,
@@ -162,6 +162,8 @@ export function AssistantWorkspaceEntry({
     if (node.scrollHeight > 0) node.style.height = `${node.scrollHeight}px`;
   }, [workspace.draft]);
 
+  // Touch screens: Return adds a line and the arrow button opens the assistant.
+  const enterKey = useComposerEnterKey();
   const hint = workspace.paused
     ? '正在確認登入與校園…'
     : workspace.guest
@@ -202,7 +204,7 @@ export function AssistantWorkspaceEntry({
           placeholder={placeholder}
           aria-describedby={`${id}-hint`}
           aria-keyshortcuts="/"
-          enterKeyHint="send"
+          enterKeyHint={enterKey.enterKeyHint}
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -211,7 +213,7 @@ export function AssistantWorkspaceEntry({
             composing.current = false;
           }}
           onKeyDown={(event) => {
-            if (composing.current || !shouldSubmitOnEnter(event)) return;
+            if (composing.current || !shouldSubmitOnEnter(event, enterKey)) return;
             event.preventDefault();
             submit();
           }}

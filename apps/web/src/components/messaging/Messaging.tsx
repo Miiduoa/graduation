@@ -25,6 +25,8 @@ import { subscribeServiceListQuery } from '@/lib/serviceListNavigation';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { StatusView } from '@/components/ui/StatusView';
+import { useComposerEnterKey } from '@/lib/imeSafeEnter';
 import { getAuth } from '@/lib/firebase';
 import {
   DEFAULT_NOTIFICATION_FILTERS,
@@ -184,18 +186,17 @@ export function MessagingShell({
         {loading ? (
           <StateNotice status="loading" retry={retry} />
         ) : !uid ? (
-          <section className={styles.notice}>
-            <h2>登入後查看訊息</h2>
-            <p>校內訊息只提供已確認學校身分、且具備對話或通知存取資格的成員。Google 平台登入不會自動連結校內帳號或讀取私人對話。</p>
-            <Link
-              className={styles.primary}
-              href={schoolLoginHref(campusServiceHref(
+          <StatusView
+            kind="signin"
+            title="登入後查看訊息"
+            description="需要已確認學校身分的帳號；Google 平台登入不會自動連結校內帳號或讀取私人對話。"
+            action={{
+              label: '連結學校帳號',
+              href: schoolLoginHref(campusServiceHref(
                 returnUrl ?? (section === 'notifications' ? '/messages' : '/dms'), campusSearch,
-              ))}
-            >
-              連結學校帳號
-            </Link>
-          </section>
+              )),
+            }}
+          />
         ) : session ? (
           <div key={`${session.uid}:${session.schoolId}`}>{children(session)}</div>
         ) : (
@@ -417,6 +418,8 @@ export function PrivateConversationView({
   );
   const isCurrent = useCurrent(session);
   const [draftState, setDraftState] = useState<{ scope: string; text: string }>({ scope: '', text: '' });
+  // Touch screens: Return adds a line and the send button sends (lib/imeSafeEnter).
+  const enterKey = useComposerEnterKey();
   const [messageSearch, setMessageSearch] = useState('');
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -760,6 +763,7 @@ export function PrivateConversationView({
             rows={3}
             disabled={sending || state.status !== 'ready'}
             onChange={(event) => setDraft(event.target.value)}
+            enterKeyHint={enterKey.enterKeyHint}
             onKeyDown={(event) => {
               if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
                 event.preventDefault();

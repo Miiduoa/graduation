@@ -83,7 +83,7 @@ export async function loadTronClassBackendCourses(
   if (!['ongoing', 'ended', 'upcoming'].includes(status) || !sessionId.trim()) invalidCourses();
   const requester = getAuthInstance().currentUser;
   if (!requester || typeof requester.getIdToken !== 'function') {
-    throw new Error('請重新連線學校帳號後再讀取課程。');
+    throw new Error('請先登入學校帳號，再讀取課程。');
   }
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout>;
@@ -125,7 +125,8 @@ export async function loadTronClassBackendCourses(
     const envelope = record(await response.json());
     assertCurrent();
     if (!response.ok || !envelope || envelope.error) {
-      throw new Error(`課程平台讀取未完成（HTTP ${response.status}），請重新連線後再試。`);
+      // The status code stays for support; the copy does not guess why it failed.
+      throw new Error(`課程平台這次沒有回傳課程（HTTP ${response.status}），請稍後再試。`);
     }
     if (hosted) {
       const snapshot = record(envelope.result);

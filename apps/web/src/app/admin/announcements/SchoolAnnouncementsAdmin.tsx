@@ -58,7 +58,7 @@ export function SchoolAnnouncementsAdmin() {
           <PageSkeleton label="正在確認登入狀態…" shape="panel" toolbar={false} />
         ) : !user ? (
           <StatusView
-            kind="empty"
+            kind="signin"
             size="compact"
             title="請先登入"
             description="登入具校管或內容編輯身分的帳號後，即可發布與編輯校園公告。"

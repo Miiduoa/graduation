@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './Button';
-import { isOutsideDialog, openModalSession } from './modalSession';
+import { dialogLayoutOffsetY, isOutsideDialog, openModalSession } from './modalSession';
 import styles from './Modal.module.css';
 
 interface ModalProps {
@@ -49,9 +49,10 @@ function ModalSurface({
       // showModal may scroll to the first button before applying initial focus.
       // Long confirmations start with the decision's title, not its bottom actions.
       dialog.scrollTop = 0;
-      const bounds = dialog.getBoundingClientRect();
-      const target = preferredFocus.getBoundingClientRect();
-      const top = bounds.top + dialog.clientTop;
+      // Measure in layout pixels: this runs while the 0.96 entry scale applies,
+      // and clientTop/clientHeight are untransformed.
+      const target = dialogLayoutOffsetY(dialog, preferredFocus.getBoundingClientRect());
+      const top = dialog.clientTop;
       const bottom = top + dialog.clientHeight;
       if (dialog.clientHeight > 0 && (target.top < top || target.bottom > bottom)) {
         titleRef.current.focus({ preventScroll: true });

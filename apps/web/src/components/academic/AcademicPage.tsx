@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -241,7 +242,7 @@ function BrowseUnavailable({
 }
 
 export function AcademicPage<K extends AcademicKind>(props: Props<K>) {
-  const { user, loading, error } = useAuth();
+  const { user, loading, error, retryAuth } = useAuth();
   const path = usePathname();
   const searchParams = useSearchParams();
   const browse = useCampusBrowseContext({
@@ -276,10 +277,13 @@ export function AcademicPage<K extends AcademicKind>(props: Props<K>) {
         </div>
       ) : !user ? (
         error ? (
-          <section className={styles.status}>
-            <h2>暫時無法確認登入狀態</h2>
-            <p>{loadFailureCopy(error, { online: navigator.onLine })}。</p>
-          </section>
+          <StatusView
+            kind="error"
+            size="compact"
+            title="暫時無法確認登入狀態"
+            description={`${loadFailureCopy(error, { online: navigator.onLine })}。`}
+            onRetry={retryAuth}
+          />
         ) : (
           <SchoolAccountRequired returnUrl={returnUrl} alternative={props.closedAlternative} />
         )

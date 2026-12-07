@@ -1646,7 +1646,7 @@ it('hides the previous calendar after a rejected Nuni session', async () => {
   const view = await fillAndSave('已失效的行程');
   expect(view.getByText('已失效的行程')).toBeTruthy();
   mockSession = null;
-  mockSessionError = '無法確認登入狀態，請重新連線後再試。';
+  mockSessionError = '無法確認登入狀態，請稍後再試。';
   mockScope = null;
   view.rerender(<PersonalCalendarScreen />);
   expect(view.queryByText('已失效的行程')).toBeNull();

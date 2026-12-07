@@ -575,7 +575,7 @@ test('retains only same-account drafts across a masked revalidation with a new r
 });
 
 test('keeps the Web recovery entry usable when native session validation repeatedly fails', async () => {
-  mockAuth.error = '無法確認登入狀態，請重新連線後再試。';
+  mockAuth.error = '無法確認登入狀態，請稍後再試。';
   mockCapability.mockReturnValue({ available: false, reason: 'unsupported-platform' });
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   const view = render(<NuniWorkspaceScreen />);

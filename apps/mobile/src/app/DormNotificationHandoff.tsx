@@ -246,7 +246,7 @@ export function DormNotificationHandoff({
       prompt = (
         <>
           <Text accessibilityRole="alert" style={styles.copy}>
-            暫時無法確認這則宿舍通知，請重新連線後再試。
+            這次沒有讀到這則宿舍通知，請重試或到通知列表查看。
           </Text>
           <Action title="重試" onPress={retry} />
           <Action title="查看我的通知" onPress={() => openInbox(pending)} />

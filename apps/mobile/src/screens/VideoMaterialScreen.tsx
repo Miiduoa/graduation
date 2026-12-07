@@ -124,7 +124,7 @@ function VideoMaterialSession(props: RouteProps) {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.colors.bg }}
         contentContainerStyle={[
-          courseChipScrollContentStyle(false),
+          courseChipScrollContentStyle(),
           { flexGrow: 1, paddingTop: theme.space.xl },
         ]}
       >
@@ -144,7 +144,7 @@ function VideoMaterialSession(props: RouteProps) {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.colors.bg }}
         contentContainerStyle={[
-          courseChipScrollContentStyle(false),
+          courseChipScrollContentStyle(),
           { flexGrow: 1, paddingTop: theme.space.xl },
         ]}
       >

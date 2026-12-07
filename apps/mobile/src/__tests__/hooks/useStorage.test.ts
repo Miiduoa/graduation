@@ -130,6 +130,82 @@ describe('useAsyncStorage', () => {
   });
 });
 
+describe('useAsyncStorage honesty and stability', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('reads once even when the default is a new object every render', async () => {
+    await AsyncStorage.setItem('listKey', JSON.stringify(['a']));
+    const getItem = jest.spyOn(AsyncStorage, 'getItem');
+    const { result, rerender, unmount } = renderHook(() =>
+      useAsyncStorage<string[]>('listKey', { defaultValue: [] }),
+    );
+    await waitFor(() => expect(result.current[2]).toBe(false));
+    for (let i = 0; i < 5; i += 1) rerender({});
+    await act(async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+    expect(getItem.mock.calls.filter(([read]) => read === 'listKey')).toHaveLength(1);
+    expect(result.current[0]).toEqual(['a']);
+    unmount();
+  });
+
+  it("never shows one key's value under another key", async () => {
+    await AsyncStorage.setItem('notes:alice', JSON.stringify('alice note'));
+    const { result, rerender, unmount } = renderHook(
+      ({ storageKey }: { storageKey: string }) => useAsyncStorage(storageKey, { defaultValue: '' }),
+      { initialProps: { storageKey: 'notes:alice' } },
+    );
+    await waitFor(() => expect(result.current[0]).toBe('alice note'));
+    rerender({ storageKey: 'notes:bob' });
+    expect(result.current[0]).toBe('');
+    expect(result.current[2]).toBe(true);
+    await waitFor(() => expect(result.current[2]).toBe(false));
+    expect(result.current[0]).toBe('');
+    unmount();
+  });
+
+  it('reports a failed write and shows what is really stored', async () => {
+    await AsyncStorage.setItem('draftKey', JSON.stringify('stored'));
+    const { result, unmount } = renderHook(() => useAsyncStorage('draftKey', { defaultValue: '' }));
+    await waitFor(() => expect(result.current[0]).toBe('stored'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await result.current[1]('unsaved');
+    });
+    expect(saved).toBe(false);
+    expect(result.current[0]).toBe('stored');
+    await act(async () => {
+      saved = await result.current[1]('second try');
+    });
+    expect(saved).toBe(true);
+    expect(result.current[0]).toBe('second try');
+    expect(JSON.parse((await AsyncStorage.getItem('draftKey'))!)).toBe('second try');
+    unmount();
+  });
+
+  it('a failed write made before the first read finishes falls back to the stored value, not the default', async () => {
+    await AsyncStorage.setItem('earlyKey', JSON.stringify('stored'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    const { result, unmount } = renderHook(() => useAsyncStorage('earlyKey', { defaultValue: '' }));
+    let saved: boolean | undefined;
+    // The write starts while the initial read is still pending.
+    await act(async () => {
+      saved = await result.current[1]('unsaved');
+    });
+    expect(saved).toBe(false);
+    await waitFor(() => expect(result.current[2]).toBe(false));
+    // Failure is never shown as empty: the screen shows what the key really holds.
+    expect(result.current[0]).toBe('stored');
+    unmount();
+  });
+});
+
 describe('useMultiStorage', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();

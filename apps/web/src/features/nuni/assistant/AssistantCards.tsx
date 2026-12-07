@@ -227,7 +227,7 @@ function Status({
         <p className={styles.note}>{value.message}</p>
         {href && (
           <AssistantReplyLink className={styles.pageLink} href={href}>
-            開啟確認的頁面
+            {card.tool === 'propose_food_order' ? '前往點餐頁' : '開啟確認的頁面'}
           </AssistantReplyLink>
         )}
       </div>
@@ -332,7 +332,16 @@ function EventBody({ args, phase }: { args: Record<string, unknown>; phase: Card
   );
 }
 
-function FoodBody({ card, phase }: { card: V2Card; phase: CardPhase }) {
+function FoodBody({
+  card,
+  phase,
+  handoffLinked,
+}: {
+  card: V2Card;
+  phase: CardPhase;
+  /** The handoff status already links to the confirmed order page: do not add a second link. */
+  handoffLinked: boolean;
+}) {
   const summary =
     card.args.summary && typeof card.args.summary === 'object' && !Array.isArray(card.args.summary)
       ? (card.args.summary as Record<string, unknown>)
@@ -380,7 +389,7 @@ function FoodBody({ card, phase }: { card: V2Card; phase: CardPhase }) {
           ? '只會帶到點餐頁，不會送出訂單或付款。'
           : '按下確認可能直接送出訂單。請先核對品項、金額與取餐時間；付款狀態以店家實際紀錄為準。'}
       </p>
-      {pageOnly && href ? (
+      {pageOnly && href && !handoffLinked ? (
         <AssistantReplyLink className={styles.pageLink} href={href}>
           前往點餐頁
         </AssistantReplyLink>
@@ -457,7 +466,11 @@ export function AssistantCard({
       }
     >
       {card.tool === 'propose_food_order' ? (
-        <FoodBody card={card} phase={phase} />
+        <FoodBody
+          card={card}
+          phase={phase}
+          handoffLinked={state?.status === 'handoff' && Boolean(inAppHref(state.href))}
+        />
       ) : card.tool === 'propose_personal_event' ? (
         <EventBody args={card.args} phase={phase} />
       ) : (
@@ -552,7 +565,8 @@ export function AssistantCardStack({
           {unverified ? ` · 其他 ${unverified} 項尚未確認完成` : ''}
           {stopped ? ` · 已停止 ${stopped} 項提議` : ''}。服務入口不代表訂單、付款或作業已完成。
         </p>
-      ) : calendar.length > 0 ? (
+      ) : calendar.length > 1 ? (
+        // A single card shows its own receipt; a 「已核對 0/1 項」 line would only repeat it.
         <p className={styles.executionSummary} role="status" aria-label="行程執行進度">
           已核對 {verified}/{calendar.length} 項{uncertain ? ` · 待核對 ${uncertain} 項` : ''}
           {calendar.length - verified - uncertain - retired

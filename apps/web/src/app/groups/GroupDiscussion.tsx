@@ -1,4 +1,5 @@
 'use client';
+import { StatusView } from '@/components/ui/StatusView';
 import { claimPrivateFile } from '@/lib/privateFiles';
 import { safePrivateFileName } from '@campus/shared/src/privateFileAccess';
 
@@ -749,16 +750,15 @@ export function GroupDiscussion({
           正在確認帳號…
         </p>
       ) : !user ? (
-        <section className={styles.status}>
-          <h2>登入學校帳號後開啟討論</h2>
-          <p>請先登入已開通的學校帳號。{ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。</p>
-          <Link
-            className="btn primary"
-            href={`/login?returnUrl=${encodeURIComponent(`/groups/${encodeURIComponent(groupId)}?schoolId=${school.id}`)}`}
-          >
-            登入學校帳號
-          </Link>
-        </section>
+        <StatusView
+          kind="signin"
+          title="登入學校帳號後開啟討論"
+          description={`${ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。`}
+          action={{
+            label: '登入學校帳號',
+            href: `/login?returnUrl=${encodeURIComponent(`/groups/${encodeURIComponent(groupId)}?schoolId=${school.id}`)}`,
+          }}
+        />
       ) : (
         <DiscussionBoard
           key={JSON.stringify([user.uid, school.id, groupId])}

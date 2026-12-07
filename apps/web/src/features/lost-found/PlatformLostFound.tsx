@@ -38,6 +38,7 @@ import { PlatformLostFoundList } from './PlatformLostFoundList';
 import { PlatformLostFoundDetail } from './PlatformLostFoundDetail';
 export { platformLostFoundHref } from './platformLostFoundUi';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/lost-found/LostFound.module.css';
 
 export function PlatformLostFound({
@@ -84,7 +85,7 @@ export function PlatformLostFound({
           {!ready ? (
             <section className={styles.panel}>
               {auth?.loading ? (
-                <p role="status">正在確認 {ACCOUNT_TERMS.platformAccount}…</p>
+                <PageSkeleton label={`正在確認 ${ACCOUNT_TERMS.platformAccount}…`} shape="panel" toolbar={false} />
               ) : (
                 <>
                   <h2>登入後查看與刊登</h2>
@@ -253,7 +254,8 @@ function Workspace({
         <Link href={loginHref}>重新登入</Link>
       </section>
     );
-  if (!ready) return <p role="status">正在讀取待確認紀錄…</p>;
+  if (!ready)
+    return <PageSkeleton label="正在讀取待確認紀錄…" rows={3} toolbar={false} />;
   const targetMode = pending?.action === 'create' ? 'create' : 'detail';
   const pendingHere =
     pending &&

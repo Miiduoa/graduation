@@ -56,9 +56,43 @@ export function openModalSession(dialog: HTMLDialogElement, initialFocus?: HTMLE
   };
 }
 
+/**
+ * The dialog's layout box in viewport coordinates, ignoring its entry
+ * transform. Dialogs open with `scale(0.96)` around their center, so
+ * getBoundingClientRect is up to 4% smaller while the entry runs; the center
+ * is unchanged and offsetWidth/offsetHeight are the untransformed size.
+ */
+export function dialogLayoutRect(dialog: HTMLElement) {
+  const visual = dialog.getBoundingClientRect();
+  const width = dialog.offsetWidth || visual.width;
+  const height = dialog.offsetHeight || visual.height;
+  const centerX = visual.left + visual.width / 2;
+  const centerY = visual.top + visual.height / 2;
+  return {
+    left: centerX - width / 2,
+    top: centerY - height / 2,
+    right: centerX + width / 2,
+    bottom: centerY + height / 2,
+    /** Visual pixels per layout pixel (1 once the entry has finished). */
+    scale: visual.height > 0 && height > 0 ? visual.height / height : 1,
+    /** The drawn (scaled) top edge; descendants' rects are measured from here. */
+    visualTop: visual.top,
+  };
+}
+
+/**
+ * A descendant's vertical extent in the dialog's own layout pixels, measured
+ * from its border-box top, so it can be compared with clientTop/clientHeight
+ * while the entry scale still applies.
+ */
+export function dialogLayoutOffsetY(dialog: HTMLElement, rect: Pick<DOMRect, 'top' | 'bottom'>) {
+  const { scale, visualTop } = dialogLayoutRect(dialog);
+  return { top: (rect.top - visualTop) / scale, bottom: (rect.bottom - visualTop) / scale };
+}
+
 /** A click that starts inside a dialog and ends outside is not a dismissal. */
 export function isOutsideDialog(dialog: HTMLDialogElement, clientX: number, clientY: number) {
-  const bounds = dialog.getBoundingClientRect();
+  const bounds = dialogLayoutRect(dialog);
   return (
     clientX < bounds.left ||
     clientX > bounds.right ||

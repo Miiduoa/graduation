@@ -21,6 +21,8 @@ import { useFeedChoice } from './useFeedChoice';
 import { listFollowingIds, followUser, unfollowUser } from '@/lib/community/follows';
 import Image from 'next/image';
 import { useAuth } from '@/components/AuthGuard';
+import { StatusView } from '@/components/ui/StatusView';
+import { schoolLoginHref } from '@/lib/navigation';
 import { PostActionsRow, PostBookmarkShareActions } from './PostActionBar';
 import {
   BOOKMARK_UNAVAILABLE_COPY,
@@ -94,9 +96,16 @@ export function FeedTab(props: FeedTabProps) {
   }
   if (!user) {
     return (
-      <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-        請先登入以瀏覽校園動態
-      </div>
+      <StatusView
+        kind="signin"
+        size="compact"
+        headingLevel={3}
+        title="請先登入以瀏覽校園動態"
+        action={{
+          label: '登入學校帳號',
+          href: schoolLoginHref(`/community${props.schoolSearch}`),
+        }}
+      />
     );
   }
   // Reads, pending writes and search text belong to one account and school.

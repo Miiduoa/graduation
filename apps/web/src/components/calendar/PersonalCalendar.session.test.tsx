@@ -22,7 +22,12 @@ const state = vi.hoisted(() => ({
   requests: [] as { path: string; method: string }[],
   unexpectedRequests: [] as string[],
   search: 'campus=pu',
-  auth: { user: null as { uid: string } | null, loading: false, error: null as Error | null },
+  auth: { user: null, loading: false, error: null } as {
+    user: { uid: string } | null;
+    loading: boolean;
+    error: Error | null;
+    retryAuth?: () => void;
+  },
   holdNextLock: false,
   lockGrants: [] as (() => void)[],
   lockCalls: 0,
@@ -340,7 +345,8 @@ it('offers session retry before the independent Firebase error and resumes the v
   await refresh();
   const retry = await screen.findByRole('button', { name: '重新確認帳號' });
   expectNoVisibleDraft();
-  expect(screen.queryByRole('button', { name: '重新整理頁面' })).toBeNull();
+  // Only the session retry is offered while the session itself is unknown.
+  expect(screen.queryByRole('button', { name: '再試一次' })).toBeNull();
   fireEvent.click(retry);
   await ready();
   expect(draftTitle()).toBe(TITLE);
@@ -559,9 +565,18 @@ it('drops a draft when logout is pending and never offers a guest editor after a
 it('keeps an unknown Firebase identity hidden instead of treating its error as confirmed guest', async () => {
   state.auth.user = { uid: 'synthetic-firebase-a' };
   const view = await openDraft('原帳號未存稿');
-  state.auth = { user: null, loading: false, error: new Error('synthetic auth unavailable') };
+  const retryAuth = vi.fn();
+  state.auth = {
+    user: null,
+    loading: false,
+    error: new Error('synthetic auth unavailable'),
+    retryAuth,
+  };
   view.rerender(<TestApp />);
-  await screen.findByRole('button', { name: '重新整理頁面' });
+  // The account is retried in place: a reload would drop the unsaved draft.
+  fireEvent.click(await screen.findByRole('button', { name: '再試一次' }));
+  expect(retryAuth).toHaveBeenCalledOnce();
+  expect(screen.getByText('未儲存的內容仍保留，確認後可繼續。')).toBeTruthy();
   expectNoVisibleDraft();
   expect(screen.queryByRole('button', { name: '新增行程' })).toBeNull();
   expect(readPersonalImports(scope('guest'))).toEqual([]);

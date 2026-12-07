@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   } | null,
   loading: false,
   authError: null as Error | null,
+  retryAuth: vi.fn(),
   read: vi.fn(),
   params: new URLSearchParams(),
   replace: vi.fn(),
@@ -57,7 +58,12 @@ vi.mock('@/lib/signInOptions', () => ({
   STUDENT_ID_PREPARING_COPY: '學號登入還在準備，目前請用 Google 帳號登入',
 }));
 vi.mock('@/components/AuthGuard', () => ({
-  useAuth: () => ({ user: state.user, loading: state.loading, error: state.authError }),
+  useAuth: () => ({
+    user: state.user,
+    loading: state.loading,
+    error: state.authError,
+    retryAuth: state.retryAuth,
+  }),
 }));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -265,7 +271,9 @@ it('reports a failed school-account check as an error with a way forward, not as
   const alert = screen.getByRole('alert');
   expect(alert.getAttribute('data-kind')).toBe('error');
   expect(alert.textContent).toContain('暫時無法確認學校帳號');
-  expect(screen.getByRole('button', { name: '重新整理' })).toBeTruthy();
+  // The account is checked again in place; a reload would drop unsaved profile edits.
+  fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
+  expect(state.retryAuth).toHaveBeenCalledOnce();
   expect(screen.queryByRole('link', { name: '登入帳號' })).toBeNull();
   expect(state.read).not.toHaveBeenCalled();
 });

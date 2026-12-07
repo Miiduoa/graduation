@@ -3,6 +3,7 @@ import { AccessibilityInfo, AppState, findNodeHandle, Keyboard, Linking, Modal, 
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../state/theme';
+import { SkeletonPulse } from '../ui/motion';
 import { AICard, AIButton, AIChip } from '../ui/aiFirst';
 import {
   BUS_CITIES,
@@ -507,7 +508,18 @@ export function PublicTransitExplorer({
             }}
           />
         )}
-        {status === 'loading' && <Text accessibilityRole="progressbar" style={body}>正在查詢官方站牌…</Text>}
+        {status === 'loading' && (
+          // Holds the space of the first results while the stop list loads.
+          <View accessible accessibilityRole="progressbar" accessibilityLabel="正在查詢官方站牌" accessibilityState={{ busy: true }}>
+            <SkeletonPulse style={{ gap: theme.space.sm }}>
+              {['58%', '44%', '66%'].map((width) => (
+                <View key={width} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: theme.space.md, borderWidth: 1, borderRadius: theme.radius.md, borderColor: theme.colors.border }}>
+                  <View style={{ width: width as `${number}%`, height: 14, borderRadius: theme.radius.xs, backgroundColor: theme.colors.skeleton }} />
+                </View>
+              ))}
+            </SkeletonPulse>
+          </View>
+        )}
         {message ? <Text accessibilityRole="alert" style={body}>{message}</Text> : null}
         {accuracyNotice ? <Text style={body}>{accuracyNotice}</Text> : null}
         {stops.map((stop) => {

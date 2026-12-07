@@ -592,11 +592,19 @@ button,
   min-height: 44px;
 }
 
+/* Field fill and text at zero specificity, so a module's own field (e.g. a
+   transparent input inside a search wrapper) always wins; at full specificity
+   this painted a second box inside those wrappers in dark mode. */
+:where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  color: var(--text);
+  background-color: var(--surface);
+}
+
+/* The field boundary keeps priority: module borders often use the lighter
+   --border, which is below the 3:1 non-text contrast a control needs. */
 input:not([type='checkbox']):not([type='radio']),
 select,
 textarea {
-  color: var(--text);
-  background-color: var(--surface);
   border-color: var(--control-border);
 }
 

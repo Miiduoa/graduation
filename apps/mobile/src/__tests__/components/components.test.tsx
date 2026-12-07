@@ -189,6 +189,27 @@ describe('UI Components', () => {
       expect(onAction).toHaveBeenCalled();
     });
 
+    it('renders its action only with both a label and a handler', () => {
+      // Types reject a label without a handler; the runtime check covers untyped callers.
+      const props = { actionText: '重新載入' } as unknown as React.ComponentProps<
+        typeof EmptyState
+      >;
+      const view = render(<EmptyState {...props} />);
+      expect(view.queryByText('重新載入')).toBeNull();
+      expect(view.queryByRole('button')).toBeNull();
+    });
+
+    it('says nothing it cannot know when no subtitle is given', () => {
+      const view = render(<EmptyState title="還沒有討論串" />);
+      expect(view.getByText('還沒有討論串')).toBeTruthy();
+      expect(view.queryByText('有新的內容時會顯示在這裡。')).toBeNull();
+      const strings = view
+        .UNSAFE_getAllByType(Text)
+        .map((node) => node.props.children)
+        .filter((child) => typeof child === 'string' && child.length > 1);
+      expect(strings).toEqual(['還沒有討論串']);
+    });
+
     it('explains what to do next for each kind of empty result', () => {
       const search = render(<EmptyState variant="search" title="找不到結果" />);
       expect(search.getByText('換個關鍵字再找找看。')).toBeTruthy();
@@ -492,6 +513,14 @@ describe('UI Components', () => {
       expect(getByText('無法連線')).toBeTruthy();
       expect(getByText('目前沒有網路，或服務暫時沒有回應。')).toBeTruthy();
       expect(getByRole('button', { name: '重試' })).toBeTruthy();
+    });
+
+    it('does not guess why a request failed', () => {
+      for (const errorType of ['network', 'server', 'unknown'] as const) {
+        const view = render(<ErrorState errorType={errorType} onAction={jest.fn()} />);
+        expect(view.queryByText(/稍後就會恢復|連上網路後|請稍後重試/)).toBeNull();
+        view.unmount();
+      }
     });
 
     it('does not render an empty hint line', () => {

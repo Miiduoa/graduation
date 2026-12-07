@@ -21,6 +21,8 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { loadTronClassCourses, type SchoolLmsSnapshot, type TronClassCourseStatus } from '@/lib/tronClassCourses';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/academic/academic.module.css';
 import courseStyles from './schoolCourses.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
@@ -219,7 +221,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
 
 export default function SchoolCoursesPage() {
   const integrated = useTronClassIntegrationEnabled();
-  const { user, loading, error } = useAuth();
+  const { user, loading, error, retryAuth } = useAuth();
   const path = usePathname();
   const params = useSearchParams();
   const browse = useCampusBrowseContext({
@@ -231,9 +233,12 @@ export default function SchoolCoursesPage() {
   return (
     <SiteShell title="校方課程">
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
-        <div className={styles.status} role="status">正在確認學校與帳號…</div>
-      ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
-        <section className={styles.status} role="alert"><h2>暫時無法確認學校與帳號</h2><p>請重新整理後再讀取課程。</p></section>
+        <PageSkeleton label="正在確認學校與帳號…" />
+      ) : browse.status === 'error' ? (
+        <section className={styles.status} role="alert"><h2>暫時無法確認學校</h2><p>請重新整理後再讀取課程。</p></section>
+      ) : isOfficialAcademicSchool(browse.schoolId) && error ? (
+        <StatusView kind="error" size="compact" title="暫時無法確認帳號"
+          description="確認帳號後才會讀取課程。" onRetry={retryAuth} />
       ) : browse.status !== 'ready' || !browse.schoolId ? (
         <section className={styles.status}><h2>請先選擇一所學校</h2><p>選好學校後，再連線該校的學習平臺。</p>
           {browse.status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}</section>

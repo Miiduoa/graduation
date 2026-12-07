@@ -17,12 +17,26 @@ import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { motionDuration, motionEasing, motionSpring } from '../ui/motion/tokens';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import {
+  CHROME_MAX_FONT_SCALE,
+  TAB_CONTENT_GAP,
+  TAB_CONTENT_PADDING_BOTTOM,
+  TAB_CONTENT_PADDING_TOP,
+  TAB_ICON_SIZE,
+  TAB_ITEM_MIN_HEIGHT,
+  TAB_LABEL_LINE_HEIGHT,
+  campusTabBarBottomPadding,
+} from './campusTabBarMetrics';
 import { tabsWithMessages } from './tabsWithMessages';
+
+/**
+ * Height of the bar for a font scale and bottom inset, for UI that floats above it.
+ * Defined in ./campusTabBarMetrics (no hook imports), re-exported here as the bar's API.
+ */
+export { campusTabBarHeight } from './campusTabBarMetrics';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
 
-/** Chrome text grows with the system size up to 1.3× so the bar never covers content. */
-const CHROME_MAX_FONT_SCALE = 1.3;
 const INDICATOR_WIDTH = 24;
 
 type TabLayout = { x: number; width: number };
@@ -159,7 +173,7 @@ export function CampusTabBarView({
           <View>
             <AppActionIcon
               name={config?.icon ?? 'ic_tab_today'}
-              size={22}
+              size={TAB_ICON_SIZE}
               fallback="ionicon"
               active={focused}
               color={color}
@@ -183,7 +197,7 @@ export function CampusTabBarView({
       style={[
         styles.bar,
         {
-          paddingBottom: Math.max(insets.bottom, 4),
+          paddingBottom: campusTabBarBottomPadding(insets.bottom),
           paddingLeft: Math.max(insets.left, 6),
           paddingRight: Math.max(insets.right, 6),
           backgroundColor: theme.colors.surface,
@@ -273,8 +287,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  item: { flex: 1, minHeight: 52 },
-  content: { alignItems: 'center', gap: 2, paddingTop: 8, paddingBottom: 4, paddingHorizontal: 2 },
+  item: { flex: 1, minHeight: TAB_ITEM_MIN_HEIGHT },
+  content: {
+    alignItems: 'center',
+    gap: TAB_CONTENT_GAP,
+    paddingTop: TAB_CONTENT_PADDING_TOP,
+    paddingBottom: TAB_CONTENT_PADDING_BOTTOM,
+    paddingHorizontal: 2,
+  },
   indicator: {
     position: 'absolute',
     top: 0,
@@ -286,7 +306,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 11,
-    lineHeight: 14,
+    lineHeight: TAB_LABEL_LINE_HEIGHT,
     fontWeight: '500',
     letterSpacing: 0,
     textAlign: 'center',

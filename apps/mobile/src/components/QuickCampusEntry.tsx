@@ -24,6 +24,7 @@ import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { useHaptics } from '../ui/haptics';
 import { useAnimateNextLayout, useOptionalScreenFocus } from '../ui/motion';
 import { DisclosureChevron } from './DisclosureChevron';
+import { ComposerChip } from './ComposerChip';
 
 /** Shown under the home composer when the full explanation is opened. */
 const PRIVACY_DETAIL =
@@ -793,53 +794,5 @@ function ScopedQuickCampusEntry({
         </View>
       )}
     </View>
-  );
-}
-
-/** Starter and follow-up pill under the home composer. */
-function ComposerChip({
-  label,
-  icon,
-  accessibilityLabel,
-  accessibilityHint,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  icon?: React.ComponentProps<typeof Ionicons>['name'];
-  accessibilityLabel: string;
-  accessibilityHint?: string;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  useThemeVersion();
-  const { colors, typography, radius } = theme;
-  return (
-    <ActionPressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      hitSlop={{ top: 4, bottom: 4 }}
-      style={({ pressed }) => ({
-        minHeight: 36,
-        maxWidth: '100%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 14,
-        paddingVertical: 7,
-        borderRadius: radius.full,
-        borderWidth: 1,
-        borderColor: colors.separator,
-        backgroundColor: pressed ? colors.surfaceInteractive : colors.surface,
-        opacity: disabled ? 0.5 : 1,
-      })}
-    >
-      <Text style={{ ...typography.subhead, color: colors.text, flexShrink: 1 }}>{label}</Text>
-      {icon ? <Ionicons name={icon} size={14} color={colors.textSecondary} /> : null}
-    </ActionPressable>
   );
 }

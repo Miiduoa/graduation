@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as Haptics from 'expo-haptics';
 import { Magnetometer, Accelerometer } from 'expo-sensors';
 import { Screen, Button, Pill, AnimatedCard } from '../ui/components';
 import { theme } from '../ui/theme';
@@ -36,6 +35,7 @@ import { getFootRoute, type LatLng, type RouteStep } from '../services/routingSe
 import { useDataSource } from '../hooks/useDataSource';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { loadUsableFootRoute } from '../features/usableFootRoute';
+import { triggerHaptic } from '../ui/haptics';
 
 type ARMode = 'preview' | 'navigating' | 'arrived';
 
@@ -317,7 +317,8 @@ function ProvidenceARNavigationScreen(props: any) {
     (text: string) => {
       if (!voiceGuidanceEnabled || text === lastVoiceAnnouncement) return;
       setLastVoiceAnnouncement(text);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // A light tick marks a new instruction; it is not a "success" (nothing was verified).
+      triggerHaptic('selection');
     },
     [voiceGuidanceEnabled, lastVoiceAnnouncement],
   );
@@ -411,7 +412,8 @@ function ProvidenceARNavigationScreen(props: any) {
 
   useEffect(() => {
     if (mode === 'navigating' && distanceRemaining <= ARRIVAL_THRESHOLD_M && hasLiveLocation) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Arrival is a location estimate, not a verified receipt: a neutral cue, not success.
+      triggerHaptic('commit');
       setMode('arrived');
     }
   }, [distanceRemaining, hasLiveLocation, mode]);
@@ -531,9 +533,9 @@ function ProvidenceARNavigationScreen(props: any) {
           setRouteError('尚未取得相機權限，已取消 AR 導航。');
           return;
         }
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      // One haptic for starting navigation (granting the camera is not a second event).
+      triggerHaptic('commit');
       setRoutePoints(built.points);
       setRouteTotalDistance(built.distance);
       setFootNavigationSteps(built.steps);
@@ -791,7 +793,7 @@ function ProvidenceARNavigationScreen(props: any) {
             {!isCameraReady && hasPermission && (
               <View style={{ position: 'absolute', top: '40%', left: 16, right: 16 }}>
                 <Text style={{ color: '#FFFFFF', fontSize: 13, textAlign: 'center', opacity: 0.85 }}>
-                  正在啟動相機...
+                  正在啟動相機…
                 </Text>
               </View>
             )}

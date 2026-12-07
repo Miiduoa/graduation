@@ -26,6 +26,15 @@
  *   - GET  /api/todos → { todo_list: [...] }
  *   - GET  /api/my-academic-years → 學年
  *   - GET  /api/my-semesters → 學期
+ *
+ * === 失敗時的回傳值（呼叫端必讀）===
+ * 多數讀取函式在失敗時回傳 `[]` 或 `null`，而不是丟出錯誤或回傳有型別的失敗結果
+ * （約 50 個回傳點、大量呼叫端，改成 typed failure 牽動過大，暫不改）。因此：
+ *   - 先檢查 `isTronClassDataFetchEnabled()`：關閉時的 `[]` 代表「沒有讀」，不是「沒有資料」。
+ *   - `null` 一律視為「這次沒有取得」，畫面要顯示可重試的錯誤，不能顯示成空清單。
+ *   - `[]` 只有在請求確實成功時才代表沒有資料；需要分辨時請改用會丟出錯誤的函式
+ *     （例如 `loadTronClassBackendCourses`），並統計失敗次數，不要把失敗算成 0 筆。
+ *   - 寫入函式回傳 `TCWriteResult`：只有 `success: true` 才能顯示成功。
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';

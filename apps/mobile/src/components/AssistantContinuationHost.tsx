@@ -11,15 +11,12 @@ import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { usePresence } from '../ui/motion';
+// The light metrics module, not CampusTabBar itself (which also re-exports this):
+// importing the bar would pull its permission and unread-message hooks into this host.
+import { campusTabBarHeight } from '../app/campusTabBarMetrics';
 
-/**
- * The tab bar now sits in normal layout below the screens; this host floats above the
- * whole container, so it clears the bar's own height (52dp row, label capped at 1.3×,
- * plus the bottom inset) instead of the content padding screens used to add.
- */
-function tabBarHeight(fontScale: number, bottomInset: number): number {
-  return Math.max(52, 38 + 14 * Math.min(fontScale || 1, 1.3)) + Math.max(bottomInset, 4);
-}
+/** Gap between the return pill and the tab bar (or the home indicator). */
+const PILL_GAP = 12;
 
 type NavigationRef = {
   isReady: () => boolean;
@@ -114,7 +111,10 @@ export function AssistantContinuationHost({
         {
           position: 'absolute',
           right: 16,
-          bottom: hasTabBar ? tabBarHeight(fontScale, insets.bottom) + 12 : insets.bottom + 12,
+          // The tab bar sits in layout below the screens and this host floats above
+          // the whole container, so it clears the bar's real height when one is shown.
+          bottom:
+            (hasTabBar ? campusTabBarHeight(fontScale, insets.bottom) : insets.bottom) + PILL_GAP,
           flexDirection: 'row',
           alignItems: 'center',
           backgroundColor: theme.colors.surface,

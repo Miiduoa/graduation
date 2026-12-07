@@ -106,9 +106,18 @@ type AuthContextValue = {
   isEditor: boolean;
   refreshProfile: () => Promise<void>;
   signOut: (expectedUid?: string) => Promise<void>;
-  signOutWithWarning: () => Promise<boolean>;
+  /**
+   * Signs out after warning about unsynced offline data. Resolves `false` when the user
+   * cancelled or sign-out failed (both already explained); otherwise the account is
+   * signed out and `cleanupIncomplete` says whether local reminders or caches were left.
+   * The caller shows the one confirmation (see `useSignOutFeedback`).
+   */
+  signOutWithWarning: () => Promise<false | SignOutOutcome>;
   clearTokenError: () => void;
 };
+
+/** A completed sign-out. `cleanupIncomplete`: some local notifications or caches were not cleared. */
+export type SignOutOutcome = { cleanupIncomplete: boolean };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -1068,19 +1077,15 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     [profile?.schoolId],
   );
 
-  const handleSignOutWithWarning = useCallback(async (): Promise<boolean> => {
+  const handleSignOutWithWarning = useCallback(async (): Promise<false | SignOutOutcome> => {
     const pendingQueue = await getOfflineQueue();
 
-    const performSignOut = async (): Promise<boolean> => {
+    const performSignOut = async (): Promise<false | SignOutOutcome> => {
       try {
         const result = await handleSignOut();
-        if (result.hadCleanupErrors) {
-          const { Alert } = require('react-native');
-          Alert.alert('登出成功', '部分本機通知或快取未能完整清理。請檢查這台手機的通知設定，以免收到舊帳號提醒。', [
-            { text: '好', style: 'default' },
-          ]);
-        }
-        return result.success;
+        // No message here: the screen that asked shows exactly one confirmation, and a
+        // cleanup problem replaces the success toast instead of stacking on top of it.
+        return result.success ? { cleanupIncomplete: !!result.hadCleanupErrors } : false;
       } catch (e) {
         const { Alert } = require('react-native');
         Alert.alert('登出失敗', '登出時發生錯誤，請稍後再試。', [{ text: '好', style: 'default' }]);
@@ -1089,7 +1094,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     };
 
     if (pendingQueue.length > 0) {
-      return new Promise((resolve) => {
+      return new Promise<false | SignOutOutcome>((resolve) => {
         const { Alert } = require('react-native');
         Alert.alert(
           '尚有未同步的資料',
@@ -1100,8 +1105,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
               text: '仍然登出',
               style: 'destructive',
               onPress: async () => {
-                const success = await performSignOut();
-                resolve(success);
+                resolve(await performSignOut());
               },
             },
           ],

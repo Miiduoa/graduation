@@ -181,7 +181,7 @@ export async function loadCourseHub(
     const course = await tcFetchCourseDetail(scope.target.courseId);
     assertCurrent(scope, current);
     if (!course || course.id !== scope.target.courseId || !text(course.name))
-      throw new Error('目前無法確認校方課程資料，請重新連線後再試。');
+      throw new Error('目前無法確認校方課程資料，請稍後再試。');
     await authorize(scope, current);
     const teachers = course.instructors
       ?.map((teacher) => text(teacher.name))

@@ -107,24 +107,29 @@ async def check_today_reading_width(page, config, report):
 
 
 async def check_deadline_reminder(page):
-    reminder = page.get_by_role('region', name='nuni 提醒')
+    # The reminder is about the work 下一件事 already leads with, so it is folded
+    # into that card as one note: no second section and no second link to the
+    # same assignment. (A reminder about other work keeps its own section.)
+    hero = page.get_by_test_id('next-action')
+    reminder = hero.get_by_test_id('today-priority-reminder')
     await expect(reminder).to_be_visible()
-    for text in ('資料結構', '10:00', '12:00', '資料處理練習', '大數據分析', '11:00'):
+    await expect(page.get_by_role('region', name='nuni 提醒')).to_have_count(0)
+    await expect(page.get_by_test_id('today-priority-reminder')).to_have_count(1)
+    for text in ('nuni 提醒', '資料結構', '10:00', '12:00'):
         await expect(reminder).to_contain_text(text)
+    await expect(reminder.get_by_role('link')).to_have_count(0)
     # Both same-title assignments stay on Today. The nearest one leads the page
     # in 下一件事 (and is not repeated in the list); the other stays in the list.
-    # The hero and the reminder must point at the same, exact assignment.
-    hero = page.get_by_test_id('next-action')
+    # The note sits in the card of that exact assignment.
     work = page.get_by_role('region', name='課程待辦')
     await expect(hero.get_by_text('資料處理練習', exact=True)).to_have_count(1)
-    await expect(hero).to_contain_text('大數據分析')
-    await expect(hero.get_by_role('link').first).to_have_attribute('href', re.compile(r'^/course/fixture-d(?:\?[^#]*)?#assignment-work-b$'))
+    for text in ('大數據分析', '11:00'):
+        await expect(hero).to_contain_text(text)
+    link = hero.get_by_role('link').first
+    await expect(link).to_have_attribute('href', re.compile(r'^/course/fixture-d(?:\?[^#]*)?#assignment-work-b$'))
     await expect(work.get_by_text('資料處理練習', exact=True)).to_have_count(1)
     await expect(work).to_contain_text('系統分析與設計')
     await expect(work.get_by_text('大數據分析', exact=True)).to_have_count(0)
-    link = reminder.get_by_role('link')
-    expected = '/course/fixture-d?schoolId=pu&campus=pu#assignment-work-b'
-    await expect(link).to_have_attribute('href', expected)
     destination = await link.evaluate('link => link.href')
     assert await reminder.evaluate('''node => {
       const rect = node.getBoundingClientRect();

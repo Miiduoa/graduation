@@ -1703,7 +1703,7 @@ export function CourseModulesScreen(props: any) {
         accessibilityLabel="課程章節與教材列表"
         contentContainerStyle={{
           // The tab bar sits below the screen; only a calm bottom margin is needed.
-          ...courseChipScrollContentStyle(false),
+          ...courseChipScrollContentStyle(),
           gap: 14,
         }}
         refreshControl={

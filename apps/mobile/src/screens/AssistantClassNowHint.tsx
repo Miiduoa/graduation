@@ -6,6 +6,7 @@ import { currentSavedClasses, nextSavedClasses } from '../services/nextSavedClas
 import { subscribePersonalImports } from '../services/personalImports';
 import { subscribeTimetableChanges } from '../widgets/timetableChanges';
 import { aiTokens } from '../ui/aiFirst';
+import { theme } from '../ui/theme';
 
 const MINUTE = 60_000;
 type Source = Awaited<ReturnType<typeof readAssistantTimetable>>;
@@ -16,7 +17,7 @@ function classHint(source: Source, now: Date) {
   if (!current) return null;
   if (current.length > 1) return {
     upcoming: false, status: '手機課表 · 時段重疊', title: `現在有 ${current.length} 堂課重疊`,
-    detail: '點「現在有課嗎？」查看各堂課的時間與教室。',
+    detail: '點「現在有課嗎？」查看各堂課',
   };
   if (current.length === 1) {
     const [item] = current;
@@ -96,18 +97,24 @@ export function AssistantClassNowHint({ uid, schoolId, platformTimetable, childr
     };
   }, [uid, schoolId, platformTimetable]));
 
+  // One quiet line under the assistant greeting: the greeting stays the only heading.
   return (
     <>
       {hint ? (
-        <View style={{ gap: 4 }}>
-          <Text style={{ color: aiTokens.aiStrong, fontSize: 14, fontWeight: '600' }}>{hint.status}</Text>
-          <Text style={{ color: aiTokens.text, fontSize: 21, fontWeight: '700' }}>{hint.title}</Text>
-          <Text style={{ color: aiTokens.textSecondary, fontSize: 15 }}>{hint.detail}</Text>
+        <View style={{ gap: 2 }}>
+          <Text style={{ ...theme.typography.footnote, fontWeight: '600', color: aiTokens.aiStrong }}>
+            {hint.status}
+          </Text>
+          <Text style={{ ...theme.typography.callout, color: aiTokens.textSecondary }}>
+            <Text style={{ fontWeight: '600', color: aiTokens.text }}>{hint.title}</Text>
+            {` · ${hint.detail}`}
+          </Text>
         </View>
       ) : (
-        <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>
-          {platformTimetable ? '查這台手機已存的上課時間與教室，也可以用鍵盤麥克風提問。'
-            : '查現在或下一堂課會讀取手機已存課表。整理課業時會同步已授權的作業與公告。'}
+        <Text style={{ ...theme.typography.callout, color: aiTokens.textSecondary }}>
+          {platformTimetable
+            ? '查課會讀取這台手機已存的上課時間與教室。'
+            : '查課會讀取手機已存的課表；整理課業會同步你已授權的作業與公告。'}
         </Text>
       )}
       {children?.(hint?.upcoming === true)}

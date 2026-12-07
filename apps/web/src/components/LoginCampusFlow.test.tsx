@@ -113,7 +113,7 @@ it.each(['nthu', null])(
     const destination = '/groups/photography/club/overview?school=PU&schoolId=pu&campus=pu&token=private#announcements';
     visit(destination);
     const view = render(<Flow />);
-    await screen.findByRole('link', { name: '登入後查看社團' });
+    await screen.findByRole('heading', { name: '登入後查看社團' });
     const link = screen.getByRole('link', { name: '登入' });
     const loginUrl = new URL(link.getAttribute('href')!, 'https://campus.local');
     expect(Object.fromEntries(loginUrl.searchParams)).toEqual({
@@ -145,7 +145,7 @@ it('uses the same campus-preserving login helper from the club overview action',
   localStorage.setItem(schoolPreferenceKey(null), JSON.stringify({ schoolId: 'nthu' }));
   visit('/groups/photography/club/overview?schoolId=pu&campus=pu');
   const view = render(<Flow />);
-  const link = await screen.findByRole('link', { name: '登入後查看社團' });
+  const link = await screen.findByRole('link', { name: '登入學校帳號' });
   const loginUrl = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(Object.fromEntries(loginUrl.searchParams)).toEqual({
     returnUrl: '/groups/photography/club/overview?schoolId=pu',

@@ -13,6 +13,7 @@ import {
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from './career.module.css';
 import { CareerHost } from '@/components/career/CareerHost';
 function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName: string }) {
@@ -39,7 +40,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
         {feedFailed ? (
           <p role="alert">{CAREER_FEED_UNAVAILABLE}</p>
         ) : !feed ? (
-          <p role="status">正在讀取公開職涯資訊…</p>
+          <PageSkeleton label="正在讀取公開職涯資訊…" rows={3} toolbar={false} />
         ) : !feed.timeline.length ? (
           <p>目前沒有可確認日期的近期截止日或活動。</p>
         ) : (

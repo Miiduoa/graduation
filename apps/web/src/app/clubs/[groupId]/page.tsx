@@ -1,7 +1,7 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
 import { use } from 'react';
-import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
@@ -25,16 +25,15 @@ export default function ClubDetailPage(props: {
       ) : loading ? (
         <p role="status">正在確認帳號…</p>
       ) : !user ? (
-        <section>
-          <h2>登入後查看社團</h2>
-          <p>請先登入學校帳號，才能查看社團功能與權限。</p>
-          <Link
-            className="btn primary"
-            href={`/login?returnUrl=${encodeURIComponent(`/clubs/${encodeURIComponent(groupId)}?schoolId=${encodeURIComponent(school.id)}&tab=discover`)}`}
-          >
-            登入學校帳號
-          </Link>
-        </section>
+        <StatusView
+          kind="signin"
+          title="登入後查看社團"
+          description="請先登入學校帳號，才能查看社團功能與權限。"
+          action={{
+            label: '登入學校帳號',
+            href: `/login?returnUrl=${encodeURIComponent(`/clubs/${encodeURIComponent(groupId)}?schoolId=${encodeURIComponent(school.id)}&tab=discover`)}`,
+          }}
+        />
       ) : (
         <ClubPortal
           key={`${user.uid}:${school.id}:${groupId}`}

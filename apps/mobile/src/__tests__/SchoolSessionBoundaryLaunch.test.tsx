@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { AccessibilityInfo, Platform, Text } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -94,6 +94,38 @@ test('a returning device waits on the launch view instead of flashing the landin
   await act(async () => undefined);
   expect(await AsyncStorage.getItem(LAUNCH_HINT_STORAGE_KEY)).toBe('1');
 });
+
+test.each(['ios', 'android'] as const)(
+  'the launch status is announced once on %s (Android uses its live region)',
+  (os) => {
+    jest.useFakeTimers();
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
+    // The preset already mocks AccessibilityInfo (and defaults to iOS), so earlier tests
+    // may have recorded calls: start from a clean record.
+    const announce = jest.mocked(AccessibilityInfo.announceForAccessibility);
+    announce.mockClear();
+    try {
+      resetColdLaunchForTests('returning');
+      mockSelectionReady = false;
+      const view = render(app());
+      expect(announce).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(LAUNCH_STATUS_DELAY_MS));
+      expect(view.getByText('正在確認登入狀態…')).toBeTruthy();
+      act(() => jest.advanceTimersByTime(LAUNCH_FALLBACK_DELAY_MS));
+      if (os === 'ios') {
+        expect(announce).toHaveBeenCalledTimes(1);
+        expect(announce).toHaveBeenCalledWith('正在確認登入狀態…');
+      } else {
+        expect(announce).not.toHaveBeenCalled();
+      }
+      view.unmount();
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => originalOS });
+      jest.useRealTimers();
+    }
+  },
+);
 
 test('a returning device that resolves signed out shows the landing and forgets the hint', async () => {
   await AsyncStorage.setItem(LAUNCH_HINT_STORAGE_KEY, '1');

@@ -120,8 +120,9 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           setBusyUid(requestedUid);
           setLogoutError(null);
           try {
-            // `true` only once the sign-out has completed; its own dialogs cover the rest.
-            if (await auth.signOutWithWarning()) confirmSignedOut();
+            // An outcome only once the sign-out has completed; its own dialogs cover the rest.
+            const signedOut = await auth.signOutWithWarning();
+            if (signedOut) confirmSignedOut(signedOut);
           } catch {
             if (mounted.current && identity.current === requestedScope) {
               setLogoutError({ scope: requestedScope, message: '無法登出，請稍後重試。' });

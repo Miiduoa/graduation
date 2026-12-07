@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TAB_BAR_CONTENT_BOTTOM_PADDING } from './navigationTheme';
 import { theme } from './theme';
 import { useThemeVersion } from './useThemeStyleSheet';
 import type { ConflictInfo } from '../services/offline';
@@ -18,12 +17,12 @@ type ConflictResolutionModalProps = {
 
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return '（無）';
-  if (typeof value === 'string') return value.length > 50 ? value.slice(0, 50) + '...' : value;
+  if (typeof value === 'string') return value.length > 50 ? value.slice(0, 50) + '…' : value;
   if (typeof value === 'number') return value.toString();
   if (typeof value === 'boolean') return value ? '是' : '否';
   if (value instanceof Date) return value.toLocaleString('zh-TW');
   if (Array.isArray(value)) return `[${value.length} 項目]`;
-  if (typeof value === 'object') return JSON.stringify(value).slice(0, 50) + '...';
+  if (typeof value === 'object') return JSON.stringify(value).slice(0, 50) + '…';
   return String(value);
 }
 
@@ -141,7 +140,7 @@ function ConflictItem({
 
       {conflict.conflictFields.length > 5 && (
         <Text style={{ color: theme.colors.muted, fontSize: 12, marginBottom: 8 }}>
-          還有 {conflict.conflictFields.length - 5} 個欄位有衝突...
+          還有 {conflict.conflictFields.length - 5} 個欄位有衝突…
         </Text>
       )}
 
@@ -316,7 +315,7 @@ export function ConflictResolutionModal({
 
           <ScrollView
             style={{ paddingHorizontal: 16 }}
-            contentContainerStyle={{ paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
+            contentContainerStyle={{ paddingBottom: theme.space.md }}
             showsVerticalScrollIndicator={false}
           >
             {conflicts.slice(resolvedCount).map((conflict) => (

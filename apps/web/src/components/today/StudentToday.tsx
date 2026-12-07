@@ -180,6 +180,30 @@ export function StudentToday(props: Props) {
   const confirming =
     signedInWithoutFocus && props.refreshing === true && props.courseDataResolved !== true;
   const showStatus = signedInWithoutFocus && !confirming;
+  // 「nuni 提醒」 (a deadline during a class) needs settled, current-term data.
+  const reminderReady =
+    props.now &&
+    isCurrentPriorityTerm(props.timetableTermKey, props.now) &&
+    !props.refreshing &&
+    !props.unsigned &&
+    props.timetableStatus === 'ready' &&
+    !props.todosError &&
+    !props.lmsUnconnected;
+  const reminder = (placement: 'section' | 'hero') =>
+    reminderReady && props.now ? (
+      <TodayDeadlineReminder
+        placement={placement}
+        heroTodoId={heroFocus?.kind === 'todo' ? heroFocus.item.id : undefined}
+        classes={props.classes}
+        todos={props.todos}
+        now={props.now}
+        scopeKey={props.scopeKey}
+        schoolId={props.timetableSchoolId}
+        search={returnSearch}
+        leavingTodoIds={props.leavingTodoIds}
+        platformSession={props.platformSession}
+      />
+    ) : null;
   const hero =
     !showSignedInSetup && (heroFocus || showStatus || confirming) ? (
       <TodayHero
@@ -189,6 +213,7 @@ export function StudentToday(props: Props) {
         timetableHref={props.timetableHref}
         timetableSchoolId={props.timetableStatus === 'ready' ? props.timetableSchoolId : null}
         showSource={showSource}
+        note={reminder('hero')}
       >
         {confirming ? (
           <p>正在確認下一件事…</p>
@@ -313,25 +338,9 @@ export function StudentToday(props: Props) {
       ) : showPlanner ? (
         <div className={styles.planner} data-testid="today-unified-flow">
           {hero}
-          {/* A deadline that falls during a class qualifies the card above it. */}
-          {props.now &&
-            isCurrentPriorityTerm(props.timetableTermKey, props.now) &&
-            !props.refreshing &&
-            !props.unsigned &&
-            props.timetableStatus === 'ready' &&
-            !props.todosError &&
-            !props.lmsUnconnected && (
-              <TodayDeadlineReminder
-                classes={props.classes}
-                todos={props.todos}
-                now={props.now}
-                scopeKey={props.scopeKey}
-                schoolId={props.timetableSchoolId}
-                search={returnSearch}
-                leavingTodoIds={props.leavingTodoIds}
-                platformSession={props.platformSession}
-              />
-            )}
+          {/* A deadline that falls during a class qualifies the card above it;
+              when the card already shows that to-do, the note sits inside it. */}
+          {reminder('section')}
           <div className={styles.lists}>
             {showSignedInSetup
               ? props.lmsUnconnected

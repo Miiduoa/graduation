@@ -260,6 +260,9 @@ test('each teaching course opens its own workspace without starting attendance',
   expect(startAttendanceSession).not.toHaveBeenCalled();
   expect(view.getByRole('button', { name: '資料結構，開始點名' })).toBeTruthy();
   expect(view.getByRole('button', { name: '資料結構，成績簿' })).toBeTruthy();
+  // The course name is the way into the workspace: each card keeps at most two actions.
+  expect(view.queryByText('課程工作台')).toBeNull();
+  expect(view.getAllByRole('button', { name: /^資料結構，/ })).toHaveLength(3);
 });
 
 test('a teaching assistant is told attendance is started by the instructor instead of failing', async () => {

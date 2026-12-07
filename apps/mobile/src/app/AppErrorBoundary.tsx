@@ -84,14 +84,14 @@ export function AppErrorFallback({ error, onRetry }: { error: Error | null; onRe
       </Text>
       <Text
         style={{
-          ...theme.typography.subhead,
-          lineHeight: 21,
+          ...theme.typography.bodySmall,
           color: theme.colors.textSecondary,
           textAlign: 'center',
           maxWidth: 320,
         }}
       >
-        重新嘗試；若一直出現，請重新開啟 App。
+        {/* The button already says 重新嘗試; the body adds only the next step. */}
+        若重試後仍出現，請完全關閉 App 再重新開啟。
       </Text>
       <ActionPressable
         onPress={onRetry}

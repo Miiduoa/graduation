@@ -38,6 +38,8 @@ import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { parseDormRepairDictation } from '@/lib/dormRepairDictation';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from './dormitory.module.css';
 
 
@@ -407,10 +409,18 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
   if (storage.status !== 'ready') {
     return (
       <SiteShell title="宿舍" subtitle={schoolName}>
-        <section className={styles.panel} role={storage.status === 'error' ? 'alert' : 'status'}>
-          <h2>{storage.status === 'loading' ? '正在開啟你的住宿工作區…' : '宿舍紀錄暫時無法載入'}</h2>
-          {storage.status === 'error' && <><p>{storage.message}</p><button type="button" onClick={() => reload(true)}>重新讀取</button></>}
-        </section>
+        {storage.status === 'error' ? (
+          <StatusView
+            kind="error"
+            size="compact"
+            title="宿舍紀錄暫時無法載入"
+            description={storage.message}
+            retryLabel="重新讀取"
+            onRetry={() => reload(true)}
+          />
+        ) : (
+          <PageSkeleton label="正在開啟你的住宿工作區…" shape="panel" toolbar={false} />
+        )}
       </SiteShell>
     );
   }
@@ -914,7 +924,11 @@ export default function DormitoryPage() {
   const nuni = useOptionalNuniSession();
   const campus = useCampusBrowseContext();
   if (loading || nuni?.loading || campus.status === 'loading') {
-    return <SiteShell title="宿舍"><p role="status">正在確認帳號與校園…</p></SiteShell>;
+    return (
+      <SiteShell title="宿舍">
+        <PageSkeleton label="正在確認帳號與校園…" shape="panel" toolbar={false} />
+      </SiteShell>
+    );
   }
   if (campus.status !== 'ready' || !campus.schoolId) {
     return (

@@ -7,6 +7,7 @@ import { NavigationContext } from '@react-navigation/native';
 import {
   FadeIn,
   LAYOUT_TRANSITION,
+  SkeletonBlock,
   SkeletonPulse,
   animateNextLayout,
   motionDuration,
@@ -19,6 +20,7 @@ import {
   useStagger,
   type StaggerSlot,
 } from '../../ui/motion';
+import { applyTheme, createDarkTheme, createLightTheme } from '../../ui/theme';
 
 let mockReducedMotion = false;
 jest.mock('../../hooks/useReducedMotion', () => ({
@@ -285,6 +287,26 @@ describe('SkeletonPulse', () => {
     expect(loop.start).toHaveBeenCalledTimes(1);
     act(() => listeners.blur?.());
     expect(loop.stop).toHaveBeenCalled();
+  });
+});
+
+describe('SkeletonBlock', () => {
+  afterEach(() => act(() => applyTheme('light')));
+
+  test('uses the shared skeleton fill and follows a theme change', () => {
+    applyTheme('light');
+    const view = render(<SkeletonBlock width={120} height={16} />);
+    const block = () =>
+      StyleSheet.flatten(
+        view.toJSON() && (view.toJSON() as { props: { style: object } }).props.style,
+      );
+    expect(block()).toMatchObject({
+      width: 120,
+      height: 16,
+      backgroundColor: createLightTheme().colors.skeleton,
+    });
+    act(() => applyTheme('dark'));
+    expect(block()).toMatchObject({ backgroundColor: createDarkTheme().colors.skeleton });
   });
 });
 

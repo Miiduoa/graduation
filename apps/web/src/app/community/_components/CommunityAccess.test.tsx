@@ -5,6 +5,7 @@ import { CommunityAccess } from './CommunityAccess';
 
 const state = vi.hoisted(() => ({
   auth: { user: null as { uid: string } | null, loading: false, error: null as Error | null },
+  retryAuth: vi.fn(),
   platform: {
     session: null as { platformAccountId: string; context: string } | null,
     loading: false,
@@ -15,7 +16,9 @@ const state = vi.hoisted(() => ({
   params: new URLSearchParams('boardId=course&schoolId=pu'),
   read: vi.fn(),
 }));
-vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
+vi.mock('@/components/AuthGuard', () => ({
+  useAuth: () => ({ ...state.auth, retryAuth: state.retryAuth }),
+}));
 vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => state.platform }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: () => null }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.path, useSearchParams: () => state.params }));
@@ -33,6 +36,7 @@ beforeEach(() => {
   state.path = '/community/post/new';
   state.params = new URLSearchParams('boardId=course&schoolId=pu');
   state.read.mockReset().mockResolvedValue('');
+  state.retryAuth.mockReset();
 });
 
 it('does not mount private readers before login and retains the complete return URL', () => {
@@ -101,5 +105,8 @@ it('keeps readers unmounted while authentication is loading or unavailable', () 
   view.rerender(<CommunityAccess><Draft /></CommunityAccess>);
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往公開交流' })).toBeTruthy();
+  // The account is checked again in place, never by reloading over a draft.
+  fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
+  expect(state.retryAuth).toHaveBeenCalledOnce();
   expect(state.read).not.toHaveBeenCalled();
 });

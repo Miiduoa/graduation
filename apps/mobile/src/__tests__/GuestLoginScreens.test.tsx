@@ -390,7 +390,7 @@ test('school success separates E-campus data from the TronClass course list', as
             title: '課程清單',
             source: '玩課雲',
             state: 'unavailable',
-            detail: '尚未取得課程清單，請重新連線後再試',
+            detail: '這次沒有取得課程清單，請稍後再試',
           },
         ],
       },
@@ -402,14 +402,14 @@ test('school success separates E-campus data from the TronClass course list', as
     expect(view.getByText('已讀取 6 筆上課紀錄')).toBeTruthy();
     expect(view.getByText('已讀取 28 筆成績')).toBeTruthy();
     expect(view.getByText('課程清單 · 玩課雲')).toBeTruthy();
-    expect(view.getByText('尚未取得課程清單，請重新連線後再試')).toBeTruthy();
+    expect(view.getByText('這次沒有取得課程清單，請稍後再試')).toBeTruthy();
     expect(view.getByText('部分資料尚未取得，可先查看已完成的項目。')).toBeTruthy();
     expect(view.getByText(/尚未取得校方完整畢業審核/)).toBeTruthy();
     expect(Alert.alert).not.toHaveBeenCalled();
     // Missing data keeps the confirmed result on screen longer before continuing.
     act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_MS));
     expect(goBack).not.toHaveBeenCalled();
-    expect(view.getByText('尚未取得課程清單，請重新連線後再試')).toBeTruthy();
+    expect(view.getByText('這次沒有取得課程清單，請稍後再試')).toBeTruthy();
     act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS - SCHOOL_LOGIN_CONTINUE_DELAY_MS));
     expect(goBack).toHaveBeenCalledTimes(1);
     view.unmount();
@@ -584,7 +584,7 @@ test('a restored platform account has a return entry rather than another registr
 });
 
 test('an unknown platform account state remains an explicit recovery entry', () => {
-  mockPlatformAuth.error = '無法確認登入狀態，請重新連線後再試。';
+  mockPlatformAuth.error = '無法確認登入狀態，請稍後再試。';
   const view = render(<LoginLandingScreen />);
   expect(view.getByRole('alert')).toHaveTextContent(mockPlatformAuth.error);
   fireEvent.press(view.getByRole('button', { name: '查看登入問題' }));

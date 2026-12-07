@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { createNuniFoodClient } from '@campus/shared/src/nuniFood';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { Button } from '@/components/ui/Button';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { FoodOrders } from '@/features/food/FoodOrders';
 import { useFoodRead, type FoodDraftCache } from '@/features/food/foodState';
 import { browserRequest } from '@/features/nuni/Session';
@@ -52,7 +53,9 @@ export function PlatformOrders({
           重新確認訂單校園
         </Button>
       </div>
-      {realms.loading ? <p role="status">正在確認這個帳號的訂單校園…</p> : null}
+      {realms.loading ? (
+        <PageSkeleton label="正在確認這個帳號的訂單校園…" rows={2} toolbar={false} />
+      ) : null}
       {realms.error ? <p role="alert">{realms.error}</p> : null}
       {realms.data && !realm ? (
         <p role="status">

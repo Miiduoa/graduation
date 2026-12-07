@@ -198,7 +198,7 @@ export default function AttendanceAnalyticsScreen({ route, navigation }: Props) 
       <View style={[s.container, { paddingTop: insets.top }]}>
         <View style={s.loadingContainer}>
           <Ionicons name={'analytics-outline' as any} size={48} color={theme.colors.muted} />
-          <Text style={s.loadingText}>載入分析資料...</Text>
+          <Text style={s.loadingText}>載入分析資料…</Text>
         </View>
       </View>
     );
@@ -218,7 +218,7 @@ export default function AttendanceAnalyticsScreen({ route, navigation }: Props) 
         style={s.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
         contentContainerStyle={{
-          paddingBottom: insets.bottom + TAB_BAR_CONTENT_BOTTOM_PADDING + 20,
+          paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
         }}
       >
         {/* ══════════════════════════════════════════════════════

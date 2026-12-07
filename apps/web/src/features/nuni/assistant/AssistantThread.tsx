@@ -73,7 +73,7 @@ import {
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { assistantPermissionSettingsHref, stepFamily, stepStatus } from './copy';
 import type { AssistantLiveStep } from './stepStreamClient';
-import { isImeComposing, shouldSubmitOnEnter } from '@/lib/imeSafeEnter';
+import { isImeComposing, shouldSubmitOnEnter, useComposerEnterKey } from '@/lib/imeSafeEnter';
 import { prefersReducedMotion } from '@/components/motion/reducedMotion';
 import {
   assistantTaskProfileForWorkContext,
@@ -440,6 +440,8 @@ export function AssistantThread({
   const dock = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  // Touch screens: Return adds a line and the send button sends (lib/imeSafeEnter).
+  const enterKey = useComposerEnterKey();
   const sendButton = useRef<HTMLButtonElement>(null);
   const followLatest = useRef(true);
   const revisionFocus = useRef(false);
@@ -800,7 +802,7 @@ export function AssistantThread({
       return;
     }
     // In Chinese/Japanese IMEs Enter selects a candidate; it is not a send gesture.
-    if (!shouldSubmitOnEnter(event)) return;
+    if (!shouldSubmitOnEnter(event, enterKey)) return;
     event.preventDefault();
     submitQuestion();
   }
@@ -1125,20 +1127,6 @@ export function AssistantThread({
           revisionFocus.current = false;
       }}
     >
-      {!inline && onTaskProfile && (
-        <AssistantRoleContext
-          value={taskProfile}
-          disabled={taskProfileLocked}
-          onChange={(next) => {
-            if (!taskProfileLocked && next !== taskProfile) setUsesOpen(true);
-            chooseTaskProfile(next);
-          }}
-          options={contexts.map(assistantTaskProfileForWorkContext)}
-        />
-      )}
-      {!inline && workContextControl}
-      {!inline && availabilityNotice}
-      {!inline && consentControl}
       {fullWorkspace && inlinePreferences}
       <div
         ref={log}
@@ -1411,7 +1399,7 @@ export function AssistantThread({
             value={question}
             maxLength={1000}
             rows={1}
-            enterKeyHint="send"
+            enterKeyHint={enterKey.enterKeyHint}
             placeholder={
               inline && turns.length
                 ? '接著問…'
@@ -1478,7 +1466,10 @@ export function AssistantThread({
               ? '正在處理上一個問題，可以先輸入下一句。'
               : cloudUnavailable
                 ? '這個問題需要雲端回答，目前暫時無法使用。'
-                : 'Enter 送出 · Shift + Enter 換行'}
+                : enterKey.newlineOnEnter
+                  ? // Hidden on touch screens; it still describes the field correctly.
+                    '換行不會送出，按送出按鈕傳送。'
+                  : 'Enter 送出 · Shift + Enter 換行'}
           </p>
         )}
         {publicCourseIntent && (
@@ -1486,6 +1477,23 @@ export function AssistantThread({
         )}
       </div>
       {!fullWorkspace && inlinePreferences}
+      {/* The page leads with the greeting and composer, like the companion;
+          role, work context, availability and per-conversation consent follow
+          the composer. Consent stays an explicit, visible checkbox. */}
+      {!inline && availabilityNotice}
+      {!inline && onTaskProfile && (
+        <AssistantRoleContext
+          value={taskProfile}
+          disabled={taskProfileLocked}
+          onChange={(next) => {
+            if (!taskProfileLocked && next !== taskProfile) setUsesOpen(true);
+            chooseTaskProfile(next);
+          }}
+          options={contexts.map(assistantTaskProfileForWorkContext)}
+        />
+      )}
+      {!inline && workContextControl}
+      {!inline && consentControl}
     </section>
   );
 }

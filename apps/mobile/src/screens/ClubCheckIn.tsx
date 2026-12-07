@@ -3,10 +3,10 @@ import { Text, TextInput, View, Alert } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import NetInfo from '@react-native-community/netinfo';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as Haptics from 'expo-haptics';
 import { Button } from '../ui/components';
 import { callClubPortal } from '../services/clubPortal';
 import { loadPersistedRawValue, savePersistedValue } from '../services/persistedStorage';
+import { triggerHaptic } from '../ui/haptics';
 export function ClubCheckIn({
   uid,
   schoolId,
@@ -79,8 +79,11 @@ export function ClubCheckIn({
         }
         confirmedMessage = result.message || '簽到已由伺服器確認';
         await save((current) => current.filter((entry) => entry !== checkInCode));
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
+      // One haptic for the whole send: success only when every entry has a server
+      // receipt, a warning when any entry is still waiting.
+      if (Object.keys(failed).length) triggerHaptic('warning');
+      else if (confirmedMessage) triggerHaptic('success');
       if (mounted.current) {
         setFailures(failed);
         setMessage(

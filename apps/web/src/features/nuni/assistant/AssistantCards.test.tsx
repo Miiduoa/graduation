@@ -238,6 +238,44 @@ it('keeps service handoff distinct from verified calendar completion', () => {
   expect(screen.queryByLabelText('行程執行回執')).toBeNull();
 });
 
+it('offers one way to the order page after the handoff, not two links to the same place', () => {
+  const handoff = (href: string) => ({
+    [foodCard.mutationId]: {
+      status: 'handoff' as const,
+      href,
+      message: '請到點餐頁完成確認與付款。',
+    },
+  });
+  const view = render(
+    <AssistantCardStack
+      cards={[foodCard]}
+      states={handoff('/food?tenant=fixture-realm&location=dining-a')}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  const links = screen.getAllByRole('link');
+  expect(links).toHaveLength(1);
+  expect(links[0].textContent).toBe('前往點餐頁');
+  // The confirmed handoff destination wins over the proposal's link.
+  expect(links[0].getAttribute('href')).toBe('/food?tenant=fixture-realm&location=dining-a');
+  expect(screen.queryByRole('link', { name: '開啟確認的頁面' })).toBeNull();
+
+  // If the handoff link is not an in-app page, the proposal's in-app link remains the one way there.
+  view.rerender(
+    <AssistantCardStack
+      cards={[foodCard]}
+      states={handoff('https://evil.test/order')}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: '前往點餐頁' }).getAttribute('href')).toContain('/food?');
+});
+
 it('offers only separate ordered confirmations when the owner requires individual decisions', () => {
   const cards = [
     eventCard('selected-first', '保留項目一'),
@@ -604,4 +642,44 @@ it('never shows a service handoff as completed', () => {
   expect(screen.queryByText('已完成')).toBeNull();
   expect(screen.getByText('入口已備妥')).toBeTruthy();
   expect(screen.getByText('只會帶到點餐頁，不會送出訂單或付款。')).toBeTruthy();
+});
+
+it('lets a single calendar card speak for itself instead of adding a 0/1 progress line', () => {
+  const card = eventCard('calendar-event-solo', '英文');
+  const view = render(
+    <AssistantCardStack
+      cards={[card]}
+      states={{}}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(screen.queryByLabelText('行程執行進度')).toBeNull();
+  expect(screen.getByRole('button', { name: '確認' })).toBeTruthy();
+
+  // Once verified, the card's own receipt carries the result.
+  view.rerender(
+    <AssistantCardStack
+      cards={[card]}
+      states={{ [card.mutationId]: verifiedState(card) }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(screen.queryByLabelText('行程執行進度')).toBeNull();
+  expect(screen.getByText('已核對並加入個人行事曆')).toBeTruthy();
+
+  // Two cards still get the shared progress line.
+  view.rerender(
+    <AssistantCardStack
+      cards={[card, eventCard('calendar-event-pair', '程式')]}
+      states={{ [card.mutationId]: verifiedState(card) }}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(screen.getByLabelText('行程執行進度').textContent).toContain('已核對 1/2 項');
 });

@@ -34,6 +34,8 @@ import {
   type SchoolLmsNavigation,
   type SchoolLmsView,
 } from './schoolLmsNavigation';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from './schoolLms.module.css';
 const VIEW_LABELS: Record<SchoolLmsView, string> = {
@@ -344,7 +346,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl, integrationEnabled }:
 }
 
 export default function SchoolLmsPage({ integrationEnabled = false }: { integrationEnabled?: boolean } = {}) {
-  const { user, loading, error } = useAuth();
+  const { user, loading, error, retryAuth } = useAuth();
   const path = usePathname();
   const params = useSearchParams();
   const browse = useCampusBrowseContext({
@@ -357,9 +359,12 @@ export default function SchoolLmsPage({ integrationEnabled = false }: { integrat
     <SiteShell title="校方作業與教材">
       {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
-        <div className={styles.status} role="status">正在確認學校與帳號…</div>
-      ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
-        <section className={styles.status} role="alert"><h2>暫時無法確認學校與帳號</h2><p>請重新整理後再讀取。</p></section>
+        <PageSkeleton label="正在確認學校與帳號…" />
+      ) : browse.status === 'error' ? (
+        <section className={styles.status} role="alert"><h2>暫時無法確認學校</h2><p>請重新整理後再讀取。</p></section>
+      ) : isOfficialAcademicSchool(browse.schoolId) && error ? (
+        <StatusView kind="error" size="compact" title="暫時無法確認帳號"
+          description="確認帳號後才會讀取玩課雲資料。" onRetry={retryAuth} />
       ) : browse.status !== 'ready' || !browse.schoolId ? (
         <section className={styles.status}><h2>請先選擇一所學校</h2><p>選擇校園後，再連線該校的學習平臺。</p></section>
       ) : !isOfficialAcademicSchool(browse.schoolId) ? (

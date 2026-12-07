@@ -1,4 +1,5 @@
-import Link from 'next/link';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import {
   LEAVE_COPY,
   leaveFailureCopy,
@@ -22,11 +23,7 @@ export function LeaveStatusPanel<D>({
   onRetry: () => void;
 }) {
   if (view.status === 'loading') {
-    return (
-      <div className={styles.empty} role="status">
-        {leaveLoadingCopy(kind)}
-      </div>
-    );
+    return <PageSkeleton label={leaveLoadingCopy(kind)} rows={2} toolbar={false} />;
   }
   if (view.status === 'empty' || view.status === 'ready') return null;
   return <LeaveFailurePanel kind={kind} failure={view} loginHref={loginHref} onRetry={onRetry} />;
@@ -46,11 +43,13 @@ export function LeaveFailurePanel({
   const message = leaveFailureCopy(kind, failure);
   if (failure.status === 'unauthorized') {
     return (
-      <section className={styles.alert} role="alert">
-        <p>{message}</p>
-        <Link href={loginHref} className={styles.textLink}>
-          {LEAVE_COPY.login}
-        </Link>
+      <section role="alert">
+        <StatusView
+          kind="signin"
+          size="compact"
+          title={message}
+          action={{ label: LEAVE_COPY.login, href: loginHref }}
+        />
       </section>
     );
   }

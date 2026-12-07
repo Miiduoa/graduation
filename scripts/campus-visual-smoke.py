@@ -1951,7 +1951,10 @@ async def main():
             await expect(page.get_by_role(
                 'navigation', name='課務導覽', exact=True, include_hidden=True
             )).to_have_count(0)
-            club_login = page.get_by_role('link', name='登入後查看社團', exact=True)
+            # A sign-in gate (StatusView kind="signin"): the heading says why,
+            # and signing in is its one action.
+            await expect(page.get_by_role('heading', name='登入後查看社團', exact=True)).to_be_visible()
+            club_login = page.get_by_role('main').get_by_role('link', name='登入學校帳號', exact=True)
             await expect(club_login).to_be_visible()
             assert_login_destination(
                 await club_login.get_attribute('href'),
@@ -2028,6 +2031,8 @@ async def main():
             await expect(page.locator('[data-service-link]')).to_have_count(2)
             await expect(page.get_by_role('link', name='問 nuni「借書」', exact=True)).to_have_count(1)
             await expect(menu_result).to_have_attribute('aria-label', '圖書館')
+            await expect(menu_links).to_have_count(2)
+            await expect(menu_links.last).to_have_attribute('href', re.compile(r'^/ai-assistant\?q=%E5%80%9F%E6%9B%B8&'))
             await menu_search.press('ArrowDown')
             await expect(menu_result).to_be_focused()
             await page.screenshot(path=str(OUT / 'service-search-mobile.png'), animations='disabled')

@@ -34,6 +34,7 @@ export function TodayHero({
   timetableHref,
   timetableSchoolId,
   showSource = false,
+  note,
   children,
 }: {
   focus: Exclude<TodayFocus, { kind: 'none' }> | null;
@@ -41,6 +42,8 @@ export function TodayHero({
   timetableHref: string;
   timetableSchoolId?: string | null;
   showSource?: boolean;
+  /** One sentence that qualifies the shown item (e.g. its deadline falls during a class). */
+  note?: ReactNode;
   /** Status content when there is no confirmed next item. */
   children?: ReactNode;
 }) {
@@ -85,6 +88,7 @@ export function TodayHero({
       ) : (
         <div className={styles.heroStatus}>{children}</div>
       )}
+      {focus ? note : null}
     </section>
   );
 }

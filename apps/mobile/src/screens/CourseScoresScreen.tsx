@@ -235,7 +235,7 @@ export default function CourseScoresScreen(props: RouteProps) {
     return (
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
-        contentContainerStyle={courseChipScrollContentStyle(false)}
+        contentContainerStyle={courseChipScrollContentStyle()}
       >
         <CourseChipHeader emoji="📊" eyebrow="課內成績" title={groupName} />
         {/* No in-app link: this build also blocks opening TronClass pages. */}
@@ -258,7 +258,7 @@ export default function CourseScoresScreen(props: RouteProps) {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
-      contentContainerStyle={courseChipScrollContentStyle(false)}
+      contentContainerStyle={courseChipScrollContentStyle()}
       accessibilityLabel="課內成績列表"
       refreshControl={
         <RefreshControl

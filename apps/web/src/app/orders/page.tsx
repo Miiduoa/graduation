@@ -1,5 +1,7 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -270,9 +272,19 @@ function OrdersRoute({
   schoolId: string;
   focusOrderId: string | null;
 }) {
-  const { user, loading, error } = useAuth();
-  if (loading) return <p role="status">正在確認登入狀態…</p>;
-  if (error) return <p role="alert">無法確認登入狀態，請重新整理後再試。</p>;
+  const { user, loading, error, retryAuth } = useAuth();
+  if (loading) return <PageSkeleton label="正在確認登入狀態…" rows={2} toolbar={false} />;
+  if (error) {
+    return (
+      <StatusView
+        kind="error"
+        size="compact"
+        title="無法確認登入狀態"
+        description="確認帳號後才會讀取訂單。"
+        onRetry={retryAuth}
+      />
+    );
+  }
   if (!user || user.isAnonymous) {
     return (
       <div className={styles.signIn}>

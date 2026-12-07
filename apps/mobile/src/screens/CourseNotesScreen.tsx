@@ -49,11 +49,7 @@ interface CourseNote {
   updatedAt: string;
 }
 
-/**
- * Module-level on purpose: the storage hook re-reads whenever its default changes
- * identity, so an inline `{ defaultValue: [] }` re-read and re-rendered forever once
- * a note had been saved.
- */
+/** One shared default (the storage hook reads it only when a key is loaded). */
 const NOTES_STORAGE_OPTIONS: { defaultValue: CourseNote[] } = { defaultValue: [] };
 
 export default function CourseNotesScreen(props: RouteProps) {
@@ -83,12 +79,13 @@ export default function CourseNotesScreen(props: RouteProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filterTag, setFilterTag] = useState<string | null>(null);
 
+  // `true` only once this device accepted the write; on failure the list shows what is
+  // really stored again.
   const persistNotes = useCallback(
-    async (updater: (prev: CourseNote[]) => CourseNote[]) => {
-      await setNotes(updater);
-    },
+    (updater: (prev: CourseNote[]) => CourseNote[]) => setNotes(updater),
     [setNotes],
   );
+  const [saveError, setSaveError] = useState('');
 
   const tags = useMemo(() => {
     const set = new Set<string>();
@@ -117,26 +114,27 @@ export default function CourseNotesScreen(props: RouteProps) {
     setSaving(true);
     const now = new Date().toISOString();
     const newTags = extractTags(draft);
+    setSaveError('');
     animateNext();
     try {
-      // Clear the draft only after the write to this device has been awaited.
-      if (editingId) {
-        await persistNotes((prev) =>
-          prev.map((n) =>
-            n.id === editingId ? { ...n, text: draft, tags: newTags, updatedAt: now } : n,
-          ),
-        );
-        setEditingId(null);
-      } else {
-        const newNote: CourseNote = {
-          id: `n_${Date.now()}`,
-          text: draft,
-          tags: newTags,
-          createdAt: now,
-          updatedAt: now,
-        };
-        await persistNotes((prev) => [newNote, ...prev]);
+      // Clear the draft only after this device accepted the write.
+      const saved = editingId
+        ? await persistNotes((prev) =>
+            prev.map((n) =>
+              n.id === editingId ? { ...n, text: draft, tags: newTags, updatedAt: now } : n,
+            ),
+          )
+        : await persistNotes((prev) => [
+            { id: `n_${Date.now()}`, text: draft, tags: newTags, createdAt: now, updatedAt: now },
+            ...prev,
+          ]);
+      if (!saved) {
+        // The text stays in the box (and the edit stays open) so nothing is lost.
+        haptics.warning();
+        setSaveError('沒有存到這台手機，內容仍在輸入框，請再試一次。');
+        return;
       }
+      setEditingId(null);
       setDraft('');
     } finally {
       setSaving(false);
@@ -154,11 +152,17 @@ export default function CourseNotesScreen(props: RouteProps) {
       {
         text: '刪除',
         style: 'destructive',
-        onPress: () => {
+        onPress: async () => {
           haptics.destructive();
+          setSaveError('');
           // The removed row collapses instead of vanishing.
           animateNext();
-          void persistNotes((prev) => prev.filter((n) => n.id !== id));
+          const removed = await persistNotes((prev) => prev.filter((n) => n.id !== id));
+          if (!removed) {
+            // The note is back in the list: say it was not deleted.
+            haptics.warning();
+            setSaveError('這則筆記沒有刪除，請再試一次。');
+          }
         },
       },
     ]);
@@ -498,6 +502,19 @@ export default function CourseNotesScreen(props: RouteProps) {
           borderTopColor: theme.colors.separator,
         }}
       >
+        {saveError ? (
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={{
+              ...theme.typography.footnote,
+              color: theme.colors.danger,
+              marginBottom: theme.space.xs,
+            }}
+          >
+            {saveError}
+          </Text>
+        ) : null}
         <TextInput
           value={draft}
           onChangeText={setDraft}
@@ -526,6 +543,7 @@ export default function CourseNotesScreen(props: RouteProps) {
               onPress={() => {
                 setEditingId(null);
                 setDraft('');
+                setSaveError('');
               }}
               disabled={saving}
               accessibilityRole="button"

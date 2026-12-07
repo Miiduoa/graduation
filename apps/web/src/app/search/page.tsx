@@ -32,6 +32,7 @@ import {
   supersedeSearchResultReturn,
   useSearchResultReturn,
 } from './searchResultReturn';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from './search.module.css';
 import {
   SERVICE_CATEGORIES,
@@ -730,7 +731,7 @@ function ServiceDirectory() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<p role="status">正在讀取服務…</p>}>
+    <Suspense fallback={<PageSkeleton label="正在讀取服務…" rows={6} />}>
       <ServiceDirectory />
     </Suspense>
   );

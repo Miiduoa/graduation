@@ -25,6 +25,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
 import { Button } from '../ui/components';
 import { theme } from '../ui/theme';
+import { SkeletonPulse } from '../ui/motion';
 import {
   OPAC_SEARCH_FIELDS,
   type OpacSearchFieldKey,
@@ -313,9 +314,50 @@ function DetailModal(props: {
             </View>
 
             {loading ? (
-              <View style={{ paddingVertical: 18, alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator color={theme.colors.accent} />
-                <Text style={{ color: theme.colors.muted, fontSize: 12 }}>讀取館藏詳細資料…</Text>
+              // Placeholder rows in the shape of the detail fields below.
+              <View
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel="讀取館藏詳細資料"
+                accessibilityState={{ busy: true }}
+              >
+                <SkeletonPulse
+                  style={{
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                    borderRadius: theme.radius.md,
+                    paddingHorizontal: 12,
+                  }}
+                >
+                  {['32%', '58%', '44%'].map((width, index) => (
+                    <View
+                      key={width}
+                      style={{
+                        paddingVertical: 12,
+                        gap: 8,
+                        borderTopWidth: index ? 1 : 0,
+                        borderTopColor: theme.colors.border,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 56,
+                          height: 10,
+                          borderRadius: theme.radius.xs,
+                          backgroundColor: theme.colors.skeleton,
+                        }}
+                      />
+                      <View
+                        style={{
+                          width: width as `${number}%`,
+                          height: 13,
+                          borderRadius: theme.radius.xs,
+                          backgroundColor: theme.colors.skeleton,
+                        }}
+                      />
+                    </View>
+                  ))}
+                </SkeletonPulse>
               </View>
             ) : null}
 

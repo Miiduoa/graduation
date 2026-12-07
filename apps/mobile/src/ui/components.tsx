@@ -709,27 +709,41 @@ export function LoadingState(props: {
 }
 
 /**
- * Default explanations per variant. An empty result is a fact, not a failure: only
- * the explicit `error` variant mentions trying again.
+ * Next step for a search or filter with no results. These are instructions that are
+ * always true; a plain empty state gets no default text, because a generic promise
+ * ("new items will appear here") may not hold for that screen.
  */
-const EMPTY_STATE_SUBTITLES = {
-  default: '有新的內容時會顯示在這裡。',
+const EMPTY_STATE_NEXT_STEP = {
   search: '換個關鍵字再找找看。',
   filter: '調整篩選條件後再看看。',
-  error: '目前無法讀取，請稍後重試。',
 } as const;
 
-export function EmptyState(props: {
+/** The action of an EmptyState: both label and handler, or neither. */
+export type EmptyStateAction =
+  | { actionText: string; onAction: () => void }
+  | { actionText?: undefined; onAction?: undefined };
+
+export type EmptyStateProps = {
+  /** What is empty, as a fact ("還沒有討論串"). Defaults to 「目前沒有資料」. */
   title?: string;
+  /** One sentence: why it is empty or what fills it. Not shown when omitted. */
   subtitle?: string;
   hint?: string;
-  actionText?: string;
-  onAction?: () => void;
   icon?: string;
-  variant?: 'default' | 'search' | 'filter' | 'error';
-  /** 於「一般」空狀態顯示極簡留白插畫（不適用 error／搜尋／篩選 variant） */
+  /**
+   * `search` and `filter` add a default next step when no subtitle is given. Failures
+   * are not empty states: use ErrorState (with a retry) for them.
+   */
+  variant?: 'default' | 'search' | 'filter';
+  /** 於「一般」空狀態顯示極簡留白插畫（不適用搜尋／篩選 variant） */
   showCalmHero?: boolean;
-}) {
+} & EmptyStateAction;
+
+/**
+ * A confirmed empty result: icon, title, an optional sentence and at most one action.
+ * The action renders only with both `actionText` and `onAction` (enforced by the type).
+ */
+export function EmptyState(props: EmptyStateProps) {
   useVisualTheme();
   const { width: windowWidth } = useWindowDimensions();
   const getIconAndColor = () => {
@@ -738,8 +752,6 @@ export function EmptyState(props: {
         return { icon: props.icon ?? 'search-outline', color: theme.colors.muted };
       case 'filter':
         return { icon: props.icon ?? 'filter-outline', color: theme.colors.accent };
-      case 'error':
-        return { icon: props.icon ?? 'alert-circle-outline', color: theme.colors.danger };
       default:
         return { icon: props.icon ?? 'cube-outline', color: theme.colors.muted };
     }
@@ -747,15 +759,18 @@ export function EmptyState(props: {
 
   const { icon, color } = getIconAndColor();
   const useHero =
-    props.showCalmHero === true &&
-    props.variant !== 'search' &&
-    props.variant !== 'filter' &&
-    props.variant !== 'error';
+    props.showCalmHero === true && props.variant !== 'search' && props.variant !== 'filter';
   const heroMaxW = Math.max(
     0,
     Math.min(300, windowWidth - theme.layout.screenHorizontalPadding * 2),
   );
   const heroH = Math.round((heroMaxW * 576) / 1024);
+  const subtitle =
+    props.subtitle ??
+    (props.variant === 'search' || props.variant === 'filter'
+      ? EMPTY_STATE_NEXT_STEP[props.variant]
+      : undefined);
+  const action = props.actionText && props.onAction ? props : null;
 
   return (
     <View
@@ -787,44 +802,42 @@ export function EmptyState(props: {
       )}
       <Text
         style={{
+          ...theme.typography.headline,
           color: theme.colors.text,
-          fontSize: theme.typography.h2.fontSize,
-          lineHeight: theme.typography.h2.lineHeight,
-          fontWeight: '600',
           textAlign: 'center',
-          letterSpacing: theme.typography.h2.letterSpacing,
         }}
       >
         {props.title ?? '目前沒有資料'}
       </Text>
-      <Text
-        style={{
-          color: theme.colors.muted,
-          fontSize: 14,
-          textAlign: 'center',
-          lineHeight: 22,
-          maxWidth: 300,
-        }}
-      >
-        {props.subtitle ?? EMPTY_STATE_SUBTITLES[props.variant ?? 'default']}
-      </Text>
-      {props.hint && (
+      {subtitle ? (
         <Text
           style={{
+            ...theme.typography.bodySmall,
             color: theme.colors.muted,
-            fontSize: 12,
+            textAlign: 'center',
+            maxWidth: 300,
+          }}
+        >
+          {subtitle}
+        </Text>
+      ) : null}
+      {props.hint ? (
+        <Text
+          style={{
+            ...theme.typography.footnote,
+            color: theme.colors.muted,
             textAlign: 'center',
             marginTop: theme.space.xs,
           }}
         >
           {props.hint}
         </Text>
-      )}
-      {props.actionText && (
+      ) : null}
+      {action ? (
         <View style={{ marginTop: theme.space.lg }}>
-          <Button text={props.actionText} onPress={props.onAction} kind="primary" />
+          <Button text={action.actionText} onPress={action.onAction} kind="primary" />
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -835,6 +848,9 @@ export type ErrorType = 'network' | 'server' | 'auth' | 'notFound' | 'permission
  * Shared error copy in plain language: what happened, then what the person can do.
  * Each default action describes exactly what the button does; callers that send
  * the person somewhere else pass their own `actionText`.
+ *
+ * Default hints never guess a cause ("通常稍後就會恢復", "連上網路後…"): the client
+ * rarely knows why a request failed. Pass a `hint` only when the screen knows it.
  */
 const ERROR_CONFIGS: Record<
   ErrorType,
@@ -844,14 +860,14 @@ const ERROR_CONFIGS: Record<
     icon: 'cloud-offline-outline',
     title: '無法連線',
     subtitle: '目前沒有網路，或服務暫時沒有回應。',
-    hint: '連上網路後再重試一次。',
+    hint: '',
     actionText: '重試',
   },
   server: {
     icon: 'server-outline',
     title: '服務暫時無法使用',
     subtitle: '這次沒有取得資料。',
-    hint: '通常稍後就會恢復，可以再重試一次。',
+    hint: '',
     actionText: '重試',
   },
   auth: {
@@ -879,7 +895,7 @@ const ERROR_CONFIGS: Record<
     icon: 'alert-circle-outline',
     title: '發生錯誤',
     subtitle: '讀取資料失敗',
-    hint: '請稍後重試。',
+    hint: '',
     actionText: '重試',
   },
 };
@@ -1500,6 +1516,7 @@ export function InfoRow(props: {
   );
 }
 
+/** A static skeleton shape in the shared fill; wrap a group of them in one SkeletonPulse. */
 export function Skeleton(props: {
   width?: number | string;
   height?: number;
@@ -1509,7 +1526,7 @@ export function Skeleton(props: {
   const styleObj: any = {
     height: props.height ?? 20,
     borderRadius: props.borderRadius ?? theme.radius.md,
-    backgroundColor: theme.colors.surface2,
+    backgroundColor: theme.colors.skeleton,
     overflow: 'hidden',
   };
   if (props.width !== undefined) {

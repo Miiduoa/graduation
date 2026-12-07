@@ -322,7 +322,7 @@ test('活動草稿工作區在登入被拒時撤銷寫入，不把未完成的�
   await waitFor(() => expect(setItem).toHaveBeenCalledWith(key, expect.any(String)));
 
   mockPlatformSession = null;
-  mockSessionError = '無法確認登入狀態，請重新連線後再試。';
+  mockSessionError = '無法確認登入狀態，請稍後再試。';
   mockAuth = { ...mockAuth };
   view.rerender(<Journey />);
   await act(async () => {

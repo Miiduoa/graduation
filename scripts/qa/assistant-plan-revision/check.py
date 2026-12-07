@@ -239,6 +239,19 @@ async def observe_next_forward_tab(button, dock_element):
     }''', dock_element)
 
 
+def clear_of_composer(target, dock, viewport, margin=0):
+    # Fully inside the viewport (with `margin` clearance) and not under the
+    # sticky composer dock. Most actions come before the dock; on the full
+    # assistant page the role and consent controls follow the composer, so an
+    # action wholly below the dock's box is clear too.
+    above = target['bottom'] + margin <= dock['top']
+    below = target['top'] >= dock['bottom'] + margin
+    return (target['width'] > 0 and target['height'] > 0
+            and target['top'] >= margin and target['bottom'] + margin <= viewport['height']
+            and (above or below)
+            and target['left'] >= 0 and target['right'] <= viewport['width'])
+
+
 async def focused_action_readability(page, button, name, before_tab_observation=None, require_no_scroll=False):
     # Observe native Tab scrolling only. Do not repair visibility with scrollIntoView/focus.
     await expect(button).to_be_focused()
@@ -268,9 +281,7 @@ async def focused_action_readability(page, button, name, before_tab_observation=
     if before_tab is not None:
         evidence['beforeTab'] = before_tab
         previous, previous_dock, previous_viewport = before_tab['target'], before_tab['dock'], before_tab['viewport']
-        evidence['noScrollExpected'] = (previous['width'] > 0 and previous['height'] > 0
-            and previous['top'] >= 12 and previous['bottom'] + 12 <= min(previous_dock['top'], previous_viewport['height'])
-            and previous['left'] >= 0 and previous['right'] <= previous_viewport['width'])
+        evidence['noScrollExpected'] = clear_of_composer(previous, previous_dock, previous_viewport, 12)
         evidence['scrollDelta'] = {axis: evidence['scroll'][axis] - before_tab['scroll'][axis] for axis in ['x', 'y']}
     evidence['viewportScreenshot'] = f'{name}-viewport.png'
     (OUT / f'{name}.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -282,9 +293,7 @@ async def focused_action_readability(page, button, name, before_tab_observation=
     if require_no_scroll:
         assert evidence.get('noScrollExpected') is True, f'Visible forward Tab did not exercise the no-scroll precondition: {evidence}'
     target, dock_box, viewport = evidence['target'], evidence['dock'], evidence['viewport']
-    assert (evidence['focused'] and target['width'] > 0 and target['height'] > 0
-            and target['top'] >= 0 and target['bottom'] <= min(dock_box['top'], viewport['height'])
-            and target['left'] >= 0 and target['right'] <= viewport['width']), (
+    assert evidence['focused'] and clear_of_composer(target, dock_box, viewport), (
                 f'Native Tab leaves the focused action obscured: {evidence}')
     if evidence.get('noScrollExpected'):
         assert all(abs(delta) <= 1 for delta in evidence['scrollDelta'].values()), (

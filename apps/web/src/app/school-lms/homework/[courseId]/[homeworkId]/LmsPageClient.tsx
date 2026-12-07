@@ -22,11 +22,13 @@ import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { schoolLoginHref } from '@/lib/navigation';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { readSchoolLmsNavigation, schoolLmsHref, schoolLmsPositiveId } from '../../../schoolLmsNavigation';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from '../../../schoolLms.module.css';
 
 export default function HomeworkDetailPage({ integrationEnabled = false }: { integrationEnabled?: boolean } = {}) {
-  const { user, loading, error } = useAuth();
+  const { user, loading, error, retryAuth } = useAuth();
   const path = usePathname();
   const search = useSearchParams();
   const route = useParams<{ courseId?: string; homeworkId?: string }>();
@@ -48,9 +50,12 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
         <Link className="btn primary" href={workspaceHref}>在 nuni 開啟作業</Link>
       </div>}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
-        <div className={styles.status} role="status">正在確認學校與帳號…</div>
-      ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
-        <section className={styles.status} role="alert"><h2>暫時無法確認學校與帳號</h2></section>
+        <PageSkeleton label="正在確認學校與帳號…" />
+      ) : browse.status === 'error' ? (
+        <section className={styles.status} role="alert"><h2>暫時無法確認學校</h2></section>
+      ) : isOfficialAcademicSchool(browse.schoolId) && error ? (
+        <StatusView kind="error" size="compact" title="暫時無法確認帳號"
+          description="確認帳號後才會讀取玩課雲資料。" onRetry={retryAuth} />
       ) : browse.status !== 'ready' || !browse.schoolId ? (
         <section className={styles.status}><h2>請先選擇一所學校</h2></section>
       ) : !isOfficialAcademicSchool(browse.schoolId) ? (
@@ -123,7 +128,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl, integra
   }, [connecting, autoTries, reload]);
 
   return state === 'loading' ? (
-    <div className={styles.status} role="status">正在讀取作業說明…</div>
+    <PageSkeleton label="正在讀取作業說明…" shape="panel" toolbar={false} />
   ) : connecting ? (
     <section className={styles.status} role="status">
       <h2>正在連線玩課雲</h2>

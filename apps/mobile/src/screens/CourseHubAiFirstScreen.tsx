@@ -686,21 +686,17 @@ const createStyles = () => {
   return StyleSheet.create({
     page: { paddingTop: 12 },
     stack: { gap: theme.space.md },
-    body: {
-      color: theme.colors.muted,
-      fontSize: theme.typography.body.fontSize,
-      lineHeight: theme.typography.body.lineHeight,
-    },
+    // Inside cards: row titles (h3, 15 semibold) lead; body copy (bodySmall, 14) and
+    // metadata (footnote, 13) sit under them, so a sentence never outweighs a title.
+    body: { ...theme.typography.bodySmall, color: theme.colors.textSecondary },
     meta: {
+      ...theme.typography.footnote,
       color: theme.colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 20,
       fontVariant: ['tabular-nums'],
     },
     summary: {
+      ...theme.typography.bodySmall,
       color: theme.colors.text,
-      fontSize: theme.typography.bodySmall.fontSize,
-      lineHeight: theme.typography.bodySmall.lineHeight,
       fontVariant: ['tabular-nums'],
     },
     filters: { gap: 10, marginBottom: 6 },
@@ -719,10 +715,9 @@ const createStyles = () => {
     },
     noticeDanger: { borderLeftColor: theme.colors.danger },
     noticeText: {
+      ...theme.typography.bodySmall,
       flexShrink: 1,
       color: theme.colors.text,
-      fontSize: 14,
-      lineHeight: 21,
       fontVariant: ['tabular-nums'],
     },
     noticeAction: {
@@ -731,12 +726,7 @@ const createStyles = () => {
       borderRadius: theme.radius.sm,
     },
     noticeActionPressed: { opacity: 0.6 },
-    noticeActionLabel: {
-      color: theme.colors.accent,
-      fontSize: 14,
-      lineHeight: 20,
-      fontWeight: '700',
-    },
+    noticeActionLabel: { ...theme.typography.label, color: theme.colors.accent },
     noticeActionBusy: { color: theme.colors.textSecondary },
     inlineNotice: { gap: 8, marginBottom: 4 },
     row: {
@@ -753,21 +743,15 @@ const createStyles = () => {
     rowBorder: { borderTopWidth: hairline, borderTopColor: theme.colors.border },
     rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
     rowCopy: { flex: 1, minWidth: 0, gap: 2 },
-    rowTitle: {
-      color: theme.colors.text,
-      fontSize: 15,
-      lineHeight: 22,
-      fontWeight: '700',
-    },
+    rowTitle: { ...theme.typography.h3, color: theme.colors.text },
     rowMeta: {
+      ...theme.typography.footnote,
       color: theme.colors.muted,
-      fontSize: 13,
-      lineHeight: 20,
       fontVariant: ['tabular-nums'],
     },
     rowMetaSecondary: { color: theme.colors.textSecondary },
     rowMetaWarning: { color: theme.colors.warning, fontWeight: '600' },
-    rowExternal: { color: theme.colors.muted, fontSize: 15, lineHeight: 22 },
+    rowExternal: { ...theme.typography.callout, color: theme.colors.muted },
     primaryAction: {
       alignSelf: 'flex-start',
       minHeight: 44,
@@ -780,12 +764,7 @@ const createStyles = () => {
     },
     primaryActionPressed: { backgroundColor: theme.colors.accentHover },
     primaryActionDisabled: { opacity: 0.5 },
-    primaryActionText: {
-      color: theme.colors.onAccent,
-      fontSize: 15,
-      lineHeight: 22,
-      fontWeight: '600',
-    },
+    primaryActionText: { ...theme.typography.h3, color: theme.colors.onAccent },
     toolSection: { marginTop: theme.space.sm, marginBottom: theme.space.md },
     skeletonCard: {
       backgroundColor: theme.colors.surface,
@@ -797,6 +776,6 @@ const createStyles = () => {
       padding: 15,
     },
     skeletonRows: { marginTop: 8 },
-    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.surface2 },
+    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.skeleton },
   });
 };

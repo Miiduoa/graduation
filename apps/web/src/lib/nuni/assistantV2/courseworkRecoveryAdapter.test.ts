@@ -109,6 +109,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+// These run the whole assistant API (plan, sign, confirm) in-process; the first
+// call also loads that module graph. Under a full parallel suite that can pass
+// the 5s default without anything being wrong, so allow more time. The call
+// budgets and fail-closed assertions below are unchanged.
+const FULL_API_FLOW_TIMEOUT_MS = 20_000;
+
 it('uses the real adapter and parsed source to preview in 8 API calls and confirm in 10, within the unchanged 12-call budget', async () => {
   const proof = originalProof();
   const originalRecords = structuredClone(ledger.records);
@@ -131,7 +137,7 @@ it('uses the real adapter and parsed source to preview in 8 API calls and confir
   expect(fetcher).toHaveBeenCalledTimes(10);
   expect(writes).toBe(1);
   expect(ledger.records).toEqual([...originalRecords, expect.objectContaining({ id: card.mutationId })]);
-});
+}, FULL_API_FLOW_TIMEOUT_MS);
 
 it.each(['plan', 'confirm'] as const)('fails closed when the real coursework transport is unavailable during %s', async stage => {
   const proof = originalProof();
@@ -155,4 +161,4 @@ it.each(['plan', 'confirm'] as const)('fails closed when the real coursework tra
   expect(fetcher.mock.calls.length).toBeLessThanOrEqual(12);
   expect(writes).toBe(0);
   expect(ledger).toEqual(originalLedger);
-});
+}, FULL_API_FLOW_TIMEOUT_MS);

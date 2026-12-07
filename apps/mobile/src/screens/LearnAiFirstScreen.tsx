@@ -870,7 +870,7 @@ const createStyles = () => {
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
     },
-    linkPillSkeleton: { borderColor: 'transparent', backgroundColor: theme.colors.surface2 },
+    linkPillSkeleton: { borderColor: 'transparent', backgroundColor: theme.colors.skeleton },
     linkLabel: { color: theme.colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
     cardSkeleton: { gap: 10 },
     filters: { paddingTop: 16, gap: 10 },
@@ -885,7 +885,7 @@ const createStyles = () => {
       borderRadius: theme.radius.md,
       backgroundColor: theme.colors.surfaceInteractive,
     },
-    searchSkeleton: { backgroundColor: theme.colors.surface2 },
+    searchSkeleton: { backgroundColor: theme.colors.skeleton },
     searchInput: {
       flex: 1,
       minWidth: 0,
@@ -919,7 +919,7 @@ const createStyles = () => {
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
     },
-    pillSkeleton: { borderColor: 'transparent', backgroundColor: theme.colors.surface2 },
+    pillSkeleton: { borderColor: 'transparent', backgroundColor: theme.colors.skeleton },
     pillSelected: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentSoft },
     pillPressed: { backgroundColor: theme.colors.surfaceInteractive },
     pillLabel: {
@@ -1095,6 +1095,6 @@ const createStyles = () => {
       lineHeight: 22,
       fontWeight: '700',
     },
-    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.surface2 },
+    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.skeleton },
   });
 };

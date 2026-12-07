@@ -1369,7 +1369,10 @@ describe('what nuni noticed on this device', () => {
       const composer = screen.getByRole('textbox', { name: '想完成的事' });
       fireEvent.change(composer, { target: { value: '這週有哪些作業？' } });
       composer.focus();
+      // On a touch screen Return adds a line; the send button sends.
       fireEvent.keyDown(composer, { key: 'Enter' });
+      expect(screen.queryByRole('textbox', { name: '助理輸入' })).toBeNull();
+      fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
       const field = await screen.findByRole('textbox', { name: '助理輸入' });
       await waitFor(() => expect(document.activeElement).toBe(field));
       expect((field as HTMLInputElement).value).toBe('這週有哪些作業？');

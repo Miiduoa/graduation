@@ -118,6 +118,25 @@ it('shows one reminder before the lists and opens the original work with its cam
   expect(document.activeElement).toBe(link);
 });
 
+it('folds the reminder into the 「下一件事」 card when the card already shows that work', () => {
+  // At 09:00 the 10:10 class is not imminent, so the card shows the 11:00 work itself.
+  render(today({ now: new Date('2026-10-25T09:00:00+08:00') }));
+  const hero = screen.getByTestId('next-action');
+  const reminders = screen.getAllByTestId(REMINDER);
+  expect(reminders).toHaveLength(1);
+  const [note] = reminders;
+  expect(hero.contains(note)).toBe(true);
+  expect(note.textContent).toContain('nuni 提醒');
+  // One sentence about the collision the card cannot show on its own.
+  expect(note.textContent).toContain('資料庫系統');
+  expect(note.textContent).toContain('10:10–12:00');
+  expect(note.textContent).toContain('可以趁上課前處理');
+  // The work, and the way to it, appear once.
+  expect(within(hero).getAllByText('作業三 繳交')).toHaveLength(1);
+  expect(within(note).queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('link', { name: /前往這份作業：作業三 繳交/ })).toBeNull();
+});
+
 function platform(
   accountId = 'account-a',
   schoolId = 'pu',

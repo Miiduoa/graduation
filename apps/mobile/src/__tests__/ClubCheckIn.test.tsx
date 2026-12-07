@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, act } from '@testing-library/react-
 import { ClubCheckIn } from '../screens/ClubCheckIn';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { callClubPortal } from '../services/clubPortal';
+import { triggerHaptic } from '../ui/haptics';
 const mockStorage = new Map<string, string>();
 let mockOnline = false,
   mockNetworkListener: (value: { isConnected: boolean }) => void;
@@ -26,10 +27,7 @@ jest.mock('expo-camera', () => ({
   CameraView: () => null,
   useCameraPermissions: () => [{ granted: false }, jest.fn()],
 }));
-jest.mock('expo-haptics', () => ({
-  impactAsync: jest.fn().mockResolvedValue(undefined),
-  ImpactFeedbackStyle: { Light: 'light' },
-}));
+jest.mock('../ui/haptics', () => ({ triggerHaptic: jest.fn() }));
 jest.mock('../ui/components', () => {
   const { Text, Pressable } = require('react-native');
   return {
@@ -77,6 +75,8 @@ test('手機離線輸入先暫存；恢復連線後確認成功才移除', async
   await waitFor(() => expect(confirmed).toHaveBeenCalledTimes(1));
   expect(screen.getByText('0 筆待送出')).toBeTruthy();
   expect(screen.getByText('社員 已簽到')).toBeTruthy();
+  // One success haptic, only after the server receipt.
+  expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['success']]);
 });
 test('伺服器拒絕時保留待送出，其他帳號不讀取該佇列', async () => {
   mockStorage.set(
@@ -100,6 +100,7 @@ test('伺服器拒絕時保留待送出，其他帳號不讀取該佇列', async
   fireEvent.press(screen.getByText('重送待送出簽到'));
   await screen.findByText(/沒有社團管理權限/);
   expect(confirmed).not.toHaveBeenCalled();
+  expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['warning']]);
   view.unmount();
   render(
     <ClubCheckIn

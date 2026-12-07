@@ -2,7 +2,14 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 
-/** Planning reads this account's sources; it does not need a downloaded AI model. */
+/**
+ * Planning reads this account's sources; it does not need a downloaded AI model.
+ *
+ * Not mounted by the app screens since the assistant's starter chips took over these
+ * two requests. Kept because browser QA and docs render it directly:
+ * scripts/qa/saved-campus-plans (fixture.tsx, check.py) and scripts/docs-preview.
+ * Remove it together with those fixtures.
+ */
 export function NuniStudyPlanActions({ disabled, onToday, onWeek }: {
   disabled: boolean;
   onToday: () => void;

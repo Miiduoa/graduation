@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
@@ -66,20 +67,23 @@ export function SocialWorkspace() {
         />
       ) : auth.loading ? (
         <p role="status">正在確認登入狀態…</p>
+      ) : auth.error ? (
+        <StatusView
+          kind="error"
+          title="暫時無法確認登入狀態"
+          description={auth.error}
+          retryLabel="重新確認"
+          onRetry={() => void auth.refresh()}
+          secondaryAction={{ label: '登入帳號', href: loginHref }}
+        />
       ) : (
-        <section className={styles.panel}>
-          <h2>登入後參與公開交流</h2>
-          <p>{auth.error || `使用 ${ACCOUNT_TERMS.platformAccount}，閱讀與發表跨校公開貼文。`}</p>
-          <div className={styles.actions}>
-            <Link className={styles.link} href={loginHref}>
-              登入帳號
-            </Link>
-            <Link className={styles.link} href="/community">
-              前往校內交流
-            </Link>
-            {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
-          </div>
-        </section>
+        <StatusView
+          kind="signin"
+          title="登入後參與公開交流"
+          description={`使用 ${ACCOUNT_TERMS.platformAccount}，閱讀與發表跨校公開貼文。`}
+          action={{ label: '登入帳號', href: loginHref }}
+          secondaryAction={{ label: '前往校內交流', href: '/community' }}
+        />
       )}
     </SiteShell>
   );

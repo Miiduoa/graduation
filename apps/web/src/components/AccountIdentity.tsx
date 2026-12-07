@@ -15,6 +15,7 @@ import {
   type TeachingIdentity,
 } from '@/lib/accountIdentity';
 import type { SchoolRole } from '@/lib/schoolRoles';
+import { StatusView } from './ui/StatusView';
 import styles from './NuniAccountPanel.module.css';
 import { AccountWorkspaces } from './AccountWorkspaces';
 
@@ -117,23 +118,19 @@ function IdentityReader({
         <h3 id="my-identity-title">我的身分</h3>
       </div>
       {loading || !data ? (
-        <p role="status">正在確認老師與店家身分…</p>
+        <StatusView kind="loading" size="inline" title="正在確認老師與店家身分…" />
       ) : (
         <>
           {failed && (
-            <div role="alert">
-              <p>{IDENTITY_LOOKUP_FAILED_COPY}</p>
-              <p>{IDENTITY_LOOKUP_FAILED_HINT}</p>
-              <button
-                className="btn"
-                type="button"
-                onClick={() => {
-                  setAttempt((value) => value + 1);
-                }}
-              >
-                {IDENTITY_RETRY_COPY}
-              </button>
-            </div>
+            <StatusView
+              kind="error"
+              size="inline"
+              headingLevel={4}
+              title={IDENTITY_LOOKUP_FAILED_COPY}
+              description={IDENTITY_LOOKUP_FAILED_HINT}
+              retryLabel={IDENTITY_RETRY_COPY}
+              onRetry={() => setAttempt((value) => value + 1)}
+            />
           )}
           <ul className={styles.membershipList}>
             {data.teaching.status === 'ok' &&

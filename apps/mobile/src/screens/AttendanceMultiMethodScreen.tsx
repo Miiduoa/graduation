@@ -106,7 +106,7 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
       // A course sub-page: its own bottom margin, no tab-bar clearance.
-      contentContainerStyle={courseChipScrollContentStyle(false)}
+      contentContainerStyle={courseChipScrollContentStyle()}
       accessibilityLabel="課堂簽到與點名紀錄"
       refreshControl={
         <RefreshControl

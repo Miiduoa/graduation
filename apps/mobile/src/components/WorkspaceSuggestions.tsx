@@ -1,59 +1,46 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { theme } from '../ui/theme';
-import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { ComposerChip } from './ComposerChip';
 
 type Props = {
+  /** Starter questions. Picking one only fills the draft; it is never sent from here. */
   prompts?: readonly string[];
   onPick: (prompt: string) => void;
+  /** Adds a trailing 探索用法 chip that opens Explore. */
   onExplore?: () => void;
+  /** Spoken before each prompt, e.g. 「填入問題：」. */
   labelPrefix: string;
 };
 
+/**
+ * Starter chips under WorkspaceStart's composer. Same pills as the Today composer
+ * (QuickCampusEntry): visible at once, no 「問題範例」 disclosure, one wrapping row.
+ */
 export function WorkspaceSuggestions({ prompts, onPick, onExplore, labelPrefix }: Props) {
-  const s = useThemeStyleSheet(createStyles);
-  const [expanded, setExpanded] = useState(false);
   if (!prompts?.length && !onExplore) return null;
   return (
-    <View>
-      <View style={s.controls}>
-        {prompts?.length ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="問題範例"
-            accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
-            style={({ pressed }) => [s.control, pressed && s.pressed]}>
-            <Text style={s.controlText}>問題範例</Text>
-            <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={theme.colors.muted} size={14} />
-          </Pressable>
-        ) : null}
-        {onExplore ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="探索更多 nuni 用法" onPress={onExplore}
-            style={({ pressed }) => [s.control, pressed && s.pressed]}>
-            <Text style={s.controlText}>探索用法</Text>
-            <Ionicons name="chevron-forward" color={theme.colors.muted} size={14} />
-          </Pressable>
-        ) : null}
-      </View>
-      {expanded && prompts?.map((prompt) => (
-        <Pressable key={prompt} accessibilityRole="button" accessibilityLabel={labelPrefix + prompt}
-          accessibilityHint="填入後可編輯問題。" onPress={() => { setExpanded(false); onPick(prompt); }}
-          style={({ pressed }) => [s.prompt, pressed && s.pressed]}>
-          <Text style={s.promptText}>{prompt}</Text>
-          <Ionicons name="arrow-up-outline" color={theme.colors.muted} size={15} />
-        </Pressable>
+    <View style={styles.row}>
+      {prompts?.map((prompt) => (
+        <ComposerChip
+          key={prompt}
+          label={prompt}
+          accessibilityLabel={labelPrefix + prompt}
+          accessibilityHint="填入後可編輯問題。"
+          onPress={() => onPick(prompt)}
+        />
       ))}
+      {onExplore ? (
+        <ComposerChip
+          label="探索用法"
+          icon="arrow-forward"
+          accessibilityLabel="探索更多 nuni 用法"
+          onPress={onExplore}
+        />
+      ) : null}
     </View>
   );
 }
 
-const createStyles = () => StyleSheet.create({
-  controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16 },
-  control: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  controlText: { flexShrink: 1, color: theme.colors.textSecondary, fontSize: 14, lineHeight: 20 },
-  prompt: {
-    minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.separator,
-  },
-  promptText: { flex: 1, color: theme.colors.text, fontSize: 15, lineHeight: 22 },
-  pressed: { opacity: 0.65 },
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
 });

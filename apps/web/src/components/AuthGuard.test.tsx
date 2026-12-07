@@ -285,3 +285,43 @@ it.each([true, false])('clears snapshots when removing the auth provider (servic
   view.unmount();
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
 });
+
+it('retries an unresolved account in place without reloading the page', async () => {
+  const listeners: Array<{ next: (user: unknown) => void; fail: (error: Error) => void; stop: ReturnType<typeof vi.fn> }> = [];
+  vi.mocked(getAuth).mockReturnValue({} as never);
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, next, fail) => {
+    const stop = vi.fn();
+    listeners.push({ next: next as (user: unknown) => void, fail: fail as (error: Error) => void, stop });
+    return stop;
+  });
+  function Retryable() {
+    const { user, loading, error, retryAuth } = useAuth();
+    return (
+      <>
+        <p>{loading ? 'Checking account' : error ? 'Account unknown' : user ? `Account ${user.uid}` : 'Signed out'}</p>
+        <button type="button" onClick={retryAuth}>Retry</button>
+      </>
+    );
+  }
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    render(<AuthProvider><Retryable /></AuthProvider>);
+    // A confirmed state is never reset by a stray retry.
+    await act(async () => listeners[0].next(null));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(listeners).toHaveLength(1);
+    expect(screen.getByText('Signed out')).toBeTruthy();
+
+    await act(async () => listeners[0].fail(new Error('Network unavailable')));
+    expect(screen.getByText('Account unknown')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    // Back to checking (never shown as signed out), with a fresh listener.
+    expect(screen.getByText('Checking account')).toBeTruthy();
+    expect(listeners[0].stop).toHaveBeenCalledOnce();
+    expect(listeners).toHaveLength(2);
+    await act(async () => listeners[1].next({ uid: 'alice' }));
+    expect(screen.getByText('Account alice')).toBeTruthy();
+  } finally {
+    log.mockRestore();
+  }
+});

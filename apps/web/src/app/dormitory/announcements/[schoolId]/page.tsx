@@ -11,6 +11,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { dormAnnouncementHref } from '@/lib/dormAnnouncementLink';
 import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflowClient';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '../../dormitory.module.css';
 
 type Announcements = NonNullable<DormWorkflowRows['announcements']>;
@@ -68,7 +69,9 @@ function ResidentAnnouncements({ uid, schoolId, id }: { uid: string; schoolId: s
     setFeed({ status: 'loading' });
     setAttempt((value) => value + 1);
   }
-  if (feed.status === 'loading') return <p role="status">正在確認本棟公告…</p>;
+  if (feed.status === 'loading') {
+    return <PageSkeleton label="正在確認本棟公告…" rows={3} toolbar={false} />;
+  }
   if (feed.status !== 'ready') return (
     <div className={styles.panel}>
       <p role="alert">{feed.status === 'denied'
@@ -121,7 +124,7 @@ export default function DormAnnouncementPage({ params, searchParams }: {
   const returnUrl = dormAnnouncementHref(sourceSchool, id);
   return (
     <SiteShell title="本棟公告" schoolName={campus.schoolName}>
-      {loading ? <p role="status">正在確認登入狀態…</p>
+      {loading ? <PageSkeleton label="正在確認登入狀態…" rows={3} toolbar={false} />
         : campus.status !== 'ready' || !campus.schoolId ? <SchoolScopePlaceholder />
         : toPublicSchoolId(campus.schoolId) !== toPublicSchoolId(sourceSchool) ? <p role="alert">這則宿舍通知屬於其他校園，請切換至原校園查看。</p>
         : malformed ? <div className={styles.panel}>

@@ -1,6 +1,6 @@
 'use client';
+import { StatusView } from '@/components/ui/StatusView';
 import { use } from 'react';
-import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
@@ -25,11 +25,17 @@ export function ClubOverview({
       ) : loading ? (
         <p role="status">正在確認帳號…</p>
       ) : !user ? (
-        <Link
-          href={loginHref(`/groups/${encodeURIComponent(groupId)}/club/overview?schoolId=${encodeURIComponent(school.id)}`)}
-        >
-          登入後查看社團
-        </Link>
+        <StatusView
+          kind="signin"
+          title="登入後查看社團"
+          description="請先登入學校帳號，才能查看社團功能與權限。"
+          action={{
+            label: '登入學校帳號',
+            href: loginHref(
+              `/groups/${encodeURIComponent(groupId)}/club/overview?schoolId=${encodeURIComponent(school.id)}`,
+            ),
+          }}
+        />
       ) : (
         <ClubProfile
           key={JSON.stringify([user.uid, school.id, groupId])}

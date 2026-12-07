@@ -19,8 +19,9 @@ tags: [smoke, settings]
     direction: DOWN
     centerElement: true
     timeout: 20000
-# The row sits under the tab bar until centered. Extra centering swipes leave
-# it moving, so wait then retry the tap until 目前登入帳號 is on screen.
+# The tab bar sits below the scroll view, so the row is fully visible once
+# scrolled; centering swipes can leave it moving, so wait, then retry the tap
+# until the settings screen is on screen.
 - waitForAnimationToEnd:
     timeout: 5000
 - assertVisible:

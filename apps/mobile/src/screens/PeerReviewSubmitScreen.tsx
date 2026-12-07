@@ -21,7 +21,7 @@ import { useNavigation } from '@react-navigation/native';
 import { safeNavigate } from '../utils/safeNavigate';
 
 import { evaluateRubric, type Rubric, type RubricScore } from '@campus/shared';
-import { tcFetchPeerReviews } from '../services/tronClassClient';
+import { tcFetchPeerReviews, tcSubmitPeerReview } from '../services/tronClassClient';
 import { isDemoCourseId, demoFetchPeerReviews } from '../data/demoCoursesAdapter';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
@@ -85,6 +85,35 @@ const SAMPLE_RUBRIC: Rubric = {
     },
   ],
 };
+
+/**
+ * The school system's rubric, only when it has the shape this screen scores and sends
+ * (criteria with ids and point levels). Anything else is treated as "no rubric", so the
+ * sample criteria are never sent in its place and a malformed one cannot crash the form.
+ */
+function usableRubric(value: unknown): Rubric | null {
+  if (!value || typeof value !== 'object') return null;
+  const criteria = (value as { criteria?: unknown }).criteria;
+  if (!Array.isArray(criteria) || criteria.length === 0) return null;
+  const valid = criteria.every((criterion) => {
+    const c = criterion as Partial<Rubric['criteria'][number]> | null;
+    return (
+      !!c &&
+      typeof c.id === 'string' &&
+      typeof c.title === 'string' &&
+      Array.isArray(c.levels) &&
+      c.levels.length > 0 &&
+      c.levels.every(
+        (level) =>
+          !!level &&
+          typeof level.id === 'string' &&
+          typeof level.label === 'string' &&
+          Number.isFinite(level.points),
+      )
+    );
+  });
+  return valid ? (value as Rubric) : null;
+}
 
 export default function PeerReviewSubmitScreen(props: RouteProps) {
   useThemeVersion();
@@ -159,8 +188,19 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
     props.route?.params?.submissionContent ??
     '這裡沒有對方的繳交內容，請到 TronClass 查看原始作業。';
   const submissionAttachments = props.route?.params?.submissionAttachments ?? [];
-  const rubric =
-    (onlineReview?.rubric as Rubric | null) ?? props.route?.params?.rubric ?? SAMPLE_RUBRIC;
+  const onlineRubric = usableRubric(onlineReview?.rubric);
+  const rubric = onlineRubric ?? props.route?.params?.rubric ?? SAMPLE_RUBRIC;
+  // Where the criteria on screen came from. Only a real review scored on its own rubric
+  // can be sent; the built-in sample rubric and demo courses never leave the phone.
+  const rubricSource: 'online' | 'route' | 'sample' = onlineRubric
+    ? 'online'
+    : props.route?.params?.rubric
+      ? 'route'
+      : 'sample';
+  const demoCourse = isDemoCourseId(props.route?.params?.courseId);
+  // A real review the school sent without criteria: say before any scoring that these are
+  // sample criteria and nothing will be sent, instead of only after 送出.
+  const sampleForRealReview = !!onlineReview && rubricSource === 'sample' && !demoCourse;
   const reviewId = String(onlineReview?.id ?? props.route?.params?.reviewId ?? '');
 
   const [scores, setScores] = useState<Record<string, string>>({});
@@ -201,17 +241,19 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
       setNotice({ tone: 'danger', text: '每個評分項都要選一個等級才能送出。' });
       return;
     }
-    const courseId = Number(String(props.route?.params?.courseId ?? '').replace(/^tc:/, '')) || 0;
     const reviewIdNum = Number(String(reviewId).replace(/^tc:/, '')) || 0;
-    const usingSample = !props.route?.params?.rubric || !reviewIdNum || !courseId;
-    if (usingSample) {
-      // Nothing is sent from here (a sample rubric, or a review this screen cannot write
-      // back), so it is neither a send nor a hand-in.
+    const sendable = rubricSource !== 'sample' && !demoCourse && reviewIdNum > 0 && courseId > 0;
+    if (!sendable) {
+      // Nothing is sent from here (a sample or demo review, or one this screen cannot
+      // write back), so it is neither a send nor a hand-in.
+      const sampleOnly = demoCourse || (!onlineReview && rubricSource === 'sample');
       setNotice({
         tone: 'muted',
-        text: onlineReview
-          ? '評分沒有送出：這份互評目前無法從 App 送到校方系統，請到 TronClass 完成。'
-          : '這是示範互評，評分沒有送到校方系統。',
+        text: sampleOnly
+          ? '這是示範互評，評分沒有送到校方系統。'
+          : rubricSource === 'sample'
+            ? '評分沒有送出：校方系統沒有提供這份互評的評分標準，請到 TronClass 完成。'
+            : '評分沒有送出：這份互評目前無法從 App 送到校方系統，請到 TronClass 完成。',
       });
       return;
     }
@@ -219,7 +261,6 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
     setNotice(null);
     setSubmitting(true);
     try {
-      const { tcSubmitPeerReview } = await import('../services/tronClassClient');
       const result = await tcSubmitPeerReview(courseId, reviewIdNum, {
         scores,
         comments,
@@ -326,7 +367,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={courseChipScrollContentStyle(false)}
+        contentContainerStyle={courseChipScrollContentStyle()}
         accessibilityLabel="同儕互評表單"
         refreshControl={
           <RefreshControl
@@ -412,6 +453,12 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
             對方看不到你是誰；請給具體、有建設性的回饋。
           </Text>
         </View>
+        {sampleForRealReview ? (
+          <StatusLine tone="warning" live={false} style={{ marginTop: theme.space.sm }}>
+            校方系統沒有提供這份互評的評分標準，以下是示範評分項，評分不會送出；請到 TronClass
+            完成。
+          </StatusLine>
+        ) : null}
 
         {/* 同學的作業內容 */}
         <View

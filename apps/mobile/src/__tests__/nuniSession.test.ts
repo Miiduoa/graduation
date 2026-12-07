@@ -221,7 +221,8 @@ it('forgets a live session when foreground refresh sees PLATFORM_SESSION_INVALID
 
 it('drops a live session when foreground refresh sees a 409 current-session conflict', async () => {
   const closed = await liveForegroundCurrent(409, 'SESSION_CHANGED');
-  expect(closed.controller.state.error).not.toBe('');
+  // The server closed the session: the honest next step is signing in again.
+  expect(closed.controller.state.error).toBe('這次登入已失效，請重新登入。');
   expect(closed.controller.isSessionCurrent(account, closed.context)).toBe(false);
   await closed.finishRead();
 });
@@ -231,7 +232,8 @@ it('does not expose offline cached identity and allows a verified retry', async 
   request.mockRejectedValueOnce(new NuniError(0, 'NETWORK_ERROR'));
   await controller.refresh();
   expect(controller.state.session).toBeNull();
-  expect(controller.state.error).not.toBe('');
+  // The copy does not guess a cause it cannot know.
+  expect(controller.state.error).toBe('無法確認登入狀態，請稍後再試。');
   await controller.refresh();
   expect(controller.state.session).toMatchObject({ platformAccountId: account });
 });

@@ -657,7 +657,7 @@ export function LearnStack() {
       <Stack.Screen
         name="PomodoroSession"
         component={PomodoroSessionScreen}
-        options={{ title: '🍅 番茄專注' }}
+        options={{ title: '番茄專注' }}
       />
       <Stack.Screen
         name="CampusAssistant"

@@ -1,5 +1,6 @@
 'use client';
 
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { use, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
@@ -93,7 +94,9 @@ function StorefrontEditor({ id, schoolId, schoolName }: { id: string; schoolId: 
 
   return (
     <SiteShell title="編輯店面" subtitle="訂單和付款仍由店家處理。" schoolName={schoolName}>
-      {!ready && !error && <p role="status">正在讀取店面…</p>}
+      {!ready && !error && (
+        <PageSkeleton label="正在讀取店面…" shape="panel" toolbar={false} />
+      )}
       {error && <p role="alert">{error}</p>}
       {ready && (
         <form className={social.stack} onSubmit={submit}>

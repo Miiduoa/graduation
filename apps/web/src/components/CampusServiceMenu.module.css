@@ -579,6 +579,12 @@
     right: max(12px, env(safe-area-inset-right, 0px));
     width: auto;
     max-height: none;
+    /* Top and bottom fix the phone panel's height, so it can answer the
+       height query below. Nothing overflows it unless that query applies. */
+    container-type: size;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: var(--radius);
     transform-origin: top center;
   }
@@ -615,6 +621,16 @@
 
   .menu[open] > summary {
     box-shadow: inset 0 -2px 0 var(--brand);
+  }
+}
+
+/* Very large text on a phone: the search controls alone fill most of the
+   panel and would leave the results a sliver to scroll in. Scroll controls
+   and results together instead, as on short windows. */
+@container service-menu (max-height: 30em) {
+  .menuContents {
+    flex-shrink: 0;
+    overflow-y: visible;
   }
 }
 

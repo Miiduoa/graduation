@@ -1,5 +1,6 @@
 'use client';
 
+import { StatusView } from '@/components/ui/StatusView';
 import { use, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { GroupCover } from '@/components/GroupCover';
@@ -387,16 +388,15 @@ export function GroupDirectory({
           正在確認帳號…
         </p>
       ) : !user ? (
-        <section className={styles.status}>
-          <h2>登入後查看已加入的{mode === 'clubs' ? '社團' : '群組'}</h2>
-          <p>使用你的學校帳號，查看成員資格與加入紀錄。</p>
-          <Link
-            className="btn primary"
-            href={`/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`}
-          >
-            登入學校帳號
-          </Link>
-        </section>
+        <StatusView
+          kind="signin"
+          title={`登入後查看已加入的${mode === 'clubs' ? '社團' : '群組'}`}
+          description="使用你的學校帳號，查看成員資格與加入紀錄。"
+          action={{
+            label: '登入學校帳號',
+            href: `/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`,
+          }}
+        />
       ) : mode === 'clubs' ? (
         <ClubDirectory
           key={JSON.stringify([user.uid, school.id, params?.tab === 'discover' ? 'discover' : 'mine'])}

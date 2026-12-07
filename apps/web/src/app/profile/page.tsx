@@ -226,7 +226,7 @@ function StatusRow({
 }
 
 export default function ProfilePage() {
-  const { user, loading, error } = useAuth();
+  const { user, loading, error, retryAuth } = useAuth();
   const nuni = useNuniSession();
   const selection = useOptionalSelectedSchool();
   const params = useSearchParams();
@@ -335,7 +335,7 @@ export default function ProfilePage() {
               </>
             ) : error ? (
               <div className={styles.summary}>
-                {/* Sign-in state is restored when the page loads; reloading is the retry. */}
+                {/* Checks the account again in place (AuthGuard retryAuth), without a reload. */}
                 <StatusView
                   kind="error"
                   size="inline"
@@ -343,8 +343,7 @@ export default function ProfilePage() {
                   className={styles.state}
                   title="暫時無法確認學校帳號"
                   description={`${loadFailureCopy(error, { online: navigator.onLine })}。`}
-                  retryLabel="重新整理"
-                  onRetry={() => window.location.reload()}
+                  onRetry={retryAuth}
                 />
               </div>
             ) : hasCourseAccount ? (

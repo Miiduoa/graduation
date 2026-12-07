@@ -31,7 +31,7 @@ export function buildSchoolSyncSummary(
     source,
     state: !Array.isArray(rows) ? 'unavailable' : rows.length > 0 ? 'received' : 'empty',
     detail: !Array.isArray(rows)
-      ? '尚未取得，請重新連線後再試'
+      ? '這次沒有取得，請稍後再試'
       : rows.length > 0
         ? `已讀取 ${rows.length} ${unit}`
         : '已讀取，這次沒有資料',
@@ -83,7 +83,7 @@ function itemForLearningList(rows: unknown[] | null | undefined): SchoolSyncItem
     source: '玩課雲',
     state: !present ? 'unavailable' : rows.length ? 'received' : 'empty',
     detail: !present
-      ? '尚未取得課程清單，請重新連線後再試'
+      ? '這次沒有取得課程清單，請稍後再試'
       : `已取得 ${rows.length} 門課程；作業、教材與課程成績需另行確認同步結果`,
   };
 }

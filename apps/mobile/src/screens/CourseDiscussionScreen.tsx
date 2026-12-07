@@ -283,7 +283,7 @@ export default function CourseDiscussionScreen(props: RouteProps) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={courseChipScrollContentStyle(false)}
+        contentContainerStyle={courseChipScrollContentStyle()}
         accessibilityLabel="課程討論列表"
         refreshControl={
           <RefreshControl

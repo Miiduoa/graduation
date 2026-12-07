@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { loginHref } from '@/lib/navigation';
 import {
@@ -84,9 +85,7 @@ function Arrivals({
         </button>
       </div>
       {loading && !data && (
-        <p role="status" className={styles.empty}>
-          正在向交通資料服務查詢。
-        </p>
+        <PageSkeleton label="正在向交通資料服務查詢…" rows={2} toolbar={false} />
       )}
       {data?.status === 'unconfigured' && (
         <p role="status" className={styles.empty}>
@@ -221,6 +220,9 @@ function SchoolBus({ schoolId }: { schoolId: string }) {
           </button>
         </div>
       </section>
+      {loading && !routes && !failed && (
+        <PageSkeleton label="讀取路線中…" shape="panel" toolbar={false} />
+      )}
       {failed && (
         <p role="alert" className={styles.notice}>
           目前無法取得校園路線資料，請重新讀取或使用官方查詢。
@@ -320,7 +322,7 @@ export default function BusPage() {
     <Suspense
       fallback={
         <SiteShell title="公車與交通">
-          <p role="status">讀取校園交通資料…</p>
+          <PageSkeleton label="讀取校園交通資料…" />
         </SiteShell>
       }
     >

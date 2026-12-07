@@ -28,6 +28,7 @@ import { LostFoundItemTag } from '@/components/lost-found/LostFoundItemTag';
 import { LostFoundCategoryFilter } from '@/components/lost-found/LostFoundCategoryFilter';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '@/components/lost-found/LostFound.module.css';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { PlatformLostFound, platformLostFoundHref } from '@/features/lost-found/PlatformLostFound';
 
@@ -166,7 +167,7 @@ function LostFoundPageContent({
           </Link>
         </p>
         {authLoading ? (
-          <p role="status">正在確認登入狀態…</p>
+          <PageSkeleton label="正在確認登入狀態…" rows={3} />
         ) : loginRequired || !signedIn ? (
           <section className={styles.panel}>
             <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
@@ -283,7 +284,7 @@ function LostFoundPageContent({
                 </div>
               </section>
             ) : items === undefined ? (
-              <p role="status">正在讀取失物招領…</p>
+              <PageSkeleton label="正在讀取失物招領…" rows={3} toolbar={false} />
             ) : items.length === 0 ? (
               <section className={styles.panel}>
                 <p>目前沒有本校刊登資訊</p>

@@ -1,7 +1,7 @@
 'use client';
+import { StatusView } from '@/components/ui/StatusView';
 import { clubRoleLabel } from './clubService';
 import { use, useEffect, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
@@ -297,7 +297,11 @@ export function ClubAdmin({
       ) : loading ? (
         <p>正在確認帳號…</p>
       ) : !user ? (
-        <Link href="/login">請先登入</Link>
+        <StatusView
+          kind="signin"
+          title="登入後管理社團"
+          action={{ label: '登入學校帳號', href: '/login' }}
+        />
       ) : (
         <ClubBoard
           key={JSON.stringify([user.uid, school.id, groupId])}

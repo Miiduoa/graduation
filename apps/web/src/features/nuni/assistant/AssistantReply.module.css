@@ -89,7 +89,10 @@
   flex-direction: column;
   gap: 18px;
   min-width: 0;
-  padding-bottom: var(--assistant-dock-height);
+  /* The sticky dock stays in normal flow, so it already reserves its own
+     height; the scroll margins below keep the latest turn clear of it.
+     Padding here only left an empty band between the greeting and composer. */
+  padding-bottom: 0;
 }
 
 .log,

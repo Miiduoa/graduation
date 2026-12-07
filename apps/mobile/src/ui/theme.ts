@@ -43,6 +43,11 @@ export type ThemeColors = {
   disabledText: string;
   cardShadow: string;
   shimmer: string;
+  /**
+   * Fill of loading-skeleton shapes (bars, chips, blocks inside SkeletonPulse). Strong
+   * enough to read on both bg and surface, including at the pulse's 0.55 opacity.
+   */
+  skeleton: string;
   /** 狀態、進度與提醒 */
   /** 成就／獎勵 */
   achievement: string;
@@ -181,7 +186,11 @@ export type ThemeLayout = {
   contentPaddingTop: number;
   /** 懸浮按鈕／Tab 中央 AI 球等相對導覽列的位移參考 */
   fabOffset: number;
-  /** 浮動 Tab Bar 占用：ScrollView / FlatList 底部留白 */
+  /**
+   * 捲動內容最後一列之後的留白（= space.xl）。分頁列在版面流中、位於畫面下方，
+   * 不再需要為浮動分頁列預留空間；畫面請用 navigationTheme 的
+   * useTabBarContentBottomPadding()，它也會處理分頁外的安全區域。
+   */
   scrollBottomInset: number;
 };
 
@@ -299,21 +308,8 @@ const sharedLayout: ThemeLayout = {
   listSeparatorGap: sharedSpace.sm,
   contentPaddingTop: sharedSpace.md,
   fabOffset: 18,
-  scrollBottomInset: 96,
+  scrollBottomInset: sharedSpace.xl,
 };
-
-/**
- * Tab Bar 留白：source of truth 在 `./navigationTheme.ts`。
- * 這裡保留 re-export shim 給可能還在使用舊路徑的 bundle / stale Metro cache，
- * 避免 _theme.tabBarExtraScrollPadding undefined 的 runtime crash。
- *
- * 用普通 const + 普通 function（不再用 sharedLayout）確保不會 circular。
- */
-export const TAB_BAR_SCROLL_BOTTOM_PADDING = 96;
-
-export function tabBarExtraScrollPadding(insetsBottom: number): number {
-  return Math.max(0, insetsBottom - 8);
-}
 
 const sharedTypography: ThemeTypography = {
   largeTitle: { fontSize: 30, lineHeight: 36, letterSpacing: 0, fontWeight: '700' },
@@ -504,6 +500,7 @@ export function createDarkTheme(
       disabledText: 'rgba(236,236,236,0.34)',
       cardShadow: 'rgba(0,0,0,0.4)',
       shimmer: 'rgba(255,255,255,0.05)',
+      skeleton: '#333333',
       achievement: gold,
       achievementSoft: rgba(gold, 0.18),
       streak: '#E2C17D',
@@ -639,6 +636,7 @@ export function createLightTheme(
       disabledText: 'rgba(13,13,13,0.38)',
       cardShadow: 'rgba(13,13,13,0.04)',
       shimmer: 'rgba(255,255,255,0.9)',
+      skeleton: '#E2E2E2',
       achievement: gold,
       achievementSoft: rgba(gold, 0.12),
       streak: '#9A4322',

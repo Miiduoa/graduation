@@ -413,13 +413,13 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
       ? SESSION_FOCUS_MISSING
       : loadError
         ? '無法載入點名資料'
-        : '載入點名資料...';
+        : '載入點名資料…';
     return (
       <View style={[s.container, { paddingTop: insets.top }]}>
         <View style={s.loadingContainer}>
           <Ionicons name={'hourglass-outline' as any} size={48} color={theme.colors.muted} />
           <Text style={s.loadingText} accessibilityRole="text">
-            {loading && !invalidSessionLink ? '載入點名資料...' : missingMessage}
+            {loading && !invalidSessionLink ? '載入點名資料…' : missingMessage}
           </Text>
           {!loading && !invalidSessionLink ? (
             <TouchableOpacity onPress={loadSession} style={s.fallbackAction} accessibilityRole="button"><Text style={s.fallbackActionText}>重試</Text></TouchableOpacity>
@@ -462,7 +462,7 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
         style={s.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
         contentContainerStyle={{
-          paddingBottom: insets.bottom + TAB_BAR_CONTENT_BOTTOM_PADDING + 40,
+          paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
         }}
       >
         {/* ══════════════════════════════════════════════════════
@@ -547,7 +547,7 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
             {filteredRecords.length === 0 ? (
               <View style={s.emptyState}>
                 <Ionicons name={'people-outline' as any} size={36} color={theme.colors.muted} />
-                <Text style={s.emptyText}>等待學生簽到...</Text>
+                <Text style={s.emptyText}>等待學生簽到…</Text>
               </View>
             ) : (
               <View style={s.recordGroup}>

@@ -6,6 +6,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { LoginRequiredLostFoundComments } from '@/components/LoginRequiredLostFoundComments';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { Button } from '@/components/ui/Button';
 import {
   LostFoundForm,
@@ -400,7 +401,7 @@ function LostFoundDetailPageContent({
     <SiteShell title="失物招領" schoolName={context.schoolName}>
       <div className={styles.stack}>
         {authLoading ? (
-          <p role="status">正在確認登入狀態…</p>
+          <PageSkeleton label="正在確認登入狀態…" shape="panel" toolbar={false} />
         ) : loginRequired || !signedIn ? (
           <section className={styles.panel}>
             <LoginRequiredLostFoundComments returnUrl={loginReturnUrl} />
@@ -424,7 +425,7 @@ function LostFoundDetailPageContent({
             </div>
           </section>
         ) : item === undefined ? (
-          <p role="status">正在讀取物品…</p>
+          <PageSkeleton label="正在讀取物品…" shape="panel" toolbar={false} />
         ) : item === null ? (
           <section className={styles.panel}>
             <p>找不到物品</p>

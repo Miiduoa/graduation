@@ -2,25 +2,33 @@
 
 import { useOptionalSelectedSchool } from './SelectedSchoolProvider';
 import { SchoolSelector } from './SchoolSelector';
+import { StatusView } from './ui/StatusView';
+import styles from './SchoolScopePlaceholder.module.css';
 
+/**
+ * Shown instead of a campus-bound page until a real school is selected. Never
+ * falls back to another school's data: a failed directory read pauses the page
+ * with a retry, and an unknown or missing school asks for a choice.
+ */
 export function SchoolScopePlaceholder() {
   const selection = useOptionalSelectedSchool();
   if (selection?.catalogStatus === 'error') {
     return (
-      <section className="card" role="alert">
-        <h2>校園目錄暫時無法讀取</h2>
-        <p>請重新連線後重試。為避免顯示錯誤學校的資訊，目前暫停載入此頁。</p>
-        <button className="btn" type="button" onClick={() => selection.onRetryCatalog?.()}>
-          重新讀取校園
-        </button>
-      </section>
+      <StatusView
+        kind="error"
+        size="inline"
+        title="校園目錄暫時無法讀取"
+        description="為避免顯示其他學校的資訊，此頁先暫停載入。"
+        retryLabel="重新讀取校園"
+        onRetry={selection.onRetryCatalog ?? (() => window.location.reload())}
+      />
     );
   }
   if (selection?.selectionError && selection.catalogStatus === 'ready') {
     return (
-      <section className="card" role="alert">
-        <h2>找不到這所校園</h2>
-        <p>這所學校未列在目前可瀏覽的校園目錄，請重新選擇。</p>
+      <section className={styles.scope} aria-label="重新選擇校園">
+        {/* The selector below says why; the title alone names the problem. */}
+        <StatusView kind="unavailable" size="inline" title="找不到這所校園" />
         <SchoolSelector />
       </section>
     );
@@ -30,12 +38,16 @@ export function SchoolScopePlaceholder() {
     selection.selectedSchoolId === null
   ) {
     return (
-      <section className="card" aria-label="選擇校園資料範圍">
-        <h2>先選擇要瀏覽的校園</h2>
-        <p>地圖、公車、公告及校園交流會依選擇的學校提供資料。切換不影響你的登入或校務權限。</p>
+      <section className={styles.scope} aria-label="選擇校園資料範圍">
+        <StatusView
+          kind="empty"
+          size="inline"
+          title="先選擇要瀏覽的校園"
+          description="地圖、公車、公告與交流會依所選學校提供資料。"
+        />
         <SchoolSelector />
       </section>
     );
   }
-  return <p role="status">正在確認校園目錄…</p>;
+  return <StatusView kind="loading" size="inline" title="正在確認校園目錄…" />;
 }

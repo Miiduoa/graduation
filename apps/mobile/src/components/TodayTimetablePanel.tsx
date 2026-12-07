@@ -47,6 +47,11 @@ type Props = {
   /** The verified platform account that `onAskCoursework` will open the assistant for. */
   assistantAccountId?: string;
   onLandingCue?(cue: LandingClassCue | null): void;
+  /**
+   * Draw the hairline above the panel (default). Turn it off when the panel follows a
+   * list that already ends in a rule, so the two never stack into a double divider.
+   */
+  topRule?: boolean;
 };
 type Snapshot = {
   scope: string;
@@ -122,6 +127,7 @@ export function TodayTimetablePanel({
   onAskCoursework,
   assistantAccountId,
   onLandingCue,
+  topRule = true,
 }: Props) {
   const s = useThemeStyleSheet(createStyles);
   const scope = usePersonalImportScope();
@@ -306,7 +312,7 @@ export function TodayTimetablePanel({
     </View>
   );
   return (
-    <View style={s.panel} testID="today-timetable">
+    <View style={[s.panel, !topRule && s.panelNoRule]} testID="today-timetable">
       <Text accessibilityRole="header" style={s.heading}>
         今天的課表
       </Text>
@@ -437,6 +443,7 @@ const createStyles = () =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.colors.border,
     },
+    panelNoRule: { borderTopWidth: 0, paddingTop: 0 },
     heading: { color: theme.colors.text, fontSize: 20, lineHeight: 28, fontWeight: '600' },
     detail: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 22 },
     note: { color: theme.colors.muted, fontSize: 12, lineHeight: 19 },

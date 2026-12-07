@@ -169,8 +169,9 @@ export default function MeAiFirstScreen() {
           signingOut.current = true;
           setBusyUid(requestedUid);
           try {
-            // `true` only once the sign-out has actually completed; failures explain themselves.
-            if (await signOutWithWarning()) confirmSignedOut();
+            // An outcome only once the sign-out has actually completed; failures explain themselves.
+            const signedOut = await signOutWithWarning();
+            if (signedOut) confirmSignedOut(signedOut);
           } catch {
             if (currentUid.current === requestedUid) Alert.alert('無法登出', '請稍後重試。');
           } finally {

@@ -17,6 +17,7 @@ import {
   type Client,
   type Filters,
 } from './platformLostFoundUi';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/lost-found/LostFound.module.css';
 
 export function PlatformLostFoundList({
@@ -268,7 +269,7 @@ export function PlatformLostFoundList({
         </section>
       ) : null}
       {!loaded && !error ? (
-        <p role="status">正在讀取失物招領…</p>
+        <PageSkeleton label="正在讀取失物招領…" rows={3} toolbar={false} />
       ) : loaded && items.length === 0 ? (
         <p className={styles.notice}>目前沒有符合條件的刊登。</p>
       ) : null}

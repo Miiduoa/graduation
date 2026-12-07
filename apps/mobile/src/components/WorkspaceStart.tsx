@@ -1,11 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { safeNavigate } from '../utils/safeNavigate';
 import { mobileWorkspaceSuggestions, workspaceDraftParams } from '../services/workspaceEntry';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { WorkspaceSuggestions } from './WorkspaceSuggestions';
 
 type Props = {
@@ -36,12 +37,12 @@ function WorkspaceComposer({ navigation, workContext = 'student', assistantRoute
   return (
     <View style={s.start} testID="workspace-start">
       {compact ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="展開 nuni 工作輸入"
+        <ActionPressable accessibilityRole="button" accessibilityLabel="展開 nuni 工作輸入"
           accessibilityState={{ expanded: composerOpen }} onPress={() => setComposerOpen(!composerOpen)}
-          style={({ pressed }) => [s.toggle, pressed && s.pressed]}>
+          style={s.toggle}>
           <Text style={s.toggleText}>詢問 nuni</Text>
           <Ionicons name={composerOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.colors.muted} />
-        </Pressable>
+        </ActionPressable>
       ) : null}
       {composerOpen ? (
         <View style={s.composer}>
@@ -52,17 +53,17 @@ function WorkspaceComposer({ navigation, workContext = 'student', assistantRoute
             placeholderTextColor={theme.colors.muted} value={draft} onChangeText={setDraft}
             maxLength={1000} multiline scrollEnabled={false} style={s.input}
           />
-          <Pressable accessibilityRole="button" accessibilityLabel="帶著問題開啟 nuni"
+          <ActionPressable accessibilityRole="button" accessibilityLabel="帶著問題開啟 nuni"
             accessibilityHint="在對話中核對後送出。" accessibilityState={{ disabled: !canContinue }}
-            disabled={!canContinue} onPress={open}
-            style={({ pressed }) => [s.submit, pressed && s.pressed]}>
+            disabled={!canContinue} onPress={open} style={s.submit}>
             <Ionicons name={canContinue ? 'arrow-forward-circle' : 'arrow-forward-circle-outline'}
               size={27} color={canContinue ? theme.colors.accent : theme.colors.disabledText} />
-          </Pressable>
+          </ActionPressable>
         </View>
       ) : null}
       <WorkspaceSuggestions
-        prompts={compact ? undefined : prompts}
+        // Like the Today composer: starters only while the draft is empty.
+        prompts={compact || canContinue ? undefined : prompts}
         labelPrefix="填入問題："
         onPick={(prompt) => { setDraft(prompt); input.current?.focus(); }}
         onExplore={() => { Keyboard.dismiss(); safeNavigate(navigation, 'Explore', { workContext }); }}
@@ -74,14 +75,16 @@ function WorkspaceComposer({ navigation, workContext = 'student', assistantRoute
 const createStyles = () => StyleSheet.create({
   start: { paddingTop: 14 },
   toggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
-  toggleText: { color: theme.colors.text, fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  toggleText: { ...theme.typography.headline, color: theme.colors.text },
   composer: {
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50, paddingLeft: 12, paddingRight: 3,
     borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceInteractive,
   },
   fieldIcon: { alignSelf: 'flex-start', marginTop: 15 },
-  input: { flex: 1, minWidth: 0, color: theme.colors.text, fontSize: 16, lineHeight: 24, paddingHorizontal: 0, paddingVertical: 12 },
+  input: {
+    flex: 1, minWidth: 0, color: theme.colors.text, fontSize: theme.typography.body.fontSize, lineHeight: 24,
+    paddingHorizontal: 0, paddingVertical: 12,
+  },
   submit: { minHeight: 48, minWidth: 44, alignSelf: 'flex-end', justifyContent: 'center', alignItems: 'center' },
-  hint: { marginTop: 6, color: theme.colors.textSecondary, fontSize: 13, lineHeight: 19 },
-  pressed: { opacity: 0.65 },
+  hint: { ...theme.typography.footnote, marginTop: 6, color: theme.colors.textSecondary },
 });

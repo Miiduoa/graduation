@@ -162,20 +162,25 @@
   gap: 8px 12px;
 }
 
+/* The same starter pill as Today and the assistant (AssistantWorkspaceEntry,
+   AssistantThread): they only fill the field, so they stay quiet. */
 .examples button {
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
   min-height: 44px;
-  padding: 9px 13px;
+  padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: var(--font-body-sm-size);
-  line-height: 1.5;
+  line-height: 1.4;
   text-align: start;
   overflow-wrap: anywhere;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .results {
@@ -336,14 +341,22 @@
 }
 
 .searchButton,
-.examples button,
 .analyzeButton {
   transition:
     background-color var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out);
 }
+.examples button {
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+.examples button:active {
+  background: var(--panel2);
+  transform: scale(0.97);
+}
 .action:active,
-.examples button:active,
 .searchButton:active {
   background: var(--accent-soft);
 }
@@ -351,9 +364,14 @@
   background: var(--brand2);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .examples button:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-soft);
+  }
+}
 @media (hover: hover) {
   .action:hover,
-  .examples button:hover,
   .searchButton:hover {
     background: var(--accent-soft);
   }
@@ -419,10 +437,16 @@
     animation: none !important;
     transition: none !important;
   }
+  .examples button:active {
+    transform: none;
+  }
 }
 :global(html[data-reduced-motion='true']) :is(.entry, .compactEntry) * {
   animation: none !important;
   transition: none !important;
+}
+:global(html[data-reduced-motion='true']) .examples button:active {
+  transform: none;
 }
 
 @media (forced-colors: active) {

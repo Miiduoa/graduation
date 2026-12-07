@@ -180,7 +180,7 @@ const createStyles = () =>
       backgroundColor: theme.colors.surface,
     },
     cardInset: { marginHorizontal: theme.layout.screenHorizontalPadding },
-    bar: { borderRadius: theme.radius.xs, backgroundColor: theme.colors.surface2 },
+    bar: { borderRadius: theme.radius.xs, backgroundColor: theme.colors.skeleton },
     title: { height: theme.typography.h3.fontSize ?? 17, marginBottom: theme.space.xs },
     line: { height: 12 },
     button: {
@@ -188,7 +188,7 @@ const createStyles = () =>
       height: 44,
       marginTop: theme.space.xs,
       borderRadius: theme.radius.sm,
-      backgroundColor: theme.colors.surface2,
+      backgroundColor: theme.colors.skeleton,
     },
     group: {
       borderRadius: theme.radius.md,
@@ -213,7 +213,7 @@ const createStyles = () =>
       width: 32,
       height: 32,
       borderRadius: theme.radius.sm,
-      backgroundColor: theme.colors.surface2,
+      backgroundColor: theme.colors.skeleton,
     },
     rowCopy: { flex: 1, minWidth: 0, gap: theme.space.sm },
     rowTitle: { height: 14 },

@@ -66,6 +66,16 @@ test.each([createLightTheme(), createDarkTheme()])(
   },
 );
 
+test.each([createLightTheme(), createDarkTheme()])(
+  'skeleton shapes read clearly on the page and on cards in $mode mode',
+  ({ colors }) => {
+    // surface2 (the old fill) almost vanished on white; the skeleton token must not.
+    expect(contrast(colors.skeleton, colors.bg)).toBeGreaterThanOrEqual(1.2);
+    expect(contrast(colors.skeleton, colors.surface)).toBeGreaterThanOrEqual(1.2);
+    expect(contrast(colors.skeleton, colors.bg)).toBeGreaterThan(contrast(colors.surface2, colors.bg));
+  },
+);
+
 test('mounted shared primitives follow the current theme instead of retaining a light palette', () => {
   const view = render(
     <>

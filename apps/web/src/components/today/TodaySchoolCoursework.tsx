@@ -150,7 +150,7 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
         <span className={styles.link}>查看作業</span>
       </Link>
     </li>)}</ul>}
-    {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+    {items.length > 4 && <button className={styles.more} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}
     </button>}
   </div>;
