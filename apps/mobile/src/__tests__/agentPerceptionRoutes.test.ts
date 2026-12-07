@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { getTabsForRole } from '../services/permissions';
+import { tabsWithMessages } from '../app/tabsWithMessages';
 import { agentActivityAreaForPath, agentActivityEvent } from '@campus/shared/src/agentActivity';
 import {
   AGENT_ROUTE_TABLE,
@@ -37,9 +39,20 @@ const publicNav = { nav: 'public' as const, schoolId: 'pu' };
 
 describe('navigator source', () => {
   it('is read correctly', () => {
-    expect([...tabs].sort()).toEqual(['Today', '校園', '學習', '我的', '訊息'].sort());
+    // Nuni is a hidden tab kept for /nuni deep links (not shown in the tab bar).
+    expect([...tabs].sort()).toEqual(['Nuni', 'Today', '校園', '學習', '我的', '訊息'].sort());
     expect(stackScreens.Today.has('TodayHome')).toBe(true);
     expect(publicScreens.has('AIChat')).toBe(true);
+  });
+
+  it('keeps the hidden conversation stack and its chat screen registered', () => {
+    expect(names(read('src/screens/NuniStack.tsx'), 'Stack\\.Screen')).toEqual(new Set(['NuniHome', 'AIChat']));
+  });
+
+  it.each(['student', 'teacher', 'vendor'] as const)('keeps the five primary destinations for %s without exposing the hidden tab', (role) => {
+    const visible = tabsWithMessages(getTabsForRole(role)).map((tab) => tab.key);
+    expect(visible).toEqual(['Today', '校園', '學習', '訊息', '我的']);
+    expect(visible.every((key) => tabs.has(key))).toBe(true);
   });
 });
 
