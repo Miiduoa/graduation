@@ -2875,6 +2875,83 @@ describe('public Providence building geometry route', () => {
     }
   });
 
+  it.each([false, true])('retains the cooldown across restart without usable geometry (expired=%s)', async (expired) => {
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    const start = Date.parse('2026-12-03T08:00:00Z');
+    const failureAt = start + (expired ? 8 * 24 * 3600_000 : 0);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+      const upstream = vi.fn();
+      if (expired) upstream.mockImplementationOnce(async () => jsonResponse(osmPayload, { status: 200 }));
+      upstream.mockResolvedValueOnce(new Response('busy', {
+        status: 429, headers: { 'Retry-After': '3600' },
+      })).mockImplementation(async () => jsonResponse(osmPayload, { status: 200 }));
+      vi.stubGlobal('fetch', upstream);
+      if (expired) expect((await (await import('./route')).GET()).status).toBe(200);
+      clock.mockReturnValue(failureAt);
+      const failed = await (await import('./route')).GET();
+      expect(failed.status).toBe(503);
+      expect(failed.headers.get('Retry-After')).toBe('3600');
+      expect(await failed.json()).not.toHaveProperty('buildings');
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+        kind: 'overpass-cooldown', retryObservedAt: failureAt, retryUntil: failureAt + 3600_000,
+      });
+
+      vi.resetModules();
+      clock.mockReturnValue(failureAt + 120_000);
+      const { GET } = await import('./route');
+      const restored = await GET();
+      expect(restored.status).toBe(503);
+      expect(restored.headers.get('Cache-Control')).toBe('no-store');
+      expect(restored.headers.get('Retry-After')).toBe('3480');
+      expect(await restored.json()).not.toHaveProperty('buildings');
+      expect(upstream).toHaveBeenCalledTimes(expired ? 2 : 1);
+
+      clock.mockReturnValue(failureAt + 3600_000);
+      const refreshed = await GET();
+      expect(refreshed.status).toBe(200);
+      expect((await refreshed.json()).stale).toBe(false);
+      expect(upstream).toHaveBeenCalledTimes(expired ? 3 : 2);
+      expect(JSON.parse(readFileSync(path, 'utf8'))).not.toHaveProperty('kind');
+    } finally {
+      clock.mockRestore();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['future-clock', 'expired', 'too-long', 'geometry', 'historical'] as const)(
+    'ignores invalid cooldown-only disk metadata (%s)', async (variant) => {
+      const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+      const path = join(directory, 'last-good.json');
+      const start = Date.parse('2026-12-03T08:00:00Z');
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start + 120_000);
+      try {
+        vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+        const record: Record<string, unknown> = {
+          kind: 'overpass-cooldown', retryObservedAt: start, retryUntil: start + 3600_000,
+        };
+        if (variant === 'future-clock') record.retryObservedAt = start + 180_000;
+        if (variant === 'expired') record.retryUntil = start + 120_000;
+        if (variant === 'too-long') record.retryUntil = start + 24 * 3600_000 + 1;
+        if (variant === 'geometry') record.buildings = [];
+        if (variant === 'historical') record.kind = 'historical-reference';
+        writeFileSync(path, JSON.stringify(record));
+        const upstream = vi.fn().mockImplementation(async () => jsonResponse(osmPayload, { status: 200 }));
+        vi.stubGlobal('fetch', upstream);
+        const response = await (await import('./route')).GET();
+        expect(response.status).toBe(200);
+        expect((await response.json()).stale).toBe(false);
+        expect(upstream).toHaveBeenCalledTimes(1);
+      } finally {
+        clock.mockRestore();
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.each([null, 'invalid', -1, 1, 0.5, '2026-12-04T09:00:00Z'])(
     'ignores a malformed failure observation clock (%j)', async (retryObservedAt) => {
       const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
