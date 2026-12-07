@@ -362,9 +362,10 @@ async def check_explore_return(page, report):
         phase_started = now
 
     await search.fill('地圖')
-    card = page.locator('[data-experience-return="campus-map"]')
+    # Example rows open the assistant; the public map itself is listed under 相關服務.
+    card = page.get_by_role('region', name='相關服務', exact=True).locator('a[data-experience-return="/map"]')
     await expect(card).to_be_visible()
-    await expect(page.get_by_role('status').filter(has_text='1 個助理範例')).to_be_visible()
+    await expect(page.get_by_role('status').filter(has_text='找到')).to_be_visible()
     journey['steps'].append('filter experiences')
     record_phase('filter')
 

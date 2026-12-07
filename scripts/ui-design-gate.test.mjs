@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { checkAddedCss, checkGlobalUiFoundation, checkTodayWelcomeFocusStyles, withoutCssComments } from './ui-design-gate.mjs';
+import { checkAddedCopy, checkAddedCss, checkGlobalUiFoundation, checkTodayWelcomeFocusStyles, withoutCssComments } from './ui-design-gate.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -102,4 +102,44 @@ test('brand border treatments use the shared theme rather than legacy purple', (
     assert.match(body, /var\(--brand\)/, selector + ' must use the theme brand');
     assert.doesNotMatch(body, /rgba\(88,\s*86,\s*214\s*,/i, selector + ' must not use legacy violet');
   }
+});
+
+test('the copy checker flags new captions, disclaimers, AI labels and emoji in UI source', () => {
+  const diff = [
+    'diff --git a/apps/web/src/components/Row.tsx b/apps/web/src/components/Row.tsx',
+    '--- a/apps/web/src/components/Row.tsx',
+    '+++ b/apps/web/src/components/Row.tsx',
+    '@@ -1,0 +1,6 @@',
+    '+<small>可直接瀏覽</small>',
+    "+<p>匯入資料不代表學校紀錄。</p>",
+    "+<h2>AI 建議先開啟</h2>",
+    "+<Text>📍 {room}</Text>",
+    '+<span>{service.name}</span>',
+    '+// 以學校公告為準 is fine inside a comment',
+  ].join('\n');
+  assert.deepEqual(checkAddedCopy(diff), [
+    'apps/web/src/components/Row.tsx:1: new UI copy adds per-row access caption',
+    'apps/web/src/components/Row.tsx:2: new UI copy adds hedging disclaimer ("不代表…")',
+    'apps/web/src/components/Row.tsx:3: new UI copy adds AI-branded label',
+    'apps/web/src/components/Row.tsx:4: new UI copy adds emoji used as an icon',
+  ]);
+});
+
+test('the copy checker ignores tests, removed lines, non-UI files and explicit allowances', () => {
+  const diff = [
+    'diff --git a/apps/mobile/src/__tests__/Row.test.tsx b/apps/mobile/src/__tests__/Row.test.tsx',
+    '+++ b/apps/mobile/src/__tests__/Row.test.tsx',
+    '@@ -1,0 +1 @@',
+    "+expect(view.queryByText('可直接瀏覽')).toBeNull();",
+    'diff --git a/apps/mobile/src/screens/Row.tsx b/apps/mobile/src/screens/Row.tsx',
+    '+++ b/apps/mobile/src/screens/Row.tsx',
+    '@@ -1,2 +1,1 @@',
+    '-<Text>儲存在此裝置</Text>',
+    "+<Text>{legal}</Text> {/* ui-copy-allow: quoted policy text */}",
+    'diff --git a/docs/a.md b/docs/a.md',
+    '+++ b/docs/a.md',
+    '@@ -1,0 +1 @@',
+    '+不代表',
+  ].join('\n');
+  assert.deepEqual(checkAddedCopy(diff), []);
 });

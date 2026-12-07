@@ -87,6 +87,55 @@ export function checkAddedCss(diff) {
   return issues;
 }
 
+// Interface copy rules (docs/design/CAMPUS_ONE_INTERFACE.md): entries show a name,
+// not a grey caption; no standing disclaimers; no AI branding or emoji icons.
+// Only added lines are checked, so existing screens are cleaned up gradually.
+const COPY_RULES = [
+  [/不代表/, 'hedging disclaimer ("不代表…")'],
+  [/不會(?:寫入|同步|上傳|直接|自動)/, 'reassurance disclaimer ("不會…")'],
+  [/以[^。，、\s"'`]{1,12}為準/, 'hedging disclaimer ("以…為準")'],
+  [/可直接瀏覽|儲存在此裝置|僅存於此|存在這台裝置/, 'per-row access caption'],
+  [/先確認再送出|送出前可以修改|檢查後再送出/, 'standing composer disclaimer'],
+  [/AI\s*(?:建議|理解|正在|暫時)|用\s*(?:雲端\s*)?AI\s/, 'AI-branded label'],
+  [/繼續加油|好好休息|從這裡開始|快速開始/, 'filler copy'],
+  [/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, 'emoji used as an icon'],
+];
+
+export function checkAddedCopy(diff) {
+  const issues = [];
+  let file = null;
+  let nextLine = 0;
+  for (const row of diff.split('\n')) {
+    if (row.startsWith('+++ ')) {
+      file = row.startsWith('+++ b/') ? row.slice(6) : null;
+      continue;
+    }
+    if (row.startsWith('@@ ')) {
+      const match = row.match(/\+(\d+)/);
+      nextLine = match ? Number(match[1]) : 0;
+      continue;
+    }
+    const checked =
+      file &&
+      /^apps\/(?:web|mobile)\/src\/.+\.tsx$/.test(file) &&
+      !/(?:\.test\.tsx$|\/__tests__\/)/.test(file);
+    if (row.startsWith('+') && !row.startsWith('+++')) {
+      const text = row.slice(1);
+      const trimmed = text.trim();
+      const comment = trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*');
+      if (checked && !comment && !text.includes('ui-copy-allow')) {
+        for (const [pattern, label] of COPY_RULES) {
+          if (pattern.test(text)) issues.push(file + ':' + nextLine + ': new UI copy adds ' + label);
+        }
+      }
+      nextLine += 1;
+    } else if (row.startsWith(' ')) {
+      nextLine += 1;
+    }
+  }
+  return issues;
+}
+
 function run() {
   const css = readFileSync(resolve(root, globalStyles), 'utf8');
   const problems = checkGlobalUiFoundation(css);
@@ -102,12 +151,18 @@ function run() {
       { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
     );
     problems.push(...checkAddedCss(diff));
+    const copyDiff = execFileSync(
+      'git',
+      ['diff', '--no-ext-diff', '--unified=0', base, 'HEAD', '--', 'apps/web/src', 'apps/mobile/src'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
+    );
+    problems.push(...checkAddedCopy(copyDiff));
   }
   if (problems.length) {
     for (const issue of problems) console.error('[nuni UI] ' + issue);
     process.exitCode = 1;
   } else {
-    console.log('[nuni UI] Foundation and changed CSS checks passed.');
+    console.log('[nuni UI] Foundation, changed CSS and interface copy checks passed.');
   }
 }
 
