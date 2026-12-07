@@ -104,7 +104,22 @@ jobs:
       - name: Bundle actual Assistant with fixed fake API
         run: node scripts/qa/assistant-plan-revision/build.mjs
       - name: Check revision, confirmation and controlled recovery
-        run: python scripts/qa/assistant-plan-revision/check.py
+        run: |
+          # Exit code 3 is check.py's stall watchdog: one case ran past the silence budget
+          # without finishing, so a browser call stopped answering. That is not an assertion
+          # result, so the full check runs once more in a fresh process. Any other exit code,
+          # including a case that failed and then stalled in cleanup, stops at the first attempt.
+          for attempt in 1 2; do
+            status=0
+            python -u scripts/qa/assistant-plan-revision/check.py || status=$?
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$status" -ne 3 ] || [ "$attempt" -eq 2 ]; then
+              exit "$status"
+            fi
+            echo "::warning::Browser stall on attempt $attempt; rerunning the full check once"
+          done
       - name: Upload screenshots and request ledgers
         if: always()
         uses: actions/upload-artifact@v7

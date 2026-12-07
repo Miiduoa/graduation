@@ -12,7 +12,9 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
+import time
 import traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -2059,6 +2061,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                         raise ValueError('Unknown --case: ' + ', '.join(sorted(unknown)))
                     cases = [case for case in cases if case[0] in selected_cases]
                 for name, width, run in cases:
+                    note_progress(name)
                     motion = 'no-preference' if name in ['protected-single-320', 'revision-native-focus-policy-320',
                                                        'controlled-native-smooth-scroll-320'] else 'reduce'
                     context = await browser.new_context(viewport={'width': width, 'height': 900 if width > 320 else 720},
@@ -2087,6 +2090,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                         assert not blocked, blocked
                         result['status'] = 'passed'
                     except Exception:
+                        watch['failed'] = True
                         result['error'] = traceback.format_exc()
                         await capture(page, name + '-failure')
                         raise
@@ -2112,6 +2116,60 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
     print(json.dumps({'passed': len(report['cases']), 'runKind': report['runKind'], 'artifacts': str(OUT)}, ensure_ascii=False))
 
 
+STALL_EXIT_CODE = 3
+STALL_POLL_SECONDS = 5
+# Silence is the time since the current case started. A healthy CI run starts a case every
+# second or two, so the budget only trips when a browser call stops answering. Two stalled
+# attempts still fit the job's 20-minute cap.
+STALL_SILENCE_SECONDS = 180
+watch = {'last_progress': 0.0, 'case': 'startup', 'failed': False}
+
+
+def note_progress(case):
+    watch['last_progress'] = time.monotonic()
+    watch['case'] = case
+
+
+async def stall_watchdog():
+    # A browser call can wait indefinitely on a stalled renderer, and until now such a
+    # silent stall only ended when CI cancelled the job. Once a case has been silent for
+    # the budget, print each pending task's stack so the blocked await is visible, then
+    # exit with the stall code. A case that had already failed exits 1 instead, so a real
+    # assertion failure is never retried as a stall.
+    while True:
+        await asyncio.sleep(STALL_POLL_SECONDS)
+        silent = time.monotonic() - watch['last_progress']
+        if silent >= STALL_SILENCE_SECONDS:
+            break
+    print(f"Assistant QA made no progress for {int(silent)}s during case '{watch['case']}'; "
+          'pending task stacks follow.', file=sys.stderr, flush=True)
+    current = asyncio.current_task()
+    for task in asyncio.all_tasks():
+        if task is current:
+            continue
+        print(f'Pending task {task.get_name()}:', file=sys.stderr)
+        # Task.print_stack shows only the outer coroutine; walk the await chain down to
+        # the frame that is actually waiting.
+        awaited = task.get_coro()
+        while awaited is not None:
+            frame = getattr(awaited, 'cr_frame', None)
+            if frame is not None:
+                print(f'  {frame.f_code.co_filename}:{frame.f_lineno} in {frame.f_code.co_name}',
+                      file=sys.stderr)
+            awaited = getattr(awaited, 'cr_await', None)
+    sys.stderr.flush()
+    os._exit(1 if watch['failed'] else STALL_EXIT_CODE)
+
+
+async def run_with_watchdog(**arguments):
+    note_progress('startup')
+    watchdog = asyncio.create_task(stall_watchdog())
+    try:
+        await main(**arguments)
+    finally:
+        watchdog.cancel()
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--diagnose-native-smooth-scroll', action='store_true',
@@ -2119,4 +2177,5 @@ if __name__ == '__main__':
     parser.add_argument('--case', action='append', dest='cases',
                         help='Run only this exact case name; repeat for multiple cases. Defaults to all cases.')
     arguments = parser.parse_args()
-    asyncio.run(main(diagnose_native_smooth_scroll=arguments.diagnose_native_smooth_scroll, selected_cases=arguments.cases))
+    asyncio.run(run_with_watchdog(diagnose_native_smooth_scroll=arguments.diagnose_native_smooth_scroll,
+                                  selected_cases=arguments.cases))

@@ -36,8 +36,21 @@ jobs:
           pnpm --filter web exec vitest run src/components/academic/CreditTranscriptReview.test.tsx src/lib/creditTranscriptStorage.test.ts --reporter=json --outputFile="$GITHUB_WORKSPACE/artifacts/credit-review-browser/vitest-results.json"
       - name: Prepare Chinese browser fonts
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y fonts-noto-cjk
+          # One package download stalled until the whole job budget ran out. Bound each
+          # network step and retry once; the package and its contents are unchanged.
+          # timeout -k escalates to SIGKILL if apt ignores SIGTERM. The lock timeout lets the
+          # retry wait for a dpkg process that the killed attempt may have left running.
+          for attempt in 1 2; do
+            if timeout -k 15 180 sudo apt-get update -qq && timeout -k 15 240 sudo apt-get -o DPkg::Lock::Timeout=60 install -y fonts-noto-cjk; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              echo "fonts-noto-cjk did not install within two bounded attempts" >&2
+              exit 1
+            fi
+            echo "::warning::fonts-noto-cjk install did not finish on attempt $attempt; retrying"
+            sudo dpkg --configure -a || echo "::warning::dpkg --configure -a did not complete; the next attempt reports any remaining error"
+          done
           google-chrome --version
       - name: Run isolated real-browser credit review checks
         env:
