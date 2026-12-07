@@ -14,7 +14,12 @@ it('keeps published positions and unknown availability visible while folding sou
   expect(card.getByText('校方設施表的「避難層出入口」：')).toBeTruthy();
   expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
   expect(card.getByRole('list').closest('details')).toBeNull();
-  expect(card.getByText('開放狀態未核實，請依現場標示確認。').closest('details')).toBeNull();
+  const warning = card.getByText(/避難層出入口不代表日常或無障礙通行已確認/);
+  expect(warning.closest('details')).toBeNull();
+  expect(warning.textContent).toContain('入口座標與當日開放狀態尚未核實');
+  expect(warning.textContent).toContain('導航仍以目前的建築標記為目的地');
+  const region = screen.getByRole('region', { name: '校方出入口參考' });
+  expect(document.getElementById(region.getAttribute('aria-describedby')!)).toBe(warning);
   const summary = card.getByText('來源與說明');
   const details = summary.closest('details')!;
   expect(summary.tagName).toBe('SUMMARY');
@@ -75,4 +80,21 @@ it('updates positions and closes source details for another building, and omits 
   expect(screen.getByRole('link', { name: '查看校方原表（PDF 第 4 頁）（另開分頁）' }).getAttribute('href')).toMatch(/#page=4$/);
   view.rerender(<OfficialEntranceReference schoolId="pu" location={library} locations={PROVIDENCE_CAMPUS_PLACES} />);
   expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});
+
+it('associates each entrance region with its own visible limitation', () => {
+  render(<>
+    <OfficialEntranceReference schoolId="pu" location={gelun} locations={PROVIDENCE_CAMPUS_PLACES} />
+    <OfficialEntranceReference schoolId="pu" location={renyuan} locations={PROVIDENCE_CAMPUS_PLACES} />
+  </>);
+  const regions = screen.getAllByRole('region', { name: '校方出入口參考' });
+  expect(regions).toHaveLength(2);
+  const ids = regions.map((region) => region.getAttribute('aria-describedby')!);
+  expect(new Set(ids).size).toBe(2);
+  regions.forEach((region, index) => {
+    const warning = within(region).getByText(/入口座標與當日開放狀態尚未核實/);
+    expect(document.getElementById(ids[index])).toBe(warning);
+    expect(warning.closest('details')).toBeNull();
+    expect(region.querySelector('details')?.open).toBe(false);
+  });
 });

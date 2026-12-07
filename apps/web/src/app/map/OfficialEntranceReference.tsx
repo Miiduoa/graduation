@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { CampusMapPlaceLike } from '@campus/shared/src/providenceCampus';
 import { providenceEntranceReference } from '@campus/shared/src/providenceEntranceReferences';
 import { ExternalMark } from '@/components/ExternalMark';
@@ -18,18 +19,21 @@ export default function OfficialEntranceReference({
   locations,
   headingLevel = 3,
 }: Props) {
+  const statusId = useId();
   const reference = providenceEntranceReference(schoolId, location, locations);
   if (!reference) return null;
   const Heading = headingLevel === 4 ? 'h4' : 'h3';
 
   return (
-    <section className={styles.reference} aria-label="校方出入口參考">
+    <section className={styles.reference} aria-label="校方出入口參考" aria-describedby={statusId}>
       <Heading className={styles.heading}>校方出入口參考</Heading>
       <p className={styles.label}>校方設施表的「避難層出入口」：</p>
       <ul className={styles.positions} aria-label="校方列出的出入口位置">
         {reference.positions.map((position) => <li key={position}>{position}</li>)}
       </ul>
-      <p className={styles.status}>開放狀態未核實，請依現場標示確認。</p>
+      <p id={statusId} className={styles.status}>
+        避難層出入口不代表日常或無障礙通行已確認。入口座標與當日開放狀態尚未核實，導航仍以目前的建築標記為目的地，請依現場標示確認。
+      </p>
       <details key={`${schoolId}:${location.id}`} className={styles.details}>
         <summary className={styles.summary}>來源與說明</summary>
         <p className={styles.building}>{reference.sourceBuildingName}</p>
@@ -39,9 +43,6 @@ export default function OfficialEntranceReference({
         </a>
         <p className={styles.metadata}>
           查閱日期：<time dateTime={reference.retrievedAt}>{reference.retrievedAt}</time>；原表未註明更新日期。
-        </p>
-        <p className={styles.note}>
-          入口座標與當日開放狀態尚未核實，請依現場標示確認；導航仍以目前的建築標記為目的地。
         </p>
       </details>
     </section>
