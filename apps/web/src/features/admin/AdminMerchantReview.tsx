@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { adminLoginHref, currentPageReturnPath, OPS_PATH } from '@/features/platform/constants';
+import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import { adminFetch } from '@/features/platform/platformFetch';
 import { useActiveRequest } from '@/features/platform/useActiveRequest';
 import { ReviewControls, type ReviewDecision } from '@/features/platform/ReviewControls';
-import { AdminMerchants } from './AdminMerchants';
+import { AdminMerchantGuide, type MerchantProgramLoader } from './AdminMerchantGuide';
+import { AdminMerchantOnBehalf } from './AdminMerchantOnBehalf';
+import { useOpsCapabilities } from './capabilities';
 import { useAdminResource } from './hooks';
 import {
   applicationStateLabel,
@@ -25,6 +27,12 @@ export type AdminMerchantReviewProps = {
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onDraftChange?: (dirty: boolean) => void;
+  /** Open the directory of stores that are already listed. */
+  onDirectory?: () => void;
+  /** Open the school list, where a school is opened for store applications. */
+  onSchools?: () => void;
+  /** Which schools accept store applications right now. Omitted: the guide skips that part. */
+  loadPrograms?: MerchantProgramLoader;
 };
 
 export function AdminMerchantReview(props: AdminMerchantReviewProps) {
@@ -37,8 +45,14 @@ function MerchantReviewContent({
   selectedId,
   onSelect,
   onDraftChange,
+  onDirectory,
+  onSchools,
+  loadPrograms,
 }: AdminMerchantReviewProps) {
   const resource = useAdminResource('merchants', context, parseOversightMerchants);
+  const capabilities = useOpsCapabilities();
+  const canFileForStore =
+    capabilities.has('merchant-application-on-behalf') && capabilities.has('merchant-onboarding');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -55,6 +69,10 @@ function MerchantReviewContent({
     [onDraftChange],
   );
   useEffect(() => () => onDraftChange?.(false), [onDraftChange]);
+  const reportOnBehalfDraft = useCallback(
+    (dirty: boolean) => reportDraft('on-behalf', dirty),
+    [reportDraft],
+  );
 
   function refresh() {
     if (mutationPending.current || resource.loading) return;
@@ -117,7 +135,7 @@ function MerchantReviewContent({
       );
       if (!isCurrent()) return false;
       if (result.status === 401) {
-        window.location.replace(adminLoginHref(currentPageReturnPath(OPS_PATH + '?tab=merchants')));
+        window.location.replace(adminLoginHref(currentPageReturnPath('/admin')));
         return false;
       }
       if (result.status === 409) {
@@ -151,7 +169,13 @@ function MerchantReviewContent({
         throw new Error('伺服器回應與這筆申請不符，無法確認審核結果。請更新清單確認實際狀態。');
       }
       retryKeys.current.delete(signature);
-      setNotice(decision === 'approve' ? '已核准這筆店家申請。' : '已拒絕這筆店家申請。');
+      setNotice(
+        decision === 'reject'
+          ? '已拒絕這筆店家申請。'
+          : expectedVersion === undefined
+            ? '已核准合作意向。請通知聯絡人：用 Google 帳號登入 nuni，到「店家進駐」頁（/merchant/apply）送出正式申請。'
+            : '已核准這家店。請通知店家：用申請時的 Google 帳號登入 nuni，到「店家」頁（/merchant）完成門市設定後就能開始營業。',
+      );
       resource.reload();
       return true;
     } catch (failure) {
@@ -174,7 +198,9 @@ function MerchantReviewContent({
         <div className={styles.reviewHeading}>
           <div>
             <h2 id="merchant-review-heading">{selectedId ? '店家申請詳情' : '待審店家'}</h2>
-            <p className={styles.muted}>核對申請對象、學校與聯絡資料，再填寫審核理由。</p>
+            <p className={styles.muted}>
+              「合作意向」是店家留下的聯絡資料；「正式申請」是店家登入後送出的門市資料。
+            </p>
           </div>
           <div className={styles.actions}>
             {selectedId && onSelect ? (
@@ -187,9 +213,6 @@ function MerchantReviewContent({
             </Button>
           </div>
         </div>
-        <p className={styles.notice}>
-          合作意向與正式進件分別審核。核准後仍須完成店家設定，才會開放點餐或公開營業。
-        </p>
         {error ? (
           <p role="alert" className={styles.alert}>
             {error}
@@ -213,7 +236,6 @@ function MerchantReviewContent({
           <MerchantDecisions
             data={resource.value}
             selectedId={selectedId}
-            onSelect={onSelect}
             busyId={busyId}
             suspended={resource.loading || !!resource.error}
             onDecide={decide}
@@ -221,17 +243,18 @@ function MerchantReviewContent({
           />
         ) : null}
       </section>
-      {resource.value && !resource.error && !selectedId ? (
-        <AdminMerchants
+      {canFileForStore && !selectedId && (
+        <AdminMerchantOnBehalf
           context={context}
-          suspended={false}
-          data={resource.value}
-          embedded
-          hidePending
-          onRefresh={refresh}
-          refreshDisabled={resource.loading || busyId !== null}
+          onFiled={resource.reload}
+          onDraftChange={reportOnBehalfDraft}
         />
-      ) : null}
+      )}
+      <AdminMerchantGuide
+        loadPrograms={loadPrograms}
+        onDirectory={onDirectory}
+        onSchools={onSchools}
+      />
     </div>
   );
 }
@@ -239,7 +262,6 @@ function MerchantReviewContent({
 function MerchantDecisions({
   data,
   selectedId,
-  onSelect,
   busyId,
   suspended,
   onDecide,
@@ -247,7 +269,6 @@ function MerchantDecisions({
 }: {
   data: OversightMerchants;
   selectedId?: string | null;
-  onSelect?: (id: string | null) => void;
   busyId: string | null;
   suspended: boolean;
   onDecide: (
@@ -274,7 +295,7 @@ function MerchantDecisions({
   if (!interest.length && !applications.length) {
     return selectedId ? (
       <p role="status" className={styles.emptyState}>
-        本次載入找不到這筆店家申請。請更新清單或查看全部申請。
+        找不到這筆店家申請，它可能已經處理完了。請更新清單或查看全部申請。
       </p>
     ) : (
       <p className={styles.emptyState}>目前沒有待審店家申請。</p>
@@ -299,13 +320,17 @@ function MerchantDecisions({
               <span className={styles.reviewType}>合作意向 · {interestStateLabel(row.state)}</span>
             </div>
             <p className={styles.muted}>
-              聯絡：{row.contactName} · {row.contactEmail}
+              {/* A public enquiry leaves one contact: an address or a phone number, not both. */}
+              聯絡：
+              {[row.contactName, row.contactEmail].filter((part) => part.trim()).join(' · ') ||
+                '沒有留下聯絡方式'}
             </p>
             {row.note ? <p className={styles.muted}>補充：{row.note}</p> : null}
             {row.state === 'submitted' ? (
               <ReviewControls
                 subject={row.brandName + '／' + row.schoolName}
                 approveLabel="核准意向"
+                approveReason="合作意向資料核對無誤，同意進入正式申請。"
                 disabled={suspended || busyId !== null || !row.id}
                 busy={busyId === id}
                 onDraftChange={(dirty) => onDraftChange(id, dirty)}
@@ -321,11 +346,6 @@ function MerchantDecisions({
             ) : (
               <p className={styles.muted}>這筆合作意向已完成審核。</p>
             )}
-            {!selectedId && onSelect ? (
-              <Button disabled={suspended || busyId !== null} onClick={() => onSelect(id)}>
-                開啟申請詳情
-              </Button>
-            ) : null}
           </article>
         );
       })}
@@ -336,7 +356,7 @@ function MerchantDecisions({
             key={id}
             ref={selectedId === id ? selectedArticle : undefined}
             tabIndex={selectedId === id ? -1 : undefined}
-            aria-label={row.brandName + '／' + row.locationName + '店家進件'}
+            aria-label={row.brandName + '／' + row.locationName + '正式申請'}
             className={styles.item}
           >
             <div className={styles.reviewIdentity}>
@@ -344,18 +364,18 @@ function MerchantDecisions({
                 {row.brandName}／{row.locationName}
               </strong>
               <span className={styles.reviewType}>
-                店家進件 · {applicationStateLabel(row.state).label}
+                正式申請 · {applicationStateLabel(row.state).label}
               </span>
             </div>
             <p className={styles.muted}>
               {row.tenantName} · 聯絡：{row.contactName} · {row.contactEmail}
             </p>
-            <p className={styles.muted}>申請版本：{row.version}</p>
             {isMerchantApplicationReviewable(row.state) ? (
               <ReviewControls
                 key={id + ':' + row.version}
                 subject={row.brandName + '／' + row.locationName + '（' + row.tenantName + '）'}
-                approveLabel="核准進件"
+                approveLabel="核准這家店"
+                approveReason="門市資料核對無誤，同意核准。"
                 disabled={suspended || busyId !== null || !row.applicationId}
                 busy={busyId === id}
                 onDraftChange={(dirty) => onDraftChange(id, dirty)}
@@ -376,11 +396,6 @@ function MerchantDecisions({
             ) : (
               <p className={styles.muted}>目前狀態不需要核准或拒絕，請依申請進度追蹤。</p>
             )}
-            {!selectedId && onSelect ? (
-              <Button disabled={suspended || busyId !== null} onClick={() => onSelect(id)}>
-                開啟申請詳情
-              </Button>
-            ) : null}
           </article>
         );
       })}
