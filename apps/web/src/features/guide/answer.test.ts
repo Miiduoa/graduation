@@ -66,6 +66,15 @@ it.each([
   ['教室怎麼走？我要續借', ['place', 'library']],
   ['現在哪裡有東西吃，教室在哪', ['dining', 'place']],
   ['想喝咖啡，哪裡有', ['dining']],
+  ['有素食嗎', ['dining']],
+  ['想喝奶茶', ['dining']],
+  ['什麼時候期中考', ['announcements']],
+  ['末班車幾點', ['bus']],
+  ['幾點有車到台中', ['bus']],
+  ['where can I eat', ['dining']],
+  ['where is the library', ['library']],
+  ['next bus', ['bus']],
+  ['business school 在哪', ['place']],
   ['哈囉', ['greeting']],
   ['幫我寫一首詩', []],
 ])('reads %s as %j', (question, expected) => {
@@ -99,6 +108,9 @@ it('reads a budget, opening hours and a destination out of plain questions', () 
   expect(parseBusDestination('到台中車站要搭什麼車')).toBe('台中車站');
   expect(parseBusDestination('下一班公車')).toBe('');
   expect(parseBusDestination('怎麼回學校')).toBe('');
+  expect(parseBusDestination('幾點有車到台中')).toBe('台中');
+  expect(parseBusDestination('公車到沙鹿車站要多久')).toBe('沙鹿車站');
+  expect(parseBusDestination('末班車幾點')).toBe('');
 });
 
 it.each([
@@ -209,6 +221,124 @@ it('matches shops by what they sell and says so when nothing matches', async () 
   expect(cards(none)).toHaveLength(4);
   // "吃飯" is a meal, not a request for rice dishes.
   expect(texts(await answerGuideQuestion('想吃飯', context()))).toContain('靜宜大學校內有 4 家餐飲');
+});
+
+it('answers a meal by the hours shops publish, not by a word on the menu', async () => {
+  const breakfast = await answerGuideQuestion('早餐吃什麼', context());
+  // One shop publishes hours that cover breakfast; the brunch shop says so in its name.
+  expect(texts(breakfast)).toContain('早餐可以先看這 2 家；其餘 2 家沒有公告營業時間，去之前先確認');
+  expect(cards(breakfast).map((card) => card.title)).toEqual([
+    '早安山丘', '好好日子早午餐', '路易莎咖啡', '全家便利商店',
+  ]);
+  expect(cards(breakfast)[0].tags).toEqual(['營業時段內']);
+  expect(cards(breakfast)[1].tags).toEqual(['未公告營業時間', '可線上點餐']);
+
+  // A shop that closes at 13:30 is not a dinner suggestion, even while it is open now.
+  const dinner = await answerGuideQuestion('晚餐推薦', context());
+  expect(texts(dinner)).toContain('沒有店家公告的營業時間涵蓋晚餐時段（早安山丘 06:00–13:30）。這 3 家沒有公告營業時間');
+  expect(cards(dinner).map((card) => card.title)).toEqual(['好好日子早午餐', '路易莎咖啡', '全家便利商店']);
+  // The lead has said it once; the cards do not repeat it.
+  expect(cards(dinner).flatMap((card) => card.tags ?? [])).toEqual(['可線上點餐']);
+
+  const onlyMorning = await answerGuideQuestion('宵夜吃什麼', context({}, {
+    cafeterias: vi.fn(async () => ({ cafeterias: [shops[1]], menus: [] })),
+  }));
+  expect(texts(onlyMorning)).toBe('校內店家公告的營業時間都不含宵夜時段。');
+  expect(cards(onlyMorning)).toEqual([]);
+  expect(links(onlyMorning).map((item) => item.label)).toEqual(['看全部餐廳']);
+});
+
+it('keeps a meal together with a budget', async () => {
+  const answer = await answerGuideQuestion('早餐 50 元以內', context());
+  expect(texts(answer)).toContain('「早餐、50 元以內」可以看這 1 家');
+  expect(cards(answer).map((card) => card.title)).toEqual(['好好日子早午餐']);
+  expect(cards(answer)[0].lines).toEqual(['火腿蛋餅　$40', '奶茶　$25']);
+  // Nothing fits at dinner either, and the morning-only shop stays out of the fallback.
+  const dinner = await answerGuideQuestion('晚餐 5 元以內', context());
+  expect(texts(dinner)).toContain('沒找到「晚餐、5 元以內」，先列出 3 家');
+  expect(cards(dinner).map((card) => card.title)).not.toContain('早安山丘');
+});
+
+it('lists drinks and the dish asked for, not the set meals that include them', async () => {
+  const cafeterias = vi.fn(async () => ({
+    cafeterias: shops,
+    menus: [
+      { name: '起司牛肉堡套餐', cafeteriaId: 'brunch', price: 125, category: '超值套餐', description: '起司牛肉堡.薯條.紅茶' },
+      { name: '茶葉蛋', cafeteriaId: 'brunch', price: 15, category: '輕食' },
+      { name: '薯條', cafeteriaId: 'brunch', price: 40, category: '輕食' },
+      { name: '紅茶', cafeteriaId: 'brunch', price: 20, category: '飲料' },
+      { name: '無糖豆漿', cafeteriaId: 'brunch', price: 25, category: '飲料' },
+    ],
+  }));
+  const brunch = (answer: GuideAnswer) => cards(answer).find((card) => card.title === '好好日子早午餐');
+  const drinks = await answerGuideQuestion('有什麼飲料', context({}, { cafeterias }));
+  expect(cards(drinks).map((card) => card.title)).toEqual(['好好日子早午餐', '路易莎咖啡']);
+  expect(brunch(drinks)?.lines).toEqual(['紅茶　$20', '無糖豆漿　$25']);
+  // The dish itself comes before the set it is a side of.
+  const fries = await answerGuideQuestion('想吃薯條', context({}, { cafeterias }));
+  expect(brunch(fries)?.lines).toEqual(['薯條　$40', '起司牛肉堡套餐　$125']);
+});
+
+it('offers dishes that call themselves vegetarian and says the menu does not certify them', async () => {
+  const answer = await answerGuideQuestion('有素食嗎', context({}, {
+    cafeterias: vi.fn(async () => ({
+      cafeterias: shops,
+      menus: [
+        { name: '鮮蔬沙拉', cafeteriaId: 'brunch', price: 50, category: '沙拉' },
+        { name: '雞胸沙拉', cafeteriaId: 'brunch', price: 80, category: '沙拉' },
+        { name: '蔬菜雞肉捲', cafeteriaId: 'brunch', price: 60, category: '輕食' },
+      ],
+    })),
+  }));
+  expect(texts(answer)).toContain('「素食」可以看這 1 家（菜單沒有標示全素或蛋奶素，點餐前先問店家）');
+  expect(cards(answer)).toHaveLength(1);
+  expect(cards(answer)[0].lines).toEqual(['鮮蔬沙拉　$50']);
+  // No dish says so: every shop is listed instead of a guess.
+  const none = await answerGuideQuestion('有素食嗎', context());
+  expect(texts(none)).toContain('沒找到「素食」，先列出全部 4 家');
+});
+
+it('does not send a question about exam or term dates to the personal calendar', async () => {
+  const answer = await answerGuideQuestion('什麼時候期中考', context());
+  expect(texts(answer)).toContain('我這裡還沒有靜宜大學的校曆');
+  expect(links(answer)).toEqual([
+    { label: '學校官網', href: 'http://www.pu.edu.tw', external: true },
+    { label: '校園公告', href: '/announcements?schoolId=pu&campus=pu' },
+  ]);
+  // Naming the calendar in the same question does not bring the personal one back.
+  const term = await answerGuideQuestion('行事曆上什麼時候開學', context());
+  expect(texts(term)).toContain('我這裡還沒有靜宜大學的校曆');
+  expect(links(term).map((item) => item.label)).toEqual(['學校官網', '校園公告']);
+  // Announcements themselves keep both pages.
+  const notices = await answerGuideQuestion('學校有什麼公告', context());
+  expect(links(notices).map((item) => item.label)).toEqual(['校園公告', '行事曆']);
+});
+
+it('says it has no first or last bus times instead of answering with the next arrival', async () => {
+  const transit = vi.fn(async () => ({ status: 'unavailable' as const, reason: 'not-configured' as const }));
+  const answer = await answerGuideQuestion('末班車幾點', context({}, { transit }));
+  expect(texts(answer)).toContain('各路線的首末班車時間我這裡沒有，要看業者公告的時刻表。靜宜大學各站牌有這些公車：');
+  expect(transit).not.toHaveBeenCalled();
+  expect(cards(answer).length).toBeGreaterThan(0);
+  expect(links(answer)).toEqual([{ label: '打開公車頁', href: '/bus?schoolId=pu&campus=pu' }]);
+});
+
+it('takes thanks as the end of an exchange, not as a question it cannot answer', async () => {
+  const ctx = context();
+  const answer = await answerGuideQuestion('好，謝謝！', ctx);
+  expect(texts(answer)).toBe('不客氣，還想知道什麼可以直接問我。');
+  expect(ctx.loaders.courses).not.toHaveBeenCalled();
+  // No campus is needed to be thanked.
+  const visitor = await answerGuideQuestion('thanks', context({ schoolId: null, schoolName: '' }));
+  expect(kinds(visitor)).toEqual(['text']);
+  // A question that happens to contain the word is still a question.
+  expect(texts(await answerGuideQuestion('謝謝，那圖書館怎麼走', context()))).toContain('蓋夏圖書館');
+});
+
+it('understands the same questions asked in English', async () => {
+  expect(texts(await answerGuideQuestion('where can I eat', context()))).toContain('靜宜大學校內有 4 家餐飲');
+  expect(texts(await answerGuideQuestion('where can I get lunch', context()))).toContain('午餐可以先看這 1 家');
+  expect(texts(await answerGuideQuestion('library hours', context()))).toContain('開館時間會隨學期與假日調整');
 });
 
 it('says plainly when shop data cannot be read instead of showing an empty list', async () => {

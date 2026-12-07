@@ -3,20 +3,26 @@ import type { GuideTopic } from './types';
 
 const RULES: ReadonlyArray<readonly [GuideTopic, RegExp]> = [
   ['private', /作業|成績|學分|gpa|點名|出席紀錄|請假|繳費|學雜費|我的通知|未讀|訊息|私訊|訂單|密碼|學生證/i],
-  ['schedule', /課表|(?:什麼|哪些|幾堂|幾節|有沒有|還有|有)課|下一?堂|上課嗎|幾點(?:上|下)課/],
-  ['dining', /吃|餐|飯|便當|麵|宵夜|飲料|咖啡|喝|餓|美食|菜單|便利商店|超商/],
-  ['library', /圖書館|圖館|館藏|借書|還書|找書|續借|自習|讀書|唸書|念書|k書/i],
-  ['bus', /公車|巴士|客運|接駁|車站|高鐵|火車|台鐵|臺鐵|捷運|搭車|坐車|班次|到站|通勤|回家/],
+  ['schedule', /課表|(?:什麼|哪些|幾堂|幾節|有沒有|還有|有)課|下一?堂|上課嗎|幾點(?:上|下)課|\b(?:timetable|classes|next class|my schedule)\b/i],
+  ['dining', /吃|餐|飯|便當|麵|宵夜|消夜|下午茶|早點|點心|甜點|小吃|飲料|飲品|手搖|奶茶|豆漿|咖啡|喝|餓|美食|菜單|便利商店|超商|漢堡|三明治|吐司|蛋餅|鬆餅|薯條|沙拉|鍋貼|素食|蔬食|全素|蛋奶素|\b(?:eat|food|meal|breakfast|brunch|lunch|dinner|coffee|drinks?|restaurants?|cafeteria|canteen|hungry)\b/i],
+  ['library', /圖書館|圖館|館藏|借書|還書|找書|續借|自習|讀書|唸書|念書|k書|\blibrar(?:y|ies)\b|\bstudy\b/i],
+  ['bus', /公車|巴士|客運|接駁|車站|高鐵|火車|台鐵|臺鐵|捷運|搭車|坐車|班次|班車|校車|交通車|末班|首班|發車|(?:幾點|什麼時候|何時|還)有車|到站|通勤|回家|\b(?:bus|buses|shuttle|train|hsr|mrt)\b/i],
   ['events', /活動|社團|講座|演講|比賽|展覽|工作坊|營隊|市集/],
-  ['announcements', /公告|最新消息|停課|放假|校曆|行事曆/],
+  ['announcements', /公告|最新消息|停課|放假|校曆|行事曆|期中考|期末考|考試週|開學|寒假|暑假|春假|連假|補假|補課|校慶|畢業典禮|加退選/],
   ['school', /電話|地址|校址|官網|網站|聯絡方式|怎麼聯絡/],
   ['help', /你(?:會|能|可以)(?:做|幫我?)?(?:什麼|甚麼)|(?:能|可以)(?:問|做)(?:什麼|甚麼)|怎麼用|有(?:什麼|哪些)功能|使用說明/],
 ];
 
 const GREETING = /^(?:嗨|哈囉|你好|您好|hi|hello|hey|安安|早安|午安|晚安|在嗎)[\s!！~～,，。.]*$/i;
-const LOCATING = /在哪|哪裡|哪裏|哪邊|怎麼走|位置|地圖|幾樓|怎麼去|怎麼到|如何(?:去|到|前往)/;
-const TRAVEL = /怎麼(?:去|到|搭|坐)|如何(?:去|到|前往)/;
-const EATING = /吃|喝|菜單|便當|賣什麼|餓/;
+const THANKS = /^(?:好的?[,，\s]*)?(?:謝謝你?|感謝|謝啦|謝了|感恩|3q|thanks?(?: you)?|thank you|thx|ty)[\s!！~～,，。.]*$/i;
+
+/** The visitor is closing the exchange, not asking anything. */
+export function isThanks(question: string): boolean {
+  return THANKS.test(normalize(question));
+}
+const LOCATING = /在哪|哪裡|哪裏|哪邊|怎麼走|位置|地圖|幾樓|怎麼去|怎麼到|如何(?:去|到|前往)|\bwhere\b|\bhow (?:do i|can i|to) get\b/i;
+const TRAVEL = /怎麼(?:去|到|搭|坐)|如何(?:去|到|前往)|\bhow (?:do i|can i|to) get\b/i;
+const EATING = /吃|喝|菜單|便當|賣什麼|餓|\b(?:eat|drink|food|menu|hungry)\b/i;
 const CLAUSE_END = /[，。！？、；,.!?;]/;
 /** Topics whose own answer says where to go. */
 const OWN_LOCATION: ReadonlySet<GuideTopic> = new Set(['dining', 'library', 'bus']);

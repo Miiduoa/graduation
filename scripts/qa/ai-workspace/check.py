@@ -747,7 +747,8 @@ async def run_scenario(browser, origin, config):
         # there is no draft to confirm and no cloud consent to grant.
         guest_turn = panel.get_by_role('log', name='對話內容', exact=True).get_by_role('article').last
         await expect(guest_turn).to_contain_text('library catalog')
-        await expect(guest_turn.get_by_role('link', name='圖書館', exact=True)).to_be_visible()
+        # English is read like Chinese: the library answers with its own entrances.
+        await expect(guest_turn.get_by_role('link', name='圖書館頁面', exact=True)).to_be_visible()
         guest_field = panel.get_by_role('textbox', name='問校園助理', exact=True)
         await expect(guest_field).to_have_value('')
         await expect(panel.get_by_role('checkbox')).to_have_count(0)

@@ -24,7 +24,7 @@ import {
 } from '@/lib/transit';
 import { campusBusStops, campusPlaceCategories, findCampusPlaces } from './places';
 import { GUIDE_STARTERS } from './starters';
-import { asksWhere, detectGuideTopics, topicNeedsSchool } from './topics';
+import { asksWhere, detectGuideTopics, isThanks, topicNeedsSchool } from './topics';
 import type {
   GuideAnswer,
   GuideBlock,
@@ -89,10 +89,26 @@ const external = (label: string, href: string): GuideLink => ({ label, href, ext
 /* ---------------------------------- 餐飲 ---------------------------------- */
 
 const FOOD_TERMS = [
-  '早午餐', '早餐', '咖啡', '拿鐵', '便當', '套餐', '漢堡', '三明治', '吐司', '蛋餅', '鬆餅',
-  '甜點', '薯條', '飯', '麵', '雞', '牛', '豬', '魚', '素', '茶', '奶',
+  '咖啡', '拿鐵', '便當', '套餐', '漢堡', '三明治', '吐司', '蛋餅', '鬆餅', '甜點', '薯條', '沙拉',
+  '鍋貼', '豆漿', '麵包', '飯', '麵', '雞', '牛', '豬', '魚', '茶', '奶',
 ] as const;
-const DRINK = /飲料|喝的|喝什麼|想喝|手搖/;
+const DRINK = /飲料|飲品|喝的|喝什麼|想喝|手搖/;
+/** A drink by its own name or menu section; a set meal that comes with tea is not one. */
+const DRINK_ITEM = /茶(?!葉蛋)|咖啡|拿鐵|豆漿|牛奶|鮮奶|奶昔|可可|果汁|汁$|冰沙|可樂|汽水|飲/;
+const VEGETARIAN = /素食|蔬食|吃素|全素|蛋奶素|奶素|vegan|vegetarian/i;
+const MEAT = /雞|牛|豬|羊|鴨|鵝|魚|肉|蝦|蟹|培根|火腿|鮪|里肌|熱狗|香腸|海鮮|貢丸|排骨/;
+/**
+ * A meal named in the question, and the time of day a shop has to be open to
+ * serve it. A shop that names the meal ("…早午餐") counts when it publishes no hours.
+ */
+const MEALS: ReadonlyArray<{ name: string; asks: RegExp; at: number; shop?: RegExp }> = [
+  { name: '早午餐', asks: /早午餐|\bbrunch\b/i, at: 10 * 60 + 30, shop: /早午餐|brunch/i },
+  { name: '早餐', asks: /早餐|早點|早飯|早上|\bbreakfast\b/i, at: 8 * 60, shop: /早餐|早午餐|早點/ },
+  { name: '下午茶', asks: /下午茶/, at: 15 * 60, shop: /下午茶/ },
+  { name: '午餐', asks: /午餐|午飯|中餐|中午|\blunch\b/i, at: 12 * 60 },
+  { name: '晚餐', asks: /晚餐|晚飯|晚上|傍晚|\b(?:dinner|supper)\b/i, at: 18 * 60 },
+  { name: '宵夜', asks: /宵夜|消夜|半夜/, at: 22 * 60, shop: /宵夜|消夜/ },
+];
 const CONVENIENCE = /便利商店|超商|全家|7-?11|小七|萊爾富/i;
 const CONVENIENCE_SHOP = /便利商店|全家|7-?ELEVEN|萊爾富|OK ?mart/i;
 const HOURS = /(\d{1,2})[:：](\d{2})\s*[–—\-~～至到]\s*(\d{1,2})[:：](\d{2})/;
@@ -133,51 +149,80 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
 
   const normalized = question.normalize('NFKC');
   const budget = parseBudget(normalized);
-  // "吃飯" means having a meal, not asking for rice dishes.
-  const wanted = normalized.replace(/吃飯|午飯|晚飯|早飯|飯後|喝茶聊天/g, '');
+  const meal = MEALS.find((item) => item.asks.test(normalized));
+  const wantsVegetarian = VEGETARIAN.test(normalized);
+  // "吃飯" means having a meal, not asking for rice dishes; "下午茶" and "蛋奶素" name no tea or milk.
+  const wanted = normalized.replace(/吃飯|午飯|晚飯|早飯|飯後|喝茶聊天|下午茶|蛋奶素|奶素/g, '');
   const terms = FOOD_TERMS.filter((term) => wanted.includes(term));
   const wantsDrink = DRINK.test(normalized);
   const wantsConvenience = CONVENIENCE.test(normalized);
-  const wantsNow = /現在|目前|這個時間|還有開|開著/.test(normalized);
+  const wantsNow = /現在|目前|這個時間|還有開|開著|\b(?:now|open)\b/i.test(normalized);
   const nowMinutes = taipeiMinutes(ctx.now);
   // Sold-out dishes are not food options; "加蛋", "加起司" are add-ons, not a meal.
   const isOffered = (item: GuideMenuItem) =>
     item.available !== false && !item.soldOut && !/^加/.test(item.name);
+  const label = (item: GuideMenuItem) => `${item.name} ${item.category ?? ''}`;
+  // Menus carry no vegetarian mark, so only a dish that says so and names no meat is offered.
+  const looksVegetarian = (item: GuideMenuItem) =>
+    /素|蔬/.test(label(item).replace(/酵素|元素|色素|味素|素材/g, '')) && !MEAT.test(item.name);
   const itemMatches = (item: GuideMenuItem) => {
     if (!isOffered(item)) return false;
     if (budget !== null && !(typeof item.price === 'number' && Number.isFinite(item.price) && item.price >= 0 && item.price <= budget)) return false;
-    const haystack = `${item.name} ${item.category ?? ''} ${item.description ?? ''}`;
-    if (wantsDrink && !/茶|咖啡|拿鐵|奶|汁|飲/.test(haystack)) return false;
+    if (wantsDrink && !DRINK_ITEM.test(label(item))) return false;
+    if (wantsVegetarian && !looksVegetarian(item)) return false;
+    const haystack = `${label(item)} ${item.description ?? ''}`;
     return terms.every((term) => haystack.includes(term));
   };
-  const filtered = budget !== null || terms.length > 0 || wantsDrink || wantsConvenience;
+  // "薯條" is the dish itself before it is the side of a set meal.
+  const named = (item: GuideMenuItem) =>
+    terms.length > 0 && terms.every((term) => label(item).includes(term));
+  const filtered = budget !== null || terms.length > 0 || wantsDrink || wantsConvenience || wantsVegetarian;
 
   const rows = catalog.cafeterias.map((shop) => {
     const hours = parseShopHours(shop);
     const open = hours ? nowMinutes >= hours.from && nowMinutes < hours.to : null;
+    // Published hours decide whether a shop serves the meal; without them only its name can say so.
+    const serves = !meal
+      ? null
+      : hours
+        ? hours.from <= meal.at && meal.at < hours.to
+        : meal.shop?.test(shop.name)
+          ? true
+          : null;
     const menu = catalog.menus.filter((item) => item.cafeteriaId === shop.id);
     const offered = menu.filter(isOffered);
     // With a budget, the fullest meal that still fits comes first.
     const picks = offered.filter(itemMatches).sort((a, b) =>
-      budget !== null ? (b.price ?? 0) - (a.price ?? 0) : 0);
+      budget !== null ? (b.price ?? 0) - (a.price ?? 0) : Number(named(b)) - Number(named(a)));
     const nameHit = wantsConvenience
       ? CONVENIENCE_SHOP.test(shop.name)
-      : wantsDrink
-        ? /咖啡|茶|飲/.test(shop.name)
-        : terms.length > 0 && terms.every((term) => `${shop.name} ${shop.intro ?? ''}`.includes(term));
-    return { shop, hours, open, menu, offered, picks, nameHit };
+      : wantsVegetarian
+        ? /素食|蔬食/.test(shop.name)
+        : wantsDrink
+          ? /咖啡|茶|飲/.test(shop.name)
+          : terms.length > 0 && terms.every((term) => `${shop.name} ${shop.intro ?? ''}`.includes(term));
+    return { shop, hours, open, serves, menu, offered, picks, nameHit };
   });
+  // A shop whose published hours miss the meal is not a suggestion for it.
+  const candidates = meal ? rows.filter((row) => row.serves !== false) : rows;
+  if (meal && !candidates.length) {
+    return [text(`校內店家公告的營業時間都不含${meal.name}時段。`), { kind: 'links', links: [more] }];
+  }
   const matched = filtered
-    ? rows.filter((row) => {
+    ? candidates.filter((row) => {
         // A shop name alone cannot prove that any item fits a stated budget.
         if (budget !== null) return row.picks.length > 0 && (!wantsConvenience || row.nameHit);
         return wantsConvenience ? row.nameHit : row.nameHit || row.picks.length > 0;
       })
-    : rows;
-  const shown = (matched.length ? matched : rows)
-    .slice()
-    .sort((a, b) => Number(b.open === true) - Number(a.open === true));
+    : candidates;
+  // Shops known to serve the meal lead, published hours before a name; then whatever is open now.
+  const rank = (row: (typeof rows)[number]) =>
+    (row.serves === true ? (row.hours ? 4 : 2) : 0) + Number(row.open === true);
+  const shown = (matched.length ? matched : candidates).slice().sort((a, b) => rank(b) - rank(a));
 
+  const serving = candidates.filter((row) => row.serves === true).length;
+  // When no shop is known to serve the meal, the lead already says none publishes hours.
+  const marksUnknownHours = meal !== undefined && (filtered || serving > 0);
   const cards: GuideCard[] = shown.slice(0, 6).map((row) => {
     // With a budget only verified in-budget items count; an unfiltered list shows what is on offer.
     const pool =
@@ -186,6 +231,7 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     const tags: string[] = [];
     if (row.open === true) tags.push('營業時段內');
     else if (row.open === false && wantsNow) tags.push('現在不在營業時段');
+    if (marksUnknownHours && !row.hours) tags.push('未公告營業時間');
     if (row.shop.merchantMode === 'native_order') tags.push('可線上點餐');
     return {
       id: row.shop.id,
@@ -206,17 +252,35 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
   });
 
   const criteria = [
+    meal?.name ?? '',
     budget !== null ? `${budget} 元以內` : '',
     wantsConvenience ? '便利商店' : '',
+    wantsVegetarian ? '素食' : '',
     wantsDrink ? '飲料' : '',
     ...terms,
   ].filter(Boolean).join('、');
   let lead: string;
-  if (filtered && !matched.length) lead = `校內餐廳的菜單裡沒找到「${criteria}」，先列出全部 ${rows.length} 家：`;
-  else if (filtered) lead = `「${criteria}」可以看這 ${matched.length} 家：`;
-  else lead = `${ctx.schoolName}校內有 ${rows.length} 家餐飲：`;
+  if (filtered && !matched.length) {
+    lead = `校內餐廳的菜單裡沒找到「${criteria}」，先列出${meal ? '' : '全部'} ${candidates.length} 家：`;
+  } else if (filtered) {
+    lead = `「${criteria}」可以看這 ${matched.length} 家${
+      wantsVegetarian ? '（菜單沒有標示全素或蛋奶素，點餐前先問店家）' : ''
+    }：`;
+  } else if (meal) {
+    const unknown = candidates.length - serving;
+    const closed = rows.filter((row) => row.serves === false).slice(0, 2);
+    lead = serving
+      ? `${meal.name}可以${unknown ? '先' : ''}看這 ${serving} 家${
+          unknown ? `；其餘 ${unknown} 家沒有公告營業時間，去之前先確認` : ''
+        }：`
+      : `沒有店家公告的營業時間涵蓋${meal.name}時段${
+          closed.length ? `（${closed.map((row) => `${row.shop.name} ${row.hours?.label}`).join('、')}）` : ''
+        }。這 ${unknown} 家沒有公告營業時間，去之前先確認：`;
+  } else {
+    lead = `${ctx.schoolName}校內有 ${rows.length} 家餐飲：`;
+  }
   const known = rows.filter((row) => row.open !== null);
-  if (wantsNow && !filtered) {
+  if (wantsNow && !filtered && !meal) {
     const open = known.filter((row) => row.open).length;
     lead = known.length
       ? `${rows.length} 家校內餐飲中，${open ? `${open} 家現在在公告的營業時段內` : '有公告時間的店家現在都不在營業時段'}：`
@@ -308,7 +372,7 @@ function answerLibrary(question: string, ctx: GuideContext, schoolId: string): G
   const wayfinding = !cards.length && asksWhere(question, 'library');
   if (wayfinding) links.unshift(...mapLinks(ctx, schoolId));
   const name = library?.name ?? `${ctx.schoolName}圖書館`;
-  const lead = /幾點|開到|開館|閉館|時間|有開/.test(question)
+  const lead = /幾點|開到|開館|閉館|時間|有開|\b(?:hours|open|close[sd]?)\b/i.test(question)
     ? `${name}的開館時間會隨學期與假日調整，以館方當天公告為準：`
     : keyword
       ? `可以直接到${name}的館藏系統查「${keyword}」：`
@@ -323,12 +387,15 @@ function answerLibrary(question: string, ctx: GuideContext, schoolId: string): G
 /* ---------------------------------- 公車 ---------------------------------- */
 
 const NOT_A_DESTINATION = /^(?:學校|靜宜|校內|校園|這裡|那裡|哪裡|哪|家|宿舍)$/;
+const FIRST_OR_LAST_BUS = /末班|首班|最後一班|第一班|頭班/;
 
 export function parseBusDestination(question: string): string {
   const value = question.normalize('NFKC').replace(/\s+/g, '');
   const match =
     /(?:怎麼|如何)(?:搭車?|坐車?)?(?:去|到|前往)([^，,。？?！!]{2,14})/.exec(value) ??
-    /(?:到|去|往|回)([^，,。？?！!的]{2,14}?)(?:的?(?:公車|班次|車(?!站))|要?(?:怎麼|如何)|要?搭|要?坐|有(?:什麼|哪些)車)/.exec(value);
+    /(?:到|去|往|回)([^，,。？?！!的]{2,14}?)(?:的?(?:公車|班次|車(?!站))|要?(?:怎麼|如何)|要?搭|要?坐|有(?:什麼|哪些)車)/.exec(value) ??
+    // "幾點有車到台中", "公車到沙鹿車站要多久"
+    /(?:有車|班車|公車|巴士|客運)(?:到|去|往)([^，,。？?！!的]{2,14}?)(?:要多久|多久|幾點|嗎|呢|$)/.exec(value);
   const destination = (match?.[1] ?? '').replace(/(?:比較快|最快|比較好|呢|啊|嗎|的公車|公車)+$/u, '');
   return destination.length >= 2 && !NOT_A_DESTINATION.test(destination) ? destination : '';
 }
@@ -337,6 +404,23 @@ async function answerBus(question: string, ctx: GuideContext, schoolId: string):
   const busLink = link(ctx, '打開公車頁', '/bus');
   const destination = parseBusDestination(question);
   const now = ctx.now.getTime();
+  const stopCards = (): GuideBlock[] => {
+    const stops = campusBusStops(schoolId);
+    return stops.length
+      ? [{ kind: 'cards', cards: stops.slice(0, 6).map((stop) => ({ id: stop.id, title: stop.name, lines: [stop.routes] })) }]
+      : [];
+  };
+  // Live arrivals say when the next bus comes, not when a route starts or stops running.
+  if (FIRST_OR_LAST_BUS.test(question)) {
+    const cards = stopCards();
+    return [
+      text(`各路線的首末班車時間我這裡沒有，要看業者公告的時刻表。${
+        cards.length ? `${ctx.schoolName}各站牌有這些公車：` : ''
+      }`),
+      ...cards,
+      { kind: 'links', links: [busLink] },
+    ];
+  }
   if (destination) {
     try {
       const result = await ctx.loaders.transit({ action: 'direct', schoolId, destination }, ctx.signal);
@@ -397,16 +481,13 @@ async function answerBus(question: string, ctx: GuideContext, schoolId: string):
       // Live arrivals are optional; the reviewed stop list below still answers which bus to take.
     }
   }
-  const stops = campusBusStops(schoolId);
+  const stops = stopCards();
   if (stops.length) {
     return [
       text(destination
         ? `暫時查不到往「${destination}」的路線，先列出${ctx.schoolName}各站牌的公車：`
         : `現在拿不到即時到站時間，先列出${ctx.schoolName}各站牌有哪些公車：`),
-      {
-        kind: 'cards',
-        cards: stops.slice(0, 6).map((stop) => ({ id: stop.id, title: stop.name, lines: [stop.routes] })),
-      },
+      ...stops,
       { kind: 'links', links: [link(ctx, '到公車頁看到站時間', '/bus')] },
     ];
   }
@@ -477,6 +558,27 @@ function answerSchool(ctx: GuideContext, schoolId: string): GuideBlock[] {
       note: `教育部 ${info.academicYear} 學年度公開資料。`,
     },
     { kind: 'links', links },
+  ];
+}
+
+/** Dates the school sets for everyone. The in-app calendar is the visitor's own and does not hold them. */
+const ACADEMIC_DATES = /期中考|期末考|考試週|開學|放假|寒假|暑假|春假|連假|補假|補課|校慶|畢業典禮|加退選|校曆/;
+
+function answerAnnouncements(question: string, ctx: GuideContext, schoolId: string): GuideBlock[] {
+  const announcements = link(ctx, '校園公告', '/announcements');
+  if (!ACADEMIC_DATES.test(question)) {
+    return [
+      text(`${ctx.schoolName}的公告與行事曆在這裡：`),
+      { kind: 'links', links: [announcements, link(ctx, '行事曆', '/calendar')] },
+    ];
+  }
+  const info = getPublicSchoolInfo(schoolId, ctx.schoolName);
+  const website = info ? getSafePublicSchoolWebsiteUrl(info.websiteUrl) : null;
+  return [
+    text(`我這裡還沒有${ctx.schoolName}的校曆。考試週、開學和放假的日期以學校公布的行事曆為準${
+      website ? '，可以從官網查' : ''
+    }；臨時停課或調整會出現在校園公告。`),
+    { kind: 'links', links: [...(website ? [external('學校官網', website)] : []), announcements] },
   ];
 }
 
@@ -561,6 +663,9 @@ function takesBackLibrary(question: string, actions: readonly ServiceAction[]): 
 export async function answerGuideQuestion(question: string, ctx: GuideContext): Promise<GuideAnswer> {
   const asked = question.trim().slice(0, 1000);
   if (!asked) return { blocks: [text(HELP_TEXT)], followups: [...GUIDE_STARTERS] };
+  if (isThanks(asked)) {
+    return { blocks: [text('不客氣，還想知道什麼可以直接問我。')], followups: [...GUIDE_STARTERS] };
+  }
 
   if (ctx.schoolId) {
     try {
@@ -628,10 +733,7 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
         });
         break;
       case 'announcements':
-        blocks.push(text(`${ctx.schoolName}的公告與行事曆在這裡：`), {
-          kind: 'links',
-          links: [link(ctx, '校園公告', '/announcements'), link(ctx, '行事曆', '/calendar')],
-        });
+        blocks.push(...answerAnnouncements(asked, ctx, schoolId));
         break;
       case 'school':
         blocks.push(...answerSchool(ctx, schoolId));
@@ -642,6 +744,8 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
     // A second request in the same sentence ("圖書館在哪？宿舍要報修") still gets its page.
     // Wayfinding is left to the answers above, which know whether this campus has map data.
     const linked = new Set(['/map', ...inAppPaths(blocks)]);
+    // The answer has just said the school's dates are not in the visitor's own calendar.
+    if (topics.includes('announcements') && ACADEMIC_DATES.test(asked)) linked.add('/calendar');
     const missed = actions.filter(
       (action) => OPEN_TO_VISITORS.has(action.access) && !linked.has(pathOf(action.href)),
     );
