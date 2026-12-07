@@ -1296,6 +1296,26 @@ it('clears private course content and stale choices when a same-course refresh r
   expect(actions('status')).toHaveLength(1);
 });
 
+it('clears private course content when the course grade read returns TRONCLASS_COURSE_NOT_FOUND', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'course-grades'
+    ? Promise.reject(new NuniError(404, 'TRONCLASS_COURSE_NOT_FOUND'))
+    : defaultRequest(path, context, input));
+  fireEvent.press(view.getByRole('button', { name: '成績與其他活動' }));
+  // The grade card hands the revocation to the workspace, which closes every course.
+  await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+  expect(view.queryByText(/課程總成績/)).toBeNull();
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  expect(actions('course-grades')).toHaveLength(1);
+  expect(actions('status')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+});
+
 it.each([401, 403])('keeps last-good coursework after sync fails with %s', async (status) => {
   const view = render(<TronClassWorkspaceScreen />);
   await loadOverview(view);
