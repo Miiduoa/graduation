@@ -72,6 +72,8 @@ export type TronClassSnapshot = {
   partial: boolean;
 };
 
+export type { TronClassCourseExams, TronClassExamItem } from '@campus/shared/src/tronClassCourseExams';
+
 export type TronClassSubmissionReceipt = {
   id: string;
   courseId: number;

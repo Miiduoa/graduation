@@ -486,3 +486,25 @@ describe('preparation cancellation', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+it('reads course exams read-only and refuses another course, binding or an unexpected field', async () => {
+  const row = { id: 501, courseId: 10, courseName: '程式設計', title: '期中測驗', kind: 'exam', opensAt: null,
+    closesAt: null, window: 'open', attempted: true, attempts: 1, score: '86', scoreStatus: 'available',
+    href: 'https://tronclass.pu.edu.tw/course/10/content' };
+  const reply = { kind: 'course-exams', revision, courseId: 10, fetchedAt: '2026-11-18T09:00:00.000Z',
+    partial: false, exams: [row] };
+  const request = jest.fn(async () => reply as unknown);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  await expect(client.exams(revision, 10)).resolves.toMatchObject({ courseId: 10, exams: [{ id: 501, score: '86' }] });
+  expect(request.mock.calls[0][0]).toEqual({ action: 'exams', courseId: 10, revision });
+  for (const bad of [
+    { ...reply, courseId: 11 },
+    { ...reply, revision: 'b'.repeat(32) },
+    { ...reply, exams: [{ ...row, answers: ['A'] }] },
+    { ...reply, exams: [{ ...row, scoreStatus: 'unpublished' }] },
+  ]) {
+    request.mockResolvedValueOnce(bad);
+    await expect(client.exams(revision, 10)).rejects.toBeInstanceOf(NuniError);
+  }
+  await expect(client.exams('not-a-revision', 10)).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+});

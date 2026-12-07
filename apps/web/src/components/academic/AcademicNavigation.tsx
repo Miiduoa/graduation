@@ -5,9 +5,10 @@ import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvi
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
+import { useTronClassIntegrationEnabled } from '@/components/TronClassIntegrationProvider';
 import {
-  ACADEMIC_LMS_SECTIONS,
   ACADEMIC_SECTIONS,
+  academicLmsSections,
   academicNavigationPath,
 } from '@/lib/academicSections';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -39,9 +40,11 @@ function revealSection(list: HTMLUListElement, link: HTMLElement | null) {
 function AcademicLinks({
   pathname,
   schoolLmsEnabled,
+  tronClassEnabled,
 }: {
   pathname: string;
   schoolLmsEnabled: boolean;
+  tronClassEnabled: boolean;
 }) {
   const sectionsRef = useRef<HTMLUListElement>(null);
   const params = useSearchParams();
@@ -59,11 +62,12 @@ function AcademicLinks({
         : pathname === '/import' && ['timetable', 'grades', 'events'].includes(requestedKind || '')
           ? requestedKind
           : 'timetable';
-  // 玩課雲課程清單可獨立開；玩課雲作業僅在唯讀旗標開啟時顯示，避免導向已 redirect 的死路。
+  // 校方作業只留一個入口：玩課雲工作區啟用時取代唯讀的「校方作業與教材」；
+  // 唯讀入口僅在自己的旗標開啟時顯示，避免導向已 redirect 的死路。
+  const campus = new URLSearchParams(campusSearch).get('campus');
   const sections = [
     ...ACADEMIC_SECTIONS,
-    ACADEMIC_LMS_SECTIONS[0],
-    ...(schoolLmsEnabled ? [ACADEMIC_LMS_SECTIONS[1]] : []),
+    ...academicLmsSections({ pathname, tronClassEnabled, schoolLmsEnabled, campus }),
   ];
 
   useLayoutEffect(() => {
@@ -90,7 +94,7 @@ function AcademicLinks({
       observer?.disconnect();
       window.removeEventListener('resize', revealCurrent);
     };
-  }, [pathname, schoolLmsEnabled]);
+  }, [pathname, schoolLmsEnabled, tronClassEnabled, campus]);
 
   return (
     <nav className={styles.navigation} aria-label="課務導覽">
@@ -130,7 +134,14 @@ function AcademicLinks({
 export function AcademicNavigation() {
   const currentPath = usePathname();
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassEnabled = useTronClassIntegrationEnabled();
   const pathname = academicNavigationPath(currentPath);
   if (!pathname) return null;
-  return <AcademicLinks pathname={pathname} schoolLmsEnabled={schoolLmsEnabled} />;
+  return (
+    <AcademicLinks
+      pathname={pathname}
+      schoolLmsEnabled={schoolLmsEnabled}
+      tronClassEnabled={tronClassEnabled}
+    />
+  );
 }

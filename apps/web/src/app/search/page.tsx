@@ -21,6 +21,7 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { useSignInOptions } from '@/lib/signInOptions';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { CampusIcon } from '@/components/CampusIcon';
+import { serviceJourneyIcon } from '@/lib/serviceJourneys';
 import { resolveCampusActions, getQuickCampusActions } from '@/lib/quickCampusActions';
 import {
   clearSearchResultReturn,
@@ -423,11 +424,17 @@ function ServiceDirectory() {
         aria-describedby={accessId}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
-        <div>
+        {/* 與「探索」「交流」目錄同一種列：圖示、名稱、右側使用條件、箭頭。 */}
+        {!secondary && (
+          <span className={styles.icon} aria-hidden="true">
+            <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
+          </span>
+        )}
+        <div className={styles.serviceBody}>
           <h3>{service.name}</h3>
-          <small id={accessId} className={styles.access}>{status}</small>
         </div>
-        <span aria-hidden="true">→</span>
+        <small id={accessId} className={styles.access}>{status}</small>
+        <CampusIcon name="arrow" size={18} />
       </Link>
     );
   }
@@ -543,12 +550,21 @@ function ServiceDirectory() {
                 type="button"
                 key={item.id}
                 aria-pressed={category === item.id}
+                aria-label={item.label}
                 aria-controls="service-search-results"
                 onClick={() =>
                   updateFilters({ query, category: item.id as ServiceCategory | 'all' })
                 }
               >
-                {item.label}
+                <span>{item.label}</span>
+                {/* 與「探索」「交流」目錄一致：分類旁顯示目前關鍵字下的項目數。 */}
+                <span className={styles.categoryCount} aria-hidden="true">
+                  {countCampusSearchResults(
+                    searchCampusServices(query, item.id as ServiceCategory | 'all', schoolLmsEnabled),
+                    browsing,
+                    schoolLmsEnabled,
+                  )}
+                </span>
               </button>
             ))}
           </div>

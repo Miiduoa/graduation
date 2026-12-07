@@ -82,6 +82,11 @@
 }
 
 .shortcutHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
   padding-block: 4px 14px;
 }
 
@@ -93,67 +98,21 @@
   line-height: 1.5;
 }
 
-.serviceSearch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-  max-width: 32rem;
-  margin-block: 0 16px;
-}
-
-.searchField {
-  display: flex;
-  flex: 1 1 9rem;
+.directoryLink {
+  display: inline-flex;
   align-items: center;
-  min-width: 0;
-  gap: 8px;
-  padding-inline: 12px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--muted);
-}
-
-.searchField svg {
-  flex: none;
-}
-
-.searchField input {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 46px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: max(16px, var(--font-body-sm-size));
-  line-height: 1.5;
-}
-
-.searchField:focus-within,
-.serviceSearch button:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
-}
-
-.serviceSearch button {
-  min-width: 44px;
-  min-height: 48px;
-  padding: 8px 14px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-soft);
+  gap: 4px;
+  min-height: 44px;
   color: var(--brand);
-  font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   line-height: 1.5;
-  cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  text-decoration: none;
+}
+
+.directoryLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .shortcutGrid {
@@ -300,17 +259,10 @@
   .shortcut:hover {
     background: var(--bg-soft);
   }
-  .serviceSearch button:hover {
-    background: var(--accent-soft);
-  }
 }
 
 .welcome .primary:active {
   background: var(--brand2);
-}
-
-.serviceSearch button:active {
-  background: var(--panel2);
 }
 
 @media (prefers-contrast: more) {
@@ -330,12 +282,7 @@
   .accountStep {
     border-color: CanvasText;
   }
-  .searchField,
-  .serviceSearch button {
-    border-color: ButtonText;
-  }
-  .searchField:focus-within,
-  .serviceSearch button:focus-visible {
+  .directoryLink:focus-visible {
     outline-color: Highlight;
   }
 }

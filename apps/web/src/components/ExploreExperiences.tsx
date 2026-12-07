@@ -29,6 +29,7 @@ import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { useDirectoryVisit } from './DirectoryVisit';
+import { TodayServiceShortcuts } from './today/TodayWelcome';
 import styles from './ExploreExperiences.module.css';
 
 type Filters = {
@@ -258,9 +259,12 @@ export function ExploreExperiences() {
           <p role="status">
             {experiences.length} 個助理範例{matches.length > 0 && ` · ${matches.length} 項相關服務`}
           </p>
-          <Link className={styles.serviceLink} href={directoryHref}>
-            {term ? '在服務目錄搜尋' : '查看所有服務'}
-          </Link>
+          {/* 沒有關鍵字時，下方「校園服務」已連到全部服務；頁首也有「所有服務」。 */}
+          {term && (
+            <Link className={styles.serviceLink} href={directoryHref}>
+              在服務目錄搜尋
+            </Link>
+          )}
           {filtering && (
             <button
               type="button"
@@ -274,6 +278,13 @@ export function ExploreExperiences() {
           )}
         </div>
       </section>
+
+      {/* 與 App 的「探索」一致：先給校園服務，再給助理用法。 */}
+      {!term && (
+        <div className={styles.campusServices}>
+          <TodayServiceShortcuts campusSearch={campusSearch} standalone headingLevel="h2" />
+        </div>
+      )}
 
       {matches.length > 0 && (
         <section className={styles.category} aria-labelledby={`${id}-services`}>

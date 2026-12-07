@@ -1,7 +1,6 @@
 'use client';
 
 import type { Ref } from 'react';
-import Form from 'next/form';
 import Link from 'next/link';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
 import { SchoolSelector } from '@/components/SchoolSelector';
@@ -56,30 +55,26 @@ export function TodayWelcome({
         {showPicker && (
           <SchoolSelector variant="timetable" onChoose={onSchoolChoose} />
         )}
-        <div className={styles.actions}>
-          {!showPicker && (
-            <Link
-              ref={primaryActionRef}
-              href={needsSchool || hasTimetable ? timetableHref : importHref}
-              className={styles.primary}
-            >
-              <CampusIcon name={needsSchool || hasTimetable ? 'timetable' : 'import'} size={18} />
-              {needsSchool ? '選校園、整理課表' : hasTimetable ? '查看這週課表' : '匯入我的課表'}
-            </Link>
-          )}
-          <Link
-            href={
-              needsSchool
-                ? campusServiceHref('/life', campusSearch)
-                : hasTimetable
-                  ? importHref
-                  : timetableHref
-            }
-            className={styles.secondary}
-          >
-            {needsSchool ? '先看生活服務' : hasTimetable ? '更新匯入紀錄' : '手動建立課表'}
-          </Link>
-        </div>
+        {(!showPicker || !needsSchool) && (
+          <div className={styles.actions}>
+            {!showPicker && (
+              <Link
+                ref={primaryActionRef}
+                href={needsSchool || hasTimetable ? timetableHref : importHref}
+                className={styles.primary}
+              >
+                <CampusIcon name={needsSchool || hasTimetable ? 'timetable' : 'import'} size={18} />
+                {needsSchool ? '選校園、整理課表' : hasTimetable ? '查看這週課表' : '匯入我的課表'}
+              </Link>
+            )}
+            {/* 還沒選校園時，下方「校園服務」已連到全部服務，不再放第二個入口。 */}
+            {!needsSchool && (
+              <Link href={hasTimetable ? importHref : timetableHref} className={styles.secondary}>
+                {hasTimetable ? '更新匯入紀錄' : '手動建立課表'}
+              </Link>
+            )}
+          </div>
+        )}
       </div>
       {unsigned ? (
         <div className={styles.accountStep}>
@@ -99,58 +94,38 @@ export function TodayWelcome({
   );
 }
 
+/**
+ * The four everyday campus services. Searching lives in the header's single
+ * 「搜尋與所有服務」 entrance; this list only links onward to the full directory.
+ */
 export function TodayServiceShortcuts({
   campusSearch,
   standalone = false,
+  headingLevel,
 }: {
   campusSearch: string;
   standalone?: boolean;
+  headingLevel?: 'h2' | 'h3';
 }) {
-  const Heading = standalone ? 'h2' : 'h3';
-  const campus = new URLSearchParams(campusSearch);
+  const Heading = headingLevel ?? (standalone ? 'h2' : 'h3');
   return (
-    <nav
-      className={styles.shortcuts + (standalone ? ' ' + styles.standalone : '')}
-      aria-label="常用校園服務"
-    >
+    <div className={styles.shortcuts + (standalone ? ' ' + styles.standalone : '')}>
       <div className={styles.shortcutHeading}>
         <Heading>校園服務</Heading>
+        <Link
+          // 只帶瀏覽校園，不把其他頁面的篩選或關鍵字帶進服務目錄。
+          href={campusServiceHref(
+            '/life',
+            buildCampusNavigationSearch(new URLSearchParams(campusSearch)),
+          )}
+          className={styles.directoryLink}
+        >
+          全部校園服務
+          <CampusIcon name="arrow" size={16} />
+        </Link>
       </div>
-      <Form
-        key={campusSearch}
-        action="/search"
-        role="search"
-        aria-label="搜尋校園服務"
-        className={styles.serviceSearch}
-      >
-        {['school', 'schoolId', 'campus'].map((name) => {
-          const value = campus.get(name);
-          return value ? <input key={name} type="hidden" name={name} value={value} /> : null;
-        })}
-        <label className={styles.searchField}>
-          <CampusIcon name="search" size={18} />
-          <input
-            type="search"
-            name="q"
-            required
-            maxLength={100}
-            autoComplete="off"
-            enterKeyHint="search"
-            aria-label="搜尋校園服務"
-            placeholder="搜尋其他服務"
-            onKeyDown={(event) => {
-              if (
-                event.key === 'Enter' &&
-                (event.nativeEvent.isComposing || event.keyCode === 229)
-              ) {
-                event.preventDefault();
-              }
-            }}
-          />
-        </label>
-        <button type="submit">搜尋</button>
-      </Form>
-      <div className={styles.shortcutGrid}>
+      {/* 導覽區只列四個常用服務；「全部校園服務」是通往目錄的連結，不算在內。 */}
+      <nav className={styles.shortcutGrid} aria-label="常用校園服務">
         {TODAY_SERVICE_SHORTCUTS.map((item) => (
           <Link
             key={item.destination}
@@ -162,7 +137,7 @@ export function TodayServiceShortcuts({
             <span>{item.label}</span>
           </Link>
         ))}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }

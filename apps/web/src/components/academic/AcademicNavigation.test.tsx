@@ -1,4 +1,5 @@
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassIntegrationProvider } from '@/components/TronClassIntegrationProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SiteShell } from '@/components/SiteShell';
@@ -194,6 +195,34 @@ it('hides readonly homework navigation by default and keeps shared labels', () =
   expect(destination('課表').pathname).toBe('/timetable');
   expect(destination('課程與作業').pathname).toBe('/classroom');
   expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('links the PU workspace from the strip and retires the duplicate read-only entrance', () => {
+  render(
+    <TronClassIntegrationProvider enabled>
+      <SchoolLmsReadonlyProvider enabled>
+        <SiteShell title="目前頁面">
+          <p>此頁內容</p>
+        </SiteShell>
+      </SchoolLmsReadonlyProvider>
+    </TronClassIntegrationProvider>,
+  );
+  expect(destination('玩課雲').pathname).toBe('/tronclass');
+  expect(destination('校方課程').pathname).toBe('/school-courses');
+  expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
+});
+
+it('marks the workspace as the current academic section on its own page', () => {
+  navigation.pathname = '/tronclass';
+  render(
+    <TronClassIntegrationProvider enabled>
+      <SiteShell title="TronClass">
+        <p>此頁內容</p>
+      </SiteShell>
+    </TronClassIntegrationProvider>,
+  );
+  const nav = screen.getByRole('navigation', { name: '課務導覽' });
+  expect(within(nav).getByRole('link', { name: '玩課雲' }).getAttribute('aria-current')).toBe('page');
 });
 
 describe('academic strip visibility', () => {

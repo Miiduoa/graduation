@@ -439,7 +439,10 @@ it('keeps public services after real coursework and updates their campus without
   const navigation = screen.getByRole('navigation', { name: '常用校園服務' });
   expect(navigation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
     Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  // Four everyday services; the 「全部校園服務」 directory link sits beside the list.
   expect(within(navigation).getAllByRole('link')).toHaveLength(4);
+  expect(within(navigation).queryByRole('link', { name: '全部校園服務' })).toBeNull();
+  expect(screen.getByRole('link', { name: '全部校園服務' })).toBeTruthy();
   result.rerender(todayElement({
     assistant,
     timetableStatus: 'empty',

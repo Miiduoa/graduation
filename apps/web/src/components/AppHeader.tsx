@@ -444,11 +444,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             ))}
           </nav>
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-            <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
-              <CampusIcon name="map" size={18} />
-              <span>校園生活</span>
-              <NavigationLinkFeedback label="校園生活" />
-            </Link>
+            {/* 校園生活目錄由「探索」頁的「校園服務」進入，外框不再放第二個入口。 */}
             <Link
               href={href('/support')}
               aria-current={pathname === '/support' ? 'page' : undefined}

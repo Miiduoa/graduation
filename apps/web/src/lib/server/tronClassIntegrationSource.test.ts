@@ -126,6 +126,38 @@ describe('independent TronClass source', () => {
     expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('classifies a missing scoped course by directory completeness (partial=%s)', async partial => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => {
+      if (query.status === 'ongoing') return [course];
+      if (partial) throw new Error('temporary school failure');
+      return [];
+    });
+    await expect(reader('platform:pa_fixture', { courseId: 102,
+      include: { homework: true, announcements: true, materials: true } })).rejects.toMatchObject({
+      status: partial ? 503 : 403,
+      code: partial ? 'TRONCLASS_SOURCE_UNAVAILABLE' : 'TRONCLASS_COURSE_NOT_FOUND',
+    });
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('reads only the verified scoped course when its upcoming directory is incomplete', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => {
+      if (query.status === 'upcoming') throw new Error('temporary school failure');
+      return [course];
+    });
+    const result = await reader('platform:pa_fixture', { courseId: 101, include: { homework: true } });
+    expect(result).toMatchObject({ partial: true, homework: [{ id: 201, courseId: 101 }],
+      errors: [{ area: 'courses' }] });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
   it('stops a guarded scoped read before contacting any private data feeds when the index becomes partial', async () => {
     const { reader, source } = setup();
     let upcomingReads = 0;

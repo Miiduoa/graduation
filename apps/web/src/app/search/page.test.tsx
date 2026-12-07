@@ -183,6 +183,25 @@ it('combines category filters with keyword search and restores all services afte
   );
 });
 
+it('lays out services and category counts like the section directories', () => {
+  render(<SearchPage />);
+  const count = (name: string) =>
+    screen.getByRole('button', { name }).querySelector('[aria-hidden="true"]')?.textContent;
+  expandDirectory();
+  // Category buttons keep their plain names and show how many entries each holds.
+  expect(count('全部')).toBe(String(screen.getAllByRole('link').length));
+  fireEvent.change(screen.getByRole('searchbox', { name: '想找什麼？' }), {
+    target: { value: '借書' },
+  });
+  expect(count('全部')).toBe('1');
+  expect(count('校園生活')).toBe('1');
+  expect(count('學習與課務')).toBe('0');
+  // Each row has the same icon, name, access and arrow as /life and /connect.
+  const library = screen.getByRole('link', { name: /^圖書館/ });
+  expect(library.querySelectorAll(':scope > svg, :scope > span[aria-hidden="true"] > svg')).toHaveLength(2);
+  expect(library.textContent).not.toContain('→');
+});
+
 it('offers a recovery action when a query has no matching service', () => {
   render(<SearchPage />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '無此服务' } });

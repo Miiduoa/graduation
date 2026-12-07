@@ -176,6 +176,48 @@ function throwPermissionDeniedForPrivateData(method: string, error: unknown): vo
   throw error;
 }
 
+/**
+ * 寫入操作（加退選、借還書、預約、報修、訂單狀態、儲值付款、申請…）失敗時，
+ * 一律保留原錯誤，不用示範資料回報假的成功。
+ */
+const WRITE_METHODS_WITHOUT_MOCK_FALLBACK = new Set([
+  'createActionQueueItem',
+  'enrollCourse',
+  'dropCourse',
+  'borrowBook',
+  'returnBook',
+  'renewBook',
+  'reserveSeat',
+  'cancelSeatReservation',
+  'updateOrderStatus',
+  'cancelOrder',
+  'processTopup',
+  'processPayment',
+  'createRepairRequest',
+  'updateRepairRequest',
+  'cancelRepairRequest',
+  'confirmPackagePickup',
+  'reserveWashingMachine',
+  'cancelWashingReservation',
+  'createPrintJob',
+  'cancelPrintJob',
+  'createHealthAppointment',
+  'cancelHealthAppointment',
+  'rescheduleHealthAppointment',
+  'createAccessApplication',
+  'createLateReturnRecord',
+  'createVisitorRecord',
+]);
+
+/**
+ * 真實來源丟出錯誤後、改用示範資料前的檢查點：寫入永不退回；讀取只在
+ * fallbackToMock 開啟時（開發預設）才退回。強制真實資料時（fallbackToMock=false）
+ * 畫面會看到真實的失敗，而不是被標成「真實」的示範資料。
+ */
+function assertMockFallbackAllowed(method: string, error: unknown): void {
+  if (WRITE_METHODS_WITHOUT_MOCK_FALLBACK.has(method) || !config.fallbackToMock) throw error;
+}
+
 export function configureHybridSource(newConfig: Partial<HybridSourceConfig>): void {
   config = { ...config, ...newConfig };
 }
@@ -202,7 +244,7 @@ async function fetchWithFallback<T>(
     isProvidenceSchoolId(publicSchoolId) && PROVIDENCE_NO_MOCK_FALLBACK_METHODS.has(apiMethod);
   const disableCriticalFallback =
     config.enforceRealDataForCriticalDomains && CRITICAL_NO_MOCK_FALLBACK_METHODS.has(apiMethod);
-  const shouldDisableFallback = disableMockFallback || disableCriticalFallback;
+  const shouldDisableFallback = !config.fallbackToMock || disableMockFallback || disableCriticalFallback;
 
   if (!config.preferRealApi || !hasAdapter(adapterSchoolId)) {
     if (shouldDisableFallback) {
@@ -214,15 +256,19 @@ async function fetchWithFallback<T>(
   try {
     const adapter = await getAdapter(adapterSchoolId);
     if (!adapter) {
-      console.warn(`[HybridSource] No adapter for ${adapterSchoolId}, using mock`);
       if (shouldDisableFallback) {
         throw new Error(`Providence adapter unavailable for ${apiMethod}`);
       }
+      console.warn(`[HybridSource] No adapter for ${adapterSchoolId}, using mock`);
       return mockMethod();
     }
 
     const method = (adapter as any)[apiMethod];
     if (typeof method !== 'function') {
+      // 關鍵資料（課程、成績…）不能因轉接器缺方法就換成示範資料。
+      if (shouldDisableFallback) {
+        throw new Error(`School adapter does not support ${apiMethod}`);
+      }
       const logger = EXPECTED_OPTIONAL_MOCK_FALLBACK_METHODS.has(apiMethod)
         ? console.debug
         : console.warn;
@@ -312,6 +358,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.listCafeterias(sid, options);
     } catch (error) {
+      assertMockFallbackAllowed('listCafeterias', error);
       console.warn('[HybridSource] Falling back to mock cafeterias:', error);
       return mockSource.listCafeterias(sid, options);
     }
@@ -363,6 +410,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.searchCourses(searchQuery, sid);
     } catch (error) {
+      assertMockFallbackAllowed('searchCourses', error);
       console.warn('[HybridSource] Falling back to mock searchCourses:', error);
       return mockSource.searchCourses(searchQuery, sid);
     }
@@ -498,6 +546,7 @@ export const hybridSource: DataSource = {
         schoolId,
       });
     } catch (error) {
+      assertMockFallbackAllowed('createActionQueueItem', error);
       if (input.sensitivity === 'high' || input.sensitivity === 'sensitive') {
         console.warn(
           '[HybridSource] createActionQueueItem failed for sensitive action; not falling back to mock:',
@@ -530,6 +579,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listEnrollments', error);
       throwPermissionDeniedForPrivateData('listEnrollments', error);
       console.warn('[HybridSource] Falling back to mock enrollments:', error);
       return mockSource.listEnrollments(userId, semester, schoolId);
@@ -545,6 +595,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('enrollCourse', error);
       console.warn('[HybridSource] Falling back to mock enrollCourse:', error);
       return mockSource.enrollCourse(userId, courseId, semester, schoolId);
     }
@@ -558,6 +609,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('dropCourse', error);
       console.warn('[HybridSource] Falling back to mock dropCourse:', error);
       return mockSource.dropCourse(enrollmentId, userId, schoolId);
     }
@@ -566,6 +618,9 @@ export const hybridSource: DataSource = {
   listGrades: async (userId: string, semester?: string, schoolId?: string): Promise<Grade[]> => {
     const resolvedSchoolId = resolveSchoolId(schoolId);
     if (resolvedSchoolId === 'default') {
+      if (!config.fallbackToMock || config.enforceRealDataForCriticalDomains) {
+        throw new Error('No school selected for listGrades');
+      }
       return mockSource.listGrades(userId, semester);
     }
     return fetchWithFallback(
@@ -591,6 +646,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.getGPA(userId, schoolId);
     } catch (error) {
+      assertMockFallbackAllowed('getGPA', error);
       throwPermissionDeniedForPrivateData('getGPA', error);
       console.warn('[HybridSource] Falling back to mock getGPA:', error);
       return mockSource.getGPA(userId, schoolId);
@@ -662,6 +718,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.getBook(id);
     } catch (error) {
+      assertMockFallbackAllowed('getBook', error);
       console.warn('[HybridSource] Falling back to mock getBook:', error);
       return mockSource.getBook(id);
     }
@@ -674,6 +731,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listLoans', error);
       throwPermissionDeniedForPrivateData('listLoans', error);
       logFallbackToMock('listLoans', error);
       return mockSource.listLoans(userId, schoolId);
@@ -688,6 +746,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('borrowBook', error);
       console.warn('[HybridSource] Falling back to mock borrowBook:', error);
       return mockSource.borrowBook(bookId, userId, schoolId);
     }
@@ -701,6 +760,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('returnBook', error);
       console.warn('[HybridSource] Falling back to mock returnBook:', error);
       return mockSource.returnBook(loanId, userId, schoolId);
     }
@@ -714,6 +774,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('renewBook', error);
       console.warn('[HybridSource] Falling back to mock renewBook:', error);
       return mockSource.renewBook(loanId, userId, schoolId);
     }
@@ -724,6 +785,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.listSeats(schoolId, zone);
     } catch (error) {
+      assertMockFallbackAllowed('listSeats', error);
       console.warn('[HybridSource] Falling back to mock listSeats:', error);
       return mockSource.listSeats(schoolId, zone);
     }
@@ -736,6 +798,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listSeatReservations', error);
       throwPermissionDeniedForPrivateData('listSeatReservations', error);
       logFallbackToMock('listSeatReservations', error);
       return mockSource.listSeatReservations(userId, schoolId);
@@ -760,6 +823,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('reserveSeat', error);
       console.warn('[HybridSource] Falling back to mock reserveSeat:', error);
       return mockSource.reserveSeat(seatId, userId, date, startTime, endTime, schoolId);
     }
@@ -773,6 +837,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('cancelSeatReservation', error);
       console.warn('[HybridSource] Falling back to mock cancelSeatReservation:', error);
       return mockSource.cancelSeatReservation(id, userId, schoolId);
     }
@@ -786,6 +851,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.getBusRoute(id);
     } catch (error) {
+      assertMockFallbackAllowed('getBusRoute', error);
       console.warn('[HybridSource] Falling back to mock getBusRoute:', error);
       return mockSource.getBusRoute(id);
     }
@@ -820,6 +886,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listOrders', error);
       throwPermissionDeniedForPrivateData('listOrders', error);
       logFallbackToMock('listOrders', error);
       return mockSource.listOrders(userId, options, schoolId);
@@ -834,6 +901,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('getOrder', error);
       console.warn('[HybridSource] Falling back to mock getOrder:', error);
       return mockSource.getOrder(id, userId, schoolId);
     }
@@ -857,6 +925,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('updateOrderStatus', error);
       console.warn('[HybridSource] Falling back to mock updateOrderStatus:', error);
       return mockSource.updateOrderStatus(id, status, userId, schoolId);
     }
@@ -870,6 +939,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('cancelOrder', error);
       console.warn('[HybridSource] Falling back to mock cancelOrder:', error);
       return mockSource.cancelOrder(id, userId, schoolId);
     }
@@ -883,6 +953,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listTransactions', error);
       throwPermissionDeniedForPrivateData('listTransactions', error);
       console.warn('[HybridSource] Falling back to mock listTransactions:', error);
       return mockSource.listTransactions(userId, options, schoolId);
@@ -892,6 +963,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.processTopup(data);
     } catch (error) {
+      assertMockFallbackAllowed('processTopup', error);
       console.warn('[HybridSource] Falling back to mock processTopup:', error);
       return mockSource.processTopup(data);
     }
@@ -906,6 +978,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.processPayment(data);
     } catch (error) {
+      assertMockFallbackAllowed('processPayment', error);
       console.warn('[HybridSource] Falling back to mock processPayment:', error);
       return mockSource.processPayment(data);
     }
@@ -925,6 +998,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.getDormitoryInfo(userId);
     } catch (error) {
+      assertMockFallbackAllowed('getDormitoryInfo', error);
       throwPermissionDeniedForPrivateData('getDormitoryInfo', error);
       console.warn('[HybridSource] Falling back to mock getDormitoryInfo:', error);
       return mockSource.getDormitoryInfo(userId);
@@ -939,6 +1013,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listRepairRequests', error);
       throwPermissionDeniedForPrivateData('listRepairRequests', error);
       logFallbackToMock('listRepairRequests', error);
       return mockSource.listRepairRequests(userId, options, schoolId);
@@ -948,6 +1023,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.createRepairRequest(data);
     } catch (error) {
+      assertMockFallbackAllowed('createRepairRequest', error);
       console.warn('[HybridSource] Falling back to mock createRepairRequest:', error);
       return mockSource.createRepairRequest(data);
     }
@@ -956,6 +1032,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.updateRepairRequest(id, data);
     } catch (error) {
+      assertMockFallbackAllowed('updateRepairRequest', error);
       console.warn('[HybridSource] Falling back to mock updateRepairRequest:', error);
       return mockSource.updateRepairRequest(id, data);
     }
@@ -964,6 +1041,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.cancelRepairRequest(id);
     } catch (error) {
+      assertMockFallbackAllowed('cancelRepairRequest', error);
       console.warn('[HybridSource] Falling back to mock cancelRepairRequest:', error);
       return mockSource.cancelRepairRequest(id);
     }
@@ -977,6 +1055,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listDormPackages', error);
       throwPermissionDeniedForPrivateData('listDormPackages', error);
       logFallbackToMock('listDormPackages', error);
       return mockSource.listDormPackages(userId, options, schoolId);
@@ -990,6 +1069,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('confirmPackagePickup', error);
       console.warn('[HybridSource] Falling back to mock confirmPackagePickup:', error);
       return mockSource.confirmPackagePickup(id, schoolId);
     }
@@ -1002,6 +1082,7 @@ export const hybridSource: DataSource = {
         building,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listWashingMachines', error);
       logFallbackToMock('listWashingMachines', error);
       return mockSource.listWashingMachines(schoolId, building);
     }
@@ -1014,6 +1095,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listWashingReservations', error);
       throwPermissionDeniedForPrivateData('listWashingReservations', error);
       logFallbackToMock('listWashingReservations', error);
       return mockSource.listWashingReservations(userId, schoolId);
@@ -1028,6 +1110,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('reserveWashingMachine', error);
       console.warn('[HybridSource] Falling back to mock reserveWashingMachine:', error);
       return mockSource.reserveWashingMachine(machineId, userId, schoolId);
     }
@@ -1040,6 +1123,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('cancelWashingReservation', error);
       console.warn('[HybridSource] Falling back to mock cancelWashingReservation:', error);
       return mockSource.cancelWashingReservation(id, schoolId);
     }
@@ -1052,6 +1136,7 @@ export const hybridSource: DataSource = {
         building,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listDormAnnouncements', error);
       console.warn('[HybridSource] Falling back to mock listDormAnnouncements:', error);
       return mockSource.listDormAnnouncements(schoolId, building);
     }
@@ -1065,6 +1150,7 @@ export const hybridSource: DataSource = {
         options,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listPrinters', error);
       logFallbackToMock('listPrinters', error);
       return mockSource.listPrinters(schoolId, options);
     }
@@ -1073,6 +1159,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.getPrinter(id);
     } catch (error) {
+      assertMockFallbackAllowed('getPrinter', error);
       console.warn('[HybridSource] Falling back to mock getPrinter:', error);
       return mockSource.getPrinter(id);
     }
@@ -1086,6 +1173,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listPrintJobs', error);
       throwPermissionDeniedForPrivateData('listPrintJobs', error);
       logFallbackToMock('listPrintJobs', error);
       return mockSource.listPrintJobs(userId, options, schoolId);
@@ -1095,6 +1183,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.createPrintJob(data);
     } catch (error) {
+      assertMockFallbackAllowed('createPrintJob', error);
       console.warn('[HybridSource] Falling back to mock createPrintJob:', error);
       return mockSource.createPrintJob(data);
     }
@@ -1107,6 +1196,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('cancelPrintJob', error);
       console.warn('[HybridSource] Falling back to mock cancelPrintJob:', error);
       return mockSource.cancelPrintJob(id, schoolId);
     }
@@ -1121,6 +1211,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listHealthAppointments', error);
       throwPermissionDeniedForPrivateData('listHealthAppointments', error);
       logFallbackToMock('listHealthAppointments', error);
       return mockSource.listHealthAppointments(userId, options, schoolId);
@@ -1130,6 +1221,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.createHealthAppointment(data);
     } catch (error) {
+      assertMockFallbackAllowed('createHealthAppointment', error);
       console.warn('[HybridSource] Falling back to mock createHealthAppointment:', error);
       return mockSource.createHealthAppointment(data);
     }
@@ -1142,6 +1234,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('cancelHealthAppointment', error);
       console.warn('[HybridSource] Falling back to mock cancelHealthAppointment:', error);
       return mockSource.cancelHealthAppointment(id, schoolId);
     }
@@ -1155,6 +1248,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('rescheduleHealthAppointment', error);
       console.warn('[HybridSource] Falling back to mock rescheduleHealthAppointment:', error);
       return mockSource.rescheduleHealthAppointment(id, data, schoolId);
     }
@@ -1168,6 +1262,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listHealthRecords', error);
       throwPermissionDeniedForPrivateData('listHealthRecords', error);
       console.warn('[HybridSource] Falling back to mock listHealthRecords:', error);
       return mockSource.listHealthRecords(userId, options, schoolId);
@@ -1182,6 +1277,7 @@ export const hybridSource: DataSource = {
         schoolId,
       );
     } catch (error) {
+      assertMockFallbackAllowed('listHealthTimeSlots', error);
       console.warn('[HybridSource] Falling back to mock listHealthTimeSlots:', error);
       return mockSource.listHealthTimeSlots(departmentId, date, schoolId);
     }
@@ -1191,6 +1287,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.createAccessApplication(data);
     } catch (error) {
+      assertMockFallbackAllowed('createAccessApplication', error);
       console.warn('[HybridSource] Falling back to mock createAccessApplication:', error);
       return mockSource.createAccessApplication(data);
     }
@@ -1199,6 +1296,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.createLateReturnRecord(data);
     } catch (error) {
+      assertMockFallbackAllowed('createLateReturnRecord', error);
       console.warn('[HybridSource] Falling back to mock createLateReturnRecord:', error);
       return mockSource.createLateReturnRecord(data);
     }
@@ -1207,6 +1305,7 @@ export const hybridSource: DataSource = {
     try {
       return await firebaseSource.createVisitorRecord(data);
     } catch (error) {
+      assertMockFallbackAllowed('createVisitorRecord', error);
       console.warn('[HybridSource] Falling back to mock createVisitorRecord:', error);
       return mockSource.createVisitorRecord(data);
     }

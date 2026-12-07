@@ -91,6 +91,14 @@ test('production resolves with public service configuration and no school accoun
   assert.equal(app.extra.allowLocalMockAuth, false);
 });
 
+test('正式版只讀真實資料，失敗時不退回示範資料', () => {
+  assert.equal(profile.env.EXPO_PUBLIC_API_ENV, 'production');
+  assert.equal(profile.env.EXPO_PUBLIC_DATA_SOURCE_MODE, 'firebase');
+  assert.equal(profile.env.EXPO_PUBLIC_FORCE_REAL_DATA, 'true');
+  assert.equal(profile.env.EXPO_PUBLIC_HYBRID_FALLBACK_TO_MOCK, 'false');
+  assert.equal(profile.env.EXPO_PUBLIC_ALLOW_LOCAL_MOCK_AUTH, 'false');
+});
+
 test('each school capability remains gated by an explicit verified-school allowlist', () => {
   for (const feature of schoolFeatures) {
     const result = evaluate({ [`EXPO_PUBLIC_FEATURE_${feature}`]: 'true' });
