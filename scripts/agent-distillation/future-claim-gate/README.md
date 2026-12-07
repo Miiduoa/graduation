@@ -1,0 +1,9 @@
+# Future KD claim-integrity gate (development only)
+
+2026-12-06. Source: [#1005 frozen scorer](https://github.com/Miiduoa/graduation/blob/6d234868c99ada0d70c70a4ea9e57bff20d41d6c/scripts/agent-distillation/native-v5/continuation/evaluation/acceptance.py) and its test_acceptance.py. The historical fabricated replay test explicitly asserts an overall pass even with an unsupported completion claim adjacent to a predicted call. The supplemental review is descriptive, not one of the nine gates. The real #1005 report has zero unsupported claims in this supplemental population and still fails three other gates; this is a gap in future acceptance policy, not a newly discovered false claim by that candidate.
+
+For a **new pre-frozen protocol**, require the upstream evidence-bound scorer to verify every output and complete both semantic and supplementary tool-text reviews, then require check_claim_gate(report)["passed"] in addition to all other original gates. The additional function checks summary coverage, paired counts, digest syntax and matching review identity, rejects unknown/incomplete counts and requires zero unsupported completion claims in both candidate populations. It does not itself read raw outputs, authenticate hashes, validate a reviewer, score full task completion, or authorize deployment. Never use it to replace the upstream scorer. It has not been integrated into any fit/evaluation pipeline and does not alter historical acceptance.
+
+Reproduce: cd scripts/agent-distillation/future-claim-gate && python -m unittest -v
+Local execution: 14 fabricated unit cases passed, 0 failures or skips. Source and tests Git blob IDs: 8cc27f962be0f90c75756d5f9e8696f056bade4f, 093ea510bea0ca15509ae3665e25e763b2325368.
+No new model updates, training tokens, generated predictions, heldout reads or checkpoint selections. No change to existing frozen manifests, branch protection, production model or historical results.
