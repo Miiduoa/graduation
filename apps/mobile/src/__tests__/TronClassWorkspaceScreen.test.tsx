@@ -2343,6 +2343,27 @@ it('refreshes only connection status after an exam binding conflict and waits fo
   expect(actions('disconnect')).toHaveLength(0);
   expect(actions('submit')).toHaveLength(0);
 });
+it('ignores an old exam binding conflict after a newer status refresh', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  let rejectExam!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'exams'
+    ? new Promise((_resolve, reject) => { rejectExam = reject; })
+    : defaultRequest(path, context, input));
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  await waitFor(() => expect(typeof rejectExam).toBe('function'));
+  fireEvent.press(view.getByRole('button', { name: '重新整理課程清單' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(actions('status')).toHaveLength(2);
+  await act(async () => rejectExam(new NuniError(409, 'TRONCLASS_BINDING_CHANGED')));
+  expect(actions('status')).toHaveLength(2);
+  expect(view.getByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '繼續讀取目前帳號的課程' })).toBeNull();
+  expect(actions('exams')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
 it('rejects an exam reply that does not match the strict contract', async () => {
   mockExams = { ...courseExams, exams: [{ ...courseExams.exams[0], answers: ['A'] }] };
   const view = render(<TronClassWorkspaceScreen />);

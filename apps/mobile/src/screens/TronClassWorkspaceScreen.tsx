@@ -475,8 +475,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
     refreshAfterInterruptedLogin.current = false;
-    // A fresh status lookup invalidates any earlier unlink confirmation.
+    // A fresh status lookup invalidates earlier unlink confirmation and all private reads.
     setDisconnectRevision(null);
+    clearExams();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
