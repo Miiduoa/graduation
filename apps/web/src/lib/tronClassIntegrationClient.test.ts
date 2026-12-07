@@ -653,12 +653,19 @@ describe('course exam responses', () => {
   it.each([
     response([exam], { courseId: 13 }),
     response([{ ...exam, courseId: 13 }]),
-    response([exam], { revision: 'b'.repeat(32) }),
-  ])('distinguishes a successful foreign exam scope from an actual binding conflict', async value => {
+  ])('distinguishes a successful foreign course scope from an actual binding conflict', async value => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(value)));
     const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
     await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
       code: 'TRONCLASS_EXAM_SCOPE_MISMATCH',
+    });
+  });
+
+  it('treats a successful exam response with a different binding revision as a binding conflict', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response([exam], { revision: 'b'.repeat(32) }))));
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409,
     });
   });
 
