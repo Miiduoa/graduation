@@ -1121,9 +1121,9 @@ async def check_unsigned_today(page, campus='pu'):
     if needs_school:
         await expect(welcome.get_by_role('searchbox', name='搜尋校園', exact=True)).to_be_visible()
         await expect(welcome.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
-        # Choosing a campus is the card's only job; campus services sit beside it.
-        await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_count(0)
-        await expect(today.get_by_role('link', name='全部校園服務', exact=True)).to_have_attribute(
+        # Interface v2: choosing a campus leads the card; its one secondary
+        # link opens the campus-wide service directory.
+        await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_attribute(
             'href', '/life?campus=all'
         )
         await expect(welcome.get_by_role('link', name='匯入我的課表', exact=True)).to_have_count(0)
