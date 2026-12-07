@@ -692,8 +692,18 @@ it('reads course exams read-only and refuses another course, binding or an unexp
     request.mockResolvedValueOnce(bad);
     await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_EXAM_SCOPE_MISMATCH' });
   }
-  request.mockResolvedValueOnce({ ...reply, revision: 'b'.repeat(32) });
-  await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+  // A simultaneous course mismatch must not downgrade a binding conflict
+  // to a local exam error and leave the old account's other views visible.
+  for (const bad of [
+    { ...reply, revision: 'b'.repeat(32) },
+    { ...reply, courseId: 11, revision: 'b'.repeat(32) },
+    { ...reply, exams: [{ ...row, courseId: 11 }], revision: 'b'.repeat(32) },
+  ]) {
+    request.mockClear();
+    request.mockResolvedValueOnce(bad);
+    await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(request).toHaveBeenCalledTimes(1);
+  }
   request.mockRejectedValueOnce(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
   await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   for (const bad of [
