@@ -10,6 +10,7 @@ import {
 import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './library.module.css';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 export default function LibraryPage(props: {
   searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string }>;
@@ -53,9 +54,10 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
               ? '確認校園後再提供對應圖書館，不會先顯示其他學校的館藏。'
               : failed
                 ? '校園目錄讀取失敗，請在頁首重新取得目錄。'
-                : '從頁首選擇校園，即可開啟該校已核對的圖書館服務。'}
+                : '選好學校，即可開啟該校已核對的圖書館服務。'}
           </p>
         </section>
+        {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
     );
   }
