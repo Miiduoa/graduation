@@ -312,6 +312,10 @@
 }
 
 .account a {
+  /* A full-height target even though it reads as part of the sentence. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--brand);
   font-weight: 600;
   text-underline-offset: 4px;
