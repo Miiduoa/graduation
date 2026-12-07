@@ -80,6 +80,7 @@ import {
   studyWindow,
   parseSpokenClock,
   TRANSIT_COMPACT_MAX_BYTES,
+  campusInfoPrelude,
 } from './tools';
 export { foodOrderIntent, scheduleIntent };
 export function writeIntent(question: string): boolean {
@@ -88,25 +89,6 @@ export function writeIntent(question: string): boolean {
     scheduleIntent(question) ||
     /下單|新增(?:個人)?(?:行程|事件)|加入(?:個人)?行事曆/.test(question)
   );
-}
-
-/** Only an explicit physical destination justifies an automatic route read. */
-function campusInfoPrelude(question: string): 'library' | 'directions' | null {
-  if (question.length > 1000 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question)) return null;
-  const text = question.normalize('NFKC').trim();
-  // Leave quoted examples, negation and historical statements to the normal
-  // question handler; mentioning a place is not a request to navigate there.
-  if (/[「」『』“”"'`]|不要|不用|不必|無須|不需要|不想|不是要|先別|別幫|翻譯|這句話|假設|如果|昨天|前天|剛才|之前|曾經|以前/.test(text))
-    return null;
-  const library = /圖書館/.test(text);
-  const campusPlace = library || /校園|校內|學校|宿舍|教室|餐廳|教學樓|校門|活動中心/.test(text);
-  const serviceSurface = /網頁|頁面|網站|流程|操作步驟|線上服務|功能入口/.test(text);
-  const directions = campusPlace && !serviceSurface && (
-    /怎麼走|如何走|如何前往|如何抵達|怎麼去|怎麼抵達|怎麼到達/.test(text) ||
-    /帶我(?:去|到)|導航(?:去|到)|(?:走路|步行)(?:去|到)/.test(text) ||
-    (library && /圖書館(?:的)?(?:位置|交通指引)|(?:前往|走到)圖書館|在哪(?:裡|裏)?(?:[？?。!！,，\s]|$)/.test(text))
-  );
-  return directions ? 'directions' : library ? 'library' : null;
 }
 
 const SYSTEM =
