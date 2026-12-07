@@ -92,7 +92,7 @@ it('answers what it noticed from the device, with links and follow-ups that keep
   await send('你注意到什麼');
   const log = await screen.findByRole('log', { name: '對話紀錄' });
   expect(await within(log).findByText(/線性代數作業三/, { selector: 'p' })).toBeTruthy();
-  expect(within(log).getAllByRole('link').some((link) => link.getAttribute('href') === '/courses/la/assignments/3')).toBe(true);
+  expect(within(log).getAllByRole('link').some((link) => link.getAttribute('href') === '/school-courses')).toBe(true);
   const question = screen.getByLabelText('問題');
   fireEvent.change(question, { target: { value: '還沒寫完的草稿' } });
   fireEvent.click(within(log).getByRole('button', { name: '你在留意什麼' }));
@@ -267,6 +267,27 @@ it('does not say "also" for the device note when the account had nothing to dele
   expect(device.current().memories.some((memory) => memory.text.includes('宿舍A棟'))).toBe(false);
 });
 
+it('lists device notes that only hold the words instead of forgetting them, as the account goes by the whole text', async () => {
+  stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我比較喜歡早上讀書').candidates[0], 'learned', Date.now()).state;
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我不喜歡晚上讀書').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  const kept = device.current().memories.map((memory) => memory.text);
+  expect(kept).toEqual(['喜歡早上讀書', '不喜歡晚上讀書']);
+  vi.mocked(answerAgentAwarenessQuestion).mockResolvedValue('找不到全文相同的記憶。請說「你記得我什麼」，再指定要修改或刪除的完整內容。');
+  renderAssistant(device);
+  await send('忘記：喜歡');
+  const reply = await screen.findByText(/找不到全文相同的記憶/);
+  expect(reply.textContent).toMatch(/這台裝置上記下的內容有 2 筆相近（「喜歡早上讀書」、「不喜歡晚上讀書」），沒有刪除；要刪的話，請說出其中一筆的完整內容。$/);
+  expect(device.forget).not.toHaveBeenCalled();
+  expect(device.current().memories.map((memory) => memory.text)).toEqual(kept);
+  // Said in full, that one goes, though the other holds the same words.
+  await send('忘記：喜歡早上讀書');
+  await screen.findByText(/這台裝置上記下的「喜歡早上讀書」已經忘掉了。$/);
+  expect(device.current().memories.map((memory) => memory.text)).toEqual(['不喜歡晚上讀書']);
+});
+
 it('says nothing about this device when it kept no matching note', async () => {
   stubCloud();
   let mind = noticedMind();
@@ -324,5 +345,59 @@ it('closes the question once something else is said, so a time said later is not
   await send('明天九點');
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(JSON.stringify(bodies[1])).toContain('明天九點');
+  expect(device.current().reminders).toEqual([]);
+});
+
+it('closes a question this device left open when a plan is revised, so a time typed later is not its answer', async () => {
+  let lock = Promise.resolve();
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {
+    request: (_key: string, action: () => unknown) => {
+      const task = lock.then(action);
+      lock = task.then(() => undefined, () => undefined);
+      return task;
+    },
+  } });
+  const card = (id: string, startTime: string, endTime: string) => ({
+    tool: 'propose_personal_event', token: 'token-' + id, mutationId: id, schoolId: 'pu', destination: '個人行事曆',
+    args: { title: '程式練習', date: '2030-11-04', allDay: false, startTime, endTime },
+  });
+  const original = card('original-event-1', '20:00', '21:00');
+  const revised = card('revised-event-1', '21:00', '22:00');
+  const calls: { action: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('capability')) return json({ enabled: true, ready: true, version: 2 });
+    const action = String(url).split('/').at(-1)!;
+    calls.push({ action, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+    if (action === 'ask') return json({ answer: '已整理確認卡', steps: [],
+      cards: [calls.filter((call) => call.action === 'ask').length === 1 ? original : revised] });
+    if (action === 'cancel') return json({
+      version: 1, operation: 'calendar.create', status: 'revoked', schoolId: 'pu', mutationId: original.mutationId, storage: 'synced',
+      revision: 0, checkedAt: '2026-11-07T11:00:00.000Z', authorizationValid: false, retryable: false, alreadyRevoked: false,
+    });
+    throw new Error('Unexpected action: ' + action);
+  }));
+  const device = devicePerception(noticedMind());
+  renderAssistant(device);
+  fireEvent.click(await screen.findByRole('checkbox', { name: /同意在本次對話/ }));
+  await send('幫我排一項讀書安排');
+  await screen.findByRole('button', { name: '修改時間或條件' });
+  // The device asks when, and leaves its question open.
+  await send('提醒我交作業');
+  await screen.findByText(/「交作業」要什麼時候提醒你/);
+  expect(device.current().asked?.text).toBe('交作業');
+  // Typed about the plan, these words would by themselves read as the answer to that question.
+  const instruction = '改到明天九點';
+  fireEvent.click(screen.getByRole('button', { name: '修改時間或條件' }));
+  fireEvent.change(screen.getByLabelText('修改條件'), { target: { value: instruction } });
+  fireEvent.submit(screen.getByRole('form', { name: '修改安排再預覽' }));
+  await waitFor(() => expect(calls.map((call) => call.action)).toEqual(['ask', 'cancel', 'ask']));
+  expect(String(calls[2].body.question)).toContain(instruction);
+  expect(device.heard).toHaveBeenLastCalledWith(calls[2].body.question);
+  expect(device.current().asked).toBeUndefined();
+  expect(device.current().reminders).toEqual([]);
+  // A time typed afterwards is a sentence of its own: it goes to the conversation, and nothing is set here.
+  await send('下午三點');
+  await waitFor(() => expect(calls.map((call) => call.action)).toEqual(['ask', 'cancel', 'ask', 'ask']));
+  expect(calls[3].body.question).toBe('下午三點');
   expect(device.current().reminders).toEqual([]);
 });

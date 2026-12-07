@@ -2079,9 +2079,16 @@ test('a time said by itself answers "when should I remind you?"', () => {
     const done = say(asked.state, answer, MON_0955 + MINUTE);
     assert.ok(done.reply, answer);
     assert.deepEqual(reminderLines(done.state), [`交作業@${time}`], answer);
-    // Answered, the question is closed.
-    assert.equal(done.state.asked, undefined, answer);
+    // Answered, the question is closed. Where the assistant had to pick the hour, the reminder it set stays
+    // in mind instead, for a time said next.
+    const set = openReminders(done.state)[0];
+    if (/我先抓這個時間/u.test(done.reply.text))
+      assert.deepEqual(done.state.asked, { text: '交作業', repeat: null, at: MON_0955 + MINUTE, moves: set.id }, answer);
+    else assert.equal(done.state.asked, undefined, answer);
   }
+  // Which answers leave the hour to the assistant is part of what is promised.
+  const pickedFor = (answer) => /我先抓這個時間/u.test(say(asked.state, answer, MON_0955 + MINUTE).reply.text);
+  assert.deepEqual(['明天九點', '十分鐘後', '下課後', '12/20', '明天', '晚上'].map(pickedFor), [false, false, false, true, true, true]);
   // The reply is the one the whole sentence would have got.
   assert.equal(say(asked.state, '明天九點', MON_0955 + MINUTE).reply.text, '好，明天 09:00 提醒你「交作業」。');
   assert.equal(say(asked.state, '明天', MON_0955 + MINUTE).reply.text, '好，明天 09:00 提醒你「交作業」。\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。');
@@ -2208,7 +2215,8 @@ test('every sentence offered for cancelling cancels exactly the reminder it is o
   const twin = say(state, '後天早上九點提醒我交作業', MON_0955 + MINUTE);
   checked(twin.state, twin.reply, MON_0955 + MINUTE, ['取消剛剛設的提醒']);
   const list = say(twin.state, '我有哪些提醒', MON_0955 + 2 * MINUTE);
-  checked(twin.state, list.reply, MON_0955 + 2 * MINUTE, ['取消明天 09:00 的提醒']);
+  checked(twin.state, list.reply, MON_0955 + 2 * MINUTE, ['取消12月8日 09:00 的提醒']);
+  assert.deepEqual(reminderLines(ask(twin.state, '取消12月8日 09:00 的提醒', MON_0955 + 2 * MINUTE).state), ['交作業@2026-12-09 09:00']);
   assert.deepEqual(reminderLines(ask(twin.state, '取消明天 09:00 的提醒', MON_0955 + 2 * MINUTE).state), ['交作業@2026-12-09 09:00']);
   // Named by their words, both go, and each is said with its time.
   assert.equal(ask(twin.state, '取消提醒交作業', MON_0955 + 2 * MINUTE).reply.text, '好，取消了：「交作業」（明天 09:00）、「交作業」（後天 09:00）。');
@@ -2218,7 +2226,7 @@ test('every sentence offered for cancelling cancels exactly the reminder it is o
     state = say(state, text, MON_0955 + index * MINUTE).state;
   const which = say(state, '取消提醒', MON_0955 + 5 * MINUTE);
   assert.match(which.reply.text, /^你要取消哪一個提醒？/u);
-  checked(state, which.reply, MON_0955 + 5 * MINUTE, ['取消明天 09:00 的提醒']);
+  checked(state, which.reply, MON_0955 + 5 * MINUTE, ['取消12月8日 09:00 的提醒']);
   for (const [offer, left] of [['取消12/20 09:00 的提醒', 3], ['取消週五 12:00 的提醒', 3], ['取消提醒時間到了', 0]])
     assert.equal(openReminders(ask(state, offer, MON_0955 + 5 * MINUTE).state).length, left, offer);
   // The limit: the example given is one that can be said.
@@ -2329,4 +2337,302 @@ test('a word of acknowledgement, thanks or a closing particle is not what was be
   assert.deepEqual(A.parseAgentAsk('那就取消提醒交作業', MON_0955), { type: 'remind_remove', removal: { all: false, topic: '交作業' } });
   assert.equal(A.parseAgentAsk('那就幫我留意獎學金', MON_0955).type, 'watch_add');
   for (const text of ['那就好', '那就這樣', '那就算了', '那就取消吧', '那就麻煩你了', '謝謝你留意獎學金', '好，留意獎學金']) assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+});
+
+test('"cancel the weekend\'s reminders" takes both days and says what stays; thanks never reach a reminder\'s words', () => {
+  let state = mind(MON_0955);
+  for (const text of ['週末提醒我打掃', '週日下午三點提醒我買菜', '每週末提醒我洗衣服', '下週六提醒我回家', '週五晚上八點提醒我看電影'])
+    state = say(state, text, MON_0955).state;
+  assert.deepEqual(reminderLines(state), ['回家@2026-12-19 09:00', '打掃@2026-12-12 09:00', '洗衣服@2026-12-12 09:00/weekly', '看電影@2026-12-11 20:00', '買菜@2026-12-13 15:00'].sort());
+  const gone = say(state, '取消週末的提醒', MON_0955);
+  assert.equal(gone.reply.text, '好，取消了：「打掃」（週六 09:00）、「買菜」（週日 15:00）。\n重複的提醒沒有動：「洗衣服」（每週）。要整個取消，請說「取消提醒＋內容」。');
+  assert.deepEqual(reminderLines(gone.state), ['回家@2026-12-19 09:00', '洗衣服@2026-12-12 09:00/weekly', '看電影@2026-12-11 20:00'].sort());
+  const next = say(gone.state, '取消下週末的提醒', MON_0955);
+  assert.equal(next.reply.text, '好，取消了：「回家」（12/19（週六）09:00）。\n重複的提醒沒有動：「洗衣服」（每週）。要整個取消，請說「取消提醒＋內容」。');
+  // Nothing on that weekend: nothing is touched, and the answer says so.
+  const none = say(next.state, '取消下下週末的提醒', MON_0955);
+  assert.equal(none.reply.text, '「下下週末」沒有單次的提醒。重複的提醒沒有動：「洗衣服」（每週）。要整個取消，請說「取消提醒＋內容」。');
+  assert.deepEqual(reminderLines(none.state), reminderLines(next.state));
+
+  for (const text of ['明天九點提醒我開會，謝謝', '明天九點提醒我開會謝謝', '麻煩明天九點提醒我一下開會，謝謝你！']) {
+    const set = say(mind(MON_0955), text, MON_0955);
+    assert.equal(set.reply.text, '好，明天 09:00 提醒你「開會」。', text);
+    assert.deepEqual(reminderLines(set.state), ['開會@2026-12-08 09:00'], text);
+    assert.deepEqual(set.reply.suggestions, ['我有哪些提醒', '取消提醒開會'], text);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Seventh review: what is said to a question still open, and what an answer may touch.
+// ---------------------------------------------------------------------------
+test('a question about a reminder with no task takes a task with the time, never words that ask, decline or remark', () => {
+  const bare = say(mind(MON_0955), '設定提醒', MON_0955);
+  assert.equal(bare.reply.text, '好，要什麼時候提醒你？');
+  for (const [answer, line] of [
+    ['明天九點交作業', '交作業@2026-12-08 09:00'],
+    ['明天九點，交作業', '交作業@2026-12-08 09:00'],
+    ['明天九點不要忘記帶傘', '不要忘記帶傘@2026-12-08 09:00'],
+    ['晚上八點打給媽媽', '打給媽媽@2026-12-07 20:00'],
+    ['明天九點叫我起床', '起床@2026-12-08 09:00'],
+    ['後天交報告', '交報告@2026-12-09 09:00'],
+    ['明天九點', '時間到了@2026-12-08 09:00'],
+    ['明天九點可以嗎', '時間到了@2026-12-08 09:00'],
+  ])
+    assert.deepEqual(reminderLines(say(bare.state, answer, MON_0955 + MINUTE).state), [line], answer);
+  // A sentence that happens to hold a time sets nothing, and the question is closed by it.
+  for (const answer of [
+    '明天下雨嗎', '明天會下雨', '明天再說', '明天不行', '明天放假', '明天很忙', '明天九點有事', '明天是星期二', '今天好累', '明天九點了',
+    '明天九點是什麼課', '明天幾點上課', '明天九點還是十點', '明天九點帶傘可以嗎',
+  ]) {
+    const other = say(bare.state, answer, MON_0955 + MINUTE);
+    assert.deepEqual(reminderLines(other.state), [], answer);
+    assert.equal(other.state.asked, undefined, answer);
+    assert.equal(A.agentAskHeard(bare.state, answer, MON_0955 + MINUTE).asked, undefined, answer);
+  }
+});
+
+test('"cancel" or "never mind" said to a question still open drops that request, and no reminder that is set', () => {
+  const milk = say(mind(MON_0955), '明天九點提醒我買牛奶', MON_0955);
+  const asked = say(milk.state, '提醒我交作業', MON_0955 + MINUTE);
+  assert.equal(asked.reply.text, '好，「交作業」要什麼時候提醒你？');
+  const later = MON_0955 + 2 * MINUTE;
+  for (const text of [
+    '取消提醒', '取消', '取消吧', '算了', '算了啦', '不用了', '不要了', '先不要', '先不用', '不設了', '沒事了', '當我沒說', '算了，不用了', '好吧算了',
+    '不用提醒了', '不用提醒我了', '不用提醒我了，謝謝', '取消這個提醒', '取消剛剛那個提醒', '取消交作業的提醒', '取消作業的提醒',
+  ]) {
+    const dropped = say(asked.state, text, later);
+    assert.ok(dropped.reply, text);
+    assert.equal(dropped.reply.text, '好，「交作業」就先不設提醒。已經設好的提醒都沒有動。', text);
+    assert.deepEqual(dropped.reply.suggestions, ['我有哪些提醒'], text);
+    assert.deepEqual(reminderLines(dropped.state), ['買牛奶@2026-12-08 09:00'], text);
+    assert.equal(dropped.state.asked, undefined, text);
+    // The question is kept for it until it is answered, so the host's own "heard" does not close it first.
+    assert.equal(A.agentAskHeard(asked.state, text, later), asked.state, text);
+  }
+  assert.deepEqual(A.parseAgentAsk('取消提醒', later, asked.state), { type: 'remind_remove', removal: { all: false, topic: '', unnamed: true, pending: true } });
+  assert.deepEqual(A.parseAgentAsk('算了', later, asked.state), { type: 'remind_remove', removal: { all: false, topic: '', unnamed: true, pending: true } });
+  // With nothing set, there is nothing to say about the rest; a request with no task has no name to quote.
+  const alone = say(mind(MON_0955), '提醒我交作業', MON_0955);
+  const none = say(alone.state, '取消提醒', MON_0955 + MINUTE);
+  assert.equal(none.reply.text, '好，「交作業」就先不設提醒。');
+  assert.deepEqual(none.reply.suggestions, []);
+  assert.equal(say(say(mind(MON_0955), '設定提醒', MON_0955).state, '算了', MON_0955 + MINUTE).reply.text, '好，這個提醒就先不設。');
+  // A reminder that is set and named, or everything, is still what the sentence says.
+  assert.equal(say(asked.state, '取消買牛奶的提醒', later).reply.text, '好，取消了：「買牛奶」。');
+  assert.deepEqual(reminderLines(say(asked.state, '取消所有提醒', later).state), []);
+  assert.deepEqual(reminderLines(say(asked.state, '取消明天的提醒', later).state), []);
+  // Once the question has gone stale, "取消提醒" means the reminder that is set, as it always did.
+  const stale = say(asked.state, '取消提醒', MON_0955 + MINUTE + A.AGENT_ASKED_WINDOW_MS + 1);
+  assert.equal(stale.reply.text, '好，取消了：「買牛奶」（明天 09:00）。');
+  // With no question open these are not instructions at all, or are what they always were.
+  for (const text of ['算了', '不用了', '先不要', '當我沒說', '取消']) {
+    assert.equal(A.parseAgentAsk(text, later, milk.state), null, text);
+    assert.equal(A.parseAgentAsk(text, later), null, text);
+  }
+  assert.equal(A.parseAgentAsk('不用提醒我了', later, milk.state).type, 'pause');
+  // An intent that outlived its question removes nothing, and says so.
+  const outlived = A.answerAgentAsk(milk.state, { type: 'remind_remove', removal: { all: false, topic: '', unnamed: true, pending: true } }, later);
+  assert.equal(outlived.reply.text, '我沒有在等你回答的提醒，所以沒有取消任何東西。要取消已經設好的提醒，請說「取消提醒＋內容」。');
+  assert.deepEqual(reminderLines(outlived.state), ['買牛奶@2026-12-08 09:00']);
+});
+
+test('once is once: a repeat that was asked for is turned down with the answer', () => {
+  const daily = say(mind(MON_0955), '每天提醒我吃藥', MON_0955);
+  assert.deepEqual(daily.state.asked, { text: '吃藥', repeat: 'daily', at: MON_0955 });
+  for (const [answer, line] of [
+    ['明天一次就好', '吃藥@2026-12-08 09:00'],
+    ['只要明天', '吃藥@2026-12-08 09:00'],
+    ['明天就好', '吃藥@2026-12-08 09:00'],
+    ['週五就好', '吃藥@2026-12-11 09:00'],
+    ['這次就好，明天早上八點', '吃藥@2026-12-08 08:00'],
+    ['明天早上八點，一次就好', '吃藥@2026-12-08 08:00'],
+    ['只有今天晚上九點', '吃藥@2026-12-07 21:00'],
+    ['今晚九點而已', '吃藥@2026-12-07 21:00'],
+    // Only a clock: "就好" says the hour is fine, and the repeat stays.
+    ['早上八點就好', '吃藥@2026-12-08 08:00/daily'],
+    ['早上八點', '吃藥@2026-12-08 08:00/daily'],
+  ])
+    assert.deepEqual(reminderLines(say(daily.state, answer, MON_0955 + MINUTE).state), [line], answer);
+  assert.equal(say(daily.state, '明天一次就好', MON_0955 + MINUTE).reply.text, '好，明天 09:00 提醒你「吃藥」。\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。');
+});
+
+test('a time said after the assistant picked the hour moves that reminder instead of adding one', () => {
+  const set = say(mind(MON_0955), '明天提醒我交作業', MON_0955);
+  assert.equal(set.reply.text, '好，明天 09:00 提醒你「交作業」。\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。');
+  const first = openReminders(set.state)[0];
+  assert.deepEqual(set.state.asked, { text: '交作業', repeat: null, at: MON_0955, moves: first.id });
+  const later = MON_0955 + MINUTE;
+  for (const [answer, line, text] of [
+    ['十點', '交作業@2026-12-08 10:00', '好，改成明天 10:00 提醒你「交作業」。'],
+    ['改成十點', '交作業@2026-12-08 10:00', '好，改成明天 10:00 提醒你「交作業」。'],
+    ['十點好了', '交作業@2026-12-08 10:00', '好，改成明天 10:00 提醒你「交作業」。'],
+    ['早上八點提醒我', '交作業@2026-12-08 08:00', '好，改成明天 08:00 提醒你「交作業」。'],
+    // A small hour is the afternoon of the day it is set for.
+    ['三點', '交作業@2026-12-08 15:00', '好，改成明天 15:00 提醒你「交作業」。'],
+    ['十分鐘後', '交作業@2026-12-07 10:06', '好，改成今天 10:06 提醒你「交作業」。'],
+    ['每天十點', '交作業@2026-12-08 10:00/daily', '好，改成明天 10:00 提醒你「交作業」，之後每天同一時間都會提醒。'],
+  ]) {
+    const moved = say(set.state, answer, later);
+    assert.equal(moved.reply.text, text, answer);
+    assert.deepEqual(reminderLines(moved.state), [line], answer);
+    // A time that was said leaves nothing more to ask.
+    assert.equal(moved.state.asked, undefined, answer);
+    assert.equal(moved.state.reminders.some((item) => item.id === first.id && item.doneAt === null), false, answer);
+  }
+  // The hour is still the assistant's: it says so again, and stays ready for the next one.
+  for (const [answer, line, text, next] of [
+    ['晚上', '交作業@2026-12-08 20:00', '好，改成明天 20:00 提醒你「交作業」。', '交作業@2026-12-08 19:30'],
+    ['後天', '交作業@2026-12-09 09:00', '好，改成後天 09:00 提醒你「交作業」。', '交作業@2026-12-09 07:30'],
+  ]) {
+    const moved = say(set.state, answer, later);
+    assert.equal(moved.reply.text, `${text}\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。`, answer);
+    assert.deepEqual(reminderLines(moved.state), [line], answer);
+    assert.deepEqual(moved.state.asked, { text: '交作業', repeat: null, at: later, moves: openReminders(moved.state)[0].id }, answer);
+    // The hour said next is the one nearest to the hour it now has: half past seven in the evening, of an evening.
+    assert.deepEqual(reminderLines(say(moved.state, '七點半', later + MINUTE).state), [next], answer);
+  }
+  // Twelve, of a reminder the assistant put at nine in the morning, is noon.
+  assert.deepEqual(reminderLines(say(set.state, '十二點', later).state), ['交作業@2026-12-08 12:00']);
+  // The time it already has changes nothing, and the reply does not say it did.
+  const same = say(set.state, '九點就好', later);
+  assert.equal(same.reply.text, '「交作業」已經設在明天 09:00，沒有更動。');
+  assert.equal(openReminders(same.state)[0].id, first.id);
+  assert.equal(same.state.asked, undefined);
+  // A day said of a reminder set for a part of the day keeps that part, and a bare hour is an hour of that part.
+  const evening = say(mind(MON_0955), '明天晚上提醒我交作業', MON_0955);
+  assert.deepEqual(reminderLines(evening.state), ['交作業@2026-12-08 20:00']);
+  for (const [answer, line] of [
+    ['九點', '交作業@2026-12-08 21:00'], ['9點', '交作業@2026-12-08 21:00'], ['十點半', '交作業@2026-12-08 22:30'], ['十二點', '交作業@2026-12-09 00:00'],
+    // Said with its half of the day, or written out, it is what it says.
+    ['早上九點', '交作業@2026-12-08 09:00'], ['9:00', '交作業@2026-12-08 09:00'], ['下午三點', '交作業@2026-12-08 15:00'],
+  ])
+    assert.deepEqual(reminderLines(say(evening.state, answer, later).state), [line], answer);
+  assert.equal(say(evening.state, '八點', later).reply.text, '「交作業」已經設在明天 20:00，沒有更動。');
+  const afternoon = say(mind(MON_0955), '明天下午提醒我交作業', MON_0955);
+  assert.deepEqual(reminderLines(say(afternoon.state, '六點', later).state), ['交作業@2026-12-08 18:00']);
+  assert.deepEqual(reminderLines(say(afternoon.state, '兩點', later).state), ['交作業@2026-12-08 14:00']);
+  const tonight = say(mind(MON_0955), '今晚提醒我交作業', MON_0955);
+  assert.deepEqual(reminderLines(say(tonight.state, '十點', later).state), ['交作業@2026-12-07 22:00']);
+  assert.deepEqual(reminderLines(say(evening.state, '後天', later).state), ['交作業@2026-12-09 20:00']);
+  assert.deepEqual(reminderLines(say(evening.state, '週五', later).state), ['交作業@2026-12-11 20:00']);
+  assert.deepEqual(reminderLines(say(evening.state, '後天早上', later).state), ['交作業@2026-12-09 08:00']);
+  // A repeat it has stays, unless the answer turns it down.
+  const pills = say(mind(MON_0955), '每天早上提醒我吃藥', MON_0955);
+  assert.deepEqual(reminderLines(pills.state), ['吃藥@2026-12-08 08:00/daily']);
+  assert.deepEqual(reminderLines(say(pills.state, '九點', later).state), ['吃藥@2026-12-08 09:00/daily']);
+  assert.deepEqual(reminderLines(say(pills.state, '明天一次就好', later).state), ['吃藥@2026-12-08 08:00']);
+  // A reminder with no words of its own is moved the same way.
+  const nameless = say(mind(MON_0955), '明天叫我', MON_0955);
+  assert.equal(say(nameless.state, '十點', later).reply.text, '好，改成明天 10:00 提醒你。');
+  // Anything that is not only a time leaves it where it is: a request of its own, a task, a remark.
+  const other = say(set.state, '明天十點提醒我買牛奶', later);
+  assert.deepEqual(reminderLines(other.state), ['交作業@2026-12-08 09:00', '買牛奶@2026-12-08 10:00']);
+  for (const text of ['十點交報告', '我十點有課', '十點可以嗎？還是十一點', '算了', '好', '謝謝']) {
+    const kept = say(set.state, text, later);
+    assert.equal(kept.reply, null, text);
+    assert.deepEqual(reminderLines(kept.state), ['交作業@2026-12-08 09:00'], text);
+    assert.equal(kept.state.asked, undefined, text);
+  }
+  // "取消提醒" then means the reminder that was just set, as it always does.
+  assert.equal(say(set.state, '取消提醒', later).reply.text, '好，取消了：「交作業」（明天 09:00）。');
+  // Something else said in between, or five minutes, and a bare time is not for the device any more.
+  assert.equal(say(say(set.state, '今天天氣如何', later).state, '十點', later + MINUTE).reply, null);
+  assert.equal(say(set.state, '十點', MON_0955 + A.AGENT_ASKED_WINDOW_MS + 1).reply, null);
+  // Without the reminder in hand there is nothing to move.
+  assert.equal(A.parseAgentAsk('十點', later, { asked: set.state.asked }), null);
+  assert.equal(A.parseAgentAsk('十點', later, { asked: set.state.asked, reminders: [] }), null);
+  assert.equal(A.parseAgentAsk('十點', later, { asked: set.state.asked, reminders: [{ ...first, doneAt: later }] }), null);
+  // A time that was said in full leaves nothing open.
+  assert.equal(say(mind(MON_0955), '明天早上九點提醒我交作業', MON_0955).state.asked, undefined);
+});
+
+test('asking for quiet says that reminders the person set still ring', () => {
+  const quiet = say(mind(MON_0955), '不要提醒我', MON_0955);
+  assert.equal(quiet.reply.text, '好，今天 10:55 前我不會主動提醒。清單還是會更新，你隨時可以問我。');
+  assert.deepEqual(quiet.reply.suggestions, ['可以提醒我了']);
+  const milk = say(mind(MON_0955), '明天九點提醒我買牛奶', MON_0955);
+  const kept = say(milk.state, '不要提醒我', MON_0955 + 6 * MINUTE);
+  assert.equal(kept.reply.text, '好，今天 11:01 前我不會主動提醒。清單還是會更新，你隨時可以問我。\n你自己設的提醒照常會響；不要的話，請說「取消提醒＋內容」。');
+  assert.deepEqual(kept.reply.suggestions, ['可以提醒我了', '我有哪些提醒']);
+  assert.deepEqual(reminderLines(kept.state), ['買牛奶@2026-12-08 09:00']);
+});
+
+test('a cancel sentence that names a time names the date, so it means the same reminder after midnight', () => {
+  let state = say(mind(MON_0955), '明天早上九點提醒我交作業', MON_0955).state;
+  state = say(state, '後天早上九點提醒我交作業', MON_0955 + MINUTE).state;
+  const list = say(state, '我有哪些提醒', MON_0955 + 2 * MINUTE);
+  const offer = list.reply.suggestions.find((text) => /^取消\d/u.test(text));
+  assert.equal(offer, '取消12月8日 09:00 的提醒');
+  // Tapped five minutes into the next day, it still cancels the reminder of the 8th.
+  const TUE_0005 = at('2026-12-08T00:05:00+08:00');
+  assert.deepEqual(reminderLines(ask(state, offer, TUE_0005).state), ['交作業@2026-12-09 09:00']);
+  // Worded with 明天 it would have cancelled the other one.
+  assert.deepEqual(reminderLines(ask(state, '取消明天 09:00 的提醒', TUE_0005).state), ['交作業@2026-12-08 09:00']);
+});
+
+test('telling of a lapse is not asking to forget, and 不要記得 or thanks do not break what is named', () => {
+  let state = mind(MON_0955);
+  state = ask(state, '記住我對花生過敏', MON_0955).state;
+  state = ask(state, '記住我喜歡拿鐵', MON_0955).state;
+  state = ask(state, '記住我不喜歡香菜', MON_0955).state;
+  const held = state.memories.map((memory) => memory.text).sort();
+  for (const text of ['忘了說我對花生過敏', '忘了跟你說我明天請假', '忘記存檔', '忘了報名', '忘記選課', '忘了今天要考試', '忘了跟老師請假', '忘了我的學生證', '不要記得帶傘']) {
+    const told = say(state, text, MON_0955);
+    assert.equal(told.reply, null, text);
+    assert.deepEqual(told.state.memories.map((memory) => memory.text).sort(), held, text);
+  }
+  // What was forgotten to be said is never a memory to drop, with or without the state in hand.
+  for (const text of ['忘了說我對花生過敏', '忘了跟你說我明天請假', '忘記告訴你我搬家了', '忘了問你一件事']) assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+  // Asking to forget still works: something remembered, or a thing about the person said after 忘記.
+  for (const [text, left] of [
+    ['忘記我喜歡拿鐵', ['不喜歡香菜', '對花生過敏']],
+    ['忘了我喜歡拿鐵', ['不喜歡香菜', '對花生過敏']],
+    ['忘記我喜歡拿鐵，謝謝', ['不喜歡香菜', '對花生過敏']],
+    ['忘記我喜歡拿鐵 謝謝你', ['不喜歡香菜', '對花生過敏']],
+    ['不要記得我喜歡拿鐵', ['不喜歡香菜', '對花生過敏']],
+    ['別記得我喜歡拿鐵', ['不喜歡香菜', '對花生過敏']],
+    ['不用記得我對花生過敏', ['不喜歡香菜', '喜歡拿鐵']],
+  ]) {
+    const gone = say(state, text, MON_0955);
+    assert.ok(gone.reply, text);
+    assert.deepEqual(gone.state.memories.map((memory) => memory.text).sort(), left, text);
+  }
+  assert.deepEqual(A.parseAgentAsk('不要記得我喜歡拿鐵', MON_0955), { type: 'forget', query: '我喜歡拿鐵' });
+  assert.deepEqual(A.parseAgentAsk('忘記我喜歡拿鐵，謝謝', MON_0955), { type: 'forget', query: '我喜歡拿鐵' });
+  // Not remembered, and said as an instruction: the answer is that nothing of the kind is held.
+  assert.equal(say(state, '忘記我住男一舍', MON_0955).reply.text, '我沒有記住和「我住男一舍」有關的事。');
+  for (const text of ['請忘記存檔', '忘掉存檔', '忘記存檔這件事', '把存檔忘掉']) assert.equal(say(state, text, MON_0955).reply.text, '我沒有記住和「存檔」有關的事。', text);
+});
+
+test('a clause beside "stop watching" removes only the watch it names, and a name that ends in 吧 keeps it', () => {
+  const intern = say(mind(MON_0955), '幫我留意實習', MON_0955).state;
+  // One watch, and the clause is about something else: nothing goes, and the sentence that works is offered.
+  for (const text of ['獎學金找到了，不用再留意了', '不用留意了，獎學金已經公布了', '找到工作了，不用留意了']) {
+    const kept = say(intern, text, MON_0955);
+    assert.equal(kept.reply.text, '我目前留意的是「實習」，不確定你說的是不是這一項，所以沒有取消。要取消的話，請說「不用再留意實習了」。', text);
+    assert.deepEqual(kept.reply.suggestions, ['不用再留意實習了', '你在留意什麼'], text);
+    assert.equal(kept.state.watches.length, 1, text);
+    assert.equal(say(kept.state, kept.reply.suggestions[0], MON_0955).state.watches.length, 0, text);
+  }
+  for (const text of ['找到實習了，不用留意了', '不用留意了，我已經找到了', '找到了，不用再留意了', '算了不用留意了', '好啦不用留意實習了吧']) {
+    const gone = say(intern, text, MON_0955);
+    assert.equal(gone.reply.text, '好，不再留意：「實習」。', text);
+    assert.equal(gone.state.watches.length, 0, text);
+  }
+  // Several: the one the clause names goes; two named at once are asked about.
+  const both = say(intern, '幫我留意獎學金', MON_0955).state;
+  const named = say(both, '獎學金找到了，不用再留意了', MON_0955);
+  assert.equal(named.reply.text, '好，不再留意：「獎學金」。');
+  assert.deepEqual(named.state.watches.map((watch) => watch.terms[0]), ['實習']);
+  const unsure = say(both, '獎學金和實習都找到了，不用留意了', MON_0955);
+  assert.match(unsure.reply.text, /^你要我不再留意哪一項？/u);
+  assert.equal(unsure.state.watches.length, 2);
+  // A watch on a place whose name ends in 吧, beside one that starts the same.
+  for (const [bar, other, text] of [['爵士吧', '爵士音樂節', '取消留意爵士吧'], ['運動吧', '運動會', '不用留意運動吧'], ['清吧', '清潔', '取消留意清吧']]) {
+    let state = say(mind(MON_0955), `幫我留意${bar}`, MON_0955).state;
+    state = say(state, `幫我留意${other}`, MON_0955).state;
+    const gone = say(state, text, MON_0955);
+    assert.equal(gone.reply.text, `好，不再留意：「${bar}」。`, text);
+    assert.deepEqual(gone.state.watches.map((watch) => watch.terms[0]), [other], text);
+  }
 });

@@ -143,17 +143,37 @@ describe('agentDevicePort', () => {
     let state = rememberInAgentMind(mind(), { kind: 'note', text: '住在宿舍A棟', topic: 'dorm' }, 'told', NOW).state;
     state = rememberInAgentMind(state, { kind: 'preference', text: '我早上比較有空讀書', topic: 'study-time' }, 'told', NOW).state;
     const ids = Object.fromEntries(state.memories.map((memory) => [memory.text, memory.id]));
-    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual(['住在宿舍A棟']);
+    const none = { forgot: [], unsure: [] };
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual({ forgot: ['住在宿舍A棟'], unsure: [] });
+    expect(forget).toHaveBeenCalledWith([ids['住在宿舍A棟']]);
+    // The only note that holds the words is the one meant.
+    forget.mockClear();
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：宿舍')).toEqual({ forgot: ['住在宿舍A棟'], unsure: [] });
     expect(forget).toHaveBeenCalledWith([ids['住在宿舍A棟']]);
     // Nothing on the phone matches, or the sentence is not a forget: nothing is touched.
     forget.mockClear();
-    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：我是資工系')).toEqual([]);
-    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('記住：住在宿舍A棟')).toEqual([]);
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：我是資工系')).toEqual(none);
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('記住：住在宿舍A棟')).toEqual(none);
     // What the phone would never look up as a memory stays untouched here too.
-    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：我的密碼')).toEqual([]);
-    expect(agentDevicePort(value(mind(), { forget }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual([]);
-    expect(agentDevicePort(value(state, { forget, ready: false }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual([]);
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：我的密碼')).toEqual(none);
+    expect(agentDevicePort(value(mind(), { forget }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual(none);
+    expect(agentDevicePort(value(state, { forget, ready: false }))?.forgetMatching('忘記：住在宿舍A棟')).toEqual(none);
     expect(forget).not.toHaveBeenCalled();
+  });
+
+  it('leaves several notes that only hold the words alone and returns them, and forgets the one said in full', () => {
+    const forget = jest.fn();
+    let state = rememberInAgentMind(mind(), { kind: 'preference', text: '不吃牛肉', topic: 'dislike:吃牛肉' }, 'told', NOW).state;
+    state = rememberInAgentMind(state, { kind: 'preference', text: '喜歡吃牛肉麵', topic: 'like:吃牛肉麵' }, 'told', NOW).state;
+    state = rememberInAgentMind(state, { kind: 'note', text: '住在宿舍A棟', topic: 'dorm' }, 'told', NOW).state;
+    const ids = Object.fromEntries(state.memories.map((memory) => [memory.text, memory.id]));
+    // The account goes by the whole text; a word two notes share names neither of them.
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：牛肉')).toEqual({ forgot: [], unsure: ['不吃牛肉', '喜歡吃牛肉麵'] });
+    expect(forget).not.toHaveBeenCalled();
+    // Said in full, that one goes and the other stays.
+    expect(agentDevicePort(value(state, { forget }))?.forgetMatching('忘記：喜歡吃牛肉麵')).toEqual({ forgot: ['喜歡吃牛肉麵'], unsure: [] });
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect(forget).toHaveBeenCalledWith([ids['喜歡吃牛肉麵']]);
   });
 });
 

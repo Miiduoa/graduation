@@ -1,6 +1,6 @@
 import { agentPlainText } from '@campus/shared/src/agentPerception';
 import { parseAgentAsk } from '@campus/shared/src/agentAsk';
-import { agentMemoriesNamed } from '@campus/shared/src/agentLearning';
+import { agentMemoriesNamedOnly } from '@campus/shared/src/agentLearning';
 import type { AgentMindState } from '@campus/shared/src/agentMind';
 import type { AgentDevicePort, AgentDeviceRoute, AgentPerceptionValue } from './types';
 
@@ -94,15 +94,15 @@ export function agentDevicePort(perception: AgentPerceptionValue | null): AgentD
       return true;
     },
     forgetMatching: (text) => {
+      const none: { forgot: string[]; unsure: string[] } = { forgot: [], unsure: [] };
       const memories = perception.state?.memories ?? [];
-      if (!perception.ready || !memories.length) return [];
+      if (!perception.ready || !memories.length) return none;
       const intent = parseAgentAsk(text, Date.now(), perception.state);
-      if (!intent || intent.type !== 'forget') return [];
-      // The engine's own matching, so the phone forgets what it would forget when told directly.
-      const targets = agentMemoriesNamed(memories, intent.query);
-      if (!targets.length) return [];
-      perception.forget(targets.map((memory) => memory.id));
-      return targets.map((memory) => memory.text);
+      if (!intent || intent.type !== 'forget') return none;
+      // Same reading as the web's agentChatForgetTargets: one note is named, or none is touched.
+      const found = agentMemoriesNamedOnly(memories, intent.query);
+      if (found.named.length) perception.forget(found.named.map((memory) => memory.id));
+      return { forgot: found.named.map((memory) => memory.text), unsure: found.unsure.map((memory) => memory.text) };
     },
     situation: () => {
       if (!perception.ready || !perception.enabled || !learn()) return null;

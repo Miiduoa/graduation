@@ -318,62 +318,159 @@ const ANSWER_LEAD =
   /^(?:(?:好的?|好喔|好啊|嗯+|喔|哦|ok(?:ay)?|那就?|那麼|就|改成?|換成?|改到|在|於|大概|大約|差不多|應該是?|我想|可能|是)[，,、\s]*)+/iu;
 const ANSWER_TAIL = /[，,、\s]*(?:好了|就好|就行|就可以了?|(?:可以|好|行|ok)嗎|可以|吧|啦|喔|哦|啊|呀|囉|唷)+$/iu;
 
+/** What a caller passes of the assistant's state: the question it last asked, and what a sentence may point at. */
+type AskedState = Pick<AgentMindState, 'asked'> & Partial<Pick<AgentMindState, 'reminders' | 'memories'>>;
+
+/** The question the assistant last asked, while it is still fresh. */
+function openAsked(state: AskedState | null | undefined, now: number): AgentAskedReminder | null {
+  const asked = state?.asked;
+  if (!asked || typeof asked.text !== 'string' || !asked.text || typeof asked.at !== 'number') return null;
+  return Number.isFinite(now) && now >= asked.at && now - asked.at <= AGENT_ASKED_WINDOW_MS ? asked : null;
+}
+
+/** Said with the time, these turn a repeat down: "明天一次就好", "只要明天", "這次就好". */
+const ONLY_ONCE = /一次|這次|這一次|只要|只有|只(?=今|明|後|這|下|\d)|而已/gu;
+/** "明天就好" / "週五就行": that day is enough. After only a clock ("早上八點就好") it says the time is fine. */
+const IS_ENOUGH = /就好|就行|就可以/u;
+/** What the words are when they ask something instead of answering. */
+const NOT_AN_ANSWER =
+  /[?？]|[嗎呢]$|什麼|甚麼|啥|哪|多少|怎麼|怎樣|如何|為什麼|為何|是否|有沒有|是不是|要不要|會不會|能不能|可不可以|好不好|對不對|行不行|幾(?:點|號|天|個|次|月|時)/u;
+/** A clock that says which half of the day it is in: written out ("19:30"), or said with the part of the day. */
+const SAYS_WHICH_HALF = /[:：]|[ap]\.?m|早|清晨|上午|中午|下午|傍晚|晚|夜|凌晨|睡前/iu;
+/**
+ * What is left beside the time when it is not something to be reminded of: declining ("不行", "不是"), putting off
+ * ("再說"), or a remark ("很忙", "會下雨", "剛剛", "下課了"). "不要忘記帶傘" is a task.
+ */
+const NOT_A_TASK =
+  /^(?!(?:不要|別)忘)(?:不|沒|別|甭|再(?:說|看|想|決定|約|議|問|講|來)|很|太|超|蠻|滿|挺|非常|有點|有夠|比較|好(?:忙|累|煩|冷|熱|遠|難|像|啊|喔|的)|是(?!否)|對|行|可以|應該|可能|大概|也許|或許|算了|隨便|都(?:可以|行|好)|剛剛?|剛才|已經|才|就(?:好|行|這樣)|天氣|會?下雨|放假|停課|有(?:空|事)|會(?!議|考|面|談|客|報|費|員|場|計|診))|(?:再說|再看看|再決定|再想想|再約|而已|了)$/u;
+
 /**
  * The reminder a sentence completes when it answers the question the assistant last asked: the time the
  * assistant asked for, said by itself ("明天九點", "下課後", "每天早上八點吧") or as the request again with
  * still no task ("那明天九點提醒我"). A question about a reminder that had no task yet also takes the task
- * with the time ("明天九點交作業"). Null for anything else, and once the question is no longer fresh.
+ * with the time ("明天九點交作業"), but not words that ask, decline or remark ("明天下雨嗎", "明天再說").
+ * After a reminder was set at a time the assistant picked, the time said next is a new time for that one.
+ * Null for anything else, and once the question is no longer fresh.
  */
-function answerToAsked(input: string, now: number, asked: AgentAskedReminder | undefined): AgentReminderRequest | null {
-  if (!asked || typeof asked.text !== 'string' || !asked.text || typeof asked.at !== 'number') return null;
-  if (!Number.isFinite(now) || !(now >= asked.at) || now - asked.at > AGENT_ASKED_WINDOW_MS) return null;
-  const said = tidy(input).replace(ANSWER_LEAD, '').trim();
-  if (!said || said.length > 40) return null;
+function answerToAsked(input: string, now: number, state: AskedState | null | undefined): AgentReminderRequest | null {
+  const asked = openAsked(state, now);
+  if (!asked) return null;
+  // Without the reminder in hand there is nothing to move.
+  const reminders = Array.isArray(state?.reminders) ? state.reminders : [];
+  const moved = asked.moves ? (reminders.find((item) => !!item && item.id === asked.moves && item.doneAt === null) ?? null) : null;
+  if (asked.moves && !moved) return null;
+  const heard = tidy(input).replace(ANSWER_LEAD, '').trim();
+  if (!heard || heard.length > 40) return null;
   const flat = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
   const nameless = asked.text === AGENT_REMINDER_PLACEHOLDER;
-  const read = (sentence: string): AgentReminderRequest | null => {
-    const first = parseAgentReminderRequest(sentence, now);
+  // "每天提醒我吃藥" → "明天一次就好" / "明天就好": the repeat is turned down with the answer.
+  const day = parseAgentWhen(heard, now);
+  const once = new RegExp(ONLY_ONCE.source, 'u').test(heard) || (IS_ENOUGH.test(heard) && !!day && day.dayless !== true);
+  const repeating = once ? null : asked.repeat;
+  const said = once ? heard.replace(ONLY_ONCE, '').trim() : heard;
+  const read = (sentence: string, at: number): AgentReminderRequest | null => {
+    const first = parseAgentReminderRequest(sentence, at);
     // A repeat that was asked for stays: after "每天提醒我吃藥", "早上八點" is eight o'clock every day.
-    const request = asked.repeat && first && !first.repeat ? parseAgentReminderRequest(`${agentReminderRepeatLabel(asked.repeat)}${sentence}`, now) : first;
+    const request = repeating && first && !first.repeat ? parseAgentReminderRequest(`${agentReminderRepeatLabel(repeating)}${sentence}`, at) : first;
     if (!request || (request.at === null && request.anchor === null && !request.past)) return null;
     if (request.text === AGENT_REMINDER_PLACEHOLDER || (!nameless && flat(request.text) === flat(asked.text))) return request;
-    // "設定提醒" → "明天九點交作業": the task comes with the time. What is left must not hold a second time ("九點還是十點").
-    return nameless && request.text.length >= 2 && !parseAgentWhen(request.text, now) ? request : null;
+    // "設定提醒" → "明天九點交作業": the task comes with the time. What is left must not hold a second time
+    // ("九點還是十點"), and must be something to do. A reminder that is already set takes only a new time.
+    return nameless && !moved && request.text.length >= 2 && !parseAgentWhen(request.text, at) && !NOT_AN_ANSWER.test(heard) && !NOT_A_TASK.test(request.text)
+      ? request
+      : null;
   };
   // Said as a request, it is read as it stands; otherwise the words are the time ("明天九點吧", "提醒我" understood).
   const words = said.replace(ANSWER_TAIL, '').trim();
-  const found = /提醒|叫我|通知/u.test(said) ? read(said) : words ? (read(`${words}提醒我`) ?? read(`提醒我${words}`)) : null;
+  const asRequest = /提醒|叫我|通知/u.test(said);
+  const reading = (at: number) => (asRequest ? read(said, at) : words ? (read(`${words}提醒我`, at) ?? read(`提醒我${words}`, at)) : null);
+  let found = reading(now);
   if (!found) return null;
+  const when = moved && Number.isFinite(moved.at) ? parseAgentWhen(asRequest ? said : words, now) : null;
+  if (moved && when?.dayless === true) {
+    // "十點", after a reminder was set for tomorrow: ten o'clock on the day it is set for, when that is still ahead.
+    const sameDay = reading(agentDayStart(moved.at) - 1);
+    if (sameDay && sameDay.at !== null && sameDay.at > now) found = sameDay;
+    // "九點", of a reminder set for the evening, is nine in the evening, and "十二點" of one set for the
+    // morning is noon: of the hours a bare clock can mean, the one nearest to the hour the reminder has.
+    const at = found.at;
+    if (at !== null && found.exact && !SAYS_WHICH_HALF.test(asRequest ? said : words) && at - agentDayStart(at) < 12 * HOUR) {
+      const hours = [at, at + 12 * HOUR, ...(at === agentDayStart(at) ? [at + 24 * HOUR] : [])].filter((hour) => hour > now);
+      const nearest = hours.sort((a, b) => Math.abs(a - moved.at) - Math.abs(b - moved.at) || a - b)[0];
+      if (nearest !== undefined && nearest !== at) found = { ...found, at: nearest };
+    }
+  } else if (moved && when?.hourless === true && found.at !== null && !found.exact) {
+    // "後天", of a reminder set for the evening: the day changes, and the hour it has stays.
+    const kept = agentDayStart(found.at) + (moved.at - agentDayStart(moved.at));
+    if (kept > now) found = { ...found, at: kept };
+  }
   return {
     text: found.text === AGENT_REMINDER_PLACEHOLDER ? asked.text : agentPlainText(found.text, 80),
     at: found.at,
     exact: found.exact,
     past: found.past,
-    repeat: found.repeat ?? asked.repeat,
+    repeat: found.repeat ?? repeating,
     anchor: found.anchor,
     ...(found.unkept ? { unkept: found.unkept } : {}),
+    ...(moved ? { moves: moved.id } : {}),
   };
+}
+
+/** "算了" / "不用了" / "先不要" / "取消": never mind. It is an instruction only as the answer to a question still open. */
+const NEVER_MIND_WORD =
+  '(?:算了(?:吧|啦)?|不用了?|不必了?|不要了?|先不用了?|先不要了?|先不設了?|不設了?|不用設了?|(?:先)?(?:不用|不必|別|不要)(?:再)?(?:提醒|叫|通知)(?:我)?了?|取消(?:掉|好了)?|當我沒說|沒事了?|免了)';
+const NEVER_MIND = new RegExp(
+  `^(?:好吧?|嗯+|喔|哦)?[，,、\\s]*${NEVER_MIND_WORD}(?:[，,、\\s]*${NEVER_MIND_WORD}){0,2}(?:啦|吧|喔|哦|囉)?(?:[，,、\\s]*(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝))?$`,
+  'u',
+);
+
+/**
+ * What a sentence takes back when it is said to "要什麼時候提醒你？" and may mean the request being asked about,
+ * which was never set: never mind ("算了", "不用提醒了"), a removal that names nothing or points ("取消提醒",
+ * "取消這個提醒", "取消剛剛那個提醒"), or one that names what was asked about ("取消交作業的提醒"). Null for
+ * anything else, and for a reminder that is already set: "取消提醒" then means that one, as it always does.
+ */
+function droppingAsked(input: string, now: number, state: AskedState | null | undefined): Extract<AgentReminderRemoval, { all: false }> | null {
+  const asked = openAsked(state, now);
+  if (!asked || asked.moves) return null;
+  const q = tidy(input);
+  if (NEVER_MIND.test(q)) return { all: false, topic: '', unnamed: true, pending: true };
+  const removal = parseAgentReminderRemoval(q);
+  if (!removal || removal.all === true) return null;
+  const flat = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+  const pointing = removal.unnamed === true || removal.scope?.latest === 'this' || removal.scope?.latest === 'recent';
+  const topic = flat(removal.topic);
+  const naming =
+    removal.scope === undefined &&
+    removal.unnamed !== true &&
+    asked.text !== AGENT_REMINDER_PLACEHOLDER &&
+    topic.length >= 2 &&
+    (flat(asked.text).includes(topic) || topic.includes(flat(asked.text)));
+  return pointing || naming ? { ...removal, pending: true } : null;
 }
 
 /**
  * Something was said in a conversation on this device, whoever answers it. The question the assistant
- * left open ("要什麼時候提醒你？") stays open only for a sentence that answers it; anything else closes
- * it, so that a time said later, about something else, is never taken for the answer.
+ * left open ("要什麼時候提醒你？") stays open only for a sentence that answers it or takes it back; anything
+ * else closes it, so that a time said later, about something else, is never taken for the answer.
  */
 export function agentAskHeard(state: AgentMindState, sentence: string, now: number): AgentMindState {
   if (state.asked === undefined) return state;
-  return answerToAsked(sentence, now, state.asked) ? state : askInAgentMind(state, null, now);
+  return answerToAsked(sentence, now, state) || droppingAsked(sentence, now, state) ? state : askInAgentMind(state, null, now);
 }
 
 /**
  * `state` is the assistant's current state when the caller has it: a sentence that only answers the
  * question it last asked ("明天九點", after "要什麼時候提醒你？") is understood from it.
  */
-export function parseAgentAsk(input: string, now: number, state?: Pick<AgentMindState, 'asked'> | null): AgentAskIntent | null {
+export function parseAgentAsk(input: string, now: number, state?: AskedState | null): AgentAskIntent | null {
   if (typeof input !== 'string') return null;
   // Read first: "明天" alone would otherwise ask about tomorrow, and "明天九點" would be nothing at all.
-  const answered = state?.asked ? answerToAsked(input, now, state.asked) : null;
+  const answered = answerToAsked(input, now, state);
   if (answered) return { type: 'remind_add', request: answered };
+  // "取消提醒" / "算了", said to a question still open, is about the request that question was for.
+  const dropped = droppingAsked(input, now, state);
+  if (dropped) return { type: 'remind_remove', removal: dropped };
   const q = tidy(input);
   // "嗨" / "hello" / "nuni" are greetings that tidy() strips down to nothing.
   if (!q)
@@ -434,14 +531,19 @@ export function parseAgentAsk(input: string, now: number, state?: Pick<AgentMind
 
   if (!FORGET_COMPLAINT.test(bare) && FORGET_ALL.some((pattern) => pattern.test(bare))) return { type: 'forget_all' };
   // 刪掉/刪除 only reach memories when they say so: "刪除帳號" / "刪掉照片" / "把作業刪掉" are not about memory.
+  // "忘記我喜歡拿鐵，謝謝" / "忘記我喜歡拿鐵謝謝你": thanks at the end are not part of what is named, unless
+  // they are what was said ("我說謝謝").
+  const plain = bare
+    .replace(/(?<!說|講|聲|道|回覆|回|寫|傳|表達|表示)[，,、\s]*(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝|感恩|thanks|thx)$/iu, '')
+    .replace(/[，,、\s]+$/u, '');
   const fronted =
-    /^(?:請)?把(.{1,60}?)(?:的?(?:記憶|這件事|那件事))?(?:忘記|忘掉|忘了)(?:吧)?$/u.exec(bare) ??
-    /^(?:請)?把(.{1,60}?)(?:的?記憶|這件事|那件事)(?:刪掉|刪除)(?:吧)?$/u.exec(bare) ??
-    /^(?:請)?把(?:你記得的|你記住的)(.{1,60}?)(?:刪掉|刪除)(?:吧)?$/u.exec(bare);
+    /^(?:請)?把(.{1,60}?)(?:的?(?:記憶|這件事|那件事))?(?:忘記|忘掉|忘了)(?:吧)?$/u.exec(plain) ??
+    /^(?:請)?把(.{1,60}?)(?:的?記憶|這件事|那件事)(?:刪掉|刪除)(?:吧)?$/u.exec(plain) ??
+    /^(?:請)?把(?:你記得的|你記住的)(.{1,60}?)(?:刪掉|刪除)(?:吧)?$/u.exec(plain);
   const forget =
-    /^(?:請)?(?:你)?(?:忘記|忘掉|忘了|不要記住|不要記|別記住|別記|不用記住|不用記)(?:掉)?(?:我說過的|我說的|關於|有關)?[:：\s]*(.{1,60}?)(?:的?(?:記憶|這件事|那件事|事))?(?:吧)?$/u.exec(bare) ??
-    /^(?:請)?(?:你)?(?:刪掉|刪除)(?:掉)?(?:我說過的|我說的|你記得的|你記住的)?(?:關於|有關)?[:：\s]*(.{1,60}?)的?記憶(?:吧)?$/u.exec(bare) ??
-    /^(?:請)?(?:你)?(?:刪掉|刪除)(?:掉)?(?:你記得的|你記住的)[:：\s]*(.{1,60}?)(?:吧)?$/u.exec(bare) ??
+    /^(?:請)?(?:你)?(?:忘記|忘掉|忘了|不要記得|不要記住|不要記|別記得|別記住|別記|不用記得|不用記住|不用記)(?:掉)?(?:我說過的|我說的|關於|有關)?[:：\s]*(.{1,60}?)(?:的?(?:記憶|這件事|那件事|事))?(?:吧)?$/u.exec(plain) ??
+    /^(?:請)?(?:你)?(?:刪掉|刪除)(?:掉)?(?:我說過的|我說的|你記得的|你記住的)?(?:關於|有關)?[:：\s]*(.{1,60}?)的?記憶(?:吧)?$/u.exec(plain) ??
+    /^(?:請)?(?:你)?(?:刪掉|刪除)(?:掉)?(?:你記得的|你記住的)[:：\s]*(.{1,60}?)(?:吧)?$/u.exec(plain) ??
     fronted;
   // Said object-first, "都" and "的事" belong to the sentence: "把微積分的事都忘掉" names 微積分, "把京都忘掉" names 京都.
   // Whose words they were is not the topic either: "把我說過的關於宿舍的事都忘掉" names 宿舍.
@@ -452,19 +554,31 @@ export function parseAgentAsk(input: string, now: number, state?: Pick<AgentMind
         .replace(/的(?:事情|事)?$/u, '')
         .trim()
     : '';
+  // "忘了說我對花生過敏" / "忘記存檔" / "忘了今天要考試" tell of a lapse. Said plainly (no 請, 把, 吧, 忘掉, and no
+  // "關於" or "這件事" naming a memory), 忘了 and 忘記 ask for something to be forgotten when it is something
+  // that was remembered, or, after 忘記, a thing about the person ("忘記我喜歡拿鐵"); what was forgotten to
+  // be said or asked never is.
+  const lapse =
+    !!forget &&
+    forget !== fronted &&
+    /^(?:忘記|忘了)(?!掉|我說過的|我說的|關於|有關)/u.test(plain) &&
+    !/(?:吧|的?(?:記憶|這件事|那件事))$/u.test(plain) &&
+    (/^(?:說|講|跟|和|告訴|問|提到?)/u.test(forgotten) ||
+      (Array.isArray(state?.memories) && !agentMemoriesNamed(state.memories, forgotten).length && !(/^忘記/u.test(plain) && /^我/u.test(forgotten))));
   if (
     forget &&
     forgotten &&
+    !lapse &&
     !ASKING.test(forgotten) &&
     !FORGET_FEELING.test(forgotten) &&
     // "你忘了我對花生過敏" / "你忘記提醒我了" tell the assistant what it forgot. Asking it to forget says 請, or 忘掉.
-    !/^(?:你|妳)(?:忘了|忘記)/u.test(bare) &&
+    !/^(?:你|妳)(?:忘了|忘記)/u.test(plain) &&
     // "忘記帶傘" / "忘記交作業了" / "忘了提醒我交作業" / "忘記你是誰" report a lapse or ask something; they are not instructions.
     !/^(?:帶|拿|交|寫|做|去|你|妳|吃|關|開|鎖|繳|買|回|(?:提醒|通知|告訴)(?:我|你|妳))/u.test(forgotten) &&
     !/了$|密碼|帳號|帳密/u.test(forgotten) &&
     !FORGET_NOTHING_NAMED.test(forget[1].trim()) &&
     // "把提醒刪掉" is about a reminder or a watch, not about something remembered.
-    (/^(?:請)?(?:你)?(?:忘記|忘掉|忘了|不要記|別記|不用記)/u.test(bare) || !/(?:提醒|留意)(?:事項|項目|清單|列表)?(?:都|全部)?$/u.test(forget[1].trim())) &&
+    (/^(?:請)?(?:你)?(?:忘記|忘掉|忘了|不要記|別記|不用記)/u.test(plain) || !/(?:提醒|留意)(?:事項|項目|清單|列表)?(?:都|全部)?$/u.test(forget[1].trim())) &&
     !FORGET_UNNAMED.test(forgotten)
   )
     return { type: 'forget', query: forgotten };
@@ -797,7 +911,9 @@ function reminderTimes(request: AgentReminderRequest, now: number, tonight: bool
 function cancelSentence(live: readonly AgentReminder[], item: AgentReminder, now: number, otherwise: readonly string[] = []): string | null {
   const named = `取消提醒${item.text}`;
   // By when it is due: for a reminder whose words name nothing ("時間到了"), or say what another one says.
-  const timed = `取消${agentWhen(item.at, now).replace(/（[^）]*）/gu, ' ')} 的提醒`;
+  // The date is said as it is ("12月8日"), not as 明天: the sentence may be used after midnight.
+  const due = new Date(item.at + 8 * HOUR);
+  const timed = `取消${due.getUTCMonth() + 1}月${due.getUTCDate()}日 ${agentClock(item.at)} 的提醒`;
   const sentences = item.text === AGENT_REMINDER_PLACEHOLDER ? [...otherwise, timed, named] : [named, ...otherwise, timed];
   return (
     sentences.find((sentence) => {
@@ -915,7 +1031,39 @@ export function answerAgentAsk(
   now: number,
 ): { state: AgentMindState; reply: AgentAskReply } {
   // Whatever is said next closes the question the assistant last asked; an answer that asks again opens its own.
-  return answerAsk(state.asked === undefined ? state : askInAgentMind(state, null, now), intent, now);
+  const closed = state.asked === undefined ? state : askInAgentMind(state, null, now);
+  if (intent.type === 'remind_remove' && intent.removal.all !== true && intent.removal.pending === true) {
+    const dropped = dropAsked(state, closed, intent.removal, now);
+    if (dropped) return dropped;
+  }
+  return answerAsk(closed, intent, now);
+}
+
+/**
+ * "取消提醒" / "算了" said to "要什麼時候提醒你？": the request that was being asked about is dropped. It was
+ * never set, so there is nothing to remove, and no reminder that is set goes in its place. Null when the
+ * sentence names a reminder that is set ("取消交作業的提醒", with one about 交作業 on the list): that one is
+ * what it says.
+ */
+function dropAsked(
+  state: AgentMindState,
+  closed: AgentMindState,
+  removal: Extract<AgentReminderRemoval, { all: false }>,
+  now: number,
+): { state: AgentMindState; reply: AgentAskReply } | null {
+  const live = liveReminders(closed, now);
+  if (removal.unnamed !== true && removal.scope === undefined && agentRemindersMatching(live, removal, now).length) return null;
+  const asked = openAsked(state, now);
+  const set = live.some((item) => item.doneAt === null);
+  const suggestions = set ? ['我有哪些提醒'] : [];
+  // The question was answered or went stale in between: nothing was being asked, and nothing set is touched.
+  if (!asked || asked.moves)
+    return {
+      state: closed,
+      reply: reply(`我沒有在等你回答的提醒，所以沒有取消任何東西。${set ? '要取消已經設好的提醒，請說「取消提醒＋內容」。' : ''}`, { suggestions }),
+    };
+  const what = asked.text === AGENT_REMINDER_PLACEHOLDER ? '這個提醒就先不設' : `「${agentPlainText(asked.text, 40)}」就先不設提醒`;
+  return { state: closed, reply: reply(`好，${what}。${set ? '已經設好的提醒都沒有動。' : ''}`, { suggestions }) };
 }
 
 function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): { state: AgentMindState; reply: AgentAskReply } {
@@ -925,11 +1073,16 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
   switch (intent.type) {
     case 'pause': {
       const next = pauseAgentMind(state, intent.until, now);
+      // What the person set for a time is theirs to keep: it rings through the quiet, and the reply says so.
+      const ringing = liveReminders(next, now).some((item) => item.doneAt === null);
       return {
         state: next,
-        reply: reply(`好，${agentWhen(next.pausedUntil ?? intent.until, now)} 前我不會主動提醒。清單還是會更新，你隨時可以問我。`, {
-          suggestions: ['可以提醒我了'],
-        }),
+        reply: reply(
+          `好，${agentWhen(next.pausedUntil ?? intent.until, now)} 前我不會主動提醒。清單還是會更新，你隨時可以問我。${
+            ringing ? '\n你自己設的提醒照常會響；不要的話，請說「取消提醒＋內容」。' : ''
+          }`,
+          { suggestions: ['可以提醒我了', ...(ringing ? ['我有哪些提醒'] : [])] },
+        ),
       };
     }
     case 'resume':
@@ -980,6 +1133,24 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
               state.watches.length > 6 ? `等 ${state.watches.length} 項` : ''
             }。全部都不用的話，請說「取消所有留意」。`,
             { suggestions: [...offers, '取消所有留意'] },
+          ),
+        };
+      }
+      // "不用留意了，獎學金已經公布了", with one watch, on 實習: what was said beside it is not that watch, so it
+      // stays, and the sentence that does remove it is offered.
+      if (!targets.length && removal.all !== true && removal.unnamed === true && removal.aside && state.watches.length === 1) {
+        const only = state.watches[0];
+        const sentence = only.terms.length ? `不用再留意${only.terms[0]}了` : '';
+        const parsed = sentence ? parseAgentWatchRemoval(sentence) : null;
+        const found = parsed ? agentWatchesMatchingRemoval(state.watches, parsed) : [];
+        const sure = found.length === 1 && found[0].id === only.id;
+        return {
+          state,
+          reply: reply(
+            `我目前留意的是${label(only)}，不確定你說的是不是這一項，所以沒有取消。${
+              sure ? `要取消的話，請說「${sentence}」。` : '要取消的話，請說「取消所有留意」。'
+            }`,
+            { suggestions: [sure ? sentence : '取消所有留意', '你在留意什麼'] },
           ),
         };
       }
@@ -1067,7 +1238,8 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
       const again = intent.request.again === true && intent.request.text === AGENT_REMINDER_PLACEHOLDER ? lastReminded(state, now) : null;
       const request: AgentReminderRequest = again ? { ...intent.request, text: again } : intent.request;
       // The reminder a question is asked about is kept, so that an answer of only a time completes it.
-      const asking = () => askInAgentMind(state, { text: request.text, repeat: request.repeat }, now);
+      const asking = () =>
+        askInAgentMind(state, { text: request.text, repeat: request.repeat, ...(request.moves ? { moves: request.moves } : {}) }, now);
       // A request with no body ("記得叫我") carries the placeholder text, which is not worth quoting back.
       const bodyless = request.text === AGENT_REMINDER_PLACEHOLDER;
       const label = bodyless ? '' : `「${agentPlainText(request.text, 40)}」`;
@@ -1116,7 +1288,20 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
             suggestions: reminderTimes(request, now, false),
           }),
         };
-      const result = remindInAgentMind(state, { text: request.text, at, repeat: request.repeat }, now);
+      // "十點", said after a reminder was set at a time the assistant picked: that reminder is moved, not joined by another.
+      const moved = request.moves ? (liveReminders(state, now).find((item) => item.id === request.moves && item.doneAt === null) ?? null) : null;
+      // The time it already has ("九點就好", of one set for nine): nothing is changed, and the reply does not say it was.
+      if (moved && moved.at === at && (moved.repeat ?? null) === (request.repeat ?? null))
+        return {
+          state,
+          reply: reply(
+            `${label || '這個提醒'}已經設在${agentWhen(moved.at, now)}${
+              moved.repeat ? `（${agentReminderRepeatLabel(moved.repeat)}重複）` : ''
+            }，沒有更動。`,
+            { suggestions: ['我有哪些提醒'], basis: '提醒存在這台裝置' },
+          ),
+        };
+      const result = remindInAgentMind(moved ? cancelAgentReminders(state, [moved.id], now) : state, { text: request.text, at, repeat: request.repeat }, now);
       if (!result.reminder) {
         // Counted the way the list counts them, so the number matches what the user can cancel.
         const live = liveReminders(state, now);
@@ -1133,12 +1318,14 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
           ),
         };
       }
+      // A time the assistant picked can be changed by saying one: the reminder stays in mind for that.
+      const picked = !anchored && !request.exact && !request.anchor;
       const lines = [
-        `好，${agentWhen(result.reminder.at, now)} 提醒你${label}${
+        `好，${moved ? '改成' : ''}${agentWhen(result.reminder.at, now)} 提醒你${label}${
           result.reminder.repeat ? `，之後${agentReminderRepeatLabel(result.reminder.repeat)}同一時間都會提醒` : ''
         }。`,
         anchored,
-        !anchored && !request.exact && !request.anchor ? '你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。' : '',
+        picked ? '你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。' : '',
         unkept ? `${unkept}，所以這個只會提醒這一次。` : '',
         state.settings.enabled ? '' : '持續留意目前是關閉的，提醒不會跳出來；打開後我才能準時提醒。',
       ].filter(Boolean);
@@ -1146,7 +1333,9 @@ function answerAsk(state: AgentMindState, intent: AgentAskIntent, now: number): 
       // say the same ("時間到了" twice) are told apart by which was set last.
       const undoing = cancelSentence(liveReminders(result.state, now), result.reminder, now, ['取消剛剛設的提醒']);
       return {
-        state: result.state,
+        state: picked
+          ? askInAgentMind(result.state, { text: result.reminder.text, repeat: result.reminder.repeat, moves: result.reminder.id }, now)
+          : result.state,
         reply: reply(lines.join('\n'), {
           suggestions: ['我有哪些提醒', ...(undoing ? [undoing] : [])],
           basis: '提醒存在這台裝置',

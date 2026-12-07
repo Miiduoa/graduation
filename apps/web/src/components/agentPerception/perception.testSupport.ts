@@ -42,7 +42,7 @@ export function noticedMind(patch: Partial<AgentMindState['settings']> = {}, now
         checkedAt: now,
         signals: signals([
           agentSignal({ domain: 'coursework', key: 'w1', kind: 'assignment', title: '線性代數作業三', context: '線性代數',
-            state: 'open', dueAt: now + 20 * HOUR, href: '/courses/la/assignments/3' }),
+            state: 'open', dueAt: now + 20 * HOUR, href: '/school-courses' }),
         ]),
       },
     ],

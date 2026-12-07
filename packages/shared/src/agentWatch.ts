@@ -341,8 +341,12 @@ export function addAgentWatch(watches: readonly AgentWatch[], watch: AgentWatch)
 /**
  * `unnamed`: the sentence says to stop watching without saying what ("不用再留意了"). With one watch it
  * can only mean that one; with several it is asked which, and nothing is removed.
+ * `aside`: what another clause of such a sentence says, when it is more than a reason ("獎學金找到了，不用
+ * 再留意了"). The watch it names is the one meant; when it names something that is not watched, none is.
+ * `whole`: the topic with the 吧 the sentence ended in ("取消留意爵士吧"). A watch of that very name is the
+ * one meant; only without one is the 吧 tone.
  */
-export type AgentWatchRemoval = { all: true } | { all: false; topic: string; unnamed?: true };
+export type AgentWatchRemoval = { all: true } | { all: false; topic: string; unnamed?: true; aside?: string; whole?: string };
 
 /** A kind of item named on its own in a removal: "公告" / "活動" / "news". */
 const REMOVABLE_KIND = /^(?:消息|公告|通知|新聞|更新|活動|講座|作業|成績|訂單|announcements?|news|notifications?|events?)$/iu;
@@ -381,17 +385,40 @@ function nominalWatchRemoval(text: string): AgentWatchRemoval | null | undefined
   return !/[把被讓]/u.test(topic) ? { all: false, topic } : null;
 }
 
+/**
+ * "我已經找到了" / "找到了" / "不需要了" / "沒關係": a clause beside "不用留意了" that says why and names
+ * nothing. Anything else in that place may name what is meant ("獎學金找到了"), or something else entirely.
+ */
+const ASIDE_NAMES_NOTHING = new RegExp(
+  '^(?:因為|反正)?(?:我們?|你|妳|它|他|她|這個?|那個?)?(?:已經|都|早就|剛剛?|剛才|現在|目前|暫時|也|就|先|自己)*' +
+    '(?:找到|看到|知道|收到|拿到|查到|問到|申請到|報名|報到|買到|訂到|搶到|搞定|處理好|解決|弄好|用不到|不需要|不用|不必|不想要?|不要|沒差|沒關係|沒事|夠|好|可以|有|結束|過)?' +
+    '(?:了|啦|囉|喔|哦|吧|的)*$',
+  'u',
+);
+
 /** 不用再留意獎學金了 / 取消留意實習 / 全部都不用留意了 / 取消獎學金的留意 / 把所有留意都刪除 */
 export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null {
-  const text = agentPlainText(input, 120)
+  const said = agentPlainText(input, 120)
     .replace(/[。.!！~～\s]+$/u, '')
     // "不用留意了，謝謝" / "好，不用留意了": thanks and a word of acknowledgement are not what was being watched.
-    .replace(/[，,、\s]*(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝|感恩|thanks|thx)$/iu, '')
-    // A closing particle is tone ("取消留意獎學金吧"); "酒吧" and "網吧" are places.
-    .replace(/(?<=\S)(?:喔|哦|啦|囉|唷|(?<![酒網貼氧書水琴])吧)+$/u, '')
-    .replace(/^(?:好的?|好喔|好啊|嗯+|ok(?:ay)?|那就?|算了)[，,、\s]+/iu, '')
-    // "那就不用留意獎學金了": said to settle it, with no pause after.
-    .replace(/^(?:那就?|那麼)(?=不用|不必|別|不要|停止|取消)/u, '');
+    .replace(/[，,、\s]*(?:謝謝(?:你|妳|您)?|謝啦|謝了|感謝|感恩|thanks|thx)$/iu, '');
+  // A closing particle is tone ("取消留意獎學金吧"); "酒吧" and "網吧" are places.
+  const toneless = said.replace(/(?<=\S)(?:喔|哦|啦|囉|唷|(?<![酒網貼氧書水琴])吧)+$/u, '');
+  const removal = readWatchRemoval(toneless);
+  // "取消留意爵士吧" may name a 爵士吧: the name as it was said is kept beside the topic.
+  if (removal && removal.all !== true && removal.unnamed !== true && said === `${toneless}吧`) {
+    const full = readWatchRemoval(said);
+    if (full && full.all !== true && full.unnamed !== true && full.topic === `${removal.topic}吧`) return { ...removal, whole: full.topic };
+  }
+  return removal;
+}
+
+/** A removal read from a sentence whose thanks and closing tone are already taken off. */
+function readWatchRemoval(said: string): AgentWatchRemoval | null {
+  const text = said
+    .replace(/^(?:好的?|好喔|好啊|好啦|好吧|好了|嗯+|ok(?:ay)?|那就?|算了(?:吧|啦)?)[，,、\s]+/iu, '')
+    // "那就不用留意獎學金了" / "好啦不用留意了" / "算了不用留意了": said to settle it, with no pause after.
+    .replace(/^(?:那就?|那麼|好啦|好吧|好了|好的|算了(?:吧|啦)?)(?=不用|不必|別|不要|停止|取消|把)/u, '');
   if (!text || text.length > 80) return null;
   const nominal = nominalWatchRemoval(text);
   if (nominal !== undefined) return nominal;
@@ -407,9 +434,12 @@ export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null 
     topicFirst ??
     /^(?:please\s+)?(?:stop (?:watching|tracking)(?: for)?|take)\s+(.+?)(?:\s+off (?:the|my) list)?[.!\s]*$/iu.exec(text);
   if (!match) return null;
-  // "不用留意了，我已經找到了" / "找到了，不用再留意了": the other clause says why, not which watch.
-  if ((verbFirst && /^[，,、]/u.test(match[1].trim())) || (topicFirst && /[，,、]$/u.test(match[1].trim())))
-    return { all: false, topic: '', unnamed: true };
+  // "不用留意了，我已經找到了" / "找到了，不用再留意了": the other clause says why, not which watch. When it
+  // says more ("獎學金找到了，不用再留意了"), what it says is kept: it may name the watch, or something else.
+  if ((verbFirst && /^[，,、]/u.test(match[1].trim())) || (topicFirst && /[，,、]$/u.test(match[1].trim()))) {
+    const aside = match[1].replace(/^[，,、\s]+|[，,、\s]+$/gu, '');
+    return ASIDE_NAMES_NOTHING.test(aside) ? { all: false, topic: '', unnamed: true } : { all: false, topic: '', unnamed: true, aside };
+  }
   const named = match[1].trim().replace(/^(?:有關|關於)/u, '').replace(/^(?:相關)?的?|的$/gu, '').trim();
   const topic = named
     .replace(/(?:相關)?(?:的)?(?:消息|公告|通知|新聞|更新)$/u, '')
@@ -427,26 +457,47 @@ export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null 
 /** Watches the removal refers to. An unclear topic removes nothing. */
 export function agentWatchesMatchingRemoval(watches: readonly AgentWatch[], removal: AgentWatchRemoval): AgentWatch[] {
   if (removal.all === true) return [...watches];
-  if (removal.unnamed === true) return watches.length === 1 ? [...watches] : [];
-  const topic = normalize(removal.topic);
-  if (topic.length < 2) return [];
   // Spaced forms keep word edges, so "ai" is found in "ai news" but not in "email".
   const spaced = (value: string) => value.normalize('NFKC').toLowerCase();
   const contains = (haystack: string, needle: string) =>
     termMatches(spaced(haystack), needle) || termMatches(normalize(haystack), needle);
-  // A bare kind removes the watches confined to exactly the domains that kind stands for:
-  // "公告" removes an announcement watch, not an events watch that also covers announcements.
-  const kind = REMOVABLE_KIND.test(removal.topic.trim())
-    ? [...new Set(DOMAIN_HINTS.flatMap(([hint, hinted]) => (hint.test(removal.topic) ? hinted : [])))]
-    : [];
-  const sameDomains = (watch: AgentWatch) =>
-    kind.length > 0 &&
-    watch.domains.length === kind.length &&
-    watch.domains.every((domain) => kind.includes(domain));
-  return watches.filter(
-    (watch) =>
-      sameDomains(watch) ||
-      watch.terms.some((term) => contains(term, removal.topic) || contains(removal.topic, term)) ||
-      (!watch.terms.length && normalize(watch.text).includes(topic)),
-  );
+  if (removal.unnamed === true) {
+    const aside = removal.aside;
+    if (!aside) return watches.length === 1 ? [...watches] : [];
+    // "獎學金找到了，不用再留意了": the one watch the other clause names. One it does not name is never removed
+    // for it ("獎學金已經公布了" is not about a watch on 實習), and two named at once are asked about.
+    const named = watches.filter((watch) =>
+      watch.terms.length
+        ? watch.terms.some((term) => normalize(term).length >= 2 && contains(aside, term))
+        : normalize(watch.text).length >= 2 && normalize(aside).includes(normalize(watch.text)),
+    );
+    return named.length === 1 ? named : [];
+  }
+  const matching = (said: string): AgentWatch[] => {
+    const topic = normalize(said);
+    if (topic.length < 2) return [];
+    // A bare kind removes the watches confined to exactly the domains that kind stands for:
+    // "公告" removes an announcement watch, not an events watch that also covers announcements.
+    const kind = REMOVABLE_KIND.test(said.trim()) ? [...new Set(DOMAIN_HINTS.flatMap(([hint, hinted]) => (hint.test(said) ? hinted : [])))] : [];
+    const sameDomains = (watch: AgentWatch) =>
+      kind.length > 0 &&
+      watch.domains.length === kind.length &&
+      watch.domains.every((domain) => kind.includes(domain));
+    return watches.filter(
+      (watch) =>
+        sameDomains(watch) ||
+        watch.terms.some((term) => contains(term, said) || contains(said, term)) ||
+        (!watch.terms.length && normalize(watch.text).includes(topic)),
+    );
+  };
+  if (removal.whole) {
+    // "取消留意爵士吧": a watch on 爵士吧 is the one named, and a watch on 爵士音樂節 is not. Only when nothing
+    // watched goes by that name is the 吧 the tone of the sentence ("取消留意獎學金吧").
+    const whole = normalize(removal.whole);
+    const exact = watches.filter((watch) => watch.terms.some((term) => normalize(term) === whole));
+    if (exact.length) return exact;
+    const holding = watches.filter((watch) => watch.terms.some((term) => contains(term, removal.whole!)));
+    if (holding.length) return holding;
+  }
+  return matching(removal.topic);
 }

@@ -850,11 +850,16 @@ function V2Conversation({
           text += '\n這台裝置上記下的也一併清除了。';
         }
         // "忘記：…" also reaches the copy this device keeps of the same thing, and only says so when there is one.
-        // The line does not say "also": the account may have found nothing to delete.
-        const forgotten = awareness.kind === 'forget' && perception ? agentChatForgetTargets(perception, current) : [];
-        if (forgotten.length) {
-          perception?.forget(forgotten.map(memory => memory.id));
-          text += '\n這台裝置上記下的' + forgotten.map(memory => '「' + memory.text + '」').join('、') + '已經忘掉了。';
+        // The line does not say "also": the account may have found nothing to delete. Several notes that only
+        // hold the words are listed instead of forgotten: the account goes by the whole text, and so does this.
+        const named = awareness.kind === 'forget' && perception ? agentChatForgetTargets(perception, current) : null;
+        if (named?.forget.length) {
+          perception?.forget(named.forget.map(memory => memory.id));
+          text += '\n這台裝置上記下的' + named.forget.map(memory => '「' + memory.text + '」').join('、') + '已經忘掉了。';
+        } else if (named?.unsure.length) {
+          text += '\n這台裝置上記下的內容有 ' + named.unsure.length + ' 筆相近（' +
+            named.unsure.slice(0, 5).map(memory => '「' + memory.text + '」').join('、') + (named.unsure.length > 5 ? '等' : '') +
+            '），沒有刪除；要刪的話，請說出其中一筆的完整內容。';
         }
         setTurns(previous => [...previous, { question: current, taskProfile,
           reply: { answer: text, steps: [], cards: [], dataRead: true } }]);
@@ -1414,6 +1419,10 @@ function V2Conversation({
     if (!revisionConsent.current)
       return { ok: false, message: '舊提議已撤銷；模型同意已關閉，這次沒有送出新的預覽要求。' };
 
+    // Something was said to the conversation: a question this device left open ("要什麼時候提醒你？") is
+    // closed by it, so that a time typed later is not taken for its answer. The whole request is what was
+    // said: "改到明天九點" alone would read as that answer, and it was typed about the plan.
+    perception?.heard(current);
     busy.current = true;
     setPending(true);
     setError('');

@@ -18,6 +18,7 @@ const {
   upsertAgentMindMemory,
   findAgentMindMemories,
   agentMemoriesNamed,
+  agentMemoriesNamedOnly,
   agentMemoryKindLabel,
   rankAgentMindMemories,
   AGENT_MIND_MAX_MEMORIES,
@@ -474,6 +475,36 @@ test('a memory is named by its own words, or by the sentence it was learned from
   assert.deepEqual(agentMemoriesNamed(null, '男一舍'), []);
   assert.deepEqual(agentMemoriesNamed(sample, null), []);
   assert.deepEqual(agentMemoriesNamed([null, 42, { text: null }, sample[2]], '我住男一舍').map((m) => m.text), ['住在男一舍']);
+});
+
+test('where a part of a word is not enough, a memory is named by its whole text or by being the only one', () => {
+  const notes = [
+    memory('preference', '喜歡早上讀書', 'like:早上讀書'),
+    memory('preference', '不喜歡晚上讀書', 'like:晚上讀書'),
+    memory('note', '讀書會每週都出席', 'told:讀書會每週都出席'),
+    memory('note', '住在男一舍', 'residence'),
+  ];
+  const read = (query) => {
+    const found = agentMemoriesNamedOnly(notes, query);
+    return [found.named.map((m) => m.text), found.unsure.map((m) => m.text)];
+  };
+  // Several hold the words and none is the words: none is named, and they are given back to be chosen from.
+  assert.deepEqual(read('喜歡'), [[], ['喜歡早上讀書', '不喜歡晚上讀書']]);
+  assert.deepEqual(read('讀書'), [[], ['喜歡早上讀書', '不喜歡晚上讀書', '讀書會每週都出席']]);
+  // The whole text, with or without 我, punctuation or an adverb in front: that one, though another holds it too.
+  assert.deepEqual(read('喜歡早上讀書'), [['喜歡早上讀書'], []]);
+  assert.deepEqual(read('我喜歡早上讀書'), [['喜歡早上讀書'], []]);
+  assert.deepEqual(read('我比較喜歡早上讀書。'), [['喜歡早上讀書'], []]);
+  assert.deepEqual(read('不喜歡晚上讀書'), [['不喜歡晚上讀書'], []]);
+  // The only one that holds the words is the one meant.
+  assert.deepEqual(read('男一舍'), [['住在男一舍'], []]);
+  assert.deepEqual(read('讀書會'), [['讀書會每週都出席'], []]);
+  assert.deepEqual(read('我住男一舍'), [['住在男一舍'], []]);
+  // Nothing held, storage garbage and wrong types: nothing named, and nothing thrown.
+  assert.deepEqual(read('女一舍'), [[], []]);
+  assert.deepEqual(agentMemoriesNamedOnly(null, '讀書'), { named: [], unsure: [] });
+  assert.deepEqual(agentMemoriesNamedOnly(notes, null), { named: [], unsure: [] });
+  assert.equal(notes.length, 4);
 });
 
 test('agentMemoryKindLabel gives the Chinese label for each kind', () => {

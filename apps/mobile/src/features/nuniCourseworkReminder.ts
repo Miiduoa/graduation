@@ -55,13 +55,19 @@ export function isCourseworkReminderQuestion(question: string) {
  * Whether a reminder sentence typed after a list of assignments is about that list: it names no
  * assignment of its own ("提醒我交這份作業", "設定提醒", "取消提醒"), gives a position ("提醒我交第二份") or
  * a title that is on the list. Anything else it names, a time included, is not this list's to answer;
- * and a reply that listed no assignments (the course is not linked, say) is not such a list.
+ * and a reply that listed no assignments (the course is not linked, say, or nothing is still open)
+ * is not such a list: "this one" and "the second" have no row to be.
  */
 export function isListedCourseworkReminder(read: CourseworkRead | undefined, question: string): boolean {
   const request = reminderRequest(normalize(question));
   if (!request || read?.result.kind !== 'assignments') return false;
-  if (!request.ref || assignmentOrdinal(request.ref) !== null) return true;
-  return read.result.assignments.some((row) => normalize(row.title) === request.ref);
+  const { assignments } = read.result;
+  if (request.ref && assignmentOrdinal(request.ref) === null) {
+    return assignments.some((row) => normalize(row.title) === request.ref);
+  }
+  // The rows the reply showed, as answerCourseworkReminder counts them.
+  const shown = read.view?.ids;
+  return (shown ? assignments.filter((row) => shown.includes(row.id)) : assignments).length > 0;
 }
 
 /**

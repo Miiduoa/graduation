@@ -274,13 +274,14 @@ export async function askCampusAssistant(input: {
   // ("提醒我交第二份", "設定提醒", "取消這份作業的提醒"), is that assignment's own reminder: it follows the
   // deadline and whether the work was handed in, so the list's flow takes it as it did before the
   // phone had reminders of its own. With no such list in front, or when the sentence names something
-  // that is not on it ("提醒我交報告，明天早上八點", "取消吃藥的提醒"), the words are the phone's.
+  // that is not on it ("提醒我交報告，明天早上八點", "取消吃藥的提醒"), the words are the phone's. A reply
+  // that showed no assignment is no list: there is nothing "this one" could be, so the phone is asked.
   // "先不用提醒" while that reminder is being reviewed turns it down; it does not ask the phone for quiet.
   const listed = mode === 'device' ? input.messages[input.messages.length - 2] : undefined;
   const listFollowUp = listed?.role === 'assistant' && (
     (!!platform && !!listed.courseworkRead &&
       (isListedCourseworkReminder(listed.courseworkRead, question) || isCourseworkReminderDeclined(listed.courseworkRead, question))) ||
-    (!!listed.assignmentRead && isAssignmentReminderFollowUp(question)));
+    (!!listed.assignmentRead?.items.length && isAssignmentReminderFollowUp(question)));
   // A button-chosen follow-up (a coursework choice) belongs to the conversation, not to the phone.
   const deviceRoute: AgentDeviceRoute = perception && !input.courseworkChoice && !input.courseworkStudyChoice && !listFollowUp
     ? perception.route(original) : null;
@@ -360,10 +361,14 @@ export async function askCampusAssistant(input: {
     // 「忘記：…」 names one thing: the phone forgets its own copy too, and says so only when it had one.
     // Asked in the phone's own words, so 「請幫我忘記：…」 and 「刪除記憶：…」 reach it as well; the
     // phone's own checks (a password is never a memory to look up, and so on) still apply.
-    const forgotten = awarenessIntent.kind === 'forget' && !unreachable && perception
-      ? perception.forgetMatching(`忘記：${awarenessIntent.text}`) : [];
+    const named = awarenessIntent.kind === 'forget' && !unreachable && perception
+      ? perception.forgetMatching(`忘記：${awarenessIntent.text}`) : null;
     // "已經", not "也": the account may have had nothing by that name, and the line must stay true then.
-    const alsoForgot = forgotten.length ? `\n這支手機上記下的「${forgotten.join('」、「')}」已經忘掉了。` : '';
+    // The account goes by the whole text, so several phone notes that only hold the words are not
+    // deleted on a guess: they are named, and saying one in full forgets that one.
+    const alsoForgot = named?.forgot.length ? `\n這支手機上記下的「${named.forgot.join('」、「')}」已經忘掉了。`
+      : named?.unsure.length ? `\n這支手機上記下的內容有 ${named.unsure.length} 筆相近（「${named.unsure.slice(0, 5).join('」、「')}」${
+        named.unsure.length > 5 ? '等' : ''}），沒有刪除；要刪的話，請說出其中一筆的完整內容。` : '';
     return { ...result, source: 'device',
       ...(memories ? { content: `${result.content}\n\n這支手機上另外記得（不會同步到其他裝置）：${memories}` } : {}),
       ...(alsoCleared ? { content: `${result.content}${alsoCleared}` } : {}),

@@ -77,7 +77,7 @@ function port(over: Partial<AgentDevicePort> & { learnOn?: boolean } = {}) {
     heard: jest.fn((_text: string) => undefined),
     memoriesText: jest.fn(() => null as string | null),
     forgetAll: jest.fn(() => false),
-    forgetMatching: jest.fn((_text: string) => [] as string[]),
+    forgetMatching: jest.fn((_text: string) => ({ forgot: [] as string[], unsure: [] as string[] })),
     situation: jest.fn(() => null as string | null),
     ...rest,
   };
@@ -276,7 +276,7 @@ describe('the account memory and the phone', () => {
       platformTimetable: { accountId: awarenessAccount, isCurrent: () => true }, awareness, perception });
 
     const without = await ask('忘記：住在宿舍A棟', route(account(), port()));
-    const perception = port({ forgetMatching: jest.fn(() => ['住在宿舍A棟']) });
+    const perception = port({ forgetMatching: jest.fn(() => ({ forgot: ['住在宿舍A棟'], unsure: [] })) });
     const result = await ask('忘記：住在宿舍A棟', route(account(), perception));
     expect(perception.forgetMatching).toHaveBeenCalledWith('忘記：住在宿舍A棟');
     expect(result.tool).toBe('agent-awareness');
@@ -292,14 +292,25 @@ describe('the account memory and the phone', () => {
 
     // The account's other ways of saying it reach the phone too, in the phone's own words.
     for (const sentence of ['請幫我忘記：住在宿舍A棟', '刪除記憶：住在宿舍A棟']) {
-      const polite = port({ forgetMatching: jest.fn(() => ['住在宿舍A棟']) });
+      const polite = port({ forgetMatching: jest.fn(() => ({ forgot: ['住在宿舍A棟'], unsure: [] })) });
       const answer = await ask(sentence, route(account(), polite));
       expect(polite.forgetMatching).toHaveBeenCalledWith('忘記：住在宿舍A棟');
       expect(answer.content).toBe(`${without.content}\n這支手機上記下的「住在宿舍A棟」已經忘掉了。`);
     }
 
+    // Several phone notes only hold the words: none was deleted, and the reply names them instead.
+    const unsure = port({ forgetMatching: jest.fn(() => ({ forgot: [], unsure: ['不吃牛肉', '喜歡吃牛肉麵'] })) });
+    const listed = await ask('忘記：牛肉', route(account(), unsure));
+    expect(unsure.forgetMatching).toHaveBeenCalledWith('忘記：牛肉');
+    expect(listed.content).toMatch(/\n這支手機上記下的內容有 2 筆相近（「不吃牛肉」、「喜歡吃牛肉麵」），沒有刪除；要刪的話，請說出其中一筆的完整內容。$/);
+    expect(listed.content).not.toContain('已經忘掉了');
+    // More than five are not all read out.
+    const many = port({ forgetMatching: jest.fn(() => ({ forgot: [], unsure: ['甲一', '甲二', '甲三', '甲四', '甲五', '甲六'] })) });
+    expect((await ask('忘記：甲', route(account(), many))).content)
+      .toMatch(/\n這支手機上記下的內容有 6 筆相近（「甲一」、「甲二」、「甲三」、「甲四」、「甲五」等），沒有刪除；/);
+
     // Another memory command, or an account that could not be read, never forgets on the phone this way.
-    const other = port({ forgetMatching: jest.fn(() => ['住在宿舍A棟']) });
+    const other = port({ forgetMatching: jest.fn(() => ({ forgot: ['住在宿舍A棟'], unsure: [] })) });
     await ask('把記憶「住在宿舍A棟」改成「住在宿舍B棟」', route(account(), other));
     await ask('清除全部記憶', route(account(), other));
     await ask('記住：我是資工系', route(account(), other));
@@ -389,7 +400,8 @@ describe('questions the phone can answer from what it read', () => {
 
   test('in campus mode a question about events or announcements goes to the campus assistant', async () => {
     for (const question of ['今天有什麼活動', '最近有什麼新公告']) {
-      // The phone would read these as questions about the day, but it reads no events or announcements.
+      // The phone would read these as questions about the day; listing events and announcements is the
+      // campus assistant's (the phone only checks announcements against what it was asked to watch).
       expect(routeAgentDeviceAsk(question, { ready: true, learn: false, now: NOW })?.kind).toBe('read');
       const perception = port();
       const result = await ask(question, { mode: 'campus', perception });

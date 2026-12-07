@@ -1668,7 +1668,7 @@ test('claimAgentSources ignores a reader it could not store and a broken clock',
 test('stored page visits are read back under the same privacy rules as new visits', () => {
   const at = T('2026-12-07T10:00:00');
   const raw = JSON.parse(M.serializeAgentMind(fresh(at)));
-  const token = 'Ab3dEf6hIj9kLm2nOp5q';
+  const token = 'AbAbAbAbAbAbAbAbAbAb';
   raw.activity = [
     { at: at - 5 * MINUTE, area: 'messages', label: '王小明', href: '/dms/u_12345' },
     { at: at - 4 * MINUTE, area: 'timetable', label: '王小明的課表', href: `/timetable/s/${token}` },
@@ -2117,4 +2117,26 @@ test('a stored question that cannot be read is dropped without losing the rest o
   // A mind stored before there was such a thing reads as it always did.
   const { asked: _dropped, ...older } = raw;
   assert.equal('asked' in M.parseAgentMind(JSON.stringify(older), SCHOOL), false);
+});
+
+test('a question about a reminder that is already set carries which one, and only an id that can be one', () => {
+  const at = T('2026-12-07T09:55:00');
+  const set = M.remindInAgentMind(fresh(at), { text: '交作業', at: at + DAY }, at);
+  const id = set.reminder.id;
+  assert.match(id, /^rem_[0-9a-f]{16}$/u);
+  const asked = M.askInAgentMind(set.state, { text: '交作業', repeat: null, moves: id }, at);
+  assert.deepEqual(asked.asked, { text: '交作業', repeat: null, at, moves: id });
+  // Stored and read back as it is.
+  assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(asked), SCHOOL), asked);
+  // Anything that is not the id of a reminder is left out: the question is then about no reminder in particular.
+  for (const bad of ['', 'rem_123', 'rem_XYZ0000000000000', `${id}x`, ` ${id}`, 42, null, {}, ['rem_0000000000000000']]) {
+    const plain = M.askInAgentMind(set.state, { text: '交作業', repeat: null, moves: bad }, at);
+    assert.deepEqual(plain.asked, { text: '交作業', repeat: null, at }, JSON.stringify(bad));
+    const raw = JSON.parse(M.serializeAgentMind(asked));
+    const parsed = M.parseAgentMind(JSON.stringify({ ...raw, asked: { ...raw.asked, moves: bad } }), SCHOOL);
+    assert.deepEqual(parsed.asked, { text: '交作業', repeat: null, at }, JSON.stringify(bad));
+    assert.equal('moves' in parsed.asked, false, JSON.stringify(bad));
+  }
+  // A question with no such mark keeps the shape it always had.
+  assert.equal('moves' in M.askInAgentMind(set.state, { text: '交作業', repeat: null }, at).asked, false);
 });

@@ -1,5 +1,5 @@
 import { agentAskDefersToConversation, parseAgentAsk } from '@campus/shared/src/agentAsk';
-import { agentMemoriesNamed, type AgentMindMemory } from '@campus/shared/src/agentLearning';
+import { agentMemoriesNamedOnly, type AgentMindMemory } from '@campus/shared/src/agentLearning';
 import type { AgentPerceptionValue } from './AgentPerceptionContext';
 
 /** Sentences that tell the assistant to do something on this device, as opposed to asking what it sees. */
@@ -59,16 +59,22 @@ export function agentChatDefersToConversation(
 }
 
 /**
- * The notes on this device that a "忘記…" sentence names, found the way the device itself finds them
- * when it is told to forget. Empty when the sentence is not such an instruction or nothing matches.
+ * The notes on this device that a "忘記：…" sentence answered by the account also names. The account
+ * deletes only the memory whose whole text was said, so the device is as careful beside it: `forget` is
+ * the note that says exactly that, or the only one that holds the words. Several that merely hold them
+ * are `unsure`, and none of them is to be forgotten. Both empty when the sentence is not such an
+ * instruction or nothing matches.
  */
 export function agentChatForgetTargets(
   perception: Pick<AgentPerceptionValue, 'ready' | 'state'> | null,
   text: string,
   now = Date.now(),
-): AgentMindMemory[] {
+): { forget: AgentMindMemory[]; unsure: AgentMindMemory[] } {
+  const none = { forget: [], unsure: [] };
   const memories = perception?.state?.memories;
-  if (!memories?.length || agentChatRoute(perception, text, now) !== 'instruction') return [];
+  if (!memories?.length || agentChatRoute(perception, text, now) !== 'instruction') return none;
   const intent = parseAgentAsk(text, now, perception?.state);
-  return intent?.type === 'forget' ? agentMemoriesNamed(memories, intent.query) : [];
+  if (intent?.type !== 'forget') return none;
+  const found = agentMemoriesNamedOnly(memories, intent.query);
+  return { forget: found.named, unsure: found.unsure };
 }

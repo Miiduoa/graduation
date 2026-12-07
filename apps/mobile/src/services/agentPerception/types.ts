@@ -108,10 +108,13 @@ export type AgentDevicePort = {
   /** Forget everything the phone remembers about the user. False when it remembered nothing. */
   forgetAll(): boolean;
   /**
-   * Forget what the phone remembers that a 「忘記…」 sentence names, as the phone's own forget would.
-   * The texts forgotten; empty when the sentence is not a forget or nothing on the phone matches.
+   * Forget what the phone remembers that a 「忘記：…」 sentence names. The account it was said to goes by
+   * the whole text, so the phone forgets the one note named: the only one that holds the words, or the
+   * one whose whole text was said. `forgot` holds the texts forgotten; `unsure` the notes that merely
+   * hold the words, which were left alone. Both are empty when the sentence is not a forget or nothing
+   * on the phone matches.
    */
-  forgetMatching(text: string): string[];
+  forgetMatching(text: string): { forgot: string[]; unsure: string[] };
   /** buildAgentSituation for a local model prompt; null when there is none or learning is off. */
   situation(): string | null;
 };

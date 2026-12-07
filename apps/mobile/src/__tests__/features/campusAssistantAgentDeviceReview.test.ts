@@ -73,7 +73,7 @@ function port(over: Partial<AgentDevicePort> & { learnOn?: boolean } = {}) {
     heard: jest.fn((_text: string) => undefined),
     memoriesText: jest.fn(() => null as string | null),
     forgetAll: jest.fn(() => false),
-    forgetMatching: jest.fn((_text: string) => [] as string[]),
+    forgetMatching: jest.fn((_text: string) => ({ forgot: [] as string[], unsure: [] as string[] })),
     situation: jest.fn(() => null as string | null),
     ...rest,
   };
@@ -311,6 +311,34 @@ describe('a reminder asked right after a list of assignments', () => {
       expect(perception.ask).toHaveBeenCalledTimes(4);
     });
 
+    test.each([
+      // Nothing is still open: the reply showed no row, though the class has work that was handed in.
+      ['nothing still open', { ...listed,
+        result: { ...listed.result, assignments: [{ ...row, submittedAt: '2026-11-04T03:00:00Z' }] },
+        view: { kind: 'priority' as const, ids: [], message: '這次查到的作業裡，沒有仍收件的待繳作業。' } }],
+      ['no assignment at all', { ...listed, result: { ...listed.result, assignments: [] } }],
+    ] satisfies [string, CourseworkRead][])('a coursework reply that showed no row (%s) is no list: the words are the phone\'s', async (_name, empty) => {
+      const perception = port();
+      for (const sentence of ['提醒我交作業', '提醒我交這份作業', '提醒我交第二份', '取消提醒', '取消這份作業的提醒', '設定提醒']) {
+        const answered = await ask(sentence, { ...platformRoute, perception }, [{ role: 'assistant', content: '課程作業', courseworkRead: empty }]);
+        expect(answered).toMatchObject({ tool: 'agent-device', content: `這支手機的回答：${sentence}` });
+        expect(answered.courseworkRead).toBeUndefined();
+      }
+      expect(perception.ask).toHaveBeenCalledTimes(6);
+    });
+
+    test('a title on the list is still the list\'s, whichever rows the reply showed', async () => {
+      const perception = port();
+      // Only the second row was shown; the first is named by its title.
+      const shown: CourseworkRead = { ...listed, view: { kind: 'priority', ids: ['b'], message: '先交這一份。' } };
+      const result = await ask('提醒我交設計報告', { ...platformRoute, perception }, [{ role: 'assistant', content: '課程作業', courseworkRead: shown }]);
+      expect(result.courseworkRead?.view).toMatchObject({ kind: 'reminder', action: 'set', step: 'review', ids: ['a'] });
+      // "This one" is the row that was shown.
+      const one = await ask('提醒我交這份作業', { ...platformRoute, perception }, [{ role: 'assistant', content: '課程作業', courseworkRead: shown }]);
+      expect(one.courseworkRead?.view).toMatchObject({ kind: 'reminder', action: 'set', step: 'review', ids: ['b'] });
+      expect(perception.ask).not.toHaveBeenCalled();
+    });
+
     test('「先不用提醒」 while a reminder is being reviewed turns that reminder down, and is the phone\'s anywhere else', async () => {
       const perception = port();
       const review = await afterList('提醒我交第二份', perception);
@@ -373,6 +401,45 @@ describe('a reminder asked right after a list of assignments', () => {
         expect(own).toMatchObject({ tool: 'agent-device', content: '這支手機的回答：提醒我明天早上八點交報告' });
         // With no list in front, 「設定提醒」 asks the phone for one of its own.
         expect((await ask('設定提醒', { senseSnapshot, perception })).tool).toBe('agent-device');
+        expect(localLLM.generate).not.toHaveBeenCalled();
+      } finally {
+        jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
+        jest.useRealTimers();
+      }
+    });
+
+    test('a place on the list names the assignment, and a list that showed nothing is no list', async () => {
+      jest.useFakeTimers({ now: new Date(NOW) });
+      try {
+        jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: false });
+        const perception = port();
+        const senseSnapshot = snapshot();
+        const opening = '資料庫的期中報告什麼時候交？';
+        const first = await ask(opening, { senseSnapshot, perception });
+        expect(first.assignmentRead?.items).toEqual([items[1], items[0]]);
+        const history: CampusAssistantMessage[] = [{ role: 'user', content: opening },
+          { role: 'assistant', content: first.content, assignmentRead: first.assignmentRead }];
+        // The second on the list, with the reminder asked for in the same breath.
+        for (const sentence of ['提醒我交第二份', '提醒我交第二份作業', '請幫我提醒我要交第2份']) {
+          const result = await ask(sentence, { senseSnapshot, perception }, history);
+          expect(result.assignmentRead).toMatchObject({ items: [items[0]], reviewReminder: true });
+          expect(result.content).toContain('資料庫管理｜期中報告');
+          expect(result.tool).not.toBe('agent-device');
+        }
+        // A place the list does not have is said so; the phone is not asked to remind of "交第五份".
+        const beyond = await ask('提醒我交第五份', { senseSnapshot, perception }, history);
+        expect(beyond.content).toBe('上次只列出 2 筆作業，請選擇清單內的編號。');
+        expect(perception.ask).not.toHaveBeenCalled();
+        // With a time of its own the sentence is the phone's.
+        const timed = await ask('提醒我交第二份，明天早上八點', { senseSnapshot, perception }, history);
+        expect(timed).toMatchObject({ tool: 'agent-device', content: '這支手機的回答：提醒我交第二份，明天早上八點' });
+        // A reply that listed nothing leaves nothing "this one" could be: the phone asks when.
+        const nothing: CampusAssistantMessage[] = [{ role: 'user', content: opening },
+          { role: 'assistant', content: '沒有符合的待交作業。', assignmentRead: { ...first.assignmentRead!, items: [] } }];
+        for (const sentence of ['提醒我交作業', '提醒我交這份作業', '設定提醒', '提醒我交第二份']) {
+          const result = await ask(sentence, { senseSnapshot, perception }, nothing);
+          expect(result).toMatchObject({ tool: 'agent-device', content: `這支手機的回答：${sentence}` });
+        }
         expect(localLLM.generate).not.toHaveBeenCalled();
       } finally {
         jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });

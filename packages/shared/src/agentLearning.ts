@@ -584,6 +584,23 @@ export function agentMemoriesNamed(memories: readonly AgentMindMemory[], query: 
   return said ? memories.filter(isMemoryLike).filter((memory) => memory.topic === said.topic && memory.text === said.text) : [];
 }
 
+/**
+ * The memories a sentence names where forgetting must not go by a part of a word ("忘記：喜歡", with
+ * "喜歡早上讀書" and "不喜歡晚上讀書" both held): the one whose whole text was said, or the only one that
+ * holds the words. Several that merely hold them are `unsure`, and none of them is named.
+ */
+export function agentMemoriesNamedOnly(
+  memories: readonly AgentMindMemory[],
+  query: string,
+): { named: AgentMindMemory[]; unsure: AgentMindMemory[] } {
+  const held = agentMemoriesNamed(memories, query);
+  if (held.length <= 1) return { named: held, unsure: [] };
+  // "我喜歡早上讀書" is the whole of "喜歡早上讀書".
+  const said = new Set([topicOf(query), topicOf(query.replace(/^\s*我/u, ''))]);
+  const whole = held.filter((memory) => said.has(topicOf(memory.text)));
+  return whole.length ? { named: whole, unsure: [] } : { named: [], unsure: held };
+}
+
 const KIND_LABEL: Record<AgentMindMemoryKind, string> = { preference: '偏好', goal: '目標', note: '關於你' };
 
 export function agentMemoryKindLabel(kind: AgentMindMemoryKind): string {

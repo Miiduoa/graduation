@@ -107,8 +107,11 @@ export type AgentMindSettings = {
 
 export type AgentKindStats = { raised: number; opened: number; dismissed: number };
 
-/** A reminder the assistant asked a time for, and when it asked. */
-export type AgentAskedReminder = { text: string; repeat: AgentReminderRepeat | null; at: number };
+/**
+ * A reminder the assistant asked a time for, and when it asked. With `moves` it is one already set, at a time
+ * the assistant picked ("你沒說幾點，我先抓這個時間"): a time said next moves that reminder instead of naming a new one.
+ */
+export type AgentAskedReminder = { text: string; repeat: AgentReminderRepeat | null; at: number; moves?: string };
 
 export type AgentMindState = {
   version: 1;
@@ -438,7 +441,7 @@ export function remindInAgentMind(
  */
 export function askInAgentMind(
   state: AgentMindState,
-  asked: { text: string; repeat?: AgentReminderRepeat | null } | null,
+  asked: { text: string; repeat?: AgentReminderRepeat | null; moves?: string } | null,
   now: number,
 ): AgentMindState {
   if (!asked) {
@@ -449,15 +452,22 @@ export function askInAgentMind(
   }
   const at = instant(now);
   if (at === null) return state;
+  const moves = reminderIdOf(asked.moves);
   return {
     ...state,
     asked: {
       text: agentPlainText(asked.text, 80) || AGENT_REMINDER_PLACEHOLDER,
       repeat: oneOf(asked.repeat, ['daily', 'weekdays', 'weekly'] as const),
       at,
+      ...(moves ? { moves } : {}),
     },
     updatedAt: stampOf(state, now),
   };
+}
+
+/** A reminder's id as this device writes them, or '' for anything else. */
+function reminderIdOf(value: unknown): string {
+  return typeof value === 'string' && /^rem_[0-9a-f]{16}$/u.test(value) ? value : '';
 }
 
 export function cancelAgentReminders(state: AgentMindState, ids: readonly string[], now: number): AgentMindState {
@@ -1115,7 +1125,8 @@ function parseAsked(value: unknown): AgentAskedReminder | null {
   const text = row ? agentPlainText(row.text, 80) : '';
   const at = row ? instant(row.at) : null;
   if (!row || !text || at === null) return null;
-  return { text, repeat: oneOf(row.repeat, ['daily', 'weekdays', 'weekly'] as const), at };
+  const moves = reminderIdOf(row.moves);
+  return { text, repeat: oneOf(row.repeat, ['daily', 'weekdays', 'weekly'] as const), at, ...(moves ? { moves } : {}) };
 }
 
 /**

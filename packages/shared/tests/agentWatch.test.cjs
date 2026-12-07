@@ -1100,9 +1100,14 @@ test('thanks, a word of acknowledgement and closing particles are not the topic 
   const named = [
     '不用再留意獎學金了，謝謝', '不用再留意獎學金了謝謝', '不用再留意獎學金了，謝謝你', '不用再留意獎學金了 thanks', '好，不用再留意獎學金了',
     '好的，不用再留意獎學金了', '嗯，取消留意獎學金', '嗯嗯 取消留意獎學金', 'ok 不用再留意獎學金了', 'OK，不用再留意獎學金了', '算了，不用留意獎學金了',
-    '那就不用留意獎學金了', '那不用留意獎學金了', '取消留意獎學金吧', '別再留意獎學金了啦', '不用再留意獎學金了喔', '不用再留意獎學金囉',
+    '那就不用留意獎學金了', '那不用留意獎學金了', '別再留意獎學金了啦', '不用再留意獎學金了喔', '不用再留意獎學金囉', '不用再留意獎學金了吧',
+    // Words that settle it, run on with no pause after them.
+    '好啦不用留意獎學金了', '好啦，不用留意獎學金了', '好吧，不用留意獎學金了', '好了不用再留意獎學金了', '算了不用留意獎學金了', '算了吧，不用留意獎學金了',
   ];
   for (const text of named) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '獎學金' }, text);
+  // A 吧 right after the name may be the end of the name: the name as it was said is kept beside the topic.
+  assert.deepEqual(W.parseAgentWatchRemoval('取消留意獎學金吧'), { all: false, topic: '獎學金', whole: '獎學金吧' });
+  assert.deepEqual(W.parseAgentWatchRemoval('不用留意運動吧'), { all: false, topic: '運動', whole: '運動吧' });
   // A place whose name ends like a particle keeps its name.
   assert.deepEqual(W.parseAgentWatchRemoval('不用再留意酒吧了'), { all: false, topic: '酒吧' });
   assert.deepEqual(W.parseAgentWatchRemoval('取消留意酒吧'), { all: false, topic: '酒吧' });
@@ -1110,10 +1115,59 @@ test('thanks, a word of acknowledgement and closing particles are not the topic 
   const unnamed = [
     '不用再留意了，謝謝', '好的，取消留意', '取消留意，謝謝你', '不用留意了喔，謝謝', '取消留意囉', '那不用留意了',
     // The other clause says why, not which.
-    '不用留意了，我已經找到了', '找到了，不用再留意了', '獎學金，不用留意了', '不用留意了，獎學金',
+    '不用留意了，我已經找到了', '找到了，不用再留意了', '不用留意了，沒關係', '我不需要了，不用留意了', '算了不用留意了', '好啦不用留意了',
   ];
   for (const text of unnamed) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '', unnamed: true }, text);
+  // When the other clause says more than why, what it says is kept: it may name the watch, or something else.
+  for (const [text, aside] of [
+    ['獎學金，不用留意了', '獎學金'], ['不用留意了，獎學金', '獎學金'], ['獎學金找到了，不用再留意了', '獎學金找到了'],
+    ['不用留意了，獎學金已經公布了', '獎學金已經公布'], ['找到工作了，不用留意了', '找到工作了'],
+  ])
+    assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '', unnamed: true, aside }, text);
   // Words that only settle something, with no watch in them, remove nothing.
   for (const text of ['謝謝你留意獎學金', '好，留意獎學金', '不用了謝謝', '算了', '好的謝謝', '那就這樣吧', '那就取消吧', '謝謝', '好'])
     assert.equal(W.parseAgentWatchRemoval(text), null, text);
+});
+
+test('a clause beside "stop watching" removes only the watch it names', () => {
+  const scholarship = watchFor('幫我留意獎學金');
+  const intern = watchFor('幫我留意實習');
+  const ids = (list, text) => W.agentWatchesMatchingRemoval(list, W.parseAgentWatchRemoval(text)).map((item) => item.id);
+  // One watch, and the clause is about something else: it stays.
+  for (const text of ['獎學金找到了，不用再留意了', '不用留意了，獎學金已經公布了', '找到工作了，不用留意了', '獎學金，不用留意了'])
+    assert.deepEqual(ids([intern], text), [], text);
+  // The clause names it, or only says why: it goes.
+  for (const text of ['找到實習了，不用留意了', '實習，不用留意了', '不用留意了，我已經找到了', '找到了，不用再留意了', '不用留意了，沒關係'])
+    assert.deepEqual(ids([intern], text), [intern.id], text);
+  // Several watches: the one named goes; none named, or two at once, is asked about.
+  assert.deepEqual(ids([scholarship, intern], '獎學金找到了，不用再留意了'), [scholarship.id]);
+  assert.deepEqual(ids([scholarship, intern], '不用留意了，實習'), [intern.id]);
+  assert.deepEqual(ids([scholarship, intern], '獎學金和實習都找到了，不用留意了'), []);
+  assert.deepEqual(ids([scholarship, intern], '找到工作了，不用留意了'), []);
+  assert.deepEqual(ids([scholarship, intern], '不用留意了，我已經找到了'), []);
+  assert.deepEqual(ids([], '獎學金找到了，不用再留意了'), []);
+});
+
+test('a name that ends in 吧 is tried as it was said before the 吧 is taken for tone', () => {
+  const ids = (list, text) => W.agentWatchesMatchingRemoval(list, W.parseAgentWatchRemoval(text)).map((item) => item.id);
+  const pairs = [
+    ['幫我留意爵士吧', '幫我留意爵士音樂節', '取消留意爵士吧'],
+    ['幫我留意運動吧', '幫我留意運動會', '不用留意運動吧'],
+    ['幫我留意清吧', '幫我留意清潔', '取消留意清吧'],
+  ];
+  for (const [bar, other, text] of pairs) {
+    const named = watchFor(bar);
+    const kept = watchFor(other);
+    assert.deepEqual(ids([named, kept], text), [named.id], text);
+    assert.deepEqual(ids([kept, named], text), [named.id], text);
+  }
+  // Nothing watched goes by that name: the 吧 was tone, and the topic is matched as before.
+  const scholarship = watchFor('幫我留意獎學金');
+  const application = watchFor('幫我留意獎學金申請');
+  assert.deepEqual(ids([scholarship], '取消留意獎學金吧'), [scholarship.id]);
+  assert.deepEqual(ids([application], '取消留意獎學金吧'), [application.id]);
+  // A watch on the shorter word and one on the name that ends in 吧: the name said is the one meant.
+  const jazz = watchFor('幫我留意爵士');
+  const jazzBar = watchFor('幫我留意爵士吧');
+  assert.deepEqual(ids([jazz, jazzBar], '取消留意爵士吧'), [jazzBar.id]);
 });
