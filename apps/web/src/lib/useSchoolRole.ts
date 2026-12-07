@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { activeSchoolMembershipRole } from '@campus/shared/src/schoolMembership';
 import { getDb, isFirebaseConfigured } from '@/lib/firebase';
 
 export type SchoolRole = 'student' | 'teacher' | 'admin' | 'editor' | 'vendor' | string;
@@ -61,12 +62,8 @@ export function useSchoolRoleState(
             return;
           }
           const member = snapshot.exists() ? snapshot.data() : null;
-          // Legacy memberships predate status; explicit non-active states remain blocked.
-          const active = member && (member.status === undefined || member.status === 'active');
-          update({
-            status: 'ready',
-            role: active && typeof member.role === 'string' ? member.role : null,
-          });
+          // 與 Firestore 規則、functions、App 同一條規則：沒有 status 的舊資料也視為無效。
+          update({ status: 'ready', role: activeSchoolMembershipRole(member, schoolId) });
         },
         () => update({ status: 'error', role: null }),
       );

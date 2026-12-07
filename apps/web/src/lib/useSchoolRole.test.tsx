@@ -71,15 +71,16 @@ it('does not expose a work role from pending, missing, cached, or locally edited
 });
 
 it.each(['admin', 'editor', 'teacher', 'student'])(
-  'preserves the server-confirmed legacy %s role while honoring explicit revocation',
+  'does not expose a legacy %s role without status, and honors explicit revocation',
   (role) => {
     const { result } = renderHook(() => useSchoolRoleState('account-a', 'school-a'));
     act(() => state.listeners[0].next(snapshot({ role }, true)));
     expect(result.current).toMatchObject({ status: 'loading', role: null });
     act(() => state.listeners[0].next(snapshot({ role }, false, true)));
     expect(result.current).toMatchObject({ status: 'loading', role: null });
+    // 沒有 status 的舊 membership 與 Firestore 規則一致，視為無效（fail closed）。
     act(() => state.listeners[0].next(snapshot({ role })));
-    expect(result.current).toMatchObject({ status: 'ready', role });
+    expect(result.current).toMatchObject({ status: 'ready', role: null });
     for (const status of ['inactive', 'pending', 'disabled', 'deleted', 'suspended']) {
       act(() => state.listeners[0].next(snapshot({ role, status })));
       expect(result.current).toMatchObject({ status: 'ready', role: null });

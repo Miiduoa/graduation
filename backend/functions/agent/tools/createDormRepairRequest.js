@@ -4,6 +4,7 @@ const { z } = require('zod');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { isAccountUnavailable } = require('../../accountLifecycle');
+const { isActiveSchoolMembership } = require('../../authz');
 const {
   ASSISTANT_PERMISSIONS_DOC_ID,
   normalizeAssistantWritePermissions,
@@ -78,7 +79,7 @@ async function execute(ctx, rawInput) {
         throw new HttpsError('failed-precondition', '帳號正在刪除或已停用。');
       }
       const membership = member.exists ? member.data() : null;
-      if (!membership || (membership.status && membership.status !== 'active')) {
+      if (!isActiveSchoolMembership(membership, schoolId)) {
         throw new HttpsError('permission-denied', '請使用目前學校的有效帳號。');
       }
       const permissions = normalizeAssistantWritePermissions(permission.exists ? permission.data() : null);

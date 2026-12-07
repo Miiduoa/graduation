@@ -3,10 +3,10 @@ const { createDormWorkflowHandler, transition } = require('./dormWorkflow');
 function fixture(options = {}) {
   const data = new Map([
     ['schools/pu', { dormWorkflowEnabled: true }],
-    ['schools/pu/members/student', { role: 'student' }],
+    ['schools/pu/members/student', { role: 'student', status: 'active' }],
     ['schools/pu/dormSsoIdentities/student', { studentId: '123', displayName: '同學' }],
-    ['schools/pu/members/staff', { role: 'staff' }],
-    ['schools/pu/members/admin', { role: 'admin' }],
+    ['schools/pu/members/staff', { role: 'staff', status: 'active' }],
+    ['schools/pu/members/admin', { role: 'admin', status: 'active' }],
     [
       'schools/pu/dormStaffRoles/staff',
       { status: 'active', repairs: true, packages: true, buildings: ['A'] },
@@ -308,6 +308,17 @@ test('building announcements reach only roster residents and remain available to
   expect((await call('staff', { action: 'mine' })).announcements).toHaveLength(0);
 });
 
+test('a roster resident whose school membership has no status gets no building announcement', async () => {
+  const { call, data, sendPushToUser } = fixture();
+  data.set('schools/pu/dormResidents/123', { userId: 'student', studentId: '123', building: 'A' });
+  data.set('schools/pu/dormResidents/789', { userId: 'legacy', studentId: '789', building: 'A' });
+  data.set('users/legacy', { status: 'active' });
+  // 沒有 status 的舊 membership 與 Firestore 規則一致，視為無效。
+  data.set('schools/pu/members/legacy', { role: 'student' });
+  await call('staff', { action: 'announce', building: 'A', title: '停水', body: '明日施工' });
+  expect(sendPushToUser.mock.calls.map(([uid]) => uid)).toEqual(['student']);
+});
+
 test('removing a resident preserves the record but blocks new packages and building announcements', async () => {
   const { call, data } = fixture();
   data.set('schools/pu/dormResidents/123', {
@@ -589,7 +600,7 @@ test('returned legacy parcels retain pickup behavior, dorm parcels reject return
 test('roster identity uses server-owned membership and ignores forged or duplicate profile IDs', async () => {
   const { call, data } = fixture();
   data.set('users/forged', { studentId: '123', displayName: '冒用者' });
-  data.set('schools/pu/members/forged', { role: 'student' });
+  data.set('schools/pu/members/forged', { role: 'student', status: 'active' });
   data.set('users/student', { studentId: 'edited', displayName: '自行修改' });
   await call('staff', {
     action: 'importResidents',
@@ -611,7 +622,7 @@ test('roster identity uses server-owned membership and ignores forged or duplica
 
 test('duplicate verified membership IDs fail without partially importing the roster', async () => {
   const { call, data } = fixture();
-  data.set('schools/pu/members/other', { role: 'student' });
+  data.set('schools/pu/members/other', { role: 'student', status: 'active' });
   data.set('schools/pu/dormSsoIdentities/other', { studentId: '123' });
   await expect(
     call('staff', {
@@ -1260,7 +1271,7 @@ test('repair photos use identity-free paths, validate upload ownership, and sign
   expect(bucket.signed).toHaveBeenLastCalledWith({ action: 'read', expires: expect.any(Number) });
   const expires = bucket.signed.mock.calls.at(-1)[0].expires;
   expect(expires - Date.now()).toBeLessThanOrEqual(60000);
-  data.set('schools/pu/members/other', { role: 'student' });
+  data.set('schools/pu/members/other', { role: 'student', status: 'active' });
   await expect(call('other', { action: 'repairPhoto', id, index: 0 })).rejects.toMatchObject({
     code: 'permission-denied',
   });
@@ -1296,7 +1307,7 @@ test('disabled schools allow only owners to read historical repair photos and ke
   });
   const { id } = await call('student', { ...repair, images: [upload.path] });
   const staffId = (await call('staff', { action: 'workspace' })).repairs[0].id;
-  data.set('schools/pu/members/other', { role: 'student' });
+  data.set('schools/pu/members/other', { role: 'student', status: 'active' });
   data.set('schools/pu', { dormWorkflowEnabled: false });
   const history = await call('student', { action: 'mine' });
   expect(history.repairs[0]).toMatchObject({ id, images: ['0'] });
@@ -2109,7 +2120,7 @@ test('announcement retries preserve one publication and count accepted recipient
   for (const [rowId, userId] of [
     ['r1', 'student'], ['r2', 'student'], ['r3', 'muted'], ['r4', 'former'], ['r5', 'other-campus'],
   ]) data.set('schools/pu/dormResidents/' + rowId, { userId, active: true, building: 'A' });
-  data.set('schools/pu/members/muted', { role: 'member' });
+  data.set('schools/pu/members/muted', { role: 'member', status: 'active' });
   data.set('users/muted', { status: 'active' });
   data.set('schools/pu/members/former', { status: 'inactive' });
   data.set('schools/ntnu/members/other-campus', { status: 'active' });
