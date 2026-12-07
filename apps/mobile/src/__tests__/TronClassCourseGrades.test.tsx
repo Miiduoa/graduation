@@ -157,3 +157,23 @@ it('reports an authoritative binding failure and lets a transient failure retry 
     expect.objectContaining({ code: 'TRONCLASS_BINDING_CHANGED' })));
   expect(test.request.mock.calls.map(([input]) => input.action)).toEqual(['course-grades', 'course-grades']);
 });
+
+it.each([
+  [true, 403, 'TRONCLASS_COURSE_NOT_FOUND', 'TRONCLASS_COURSE_NOT_FOUND'],
+  [false, 0, 'NETWORK_ERROR', 'TRONCLASS_RECONNECT_REQUIRED'],
+  [false, 409, 'TRONCLASS_BINDING_CHANGED', 'TRONCLASS_BINDING_CHANGED'],
+] as const)('retires private coursework on grade failure (live=%s, status=%s, code=%s)', async (bindingLive, status, code, expected) => {
+  const test = fixture();
+  await test.view.findByText('原始成績：88.25');
+  let reject!: (error: unknown) => void;
+  test.request.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+  fireEvent.press(test.view.getByRole('button', { name: '重新讀取本人成績' }));
+  await waitFor(() => expect(test.request).toHaveBeenCalledTimes(2));
+  test.live.binding = bindingLive;
+  await act(async () => { reject(new NuniError(status, code)); });
+  expect(test.props.onConnectionChanged).toHaveBeenCalledTimes(1);
+  expect(test.props.onConnectionChanged).toHaveBeenCalledWith(expect.objectContaining({ code: expected }));
+  expect(test.view.queryByText(/88\\.25/)).toBeNull();
+  expect(test.request.mock.calls.map(([input]) => input.action)).toEqual(['course-grades', 'course-grades']);
+  expect(test.props.onOpenSchoolGrades).not.toHaveBeenCalled();
+});
