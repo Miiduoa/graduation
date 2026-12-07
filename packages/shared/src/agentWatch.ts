@@ -396,7 +396,7 @@ function nominalWatchRemoval(text: string): AgentWatchRemoval | null | undefined
  * nothing. Anything else in that place may name what is meant ("獎學金找到了"), or something else entirely.
  */
 const ASIDE_NAMES_NOTHING = new RegExp(
-  '^(?:因為|反正)?(?:我們?|你|妳|它|他|她|這個?|那個?)?(?:已經|都|早就|剛剛?|剛才|現在|目前|暫時|也|就|先|自己)*' +
+  '^(?:因為|反正)?(?:我們?|你|妳|它|他|她|這個?|那個?)?(?:已經|都|早就|剛|剛才|現在|目前|暫時|也|就|先|自己)*' +
     '(?:找到|看到|知道|收到|拿到|查到|問到|申請到|報名|報到|買到|訂到|搶到|搞定|處理好|解決|弄好|用不到|不需要|不用|不必|不想要?|不要|沒差|沒關係|沒事|夠|好|可以|有|結束|過)?' +
     '(?:了|啦|囉|喔|哦|吧|的)*$',
   'u',

@@ -1116,6 +1116,8 @@ test('thanks, a word of acknowledgement and closing particles are not the topic 
     '不用再留意了，謝謝', '好的，取消留意', '取消留意，謝謝你', '不用留意了喔，謝謝', '取消留意囉', '那不用留意了',
     // The other clause says why, not which.
     '不用留意了，我已經找到了', '找到了，不用再留意了', '不用留意了，沒關係', '我不需要了，不用留意了', '算了不用留意了', '好啦不用留意了',
+    '不用留意了，我剛找到了', '不用留意了，我剛剛找到了', '剛才找到了，不用再留意了',
+    '不用留意了，我剛剛剛找到了',
   ];
   for (const text of unnamed) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: false, topic: '', unnamed: true }, text);
   // When the other clause says more than why, what it says is kept: it may name the watch, or something else.

@@ -1058,7 +1058,7 @@ test('hostile parcel text is shown as plain, bounded text and never steers anyth
   assert.ok(item.title.length <= 120);
   assert.equal(item.href, '/dormitory');
   assert.equal(item.level, 'soon');
-  assert.match(item.body, /<script>/); // kept as inert text, the host renders it as text
+  assert.ok(item.body.includes('<script>alert(1)</script>')); // kept as inert text, the host renders it as text
 });
 
 test('malformed dormitory values from storage raise nothing and do not throw', () => {
