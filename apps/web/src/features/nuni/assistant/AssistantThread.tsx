@@ -641,12 +641,12 @@ export function AssistantThread({
               <span className={styles.presenceOrb} aria-hidden="true" />
               <span className={styles.thinkingLabel}>{pendingLabel ?? (asking ? '正在整理回覆' : '正在核對操作結果')}</span>
               <ThinkingElapsed />
-              {asking && liveSteps.length > 0 && <LiveSteps steps={liveSteps} />}
               {asking ? (
                 <button type="button" className={styles.stopReply} onClick={onStopAsk} data-assistant-stop-read="true">
                   停止這次回答
                 </button>
               ) : null}
+              {asking && liveSteps.length > 0 && <LiveSteps steps={liveSteps} />}
             </div>
           </div>
         ) : null}
