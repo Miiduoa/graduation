@@ -10,6 +10,8 @@ const output = path.join(root, 'artifacts/saved-campus-plans');
 const mobileRequire = createRequire(path.join(root, 'apps/mobile/package.json'));
 const nativeLeaves = {
   '@expo/vector-icons': 'export const Ionicons = () => null;',
+  // navigationTheme loads the tab navigator lazily; outside the app it reports "not inside the tabs".
+  '@react-navigation/bottom-tabs': 'export const BottomTabBarHeightContext = undefined;',
   'expo-haptics': 'export const selectionAsync = async () => {};',
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top:0,right:0,bottom:0,left:0});',
   './CampusAssignmentReminderAction': 'export function CampusAssignmentReminderAction(){throw new Error("A saved plan mounted a native reminder action");}',

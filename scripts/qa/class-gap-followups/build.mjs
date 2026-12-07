@@ -10,6 +10,8 @@ const output = path.join(root, 'artifacts/class-gap-followups');
 const mobileRequire = createRequire(path.join(root, 'apps/mobile/package.json'));
 const nativeLeaves = {
   '@expo/vector-icons': 'export const Ionicons = () => null;',
+  // navigationTheme loads the tab navigator lazily; outside the app it reports "not inside the tabs".
+  '@react-navigation/bottom-tabs': 'export const BottomTabBarHeightContext = undefined;',
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top:0,right:0,bottom:0,left:0});',
 };
 
