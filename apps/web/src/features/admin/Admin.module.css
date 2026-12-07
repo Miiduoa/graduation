@@ -1482,3 +1482,292 @@
     transition: none;
   }
 }
+
+/* ── Section lead ── */
+
+.sectionDescription {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
+}
+
+/* ── State colour on the quiet stamps ── */
+
+.badge[data-state='open'],
+.badge[data-state='active'] {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge[data-state='provisioned'],
+.badge[data-state='pending'] {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--border));
+  color: var(--brand);
+}
+
+.badge[data-state='suspended'],
+.badge[data-state='rejected'],
+.badge[data-state='revoked'],
+.badge[data-state='closed'] {
+  color: var(--muted);
+}
+
+/* ── One school, one page ── */
+
+.schoolRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.schoolRow strong {
+  font-weight: 650;
+}
+
+.schoolRow > span:empty {
+  display: none;
+}
+
+.schoolHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.hubSection {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.hubSection h4,
+.confirmForm h4,
+.signInGuide h4 {
+  margin: 0;
+  font-size: var(--font-body-size);
+  font-weight: 650;
+}
+
+.proxyBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  background: var(--bg-soft);
+}
+
+.proxyBar[data-active='true'] {
+  border-left-color: var(--brand);
+}
+
+.proxyBar .sectionIntro {
+  flex: 1 1 320px;
+}
+
+.checklist {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.checklist > li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.checklist > li > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.checklist p {
+  margin: 0;
+}
+
+.checkMark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: var(--font-label-sm-size);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.checklist > li[data-state='done'] .checkMark {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.checklist > li[data-state='ready'] .checkMark {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.confirmForm {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-soft);
+}
+
+.addPerson {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.addPersonFields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.signInGuide {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--brand);
+  background: var(--bg-soft);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.7;
+}
+
+.signInGuide ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 4px;
+}
+
+.signInGuide code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  font-size: 0.9em;
+}
+
+.moreList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moreList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+/* ── Forms that create something ── */
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  max-width: 820px;
+}
+
+/* ── Application facts ── */
+
+.facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 12px;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Store directory ── */
+
+.storeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px 16px;
+}
+
+.storeControls {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 12px;
+}
+
+.storeControls > :first-child {
+  flex: 0 1 320px;
+}
+
+@media (max-width: 720px) {
+  .schoolRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .schoolRow > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .addPersonFields,
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

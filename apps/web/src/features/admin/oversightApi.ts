@@ -244,7 +244,7 @@ function parseApplication(value: unknown): OversightMerchantApplication {
   };
 }
 
-function parseCatalogRow(value: unknown): OversightMerchantCatalogRow {
+export function parseOversightCatalogRow(value: unknown): OversightMerchantCatalogRow {
   const row = nuniRecord(value);
   return {
     tenantId: text(row.tenantId),
@@ -271,7 +271,7 @@ export function parseOversightMerchants(value: unknown): OversightMerchants {
   return {
     interest: interest.map(parseOversightMerchantInterest),
     applications: applications.map(parseApplication),
-    catalog: catalog.map(parseCatalogRow),
+    catalog: catalog.map(parseOversightCatalogRow),
     honesty: text(row.honesty),
   };
 }

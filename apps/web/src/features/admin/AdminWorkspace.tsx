@@ -5,38 +5,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
 import { useNuniSession } from '@/features/nuni/Session';
-import { SchoolReviewContent } from '@/features/platform/SchoolReview';
 import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import {
+  navGroups,
   readAdminLocation,
   sectionMeta,
   tryParseAdminHash,
   writeAdminLocation,
   type AdminLocation,
-  type AdminSection,
   type SchoolLifecycleFilter,
 } from './adminNav';
-import { AdminAnnouncements } from './AdminAnnouncements';
 import { AdminAudit } from './AdminAudit';
 import { AdminBoards } from './AdminBoards';
 import { AdminOverview } from './AdminOverview';
 import { AdminReports } from './AdminReports';
+import { AdminSchoolReview } from './AdminSchoolReview';
 import { AdminSchools } from './AdminSchools';
+import { SCHOOL_ADMIN_PATH } from './AdminSchoolPeople';
 import { AdminHeader } from './AdminHeader';
-import { AdminPeopleManagement } from './AdminPeopleManagement';
+import { AdminMerchants } from './AdminMerchants';
 import { AdminMerchantReview } from './AdminMerchantReview';
 import { AdminAffiliationReview } from './AdminAffiliationReview';
 import common from '@/app/servicePages.module.css';
 import styles from './Admin.module.css';
-
-const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
-  { label: '每日工作', sections: ['overview'] },
-  {
-    label: '校園營運',
-    sections: ['school-review', 'schools', 'people', 'merchants', 'affiliation'],
-  },
-  { label: '內容與追蹤', sections: ['reports', 'boards', 'audit'] },
-];
 
 export function AdminWorkspace() {
   const auth = useNuniSession();
@@ -73,13 +64,18 @@ export function AdminWorkspace() {
             <p>
               {auth.error ||
                 (auth.session
-                  ? '目前帳號無法查看或修改平台管理資料。這與學校管理員身分不同。'
+                  ? '這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。'
                   : '登入後會確認你的平台管理權限。')}
             </p>
             <div className={common.actions}>
               <Link className={styles.link} href={adminLoginHref(currentPageReturnPath('/admin'))}>
                 前往管理員登入
               </Link>
+              {auth.session && (
+                <Link className={styles.link} href={SCHOOL_ADMIN_PATH}>
+                  前往學校管理頁
+                </Link>
+              )}
               {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
             </div>
           </section>
@@ -117,6 +113,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
             parsed.schoolId !== locationRef.current.schoolId ||
             parsed.reviewId !== locationRef.current.reviewId ||
             parsed.reportId !== locationRef.current.reportId ||
+            parsed.schoolsCreate !== locationRef.current.schoolsCreate ||
             parsed.boardsCreate !== locationRef.current.boardsCreate)
         ) {
           if (!window.confirm('目前有尚未儲存或送出的內容。確定要離開並捨棄變更嗎？')) {
@@ -198,6 +195,8 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
         (patch.schoolId !== undefined && patch.schoolId !== previousLocation.schoolId) ||
         (patch.reviewId !== undefined && patch.reviewId !== previousLocation.reviewId) ||
         (patch.reportId !== undefined && patch.reportId !== previousLocation.reportId) ||
+        (patch.schoolsCreate !== undefined &&
+          patch.schoolsCreate !== previousLocation.schoolsCreate) ||
         (patch.boardsCreate !== undefined && patch.boardsCreate !== previousLocation.boardsCreate))
     ) {
       if (!window.confirm('目前有尚未儲存或送出的內容。確定要離開並捨棄變更嗎？')) return false;
@@ -210,12 +209,15 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
       schoolId:
         patch.schoolId !== undefined
           ? patch.schoolId
-          : patch.section &&
-              patch.section !== 'schools' &&
-              patch.section !== 'people' &&
-              patch.section !== 'announcements'
+          : patch.section && patch.section !== 'schools'
             ? null
             : previous.schoolId,
+      schoolsCreate:
+        (patch.section && patch.section !== 'schools') || patch.schoolId
+          ? false
+          : patch.schoolsCreate !== undefined
+            ? patch.schoolsCreate
+            : previous.schoolsCreate,
       reportId:
         patch.section && patch.section !== 'reports'
           ? null
@@ -293,22 +295,16 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                       key={section}
                       aria-pressed={location.section === section}
                       aria-current={location.section === section ? 'page' : undefined}
-                      onClick={() => {
-                        const keepSchool =
-                          (section === 'schools' ||
-                            section === 'people' ||
-                            section === 'announcements') &&
-                          (location.section === 'schools' ||
-                            location.section === 'people' ||
-                            location.section === 'announcements');
+                      onClick={() =>
                         go({
                           section,
-                          schoolId: keepSchool ? location.schoolId : null,
+                          schoolId: null,
+                          schoolsCreate: false,
                           reportId: null,
                           reviewId: null,
                           boardsCreate: false,
-                        });
-                      }}
+                        })
+                      }
                     >
                       {sectionMeta[section].label}
                     </button>
@@ -316,17 +312,6 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 </div>
               ))}
             </nav>
-            <div className={styles.sideSecondary}>
-              <p className={styles.sideLabel}>校方工作區</p>
-              <button
-                type="button"
-                className={styles.linkButton}
-                onClick={() => go({ section: 'announcements' })}
-              >
-                校園公告
-              </button>
-              <p className={styles.scopeHint}>需使用該校已授權的校方帳號</p>
-            </div>
           </aside>
 
           <div className={styles.workspace}>
@@ -348,51 +333,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   {meta.heading}
                 </h1>
               </div>
-              <div className={styles.mobileSecondary}>
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => go({ section: 'announcements' })}
-                >
-                  校方公告工作區
-                </button>
-              </div>
-              {(location.section === 'schools' ||
-                location.section === 'people' ||
-                location.section === 'announcements') &&
-              location.schoolId ? (
-                <div className={styles.scopeStrip}>
-                  <span>工作範圍：目前選取的學校</span>
-                  <div className={styles.scopeActions}>
-                    {location.section === 'announcements' ? (
-                      <Link
-                        className={styles.link}
-                        href={
-                          '/admin/announcements?schoolId=' +
-                          encodeURIComponent(location.schoolId) +
-                          '&campus=' +
-                          encodeURIComponent(location.schoolId)
-                        }
-                      >
-                        開啟公告編輯
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        className={styles.linkButton}
-                        onClick={() =>
-                          go({
-                            section: location.section === 'schools' ? 'people' : 'schools',
-                            schoolId: location.schoolId,
-                          })
-                        }
-                      >
-                        {location.section === 'schools' ? '查看校方授權' : '查看學校設定'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : null}
+              <p className={styles.sectionDescription}>{meta.description}</p>
             </header>
 
             {location.section === 'overview' ? (
@@ -402,19 +343,17 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 onNavigate={(section, patch) => go({ section, ...patch })}
               />
             ) : location.section === 'school-review' ? (
-              !suspended && (
-                <SchoolReviewContent
-                  context={context}
-                  embedded
-                  onDraftChange={onContentDraftChange}
-                  selectedId={location.reviewId}
-                  onSelect={(reviewId) => go({ section: 'school-review', reviewId })}
-                  onManagePeople={(schoolId) => go({ section: 'people', schoolId })}
-                  onManageSchool={(schoolId) =>
-                    go({ section: 'schools', schoolId, schoolQuery: '', schoolLifecycle: 'all' })
-                  }
-                />
-              )
+              <AdminSchoolReview
+                context={context}
+                suspended={suspended}
+                onDraftChange={onContentDraftChange}
+                selectedId={location.reviewId}
+                onSelect={(reviewId) => go({ section: 'school-review', reviewId })}
+                onAddSchool={() => go({ section: 'schools', schoolId: null, schoolsCreate: true })}
+                onManageSchool={(schoolId) =>
+                  go({ section: 'schools', schoolId, schoolQuery: '', schoolLifecycle: 'all' })
+                }
+              />
             ) : location.section === 'schools' ? (
               <AdminSchools
                 context={context}
@@ -422,8 +361,19 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 selectedId={location.schoolId}
                 search={location.schoolQuery}
                 lifecycle={location.schoolLifecycle}
+                creating={location.schoolsCreate}
+                onCreate={(schoolsCreate) => go({ section: 'schools', schoolsCreate })}
+                onCreated={(schoolId) =>
+                  go({
+                    section: 'schools',
+                    schoolId,
+                    schoolsCreate: false,
+                    schoolQuery: '',
+                    schoolLifecycle: 'all',
+                  })
+                }
                 onSelect={(schoolId) => go({ section: 'schools', schoolId })}
-                onPeople={(schoolId) => go({ section: 'people', schoolId })}
+                onReview={(reviewId) => go({ section: 'school-review', reviewId })}
                 onAudit={(auditTenantId, auditSchoolName) =>
                   go({ section: 'audit', auditTenantId, auditSchoolName, auditQuery: '' })
                 }
@@ -435,19 +385,6 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   go({ section: 'schools', schoolLifecycle }, 'replace')
                 }
               />
-            ) : location.section === 'people' ? (
-              <AdminPeopleManagement
-                context={context}
-                suspended={suspended}
-                selectedSchool={location.schoolId}
-                onDraftChange={onContentDraftChange}
-                onSchool={(schoolId) => go({ section: 'people', schoolId })}
-                onManageSchool={(schoolId) =>
-                  go({ section: 'schools', schoolId, schoolQuery: '', schoolLifecycle: 'all' })
-                }
-              />
-            ) : location.section === 'announcements' ? (
-              <AdminAnnouncements schoolId={location.schoolId} />
             ) : location.section === 'merchants' ? (
               !suspended && (
                 <AdminMerchantReview
@@ -456,8 +393,18 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   onDraftChange={onContentDraftChange}
                   selectedId={location.reviewId}
                   onSelect={(reviewId) => go({ section: 'merchants', reviewId })}
+                  onDirectory={() => go({ section: 'merchant-directory' })}
                 />
               )
+            ) : location.section === 'merchant-directory' ? (
+              <AdminMerchants
+                context={context}
+                suspended={suspended}
+                onReview={() => go({ section: 'merchants', reviewId: null })}
+                onSchool={(schoolId) =>
+                  go({ section: 'schools', schoolId, schoolQuery: '', schoolLifecycle: 'all' })
+                }
+              />
             ) : location.section === 'affiliation' ? (
               !suspended && (
                 <AdminAffiliationReview

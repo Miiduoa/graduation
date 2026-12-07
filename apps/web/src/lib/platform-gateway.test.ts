@@ -355,6 +355,11 @@ const guardedOperationPaths = [
   'merchants/applications/school-one/fma_22222222-2222-4222-8222-222222222222/decision',
   'school-applications/soa_33333333-3333-4333-8333-333333333333/decision',
   'class-workspace-affiliation-applications/cwa_44444444-4444-4444-8444-444444444444/decision',
+  'school-applications',
+  'people/school-one/sp_55555555-5555-4555-8555-555555555555/role',
+  'people/school-one/sp_55555555-5555-4555-8555-555555555555/suspend',
+  'merchants/locations/school-one/loc-1/mode',
+  'merchants/locations/school-one/loc-1/publish',
 ];
 
 it.each(guardedOperationPaths)(
@@ -487,4 +492,117 @@ it('does not forward operator writes when the nuni session is missing', async ()
     ).status,
   ).toBe(401);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+const newSchool = {
+  displayName: '山川大學',
+  proposedTenantId: 'mountain',
+  proposedEmailDomain: 'mountain.edu.tw',
+  contactName: '校方窗口',
+  contactEmail: 'contact@mountain.edu.tw',
+  justification: '平台營運人員手動新增學校：山川大學。',
+  idempotencyKey: 'web-school-create-1',
+};
+
+it('lets an operator add a school, manage its staff and change how a store is listed', async () => {
+  const person = 'sp_55555555-5555-4555-8555-555555555555';
+  const writes: Array<[string, string, Record<string, unknown>]> = [
+    // Filing is open to any platform account upstream, so it keeps its unprefixed path.
+    ['school-applications', 'school-applications', newSchool],
+    [
+      `people/school-one/${person}/role`,
+      `ops/people/school-one/${person}/role`,
+      { role: 'school_staff', idempotencyKey: 'web-people-role-1' },
+    ],
+    ...(['suspend', 'revoke', 'restore'] as const).map(
+      (action): [string, string, Record<string, unknown>] => [
+        `people/school-one/${person}/${action}`,
+        `ops/people/school-one/${person}/${action}`,
+        { idempotencyKey: `web-people-${action}-1` },
+      ],
+    ),
+    [
+      'merchants/locations/school-one/loc-1/mode',
+      'ops/merchants/locations/school-one/loc-1/mode',
+      { merchantMode: 'showcase_link' },
+    ],
+    [
+      'merchants/locations/school-one/loc-1/publish',
+      'ops/merchants/locations/school-one/loc-1/publish',
+      { published: false },
+    ],
+  ];
+  for (const [path, upstream, body] of writes) {
+    operatorThen({});
+    const response = await handlePlatformAdmin(
+      req(`platform-admin/${path}`, { auth: true, body }),
+      path.split('/'),
+    );
+    expect(response.status, path).toBe(200);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe(`https://api.nuni.tw/v1/auth/platform/${upstream}`);
+    expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+});
+
+it.each([
+  ['an uppercase school code', { proposedTenantId: 'Mountain' }],
+  ['a one-letter school code', { proposedTenantId: 'm' }],
+  ['a link instead of a domain', { proposedEmailDomain: 'https://mountain.edu.tw' }],
+  ['a domain without a dot', { proposedEmailDomain: 'mountain' }],
+  ['a contact address without a domain', { contactEmail: 'contact@' }],
+  ['a one-letter name', { displayName: '山' }],
+  ['a blank contact', { contactName: '   ' }],
+  ['a missing explanation', { justification: '手動' }],
+  ['a missing retry key', { idempotencyKey: undefined }],
+  ['a field the form never sends', { tenantState: 'open' }],
+])('does not file a school with %s', async (_label, patch) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req('platform-admin/school-applications', { auth: true, body: { ...newSchool, ...patch } }),
+    ['school-applications'],
+  );
+  expect(response.status).toBe(400);
+  // Only the operator check reached the API.
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['people/school-one/person-1/role', { role: 'owner', idempotencyKey: 'web-people-1' }],
+  ['people/school-one/person-1/role', { role: 'school_admin' }],
+  ['people/school-one/person-1/suspend', { role: 'school_staff', idempotencyKey: 'web-people-1' }],
+  ['people/school-one/person-1/restore', { idempotencyKey: 'short' }],
+  ['merchants/locations/school-one/loc-1/mode', { merchantMode: 'hidden' }],
+  ['merchants/locations/school-one/loc-1/mode', { merchantMode: 'full', published: true }],
+  ['merchants/locations/school-one/loc-1/publish', { published: 'yes' }],
+  ['merchants/locations/school-one/loc-1/publish', {}],
+])('refuses a malformed change to %s', async (path, body) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  'people/School-One/person-1/role',
+  'people/school-one/person 1/suspend',
+  'people/school-one/person-1/delete',
+  'merchants/locations/school-one/loc-1/delete',
+  'merchants/locations/school-one/mode',
+])('does not recognise %s as a management action', async (path) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${encodeURI(path)}`, {
+      auth: true,
+      body: { idempotencyKey: 'web-test-1' },
+    }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

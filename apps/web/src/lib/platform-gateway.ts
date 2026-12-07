@@ -20,6 +20,13 @@ import {
 
 const tenant = '[a-z0-9][a-z0-9-]{0,78}[a-z0-9]';
 const identifier = '[A-Za-z0-9_-]{1,120}';
+const person = '[A-Za-z0-9_-]{1,80}';
+function boundedText(value: unknown, min: number, max: number): value is string {
+  return typeof value === 'string' && value.trim().length >= min && value.length <= max;
+}
+function retryKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 8 && value.length <= 100;
+}
 function adminUpstream(path: string, method: 'GET' | 'POST'): string {
   if (path === 'reports') return 'ops/social/reports';
   if (path === 'boards') return method === 'GET' ? 'social/boards' : 'ops/social/boards';
@@ -162,8 +169,26 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       keys = ['decision', 'reason', 'expectedVersion', 'idempotencyKey'];
     else if (new RegExp(`^school-applications/${identifier}/decision$`).test(path))
       keys = ['decision', 'reason', 'idempotencyKey'];
+    else if (path === 'school-applications')
+      keys = [
+        'displayName',
+        'proposedTenantId',
+        'proposedEmailDomain',
+        'contactName',
+        'contactEmail',
+        'justification',
+        'idempotencyKey',
+      ];
     else if (path === 'people/bind')
       keys = ['tenantId', 'role', 'email', 'personId', 'idempotencyKey'];
+    else if (new RegExp(`^people/${tenant}/${person}/role$`).test(path))
+      keys = ['role', 'idempotencyKey'];
+    else if (new RegExp(`^people/${tenant}/${person}/(?:suspend|revoke|restore)$`).test(path))
+      keys = ['idempotencyKey'];
+    else if (new RegExp(`^merchants/locations/${tenant}/${identifier}/mode$`).test(path))
+      keys = ['merchantMode'];
+    else if (new RegExp(`^merchants/locations/${tenant}/${identifier}/publish$`).test(path))
+      keys = ['published'];
     else if (new RegExp(`^merchants/interest/${identifier}/decision$`).test(path))
       keys = ['decision', 'reason', 'idempotencyKey'];
     else if (new RegExp(`^merchants/applications/${tenant}/${identifier}/decision$`).test(path))
@@ -174,6 +199,39 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       keys = ['decision', 'reason', 'idempotencyKey'];
     else throw new NuniError(404, 'NOT_FOUND');
     onlyKeys(input, keys);
+    if (path === 'school-applications') {
+      // An operator adds a school by filing the application and approving it.
+      if (
+        !boundedText(input.displayName, 2, 100) ||
+        typeof input.proposedTenantId !== 'string' ||
+        !/^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/.test(input.proposedTenantId) ||
+        typeof input.proposedEmailDomain !== 'string' ||
+        input.proposedEmailDomain.length > 200 ||
+        !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(
+          input.proposedEmailDomain,
+        ) ||
+        !boundedText(input.contactName, 1, 100) ||
+        typeof input.contactEmail !== 'string' ||
+        input.contactEmail.length > 200 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.contactEmail) ||
+        !boundedText(input.justification, 8, 1000) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path.startsWith('people/') && path !== 'people/bind') {
+      if (
+        !retryKey(input.idempotencyKey) ||
+        (path.endsWith('/role') && input.role !== 'school_admin' && input.role !== 'school_staff')
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path.startsWith('merchants/locations/')) {
+      const valid = path.endsWith('/mode')
+        ? ['full', 'showcase_link', 'info_only'].includes(input.merchantMode as string)
+        : typeof input.published === 'boolean';
+      if (!valid) throw new NuniError(400, 'INVALID_INPUT');
+    }
     if (path === 'people/bind') {
       const hasIdentity = ['email', 'personId'].some(
         (key) =>

@@ -57,11 +57,41 @@ const inactiveProxy = {
   extended: false,
   ended: true,
 };
+const staff = {
+  tenantId: tenant.tenantId,
+  displayName: tenant.displayName,
+  tenantState: 'open',
+  hasRoleAdmin: true,
+  roleAdmins: [{ personId: 'admin-1', displayName: '校方負責人' }],
+  people: [
+    {
+      personId: 'admin-1',
+      displayName: '校方負責人',
+      email: 'admin@one.edu.tw',
+      role: 'school_admin',
+      roleLabel: '學校管理員',
+      state: 'active',
+      stateLabel: '使用中',
+    },
+  ],
+  honesty: '依本次載入的名單',
+};
+const noStaff = { ...staff, hasRoleAdmin: false, roleAdmins: [], people: [] };
 function ok(value: unknown) {
   return new Response(JSON.stringify(value), {
     status: 200,
     headers: { 'content-type': 'application/json' },
   });
+}
+/** What the workbench reads for one school unless a test says otherwise. */
+function standard(url: string, schools: unknown[] = [tenant], people: unknown = staff) {
+  if (url.endsWith('/proxy')) return ok(inactiveProxy);
+  if (url.includes('/people?tenantId=')) return ok(people);
+  return ok({ schools });
+}
+const provisioned = { ...tenant, lifecycle: 'provisioned' };
+function posts() {
+  return fetcher.mock.calls.filter(([, options]) => options?.method === 'POST');
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -82,11 +112,7 @@ beforeEach(() => {
     refresh: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
   };
-  fetcher
-    .mockReset()
-    .mockImplementation(async (url: string) =>
-      url.endsWith('/proxy') ? ok(inactiveProxy) : ok({ schools: [tenant] }),
-    );
+  fetcher.mockReset().mockImplementation(async (url: string) => standard(url));
   vi.stubGlobal('fetch', fetcher);
 });
 afterEach(() => {
@@ -97,7 +123,7 @@ afterEach(() => {
 
 function renderSchools() {
   const view = render(<AdminWorkspace />);
-  const button = screen.queryByRole('button', { name: '學校管理' });
+  const button = screen.queryByRole('button', { name: '學校' });
   if (button) fireEvent.click(button);
   return view;
 }
@@ -109,6 +135,10 @@ it('does not request management data for guests or non-operators', () => {
   mocks.auth.session = { ...principal, isPlatformOperator: false };
   view.rerender(<AdminWorkspace />);
   expect(screen.getByText('沒有管理權限')).toBeTruthy();
+  // A school's own administrator lands here by mistake: point to their page.
+  expect(screen.getByRole('link', { name: '前往學校管理頁' }).getAttribute('href')).toBe(
+    '/school/admin',
+  );
   expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -124,19 +154,25 @@ it('uses the current operator session and keeps an open school read-only until p
       return ok(proxy);
     }
     if (url.endsWith('/proxy')) return ok(proxy);
-    return ok({ schools: [tenant] });
+    return standard(url);
   });
   renderSchools();
   fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
   expect(
     (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
   ).toBe(true);
+  const account = await screen.findByLabelText('對方的 Google 登入信箱');
+  expect(account).toHaveProperty('disabled', true);
+  expect(
+    screen.getByText('已開通的學校要先在上方開始代操作，才能新增或調整校方人員。'),
+  ).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
   await waitFor(() =>
     expect(
       (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
     ).toBe(false),
   );
+  expect(account).toHaveProperty('disabled', false);
   expect(fetcher.mock.calls[0][1]).toMatchObject({
     cache: 'no-store',
     credentials: 'same-origin',
@@ -149,9 +185,7 @@ it('requires a reason and confirmation before closing a school', async () => {
   fetcher.mockImplementation(async (url: string) =>
     url.endsWith('/suspend')
       ? ok({ tenantId: tenant.tenantId, tenantState: 'suspended' })
-      : url.endsWith('/proxy')
-        ? ok(inactiveProxy)
-        : ok({ schools: [tenant] }),
+      : standard(url),
   );
   renderSchools();
   fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
@@ -173,16 +207,11 @@ it('requires a reason and confirmation before closing a school', async () => {
 
 it('blocks same-tick duplicate mutations and keeps a retry key after an uncertain failure', async () => {
   const pending = deferred<Response>();
-  const row = { ...tenant, lifecycle: 'provisioned' };
   fetcher.mockImplementation(async (url: string, options: RequestInit) =>
-    options.method === 'POST'
-      ? pending.promise
-      : url.endsWith('/proxy')
-        ? ok(inactiveProxy)
-        : ok({ schools: [row] }),
+    options.method === 'POST' ? pending.promise : standard(url, [provisioned]),
   );
   renderSchools();
-  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
   fireEvent.change(screen.getByLabelText('學校名稱'), { target: { value: '更新學校' } });
   const form = screen.getByLabelText('學校名稱').closest('form')!;
   act(() => {
@@ -217,7 +246,7 @@ it('masks previous account data and rejects a late response after account change
     context: 'b'.repeat(43),
   };
   view.rerender(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '學校' }));
   await screen.findByRole('button', { name: '管理第二帳號學校' });
   await act(async () => first.resolve(ok({ schools: [tenant] })));
   expect(screen.queryByText('第一學校')).toBeNull();
@@ -234,10 +263,10 @@ it('preserves an unfinished school form while session verification refreshes', a
   mocks.auth.loading = true;
   view.rerender(<AdminWorkspace />);
   expect(screen.getByText('正在重新確認管理權限…')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '返回學校列表' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '← 所有學校' })).toBeNull();
   mocks.auth.loading = false;
   view.rerender(<AdminWorkspace />);
-  await screen.findByRole('button', { name: '返回學校列表' });
+  await screen.findByRole('button', { name: '← 所有學校' });
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('尚未儲存的名稱');
 });
 
@@ -252,12 +281,10 @@ it('preserves a draft and pauses edits when a background reload fails', async ()
   view.rerender(<AdminWorkspace />);
   await screen.findByRole('button', { name: '重新讀取學校' });
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('連線中斷前的草稿');
-  expect(screen.getByRole('button', { name: '返回學校列表' }).closest('fieldset')!.disabled).toBe(
-    true,
-  );
-  fetcher.mockImplementation(async (url: string) =>
-    url.endsWith('/proxy') ? ok(inactiveProxy) : ok({ schools: [tenant] }),
-  );
+  expect(screen.getByLabelText('學校名稱').closest('fieldset')!.disabled).toBe(true);
+  // Leaving is always possible, even while the page cannot be trusted for edits.
+  expect(screen.getByRole('button', { name: '← 所有學校' })).toHaveProperty('disabled', false);
+  fetcher.mockImplementation(async (url: string) => standard(url));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取學校' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: '重新讀取學校' })).toBeNull());
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('連線中斷前的草稿');
@@ -267,7 +294,7 @@ it('recovers from load errors and reads the actual audit response shape', async 
   let schoolReads = 0;
   fetcher.mockImplementation(async (url: string) => {
     if (url.endsWith('/schools') && ++schoolReads <= 2) return new Response('{}', { status: 503 });
-    return ok({ schools: [tenant] });
+    return standard(url);
   });
   renderSchools();
   fireEvent.click(await screen.findByRole('button', { name: '重新讀取學校' }));
@@ -525,7 +552,7 @@ it('refuses a profile write once the proxy expires, even before the timer redraw
   fetcher.mockImplementation(async (url: string) =>
     url.endsWith('/proxy')
       ? ok({ ...inactiveProxy, ended: false, expiresAt: new Date(started + 900000).toISOString() })
-      : ok({ schools: [tenant] }),
+      : standard(url),
   );
   renderSchools();
   fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
@@ -648,10 +675,10 @@ it('opens with scoped responsibilities and server-backed pending work', async ()
   expect(screen.getByRole('heading', { name: '管理範圍與權責' })).toBeTruthy();
   await screen.findByText('待審學校');
   expect(
-    within(screen.getByRole('region', { name: '學校申請' })).getByLabelText('已載入 1 件'),
+    within(screen.getByRole('region', { name: '學校申請' })).getByLabelText('1 件待處理'),
   ).toBeTruthy();
   expect(
-    within(screen.getByRole('region', { name: '社群檢舉' })).getByLabelText('已載入 1 件'),
+    within(screen.getByRole('region', { name: '社群檢舉' })).getByLabelText('1 件待處理'),
   ).toBeTruthy();
   expect(screen.queryByRole('link', { name: '課程系統管理' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '處理社群檢舉' }));
@@ -662,7 +689,8 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
   fetcher.mockResolvedValue(new Response('{}', { status: 503 }));
   render(<AdminWorkspace />);
   await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(5));
-  expect(screen.queryByLabelText('已載入 0 件')).toBeNull();
+  expect(screen.queryByLabelText('0 件待處理')).toBeNull();
+  expect(screen.getAllByLabelText('件數尚未確認')).toHaveLength(4);
   fetcher.mockImplementation(async (url: string) => {
     if (url.includes('/reports?')) return ok({ items: [] });
     if (
@@ -682,14 +710,14 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
 it('restores the section and selected school from the URL hash after remount', async () => {
   window.history.replaceState(null, '', '/admin#schools/school-one');
   render(<AdminWorkspace />);
-  await screen.findByRole('button', { name: '返回學校列表' });
+  await screen.findByRole('button', { name: '← 所有學校' });
   expect(screen.getByLabelText('學校名稱')).toBeTruthy();
   expect(window.location.hash).toBe('#schools/school-one');
 });
 
 it('keeps section navigation recoverable through history back', async () => {
   render(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '學校' }));
   await waitFor(() => expect(window.location.hash).toBe('#schools'));
   fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
   await waitFor(() => expect(window.location.hash).toBe('#reports'));
@@ -697,31 +725,27 @@ it('keeps section navigation recoverable through history back', async () => {
     window.history.back();
   });
   await waitFor(() => expect(window.location.hash).toBe('#schools'));
-  expect(screen.getByRole('heading', { name: '學校與接入申請' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: '學校' })).toBeTruthy();
 });
 
 it('filters loaded schools by lifecycle without inventing totals', async () => {
   fetcher.mockImplementation(async (url: string) =>
-    url.endsWith('/proxy')
-      ? ok(inactiveProxy)
-      : ok({
-          schools: [
-            tenant,
-            {
-              ...tenant,
-              tenantId: 'school-two',
-              displayName: '第二學校',
-              lifecycle: 'provisioned',
-            },
-          ],
-        }),
+    standard(url, [
+      tenant,
+      { ...provisioned, tenantId: 'school-two', displayName: '第二學校', peopleCount: 0 },
+    ]),
   );
   renderSchools();
   await screen.findByRole('button', { name: '管理第一學校' });
-  expect(screen.getByText(/目前 2 筆/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('學校狀態'), { target: { value: 'provisioned' } });
+  // A school that is not open yet is offered as the next thing to finish.
+  expect(screen.getByRole('button', { name: '繼續開通第二學校' })).toBeTruthy();
+  expect(screen.getByText('one.edu.tw · 2 位校方人員 · 0 家店家')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('狀態'), { target: { value: 'provisioned' } });
+  expect(window.location.hash).toBe('#schools?lifecycle=provisioned');
   expect(screen.queryByRole('button', { name: '管理第一學校' })).toBeNull();
-  expect(screen.getByRole('button', { name: '管理第二學校' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '繼續開通第二學校' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('狀態'), { target: { value: 'suspended' } });
+  expect(screen.getByText('沒有「已關閉」的學校。')).toBeTruthy();
 });
 
 it('keeps board create input after a failed create response', async () => {
@@ -746,9 +770,7 @@ it('requires an explicit reason before suspending from a restored school detail'
   fetcher.mockImplementation(async (url: string) =>
     url.endsWith('/suspend')
       ? ok({ tenantId: tenant.tenantId, tenantState: 'suspended' })
-      : url.endsWith('/proxy')
-        ? ok(inactiveProxy)
-        : ok({ schools: [tenant] }),
+      : standard(url),
   );
   render(<AdminWorkspace />);
   await screen.findByRole('button', { name: '關閉學校' });
@@ -762,11 +784,7 @@ it('requires an explicit reason before suspending from a restored school detail'
 
 it('keeps the selected school and draft when a content anchor changes the hash', async () => {
   window.history.replaceState(null, '', '/admin#schools/school-one');
-  fetcher.mockImplementation(async (url: string) =>
-    url.endsWith('/proxy')
-      ? ok(inactiveProxy)
-      : ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] }),
-  );
+  fetcher.mockImplementation(async (url: string) => standard(url, [provisioned]));
   render(<AdminWorkspace />);
   const name = await screen.findByLabelText('學校名稱');
   fireEvent.change(name, { target: { value: '尚未儲存的名稱' } });
@@ -804,41 +822,27 @@ it('synchronizes the audit search field when history changes the applied query',
   );
 });
 
-it('moves from a selected school to its staff without losing the school context', async () => {
-  fetcher.mockImplementation(async (url: string) => {
-    if (url.endsWith('/proxy')) return ok(inactiveProxy);
-    if (url.includes('/people?tenantId=')) {
-      return ok({
-        tenantId: tenant.tenantId,
-        displayName: tenant.displayName,
-        tenantState: 'provisioned',
-        hasRoleAdmin: true,
-        roleAdmins: [{ personId: 'admin-1', displayName: '校方負責人' }],
-        people: [],
-        honesty: '依本次載入的授權名單',
-      });
-    }
-    return ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] });
-  });
+it('keeps a school and the people who run it on one page', async () => {
+  fetcher.mockImplementation(async (url: string) => standard(url, [provisioned]));
   renderSchools();
-  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
-  fireEvent.click(screen.getAllByRole('button', { name: '查看校方授權' })[0]);
-  await waitFor(() => expect(window.location.hash).toBe('#people/school-one'));
-  expect(((await screen.findByLabelText('選擇學校')) as HTMLSelectElement).value).toBe(
-    'school-one',
-  );
-  fireEvent.click((await screen.findAllByRole('button', { name: '查看學校設定' }))[0]);
-  await waitFor(() => expect(window.location.hash).toBe('#schools/school-one'));
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
+  expect(window.location.hash).toBe('#schools/school-one');
+  const row = (await screen.findByText('admin@one.edu.tw')).closest('tr')!;
+  expect(within(row).getByText('校方負責人')).toBeTruthy();
+  expect(within(row).getByText('學校管理員')).toBeTruthy();
+  expect(screen.getByRole('form', { name: '新增校方人員' })).toBeTruthy();
+  // The operator can tell the other person exactly how to sign in.
+  expect(screen.getByRole('heading', { name: '校方人員怎麼登入' })).toBeTruthy();
+  expect(screen.getByText('/school/admin')).toBeTruthy();
+  expect(screen.getByLabelText('學校名稱')).toBeTruthy();
+  expect(window.location.hash).toBe('#schools/school-one');
+  expect(screen.queryByRole('button', { name: '查看校方授權' })).toBeNull();
 });
 
 it('warns before discarding changes and supports a clean reset', async () => {
-  fetcher.mockImplementation(async (url: string) =>
-    url.endsWith('/proxy')
-      ? ok(inactiveProxy)
-      : ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] }),
-  );
+  fetcher.mockImplementation(async (url: string) => standard(url, [provisioned]));
   renderSchools();
-  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
   fireEvent.change(screen.getByLabelText('學校名稱'), {
     target: { value: '尚未儲存的測試名稱' },
   });
@@ -851,57 +855,214 @@ it('warns before discarding changes and supports a clean reset', async () => {
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('第一學校');
   fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
   await waitFor(() => expect(window.location.hash).toBe('#reports'));
-  expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+  expect(posts()).toHaveLength(0);
 });
 
 it('masks an operator workbench while a logout is pending', () => {
   mocks.auth.pendingLogout = true;
   render(<AdminWorkspace />);
-  expect(screen.queryByRole('button', { name: '學校管理' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '學校' })).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-it('requires a school manager before allowing the school to open from the workbench', async () => {
+it('does not offer to open a school that has no administrator yet', async () => {
   fetcher.mockImplementation(async (url: string, options: RequestInit) => {
-    if (url.endsWith('/proxy')) return ok(inactiveProxy);
-    if (url.includes('/people?tenantId=')) {
-      return ok({
-        tenantId: tenant.tenantId,
-        displayName: tenant.displayName,
-        tenantState: 'provisioned',
-        hasRoleAdmin: false,
-        roleAdmins: [],
-        people: [],
-        honesty: '校方授權查核',
-      });
-    }
-    if (options?.method === 'POST') throw new Error('Must not open without admin');
-    return ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] });
+    if (options?.method === 'POST') throw new Error('Must not open without an administrator');
+    return standard(url, [{ ...provisioned, peopleCount: 0 }], noStaff);
   });
   renderSchools();
-  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
+  await screen.findByText('尚未指派。請在下方「校方人員」新增第一位學校管理員。');
+  expect(screen.getByText('指派學校管理員之後才能開通。')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '開通學校' })).toHaveProperty('disabled', true);
+  expect(
+    screen.getByText('這所學校還沒有學校管理員。請在下方新增第一位管理員，之後才能開通。'),
+  ).toBeTruthy();
+  // The first person can only be an administrator.
+  expect((screen.getByLabelText('角色') as HTMLSelectElement).value).toBe('school_admin');
+  expect(screen.queryByRole('option', { name: '學校職員' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '開通學校' }));
-  expect(await screen.findByText(/尚未指定有效的校方管理員/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('操作原因'), {
-    target: { value: '已完成學校啟用檢查' },
-  });
-  expect(screen.getByRole('button', { name: '確定開通學校' })).toHaveProperty('disabled', true);
-  fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
-  expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+  expect(screen.queryByLabelText('操作原因')).toBeNull();
+  expect(posts()).toHaveLength(0);
 });
 
-it('preserves the selected school while navigating between settings and authorizations', async () => {
-  window.history.replaceState(null, '', '/admin#schools/school-one');
-  render(<AdminWorkspace />);
-  await screen.findByRole('button', { name: '返回學校列表' });
-  expect(screen.queryByRole('link', { name: '校方授權作業' })).toBeNull();
-  fireEvent.click(screen.getAllByRole('button', { name: '查看校方授權' })[0]);
-  await waitFor(() => expect(window.location.hash).toBe('#people/school-one'));
-  expect(screen.getAllByRole('button', { name: '查看學校設定' })[0]).toBeTruthy();
-  fireEvent.click(screen.getAllByRole('button', { name: '查看學校設定' })[0]);
-  await waitFor(() => expect(window.location.hash).toBe('#schools/school-one'));
-  expect(screen.getByRole('button', { name: '返回學校列表' })).toBeTruthy();
+it('walks a new school from its first administrator to being open', async () => {
+  let people: typeof staff | typeof noStaff = noStaff;
+  let school = { ...provisioned, peopleCount: 0 };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/people/bind')) {
+      people = { ...staff, tenantState: 'provisioned' };
+      school = { ...school, peopleCount: 1 };
+      return ok(people);
+    }
+    if (url.endsWith('/schools/school-one/open')) {
+      school = { ...school, lifecycle: 'open' };
+      return ok({ tenantId: tenant.tenantId, tenantState: 'open' });
+    }
+    return standard(url, [school], people);
+  });
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
+  const account = await screen.findByLabelText('對方的 Google 登入信箱');
+  await waitFor(() => expect(account).toHaveProperty('disabled', false));
+  fireEvent.change(account, { target: { value: 'admin@one.edu.tw' } });
+  fireEvent.click(screen.getByRole('button', { name: '新增人員' }));
+  await screen.findByText('已將這個帳號設為第一學校的學校管理員。');
+  await screen.findByText('已指派：校方負責人');
+  expect(JSON.parse(posts()[0][1].body)).toEqual({
+    tenantId: 'school-one',
+    role: 'school_admin',
+    email: 'admin@one.edu.tw',
+    idempotencyKey: expect.any(String),
+  });
+  const open = screen.getByRole('button', { name: '開通學校' });
+  await waitFor(() => expect(open).toHaveProperty('disabled', false));
+  fireEvent.click(open);
+  // Opening is the common case, so the reason is ready to send and stays editable.
+  expect((screen.getByLabelText('操作原因') as HTMLTextAreaElement).value).toBe(
+    '已確認學校管理員與服務設定，開通學校。',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '確定開通學校' }));
+  await screen.findByText('學校已開通。');
+  expect(posts().map(([url]) => url)).toEqual([
+    '/api/platform-admin/people/bind',
+    '/api/platform-admin/schools/school-one/open',
+  ]);
+  expect(JSON.parse(posts()[1][1].body)).toMatchObject({
+    reason: '已確認學校管理員與服務設定，開通學校。',
+    idempotencyKey: expect.any(String),
+  });
+  // An open school is read-only until the operator starts a proxy session.
+  await screen.findByRole('button', { name: '開始代操作' });
+  expect(screen.queryByRole('button', { name: '開通學校' })).toBeNull();
 });
+
+it('rechecks the administrator on the server right before opening', async () => {
+  let reads = 0;
+  fetcher.mockImplementation(async (url: string, options: RequestInit) => {
+    if (options?.method === 'POST') throw new Error('Must not open without an administrator');
+    if (url.includes('/people?tenantId=')) return ok(++reads === 1 ? staff : noStaff);
+    return standard(url, [provisioned]);
+  });
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
+  const open = screen.getByRole('button', { name: '開通學校' });
+  await waitFor(() => expect(open).toHaveProperty('disabled', false));
+  fireEvent.click(open);
+  fireEvent.click(screen.getByRole('button', { name: '確定開通學校' }));
+  await screen.findByText('這所學校目前沒有有效的學校管理員，請先新增再開通。');
+  expect(posts()).toHaveLength(0);
+});
+
+it('adds a school by hand and continues on that school page', async () => {
+  const created = {
+    ...provisioned,
+    tenantId: 'new-school',
+    displayName: '新學校',
+    emailDomain: 'new.edu.tw',
+    description: '',
+    modules: { leave: false, identity: false, food: false },
+    peopleCount: 0,
+  };
+  const application = {
+    id: 'application-new',
+    displayName: '新學校',
+    state: 'pending',
+    proposedTenantId: 'new-school',
+    proposedEmailDomain: 'new.edu.tw',
+    contactName: '校方窗口',
+    contactEmail: 'contact@new.edu.tw',
+    justification: '平台營運人員手動新增學校：新學校。',
+    tenantId: null,
+    tenantState: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    decidedAt: null,
+  };
+  let exists = false;
+  fetcher.mockImplementation(async (url: string, options: RequestInit) => {
+    if (url.endsWith('/school-applications') && options?.method === 'POST') return ok(application);
+    if (url.endsWith('/school-applications/application-new/decision')) {
+      exists = true;
+      return ok({
+        ...application,
+        state: 'approved',
+        tenantId: 'new-school',
+        tenantState: 'provisioned',
+        decidedAt: '2026-12-01T00:00:01.000Z',
+      });
+    }
+    if (url.includes('/school-applications?')) return ok({ applications: [] });
+    if (url.endsWith('/class-workspace-affiliation-applications')) return ok({ applications: [] });
+    if (url.endsWith('/merchants'))
+      return ok({ interest: [], applications: [], catalog: [], honesty: '' });
+    if (url.includes('/reports?')) return ok({ items: [] });
+    if (url.includes('/people?tenantId=new-school'))
+      return ok({ ...noStaff, tenantId: 'new-school', displayName: '新學校' });
+    return standard(url, exists ? [tenant, created] : [tenant]);
+  });
+  render(<AdminWorkspace />);
+  // The overview is where an operator starts, so adding a school is offered there.
+  fireEvent.click(await screen.findByRole('button', { name: '新增學校' }));
+  expect(window.location.hash).toBe('#schools?create=1');
+  fireEvent.change(screen.getByLabelText('學校名稱'), { target: { value: '新學校' } });
+  fireEvent.change(screen.getByLabelText('學校代號'), { target: { value: 'New-School' } });
+  fireEvent.change(screen.getByLabelText('學校信箱網域'), {
+    target: { value: 'someone@NEW.edu.tw' },
+  });
+  fireEvent.change(screen.getByLabelText('校方聯絡人'), { target: { value: '校方窗口' } });
+  fireEvent.change(screen.getByLabelText('聯絡信箱'), {
+    target: { value: 'contact@new.edu.tw' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
+  await screen.findByRole('heading', { level: 2, name: '新學校' });
+  expect(window.location.hash).toBe('#schools/new-school');
+  expect(posts().map(([url]) => url)).toEqual([
+    '/api/platform-admin/school-applications',
+    '/api/platform-admin/school-applications/application-new/decision',
+  ]);
+  expect(JSON.parse(posts()[0][1].body)).toEqual({
+    displayName: '新學校',
+    proposedTenantId: 'new-school',
+    proposedEmailDomain: 'new.edu.tw',
+    contactName: '校方窗口',
+    contactEmail: 'contact@new.edu.tw',
+    justification: '平台營運人員手動新增學校：新學校。',
+    idempotencyKey: expect.any(String),
+  });
+  expect(JSON.parse(posts()[1][1].body)).toMatchObject({ decision: 'approve' });
+  // The new school is not open yet, and the next step is spelled out.
+  expect(screen.getByText('待開通')).toBeTruthy();
+  await screen.findByText('尚未指派。請在下方「校方人員」新增第一位學校管理員。');
+});
+
+it('asks before leaving a half-filled new school form', async () => {
+  window.history.replaceState(null, '', '/admin#schools?create=1');
+  render(<AdminWorkspace />);
+  fireEvent.change(await screen.findByLabelText('學校代號'), { target: { value: 'pu' } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect((screen.getByLabelText('學校代號') as HTMLInputElement).value).toBe('pu');
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(screen.queryByLabelText('學校代號')).toBeNull();
+  expect(window.location.hash).toBe('#schools');
+  expect(posts()).toHaveLength(0);
+});
+
+it.each(['people', 'announcements'])(
+  'opens the school page for a saved link to the retired %s section',
+  async (retired) => {
+    window.history.replaceState(null, '', `/admin#${retired}/school-one`);
+    render(<AdminWorkspace />);
+    await screen.findByRole('button', { name: '← 所有學校' });
+    expect(window.location.hash).toBe('#schools/school-one');
+    expect(await screen.findByRole('heading', { name: '校方人員' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '管理校園公告' }).getAttribute('href')).toBe(
+      '/admin/announcements?schoolId=school-one&campus=school-one',
+    );
+  },
+);
 
 it('preserves an unfinished report decision when leaving or refreshing is cancelled', async () => {
   window.history.replaceState(null, '', '/admin#reports/report-1');
@@ -914,7 +1075,7 @@ it('preserves an unfinished report decision when leaving or refreshing is cancel
     target: { value: '尚未完成核對的處理理由' },
   });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '學校管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '學校' }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe('#reports/report-1');
   expect((screen.getByLabelText('處理原因') as HTMLTextAreaElement).value).toBe(
@@ -982,11 +1143,7 @@ it('keeps a new board draft when cancellation is rejected and clears it after co
 
 it('protects a school draft when a client-side header link would leave the workspace', async () => {
   window.history.replaceState(null, '', '/admin#schools/school-one');
-  fetcher.mockImplementation(async (url: string) =>
-    url.endsWith('/proxy')
-      ? ok(inactiveProxy)
-      : ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] }),
-  );
+  fetcher.mockImplementation(async (url: string) => standard(url, [provisioned]));
   render(<AdminWorkspace />);
   fireEvent.change(await screen.findByLabelText('學校名稱'), { target: { value: '未儲存的校名' } });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -1008,16 +1165,34 @@ it('does not read management data while logout confirmation is pending', () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-it('opens operational tasks in the same workbench instead of sending the operator to a second console', async () => {
+it('groups the sidebar into reviews, management and records, all inside one workbench', async () => {
   render(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '校方成員與授權' }));
-  expect(window.location.pathname + window.location.hash).toBe('/admin#people');
-  expect(screen.getByRole('heading', { level: 1, name: '校方人員與授權' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '店家管理' }));
+  const nav = within(screen.getByRole('navigation', { name: '平台管理項目' }));
+  expect(nav.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '工作總覽',
+    '學校申請',
+    '店家申請',
+    '課班掛靠',
+    '社群檢舉',
+    '學校',
+    '店家目錄',
+    '公開看板',
+    '操作紀錄',
+  ]);
+  for (const group of ['待審核', '管理', '紀錄']) expect(nav.getByText(group)).toBeTruthy();
+  // People and announcements belong to a school, so they are not separate destinations.
+  expect(nav.queryByRole('button', { name: /人員|公告/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查看學校與校方人員' }));
+  expect(window.location.pathname + window.location.hash).toBe('/admin#schools');
+  expect(screen.getByRole('heading', { level: 1, name: '學校' })).toBeTruthy();
+  fireEvent.click(nav.getByRole('button', { name: '店家申請' }));
   expect(window.location.pathname + window.location.hash).toBe('/admin#merchants');
-  fireEvent.click(screen.getByRole('button', { name: '課班掛靠' }));
+  fireEvent.click(nav.getByRole('button', { name: '店家目錄' }));
+  expect(window.location.pathname + window.location.hash).toBe('/admin#merchant-directory');
+  fireEvent.click(nav.getByRole('button', { name: '課班掛靠' }));
   expect(window.location.pathname + window.location.hash).toBe('/admin#affiliation');
   expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  expect(screen.getByText('核准只建立課班與學校的關係，不會更改正式選課或學籍。')).toBeTruthy();
 });
 
 it.each(['school', 'tenantId'])(
@@ -1025,17 +1200,15 @@ it.each(['school', 'tenantId'])(
   async (key) => {
     window.history.replaceState(null, '', `/admin/ops?tab=people&${key}=school-one`);
     render(<AdminWorkspace />);
-    expect(window.location.pathname + window.location.hash).toBe('/admin#people/school-one');
-    expect(((await screen.findByLabelText('選擇學校')) as HTMLSelectElement).value).toBe(
-      'school-one',
-    );
+    expect(window.location.pathname + window.location.hash).toBe('/admin#schools/school-one');
+    await screen.findByRole('heading', { level: 2, name: '第一學校' });
+    expect(await screen.findByText('admin@one.edu.tw')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '完整管理台' })).toBeNull();
   },
 );
 
 it('scopes audit by stable tenant id across overlapping names, mentions and rename, and restores history', async () => {
   fetcher.mockImplementation(async (url: string) => {
-    if (url.endsWith('/proxy')) return ok(inactiveProxy);
     if (url.endsWith('/audit'))
       return ok({
         records: [
@@ -1089,11 +1262,11 @@ it('scopes audit by stable tenant id across overlapping names, mentions and rena
           },
         ],
       });
-    return ok({ schools: [tenant] });
+    return standard(url);
   });
   renderSchools();
   fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
-  const shortcut = await screen.findByRole('button', { name: '查閱此校操作紀錄' });
+  const shortcut = await screen.findByRole('button', { name: '查看這所學校的操作紀錄' });
   await waitFor(() => expect(shortcut.closest('fieldset')!.disabled).toBe(false));
   const schoolUrl = window.location.href;
   fireEvent.click(shortcut);
@@ -1135,23 +1308,19 @@ it('scopes audit by stable tenant id across overlapping names, mentions and rena
 });
 
 it('keeps unsaved school changes when leaving for audit search is cancelled', async () => {
-  fetcher.mockImplementation(async (url: string) =>
-    url.endsWith('/proxy')
-      ? ok(inactiveProxy)
-      : ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] }),
-  );
+  fetcher.mockImplementation(async (url: string) => standard(url, [provisioned]));
   renderSchools();
-  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通第一學校' }));
   const name = await screen.findByLabelText('學校名稱');
   await waitFor(() => expect(name.closest('fieldset')!.disabled).toBe(false));
   fireEvent.change(name, { target: { value: '尚未儲存的校名' } });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '查閱此校操作紀錄' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看這所學校的操作紀錄' }));
   expect(confirm).toHaveBeenCalledOnce();
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('尚未儲存的校名');
   expect(window.location.hash).toContain('#schools/');
   confirm.mockReturnValue(true);
-  fireEvent.click(screen.getByRole('button', { name: '查閱此校操作紀錄' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看這所學校的操作紀錄' }));
   expect(new URLSearchParams(window.location.hash.split('?')[1]).get('tenantId')).toBe(
     tenant.tenantId,
   );

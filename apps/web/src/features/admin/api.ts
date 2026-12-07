@@ -248,16 +248,47 @@ export async function adminRequest(
   return value;
 }
 
+/** Upstream failures an administrator can act on, in plain words. */
+const failureCopy: Record<string, string> = {
+  PLATFORM_SOCIAL_POST_UNAVAILABLE: '原貼文已移除或不再公開，請重新讀取檢舉後再決定是否駁回。',
+  SCHOOL_OPS_PROXY_EXPIRED: '代操作已到期或尚未開始，請先開始代操作再試一次。',
+  SCHOOL_OPS_PROXY_REQUIRED: '代操作已到期或尚未開始，請先開始代操作再試一次。',
+  SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND:
+    '找不到這個信箱的帳號。請對方先到登入頁用這個 Google 帳號登入一次，再回來新增。',
+  SCHOOL_FIRST_TEACHER_PERSON_NOT_FOUND: '找不到這個人員代號，請改填對方的 Google 登入信箱。',
+  SCHOOL_FIRST_TEACHER_EMAIL_INVALID: '信箱格式不正確，請檢查後再試。',
+  SCHOOL_FIRST_TEACHER_TARGET_INVALID: '請填寫對方的 Google 登入信箱。',
+  SCHOOL_PERSON_ALREADY_BOUND: '這個帳號已經是這所學校的校方人員。要調整角色，請直接在名單上操作。',
+  SCHOOL_FIRST_PERSON_MUST_BE_ADMIN: '第一位校方人員必須是學校管理員。',
+  SCHOOL_LAST_ADMIN_REQUIRED: '至少要保留一位學校管理員，請先指派另一位管理員。',
+  SCHOOL_PERSON_STATE_INVALID: '這位人員目前的狀態不能做這項操作，請重新讀取名單。',
+  SCHOOL_PERSON_NOT_FOUND: '找不到這位人員，請重新讀取名單。',
+  SCHOOL_ADMIN_REQUIRED: '只有學校管理員可以管理校方人員。',
+  SCHOOL_ADMIN_TENANT_LOCKED: '只能管理自己的學校。',
+  SCHOOL_ROLE_REQUIRED: '這個帳號還不是任何學校的校方人員。',
+  SCHOOL_TENANT_NOT_FOUND: '找不到這所學校，請重新讀取。',
+  SCHOOL_TENANT_DEMO_FORBIDDEN: '示範學校不開放這項操作。',
+  SCHOOL_ONBOARDING_DOMAIN_TAKEN: '這個信箱網域已經屬於其他學校，請確認後再試。',
+  SCHOOL_ONBOARDING_ALREADY_PENDING:
+    '已有相同代號或網域的學校申請在等待審核，請到「學校申請」處理那一筆。',
+  SCHOOL_ONBOARDING_TENANT_ID_INVALID: '學校代號只能用小寫英文、數字與連字號。',
+  SCHOOL_ONBOARDING_DOMAIN_INVALID: '信箱網域格式不正確，例如 pu.edu.tw。',
+  SCHOOL_ONBOARDING_DISPLAY_NAME_INVALID: '學校名稱需要 2 到 100 個字。',
+  SCHOOL_ONBOARDING_CONTACT_INVALID: '請填寫聯絡人姓名與正確的聯絡信箱。',
+  SCHOOL_ONBOARDING_TENANT_SUSPENDED: '同代號的學校目前已關閉，請到該校頁面重新開通。',
+  SCHOOL_ONBOARDING_ALREADY_DECIDED: '這筆申請已經審核過了，請重新讀取。',
+  FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',
+  FOOD_LOCATION_PUBLISH_STATE_INVALID: '這家店目前的狀態不能公開或下架，請重新讀取。',
+};
+
 export function adminError(error: unknown): string {
   if (error instanceof NuniError) {
     if (error.status === 401) return '登入已失效，請重新登入。';
-    if (error.code === 'PLATFORM_SOCIAL_POST_UNAVAILABLE')
-      return '原貼文已移除或不再公開，請重新讀取檢舉後再決定是否駁回。';
-    if (error.code === 'SCHOOL_OPS_PROXY_EXPIRED' || error.code === 'SCHOOL_OPS_PROXY_REQUIRED')
-      return '代操作已到期或尚未開始，請重新取得代操作權限。';
+    const specific = failureCopy[error.code];
+    if (specific) return specific;
     if (error.status === 403) return '目前帳號沒有這項管理權限，請重新確認登入狀態。';
     if (error.status === 409) return '資料或操作狀態已變更，請重新讀取後再試。';
-    if (error.status === 429) return '操作較頻繁，請稍候再試。';
+    if (error.status === 429) return '操作較頻繁，請稍候一分鐘再試。';
     if (error.status === 400 || error.status === 422) return '資料格式不符，請檢查欄位後再試。';
     if (error.code === 'INVALID_RESPONSE') return '收到的資料不完整，請重新讀取。';
   }
