@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
-import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import { decodeTronClassAnnouncementDigest } from '@campus/shared/src/tronClassAnnouncementDigest';
+import {
+  createTronClassAnnouncementReader, createTronClassCourseIndexReader, createTronClassIntegrationReader,
+} from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
@@ -654,5 +657,154 @@ describe('independent TronClass source', () => {
     expect(result.announcements).toEqual([]);
     expect(result.materials).toEqual([]);
     expect(result.courses).toHaveLength(1);
+  });
+});
+
+describe('all-course announcement digest', () => {
+  const owner = 'platform:pa_fixture';
+  const courseRow = (id: number, status = 'ongoing') => ({ ...course, id, name: `課程 ${id}`, status });
+  const notice = (id: number, courseId: number, createdAt: string | null, extra: Record<string, unknown> = {}) =>
+    ({ id, course_id: courseId, title: `公告 ${id}`, content: `<p>內容 ${id}</p>`, ...(createdAt ? { created_at: createdAt } : {}), ...extra });
+  function setupDigest(courses: Record<string, unknown>[], notices: (courseId: number) => unknown[] = () => []) {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      courses.filter(row => (row.status === 'upcoming') === (options.status === 'upcoming')));
+    vi.mocked(source.fetchCourseAnnouncements).mockImplementation(async (_cookies, courseId) => ({ ok: true, value: notices(courseId) }));
+    const renew = vi.fn().mockResolvedValue(null);
+    const expire = vi.fn().mockResolvedValue(undefined);
+    const reader = createTronClassAnnouncementReader({ bindings: { ...bindings, renew, expire }, source });
+    return { reader, source, bindings, renew, expire };
+  }
+
+  it('reads only announcement feeds of in-progress courses and renews the binding', async () => {
+    const { reader, source, renew, expire } = setupDigest([
+      courseRow(101), courseRow(102, ''), courseRow(103, 'completed'), courseRow(104, 'archived'), courseRow(105, 'upcoming'),
+    ], courseId => [notice(courseId * 10, courseId, '2026-11-20T01:00:00Z')]);
+    const digest = await reader(owner, binding.revision);
+    expect(Object.keys(digest).sort()).toEqual(['announcements', 'errors', 'fetchedAt', 'kind', 'partial', 'revision']);
+    expect(digest).toMatchObject({ kind: 'announcements', revision: binding.revision, errors: [], partial: false });
+    expect(digest.announcements.map(item => item.courseId).sort()).toEqual([101, 102]);
+    expect(digest.announcements[0]).toEqual({
+      id: 'course:101:1010', courseId: 101, courseName: '課程 101', title: '公告 1010', content: '內容 1010',
+      publishedAt: '2026-11-20T01:00:00.000Z', href: 'https://tronclass.pu.edu.tw/course/101/content', source: 'course',
+    });
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort()).toEqual([101, 102]);
+    expect(vi.mocked(source.fetchActivities).mock.calls.map(call => [call[1], call[2]]).sort()).toEqual([[101, ''], [102, '']]);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    expect(renew).toHaveBeenCalledExactlyOnceWith(owner, binding.revision);
+    expect(expire).not.toHaveBeenCalled();
+    expect(JSON.stringify(digest)).not.toContain('private-cookie');
+  });
+
+  it('reads at most 20 in-progress courses in index order with three at a time and says so', async () => {
+    const courses = Array.from({ length: 23 }, (_, index) => courseRow(201 + index));
+    const { reader, source } = setupDigest(courses);
+    let running = 0;
+    let peak = 0;
+    vi.mocked(source.fetchCourseAnnouncements).mockImplementation(async () => {
+      peak = Math.max(peak, ++running);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      running--;
+      return { ok: true, value: [] };
+    });
+    const digest = await reader(owner, binding.revision);
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]))
+      .toEqual(courses.slice(0, 20).map(row => row.id));
+    expect(peak).toBeLessThanOrEqual(3);
+    expect(digest.partial).toBe(true);
+    expect(digest.errors).toEqual([{ courseId: null, area: 'announcements',
+      message: '這次整理前 20 門進行中課程的公告；選擇個別課程可讀取該課完整公告。' }]);
+  });
+
+  it('keeps the newest ten per course and sixty in total, newest first with undated notices last', async () => {
+    const courses = Array.from({ length: 8 }, (_, index) => courseRow(301 + index));
+    const { reader } = setupDigest(courses, courseId => Array.from({ length: 12 }, (_, index) =>
+      notice(courseId * 100 + index, courseId, index === 11 ? null : `2026-11-${String(index + 1).padStart(2, '0')}T0${courseId % 8}:00:00Z`)));
+    const digest = await reader(owner, binding.revision);
+    expect(digest.announcements).toHaveLength(60);
+    const perCourse = new Map<number, number>();
+    for (const item of digest.announcements) perCourse.set(item.courseId, (perCourse.get(item.courseId) ?? 0) + 1);
+    expect(Math.max(...perCourse.values())).toBeLessThanOrEqual(10);
+    // Each course drops its oldest and undated notices before the total limit applies.
+    expect(digest.announcements.some(item => item.publishedAt === null)).toBe(false);
+    expect(digest.announcements.some(item => item.publishedAt?.startsWith('2026-11-01') || item.publishedAt?.startsWith('2026-11-02'))).toBe(false);
+    const times = digest.announcements.map(item => Date.parse(item.publishedAt!));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(digest.partial).toBe(false);
+  });
+
+  it('orders equal and undated notices stably by course order and trims long content', async () => {
+    const long = 'あ'.repeat(1_500);
+    const { reader } = setupDigest([courseRow(401), courseRow(402)], courseId => courseId === 401
+      ? [notice(1, 401, null), notice(2, 401, '2026-11-20T01:00:00Z', { content: long })]
+      : [notice(3, 402, '2026-11-20T01:00:00Z'), notice(4, 402, '2026-11-21T01:00:00Z'), notice(5, 402, null)]);
+    const digest = await reader(owner, binding.revision);
+    expect(digest.announcements.map(item => item.id)).toEqual([
+      'course:402:4', 'course:401:2', 'course:402:3', 'course:401:1', 'course:402:5',
+    ]);
+    const trimmed = digest.announcements[1].content;
+    expect(trimmed).toHaveLength(1_000);
+    expect(trimmed.endsWith('…')).toBe(true);
+    expect(trimmed.slice(0, 999)).toBe(long.slice(0, 999));
+  });
+
+  it('projects activity announcements with their activity link and passes course-index and feed errors through', async () => {
+    const { reader, source } = setupDigest([courseRow(501), courseRow(502), courseRow(503, 'upcoming')]);
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') throw new Error('temporary school failure');
+      return [courseRow(501), courseRow(502)];
+    });
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, courseId) => courseId === 502
+      ? { ok: false, status: 503 }
+      : { ok: true, value: [{ id: 77, course_id: 501, title: '活動公告', type: 'announcement', created_at: '2026-11-22T01:00:00Z' },
+        { id: 78, course_id: 501, title: '講義', type: 'material' }] });
+    const digest = await reader(owner, binding.revision);
+    expect(digest.announcements).toEqual([expect.objectContaining({
+      id: 'activity:501:77', source: 'activity', href: 'https://tronclass.pu.edu.tw/course/501/content#/activity/77',
+    })]);
+    expect(digest.errors).toEqual([
+      { courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' },
+      { courseId: 502, area: 'announcements', message: '課程 502的公告尚未完整讀取，請重新整理。' },
+    ]);
+    expect(digest.partial).toBe(true);
+  });
+
+  it('ends the binding when the school rejects the session while reading notices', async () => {
+    const { reader, source, renew, expire } = setupDigest([courseRow(601), courseRow(602)]);
+    vi.mocked(source.fetchCourseAnnouncements).mockRejectedValue(new Error('TronClass session 已失效，請重新登入'));
+    await expect(reader(owner, binding.revision)).rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    expect(expire).toHaveBeenCalledWith(owner, binding.revision);
+    expect(renew).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a replaced binding before any school request', async () => {
+    const { reader, source, bindings } = setupDigest([courseRow(701)]);
+    await expect(reader(owner, 'revision_0000000000')).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(bindings.requireBinding).toHaveBeenCalledWith(owner, 'revision_0000000000');
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('stops at the shared read budget instead of returning a partial digest', async () => {
+    const { source, bindings } = setupDigest([courseRow(801), courseRow(802)]);
+    let time = 1_000;
+    vi.mocked(source.fetchCourseAnnouncements).mockImplementation(async () => {
+      time += 60;
+      return { ok: true, value: [] };
+    });
+    const reader = createTronClassAnnouncementReader({ bindings, source, now: () => time, budgetMs: 100 });
+    await expect(reader(owner, binding.revision)).rejects.toMatchObject({ code: 'TRONCLASS_READ_TIMEOUT' });
+  });
+
+  it('produces a digest the shared client decoder accepts', async () => {
+    const { source, bindings } = setupDigest([courseRow(901)], () => [notice(1, 901, '2026-11-20T01:00:00Z'),
+      notice(1, 901, '2026-11-21T01:00:00Z', { content: '同一則公告的另一份內容' }),
+      { id: 2, course_id: 901, title: '隱藏公告', is_hidden: true }]);
+    const hex = 'c'.repeat(32);
+    bindings.requireBinding.mockResolvedValue({ ...binding, revision: hex });
+    const digest = await createTronClassAnnouncementReader({ bindings, source })(owner, hex);
+    expect(decodeTronClassAnnouncementDigest(JSON.parse(JSON.stringify(digest)))).toEqual(digest);
+    expect(digest.announcements.map(item => item.title)).toEqual(['公告 1']);
   });
 });

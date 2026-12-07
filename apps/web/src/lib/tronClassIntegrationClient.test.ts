@@ -535,3 +535,78 @@ describe('TronClass client response boundary', () => {
       expect(safeTronClassHref(href)).toBeNull();
   });
 });
+
+describe('TronClass all-course announcement digest', () => {
+  const revision = 'a'.repeat(32);
+  const item = {
+    id: 'course:101:501', courseId: 101, courseName: '程式設計', title: '期中考範圍', content: '第 1 到 5 章。',
+    publishedAt: '2026-12-05T02:00:00.000Z', href: 'https://tronclass.pu.edu.tw/course/101/content', source: 'course',
+  };
+  const activity = {
+    ...item, id: 'activity:102:77', courseId: 102, courseName: '資料庫', title: '活動公告', publishedAt: null,
+    href: 'https://tronclass.pu.edu.tw/course/102/content#/activity/77', source: 'activity',
+  };
+  const digest = { kind: 'announcements', revision, fetchedAt: '2026-12-07T00:00:00.000Z',
+    announcements: [item, activity], errors: [], partial: false };
+
+  it('requests only the binding revision and returns a detached validated digest', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify(digest), { headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await createTronClassClient({ kind: 'platform', context: 'context-a' }).announcements(revision);
+    expect(result).toEqual(digest);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/tronclass');
+    expect(JSON.parse(String(init.body))).toEqual({ action: 'announcements', revision });
+    expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
+    const parsed = parseTronClassResult('announcements', digest, { revision }) as typeof digest;
+    expect(parsed.announcements[0]).not.toBe(item);
+  });
+
+  it('keeps partial coverage explicit, including the course-limit note', () => {
+    const value = { ...digest, partial: true, errors: [
+      { courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' },
+      { courseId: null, area: 'announcements', message: '這次整理前 20 門進行中課程的公告；選擇個別課程可讀取該課完整公告。' },
+      { courseId: 102, area: 'announcements', message: '資料庫的公告尚未完整讀取，請重新整理。' },
+    ] };
+    expect(parseTronClassResult('announcements', value, { revision })).toEqual(value);
+  });
+
+  it.each([
+    ['another shape', { ...digest, kind: 'course-index' }],
+    ['a sync snapshot field', { ...digest, homework: [] }],
+    ['a missing field', Object.fromEntries(Object.entries(digest).filter(([key]) => key !== 'partial'))],
+    ['a non-canonical time', { ...digest, fetchedAt: '2026-12-07T00:00:00Z' }],
+    ['an inconsistent partial flag', { ...digest, partial: true }],
+    ['a homework error', { ...digest, partial: true, errors: [{ courseId: 101, area: 'homework', message: '未完成' }] }],
+    ['a course error with a course', { ...digest, partial: true, errors: [{ courseId: 101, area: 'courses', message: '未完成' }] }],
+    ['an extra row field', { ...digest, announcements: [{ ...item, cookies: 'private' }] }],
+    ['a foreign link', { ...digest, announcements: [{ ...item, href: 'https://other.test/course/101/content' }] }],
+    ['a link to another course', { ...digest, announcements: [{ ...item, href: 'https://tronclass.pu.edu.tw/course/999/content' }] }],
+    ['a mismatched source', { ...digest, announcements: [{ ...item, source: 'activity' }] }],
+    ['an id from another course', { ...digest, announcements: [{ ...item, id: 'course:999:501' }] }],
+    ['an untrimmed body', { ...digest, announcements: [{ ...item, content: 'x'.repeat(1_001) }] }],
+    ['an empty title', { ...digest, announcements: [{ ...item, title: ' ' }] }],
+    ['a repeated notice', { ...digest, announcements: [item, item] }],
+    ['more than ten notices of one course', { ...digest, announcements: Array.from({ length: 11 }, (_, index) => ({
+      ...item, id: `course:101:${index + 1}` })) }],
+    ['more than sixty notices', { ...digest, announcements: Array.from({ length: 61 }, (_, index) => ({
+      ...item, id: `course:${index + 1}:1`, courseId: index + 1, href: `https://tronclass.pu.edu.tw/course/${index + 1}/content` })) }],
+  ])('rejects %s', (_case, value) => {
+    expect(() => parseTronClassResult('announcements', value, { revision })).toThrowError('尚未收到可確認的回覆');
+  });
+
+  it('rejects a digest from another binding as a binding change', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...digest, revision: 'b'.repeat(32) }))));
+    await expect(createTronClassClient({ kind: 'platform', context: 'context' }).announcements(revision))
+      .rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED', status: 409 });
+  });
+
+  it('does not send a request without a valid binding revision and passes server errors through', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'TRONCLASS_RATE_LIMITED', message: '操作過於頻繁' }), { status: 429 }));
+    vi.stubGlobal('fetch', fetch);
+    const client = createTronClassClient({ kind: 'platform', context: 'context' });
+    await expect(client.announcements('not-a-revision')).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(client.announcements(revision)).rejects.toMatchObject({ code: 'TRONCLASS_RATE_LIMITED', status: 429 });
+  });
+});

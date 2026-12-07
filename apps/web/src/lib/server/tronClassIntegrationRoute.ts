@@ -3,7 +3,11 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { boundedBytes, boundedJson } from '../nuni/server';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createTronClassBindingService } from './tronClassBinding';
-import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import {
+  createTronClassAnnouncementReader,
+  createTronClassCourseIndexReader,
+  createTronClassIntegrationReader,
+} from './tronClassIntegrationSource';
 import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
 import { createUidRateLimiter } from './uidRateLimit';
@@ -17,6 +21,7 @@ export type TronClassRouteDependencies = {
   bindings?: Bindings;
   read?: ReturnType<typeof createTronClassIntegrationReader>;
   courses?: ReturnType<typeof createTronClassCourseIndexReader>;
+  announcements?: ReturnType<typeof createTronClassAnnouncementReader>;
   submissions?: () => Promise<Submissions>;
   rateLimit?: (ownerKey: string) => void;
 };
@@ -31,6 +36,9 @@ const syncLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
 // The lightweight picker must not consume a full coursework sync. Both stay
 // independently bounded and continue to count against the overall owner limit.
 const courseIndexLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
+// Home views read the all-course notice digest at most every few minutes;
+// it has its own small bucket and never consumes the coursework sync budget.
+const announcementLimiter = createUidRateLimiter({ requestsPerMinute: 3 });
 const ERROR_MESSAGES: Record<string, string> = {
   SIGN_IN_REQUIRED: '請先登入 nuni，再連接你的 TronClass 帳號。',
   SESSION_CHANGED: '登入帳號已變更，請重新開啟此頁。',
@@ -193,6 +201,14 @@ export async function handleTronClassIntegration(
           result = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
             input.revision === undefined ? undefined : revision(input.revision));
           break;
+        case 'announcements': {
+          only(input, ['action', 'revision']);
+          const expected = revision(input.revision);
+          if (!dependencies.rateLimit) announcementLimiter.check(actor.ownerKey);
+          result = await (dependencies.announcements ?? createTronClassAnnouncementReader({ bindings }))(
+            actor.ownerKey, expected, request.signal);
+          break;
+        }
         case 'prepare':
           only(input, ['action', 'courseId', 'homeworkId', 'revision']);
           result = await (await getSubmissions()).prepare(actor.ownerKey, {

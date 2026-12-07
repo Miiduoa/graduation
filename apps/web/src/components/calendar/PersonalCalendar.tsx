@@ -58,6 +58,7 @@ import {
 } from '@/lib/personalImports';
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { tronClassWorkspaceHrefForDeadline } from '@/lib/tronClassWorkspaceLinks';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
@@ -393,6 +394,18 @@ function TronClassCalendarSource({ coursework, undated }: {
         </Link>
       </div>
     </div>
+  );
+}
+
+/** Open the homework in the workspace first; the school's original page stays one click away. */
+function TronClassDeadlineActions({ id, title, href }: { id: string; title: string; href: string }) {
+  const workspace = tronClassWorkspaceHrefForDeadline(id);
+  return (
+    <span className={styles.actions}>
+      {workspace && <Link className="btn primary" href={workspace} aria-label={`開啟作業：${title}`}>開啟作業</Link>}
+      <a className={workspace ? 'btn' : 'btn primary'} href={href} target="_blank" rel="noopener noreferrer"
+        aria-label={`查看原作業：${title}`}>查看原作業 ↗</a>
+    </span>
   );
 }
 
@@ -1524,8 +1537,8 @@ function PersonalCalendarWorkspace({
                   {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
                     ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
-                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
+                {item.source === 'tronclass' ? <TronClassDeadlineActions id={item.id} title={item.title}
+                  href={item.href} /> : <Link className="btn primary" href={item.href}>
                   {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
                 </Link>}
               </li>

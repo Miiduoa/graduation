@@ -14,7 +14,7 @@ import { personalImportsStorageKey } from '@/lib/personalImports';
 const state = vi.hoisted(() => ({
   accountId: 'pa_calendar_one', context: 'a'.repeat(43), schoolId: 'pu',
   owner: 'platform:pa_calendar_one', loading: false, platform: true,
-  firebase: false, refresh: vi.fn(), status: vi.fn(), sync: vi.fn(),
+  firebase: false, refresh: vi.fn(), status: vi.fn(), sync: vi.fn(), announcements: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams({ campus: state.schoolId }),
@@ -64,7 +64,7 @@ vi.mock('@/lib/useTronClassCoursework', async (original) => {
 });
 vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
   ...(await original<typeof import('@/lib/tronClassIntegrationClient')>()),
-  createTronClassClient: vi.fn(() => ({ status: state.status, sync: state.sync })),
+  createTronClassClient: vi.fn(() => ({ status: state.status, sync: state.sync, announcements: state.announcements })),
 }));
 
 const revision = 'b'.repeat(32);
@@ -97,6 +97,8 @@ beforeEach(() => {
     owner: 'platform:pa_calendar_one', loading: false, platform: true, firebase: false });
   state.status.mockReset().mockImplementation(async () => connection());
   state.sync.mockReset().mockImplementation(async () => snapshot());
+  state.announcements.mockReset().mockImplementation(async () => ({ kind: 'announcements', revision,
+    fetchedAt: new Date().toISOString(), announcements: [], errors: [], partial: false }));
   state.refresh.mockReset();
   vi.mocked(createTronClassClient).mockClear();
   vi.mocked(loadNuniCalendarDeadlines).mockReset().mockResolvedValue({ items: [], status: 'ready' });
@@ -126,6 +128,12 @@ it('requires an explicit school read and never treats an unread school source as
   expect(link.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
   expect(link.getAttribute('target')).toBe('_blank');
   expect(link.getAttribute('rel')).toContain('noopener');
+  // The primary action opens this exact homework in the workspace.
+  const workspace = screen.getByRole('link', { name: '開啟作業：校方報告' });
+  expect(workspace.getAttribute('href')).toBe('/tronclass?campus=pu&course=12&homework=51');
+  expect(workspace.getAttribute('target')).toBeNull();
+  expect(screen.getByRole('link', { name: '開啟作業：待確認報告' }).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&course=12&homework=53');
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
   expect(screen.getByText('尚未繳交')).toBeTruthy();
   expect(screen.getByText('已繳交')).toBeTruthy();
@@ -162,6 +170,8 @@ it('filters school deadlines with the selected month and day while keeping match
   fireEvent.click(screen.getByRole('button', { name: '2026-12-04' }));
   expect(screen.getByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看作業' }).getAttribute('href')).toBe(nuniItem.href);
+  // Only school rows gain a workspace link; nuni work keeps its own classroom link.
+  expect(screen.getAllByRole('link', { name: /^開啟作業：/ })).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '下一月' }));
   expect(screen.queryByTestId('calendar-due-list')).toBeNull();
 });

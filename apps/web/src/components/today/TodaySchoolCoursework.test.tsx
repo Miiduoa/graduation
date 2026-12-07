@@ -1,15 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import type {
+  TronClassAnnouncementDigest, TronClassAnnouncementDigestItem,
+} from '@campus/shared/src/tronClassAnnouncementDigest';
 import { TodaySchoolCoursework } from './TodaySchoolCoursework';
 import {
-  clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot,
-  TRONCLASS_SNAPSHOT_MAX_AGE_MS, TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
+  clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassAnnouncements, readTronClassSnapshot,
+  TRONCLASS_ANNOUNCEMENT_INTERVAL_MS, TRONCLASS_SNAPSHOT_MAX_AGE_MS, TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
 } from '@/lib/tronClassSnapshotContinuity';
 
-const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn() }));
+const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn(), announcements: vi.fn() }));
 vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
   ...(await original<typeof import('@/lib/tronClassIntegrationClient')>()),
   createTronClassClient: vi.fn(() => api),
@@ -36,6 +39,13 @@ function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot
     announcements: [], materials: [], ...overrides,
   };
 }
+function digest(overrides: Partial<TronClassAnnouncementDigest> = {}): TronClassAnnouncementDigest {
+  return { kind: 'announcements', revision, fetchedAt: new Date(now).toISOString(), announcements: [], errors: [], partial: false, ...overrides };
+}
+function notice(id: number, publishedAt: string | null, overrides: Partial<TronClassAnnouncementDigestItem> = {}): TronClassAnnouncementDigestItem {
+  return { id: `course:12:${id}`, courseId: 12, courseName: '資料庫', title: `公告 ${id}`, content: '內容',
+    publishedAt, href: 'https://tronclass.pu.edu.tw/course/12/content', source: 'course', ...overrides };
+}
 function element(overrides: Partial<Parameters<typeof TodaySchoolCoursework>[0]> = {}) {
   // Most cases exercise the explicit read path; automatic reads have their own cases below.
   return <TodaySchoolCoursework session={session} schoolId="pu" autoRead={false} {...overrides} />;
@@ -49,6 +59,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockReset().mockImplementation(() => Promise.resolve(connection()));
   api.sync.mockReset().mockImplementation(() => Promise.resolve(snapshot()));
+  api.announcements.mockReset().mockImplementation(() => Promise.resolve(digest()));
   vi.mocked(createTronClassClient).mockClear();
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -140,7 +151,10 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   expect(earlier.hasAttribute('open')).toBe(false);
   const pendingGroup = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
   expect(within(pendingGroup).queryByRole('link', { name: '查看原作業：先前未交作業 1' })).toBeNull();
-  expect(within(pendingGroup).getAllByRole('link')).toHaveLength(1);
+  // One row: the workspace deep link and the school's original page.
+  expect(within(pendingGroup).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+    '/tronclass?campus=pu&course=12&homework=51', tronClassActivityHref(12, 51),
+  ]);
   fireEvent.click(summary);
   expect(earlier.hasAttribute('open')).toBe(true);
   expect(within(earlier).getByRole('link', { name: '查看原作業：先前未交作業 1' })).toBeTruthy();
@@ -484,4 +498,128 @@ it('keeps a manual retry after an automatic read fails, without reading again on
   fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
   expect(await screen.findByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
   expect(api.sync).toHaveBeenCalledTimes(2);
+});
+
+describe('all-course announcements', () => {
+  const day = 86_400_000;
+  beforeEach(() => { vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible'); });
+
+  it('shows the latest three notices from the last 14 days after coursework, linking to the course in the workspace', async () => {
+    api.announcements.mockResolvedValue(digest({ announcements: [
+      notice(1, new Date(now - 2 * day).toISOString()),
+      notice(2, new Date(now - 20 * day).toISOString(), { title: '太舊的公告' }),
+      notice(3, null, { title: '沒有日期的公告' }),
+      notice(4, new Date(now - 1 * day).toISOString(), { courseId: 13, courseName: '網路概論', id: 'activity:13:4',
+        href: 'https://tronclass.pu.edu.tw/course/13/content#/activity/4', source: 'activity' }),
+      notice(5, new Date(now - 3 * day).toISOString()),
+      notice(6, new Date(now - 4 * day).toISOString(), { title: '第四則近期公告' }),
+      notice(7, new Date(now - 60_000).toISOString(), { title: '今天的公告' }),
+    ] }));
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    await screen.findByText('今天的公告');
+    const region = screen.getByRole('region', { name: '玩課雲公告' });
+    // Notices are read only after the coursework read finished, with the verified binding.
+    expect(api.sync).toHaveBeenCalledTimes(1);
+    expect(api.announcements).toHaveBeenCalledExactlyOnceWith(revision, expect.any(AbortSignal));
+    expect(api.sync.mock.invocationCallOrder[0]).toBeLessThan(api.announcements.mock.invocationCallOrder[0]);
+    const titles = within(region).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent);
+    expect(titles).toEqual(['今天的公告', '公告 4', '公告 1']);
+    expect(within(region).queryByText('太舊的公告')).toBeNull();
+    expect(within(region).queryByText('沒有日期的公告')).toBeNull();
+    expect(within(region).queryByText('第四則近期公告')).toBeNull();
+    const rows = within(region).getAllByRole('listitem').map(item => within(item).getByRole('link'));
+    expect(rows.map(link => link.getAttribute('href'))).toEqual([
+      '/tronclass?campus=pu&course=12', '/tronclass?campus=pu&course=13', '/tronclass?campus=pu&course=12',
+    ]);
+    expect(rows[1].textContent).toContain('網路概論');
+    expect(rows[1].textContent).toContain('昨天');
+    expect(within(region).getByRole('link', { name: '查看各課公告' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+    // Homework keeps its own section and deep links.
+    expect(screen.getByRole('link', { name: '開啟作業：待交報告' }).getAttribute('href'))
+      .toBe('/tronclass?campus=pu&course=12&homework=51');
+  });
+
+  it('reads at most once per binding and interval across views and remounts, in tab memory only', async () => {
+    const persist = vi.spyOn(Storage.prototype, 'setItem');
+    api.announcements.mockResolvedValue(digest({ announcements: [notice(1, new Date(now - day).toISOString())] }));
+    const first = render(<><TodaySchoolCoursework session={session} schoolId="pu" />
+      <TodaySchoolCoursework session={session} schoolId="pu" /></>);
+    await waitFor(() => expect(screen.getAllByText('公告 1')).toHaveLength(2));
+    expect(api.announcements).toHaveBeenCalledTimes(1);
+    first.unmount();
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByText('公告 1')).toBeTruthy();
+    expect(api.announcements).toHaveBeenCalledTimes(1);
+    expect(readTronClassAnnouncements({ kind: 'platform', ...session, schoolId: 'pu' }, connection())?.announcements)
+      .toHaveLength(1);
+    expect(persist).not.toHaveBeenCalled();
+    // After the interval a new mount reads again.
+    vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_ANNOUNCEMENT_INTERVAL_MS);
+    cleanup();
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    await waitFor(() => expect(api.announcements).toHaveBeenCalledTimes(2));
+  });
+
+  it('says so when nothing is recent and notes a partial read', async () => {
+    api.announcements.mockResolvedValueOnce(digest());
+    const view = render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByText('最近 14 天沒有新的課程公告。')).toBeTruthy();
+    view.unmount();
+    clearTronClassSnapshotContinuity();
+    api.announcements.mockResolvedValueOnce(digest({ partial: true,
+      errors: [{ courseId: null, area: 'announcements', message: '這次整理前 20 門進行中課程的公告；選擇個別課程可讀取該課完整公告。' }] }));
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByText('部分課程的公告尚未讀取完整，請到玩課雲各課程查看。')).toBeTruthy();
+    expect(screen.queryByText('最近 14 天沒有新的課程公告。')).toBeNull();
+  });
+
+  it('keeps homework when the notice read fails and allows an explicit retry', async () => {
+    api.announcements.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '暫時無法讀取', 503));
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByText('玩課雲公告暫時無法讀取，作業清單不受影響。')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
+    // Focus rechecks the binding but does not reread notices within the interval.
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await screen.findByText('玩課雲公告暫時無法讀取，作業清單不受影響。');
+    expect(api.announcements).toHaveBeenCalledTimes(1);
+    api.announcements.mockResolvedValueOnce(digest({ announcements: [notice(1, new Date(now - day).toISOString())] }));
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取公告' }));
+    expect(await screen.findByText('公告 1')).toBeTruthy();
+    expect(api.announcements).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  });
+
+  it('rechecks the binding when the school rejects the session during the notice read', async () => {
+    api.announcements.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方登入已失效', 401));
+    api.status.mockResolvedValueOnce(connection())
+      .mockResolvedValue(connection({ connected: false, revision: null, account: null, studentKey: null }));
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByRole('link', { name: '重新連接玩課雲' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '玩課雲公告' })).toBeNull();
+    expect(screen.queryByText('待交報告')).toBeNull();
+    expect(api.status).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows nothing extra and never reads notices when not connected or on explicit-read pages', async () => {
+    api.status.mockResolvedValue(connection({ connected: false, revision: null, account: null, studentKey: null }));
+    const view = render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByRole('link', { name: '連接靜宜玩課雲' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '玩課雲公告' })).toBeNull();
+    view.unmount();
+    api.status.mockResolvedValue(connection());
+    render(element());
+    await read();
+    expect(screen.queryByRole('region', { name: '玩課雲公告' })).toBeNull();
+    expect(api.announcements).not.toHaveBeenCalled();
+  });
+
+  it('drops notices with the rest of the scope on logout', async () => {
+    api.announcements.mockResolvedValue(digest({ announcements: [notice(1, new Date(now - day).toISOString())] }));
+    render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+    expect(await screen.findByText('公告 1')).toBeTruthy();
+    act(() => clearTronClassSnapshotContinuity());
+    expect(screen.queryByText('公告 1')).toBeNull();
+    expect(readTronClassAnnouncements({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).toBeNull();
+  });
 });

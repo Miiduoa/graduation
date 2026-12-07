@@ -1,5 +1,15 @@
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
+import {
+  TRONCLASS_ANNOUNCEMENT_MAX_COURSES,
+  TRONCLASS_ANNOUNCEMENTS_MAX,
+  TRONCLASS_ANNOUNCEMENTS_PER_COURSE,
+  clipTronClassAnnouncementContent,
+  compareTronClassAnnouncements,
+  type TronClassAnnouncementDigest,
+  type TronClassAnnouncementDigestError,
+  type TronClassAnnouncementDigestItem,
+} from '@campus/shared/src/tronClassAnnouncementDigest';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -482,4 +492,74 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       };
     }, signal, authorization, options.revision);
   };
+}
+
+// Known school statuses of courses that are not running now (see
+// tronClassCourseStatusLabel). An absent or unrecognised status is read, so a
+// format change cannot hide a running course's notices.
+const NOT_IN_PROGRESS_COURSE_STATUSES = new Set(['upcoming', 'completed', 'archived']);
+
+function isCourseInProgress(course: TronClassCourseSummary): boolean {
+  return !NOT_IN_PROGRESS_COURSE_STATUSES.has(course.status.trim().toLowerCase());
+}
+
+function digestAnnouncement(
+  item: TronClassSnapshot['announcements'][number], course: TronClassCourseSummary,
+): TronClassAnnouncementDigestItem {
+  return {
+    id: String(item.id), courseId: course.id, courseName: course.name, title: item.title,
+    content: clipTronClassAnnouncementContent(item.content), publishedAt: item.publishedAt,
+    href: item.href, source: item.source === 'activity' ? 'activity' : 'course',
+  };
+}
+
+/**
+ * Bounded all-course notice digest for home views. Reads only announcement
+ * feeds of in-progress courses through the shared identity, renewal and
+ * cancellation boundary; never reads homework or materials.
+ */
+export function createTronClassAnnouncementReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, revision: string, signal?: AbortSignal): Promise<TronClassAnnouncementDigest> =>
+    operation(ownerKey, async ({ binding, courses, errors: courseErrors, check, read, source, now }) => {
+      const inProgress = courses.filter(isCourseInProgress);
+      const selected = inProgress.slice(0, TRONCLASS_ANNOUNCEMENT_MAX_COURSES);
+      const errors: TronClassAnnouncementDigestError[] = [...courseErrors];
+      if (inProgress.length > TRONCLASS_ANNOUNCEMENT_MAX_COURSES) {
+        errors.push({ courseId: null, area: 'announcements',
+          message: `這次整理前 ${TRONCLASS_ANNOUNCEMENT_MAX_COURSES} 門進行中課程的公告；選擇個別課程可讀取該課完整公告。` });
+      }
+      // Results stay in course-index order, so equal dates keep a stable order.
+      const results: { items: TronClassAnnouncementDigestItem[]; errors: TronClassAnnouncementDigestError[] }[] = [];
+      let cursor = 0;
+      let stopped = false;
+      const worker = async () => {
+        try {
+          while (!stopped && cursor < selected.length) {
+            const index = cursor++;
+            const course = selected[index];
+            const contents = await readContents(source, binding.cookies, course, check, read,
+              { announcements: true, materials: false });
+            // One row per source notice, even if a feed repeats an ID with other text.
+            const ids = new Set<string>();
+            const items = contents.announcements.map(item => digestAnnouncement(item, course))
+              .filter(item => !ids.has(item.id) && !!ids.add(item.id))
+              .sort(compareTronClassAnnouncements).slice(0, TRONCLASS_ANNOUNCEMENTS_PER_COURSE);
+            results[index] = {
+              items,
+              errors: contents.errors.flatMap(error => error.area === 'announcements'
+                ? [{ courseId: error.courseId, area: 'announcements' as const, message: error.message }] : []),
+            };
+          }
+        } catch (error) { stopped = true; throw error; }
+      };
+      await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
+      for (const result of results) errors.push(...result.errors);
+      const announcements = results.flatMap(result => result.items)
+        .sort(compareTronClassAnnouncements).slice(0, TRONCLASS_ANNOUNCEMENTS_MAX);
+      return {
+        kind: 'announcements' as const, revision: binding.revision, fetchedAt: new Date(now()).toISOString(),
+        announcements, errors, partial: errors.length > 0,
+      };
+    }, signal, undefined, revision);
 }

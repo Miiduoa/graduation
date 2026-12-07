@@ -1,15 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { compareTronClassAnnouncements } from '@campus/shared/src/tronClassAnnouncementDigest';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import { useTronClassAnnouncements, type TronClassAnnouncementsView } from '@/lib/useTronClassAnnouncements';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLinks';
 import styles from './TodaySchoolCoursework.module.css';
 
 type Props = TronClassCourseworkOptions;
-const workspaceHref = '/tronclass?campus=pu';
+const workspaceHref = tronClassWorkspaceHref();
+/** Home shows a few recent notices only; the workspace keeps each course's full list. */
+const RECENT_ANNOUNCEMENT_DAYS = 14;
+const RECENT_ANNOUNCEMENT_ROWS = 3;
+const DAY_MS = 86_400_000;
+const TAIPEI_OFFSET_MS = 8 * 3_600_000;
+const dayFormatter = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' });
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -32,6 +41,13 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated, autoRead }
   // Connecting once is the consent to read: keep the home view current without a button press.
   const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated, autoRead });
   const busy = view.phase === 'checking' || view.phase === 'reading';
+  // Notices follow the verified binding; a failed notice read never touches homework.
+  const verified = view.phase === 'ready' || view.phase === 'reading' ? view.connection : null;
+  const recheck = useCallback(() => { void load(false); }, [load]);
+  const notices = useTronClassAnnouncements({
+    session: { accountId, context }, connection: verified, enabled: autoRead,
+    deferred: view.phase === 'reading', onRejected: recheck,
+  });
   return (
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
@@ -59,6 +75,10 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated, autoRead }
         </div>
       ) : null}
       {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} />}
+      {verified && notices.view.phase !== 'idle' && (
+        <RecentAnnouncements key={notices.view.digest?.fetchedAt ?? notices.view.phase}
+          view={notices.view} onRetry={notices.reload} />
+      )}
     </section>
   );
 }
@@ -109,6 +129,48 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
   );
 }
 
+function taipeiDay(time: number) {
+  return Math.floor((time + TAIPEI_OFFSET_MS) / DAY_MS);
+}
+
+function publishedLabel(publishedAt: string, now: number) {
+  const time = Date.parse(publishedAt);
+  const days = taipeiDay(now) - taipeiDay(time);
+  const relative = days <= 0 ? '今天' : days === 1 ? '昨天' : `${days} 天前`;
+  return `${dayFormatter.format(time)}（${relative}）`;
+}
+
+function RecentAnnouncements({ view, onRetry }: { view: TronClassAnnouncementsView; onRetry: () => void }) {
+  const [now] = useState(Date.now);
+  const digest = view.digest;
+  const since = now - RECENT_ANNOUNCEMENT_DAYS * DAY_MS;
+  // Undated notices cannot be shown as recent; the workspace still lists them per course.
+  const recent = (digest?.announcements ?? [])
+    .filter(item => item.publishedAt !== null && Date.parse(item.publishedAt) >= since)
+    .sort(compareTronClassAnnouncements)
+    .slice(0, RECENT_ANNOUNCEMENT_ROWS);
+  return <div className={styles.group} role="region" aria-label="玩課雲公告" aria-busy={view.phase === 'reading'}>
+    <div className={styles.heading}>
+      <h3>玩課雲公告</h3>
+      <Link className={styles.link} href={workspaceHref}>查看各課公告</Link>
+    </div>
+    {view.phase === 'reading' && <p className={styles.meta} role="status">正在讀取玩課雲公告…</p>}
+    {view.phase === 'error' && <div className={styles.actions}>
+      <p className={styles.meta}>玩課雲公告暫時無法讀取，作業清單不受影響。</p>
+      <button className={styles.link} type="button" onClick={onRetry}>重新讀取公告</button>
+    </div>}
+    {digest && <>
+      {recent.length > 0 ? <ul className={styles.list}>{recent.map(item => <li key={item.id}>
+        <Link className={styles.entry} href={tronClassWorkspaceHref({ courseId: item.courseId })}>
+          <span className={styles.title}>{item.title}</span>
+          <span className={styles.meta}>{item.courseName} · <time dateTime={item.publishedAt!}>{publishedLabel(item.publishedAt!, now)}</time></span>
+        </Link>
+      </li>)}</ul> : !digest.partial && <p className={styles.meta}>最近 {RECENT_ANNOUNCEMENT_DAYS} 天沒有新的課程公告。</p>}
+      {digest.partial && <p className={styles.meta}>部分課程的公告尚未讀取完整，請到玩課雲各課程查看。</p>}
+    </>}
+  </div>;
+}
+
 function HomeworkList({ title, items, now }: { title: string; items: TronClassHomeworkItem[]; now: number }) {
   const [expanded, setExpanded] = useState(false);
   const sorted = [...items].sort((a, b) => compareTronClassHomework(a, b, now));
@@ -116,15 +178,18 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
   return <div className={styles.group}>
     <h3>{title} <span>{items.length}</span></h3>
     {items.length > 0 && <ul className={styles.list}>{visible.map(item => <li key={`${item.courseId}:${item.id}`}>
-      <a className={styles.row} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`查看原作業：${item.title}`}>
-        <span className={styles.title}>{item.title}</span>
-        <span className={styles.meta}>{item.courseName}</span>
-        <span className={styles.meta}>{item.deadline
-          ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
-          : item.deadlineLabel || '截止時間待確認'}</span>
-        <span className={styles.link}>查看原作業 ↗</span>
-      </a>
+      <div className={styles.row}>
+        <Link className={styles.entry} href={tronClassWorkspaceHref({ courseId: item.courseId, homeworkId: item.id })}
+          aria-label={`開啟作業：${item.title}`}>
+          <span className={styles.title}>{item.title}</span>
+          <span className={styles.meta}>{item.courseName}</span>
+          <span className={styles.meta}>{item.deadline
+            ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
+            : item.deadlineLabel || '截止時間待確認'}</span>
+        </Link>
+        <a className={styles.link} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
+          aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a>
+      </div>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

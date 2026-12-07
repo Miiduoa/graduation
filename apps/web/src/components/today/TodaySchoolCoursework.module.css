@@ -56,17 +56,17 @@
 .overdue[open] > .meta { margin-bottom: 12px; }
 .list { margin: 0; padding: 0; list-style: none; }
 .list li { border-bottom: 1px solid var(--border); }
-.row { display: grid; gap: 3px; padding: 14px 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.row .link { justify-content: flex-start; min-height: auto; padding-block: 4px; }
+.row { display: grid; gap: 0 16px; padding-block: 6px; min-width: 0; }
+.entry { display: grid; gap: 3px; min-width: 0; padding-block: 8px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.list li > .entry { padding-block: 14px; }
+.row .link { justify-content: flex-start; }
 .title { font-weight: 600; line-height: 1.6; }
-.row:focus-visible, .link:focus-visible, .button:focus-visible, .overdue summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 4px; }
-@media (hover: hover) { .row:hover .title { text-decoration: underline; text-underline-offset: 4px; } }
+.entry:focus-visible, .link:focus-visible, .button:focus-visible, .overdue summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 4px; }
+@media (hover: hover) { .entry:hover .title { text-decoration: underline; text-underline-offset: 4px; } }
 @media (min-width: 640px) {
-  .row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 16px; }
-  .row .title, .row .meta { grid-column: 1; }
-  .row .link { grid-column: 2; grid-row: 1 / span 3; }
+  .row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
 }
 @media (forced-colors: active) {
   .notice { border-color: Highlight; }
-  .row:focus-visible, .link:focus-visible, .button:focus-visible, .overdue summary:focus-visible { outline-color: Highlight; }
+  .entry:focus-visible, .link:focus-visible, .button:focus-visible, .overdue summary:focus-visible { outline-color: Highlight; }
 }

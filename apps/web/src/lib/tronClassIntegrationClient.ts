@@ -1,6 +1,10 @@
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import {
+  decodeTronClassAnnouncementDigest,
+  type TronClassAnnouncementDigest,
+} from '@campus/shared/src/tronClassAnnouncementDigest';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
   decodeTronClassPreparationCancellation,
@@ -168,6 +172,15 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
         typeof input.revision === 'string' ? input.revision : undefined);
     }
     return index;
+  }
+  if (action === 'announcements') {
+    // The all-course notice digest is always tied to the binding it was requested for.
+    const digest = decodeTronClassAnnouncementDigest(value) ?? invalidResponse();
+    if (digest.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409,
+        typeof input.revision === 'string' ? input.revision : undefined);
+    }
+    return digest;
   }
   if (!isRecord(value)) return invalidResponse();
   if (['status', 'connect', 'disconnect'].includes(action)) {
@@ -474,6 +487,13 @@ export function createTronClassClient(identity: TronClassIdentity) {
     courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
       request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+    /** Recent notices of in-progress courses for one binding; read-only and never cached here. */
+    async announcements(revision: string, signal?: AbortSignal): Promise<TronClassAnnouncementDigest> {
+      if (!isRevision(revision)) {
+        throw new TronClassRequestError('TRONCLASS_INVALID_INPUT', '資料格式不正確，請重新確認。', 422);
+      }
+      return request<TronClassAnnouncementDigest>('announcements', { revision }, signal);
+    },
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

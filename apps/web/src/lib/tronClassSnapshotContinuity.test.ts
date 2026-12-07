@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TronClassAnnouncementDigest } from '@campus/shared/src/tronClassAnnouncementDigest';
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   captureTronClassSnapshotGuard,
+  claimTronClassAnnouncementRead,
+  claimTronClassAutoSync,
   clearTronClassSnapshotContinuity,
+  getTronClassAnnouncementsRemainingMs,
+  isTronClassAnnouncementReadInFlight,
+  publishTronClassAnnouncements,
+  readTronClassAnnouncements,
+  shareTronClassAnnouncementRead,
+  TRONCLASS_ANNOUNCEMENT_INTERVAL_MS,
   invalidateTronClassSnapshot,
   getTronClassSnapshotRemainingMs,
   isCurrentTronClassSnapshot,
@@ -527,5 +536,103 @@ describe('TronClass display snapshot continuity', () => {
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
     vi.unstubAllGlobals();
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
+  });
+});
+
+describe('TronClass all-course announcement continuity', () => {
+  function digest(overrides: Partial<TronClassAnnouncementDigest> = {}): TronClassAnnouncementDigest {
+    return { kind: 'announcements', revision, fetchedAt: new Date(now).toISOString(), errors: [], partial: false,
+      announcements: [{ id: 'course:10:30', courseId: 10, courseName: '資訊管理', title: '公告', content: '內容',
+        publishedAt: null, href: 'https://tronclass.pu.edu.tw/course/10/content', source: 'course' }], ...overrides };
+  }
+
+  it('keeps a digest per scope and binding for the interval, detached from callers', () => {
+    const value = digest();
+    expect(publishTronClassAnnouncements(scope, revision, value)).toBe(true);
+    const read = readTronClassAnnouncements(scope, connection)!;
+    expect(read).toEqual(value);
+    read.announcements[0].title = '已修改';
+    expect(readTronClassAnnouncements(scope, connection)!.announcements[0].title).toBe('公告');
+    expect(readTronClassAnnouncements(scope, { ...connection, revision: 'b'.repeat(32) })).toBeNull();
+    expect(readTronClassAnnouncements(scope, { ...connection, connected: false })).toBeNull();
+    expect(readTronClassAnnouncements({ ...scope, context: 'context-b' }, connection)).toBeNull();
+    expect(getTronClassAnnouncementsRemainingMs(scope, value)).toBe(TRONCLASS_ANNOUNCEMENT_INTERVAL_MS);
+    vi.setSystemTime(now + TRONCLASS_ANNOUNCEMENT_INTERVAL_MS);
+    expect(readTronClassAnnouncements(scope, connection)).toBeNull();
+    expect(getTronClassAnnouncementsRemainingMs(scope, value)).toBeNull();
+  });
+
+  it('refuses another binding, a stale digest and an older replacement', () => {
+    expect(publishTronClassAnnouncements(scope, revision, digest({ revision: 'b'.repeat(32) }))).toBe(false);
+    expect(publishTronClassAnnouncements(scope, revision,
+      digest({ fetchedAt: new Date(now - TRONCLASS_ANNOUNCEMENT_INTERVAL_MS).toISOString() }))).toBe(false);
+    expect(publishTronClassAnnouncements(scope, revision, digest())).toBe(true);
+    expect(publishTronClassAnnouncements(scope, revision, digest({ fetchedAt: new Date(now - 1).toISOString(),
+      announcements: [] }))).toBe(false);
+    expect(readTronClassAnnouncements(scope, connection)!.announcements).toHaveLength(1);
+    // A late digest of an older binding does not evict the current one.
+    expect(publishTronClassAnnouncements(scope, 'b'.repeat(32), digest({ revision: 'b'.repeat(32),
+      fetchedAt: new Date(now - 1).toISOString() }))).toBe(false);
+    expect(readTronClassAnnouncements(scope, connection)).not.toBeNull();
+  });
+
+  it('claims one automatic read per binding and interval, independent of coursework', () => {
+    expect(claimTronClassAnnouncementRead(scope, revision)).toBe(true);
+    expect(claimTronClassAnnouncementRead(scope, revision)).toBe(false);
+    expect(claimTronClassAutoSync(scope, revision)).toBe(true);
+    expect(claimTronClassAnnouncementRead({ ...scope, context: 'context-b' }, revision)).toBe(true);
+    vi.setSystemTime(now + TRONCLASS_ANNOUNCEMENT_INTERVAL_MS - 1);
+    expect(claimTronClassAnnouncementRead(scope, revision)).toBe(false);
+    // A replaced binding may read at once.
+    expect(claimTronClassAnnouncementRead(scope, 'b'.repeat(32))).toBe(true);
+    vi.setSystemTime(now + 3 * TRONCLASS_ANNOUNCEMENT_INTERVAL_MS);
+    expect(claimTronClassAnnouncementRead(scope, revision)).toBe(true);
+  });
+
+  it('shares one read between views and stops it once every view has left', async () => {
+    let signal!: AbortSignal;
+    let finish!: (value: TronClassAnnouncementDigest) => void;
+    const start = vi.fn((value: AbortSignal) => { signal = value; return new Promise<TronClassAnnouncementDigest>(resolve => { finish = resolve; }); });
+    const first = new AbortController();
+    const second = new AbortController();
+    const a = shareTronClassAnnouncementRead(scope, revision, start, first.signal);
+    const b = shareTronClassAnnouncementRead(scope, revision, start, second.signal);
+    expect(start).toHaveBeenCalledOnce();
+    expect(isTronClassAnnouncementReadInFlight(scope, revision)).toBe(true);
+    first.abort();
+    await expect(a).rejects.toBeDefined();
+    expect(signal.aborted).toBe(false);
+    finish(digest());
+    await expect(b).resolves.toEqual(digest());
+    expect(isTronClassAnnouncementReadInFlight(scope, revision)).toBe(false);
+
+    const third = new AbortController();
+    const c = shareTronClassAnnouncementRead(scope, revision, start, third.signal);
+    third.abort();
+    await expect(c).rejects.toBeDefined();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it.each(['invalidation', 'logout'] as const)('drops notices, claims and reads on %s', async (boundary) => {
+    let signal!: AbortSignal;
+    const pending = shareTronClassAnnouncementRead(scope, revision, value => { signal = value; return new Promise(() => {}); },
+      new AbortController().signal);
+    pending.catch(() => {});
+    publishTronClassAnnouncements(scope, revision, digest());
+    claimTronClassAnnouncementRead(scope, revision);
+    if (boundary === 'invalidation') invalidateTronClassSnapshot(scope);
+    else clearTronClassSnapshotContinuity();
+    expect(signal.aborted).toBe(true);
+    expect(readTronClassAnnouncements(scope, connection)).toBeNull();
+    expect(isTronClassAnnouncementReadInFlight(scope, revision)).toBe(false);
+    expect(claimTronClassAnnouncementRead(scope, revision)).toBe(true);
+  });
+
+  it('does not keep notices in server rendering', () => {
+    vi.stubGlobal('window', undefined);
+    expect(publishTronClassAnnouncements(scope, revision, digest())).toBe(false);
+    expect(claimTronClassAnnouncementRead(scope, revision)).toBe(false);
+    vi.unstubAllGlobals();
+    expect(readTronClassAnnouncements(scope, connection)).toBeNull();
   });
 });
