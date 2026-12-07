@@ -327,7 +327,7 @@ it('offers Google for course feedback while retaining the requested campus and t
   render(<LoginPage />);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入');
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
-  expect(screen.queryByText('這個頁面要用學校帳號，Google 帳號無法代替。')).toBeNull();
+  expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -418,7 +418,7 @@ it.each([
   render(<LoginPage />);
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
   expect(screen.getByRole('button', { name: '使用 Google 帳號繼續' })).toBeTruthy();
-  expect(screen.queryByText('這個頁面要用學校帳號，Google 帳號無法代替。')).toBeNull();
+  expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -660,7 +660,7 @@ it.each([
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
   expect(
-    screen.getByText('這個頁面要用學校帳號，Google 帳號無法代替。'),
+    screen.getByText('這個頁面要用學校帳號，nuni 帳號無法代替。'),
   ).toBeTruthy();
   expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')).toBe(
     '/search?campus=all',

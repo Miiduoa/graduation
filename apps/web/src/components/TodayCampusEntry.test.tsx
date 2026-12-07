@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   pathname: '/',
   search: 'campus=pu',
 }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./AuthGuard', () => ({
   useAuth: () => ({
     user: state.uid ? { uid: state.uid } : null,

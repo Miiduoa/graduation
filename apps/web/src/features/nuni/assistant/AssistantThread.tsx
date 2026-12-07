@@ -37,6 +37,11 @@ import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { assistantPermissionSettingsHref, stepFamily, stepStatus } from './copy';
 import { assistantTaskProfileForWorkContext, assistantWorkContextForTaskProfile, assistantWorkContextFromQuestion, getAssistantRoleWorkflow, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { AssistantRoleTasks } from './AssistantRoleTasks';
+import {
+  STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+  assistantWorkContextWithin,
+  type AssistantWorkContextOptions,
+} from '@campus/shared/src/accountWork';
 import styles from './AssistantReply.module.css';
 import draftStyles from './AssistantDraft.module.css';
 import { EMPTY_COMPOSER_DRAFT, chooseComposerSuggestion, editComposerDraft, restoreComposerDraft, sendComposerDraft } from './composerDraft';
@@ -124,6 +129,7 @@ export function AssistantThread({
   renderTronClass,
   allowBatchConfirmation,
   preferredWorkContext,
+  workContexts = STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
 }: {
   inline?: boolean;
   schoolId: string;
@@ -163,6 +169,8 @@ export function AssistantThread({
   allowBatchConfirmation?: (turn: V2Turn) => boolean;
   /** Display preference from an already-loaded workspace, never authorization. */
   preferredWorkContext?: AssistantWorkContext;
+  /** 帳號實際擁有的工作情境（依「我的工作」證據）；沒有提供時只有學生與個人。 */
+  workContexts?: AssistantWorkContextOptions;
 }) {
   const workspace = useOptionalAssistantWorkspace();
   // Presentation is independent of the engine's inline draft and handoff contract.
@@ -184,16 +192,21 @@ export function AssistantThread({
   const [chosenWorkContext, setWorkContext] = useState<AssistantWorkContext | null>(null);
   const [initialWorkContext] = useState(() => assistantWorkContextFromQuestion(question));
   const manuallySelectedContext = useRef(false);
-  const workContext = chosenWorkContext ?? (onTaskProfile && taskProfile !== 'student'
+  const contexts = workContexts.contexts;
+  // 選單只列帳號實際擁有的情境；選過或帶入、但目前沒有資格的情境顯示成學生與個人。
+  const workContext = assistantWorkContextWithin(chosenWorkContext ?? (onTaskProfile && taskProfile !== 'student'
     ? assistantWorkContextForTaskProfile(taskProfile)
-    : preferredWorkContext ?? initialWorkContext);
+    : preferredWorkContext ?? initialWorkContext), contexts);
+  // 確認失去資格後，不再記住原本的選擇；之後重新取得資格也要由使用者再選一次。
+  if (workContexts.settled && chosenWorkContext && !contexts.includes(chosenWorkContext)) setWorkContext(null);
   // Only an explicit entry question initializes the task profile. Loaded workspace
   // preferences affect examples only; a later manual selection takes priority.
+  // 帳號沒有的情境不會被帶入；證據確認後若有資格，才套用。
+  const initialTaskProfile = assistantTaskProfileForWorkContext(assistantWorkContextWithin(initialWorkContext, contexts));
   useEffect(() => {
     if (!onTaskProfile || taskProfileLocked || manuallySelectedContext.current || taskProfile !== 'student') return;
-    const next = assistantTaskProfileForWorkContext(initialWorkContext);
-    if (next !== taskProfile) onTaskProfile(next);
-  }, [onTaskProfile, taskProfileLocked, taskProfile, initialWorkContext]);
+    if (initialTaskProfile !== taskProfile) onTaskProfile(initialTaskProfile);
+  }, [onTaskProfile, taskProfileLocked, taskProfile, initialTaskProfile]);
   function chooseTaskProfile(next: AssistantRoleProfileId) {
     if (taskProfileLocked) return;
     manuallySelectedContext.current = true;
@@ -362,7 +375,7 @@ export function AssistantThread({
       {consentDescription}
     </label>
   );
-  const workContextControl = <AssistantRoleTasks context={workContext} onContext={chooseWorkContext} schoolId={schoolId}
+  const workContextControl = <AssistantRoleTasks context={workContext} contexts={contexts} onContext={chooseWorkContext} schoolId={schoolId}
     linkedServiceIds={turns.flatMap(turn => turn.reply.roleGuide ? turn.reply.serviceIds ?? [] : [])}
     disabled={taskProfileLocked} compact={inline || turns.length > 0} />;
   const availabilityNotice = !ready ? (
@@ -376,7 +389,7 @@ export function AssistantThread({
   const inlinePreferences = inline ? (
         <div className={styles.workspacePreferences}>
           {workContextControl}
-          {taskProfileLocked && <p className={styles.workspaceHint}>先完成或取消目前的安排，再切換工作情境。</p>}
+          {taskProfileLocked && contexts.length > 1 && <p className={styles.workspaceHint}>先完成或取消目前的安排，再切換工作情境。</p>}
           {!ready && <p className={styles.workspaceHint} role="status">雲端回答暫時無法使用，仍可查已接通的資料與校園服務。</p>}
           <div className={styles.inlineSettings}>
             <label className={styles.inlineConsent}>
@@ -406,7 +419,8 @@ export function AssistantThread({
         const next = event.relatedTarget;
         if (next instanceof Node && !event.currentTarget.contains(next)) revisionFocus.current = false;
       }}>
-      {!inline && onTaskProfile && <AssistantRoleContext value={taskProfile} disabled={taskProfileLocked} onChange={chooseTaskProfile} />}
+      {!inline && onTaskProfile && <AssistantRoleContext value={taskProfile} disabled={taskProfileLocked} onChange={chooseTaskProfile}
+        options={contexts.map(assistantTaskProfileForWorkContext)} />}
       {!inline && (
         <>
           <p className={styles.intro}>{taskProfile === 'student'

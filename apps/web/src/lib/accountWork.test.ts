@@ -4,7 +4,12 @@ import {
   ACCOUNT_WORK_ACCESS_GUIDE,
   PLATFORM_ADMIN_LABEL,
   accountWorkAccessGuideFor,
+  STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+  assistantTaskProfileWithin,
+  assistantWorkContextOptions,
+  assistantWorkContextWithin,
   availableAssistantWorkContexts,
+  withSchoolWorkAssistantContext,
   schoolWorkLinks,
   loadAccountWorkEvidence,
   resolveAccountWork,
@@ -171,6 +176,83 @@ describe('resolveAccountWork', () => {
       evidence: { ...none, stores: ok([store]) },
     });
     expect(availableAssistantWorkContexts(overview)).toEqual(['student', 'merchant']);
+  });
+});
+
+describe('withSchoolWorkAssistantContext', () => {
+  it('adds the school work context only for confirmed school admins and editors', () => {
+    const base = { contexts: ['student', 'teacher', 'operator'] as const, settled: true };
+    expect(withSchoolWorkAssistantContext(base, 'admin')).toEqual({
+      contexts: ['student', 'teacher', 'staff', 'operator'],
+      settled: true,
+    });
+    expect(withSchoolWorkAssistantContext(base, 'editor').contexts).toContain('staff');
+    for (const role of ['member', 'teacher', null, undefined]) {
+      expect(withSchoolWorkAssistantContext(base, role)).toBe(base);
+    }
+  });
+
+  it('keeps the lookup state and does not duplicate an existing school context', () => {
+    const pending = { contexts: ['student'] as const, settled: false };
+    expect(withSchoolWorkAssistantContext(pending, 'admin')).toEqual({
+      contexts: ['student', 'staff'],
+      settled: false,
+    });
+    const already = { contexts: ['student', 'staff'] as const, settled: true };
+    expect(withSchoolWorkAssistantContext(already, 'admin')).toBe(already);
+  });
+});
+
+describe('assistant work context options', () => {
+  const teaching = ok([{ courseId: 'cw_1', title: '資料庫', role: 'owner-teacher' as const }]);
+
+  it('offers every confirmed work in the fixed order, with student first', () => {
+    const overview = resolveAccountWork({
+      isPlatformOperator: true,
+      schoolRole: 'editor',
+      evidence: { ...none, teaching, stores: ok([store]) },
+    });
+    expect(assistantWorkContextOptions(overview)).toEqual({
+      contexts: ['student', 'teacher', 'merchant', 'staff', 'operator'],
+      settled: true,
+    });
+    // 社團幹部沒有伺服器證據來源，因此永遠不會出現在選單。
+    expect(assistantWorkContextOptions(overview).contexts).not.toContain('club');
+  });
+
+  it('never offers unconfirmed work while evidence is pending or failed', () => {
+    expect(assistantWorkContextOptions(resolveAccountWork({ evidence: null, isPlatformOperator: false })))
+      .toEqual({ contexts: ['student'], settled: false });
+    const failed = resolveAccountWork({
+      isPlatformOperator: false,
+      evidence: { teaching, stores: { status: 'error' }, applications: { status: 'error' } },
+    });
+    expect(assistantWorkContextOptions(failed)).toEqual({ contexts: ['student', 'teacher'], settled: false });
+    // 平台管理資格來自目前的平台 session，不必等其他證據。
+    expect(assistantWorkContextOptions(resolveAccountWork({ evidence: null, isPlatformOperator: true })))
+      .toEqual({ contexts: ['student', 'operator'], settled: false });
+    expect(STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS).toEqual({ contexts: ['student'], settled: false });
+  });
+
+  it('falls back to student and personal for a context the account does not have', () => {
+    const contexts = ['student', 'teacher'] as const;
+    expect(assistantWorkContextWithin('teacher', contexts)).toBe('teacher');
+    for (const requested of ['merchant', 'club', 'staff', 'operator', 'admin', '', null, undefined, 1]) {
+      expect(assistantWorkContextWithin(requested, contexts)).toBe('student');
+    }
+    expect(assistantWorkContextWithin('student', [])).toBe('student');
+  });
+
+  it('maps task profiles through the same contexts and ignores non-profile values', () => {
+    expect(assistantTaskProfileWithin('school', ['student', 'staff'])).toBe('school');
+    expect(assistantTaskProfileWithin('platform', ['student', 'operator'])).toBe('platform');
+    expect(assistantTaskProfileWithin('teacher', ['student', 'teacher'])).toBe('teacher');
+    expect(assistantTaskProfileWithin('platform', ['student', 'teacher'])).toBe('student');
+    expect(assistantTaskProfileWithin('club', ['student', 'teacher'])).toBe('student');
+    // 情境 ID 不是任務情境 ID，不能借道取得 school／platform。
+    expect(assistantTaskProfileWithin('staff', ['student', 'staff'])).toBe('student');
+    expect(assistantTaskProfileWithin('operator', ['student', 'operator'])).toBe('student');
+    expect(assistantTaskProfileWithin(undefined, ['student', 'teacher'])).toBe('student');
   });
 });
 

@@ -8,7 +8,13 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
-import { AssistantWorkContextPicker } from './AssistantWorkContextPicker';
+import { AssistantWorkContextPicker, type AssistantWorkContextStatus } from './AssistantWorkContextPicker';
+import {
+  ACCOUNT_TERMS, STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS, assistantTaskProfileWithin, assistantWorkContextOptions,
+  withSchoolWorkAssistantContext,
+} from '@campus/shared/src/accountWork';
+import { assistantTaskProfileForWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { useAccountWork } from '../hooks/useAccountWork';
 import { OfficialLibraryReply } from './OfficialLibraryReply';
 import { AssistantConversationLayout, type AssistantPanel } from './AssistantConversationLayout';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
@@ -214,6 +220,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
   return (
     <ScopedAssistantConversation
       key={JSON.stringify([scope, acceptsDraft ? prompt : '', acceptsDraft ? profile : 'student', acceptsDraft ? entryId : ''])}
+      accountWorkAuth={platformTimetable ? platform : null}
       uid={uid}
       platformTimetable={platformTimetable}
       platformContext={context}
@@ -257,19 +264,73 @@ type ConversationProps = {
   navigation: ServiceScreenProps['navigation'];
 };
 
-function ScopedAssistantConversation(props: ConversationProps) {
-  const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(props.initialTaskProfile ?? 'student');
-  const generation = useRef(0);
-  const version = generation.current;
+type WorkContextChoices = {
+  profiles: readonly AssistantRoleProfileId[];
+  status: AssistantWorkContextStatus;
+  onOpen: () => void;
+};
+
+function ScopedAssistantConversation({ accountWorkAuth, ...props }: ConversationProps & {
+  /** 課表助理（nuni 帳號）才查「我的工作」；校方路徑只有學生與個人。 */
+  accountWorkAuth: ReturnType<typeof useOptionalNuniSession>;
+}) {
+  // 使用者或入口要求的情境；實際使用的情境一定是「我的工作」已確認的其中之一。
+  const [requested, setRequested] = useState<AssistantRoleProfileId>(props.initialTaskProfile ?? 'student');
+  const [workWanted, setWorkWanted] = useState(false);
+  const checksWork = Boolean(props.platformTimetable && accountWorkAuth);
+  // 平常沿用首頁剛查過的結果，不多讀；展開選單或入口要求工作情境時，沒有結果才查詢。
+  const work = useAccountWork(checksWork ? accountWorkAuth : null, {
+    reuse: workWanted || requested !== 'student' ? 'recent' : 'only',
+  });
+  // 本校管理員與公告編輯的資格在學校連線上，不在「我的工作」的 nuni 證據裡，另外帶入。
+  const auth = useAuth();
+  const schoolRole = auth.isAdmin ? 'admin' : auth.isEditor ? 'editor' : null;
+  const options = withSchoolWorkAssistantContext(
+    checksWork ? assistantWorkContextOptions(work) : STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+    schoolRole,
+  );
+  const taskProfile = assistantTaskProfileWithin(requested, options.contexts);
   const drafts = useRef(new Map<AssistantRoleProfileId, string>([[props.initialTaskProfile ?? 'student', props.initialPrompt]]));
+  // 確認沒有這份工作（或查不到）時回到學生與個人，入口帶來的草稿一起留下；
+  // 之後重新確認到資格也不自動切換、不重開對話，由使用者在選單再選一次。
+  const lookupDone = options.settled || (checksWork && work.failed && !work.pending);
+  useEffect(() => {
+    if (!lookupDone || requested === taskProfile) return;
+    if (!drafts.current.has(taskProfile)) drafts.current.set(taskProfile, drafts.current.get(requested) ?? '');
+    setRequested(taskProfile);
+  }, [lookupDone, requested, taskProfile]);
+  const generation = useRef(0);
+  const shown = useRef(taskProfile);
+  if (shown.current !== taskProfile) {
+    // 情境改變會開新對話；舊對話晚到的結果一律作廢。
+    shown.current = taskProfile;
+    generation.current += 1;
+  }
+  const version = generation.current;
   const current = () => generation.current === version && props.isScopeCurrent();
-  return <AssistantConversation {...props} key={taskProfile} taskProfile={taskProfile}
-    initialPrompt={drafts.current.get(taskProfile) ?? ''} isScopeCurrent={current}
+  // 入口要求的工作情境還在確認時先等結果，不先開一個學生對話再換掉。
+  if (requested !== taskProfile && work.pending && !work.failed && checksWork) {
+    return <View accessibilityLiveRegion="polite" style={{ padding: 16 }}>
+      <Text style={{ color: aiTokens.textSecondary }}>正在確認「{ACCOUNT_TERMS.workSection}」…</Text>
+    </View>;
+  }
+  const choices: WorkContextChoices = {
+    profiles: options.contexts.map(assistantTaskProfileForWorkContext),
+    status: !checksWork || options.settled ? 'ready' : work.failed ? 'failed' : 'checking',
+    // 上次查詢失敗時，展開選單就重新確認一次。
+    onOpen: () => {
+      setWorkWanted(true);
+      if (work.failed) work.retry();
+    },
+  };
+  return <AssistantConversation {...props} key={taskProfile} taskProfile={taskProfile} workChoices={choices}
+    initialPrompt={drafts.current.get(taskProfile) ?? drafts.current.get(requested) ?? ''} isScopeCurrent={current}
     onSelectProfile={(next, draft) => {
       if (!props.platformTimetable || !current() || !props.platformTimetable.isCurrent() || next === taskProfile) return;
+      if (!choices.profiles.includes(next)) return;
       drafts.current.set(taskProfile, draft);
       generation.current += 1;
-      setTaskProfile(next);
+      setRequested(next);
     }} />;
 }
 
@@ -287,9 +348,11 @@ function AssistantConversation({
   initialDraftBlocked,
   isScopeCurrent,
   navigation,
+  workChoices,
 }: ConversationProps & {
   taskProfile: AssistantRoleProfileId;
   onSelectProfile: (next: AssistantRoleProfileId, draft: string) => void;
+  workChoices: WorkContextChoices;
 }) {
   const workContext = !!platformTimetable && taskProfile !== 'student';
   const [messages, setMessages] = useState<
@@ -1172,6 +1235,7 @@ function AssistantConversation({
       ) : null}
       {platformTimetable ? (
         <AssistantWorkContextPicker profileId={taskProfile} disabled={profileLocked}
+          profiles={workChoices.profiles} status={workChoices.status} onOpen={workChoices.onOpen}
           onChange={selectProfile} onExample={editDraft}
           showExamples={!messages.length && !draft.trim() && !profileLocked} />
       ) : null}

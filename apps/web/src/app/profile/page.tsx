@@ -16,6 +16,7 @@ import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { MySocialProfile } from './MySocialProfile';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './profile.module.css';
 
 type Profile = Partial<
@@ -207,7 +208,7 @@ export default function ProfilePage() {
             ) : hasCourseAccount ? (
               <section className={styles.socialAccess}>
                 <h3>我的公開交流</h3>
-                <p>使用目前的 Google 帳號參與跨校話題。帳號資料與學校資格可在下方查看。</p>
+                <p>使用目前的 {ACCOUNT_TERMS.platformAccount}參與跨校話題。帳號資料與學校資格可在下方查看。</p>
                 <Link className="btn primary" href={href('/social')}>前往跨校交流</Link>
               </section>
             ) : needsSignIn ? (
@@ -226,7 +227,7 @@ export default function ProfilePage() {
             {!loading && user ? (
               <section className={styles.panel}>
                 <h3>學校帳號已登入</h3>
-                <p>學校帳號用來查看個人校務紀錄。Google 帳號用於平台課程與店家服務，兩個帳號目前分別管理。</p>
+                <p>學校帳號用來查看個人校務紀錄。{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務，兩個帳號目前分別管理。</p>
                 <div className={styles.connectionActions}>
                   <Link className="btn" href={href('/settings?section=account')}>管理學校帳號</Link>
                   {!nuni.loading && !nuni.error && !nuni.pendingLogout && !nuni.session && (
@@ -248,7 +249,7 @@ export default function ProfilePage() {
                 <Link className="btn" href={href(schoolLoginHref(profileReturn))}>連線學校帳號</Link>
               </section>
             ) : needsSignIn ? (
-              <p className={styles.sectionDescription}>Google 帳號可使用課程與公開交流。需要學校資料時，再依學校開放的方式連線。</p>
+              <p className={styles.sectionDescription}>{ACCOUNT_TERMS.platformAccount}可使用課程與公開交流。需要學校資料時，再依學校開放的方式連線。</p>
             ) : null}
           </section>
         </div>

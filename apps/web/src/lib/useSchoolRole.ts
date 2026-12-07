@@ -105,6 +105,15 @@ export function useAppealReviewAssignment(
   schoolId: string | null | undefined,
   schoolRole: SchoolRole | null,
 ): boolean {
+  return useAppealReviewAssignmentState(uid, schoolId, schoolRole).assigned;
+}
+
+/** 同上，另外說明查詢是否還沒有結果；還沒有結果時 assigned 一律是 false。 */
+export function useAppealReviewAssignmentState(
+  uid: string | null | undefined,
+  schoolId: string | null | undefined,
+  schoolRole: SchoolRole | null,
+): { assigned: boolean; pending: boolean } {
   const key =
     uid && schoolId && schoolRole && schoolRole !== 'admin' ? JSON.stringify([schoolId, uid]) : '';
   const [result, setResult] = useState<{ key: string; assigned: boolean } | null>(null);
@@ -130,5 +139,9 @@ export function useAppealReviewAssignment(
       alive = false;
     };
   }, [key, uid, schoolId]);
-  return Boolean(key) && result?.key === key && result.assigned;
+  const settled = result?.key === key;
+  return {
+    assigned: Boolean(key) && settled && Boolean(result?.assigned),
+    pending: Boolean(key) && !settled && isFirebaseConfigured(),
+  };
 }

@@ -61,13 +61,13 @@ it('訪客能直接選公開公告，校內與跨校交流清楚標示各自帳�
   render(<ConnectPage />);
   expect(within(screen.getByRole('link', { name: '公告' })).getByText('可直接瀏覽')).toBeTruthy();
   expect(
-    within(screen.getByRole('link', { name: '跨校公開交流' })).getByText('Google 帳號'),
+    within(screen.getByRole('link', { name: '跨校公開交流' })).getByText('nuni 帳號'),
   ).toBeTruthy();
   expect(within(screen.getByRole('link', { name: '校園交流' })).getByText('學校帳號')).toBeTruthy();
   expect(screen.queryByText('從這裡開始')).toBeNull();
 });
 
-it('Google 帳號先引導公開交流，不標示校內社群已可用', () => {
+it('nuni 帳號先引導公開交流，不標示校內社群已可用', () => {
   state.platform.session = { platformAccountId: 'platform-a' };
   render(<ConnectPage />);
   const social = screen.getByRole('link', { name: '跨校公開交流' });

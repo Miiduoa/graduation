@@ -8,6 +8,7 @@ import { browserRequest } from './Session';
 import type { V2Card } from './assistant/types';
 
 const state = vi.hoisted(() => ({ account: 'alice', context: 'a'.repeat(43), school: 'pu' }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   browserRequest: vi.fn(),
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,

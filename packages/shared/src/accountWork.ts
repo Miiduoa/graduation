@@ -19,7 +19,12 @@ import {
   type NuniMerchantWorkspaceListRow,
 } from './nuniMerchant';
 import { merchantOverviewNextStep } from './merchantJourney';
-import type { AssistantWorkContext } from './assistantRoleWorkflows';
+import {
+  assistantTaskProfileForWorkContext,
+  assistantWorkContextForTaskProfile,
+  type AssistantWorkContext,
+} from './assistantRoleWorkflows';
+import { getAssistantRoleProfile, type AssistantRoleProfileId } from './assistantRoleProfiles';
 
 /** 兩端一致的帳號用語。畫面上的名稱都從這裡取，不另寫一份。 */
 export const ACCOUNT_TERMS = {
@@ -371,13 +376,77 @@ export function resolveAccountWork({
 }
 
 /**
- * 助理工作情境只提供帳號實際擁有的選項；學生與個人永遠可用。
+ * 助理工作情境只提供帳號實際擁有的選項；學生與個人永遠可用，而且排第一個。
+ * `roles` 只含已確認的工作，所以查詢中或失敗的證據不會產生情境。
  * 這只篩選選單，不授予任何權限。
  */
 export function availableAssistantWorkContexts(
   overview: Pick<AccountWorkOverview, 'roles'>,
 ): AssistantWorkContext[] {
-  return ['student', ...overview.roles.map((role) => role.assistantContext)];
+  return [
+    ...new Set<AssistantWorkContext>([
+      'student',
+      ...overview.roles.map((role) => role.assistantContext),
+    ]),
+  ];
+}
+
+export type AssistantWorkContextOptions = {
+  /** 可以選的情境；學生與個人永遠是第一個。 */
+  contexts: readonly AssistantWorkContext[];
+  /**
+   * 證據都已確認（沒有查詢中或失敗）。只有這時才把已選、但不在清單上的情境改回預設；
+   * 查詢中或失敗時一樣只提供有證據的情境，但先保留原本的選擇，等證據確認後再決定。
+   */
+  settled: boolean;
+};
+
+/** 尚未取得任何證據時的選項：只有學生與個人。 */
+export const STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS: AssistantWorkContextOptions = Object.freeze({
+  contexts: Object.freeze(['student'] as AssistantWorkContext[]),
+  settled: false,
+});
+
+export function assistantWorkContextOptions(
+  overview: Pick<AccountWorkOverview, 'roles' | 'pending' | 'failed'>,
+): AssistantWorkContextOptions {
+  return {
+    contexts: availableAssistantWorkContexts(overview),
+    settled: !overview.pending && !overview.failed,
+  };
+}
+
+/**
+ * 加入本校 membership 確認的校方工作情境。App 的「我的工作」只查 nuni 帳號的證據，
+ * 學校連線上的管理員與公告編輯資格要另外帶入，否則他們在 App 找不到「校務與課務」。
+ * 角色沒有校方工作（見 schoolWorkLinks）時原樣回傳；平台管理維持在最後。
+ */
+export function withSchoolWorkAssistantContext(
+  options: AssistantWorkContextOptions,
+  schoolRole: string | null | undefined,
+): AssistantWorkContextOptions {
+  if (!schoolWorkLinks(schoolRole ?? null).length || options.contexts.includes('staff')) return options;
+  const rest = options.contexts.filter((context) => context !== 'operator');
+  const operator = options.contexts.filter((context) => context === 'operator');
+  return { contexts: [...rest, 'staff', ...operator], settled: options.settled };
+}
+
+/** 選擇或帶入的情境不在清單上時，一律用學生與個人；清單以外的值不採用。 */
+export function assistantWorkContextWithin(
+  requested: unknown,
+  contexts: readonly AssistantWorkContext[],
+): AssistantWorkContext {
+  return contexts.find((context) => context === requested) ?? 'student';
+}
+
+/** 同上，給以任務情境（AssistantRoleProfileId）表示的選擇。 */
+export function assistantTaskProfileWithin(
+  requested: unknown,
+  contexts: readonly AssistantWorkContext[],
+): AssistantRoleProfileId {
+  const profile = getAssistantRoleProfile(requested);
+  const context = profile ? assistantWorkContextForTaskProfile(profile.id) : null;
+  return assistantTaskProfileForWorkContext(assistantWorkContextWithin(context, contexts));
 }
 
 /**

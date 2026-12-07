@@ -7,6 +7,7 @@ import { browserRequest } from './Session';
 import type { V2Card } from './assistant/types';
 
 const auth = vi.hoisted(() => ({ context: 'a'.repeat(43), account: 'alice', school: 'pu', authenticated: true }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({ browserRequest: vi.fn(),
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: auth.authenticated ? { context: auth.context, platformAccountId: auth.account } : null }),

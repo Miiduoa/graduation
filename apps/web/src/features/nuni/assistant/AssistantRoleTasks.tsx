@@ -11,9 +11,11 @@ import {
 import styles from './AssistantRoleTasks.module.css';
 
 /** Changes recommendations only; the caller keeps the current conversation,
- * draft, action journal and unresolved confirmation cards. */
-export function AssistantRoleTasks({ context, onContext, schoolId, compact = false, disabled = false, linkedServiceIds = [] }: {
+ * draft, action journal and unresolved confirmation cards.
+ * 選單只列帳號實際擁有的情境（`contexts`）；只有學生與個人時不顯示選單。 */
+export function AssistantRoleTasks({ context, contexts = ['student'], onContext, schoolId, compact = false, disabled = false, linkedServiceIds = [] }: {
   context: AssistantWorkContext;
+  contexts?: readonly AssistantWorkContext[];
   onContext: (context: AssistantWorkContext) => void;
   schoolId: string;
   compact?: boolean;
@@ -23,15 +25,19 @@ export function AssistantRoleTasks({ context, onContext, schoolId, compact = fal
   const fieldId = useId();
   const workflow = getAssistantRoleWorkflow(context);
   const services = workflow.services.filter(service => !linkedServiceIds.includes(service.id));
+  const options = ASSISTANT_ROLE_WORKFLOWS.filter(item => contexts.includes(item.id));
   return (
     <div className={compact ? styles.compact : styles.panel}>
-      <div className={styles.choice}>
+      {options.length > 1 && <div className={styles.choice}>
         <label htmlFor={fieldId}>目前處理的工作</label>
         <select id={fieldId} value={workflow.id} disabled={disabled}
-          onChange={event => { if (!disabled) onContext(getAssistantRoleWorkflow(event.target.value).id); }}>
-          {ASSISTANT_ROLE_WORKFLOWS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          onChange={event => {
+            const next = options.find(item => item.id === event.target.value);
+            if (!disabled && next) onContext(next.id);
+          }}>
+          {options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
-      </div>
+      </div>}
       {!compact && <p className={styles.purpose}>{workflow.purpose}</p>}
       {services.length > 0 && (
         <nav className={styles.links} aria-label={`${workflow.label}工作入口`}>

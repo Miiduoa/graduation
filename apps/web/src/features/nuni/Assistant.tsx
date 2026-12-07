@@ -61,6 +61,12 @@ import { campusEventIdentity, campusEventPreviewIssue, campusEventTargetKey, par
 import { AssistantServiceLinks } from '@/components/AssistantServiceLinks';
 import { ASSISTANT_SERVICES } from '@campus/shared/src/assistantServices';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import {
+  STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+  assistantTaskProfileWithin,
+  type AssistantWorkContextOptions,
+} from '@campus/shared/src/accountWork';
+import { useAssistantWorkContexts } from '@/lib/useAssistantWorkContexts';
 import { canAnswerTronClassQuestion, tronClassCompoundClauses, tronClassDisabledNavigationQuestion, tronClassExplicitNavigationQuestion } from '@/lib/tronClassAgentIntent';
 import { createTronClassAgentClient, isTronClassAuthorityError, type TronClassAgentQuestion } from '@/lib/tronClassAgentClient';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -99,7 +105,7 @@ function matchesAssistantRetryScope(source: AssistantTaskPlan | null, result: As
       before.dependsOn.every(id => step.dependsOn.includes(id));
   });
 }
-export function Conversation({ context, schoolId, accountId, cloudEnabled = true, inlineDraft, onFreeformReady, initialDraft = '', preferredWorkContext, initialTaskProfile = 'student' }: {
+export function Conversation({ context, schoolId, accountId, cloudEnabled = true, inlineDraft, onFreeformReady, initialDraft = '', preferredWorkContext, initialTaskProfile = 'student', schoolUid, platformOperator }: {
   initialDraft?: string;
   initialTaskProfile?: AssistantRoleProfileId;
   context: string;
@@ -109,7 +115,12 @@ export function Conversation({ context, schoolId, accountId, cloudEnabled = true
   inlineDraft?: InlineDraft;
   onFreeformReady?: (ready: boolean) => void;
   preferredWorkContext?: AssistantWorkContext;
+  /** 學校連線的帳號，只用來確認本校的校方工作；null 是沒有學校連線，undefined 是還不知道。 */
+  schoolUid?: string | null;
+  /** 目前平台 session 的 isPlatformOperator；undefined 是還不知道。 */
+  platformOperator?: boolean;
 }) {
+  const workContexts = useAssistantWorkContexts({ context, accountId, schoolId, schoolUid, platformOperator });
   const [v2, setV2] = useState(false);
   const [ready, setReady] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
@@ -212,13 +223,13 @@ export function Conversation({ context, schoolId, accountId, cloudEnabled = true
   if (v2 || capabilityUnavailable) return <>
     {capabilityUnavailable && <p role="status">{error || '雲端助理尚未啟用。'}</p>}
     <V2Conversation context={context} schoolId={schoolId} initialDraft={initialDraft} accountId={accountId} inlineDraft={inlineDraft} ready={ready && providerReady} fallback={fallback}
-      preferredWorkContext={preferredWorkContext} initialTaskProfile={initialTaskProfile}
+      preferredWorkContext={preferredWorkContext} initialTaskProfile={initialTaskProfile} workContexts={workContexts}
       foodPickupEnabled={planning && !!accountId && !!context} />
   </>;
   return (
     <section aria-label="公開校園助理">
       <V2Conversation context={context} schoolId={schoolId} initialDraft={initialDraft} accountId={accountId}
-        preferredWorkContext={preferredWorkContext} initialTaskProfile={initialTaskProfile}
+        preferredWorkContext={preferredWorkContext} initialTaskProfile={initialTaskProfile} workContexts={workContexts}
         inlineDraft={inlineDraft} ready={false} fallback={false} />
       <details>
       <summary>公開校園資訊查詢</summary>
@@ -326,6 +337,7 @@ function V2Conversation({
   preferredWorkContext,
   foodPickupEnabled = false,
   initialTaskProfile = 'student',
+  workContexts = STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
 }: {
   context: string;
   schoolId: string;
@@ -337,10 +349,17 @@ function V2Conversation({
   preferredWorkContext?: AssistantWorkContext;
   foodPickupEnabled?: boolean;
   initialTaskProfile?: AssistantRoleProfileId;
+  workContexts?: AssistantWorkContextOptions;
 }) {
   const followthrough = useOptionalAssistantFollowthrough({ context, accountId, schoolId });
   const conversation = useRef(crypto.randomUUID());
-  const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
+  const [requestedTaskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
+  // 只採用帳號實際擁有的情境。證據查詢中或失敗時先用學生與個人，保留原本帶入的情境；
+  // 確認後有資格才套用，確認沒有資格（或之後失去資格）就退回預設。
+  const taskProfile = assistantTaskProfileWithin(requestedTaskProfile, workContexts.contexts);
+  useEffect(() => {
+    if (workContexts.settled && requestedTaskProfile !== taskProfile) setTaskProfile(taskProfile);
+  }, [workContexts.settled, requestedTaskProfile, taskProfile]);
   const [consent, setConsent] = useState(false);
   const [localQuestion, setLocalQuestion] = useState(initialDraft);
   const question = inlineDraft?.text ?? localQuestion;
@@ -526,6 +545,13 @@ function V2Conversation({
     setTurns(previous => previous.map(item => item.tronClass
       ? { ...item, tronClass: { ...item.tronClass, inactive: true } } : item));
   }
+  // 情境因資格確認或失去資格而改變時，與手動切換一樣停止原情境的 TronClass 查詢。
+  const appliedTaskProfile = useRef(taskProfile);
+  useEffect(() => {
+    if (appliedTaskProfile.current === taskProfile) return;
+    appliedTaskProfile.current = taskProfile;
+    invalidateTronClassAuthority();
+  }, [taskProfile]);
   function taskRetryForTurn(turn: V2Turn) {
     const retry = parseAssistantTaskRetry(turn.reply.taskRetry, turn.reply.taskPlan);
     if (!retry) return null;
@@ -1586,12 +1612,14 @@ function V2Conversation({
       inline={!!inlineDraft}
       schoolId={schoolId}
       taskProfile={taskProfile}
+      workContexts={workContexts}
       onTaskProfile={next => {
         if (!active() || busy.current || hasUnresolvedAssistantAction(actionStates.current) ||
           turns.some(turn => turn.reply.cards.some(card => canConfirmAction(actionStates.current[card.mutationId])))) return;
         const profile = getAssistantRoleProfile(next);
-        if (profile && profile.id !== taskProfile) {
+        if (profile && profile.id !== requestedTaskProfile) {
           invalidateTronClassAuthority();
+          appliedTaskProfile.current = assistantTaskProfileWithin(profile.id, workContexts.contexts);
           setTaskProfile(profile.id);
         }
       }}
@@ -1731,7 +1759,7 @@ function V2Conversation({
     </>
   );
 }
-function AssistantRoute({ cloudEnabled }: { cloudEnabled: boolean }) {
+function AssistantRoute({ cloudEnabled, schoolUid }: { cloudEnabled: boolean; schoolUid?: string | null }) {
   const auth = useNuniSession();
   const search = useSearchParams();
   const campus = useCampusBrowseContext({
@@ -1759,15 +1787,22 @@ function AssistantRoute({ cloudEnabled }: { cloudEnabled: boolean }) {
       schoolId={campus.schoolId}
       initialDraft={initialDraft}
       initialTaskProfile={initialTaskProfile}
+      schoolUid={schoolUid}
+      platformOperator={auth.session.isPlatformOperator === true}
     />
   );
 }
-export function Assistant({ children, cloudEnabled = true }: { children?: ReactNode; cloudEnabled?: boolean }) {
+export function Assistant({ children, cloudEnabled = true, schoolUid }: {
+  children?: ReactNode;
+  cloudEnabled?: boolean;
+  /** 學校連線的帳號，只用來確認本校的校方工作；null 是沒有學校連線，undefined 是還不知道。 */
+  schoolUid?: string | null;
+}) {
   return (
     <SiteShell title="助理">
       {children}
       <Suspense fallback={<PageLoadingCard message="載入中…" />}>
-        <AssistantRoute cloudEnabled={cloudEnabled} />
+        <AssistantRoute cloudEnabled={cloudEnabled} schoolUid={schoolUid} />
       </Suspense>
     </SiteShell>
   );

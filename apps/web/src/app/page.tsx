@@ -12,7 +12,7 @@ import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
-import { TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
+import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
@@ -228,7 +228,7 @@ export default function HomePage() {
       {blocked ? (
         <section className={styles.focus} aria-labelledby="session-title">
           <h2 id="session-title">
-            {pendingLogout ? '登出尚未完成' : '暫時無法確認 Google 帳號'}
+            {pendingLogout ? '登出尚未完成' : `暫時無法確認 ${ACCOUNT_TERMS.platformAccount}`}
           </h2>
           <p role="alert">{sessionError || '請重試登出，再切換帳號。'}</p>
           <div className={styles.focusActions}>

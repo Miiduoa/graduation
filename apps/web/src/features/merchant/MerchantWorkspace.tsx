@@ -42,6 +42,7 @@ import {
   merchantApplicationNextStep,
   merchantOverviewNextStep,
 } from '@campus/shared/src/merchantJourney';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './MerchantWorkspace.module.css';
 import { MerchantOperations, type MerchantOperationDrafts } from './MerchantOperations';
 import { clearAllFoodPendingForAccount } from '@/features/food/foodPersistence';
@@ -94,12 +95,12 @@ const merchantEntry = {
   apply: {
     path: '/merchant/apply',
     title: '店家進駐申請',
-    subtitle: '請由負責人使用自己的 Google 帳號提出申請，日後用同一個帳號管理門市。',
+    subtitle: `請由負責人使用自己的 ${ACCOUNT_TERMS.platformAccount}提出申請，日後用同一個帳號管理門市。`,
   },
   workspace: {
     path: '/merchant/workspace',
     title: '我的門市與申請',
-    subtitle: '使用送出進駐申請的 Google 帳號，查看審核進度與已核准的門市。',
+    subtitle: `使用送出進駐申請的 ${ACCOUNT_TERMS.platformAccount}，查看審核進度與已核准的門市。`,
   },
 } as const;
 

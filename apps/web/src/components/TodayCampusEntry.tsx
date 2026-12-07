@@ -53,6 +53,8 @@ type InlineDraft = { text: string; setText: Dispatch<SetStateAction<string>> };
 function TodayConversation({
   account,
   schoolId,
+  schoolUid,
+  platformOperator,
   cloudEnabled,
   preferredWorkContext,
   onNavigate,
@@ -61,6 +63,10 @@ function TodayConversation({
 }: {
   account: Account;
   schoolId: string;
+  /** 學校連線的帳號，只用來確認助理可提供的校方工作情境。 */
+  schoolUid?: string | null;
+  /** 目前平台 session 的 isPlatformOperator，只用來確認助理可提供的平台管理情境。 */
+  platformOperator?: boolean;
   cloudEnabled: boolean;
   preferredWorkContext?: AssistantWorkContext;
   onNavigate?: (href: string) => void;
@@ -127,6 +133,8 @@ function TodayConversation({
               context={account.context}
               accountId={account.accountId}
               schoolId={schoolId}
+              schoolUid={schoolUid}
+              platformOperator={platformOperator}
               cloudEnabled={cloudEnabled}
               inlineDraft={draft}
               onFreeformReady={setNuniFreeform}
@@ -284,6 +292,8 @@ function CampusEntryContent({
       key={JSON.stringify([identity, conversationScope.account.kind, conversationScope.schoolId])}
       account={conversationScope.account}
       schoolId={conversationScope.schoolId}
+      schoolUid={auth.loading || auth.error ? undefined : (uid ?? null)}
+      platformOperator={session ? session.isPlatformOperator === true : undefined}
       cloudEnabled={enabled}
     />
   );

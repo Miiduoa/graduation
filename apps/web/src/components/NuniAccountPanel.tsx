@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useNuniSession } from '@/features/nuni/Session';
-import { PLATFORM_ADMIN_LABEL } from '@campus/shared/src/accountWork';
+import { ACCOUNT_TERMS, PLATFORM_ADMIN_LABEL } from '@campus/shared/src/accountWork';
 import { AccountIdentity } from './AccountIdentity';
 import { AccountMemberships } from './AccountMemberships';
 import styles from './NuniAccountPanel.module.css';
+
+const ACCOUNT = ACCOUNT_TERMS.platformAccount;
 
 type MembershipRecovery = {
   promise: Promise<void>;
@@ -33,29 +35,29 @@ export function NuniAccountPanel() {
   const account = useNuniSession();
   if (account.pendingLogout)
     return (
-      <section className={styles.panel} aria-label="Google 帳號" role="status">
-        <h2>Google 帳號正在登出</h2>
+      <section className={styles.panel} aria-label={ACCOUNT} role="status">
+        <h2>{ACCOUNT}正在登出</h2>
         <p>{account.error || '正在結束這次登入，帳號資料已隱藏。'}</p>
         {!account.loading && (
           <button className="btn" onClick={() => void account.logout()}>
-            重試登出 Google 帳號
+            重試登出 {ACCOUNT}
           </button>
         )}
       </section>
     );
   if (account.loading && (!account.session || account.error))
     return (
-      <section className={styles.panel} aria-label="Google 帳號" role="status">
-        <h2>正在確認 Google 帳號…</h2>
+      <section className={styles.panel} aria-label={ACCOUNT} role="status">
+        <h2>正在確認 {ACCOUNT}…</h2>
       </section>
     );
   if (account.error)
     return (
-      <section className={styles.panel} aria-label="Google 帳號" role="alert">
-        <h2>暫時無法確認 Google 帳號</h2>
+      <section className={styles.panel} aria-label={ACCOUNT} role="alert">
+        <h2>暫時無法確認 {ACCOUNT}</h2>
         <p>{account.error}</p>
         <button className="btn" onClick={() => void account.refresh()}>
-          重新確認 Google 帳號
+          重新確認 {ACCOUNT}
         </button>
       </section>
     );
@@ -161,14 +163,14 @@ function ConfirmedAccountPanel({
   return (
     <>
       {loading && (
-        <section className={styles.panel} aria-label="Google 帳號" role="status">
-          <h2>正在確認 Google 帳號…</h2>
+        <section className={styles.panel} aria-label={ACCOUNT} role="status">
+          <h2>正在確認 {ACCOUNT}…</h2>
         </section>
       )}
       {confirmed && (
         <section
           className={styles.panel}
-          aria-label="Google 帳號"
+          aria-label={ACCOUNT}
           hidden={loading}
           inert={loading}
           style={loading ? { display: 'none' } : undefined}
@@ -177,7 +179,7 @@ function ConfirmedAccountPanel({
         >
           {!loading && (
             <>
-              <h2>Google 帳號已登入</h2>
+              <h2>{ACCOUNT}已登入</h2>
               <p>你可以開啟已加入的課程。老師、協同教師或學生身分依各課程的成員資格決定。</p>
               <p>學校資格、課程成員與店家權限分別確認。校務課表與正式成績還沒接通。</p>
               <div className={styles.actions}>

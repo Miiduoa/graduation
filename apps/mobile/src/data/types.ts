@@ -1,3 +1,5 @@
+import type { AppRole, RoleGroup } from '../services/permissions';
+
 // ===== 基礎公告與活動 =====
 
 export type Announcement = {
@@ -239,39 +241,9 @@ export type User = {
   isPublicProfile?: boolean;
 };
 
-export type UserRole =
-  | 'student'
-  | 'teacher'
-  | 'professor'
-  | 'ta'
-  | 'club_officer'
-  | 'department_head'
-  | 'principal'
-  | 'admin'
-  | 'staff'
-  | 'alumni'
-  | 'department'
-  | 'school'
-  | 'vendor'
-  | 'guest';
-
-/**
- * RoleGroup 控制：分頁可見、權限基礎集、Today cockpit 派發。
- *
- * 注意：`ta` / `club_officer` / `alumni` / `guest` 故意不歸入更大的群組，
- * 因為它們的 dashboard 與資料邊界與其他群組不同（TA 看待批改的協助課；社團
- * 幹部看自家社團；校友只看公開內容；訪客只看 marketing view）。
- */
-export type RoleGroup =
-  | 'student'
-  | 'teacher'
-  | 'ta'
-  | 'club_officer'
-  | 'staff'
-  | 'department_head'
-  | 'admin'
-  | 'alumni'
-  | 'guest';
+/** 帳號角色與權限群組各只有一份定義：角色在 packages/shared/src/roles.ts，群組在 services/permissions.ts。 */
+export type UserRole = AppRole;
+export type { RoleGroup };
 
 export type RoleMode = 'guest' | RoleGroup;
 

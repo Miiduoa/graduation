@@ -1,6 +1,6 @@
 import { ACADEMIC_LMS_SECTIONS, ACADEMIC_SECTIONS } from './academicSections';
 import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
-import { PLATFORM_ADMIN_LABEL } from '@campus/shared/src/accountWork';
+import { ACCOUNT_TERMS, PLATFORM_ADMIN_LABEL } from '@campus/shared/src/accountWork';
 
 export const SERVICE_CATEGORIES = [
   { id: 'study', label: '學習與課務' },
@@ -14,7 +14,7 @@ export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number]['id'];
 export const SERVICE_ACCESS = {
   public: '可直接瀏覽',
   device: '儲存在此裝置',
-  platform: 'Google 帳號',
+  platform: ACCOUNT_TERMS.platformAccount,
   school: '學校帳號',
   account: '依帳號查看',
   operator: '需平台管理權限',
@@ -205,7 +205,7 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '跨校公開交流',
-    text: '使用 Google 帳號閱讀公開貼文，參與開放看板',
+    text: `使用 ${ACCOUNT_TERMS.platformAccount}閱讀公開貼文，參與開放看板`,
     href: '/social',
     access: 'platform',
     keywords: 'Google 公開 跨校 貼文 社群 看板 social community',
@@ -279,7 +279,7 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: '失物招領',
-    text: '用 Google 帳號查看、刊登與管理失物',
+    text: `用 ${ACCOUNT_TERMS.platformAccount}查看、刊登與管理失物`,
     href: '/lost-found',
     access: 'platform',
     keywords: '失物 招領 遺失 拾獲 Google lost found',
