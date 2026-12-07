@@ -491,6 +491,15 @@ export async function hasTCSession(): Promise<boolean> {
   return !!_tcBackendSessionId;
 }
 
+/**
+ * 目前玩課雲 session 記錄的成員編號。只讀本機的 session 紀錄，不連線；
+ * 沒有 session 或還不知道編號時回傳 null。
+ */
+export async function getTCSessionUserId(): Promise<number | null> {
+  await ensureBackendSessionLoaded();
+  return _tcUserId;
+}
+
 /** 後端 `_puTronClassSessions` 的 session id（供 finalizePostLogin 等使用） */
 export async function getTCBackendSessionId(): Promise<string | null> {
   await ensureBackendSessionLoaded();
