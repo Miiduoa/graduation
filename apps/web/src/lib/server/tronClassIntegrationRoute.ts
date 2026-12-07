@@ -4,7 +4,13 @@ import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseI
 import { boundedBytes, boundedJson } from '../nuni/server';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createTronClassBindingService } from './tronClassBinding';
-import { createTronClassCourseGradesReader, createTronClassCourseIndexReader, createTronClassExamReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import {
+  createTronClassAnnouncementReader,
+  createTronClassCourseGradesReader,
+  createTronClassCourseIndexReader,
+  createTronClassExamReader,
+  createTronClassIntegrationReader,
+} from './tronClassIntegrationSource';
 import { preparationForHistoryClient } from './tronClassSubmissionHistory';
 import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
@@ -21,6 +27,7 @@ export type TronClassRouteDependencies = {
   courseGrades?: ReturnType<typeof createTronClassCourseGradesReader>;
   courses?: ReturnType<typeof createTronClassCourseIndexReader>;
   exams?: ReturnType<typeof createTronClassExamReader>;
+  announcements?: ReturnType<typeof createTronClassAnnouncementReader>;
   submissions?: () => Promise<Submissions>;
   rateLimit?: (ownerKey: string) => void;
 };
@@ -39,6 +46,9 @@ const examReadLimiter = createUidRateLimiter({ requestsPerMinute: 15 });
 const courseIndexLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
 // One exam list plus a bounded number of own-score reads per request.
 const examLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
+// Home views read the all-course notice digest at most every few minutes;
+// it has its own small bucket and never consumes the coursework sync budget.
+const announcementLimiter = createUidRateLimiter({ requestsPerMinute: 3 });
 const ERROR_MESSAGES: Record<string, string> = {
   TRONCLASS_COURSE_WRITE_NOT_RELEASED: '這門課目前尚未開放站內繳交，請到玩課雲繳交。',
   SIGN_IN_REQUIRED: '請先登入 nuni，再連接你的 TronClass 帳號。',
@@ -229,6 +239,14 @@ export async function handleTronClassIntegration(
           result = await (dependencies.exams ?? createTronClassExamReader({ bindings }))(actor.ownerKey,
             { courseId: id(input.courseId), revision: revision(input.revision) }, request.signal);
           break;
+        case 'announcements': {
+          only(input, ['action', 'revision']);
+          const expected = revision(input.revision);
+          if (!dependencies.rateLimit) announcementLimiter.check(actor.ownerKey);
+          result = await (dependencies.announcements ?? createTronClassAnnouncementReader({ bindings }))(
+            actor.ownerKey, expected, request.signal);
+          break;
+        }
         case 'prepare':
           only(input, ['action', 'courseId', 'homeworkId', 'revision']);
           result = preparationForHistoryClient(request, await (await getSubmissions()).prepare(actor.ownerKey, {

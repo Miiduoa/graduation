@@ -354,3 +354,30 @@ it('forgets private school snapshots when the platform auth provider is removed'
   view.unmount();
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
 });
+
+it('asks the browser to stop automatic school sign-in when nuni signs out', async () => {
+  const preventSilentAccess = vi.fn(async () => undefined);
+  vi.stubGlobal('PasswordCredential', class {});
+  Object.defineProperty(window.navigator, 'credentials', {
+    configurable: true,
+    value: { get: vi.fn(), store: vi.fn(), preventSilentAccess },
+  });
+  try {
+    fetcher
+      .mockResolvedValueOnce(response(signed()))
+      .mockResolvedValueOnce(response(signed()))
+      .mockResolvedValueOnce(response({ ok: true }));
+    render(
+      <NuniSessionProvider>
+        <View />
+      </NuniSessionProvider>,
+    );
+    await screen.findByText(accountA);
+    expect(preventSilentAccess).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('logout'));
+    await waitFor(() => expect(screen.getByText('signed-out')).toBeTruthy());
+    expect(preventSilentAccess).toHaveBeenCalledTimes(1);
+  } finally {
+    delete (window.navigator as { credentials?: unknown }).credentials;
+  }
+});

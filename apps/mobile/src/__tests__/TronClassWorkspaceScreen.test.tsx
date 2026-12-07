@@ -30,6 +30,9 @@ import {
   submissionHistory,
 } from './fixtures/tronClassIntegration';
 import { fileBytes, directories, deleted, resetFileSystem } from './fixtures/tronClassFileSystem';
+import { clearTronClassCoursework, readTronClassCoursework } from '../services/tronClassCourseworkStore';
+import { resetTronClassAutoReconnect } from '../services/tronClassContinuity';
+import { forgetTronClassLogin, TRONCLASS_REMEMBERED_LOGIN_KEY } from '../services/tronClassRememberedLogin';
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
 const accountB = 'pa_22222222-2222-4222-8222-222222222222';
@@ -200,7 +203,19 @@ async function defaultRequest(_path: string, _context: string, input: Record<str
       throw new Error('unexpected action');
   }
 }
+const mockKeychain = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device-only',
+  isAvailableAsync: async () => true,
+  getItemAsync: async (key: string) => mockKeychain.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => { mockKeychain.set(key, value); },
+  deleteItemAsync: async (key: string) => { mockKeychain.delete(key); },
+}));
 beforeEach(async () => {
+  mockKeychain.clear();
+  clearTronClassCoursework();
+  resetTronClassAutoReconnect();
+  await forgetTronClassLogin();
   await AsyncStorage.clear();
   jest.clearAllMocks();
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
@@ -250,6 +265,53 @@ afterEach(() => {
 function actions(name: string) {
   return mockBffRequest.mock.calls.map((call) => call[2]).filter((input) => input.action === name);
 }
+
+describe('one connection across the app', () => {
+  it('shares the connection and the all-course read with Today, the calendar and the assistant', async () => {
+    const view = render(<TronClassWorkspaceScreen />);
+    expect(await view.findByText('已連接 同學 A')).toBeTruthy();
+    expect(readTronClassCoursework(`platform:${accountA}`).connection?.revision).toBe(revision);
+  });
+
+  it('remembers the school password only when the student turns it on', async () => {
+    mockConnection = { ...connection, connected: false, revision: null, account: null, userName: null, studentKey: null };
+    mockBffRequest.mockImplementation((path, context, input) => input.action === 'connect'
+      ? Promise.resolve(connection) : defaultRequest(path, context, input));
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    const toggle = await view.findByLabelText('在這台裝置記住校方密碼');
+    expect(toggle.props.value).toBe(false);
+    fireEvent(toggle, 'valueChange', true);
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    expect(await view.findByText('已連接 同學 A')).toBeTruthy();
+    await waitFor(() => expect(mockKeychain.has(TRONCLASS_REMEMBERED_LOGIN_KEY)).toBe(true));
+    expect(JSON.parse(mockKeychain.get(TRONCLASS_REMEMBERED_LOGIN_KEY)!)).toMatchObject({
+      owner: `platform:${accountA}`, password: 'synthetic-password',
+    });
+    fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+    fireEvent.press(await view.findByRole('button', { name: '不再記住密碼' }));
+    await waitFor(() => expect(mockKeychain.size).toBe(0));
+  });
+
+  it('reconnects an expired connection from the remembered login without asking again', async () => {
+    mockKeychain.set(TRONCLASS_REMEMBERED_LOGIN_KEY, JSON.stringify({
+      v: 1, owner: `platform:${accountA}`, account: connection.account, password: 'synthetic-password', savedAt: Date.now(),
+    }));
+    const expiredConnection = { ...connection, connected: false, studentKey: null };
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'status') return Promise.resolve(expiredConnection);
+      if (input.action === 'connect') return Promise.resolve(connection);
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    expect(await view.findByText('已連接 同學 A')).toBeTruthy();
+    expect(actions('connect')).toEqual([expect.objectContaining({
+      account: connection.account, password: 'synthetic-password', expectedRevision: connection.revision,
+    })]);
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+  });
+});
 function returnToCourses(view: ReturnType<typeof render>) {
   const back = view.queryByRole('button', { name: '返回課程清單' });
   if (back) fireEvent.press(back);

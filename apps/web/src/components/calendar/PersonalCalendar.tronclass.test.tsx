@@ -4,14 +4,16 @@ import { PersonalCalendar } from './PersonalCalendar';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
-import { clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
+import {
+  clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot, TRONCLASS_SNAPSHOT_MAX_AGE_MS,
+} from '@/lib/tronClassSnapshotContinuity';
 import { loadNuniCalendarDeadlines, type CalendarCourseDeadline } from '@/lib/calendarCourseDeadlines';
 import { personalImportsStorageKey } from '@/lib/personalImports';
 
 const state = vi.hoisted(() => ({
   accountId: 'pa_calendar_one', context: 'a'.repeat(43), schoolId: 'pu',
   owner: 'platform:pa_calendar_one', loading: false, platform: true,
-  firebase: false, refresh: vi.fn(), status: vi.fn(), sync: vi.fn(),
+  firebase: false, refresh: vi.fn(), status: vi.fn(), sync: vi.fn(), announcements: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams({ campus: state.schoolId }),
@@ -48,9 +50,20 @@ vi.mock('@/lib/calendarCourseDeadlines', async (original) => ({
   ...(await original<typeof import('@/lib/calendarCourseDeadlines')>()),
   loadNuniCalendarDeadlines: vi.fn(async () => ({ items: [] as CalendarCourseDeadline[], status: 'ready' as const })),
 }));
+// Most cases exercise the explicit read path. Automatic reads, which the
+// calendar and home page use by default, are covered by their own cases.
+const reads = vi.hoisted(() => ({ automatic: false }));
+vi.mock('@/lib/useTronClassCoursework', async (original) => {
+  const actual = await original<typeof import('@/lib/useTronClassCoursework')>();
+  return {
+    ...actual,
+    useTronClassCoursework: (options: Parameters<typeof actual.useTronClassCoursework>[0]) =>
+      actual.useTronClassCoursework({ ...options, autoRead: reads.automatic && options.autoRead }),
+  };
+});
 vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
   ...(await original<typeof import('@/lib/tronClassIntegrationClient')>()),
-  createTronClassClient: vi.fn(() => ({ status: state.status, sync: state.sync })),
+  createTronClassClient: vi.fn(() => ({ status: state.status, sync: state.sync, announcements: state.announcements })),
 }));
 
 const revision = 'b'.repeat(32);
@@ -83,10 +96,13 @@ beforeEach(() => {
     owner: 'platform:pa_calendar_one', loading: false, platform: true, firebase: false });
   state.status.mockReset().mockImplementation(async () => connection());
   state.sync.mockReset().mockImplementation(async () => snapshot());
+  state.announcements.mockReset().mockImplementation(async () => ({ kind: 'announcements', revision,
+    fetchedAt: new Date().toISOString(), announcements: [], errors: [], partial: false }));
   state.refresh.mockReset();
   vi.mocked(createTronClassClient).mockClear();
   vi.mocked(loadNuniCalendarDeadlines).mockReset().mockResolvedValue({ items: [], status: 'ready' });
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  reads.automatic = false;
 });
 afterEach(() => {
   cleanup();
@@ -229,7 +245,7 @@ it.each([null, 'invalid'])('does not claim an empty month or day when every scho
 
 it('retires an expired shared snapshot before showing calendar deadlines', async () => {
   expect(publishTronClassSnapshot(schoolScope(), revision, snapshot(), 'all')).toBe(true);
-  vi.setSystemTime(new Date(Date.parse(now) + 5 * 60_000));
+  vi.setSystemTime(new Date(Date.parse(now) + TRONCLASS_SNAPSHOT_MAX_AGE_MS));
   render(<PersonalCalendar />);
   await screen.findByRole('button', { name: '讀取玩課雲期限' });
   expect(screen.queryByText('校方報告')).toBeNull();
@@ -316,4 +332,24 @@ it('waits for the personal owner scope to match the current platform account', a
   await screen.findByRole('button', { name: '新增行程' });
   expect(state.status).not.toHaveBeenCalled();
   expect(screen.queryByRole('region', { name: '靜宜玩課雲期限' })).toBeNull();
+});
+
+it('shows school deadlines automatically once the binding is verified', async () => {
+  reads.automatic = true;
+  render(<PersonalCalendar />);
+  const link = await screen.findByRole('link', { name: '查看作業：校方報告' });
+  expect(link.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=12&homeworkId=51');
+  expect(state.status).toHaveBeenCalledTimes(1);
+  expect(state.sync).toHaveBeenCalledTimes(1);
+  expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
+});
+
+it('reuses the home page read in the calendar without reading the school again', async () => {
+  reads.automatic = true;
+  const home = render(<TodaySchoolCoursework session={{ accountId: state.accountId, context: state.context }} schoolId="pu" />);
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
+  home.unmount();
+  render(<PersonalCalendar />);
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
+  expect(state.sync).toHaveBeenCalledTimes(1);
 });

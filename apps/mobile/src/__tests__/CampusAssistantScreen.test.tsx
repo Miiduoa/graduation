@@ -106,6 +106,9 @@ const mockHaptics = {
   destructive: jest.fn(),
 };
 jest.mock('../ui/haptics', () => ({ useHaptics: () => mockHaptics }));
+let mockTronClass: { owner: string; connection: () => string; read: () => Promise<unknown>;
+  readAnnouncements: () => Promise<unknown> } | null = null;
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => mockTronClass }));
 const request = askCampusAssistant as jest.Mock;
 function openCampusTools(view: ReturnType<typeof render>) {
   fireEvent.press(view.getByRole('tab', { name: '校園工具' }));
@@ -146,6 +149,7 @@ beforeEach(async () => {
   mockSelectionReady = true;
   mockUpcomingClass = false;
   mockPlatform = null;
+  mockTronClass = null;
   mockOverlay = { visible: true, mode: 'chat', initialPrompt: '查校方公告' };
   await AsyncStorage.clear();
 });
@@ -3668,4 +3672,97 @@ test('a failed work lookup shows the confirmed work and a notice instead of gues
   await view.findByText(/暫時查不到你的老師或店家身分/);
   expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel))
     .toEqual(['學生與個人', '教師與助教']);
+});
+
+describe('靜宜玩課雲 coursework in the assistant', () => {
+  const access = (owner: string) => {
+    mockTronClass = { owner, connection: jest.fn(() => 'connected'), read: jest.fn(async () => null),
+      readAnnouncements: jest.fn(async () => null) };
+    return mockTronClass;
+  };
+
+  test('device questions carry only the current Firebase owner\'s TronClass access', async () => {
+    const tronClass = access('firebase:A');
+    request.mockResolvedValueOnce({ content: '玩課雲待交作業 1 份', source: 'device', tool: 'tronclass-coursework', hasActions: false });
+    const view = render(<CampusAssistantScreen />);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '玩課雲有哪些未交作業');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(request.mock.calls[0][0].tronClass).toBe(tronClass);
+    // Opening and asking through the screen never reads the school by itself.
+    expect(tronClass.read).not.toHaveBeenCalled();
+  });
+
+  test('a nuni session outside the timetable route uses its platform owner', async () => {
+    setPlatformFixture('student-b');
+    access('platform:student-b');
+    request.mockResolvedValueOnce({ content: '已整理', source: 'device', tool: 'tronclass-coursework', hasActions: false });
+    const view = render(<CampusAssistantScreen />);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), 'TronClass 作業什麼時候截止');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(request.mock.calls[0][0].tronClass.owner).toBe('platform:student-b');
+    expect(request.mock.calls[0][0].scope.uid).toBe('');
+  });
+
+  test.each([
+    ['another owner', () => { access('firebase:B'); }],
+    ['an unavailable connection', () => { mockTronClass = null; }],
+  ])('is not offered for %s', async (_label, arrange) => {
+    arrange();
+    request.mockResolvedValueOnce({ content: '一般回答', source: 'device', hasActions: false });
+    const view = render(<CampusAssistantScreen />);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '玩課雲有哪些未交作業');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(request.mock.calls[0][0]).not.toHaveProperty('tronClass');
+  });
+
+  test('campus mode carries the TronClass access so those questions are answered on the device', async () => {
+    const tronClass = access('firebase:A');
+    request.mockResolvedValueOnce({ content: '玩課雲最近 14 天的公告 1 則', source: 'device', tool: 'tronclass-coursework', hasActions: false });
+    request.mockResolvedValueOnce({ content: '校園回答', source: 'campus', hasActions: false });
+    const view = render(<CampusAssistantScreen />);
+    selectCampusMode(view);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '玩課雲最近有什麼公告');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(request.mock.calls[0][0].mode).toBe('campus');
+    expect(request.mock.calls[0][0].tronClass).toBe(tronClass);
+    // The device answer is labelled as never sent to the cloud.
+    expect(view.getByText('靜宜玩課雲')).toBeTruthy();
+    expect(view.getByText(/未傳送到雲端 AI/)).toBeTruthy();
+    expect(tronClass.read).not.toHaveBeenCalled();
+    expect(tronClass.readAnnouncements).not.toHaveBeenCalled();
+    // The next cloud question receives the TronClass turn marked, so the request builder can drop it.
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '圖書館幾點關門');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(request.mock.calls[1][0].messages.slice(0, 2)).toEqual([
+      { role: 'user', content: '玩課雲最近有什麼公告' },
+      expect.objectContaining({ role: 'assistant', source: 'device', tool: 'tronclass-coursework' }),
+    ]);
+  });
+
+  test('campus mode for another owner carries no TronClass access', async () => {
+    access('firebase:B');
+    request.mockResolvedValueOnce({ content: '校園回答', source: 'campus', hasActions: false });
+    const view = render(<CampusAssistantScreen />);
+    selectCampusMode(view);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '玩課雲有哪些未交作業');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(request.mock.calls[0][0].mode).toBe('campus');
+    expect(request.mock.calls[0][0]).not.toHaveProperty('tronClass');
+  });
+
+  test('a TronClass reply names its source and opens only the TronClass workspace', async () => {
+    access('firebase:A');
+    request.mockResolvedValueOnce({ content: '玩課雲待交作業 1 份\n\n來源：靜宜大學玩課雲 · 擷取於 12/7（一）10:00（台灣時間）',
+      source: 'device', tool: 'tronclass-coursework', hasActions: false });
+    const navigate = jest.fn();
+    const view = render(<CampusAssistantScreen navigation={{ navigate }} />);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '玩課雲有哪些未交作業');
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+    expect(view.getByText('靜宜玩課雲')).toBeTruthy();
+    expect(view.getByText(/來源：靜宜大學玩課雲/)).toBeTruthy();
+    expect(view.getByText(/未傳送到雲端 AI/)).toBeTruthy();
+    expect(view.queryByText(/本機規則／已保存資料/)).toBeNull();
+    fireEvent.press(view.getByText('開啟玩課雲課務'));
+    expect(navigate).toHaveBeenCalledWith('學習', { initial: false, screen: 'TronClassWorkspace', params: undefined });
+  });
 });

@@ -229,8 +229,12 @@ export function createTronClassControlledJournal({ db, bindings, now = Date.now 
         const row = snapshot.data();
         const instant = timestamp(now);
         if (!snapshot.exists || row?.state === 'closed' || row?.state === 'disconnected') fail(401, 'TRONCLASS_RECONNECT_REQUIRED');
+        // A renewal slides expiresAt for the same revision and school identity;
+        // only a different revision or identity is a changed binding. Expiry
+        // (including an early school rejection) is checked right after.
         if (row?.ownerKey !== ownerKey || row.schoolId !== 'pu' || row.state !== 'connected' ||
-          row.revision !== binding.revision || row.userId !== binding.userId || row.expiresAt !== binding.expiresAt) {
+          row.revision !== binding.revision || row.userId !== binding.userId ||
+          typeof row.expiresAt !== 'number' || !Number.isSafeInteger(row.expiresAt)) {
           fail(409, 'TRONCLASS_BINDING_CHANGED');
         }
         if (!(Number(row.expiresAt) > instant)) fail(401, 'TRONCLASS_RECONNECT_REQUIRED');

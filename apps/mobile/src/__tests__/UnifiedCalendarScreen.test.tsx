@@ -20,6 +20,18 @@ jest.mock('../services/personalImports', () => ({ loadPersonalImports: jest.fn()
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../services/inboxActions', () => ({ navigateFromInboxTask: jest.fn() }));
 jest.mock('../services/tronClassWebUiGate', () => ({ linkingOpenWithPuTronClassGate: jest.fn() }));
+jest.mock('../hooks/useTronClassCoursework', () => ({
+  useTronClassCoursework: () => ({
+    phase: 'unavailable',
+    owner: null,
+    connection: null,
+    snapshot: null,
+    reconnect: false,
+    error: '',
+    refresh: jest.fn(),
+    ensure: jest.fn(),
+  }),
+}));
 jest.mock('../services/ical', () => ({
   pickAndParseICalFile: jest.fn(),
   exportAndShareICalFile: jest.fn(),

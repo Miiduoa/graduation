@@ -15,6 +15,8 @@ const mockNavigation = { navigate: mockNavigate };
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
 jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
+let mockTronClassView: Record<string, unknown> = { phase: 'unavailable', reconnect: false, snapshot: null };
+jest.mock('../hooks/useTronClassCoursework', () => ({ useTronClassCoursework: () => mockTronClassView }));
 jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
@@ -84,6 +86,30 @@ test('a course card opens the materials cabinet instead of the class feed', asyn
     screen: 'CourseHub',
     params: { groupId: 'course-a', groupName: '資料結構' },
   });
+});
+
+test.each([
+  [{ phase: 'disconnected', reconnect: true, snapshot: null }, '連接已到期'],
+  [{ phase: 'ready', reconnect: false, snapshot: { homework: [
+    { submitted: false, deadline: '2099-01-01T00:00:00.000Z' },
+    { submitted: true, deadline: '2099-01-01T00:00:00.000Z' },
+  ] } }, '1 份待交作業'],
+])('labels the Providence coursework entry by its one connection %#', async (view, label) => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockTronClassView = view;
+  const screen = render(<LearnAiFirstScreen />);
+  expect(await screen.findByText(label)).toBeTruthy();
+  mockTronClassView = { phase: 'unavailable', reconnect: false, snapshot: null };
+});
+
+test('keeps the Providence coursework entry name-only before the first connection', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockTronClassView = { phase: 'disconnected', reconnect: false, snapshot: null };
+  const screen = render(<LearnAiFirstScreen />);
+  expect(await screen.findByText('靜宜玩課雲課程與作業')).toBeTruthy();
+  expect(screen.queryByText('連接已到期')).toBeNull();
+  expect(screen.queryByText('已連接')).toBeNull();
+  mockTronClassView = { phase: 'unavailable', reconnect: false, snapshot: null };
 });
 
 test('offers the Providence coursework destination only when enabled', async () => {

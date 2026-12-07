@@ -89,6 +89,7 @@ import {
 } from '../state/useAssistantCalendarRecovery';
 import { useAssistantSessionExpiry } from '../state/useAssistantSessionExpiry';
 import { useOptionalNuniSession } from '../state/nuniSession';
+import { useTronClassAssistantAccess } from '../hooks/useTronClassAssistantAccess';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
@@ -108,6 +109,7 @@ import {
   OnDeviceAssistantError,
   type CampusAssistantMessage,
   type CampusAssistantMode,
+  type CampusAssistantTronClass,
   type OnDeviceAssistantReadiness,
 } from '../features/campusAssistant';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
@@ -529,6 +531,12 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
         : undefined,
     [platformTimetable, context, awarenessBffRequest, schoolId],
   );
+  // The student's own 靜宜玩課雲 connection, only when it belongs to this assistant's account.
+  // Opening the assistant reads nothing; the school is contacted only for a sent question.
+  const tronClassAccess = useTronClassAssistantAccess();
+  const tronClassOwner = accountId ? `platform:${accountId}` : uid ? `firebase:${uid}` : '';
+  const tronClass: CampusAssistantTronClass | undefined = resolved && tronClassOwner &&
+    tronClassAccess?.owner === tronClassOwner ? tronClassAccess : undefined;
   const prompt = typeof route?.params?.prompt === 'string' ? route.params.prompt : '';
   const profile = platformTimetable
     ? (getAssistantRoleProfile(route?.params?.taskProfile)?.id ?? 'student')
@@ -580,6 +588,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       platformContext={context}
       awareness={awareness}
       platformAccountId={accountId}
+      tronClass={tronClass}
       courseworkRequests={platformTimetable && context && platform ? {
         request: (path, input) => platform.request(path, context, input),
         bffRequest: (path) => platform.bffRequest(path, context),
@@ -617,6 +626,7 @@ type ConversationProps = {
   awareness?: NativeAgentAwarenessClient;
   /** The nuni session's account, also outside the platform route; whose "nuni 注意到" may show here. */
   platformAccountId?: string;
+  tronClass?: CampusAssistantTronClass;
   schoolId: string;
   schoolName: string;
   initialPrompt: string;
@@ -705,6 +715,7 @@ function AssistantConversation({
   courseworkRequests,
   awareness,
   platformAccountId,
+  tronClass,
   schoolId,
   schoolName,
   initialPrompt,
@@ -1555,6 +1566,8 @@ function AssistantConversation({
         isCurrent: current,
         mode,
         ...(mode === 'device' ? { signal: controller.signal } : {}),
+        // TronClass questions are answered on the device in both modes; the cloud request never carries them.
+        ...(tronClass ? { tronClass } : {}),
         ...(mode === 'campus' && campusSessionId.current
           ? { sessionId: campusSessionId.current }
           : {}),
@@ -2549,6 +2562,8 @@ function AssistantConversation({
                           ? '今天的課表與行程'
                           : message.tool === 'saved-academics'
                             ? '成績與學分紀錄'
+                            : message.tool === 'tronclass-coursework'
+                            ? '靜宜玩課雲'
                             : message.serviceSelection
                               ? '功能入口'
                               : message.courseworkRead
@@ -3133,6 +3148,8 @@ function AssistantConversation({
                   <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
                     {message.tool === 'local-agent'
                       ? '手機模型理解需求 · 本機工具核對資料 · 僅執行唯讀查詢'
+                      : message.tool === 'tronclass-coursework'
+                        ? '本人玩課雲資料 · 手機規則整理 · 未傳送到雲端 AI'
                       : message.tool === 'campus-plan'
                         ? '手機端多步驟規劃 · 資料來源與期限已標示 · 未執行任何寫入'
                         : message.tool === 'campus-snapshot'
@@ -3145,7 +3162,20 @@ function AssistantConversation({
               )}
               {message.serviceSelection ||
               message.tool === 'calendar-action' ||
-              message.tool === 'agent-device' ? null : platformTimetable &&
+              message.tool === 'agent-device' ? null : message.tool === 'tronclass-coursework' ? (
+                typeof navigation?.navigate === 'function' ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                    <AIButton
+                      label="開啟玩課雲課務"
+                      variant="ghost"
+                      disabled={busy || syncBusy}
+                      onPress={() => {
+                        if (current()) openServiceRoute('TronClassWorkspace');
+                      }}
+                    />
+                  </View>
+                ) : null
+              ) : platformTimetable &&
                 message.route === '/timetable/import' ? (
                 <AIButton
                   label="匯入課表"

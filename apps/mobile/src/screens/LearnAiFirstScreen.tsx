@@ -19,6 +19,8 @@ import { safeNavigate } from '../utils/safeNavigate';
 import { navigateFromInboxTask } from '../services/inboxActions';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
+import { useTronClassCoursework } from '../hooks/useTronClassCoursework';
+import { tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
@@ -178,6 +180,17 @@ function FilterPill(props: {
   );
 }
 
+/** One connection label for the entry: connected, expired or not yet connected. */
+function useTronClassRow(): { status?: string; metadata?: string; tone?: RowTone } {
+  const { phase, reconnect, snapshot } = useTronClassCoursework();
+  if (phase === 'unavailable' || phase === 'checking') return {};
+  if (phase === 'disconnected') return reconnect ? { status: '連接已到期', tone: 'warning' } : {};
+  if (!snapshot) return { status: '已連接', tone: 'success' };
+  const now = Date.now();
+  const pending = snapshot.homework.filter((item) => tronClassHomeworkState(item, now) === 'pending').length;
+  return { status: '已連接', tone: 'success', ...(pending ? { metadata: `${pending} 份待交作業` } : {}) };
+}
+
 /** 課務 title with the summary line; the line keeps its height while nothing is known yet. */
 function LearnHeader({
   summary,
@@ -325,6 +338,7 @@ export default function LearnAiFirstScreen({
   const s = useThemeStyleSheet(createStyles);
   const navigation = useNavigation();
   const auth = useAuth();
+  const tronClassRow = useTronClassRow();
   const haptics = useHaptics();
   const animateNext = useAnimateNextLayout();
   const { fontScale } = useWindowDimensions();
@@ -803,6 +817,7 @@ export default function LearnAiFirstScreen({
             <LearnRow
               first
               title="靜宜玩課雲課程與作業"
+              {...tronClassRow}
               onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
               styles={s}
             />

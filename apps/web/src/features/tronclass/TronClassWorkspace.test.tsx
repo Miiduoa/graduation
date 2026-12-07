@@ -343,7 +343,7 @@ describe('TronClass account isolation and course reads', () => {
     await readOverview();
     await screen.findByRole('heading', { name: homework.title });
     view.unmount();
-    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
+    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" autoRead={false} />);
     await screen.findByRole('link', { name: `查看作業：${homework.title}` });
     expect(calls('status')).toHaveLength(2);
     expect(calls('sync')).toHaveLength(1);
@@ -352,7 +352,7 @@ describe('TronClass account isolation and course reads', () => {
   });
 
   it('returns from Today to the workspace without dropping the verified overview or rereading all coursework', async () => {
-    const view = render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
+    const view = render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" autoRead={false} />);
     fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
     await screen.findByRole('link', { name: `查看作業：${homework.title}` });
     view.unmount();
@@ -371,7 +371,7 @@ describe('TronClass account isolation and course reads', () => {
     render(<TodaySchoolCoursework session={{
       accountId: boundary === 'account' ? 'account-b' : 'account-a',
       context: boundary === 'context' ? 'context-b' : 'context-a',
-    }} schoolId="pu" />);
+    }} schoolId="pu" autoRead={false} />);
     await screen.findByRole('button', { name: '讀取校方待辦' });
     expect(screen.queryByText(homework.title)).toBeNull();
     expect(calls('sync')).toHaveLength(1);
@@ -385,7 +385,7 @@ describe('TronClass account isolation and course reads', () => {
     await screen.findByRole('heading', { name: homework.title });
     expect(readTronClassSnapshot({ kind: 'platform', accountId: 'account-a', context: 'context-a', schoolId: 'pu' }, connection)).toBeNull();
     view.unmount();
-    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
+    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" autoRead={false} />);
     await screen.findByRole('button', { name: '讀取校方待辦' });
     expect(screen.queryByText(homework.title)).toBeNull();
     expect(calls('sync')).toHaveLength(2);
@@ -407,7 +407,7 @@ describe('TronClass account isolation and course reads', () => {
     expect(screen.getByRole('button', { name: '已繳交，1 份' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '待繳交，0 份' })).toBeTruthy();
     view.unmount();
-    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
+    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" autoRead={false} />);
     await screen.findByText('另有 1 份已繳交，未列入待辦。');
     expect(screen.queryByRole('link', { name: `查看作業：${homework.title}` })).toBeNull();
   });
@@ -447,7 +447,7 @@ describe('TronClass account isolation and course reads', () => {
     expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
     expect(readTronClassSnapshot({ kind: 'platform', accountId: 'account-a', context: 'context-a', schoolId: 'pu' }, connection)).toBeNull();
     view.unmount();
-    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
+    render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" autoRead={false} />);
     await screen.findByRole('button', { name: '讀取校方待辦' });
     expect(screen.queryByText(homework.title)).toBeNull();
   });

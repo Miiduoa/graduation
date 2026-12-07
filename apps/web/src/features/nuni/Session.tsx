@@ -20,6 +20,7 @@ import {
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { schoolRoleHints, type SchoolRole } from '@/lib/schoolRoles';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { preventBrowserSilentAccess } from '@/features/tronclass/tronClassBrowserCredential';
 import { forgetAllAssistantConsent } from '@/lib/assistantConsentPreference';
 import { clearAllAssistantQuestions } from '@/lib/assistantRecentQuestions';
 
@@ -256,6 +257,8 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     logoutActive.current = true;
     ++generation.current;
     clearTronClassSnapshotContinuity();
+    // A school login kept by the browser must not sign the next nuni user back in silently.
+    void preventBrowserSilentAccess();
     forgetAllAssistantConsent();
     clearAllAssistantQuestions();
     verifiedIdentity.current = null;
