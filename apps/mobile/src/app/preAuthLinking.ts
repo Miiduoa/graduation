@@ -10,8 +10,8 @@ function ignorePublicNavigationUrl(url: string | null | undefined): boolean {
   return Boolean(parseStudentCardDeepLink(url) || isReservedMaestroHarnessUrl(url));
 }
 
-async function initialPublicURL() {
-  const url = await Linking.getInitialURL();
+async function initialPublicURL(read: () => Promise<string | null> = () => Linking.getInitialURL()) {
+  const url = await read();
   return ignorePublicNavigationUrl(url) ? null : url;
 }
 
@@ -50,7 +50,7 @@ export const preAuthLinking: LinkingOptions<PreAuthStackParamList> = {
     },
   },
   getStateFromPath: (path, options) => getStateFromPath(rewriteLegacyShopsPath(path), options),
-  getInitialURL: initialPublicURL,
+  getInitialURL: () => initialPublicURL(),
   subscribe: (listener) => {
     const subscription = Linking.addEventListener('url', ({ url }) => {
       if (!ignorePublicNavigationUrl(url)) listener(url);
@@ -59,10 +59,20 @@ export const preAuthLinking: LinkingOptions<PreAuthStackParamList> = {
   },
 };
 
-export function publicLinkingForHandoff(handoff: ReturnType<typeof useGuestCampusHandoff>) {
-  if (!handoff) return preAuthLinking;
+/**
+ * readInitialURL：App 傳入「每次啟動只處理一次」的開啟連結（見 launchLink），
+ * 避免公開導覽重新掛載時又把同一個連結推回畫面。
+ */
+export function publicLinkingForHandoff(
+  handoff: ReturnType<typeof useGuestCampusHandoff>,
+  readInitialURL?: () => Promise<string | null>,
+) {
+  if (!handoff && !readInitialURL) return preAuthLinking;
   return {
     ...preAuthLinking,
-    getInitialURL: async () => handoff.initialURL(await initialPublicURL()),
+    getInitialURL: async () => {
+      const url = await initialPublicURL(readInitialURL);
+      return handoff ? handoff.initialURL(url) : url;
+    },
   };
 }

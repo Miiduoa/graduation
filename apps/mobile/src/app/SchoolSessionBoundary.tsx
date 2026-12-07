@@ -3,11 +3,14 @@ import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { toPublicSchoolId } from '../data/schoolIds';
 import { isStudentIdLoginAvailable } from '../services/schoolLoginAvailability';
+import { SchoolProfileUnavailable } from '../components/SchoolProfileUnavailable';
 
 type SchoolSession = Pick<
   ReturnType<typeof useAuth>,
   'user' | 'profile' | 'loading' | 'profileLoading' | 'tokenExpired'
 >;
+
+type SchoolProfileState = SchoolSession & { profileError?: string | null };
 
 type SchoolSessionReadyListener = (ready: boolean) => void;
 
@@ -68,6 +71,22 @@ export function hasReadySchoolSession(auth: SchoolSession, browsingSchoolId: str
   return isStudentIdLoginAvailable(accountSchoolId);
 }
 
+/**
+ * 已登入學校帳號，卻讀不到個人資料（常見於離線冷啟動）。
+ * 這時不知道帳號屬於哪所學校，也不能把使用者當成訪客；要明確說明並提供重試與登出。
+ * 重試進行中仍算這個狀態，避免畫面在說明頁與公開入口之間閃動。
+ */
+export function isSchoolProfileUnavailable(auth: SchoolProfileState): boolean {
+  return (
+    !auth.loading &&
+    !auth.tokenExpired &&
+    !!auth.user &&
+    !auth.user.isAnonymous &&
+    !auth.profile &&
+    !!auth.profileError
+  );
+}
+
 /** Public and platform flows never wait for the independent school profile request. */
 export function SchoolSessionBoundary({
   children,
@@ -82,6 +101,8 @@ export function SchoolSessionBoundary({
     <React.Fragment key={`${auth.user!.uid}:${schoolId}`}>
       {children}
     </React.Fragment>
+  ) : isSchoolProfileUnavailable(auth) ? (
+    <SchoolProfileUnavailable />
   ) : (
     <>{publicContent}</>
   );

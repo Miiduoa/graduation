@@ -73,6 +73,7 @@ import { PreAuthStack } from './src/screens/PreAuthStack';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
+import { LaunchLinkProvider, useLaunchInitialURL } from './src/app/launchLink';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
 import { parseStudentCardDeepLink } from './src/app/studentCardDeepLink';
 import { DormNotificationHandoff } from './src/app/DormNotificationHandoff';
@@ -474,8 +475,14 @@ function useCampusNavigationTheme() {
 
 function PublicNavigation() {
   const handoff = useGuestCampusHandoff();
-  const linking = useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
-  const { schoolId } = useSchool();
+  const auth = useAuth();
+  const { schoolId, selectionReady } = useSchool();
+  // 冷啟動還原帳號時公開入口只是過渡畫面；狀態確定前讀到的開啟連結仍保留給學校分頁。
+  const readLaunchURL = useLaunchInitialURL(!selectionReady || auth.loading || auth.profileLoading);
+  const linking = useMemo(
+    () => publicLinkingForHandoff(handoff, readLaunchURL),
+    [handoff, readLaunchURL],
+  );
   const navTheme = useCampusNavigationTheme();
   useEffect(() => {
     return () => {
@@ -555,11 +562,13 @@ function SchoolNavigation() {
     }
   }, []);
 
+  // 開啟 App 的連結每次啟動只處理一次；換學校或重新讀取帳號而重新掛載時不再重播。
+  const readLaunchURL = useLaunchInitialURL(false);
   const linkingConfig = useMemo(
     () => ({
       ...schoolLinking,
       async getInitialURL() {
-        const url = await Linking.getInitialURL();
+        const url = await readLaunchURL();
         if (parseStudentCardDeepLink(url)) return null;
         if (url && isInterceptedMessagingDeepLink(url)) {
           pendingMessagingDeepLinkRef.current = url;
@@ -622,7 +631,7 @@ function SchoolNavigation() {
         return () => subscription.remove();
       },
     }),
-    [],
+    [readLaunchURL],
   );
 
   const navTheme = useCampusNavigationTheme();
@@ -889,18 +898,21 @@ function AppStatusBar() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppErrorBoundary>
-        <ThemeProvider>
-          <AppStatusBar />
-          <AccessibilityProvider>
-            <PreferencesProvider>
-              <I18nProvider>
-                <AppInner />
-              </I18nProvider>
-            </PreferencesProvider>
-          </AccessibilityProvider>
-        </ThemeProvider>
-      </AppErrorBoundary>
+      {/* 放在錯誤邊界外：從錯誤畫面重新嘗試時，不重播開啟 App 的連結。 */}
+      <LaunchLinkProvider>
+        <AppErrorBoundary>
+          <ThemeProvider>
+            <AppStatusBar />
+            <AccessibilityProvider>
+              <PreferencesProvider>
+                <I18nProvider>
+                  <AppInner />
+                </I18nProvider>
+              </PreferencesProvider>
+            </AccessibilityProvider>
+          </ThemeProvider>
+        </AppErrorBoundary>
+      </LaunchLinkProvider>
     </SafeAreaProvider>
   );
 }

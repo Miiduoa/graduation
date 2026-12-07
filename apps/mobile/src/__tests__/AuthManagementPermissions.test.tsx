@@ -11,6 +11,8 @@ import type { PostLoginContext } from '../data/postLoginTypes';
 import { AuthProvider, useAuth } from '../state/auth';
 import { SchoolProvider, useSchool } from '../state/school';
 import { executeSmartAction } from '../services/aiSmartActions';
+import { getRoleGroup, hasPermission } from '../services/permissions';
+import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
 import { loadMockAuthSession } from '../services/mockAuth';
 import { getVerifiedSchoolAiScope, isVerifiedSchoolAiScopeCurrent, revokeVerifiedSchoolAiScope } from '../services/verifiedSchoolAiScope';
 
@@ -340,6 +342,18 @@ test.each([
     });
   },
 );
+
+test('a student announcement editor keeps student tools and gains campus management', async () => {
+  records.set(membershipPath, { role: 'editor', status: 'active' });
+  mountProvider();
+  await signIn();
+  const role = auth.profile!.role as Parameters<typeof hasPermission>[0];
+  // 學生工具依全域 users.role；校園管理只依本校 membership。
+  expect(hasPermission(role, 'courses.view')).toBe(true);
+  expect(getRoleGroup(role)).toBe('student');
+  expect(canManageSchoolContent(auth)).toBe(true);
+  expect(auth.isAdmin).toBe(false);
+});
 
 test.each(['inactive', 'pending', undefined])(
   'a membership with status %s cannot grant management',
