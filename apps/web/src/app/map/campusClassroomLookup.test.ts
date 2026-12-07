@@ -362,3 +362,42 @@ it('does not promote an exact same-campus stop name to a CSIE venue', () => {
   const stop = { ...point, id: 'test-csie-stop', name: '數位晶片設計實驗室', category: '公車站' };
   expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
 });
+
+
+it.each([
+  '504 - 數位晶片設計實驗室',
+  '５０４　－　數位晶片設計實驗室',
+  '507- 計算機硬體與嵌入式系統實驗室',
+  'APP與人機互動實驗室 （ 主顧403 ）',
+])('resolves official venue punctuation spacing without inventing a room: %s', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+});
+
+it.each([
+  '504 數位晶片設計實驗室',
+  '999 - 數位晶片設計實驗室',
+  '504 - 數位晶片設計實驗室入口',
+  '504-數位晶片 設計實驗室',
+])('does not relax room numbers, title text, or punctuation for %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('does not let punctuation-spacing normalization bypass the same-school exact public-name veto', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const stop = { ...point, id: 'test-csie-spacing-stop', name: '504-數位晶片設計實驗室', category: '公車站' };
+  const query = '504 - 數位晶片設計實驗室';
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [point],
+    publicNameLocations: [point, stop],
+  }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [point, { ...stop, schoolId: 'other-school' }],
+  }).matches).toEqual([point]);
+});
