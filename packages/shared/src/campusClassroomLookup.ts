@@ -389,6 +389,9 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     // Cross-referenced building lookup only; no entrance or access claim.
     '計107', '計201', '計203', '計205', '計206', '計208',
     '計301', '計303', '計306', '計308', '計310',
+    // General Affairs venue directory (checked 2026-12-07):
+    // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
+    '任垣樓電腦教室', '任垣樓 電腦教室',
   ]],
   ['pu-boduo', [
     '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
@@ -415,6 +418,12 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
   ['pu-wenxing', ['文興樓一樓會議廳']],
   ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
+  // General Affairs venue directory (checked 2026-12-07):
+  // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
+  // Exact public venue wording only. These resolve to existing outdoor POIs,
+  // not to room coordinates, access permissions, or a verified indoor route.
+  ['pu-zhishan', ['至善樓大禮堂', '至善樓 大禮堂']],
+  ['pu-gym', ['體育館羽球場', '體育館桌球室', '體育館1F健身中心', '體育館 1F 健身中心']],
   ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
   // Exact published teaching-space identifiers, not a general G/格 prefix.
   // Food & Nutrition: https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
