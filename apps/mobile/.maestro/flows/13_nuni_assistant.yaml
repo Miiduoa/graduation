@@ -1,0 +1,40 @@
+appId: ${APP_ID}
+name: nuni assistant entry and conversation handoff
+tags: [smoke, nuni, assistant]
+---
+# Interface v2 removed the nuni tab, but the Nuni route stays registered for
+# campus://nuni and the conversation entry. This flow keeps that path covered:
+# deep link → nuni home → type a question → the campus assistant conversation opens.
+- runFlow: ../helpers/sign-in-student.yaml
+
+- waitForAnimationToEnd:
+    timeout: 2500
+
+- runFlow:
+    file: ../helpers/open-campus-link.yaml
+    env:
+      CAMPUS_LINK: campus://nuni
+
+- extendedWaitUntil:
+    visible:
+      id: nuni-home
+    timeout: 30000
+- assertVisible:
+    id: nuni-home-composer
+- assertVisible:
+    id: nuni-home-voice
+- takeScreenshot: nuni_home
+
+- tapOn:
+    text: '想交給 nuni 的事'
+- inputText: 'library hours today'
+- tapOn:
+    id: nuni-home-send
+    enabled: true
+
+- extendedWaitUntil:
+    visible: '詢問校園助理'
+    timeout: 30000
+- assertNotVisible:
+    id: nuni-home
+- takeScreenshot: nuni_conversation
