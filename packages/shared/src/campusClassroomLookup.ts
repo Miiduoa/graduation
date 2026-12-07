@@ -464,9 +464,17 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ]],
 ]);
 
+/** Exact official venue titles may be copied with spaces around a room-code
+ * hyphen or parentheses. Do not drop punctuation or internal title spaces:
+ * a different room number, title, or appended floor still cannot match. */
+function venueComparisonText(value: unknown): string {
+  return comparablePublicName(value).replace(/\s*([()\-])\s*/gu, '$1');
+}
+
 function matchesSourcedProvidenceVenue(query: string, published: CampusMapPlaceLike): boolean {
+  const comparable = venueComparisonText(query);
   return PROVIDENCE_OFFICIAL_VENUE_NAMES.get(published.id)?.some(
-    (name) => comparisonText(name) === query,
+    (name) => venueComparisonText(name) === comparable,
   ) ?? false;
 }
 
@@ -706,6 +714,11 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // A public name can claim the full query even when its place is ineligible
     // for classroom navigation. Catalog-only names and codes yield to that name.
     const publicNameQuery = comparablePublicName(rawQuery);
+    // A formatting-tolerant venue fallback must not outrank a public POI
+    // whose exact name differs only in the same punctuation spacing.
+    const publishedMatch = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(match.id) : undefined;
+    const isVenueFallback = matchKind === 'alias' && publishedMatch !== undefined &&
+      matchesSourcedProvidenceVenue(comparable, publishedMatch);
     // Only names from the same bound school can veto a classroom fallback.
     // An unreadable public-name batch cannot establish that the alias is unique.
     if (
@@ -713,7 +726,8 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
       publicNameLocations.some((location) =>
         location && typeof location === 'object' && location.id !== match.id &&
         isCandidateInSchoolScope(location, school) &&
-        comparablePublicName(location.name) === publicNameQuery
+        (comparablePublicName(location.name) === publicNameQuery ||
+          (isVenueFallback && venueComparisonText(location.name) === venueComparisonText(rawQuery)))
       )
     ) {
       return { query, status: 'unmatched', matches: [] };
