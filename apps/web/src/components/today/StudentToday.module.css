@@ -1,29 +1,35 @@
+/* Today: one calm column. The header and composer open the page, the
+   「下一件事」 card is the single focal point, and lists read as quiet rows. */
+
 .screen {
   display: flex;
   flex-direction: column;
-  gap: clamp(20px, 3vw, 32px);
+  gap: 24px;
   width: 100%;
   min-width: 0;
 }
 
 .header {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.titleRow {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  padding-block: 0 clamp(12px, 2vw, 20px);
-  border-bottom: 1px solid var(--border);
+  gap: 2px 12px;
 }
 
 .title {
   margin: 0;
   color: var(--text);
-  font: 650 calc(var(--page-title-size) + 0.5rem) / 1.12 var(--font-heading);
-  letter-spacing: -0.04em;
+  font: 650 var(--font-body-size) / 1.5 var(--font-heading);
+  letter-spacing: 0;
 }
 
-.date,
-.updated {
+.date {
   margin: 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
@@ -31,13 +37,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-.updated {
-  font-size: calc(var(--font-body-sm-size) - 0.0625rem);
-}
-
 .date {
   color: var(--brand);
   font-weight: 550;
+}
+
+/* The greeting waits for the client clock; its line is reserved so nothing
+   below moves when it appears. */
+.greeting {
+  min-block-size: 1.2em;
+  margin: 0;
+  color: var(--text);
+  font: 650 clamp(1.75rem, 1.45rem + 1.4vw, 2.25rem) / 1.2 var(--font-heading);
+  /* clreq: CJK headings are set solid; negative tracking crowds the glyphs. */
+  letter-spacing: 0;
+}
+
+.greetingText {
+  display: inline-block;
+  animation: fadeIn var(--duration-enter) var(--ease-enter) both;
 }
 
 .guestAccess {
@@ -54,30 +72,8 @@
   text-underline-offset: 4px;
 }
 
-.dayStatus {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  color: var(--muted);
-  font-size: var(--font-body-size);
-  line-height: 1.7;
-  padding-block: 10px;
-  border-bottom: 1px solid var(--border);
-}
-
-.dayStatus p {
-  margin: 0;
-}
-
-.dayStatus a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--brand);
-}
-
 .reminder {
+  max-inline-size: 46rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -153,6 +149,7 @@
 }
 
 .conflict {
+  max-inline-size: 46rem;
   display: grid;
   gap: 6px;
   padding: 16px 20px;
@@ -183,14 +180,8 @@
 .flow {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
   width: 100%;
-  min-width: 0;
-}
-
-.support {
-  display: grid;
-  gap: 16px;
   min-width: 0;
 }
 
@@ -202,31 +193,231 @@
 
 .taskEntry {
   min-width: 0;
-  padding-block: 4px clamp(16px, 2vw, 24px);
-  border-bottom: 1px solid var(--border);
+  max-inline-size: 46rem;
 }
 
 .continuation {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(20px, 3vw, 32px);
+  gap: 24px;
   min-width: 0;
 }
 
 .taskEntry:empty,
-.assistance:empty {
+.assistance:empty,
+.lists:empty {
   display: none;
 }
 
+/* 「下一件事」 */
+.planner {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.lists {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .lists {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: clamp(32px, 4vw, 56px);
+  }
+}
+
+.hero {
+  display: grid;
+  /* One column that can shrink: fixed-width children (skeleton bones at
+     200% text) must not widen the card past a 320px screen. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  max-inline-size: 46rem;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--font-body-size);
+}
+
+.heroQuiet {
+  gap: 4px;
+  padding-block: 14px 12px;
+  border-color: transparent;
+  background: var(--bg-soft);
+}
+
+.heroHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.heroEyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.heroState {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-size: calc(var(--font-body-sm-size) - 0.0625rem);
+  line-height: 1.6;
+  font-weight: 650;
+}
+
+.heroState.current::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.overdue .heroState {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.heroBody {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+@container today-hero (min-width: 30rem) {
+  .heroBody {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 16px;
+  }
+}
+
+.hero {
+  container: today-hero / inline-size;
+}
+
+.heroMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: -8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.heroTime {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-block-end: 4px;
+  color: var(--text);
+  font: 650 clamp(1.625rem, 1.4rem + 1vw, 2rem) / 1.15 var(--font-heading);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.heroTime small {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.heroTitle {
+  color: var(--text);
+  font-size: calc(var(--font-body-size) + 0.1875rem);
+  line-height: 1.4;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.heroMeta {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.hero .rowDeadline {
+  font-size: var(--font-body-sm-size);
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heroAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--font-body-sm-size);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+.heroStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  color: var(--muted);
+  font-size: var(--font-body-size);
+  line-height: 1.7;
+}
+
+.heroStatus p {
+  margin: 0;
+}
+
+.heroStatus a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+/* Lists */
 .section {
   container-name: today-section;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
   min-width: 0;
-  padding-block: 8px 18px;
-  border-top: 1px solid var(--border-strong);
+  padding-block: 4px 8px;
+  border-top: 1px solid var(--border);
   font-size: var(--font-body-size);
 }
 
@@ -240,8 +431,8 @@
 
 .nextDay {
   min-width: 0;
-  padding: 14px 12px 0;
-  border-inline-start: 3px solid var(--brand);
+  padding: 8px 12px 4px;
+  border-radius: var(--radius);
   background: var(--bg-soft);
 }
 
@@ -256,17 +447,18 @@
   min-height: 44px;
   margin: 0;
   color: var(--text);
-  font-size: var(--font-h2-size);
+  font-size: calc(var(--font-body-size) + 0.0625rem);
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .sectionLink {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--muted);
+  color: var(--brand);
   font-size: var(--font-body-sm-size);
+  font-weight: 550;
 }
 
 .list {
@@ -283,30 +475,30 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 64px;
+  min-height: 60px;
   min-width: 0;
   width: 100%;
-  padding: 16px 12px;
-  border-radius: var(--radius-xs);
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
   color: inherit;
   background: transparent;
   text-decoration: none;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .scheduleRow {
-  min-height: 86px;
+  min-height: 72px;
 }
 
 .time {
   display: flex;
   flex-direction: column;
   flex: 0 0 4.1rem;
-  gap: 3px;
+  gap: 2px;
   color: var(--text);
-  font-size: calc(var(--font-body-size) + 0.125rem);
+  font-size: calc(var(--font-body-size) + 0.0625rem);
   line-height: 1.4;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -320,7 +512,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -328,22 +520,13 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 2px 10px;
 }
 
 .classRowWithMap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-radius: var(--radius);
-}
-
-.classRowWithMap + .classRowWithMap {
-  border-top: 0.5px solid var(--border);
-}
-
-.classRowWithMap + .classRowWithMap .row {
-  border-top: 0;
 }
 
 .classroomLink {
@@ -352,14 +535,14 @@
   justify-self: end;
   min-height: 44px;
   max-width: 100%;
-  margin-right: 8px;
-  padding: 8px 10px;
+  margin-inline-end: 4px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   text-underline-offset: 4px;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 @media (max-width: 26rem) {
@@ -368,13 +551,14 @@
   }
 
   .classroomLink {
-    margin: -4px 8px 8px 0;
+    justify-self: start;
+    margin: -8px 0 8px calc(4.1rem + 24px);
   }
 }
 
 .rowTitle {
   color: var(--text);
-  font-size: calc(var(--font-body-size) + 0.0625rem);
+  font-size: var(--font-body-size);
   line-height: 1.5;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -389,6 +573,20 @@
   overflow-wrap: anywhere;
 }
 
+/* Where an item was read from, when Today mixes sources. */
+.sourceLabel {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
 .classStatus,
 .kind {
   color: var(--muted);
@@ -398,22 +596,6 @@
 }
 
 .current .classStatus {
-  color: var(--brand);
-}
-
-.priority {
-  border-inline-start: 3px solid var(--brand);
-  border-radius: 0;
-  background: var(--accent-soft);
-}
-
-.list > li.priority + li,
-.list > li.priority {
-  border-top-color: transparent;
-}
-
-.priority .classStatus,
-.priority .kind {
   color: var(--brand);
   font-weight: 650;
 }
@@ -438,7 +620,7 @@
   flex: 0 0 6px;
   width: 6px;
   height: 6px;
-  margin-inline: auto 3px;
+  margin-inline: auto 4px;
   border: solid var(--muted);
   border-width: 1px 1px 0 0;
   transform: rotate(45deg);
@@ -448,36 +630,27 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: var(--radius);
 }
 
 .workItem > .row {
   flex: 1;
 }
 
-.submit {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  min-height: 44px;
-  margin-inline-end: 10px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  color: var(--brand);
-  font-size: var(--font-body-sm-size);
-  font-weight: 600;
-  text-align: center;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
 .dueSoon .rowDeadline {
   color: var(--text);
-  font-weight: 500;
+  font-weight: 550;
 }
 
 .overdue .kind,
 .overdue .rowDeadline {
   color: var(--danger);
+}
+
+.stateRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
 }
 
 .more,
@@ -493,8 +666,18 @@
   color: var(--brand);
   font: inherit;
   font-size: var(--font-body-sm-size);
+  font-weight: 600;
   line-height: 1.5;
   text-decoration: none;
+  cursor: pointer;
+}
+
+/* `.page button` in the page shell resets button fonts; keep these text
+   buttons at the size and weight of the links beside them. */
+.screen :is(.more, .retry) {
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .empty {
@@ -509,13 +692,51 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  margin-inline-start: 4px;
   color: var(--brand);
+  font-weight: 600;
 }
 
+/* Skeleton: the same blocks as the loaded page, so nothing jumps. The plain
+   .skeleton stack is still used by the notification list. */
 .skeleton {
   display: flex;
   flex-direction: column;
+  gap: 24px;
+}
+
+.skeletonHero {
+  gap: 10px;
+}
+
+.skeletonHeading {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.skeletonList {
+  display: grid;
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: flex-start;
   gap: 16px;
+  min-height: 60px;
+  padding: 14px 8px;
+}
+
+.skeletonRow + .skeletonRow {
+  border-top: 1px solid var(--border);
+}
+
+.skeletonRowBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .bone {
@@ -526,15 +747,52 @@
   background: var(--panel);
 }
 
-.boneRow {
-  width: 100%;
-  height: 80px;
-  border-radius: var(--radius);
+/* First appearance only: rows animate when they mount, never on refresh. */
+.enter {
+  animation: rowEnter var(--duration-enter) var(--ease-enter) both;
+  animation-delay: calc(min(var(--i, 0), 5) * 30ms);
 }
 
-.leaving {
-  opacity: 0;
-  transition: opacity var(--motion-normal) var(--ease-out);
+@keyframes rowEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A finished or withdrawn item fades, then its row closes. Removal waits for
+   this animation's own animationend. */
+.exiting {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: rowExit calc(var(--duration-exit) * 2) var(--ease-standard) both;
+  pointer-events: none;
+}
+
+.exitingInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes rowExit {
+  0% {
+    opacity: 1;
+    grid-template-rows: 1fr;
+  }
+  50% {
+    opacity: 0;
+    grid-template-rows: 1fr;
+  }
+  100% {
+    opacity: 0;
+    grid-template-rows: 0fr;
+  }
 }
 
 .srOnly {
@@ -546,21 +804,24 @@
   white-space: nowrap;
 }
 
-.screen :is(a, button):focus-visible {
+.screen :is(a, button):focus-visible,
+.title:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .row:hover {
+  .row:hover,
+  .heroMain:hover {
     background: var(--panel);
   }
-  .classroomLink:hover,
-  .submit:hover {
+  .heroAction:hover {
+    background: var(--brand2);
+  }
+  .classroomLink:hover {
     background: color-mix(in srgb, var(--brand) 10%, transparent);
   }
   .sectionLink:hover,
-  .submit:hover,
   .more:hover,
   .retry:hover,
   .import:hover {
@@ -569,62 +830,52 @@
   }
 }
 
-@media (min-width: 840px) {
-  .planner {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    align-items: start;
-    column-gap: clamp(32px, 5vw, 76px);
-  }
-
-  .notifications {
-    grid-column: 1 / -1;
-  }
-}
-
 .row:active,
-.classroomLink:active,
-.submit:active {
+.heroMain:active,
+.classroomLink:active {
   background: var(--panel2);
 }
 
+.more:active,
+.retry:active,
+.import:active,
+.sectionLink:active {
+  opacity: 0.7;
+}
+
+.heroAction:active {
+  transform: scale(0.97);
+}
+
 @media (max-width: 600px) {
-  .screen {
+  .screen,
+  .flow,
+  .planner,
+  .lists {
     gap: 20px;
   }
-  .section {
-    padding-block: 6px 10px;
-  }
-  .flow {
-    gap: 20px;
+  .hero {
+    padding: 16px;
   }
 }
 
-/* Keep the day plan first on compact phones, but spend less of the first
-   screen on whitespace before the assistant. Preserve minimum control sizes
-   and normal text wrapping, including the enlarged-text layout. */
+/* Compact phones: spend less of the first screen on whitespace while keeping
+   minimum control sizes and normal text wrapping. */
 @media (max-width: 360px) {
   .screen,
-  .flow {
-    gap: 8px;
+  .flow,
+  .planner {
+    gap: 12px;
   }
-  .header {
-    padding-block-end: 4px;
-    gap: 2px 12px;
-  }
-  .title {
-    font-size: calc(var(--page-title-size) + 0.15rem);
-  }
-  .taskEntry {
-    padding-block: 0 8px;
+  .greeting {
+    font-size: 1.5rem;
   }
   .section {
-    gap: 4px;
-    padding-block: 4px;
+    padding-block: 2px;
   }
   .row {
     gap: 12px;
-    padding-block: 6px;
+    padding-block: 8px;
   }
   .time {
     flex-basis: 3.8rem;
@@ -664,18 +915,7 @@
     align-self: center;
   }
 
-  .workItem {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .workItem > .row {
-    flex: none;
-  }
-
-  .classroomLink,
-  .submit {
+  .classroomLink {
     align-self: start;
     justify-self: start;
     max-width: calc(100% - 24px);
@@ -687,21 +927,40 @@
   .screen * {
     transition: none;
   }
+  .enter,
+  .greetingText {
+    animation: none;
+  }
+  .heroAction:active {
+    transform: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .enter,
+:global(:root[data-reduced-motion='true']) .greetingText {
+  animation: none;
+}
+
+:global(:root[data-reduced-motion='true']) .heroAction:active {
+  transform: none;
 }
 
 @media (prefers-contrast: more) {
-  .section {
+  .section,
+  .hero {
     border-color: var(--border-strong);
-  }
-  .priority {
-    outline: 2px solid var(--brand);
-    outline-offset: -2px;
   }
 }
 
 @media (forced-colors: active) {
-  .priority {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+  .hero {
+    border: 1px solid CanvasText;
+  }
+  .heroState,
+  .sourceLabel {
+    border: 1px solid CanvasText;
+  }
+  .heroAction {
+    border: 1px solid ButtonText;
   }
 }

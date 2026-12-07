@@ -1,8 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { AIScreen } from '../ui/aiFirst';
+import { AppActionIcon } from '../ui/AppActionIcon';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
@@ -12,30 +14,53 @@ import { usePermissions } from '../hooks/usePermissions';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
 import { rootNavigateNested } from '../app/rootNavigation';
+import { accountRows, isMeRowVisible, meRowGroups, type AccountRow } from './meRowModel';
+import { useSignOutFeedback } from './useSignOutFeedback';
 
-type ListRowProps = {
-  title: string;
-  onPress?: () => void;
+type Styles = ReturnType<typeof createStyles>;
+
+function AccountRowItem({
+  row,
+  onPress,
+  first,
+  styles: s,
+}: {
+  row: AccountRow;
+  onPress: () => void;
   first?: boolean;
-  testID?: string;
-  styles: ReturnType<typeof createStyles>;
-};
-
-function AccountRow({ title, onPress, first, testID, styles: s }: ListRowProps) {
+  styles: Styles;
+}) {
   return (
-    <Pressable
+    <ActionPressable
       accessible
-      testID={testID}
+      testID={row.testID}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={row.title}
       onPress={onPress}
+      pressScale={1}
       style={({ pressed }) => [s.row, !first && s.rowBorder, pressed && s.rowPressed]}
     >
+      <View style={s.rowIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {row.glyph ? (
+          <Ionicons name={row.glyph} size={18} color={theme.colors.textSecondary} />
+        ) : (
+          <AppActionIcon name={row.icon} fallback="ionicon" size={18} color={theme.colors.textSecondary} />
+        )}
+      </View>
       <View style={s.rowCopy} accessible={false}>
-        <Text accessible={false} style={s.rowTitle}>{title}</Text>
+        <Text accessible={false} style={s.rowTitle}>{row.title}</Text>
       </View>
       <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-    </Pressable>
+    </ActionPressable>
+  );
+}
+
+function StatusChip({ label, styles: s }: { label: string; styles: Styles }) {
+  return (
+    <View style={s.chip}>
+      <Ionicons name="checkmark-circle" size={14} color={theme.colors.success} />
+      <Text style={s.chipText}>{label}</Text>
+    </View>
   );
 }
 
@@ -44,6 +69,7 @@ export default function MeAiFirstScreen() {
   const navigation = useNavigation();
   const auth = useAuth();
   const platform = useNuniSession();
+  const confirmSignedOut = useSignOutFeedback();
   const { signOutWithWarning } = auth;
   const { isStudent } = usePermissions();
   const platformReady = !!platform.session && !platform.loading && !platform.error && !platform.pendingLogout;
@@ -59,7 +85,21 @@ export default function MeAiFirstScreen() {
   const details = [profile?.department, profile?.studentId ? `學號 ${profile.studentId}` : null]
     .filter(Boolean)
     .join(' · ');
+  // Each chip reflects a verified state; nothing is shown for an unknown or missing one.
+  const statusChips = [
+    uid && profile ? '學校帳號 已登入' : null,
+    platformReady ? 'Google 帳號 已連線' : null,
+  ].filter((chip): chip is string => Boolean(chip));
   const go = (screen: string) => () => safeNavigate(navigation, screen);
+  const openRow = (row: AccountRow) => () => {
+    if (row.id === 'publicSocialPage') {
+      if (uid) rootNavigateNested('訊息', 'CreatorProfile', { memberUid: uid });
+      return;
+    }
+    if (!row.screen) return;
+    if (row.params) safeNavigate(navigation, row.screen, row.params);
+    else safeNavigate(navigation, row.screen);
+  };
 
   const confirmLogout = useCallback(() => {
     if (!uid || signingOut.current) return;
@@ -74,7 +114,8 @@ export default function MeAiFirstScreen() {
           signingOut.current = true;
           setBusyUid(requestedUid);
           try {
-            await signOutWithWarning();
+            // `true` only once the sign-out has actually completed; failures explain themselves.
+            if (await signOutWithWarning()) confirmSignedOut();
           } catch {
             if (currentUid.current === requestedUid) Alert.alert('無法登出', '請稍後重試。');
           } finally {
@@ -84,10 +125,10 @@ export default function MeAiFirstScreen() {
         },
       },
     ]);
-  }, [uid, signOutWithWarning]);
+  }, [uid, signOutWithWarning, confirmSignedOut]);
 
   return (
-    <AIScreen contentContainerStyle={s.content} delayContentTouches={false}>
+    <AIScreen contentContainerStyle={s.content} bottomPadding={theme.space.xl} delayContentTouches={false}>
       <View style={s.identityBlock}>
         <View style={s.identityHeader}>
           <View
@@ -117,6 +158,18 @@ export default function MeAiFirstScreen() {
           <Text style={s.metaValue}>
             {auth.user?.email || profile?.email || '尚未提供電子郵件'}
           </Text>
+          {statusChips.length ? (
+            <View
+              testID="me-account-status"
+              style={s.chips}
+              accessible
+              accessibilityLabel={`帳號狀態：${statusChips.join('，')}`}
+            >
+              {statusChips.map((chip) => (
+                <StatusChip key={chip} label={chip} styles={s} />
+              ))}
+            </View>
+          ) : null}
           {!profile && !auth.profileLoading ? (
             <View style={s.profileAlert}>
               <Text accessibilityRole="alert" style={s.profileAlertText}>
@@ -129,10 +182,11 @@ export default function MeAiFirstScreen() {
         </View>
 
         {isStudent && profile ? (
-          <Pressable
+          <ActionPressable
             accessibilityRole="button"
             accessibilityLabel="數位學生證，查看卡面與出示學號"
             onPress={go('StudentCard')}
+            pressScale={0.985}
             style={({ pressed }) => [s.primaryCardAction, pressed && s.primaryCardActionPressed]}
           >
             <Ionicons name="id-card-outline" size={20} color={theme.colors.onAccent} />
@@ -140,85 +194,33 @@ export default function MeAiFirstScreen() {
               <Text style={s.primaryCardTitle}>數位學生證</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={theme.colors.onAccent} />
-          </Pressable>
+          </ActionPressable>
         ) : null}
       </View>
 
-      <View style={s.section}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>學校帳號資料</Text>
-        <View style={s.list}>
-          <AccountRow
-            first
-            title="個人資料"
-            onPress={go('ProfileEdit')}
-            styles={s}
-          />
-        </View>
-      </View>
-
-      <View style={s.section}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>設定與協助</Text>
-        <View style={s.list}>
-          <AccountRow
-            first
-            testID="me-open-settings"
-            title="使用設定"
-            onPress={go('Settings')}
-            styles={s}
-          />
-          <AccountRow title="幫助與回饋" onPress={go('Help')} styles={s} />
-        </View>
-      </View>
-
-      <View style={s.section}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>我的內容</Text>
-        <View style={s.list}>
-          <AccountRow
-            first
-            title="收藏的活動"
-            onPress={() => safeNavigate(navigation, '活動總覽', { saved: '1' })}
-            styles={s}
-          />
-          <AccountRow
-            title="個人社群首頁"
-            onPress={go('MySocialProfile')}
-            styles={s}
-          />
-          {!!uid && (
-            <AccountRow
-              title="查看公開社群頁"
-              onPress={() => rootNavigateNested('訊息', 'CreatorProfile', { memberUid: uid })}
-              styles={s}
-            />
-          )}
-        </View>
-      </View>
-
-      <View style={s.section}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>帳號與助理</Text>
-        <View style={s.list}>
-          <AccountRow
-            first
-            title="Google 帳號與連線"
-            onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'account' })}
-            styles={s}
-          />
-          {platformReady ? (
-            <AccountRow
-              title="開啟課表助理"
-              onPress={go('NuniTimetableAssistant')}
-              styles={s}
-            />
-          ) : null}
-        </View>
-      </View>
+      {meRowGroups.map((group) => {
+        const rows = group.rows
+          .filter((id) => isMeRowVisible(id, { platformReady, signedIn: !!uid }))
+          .map((id) => accountRows[id]);
+        return (
+          <View key={group.id} style={s.section} testID={`me-group-${group.id}`}>
+            <Text accessibilityRole="header" style={s.sectionTitle}>{group.title}</Text>
+            <View style={s.list}>
+              {rows.map((row, index) => (
+                <AccountRowItem key={row.id} first={index === 0} row={row} onPress={openRow(row)} styles={s} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
 
       <View style={s.signOutSection}>
-        <Pressable
+        <ActionPressable
           accessibilityRole="button"
           accessibilityState={{ disabled: busy }}
           disabled={busy}
           onPress={busy ? undefined : confirmLogout}
+          pressScale={1}
           style={({ pressed }) => [
             s.signOutRow,
             busy && s.signOutDisabled,
@@ -226,7 +228,7 @@ export default function MeAiFirstScreen() {
           ]}
         >
           <Text style={s.signOutText}>{busy ? '正在登出…' : '登出學校帳號'}</Text>
-        </Pressable>
+        </ActionPressable>
       </View>
     </AIScreen>
   );
@@ -304,6 +306,27 @@ const createStyles = () =>
       lineHeight: 21,
       fontWeight: '500',
     },
+    chips: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: theme.space.sm,
+      marginTop: theme.space.sm,
+    },
+    chip: {
+      minHeight: 28,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.space.xs,
+      paddingHorizontal: 10,
+      borderRadius: theme.radius.full,
+      backgroundColor: theme.colors.successSoft,
+    },
+    chipText: {
+      color: theme.colors.text,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: '600',
+    },
     profileAlert: {
       marginTop: 8,
       paddingLeft: 10,
@@ -336,7 +359,7 @@ const createStyles = () =>
       fontWeight: '600',
     },
     section: {
-      marginTop: 26,
+      marginTop: theme.space.lg,
       gap: 6,
     },
     sectionTitle: {
@@ -362,6 +385,14 @@ const createStyles = () =>
     rowBorder: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.colors.border,
+    },
+    rowIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: theme.radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surface2,
     },
     rowCopy: {
       flex: 1,

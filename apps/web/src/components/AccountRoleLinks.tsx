@@ -6,11 +6,18 @@ export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean 
     <details className={styles.roles} aria-label="其他身分與工作入口">
       <summary className={styles.summary}>
         <strong>其他身分與工作入口</strong>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+        <svg
+          viewBox="0 0 20 20"
+          width="18"
+          height="18"
+          fill="none"
+          aria-hidden="true"
+          focusable="false"
+        >
           <path
-            d="m9 5 7 7-7 7"
+            d="m5.5 7.75 4.5 4.5 4.5-4.5"
             stroke="currentColor"
-            strokeWidth="1.5"
+            strokeWidth="1.6"
             strokeLinecap="round"
             strokeLinejoin="round"
           />

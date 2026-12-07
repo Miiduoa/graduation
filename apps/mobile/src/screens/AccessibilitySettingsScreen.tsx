@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, Linking, Platform, Text, View } from 'react-native';
+import { AccessibilityInfo, Linking, Platform, Switch, Text, View } from 'react-native';
 import { AIDetailScreen, AICard, AISection, AIRow, AIButton } from '../ui/aiFirst';
 import { useTheme } from '../state/theme';
+import { useOptionalAccessibility } from '../state/accessibility';
+import { useOptionalPreferences } from '../state/preferences';
 import { useSystemReduceMotionStatus } from '../hooks/useReducedMotion';
 
 type Props = { navigation?: { goBack?: () => void; navigate?: (screen: string) => void } };
@@ -27,8 +29,64 @@ function statusLabel(status: SystemStatus): string {
   }
 }
 
+/**
+ * An in-app preference that takes effect at once: the platform switch carries the
+ * name and on/off state; the row text is visual only so the pair is read once.
+ */
+function PreferenceSwitch({
+  title,
+  detail,
+  value,
+  onValueChange,
+  testID,
+}: {
+  title: string;
+  detail: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  testID: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space.md,
+        minHeight: 56,
+        paddingVertical: theme.space.sm,
+      }}
+    >
+      <View
+        style={{ flex: 1, minWidth: 0, gap: theme.space.xxs }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text style={{ ...theme.typography.callout, fontWeight: '600', color: theme.colors.text }}>
+          {title}
+        </Text>
+        <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>{detail}</Text>
+      </View>
+      <Switch
+        testID={testID}
+        accessibilityLabel={title}
+        accessibilityHint={detail}
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: theme.colors.surfaceInteractiveStrong, true: theme.colors.accent }}
+        ios_backgroundColor={theme.colors.surfaceInteractiveStrong}
+      />
+    </View>
+  );
+}
+
 export function AccessibilitySettingsScreen({ navigation }: Props) {
   const theme = useTheme();
+  const accessibility = useOptionalAccessibility();
+  const preferences = useOptionalPreferences();
+  // `useReducedMotion` also honours an older stored preference; the switch must show what
+  // actually applies, and turning it off clears both.
+  const legacyReduceMotion = preferences?.preferences.reduceMotion === true;
   const [reader, setReader] = useState<SystemStatus>('loading');
   const motion = useSystemReduceMotionStatus();
   const [error, setError] = useState('');
@@ -64,12 +122,41 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
     }
   };
   return (
-    <AIDetailScreen title="無障礙設定" onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen
+      title="無障礙設定"
+      bottomPadding={theme.space.xl}
+      onBack={() => navigation?.goBack?.()}
+    >
       <AICard title="閱讀與操作">
         <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
           文字大小、螢幕閱讀器與其他輔助功能，可在裝置的「輔助使用」或「無障礙」設定中調整。
         </Text>
       </AICard>
+      {accessibility ? (
+        <AICard title="動態與觸感">
+          <PreferenceSwitch
+            testID="accessibility-reduce-motion"
+            title="減少 App 內動態效果"
+            detail={
+              motion === 'enabled'
+                ? '裝置已開啟減少動態效果，App 會一併遵循。'
+                : '改用淡入淡出，不再位移或縮放。'
+            }
+            value={accessibility.settings.reduceMotion || legacyReduceMotion}
+            onValueChange={(value) => {
+              accessibility.updateSetting('reduceMotion', value);
+              if (!value && legacyReduceMotion) void preferences?.setReduceMotion(false);
+            }}
+          />
+          <PreferenceSwitch
+            testID="accessibility-haptic-feedback"
+            title="觸覺回饋"
+            detail="切換、送出與完成時輕微震動。"
+            value={accessibility.settings.hapticFeedback}
+            onValueChange={(value) => accessibility.updateSetting('hapticFeedback', value)}
+          />
+        </AICard>
+      ) : null}
       <AISection title="裝置目前的狀態">
         <AIRow
           title={

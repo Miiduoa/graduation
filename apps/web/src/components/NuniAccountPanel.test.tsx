@@ -114,7 +114,14 @@ it('shows each school qualification from the authenticated account without grant
   expect(screen.getByText(/切換瀏覽校園不會加入該校/)).toBeTruthy();
   expect(screen.queryByText('server-verified-evidence')).toBeNull();
   expect(screen.queryByRole('button', { name: /加入|授權|教師|學生/ })).toBeNull();
-  expect(screen.getByRole('link', { name: '店家合作' }).getAttribute('href')).toBe('/merchant');
+  // At most two account actions; merchant work stays reachable from 我的身分.
+  expect(screen.getByRole('link', { name: '查看我的課程' }).getAttribute('href')).toBe(
+    '/classroom',
+  );
+  expect(screen.getByRole('link', { name: '學校資格' }).getAttribute('href')).toBe(
+    '/classroom/account',
+  );
+  expect(screen.queryByRole('link', { name: '店家合作' })).toBeNull();
   expect(screen.queryByText(/連線學校帳號/)).toBeNull();
   expect(await screen.findByRole('heading', { name: '我的身分' })).toBeTruthy();
   expect(await screen.findByText(IDENTITY_NO_TEACHING_COPY)).toBeTruthy();

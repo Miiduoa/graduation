@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES, filterAssistantExperiences,
@@ -12,10 +12,14 @@ import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { HeaderAvatarButton } from '../components/HeaderAvatarButton';
+import { DisclosureChevron } from '../components/DisclosureChevron';
 import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useHaptics } from '../ui/haptics';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
 import { resolveDashboardRole } from '../services/dashboardRole';
 import { mobileWorkspaceExperience, workspaceContextForRole, workspaceDraftParams } from '../services/workspaceEntry';
 import { canNavigateToMobileService, mobileAssistantServiceDestination, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
@@ -24,6 +28,11 @@ import { exploreCampusServices, guestCampusServices } from './guestCampusService
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
 type ExploreProps = ServiceScreenProps & { nativeHeaderShown?: boolean };
+
+const ALL_CONTEXTS = { id: 'all' as const, label: '全部情境' };
+const ALL_CATEGORIES = { id: 'all' as const, label: '全部用法' };
+const CONTEXTS = [ALL_CONTEXTS, ...ASSISTANT_ROLE_WORKFLOWS];
+const CATEGORIES = [ALL_CATEGORIES, ...ASSISTANT_EXPERIENCE_CATEGORIES];
 
 export function ExploreScreen(props: ExploreProps) {
   const auth = useAuth();
@@ -38,13 +47,67 @@ export function ExploreScreen(props: ExploreProps) {
   return <ExploreContent key={JSON.stringify([scope, context])} {...props} audience={audience} initialContext={context} />;
 }
 
+type Styles = ReturnType<typeof createStyles>;
+
+/**
+ * A filter pill. With `expanded` it is the context picker's trigger: it names the current
+ * context and opens the list, so it never looks like a second selected category.
+ */
+function Pill({
+  label,
+  accessibilityLabel,
+  selected = false,
+  expanded,
+  onPress,
+  styles: s,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  selected?: boolean;
+  expanded?: boolean;
+  onPress: () => void;
+  styles: Styles;
+}) {
+  const disclosure = expanded !== undefined;
+  return (
+    <ActionPressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={disclosure ? { expanded } : { selected }}
+      onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [
+        s.pill,
+        selected && s.pillSelected,
+        disclosure && expanded && s.pillOpen,
+        pressed && !selected && s.pillPressed,
+      ]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[s.pillLabel, disclosure && s.pillLabelDisclosure, selected && s.pillLabelSelected]}
+      >
+        {label}
+      </Text>
+      {disclosure ? (
+        <DisclosureChevron expanded={expanded} color={theme.colors.textSecondary} />
+      ) : null}
+    </ActionPressable>
+  );
+}
+
 function ExploreContent({ navigation, audience, initialContext, nativeHeaderShown }: ExploreProps & {
   audience: MobileAssistantAudience;
   initialContext: AssistantWorkContext;
 }) {
   const s = useThemeStyleSheet(createStyles);
+  const haptics = useHaptics();
+  const animateNext = useAnimateNextLayout();
+  // The first paint of the tab settles in once; filtering and returning never replay it.
+  const stagger = useStagger();
   const { school } = useSchool();
   const [workContext, setWorkContext] = useState<AssistantWorkContext | 'all'>(initialContext);
+  const [contextOpen, setContextOpen] = useState(false);
   const [category, setCategory] = useState<AssistantExperienceCategory | 'all'>('all');
   const [query, setQuery] = useState('');
   const [showAllServices, setShowAllServices] = useState(false);
@@ -63,6 +126,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
     });
   const groups = ASSISTANT_EXPERIENCE_CATEGORIES.map((group) => ({ ...group, items: results.filter((experience) => experience.category === group.id) })).filter((group) => group.items.length);
   const assistantRoute = audience === 'platform' ? 'NuniTimetableAssistant' : 'AIChat';
+  const contextLabel = CONTEXTS.find((item) => item.id === workContext)?.label ?? ALL_CONTEXTS.label;
   const start = (experience: AssistantExperience) => {
     const context = experience.workContext === 'all' ? workContext === 'all' ? 'student' : workContext : experience.workContext;
     safeNavigate(navigation, assistantRoute, workspaceDraftParams(experience.prompt, context));
@@ -78,8 +142,41 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
     try { await Linking.openURL(destination.url); }
     catch { setOpenError('無法開啟網頁，請確認連線後再試。'); }
   };
+  const chooseCategory = (next: AssistantExperienceCategory | 'all') => {
+    if (next === category) return;
+    haptics.selection();
+    animateNext();
+    setCategory(next);
+  };
+  const chooseContext = (next: AssistantWorkContext | 'all') => {
+    animateNext();
+    setContextOpen(false);
+    setOpenError('');
+    if (next === workContext) return;
+    haptics.selection();
+    setWorkContext(next);
+  };
+  const toggleContexts = () => {
+    animateNext();
+    setContextOpen((open) => !open);
+  };
+  const toggleAllServices = () => {
+    animateNext();
+    setShowAllServices((shown) => !shown);
+  };
+  const resetFilters = () => {
+    animateNext();
+    setQuery('');
+    setCategory('all');
+    setWorkContext('all');
+    setContextOpen(false);
+  };
   return (
-    <AIScreen contentContainerStyle={[s.content, nativeHeaderShown && s.belowNativeHeader]} testID="explore-screen">
+    <AIScreen
+      contentContainerStyle={[s.content, nativeHeaderShown && s.belowNativeHeader]}
+      bottomPadding={theme.space.xl}
+      testID="explore-screen"
+    >
       <View style={[s.masthead, nativeHeaderShown && s.compactMasthead]}>
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
@@ -91,148 +188,188 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
         </View>
         {!nativeHeaderShown && <SchoolBrowsingControl compact />}
       </View>
+      {/* One search for both services and nuni examples; the full directory receives it too. */}
       <View style={s.search}>
-        <Ionicons name="search-outline" size={20} color={theme.colors.muted} />
+        <Ionicons name="search-outline" size={18} color={theme.colors.muted} accessible={false} />
         <TextInput accessibilityLabel="搜尋校園服務與 nuni 用法" placeholder="搜尋地圖、失物招領、課務…"
           placeholderTextColor={theme.colors.muted} value={query} onChangeText={setQuery}
           maxLength={120} returnKeyType="search" onSubmitEditing={Keyboard.dismiss} style={s.searchInput} />
-        {query ? <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋"
-          onPress={() => setQuery('')} style={s.clear}><Text style={s.clearText}>清除</Text></Pressable> : null}
+        {query ? (
+          <ActionPressable accessibilityRole="button" accessibilityLabel="清除搜尋"
+            onPress={() => setQuery('')} style={({ pressed }) => [s.clear, pressed && s.clearPressed]}>
+            <Ionicons name="close-circle" size={18} color={theme.colors.muted} accessible={false} />
+          </ActionPressable>
+        ) : null}
       </View>
       {(services.length > 0 || hasDirectory) && (
-        <View style={s.serviceSection}>
+        <FadeIn {...stagger(0)} style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>校園服務</Text>
           {services.length > 0 && (
             <View style={s.serviceGrid}>
               {services.map((service) => (
-                <Pressable key={service.route} accessibilityRole="button" accessibilityLabel={`開啟${service.title}`}
+                <ActionPressable key={service.route} accessibilityRole="button" accessibilityLabel={`開啟${service.title}`}
                   onPress={() => { Keyboard.dismiss(); safeNavigate(navigation, service.route); }}
-                  style={({ pressed }) => [s.shortcut, (width < 350 || fontScale >= 1.3) && s.wideShortcut, pressed && s.pressed]}>
-                  <Ionicons name={service.icon} size={19} color={theme.colors.accent} accessible={false} />
+                  style={({ pressed }) => [s.shortcut, (width < 350 || fontScale >= 1.3) && s.wideShortcut, pressed && s.shortcutPressed]}>
+                  <Ionicons name={service.icon} size={20} color={theme.colors.accent} accessible={false} />
                   <Text style={s.shortcutText}>{service.title}</Text>
-                </Pressable>
+                </ActionPressable>
               ))}
             </View>
           )}
           {hasDirectory ? (
-            <Pressable accessibilityRole="button" onPress={() => {
+            <ActionPressable accessibilityRole="button" pressScale={1} onPress={() => {
               Keyboard.dismiss();
               safeNavigate(navigation, 'CampusHome', terms.length ? { query: query.trim(), schoolId: school.id } : undefined);
-            }} style={s.directory}>
-              <Text style={s.serviceLink}>{terms.length ? `在完整服務目錄搜尋「${query.trim()}」` : '查看全部校園服務'}</Text>
-              <Ionicons name="arrow-forward-outline" size={18} color={theme.colors.accent} />
-            </Pressable>
+            }} style={({ pressed }) => [s.link, pressed && s.linkPressed]}>
+              <Text style={s.linkText}>{terms.length ? `在完整服務目錄搜尋「${query.trim()}」` : '查看全部校園服務'}</Text>
+              <Ionicons name="arrow-forward" size={16} color={theme.colors.accent} accessible={false} />
+            </ActionPressable>
           ) : terms.length === 0 && (
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllServices }}
-              onPress={() => setShowAllServices((shown) => !shown)} style={s.directory}>
-              <Text style={s.serviceLink}>{showAllServices ? '收合服務' : '查看全部校園服務'}</Text>
-              <Ionicons name={showAllServices ? 'chevron-up' : 'chevron-down'} size={16} color={theme.colors.accent} />
-            </Pressable>
+            <ActionPressable accessibilityRole="button" pressScale={1} accessibilityState={{ expanded: showAllServices }}
+              onPress={toggleAllServices} style={({ pressed }) => [s.link, pressed && s.linkPressed]}>
+              <Text style={s.linkText}>{showAllServices ? '收合服務' : '查看全部校園服務'}</Text>
+              <DisclosureChevron expanded={showAllServices} color={theme.colors.accent} size={16} />
+            </ActionPressable>
           )}
-        </View>
+        </FadeIn>
       )}
-      <View style={s.contextSection}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>問 nuni</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.contexts}>
-          {[{ id: 'all' as const, label: '全部情境' }, ...ASSISTANT_ROLE_WORKFLOWS].map((context) => (
-            <Pressable key={context.id} accessibilityRole="button" accessibilityLabel={`用法情境：${context.label}`}
-              accessibilityState={{ selected: workContext === context.id }}
-              onPress={() => { setWorkContext(context.id); setOpenError(''); }}
-              style={({ pressed }) => [s.context, workContext === context.id && s.selectedContext, pressed && s.pressed]}>
-              <Text style={[s.contextText, workContext === context.id && s.selectedContextText]}>{context.label}</Text>
-            </Pressable>
+      <FadeIn {...stagger(1)} style={s.section}>
+        <Text accessibilityRole="header" style={s.sectionTitle}>可以請 nuni 做的事</Text>
+        {/* One row of filters: who you are asking as (a disclosure), then what you want to do. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.pillScroller}
+          contentContainerStyle={s.pillRow} accessibilityLabel="篩選 nuni 用法">
+          <Pill label={contextLabel} accessibilityLabel={`選擇用法情境：${contextLabel}`}
+            expanded={contextOpen} onPress={toggleContexts} styles={s} />
+          <View style={s.pillDivider} />
+          {CATEGORIES.map((item) => (
+            <Pill key={item.id} label={item.label} selected={category === item.id}
+              onPress={() => chooseCategory(item.id)} styles={s} />
           ))}
         </ScrollView>
-      </View>
-      <View style={s.categories}>
-        {[{ id: 'all' as const, label: '全部用法' }, ...ASSISTANT_EXPERIENCE_CATEGORIES].map((item) => (
-          <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: category === item.id }}
-            onPress={() => setCategory(item.id)} style={[s.category, category === item.id && s.activeCategory]}>
-            <Text style={[s.categoryText, category === item.id && s.activeCategoryText]}>{item.label}</Text>
-          </Pressable>
+        {contextOpen ? (
+          <View style={s.picker}>
+            {CONTEXTS.map((context) => (
+              <Pill key={context.id} label={context.label} accessibilityLabel={`用法情境：${context.label}`}
+                selected={workContext === context.id} onPress={() => chooseContext(context.id)} styles={s} />
+            ))}
+          </View>
+        ) : null}
+        {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
+        {!results.length && services.length > 0 ? (
+          <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
+        ) : !results.length ? (
+          <View style={s.empty}>
+            <Text style={s.emptyTitle}>還沒有符合的用法</Text>
+            <Text style={s.description}>換個關鍵字，或看看其他情境。</Text>
+            <ActionPressable accessibilityRole="button" pressScale={1} onPress={resetFilters}
+              style={({ pressed }) => [s.link, pressed && s.linkPressed]}>
+              <Text style={s.linkText}>顯示全部用法</Text>
+            </ActionPressable>
+          </View>
+        ) : groups.map((group) => (
+          <View key={group.id} style={s.group}>
+            <Text accessibilityRole="header" style={s.groupTitle}>{group.label}</Text>
+            {group.items.map((experience, index) => {
+              const service = getAssistantService(experience.serviceId);
+              const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
+              const web = destination?.kind === 'web';
+              return (
+                <View key={experience.id} style={[s.experience, index > 0 && s.experienceBorder]}>
+                  <ActionPressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
+                    accessibilityHint={experience.description} pressScale={1}
+                    onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.rowPressed]}>
+                    <Text style={s.experienceTitle}>{experience.title}</Text>
+                    <Ionicons accessible={false} name="arrow-forward" size={16} color={theme.colors.accent} />
+                  </ActionPressable>
+                  {service && destination ? (
+                    <ActionPressable accessibilityRole={web ? 'link' : 'button'}
+                      accessibilityLabel={`開啟${service.label}${web ? '網頁' : ''}，${experience.title}`}
+                      accessibilityHint={web ? '在瀏覽器開啟' : undefined} pressScale={1} hitSlop={{ bottom: 4 }}
+                      onPress={() => void openService(experience)} style={({ pressed }) => [s.serviceAction, pressed && s.linkPressed]}>
+                      <Text style={s.serviceMeta}>相關服務</Text>
+                      <Text style={s.serviceLink}>{service.label}</Text>
+                      {web ? <Text accessible={false} style={s.serviceLink}>↗</Text> : null}
+                    </ActionPressable>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
         ))}
-      </View>
-      {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
-      {!results.length && services.length > 0 ? (
-        <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
-      ) : !results.length ? (
-        <View style={s.empty}>
-          <Text style={s.emptyTitle}>還沒有符合的用法</Text>
-          <Text style={s.description}>換個關鍵字，或看看其他情境。</Text>
-          <Pressable accessibilityRole="button" onPress={() => { setQuery(''); setCategory('all'); setWorkContext('all'); }} style={s.reset}>
-            <Text style={s.serviceLink}>顯示全部用法</Text>
-          </Pressable>
-        </View>
-      ) : groups.map((group) => (
-        <View key={group.id} style={s.section}>
-          <Text accessibilityRole="header" style={s.sectionTitle}>{group.label}</Text>
-          {group.items.map((experience) => {
-            const service = getAssistantService(experience.serviceId);
-            const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
-            return (
-              <View key={experience.id} style={s.experience}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
-                  accessibilityHint={experience.description}
-                  onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
-                  <Text style={s.experienceTitle}>{experience.title}</Text>
-                  <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
-                </Pressable>
-                {service && destination ? (
-                  <Pressable accessibilityRole={destination.kind === 'web' ? 'link' : 'button'}
-                    accessibilityLabel={`開啟${service.label}${destination.kind === 'web' ? '網頁' : ''}，${experience.title}`}
-                    onPress={() => void openService(experience)} style={({ pressed }) => [s.serviceAction, pressed && s.pressed]}>
-                    <Text style={s.serviceLink}>{service.label}{destination.kind === 'web' ? '（網頁）' : ''}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
-      ))}
+      </FadeIn>
     </AIScreen>
   );
 }
 
-const createStyles = () => StyleSheet.create({
-  content: { paddingHorizontal: theme.layout.screenHorizontalPadding, gap: 20 },
-  belowNativeHeader: { paddingTop: 0 },
-  masthead: { paddingTop: 24, gap: 16 },
-  compactMasthead: { paddingTop: 12 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  titleBlock: { flex: 1, minWidth: 0 },
-  title: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 34, lineHeight: 42, fontWeight: '700' },
-  serviceSection: { gap: 10, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
-  serviceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  shortcut: { minHeight: 52, minWidth: '30%', flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12, backgroundColor: theme.colors.surfaceInteractive },
-  wideShortcut: { flexBasis: '46%' },
-  shortcutText: { color: theme.colors.text, fontSize: 15, fontWeight: '600', textAlign: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 14, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, gap: 10, backgroundColor: theme.colors.surface },
-  searchInput: { flex: 1, color: theme.colors.text, fontSize: 16, minHeight: 50, paddingVertical: 12 },
-  clear: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  clearText: { color: theme.colors.accent, fontSize: 14 },
-  contextSection: { gap: 10 },
-  contexts: { gap: 8, paddingBottom: 2 },
-  context: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: theme.colors.border },
-  selectedContext: { backgroundColor: theme.colors.text, borderColor: theme.colors.text },
-  contextText: { color: theme.colors.textSecondary, fontSize: 15 },
-  selectedContextText: { color: theme.colors.bg, fontWeight: '600' },
-  categories: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 },
-  category: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  activeCategory: { borderBottomColor: theme.colors.accent },
-  categoryText: { color: theme.colors.textSecondary, fontSize: 15 },
-  activeCategoryText: { color: theme.colors.text, fontWeight: '600' },
-  directory: { maxWidth: '100%', minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' },
-  section: { gap: 7, paddingTop: 12 },
-  sectionTitle: { color: theme.colors.text, fontSize: 23, fontWeight: '600', lineHeight: 31 },
-  description: { color: theme.colors.textSecondary, fontSize: 15, lineHeight: 23 },
-  experience: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
-  experienceTitle: { flexShrink: 1, color: theme.colors.text, fontSize: 19, lineHeight: 28, fontWeight: '600' },
-  startAction: { minHeight: 44, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  serviceAction: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingVertical: 8 },
-  serviceLink: { flexShrink: 1, color: theme.colors.accent, fontSize: 15, lineHeight: 23 },
-  pressed: { opacity: 0.7 },
-  error: { color: theme.colors.danger, fontSize: 15, lineHeight: 23 },
-  empty: { paddingVertical: 36, gap: 8 },
-  emptyTitle: { color: theme.colors.text, fontSize: 20, fontWeight: '600' },
-  reset: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-});
+const createStyles = () => {
+  const pad = theme.layout.screenHorizontalPadding;
+  const hairline = StyleSheet.hairlineWidth;
+  return StyleSheet.create({
+    content: { paddingHorizontal: pad, gap: 24 },
+    belowNativeHeader: { paddingTop: 0 },
+    masthead: { paddingTop: 18, gap: 12 },
+    compactMasthead: { paddingTop: 12 },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    titleBlock: { flex: 1, minWidth: 0 },
+    title: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 32, lineHeight: 40, fontWeight: '700', letterSpacing: 0 },
+    search: {
+      flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8, paddingLeft: 14, paddingRight: 4,
+      marginTop: -8, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceInteractive,
+    },
+    searchInput: { flex: 1, minWidth: 0, minHeight: 46, paddingVertical: 10, color: theme.colors.text, fontSize: 16 },
+    clear: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: theme.radius.sm },
+    clearPressed: { backgroundColor: theme.colors.surfaceInteractiveStrong },
+    section: { gap: 10 },
+    sectionTitle: { color: theme.colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700' },
+    serviceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    shortcut: {
+      minHeight: 64, minWidth: '30%', flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8, paddingVertical: 10,
+      alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: theme.radius.md,
+      backgroundColor: theme.colors.surfaceInteractive,
+    },
+    shortcutPressed: { backgroundColor: theme.colors.surfaceInteractiveStrong },
+    wideShortcut: { flexBasis: '46%' },
+    shortcutText: { color: theme.colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600', textAlign: 'center' },
+    link: {
+      maxWidth: '100%', minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', alignSelf: 'flex-start',
+      marginHorizontal: -8, paddingHorizontal: 8, borderRadius: theme.radius.sm,
+    },
+    linkPressed: { opacity: 0.6 },
+    linkText: { flexShrink: 1, color: theme.colors.accent, fontSize: 15, lineHeight: 22, fontWeight: '600' },
+    pillScroller: { flexGrow: 0, marginHorizontal: -pad },
+    pillRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: pad, paddingVertical: 4 },
+    pill: {
+      minHeight: 36, maxWidth: 220, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14,
+      borderRadius: theme.radius.full, borderWidth: hairline, borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    pillSelected: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentSoft },
+    pillPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    pillOpen: { backgroundColor: theme.colors.surfaceInteractive },
+    pillLabel: { flexShrink: 1, color: theme.colors.textSecondary, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+    pillLabelDisclosure: { color: theme.colors.text, fontWeight: '600' },
+    pillLabelSelected: { color: theme.colors.accent, fontWeight: '700' },
+    pillDivider: { width: hairline, height: 20, backgroundColor: theme.colors.border },
+    picker: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    group: { marginTop: 8 },
+    groupTitle: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 20, fontWeight: '700', marginBottom: 2 },
+    description: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 22 },
+    experience: { paddingVertical: 4 },
+    experienceBorder: { borderTopWidth: hairline, borderTopColor: theme.colors.border },
+    startAction: {
+      minHeight: 44, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8,
+      marginHorizontal: -8, paddingHorizontal: 8, borderRadius: theme.radius.sm,
+    },
+    rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    experienceTitle: { flex: 1, minWidth: 0, color: theme.colors.text, fontSize: 16, lineHeight: 24, fontWeight: '600' },
+    serviceAction: {
+      minHeight: 40, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6,
+      marginBottom: 4, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: theme.radius.sm,
+    },
+    serviceMeta: { color: theme.colors.muted, fontSize: 13, lineHeight: 20 },
+    serviceLink: { flexShrink: 1, color: theme.colors.accent, fontSize: 13, lineHeight: 20, fontWeight: '600' },
+    error: { color: theme.colors.danger, fontSize: 14, lineHeight: 22 },
+    empty: { paddingVertical: 24, gap: 8 },
+    emptyTitle: { color: theme.colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600' },
+  });
+};

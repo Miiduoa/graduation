@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Alert, Share } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import LearnAiFirstScreen from '../screens/LearnAiFirstScreen';
@@ -129,9 +129,12 @@ test('learning lists real memberships and navigates using their group IDs, never
     groupName: '實際課程',
     sourceSystem: 'workspace',
   });
-  fireEvent.press(view.getByText('課程動態'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'GroupDetail', {
+  // The course row opens the real course; its posts live inside that course page.
+  expect(view.queryByText('課程動態')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '實際課程，開啟課程' }));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'CourseHub', {
     groupId: 'group-1',
+    groupName: '實際課程',
   });
 });
 
@@ -293,6 +296,55 @@ test('a logout confirmation belonging to an old account cannot sign out the new 
   expect(view.queryByText('資訊系 · 學號 A123')).toBeNull();
   await act(async () => confirm?.());
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
+});
+
+test('a completed sign-out is confirmed with a success haptic; a declined or failed one is not', async () => {
+  const alert = jest.spyOn(Alert, 'alert');
+  const confirmSignOut = async (view: ReturnType<typeof render>) => {
+    fireEvent.press(view.getByText('登出學校帳號'));
+    await act(async () =>
+      alert.mock.calls.at(-1)?.[2]?.find((item) => item.text === '確定登出')?.onPress?.(),
+    );
+  };
+  mockAuth.signOutWithWarning.mockResolvedValueOnce(false);
+  const view = render(<MeAiFirstScreen />);
+  await confirmSignOut(view);
+  expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
+  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  mockAuth.signOutWithWarning.mockRejectedValueOnce(new Error('offline'));
+  await confirmSignOut(view);
+  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  await confirmSignOut(view);
+  expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(3);
+  expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+  // The confirmation copy itself is unchanged.
+  expect(alert).toHaveBeenCalledWith(
+    '登出學校帳號',
+    '確定要登出學校帳號嗎？Google 帳號會保留登入。',
+    expect.any(Array),
+  );
+});
+
+test('my account groups rows into 帳號 and 內容與設定 and only shows verified status chips', () => {
+  const view = render(<MeAiFirstScreen />);
+  const account = within(view.getByTestId('me-group-account'));
+  expect(account.getByRole('header', { name: '帳號' })).toBeTruthy();
+  expect(account.getByRole('button', { name: '個人資料' })).toBeTruthy();
+  expect(account.getByRole('button', { name: 'Google 帳號與連線' })).toBeTruthy();
+  const content = within(view.getByTestId('me-group-content'));
+  expect(content.getByRole('header', { name: '內容與設定' })).toBeTruthy();
+  for (const name of ['使用設定', '收藏的活動', '個人社群首頁', '查看公開社群頁', '幫助與回饋']) {
+    expect(content.getByRole('button', { name })).toBeTruthy();
+  }
+  // The school profile is loaded; the platform session is not verified in this suite.
+  expect(view.getByText('學校帳號 已登入')).toBeTruthy();
+  expect(view.queryByText('Google 帳號 已連線')).toBeNull();
+  expect(view.getByTestId('me-account-status').props.accessibilityLabel).toBe('帳號狀態：學校帳號 已登入');
+  mockAuth.profile = null;
+  mockAuth.error = '暫時讀不到資料，請稍後再試';
+  view.rerender(<MeAiFirstScreen />);
+  expect(view.queryByText('學校帳號 已登入')).toBeNull();
+  expect(view.queryByTestId('me-account-status')).toBeNull();
 });
 
 test('a rejected sign-out stays on the account page and reports the failure', async () => {

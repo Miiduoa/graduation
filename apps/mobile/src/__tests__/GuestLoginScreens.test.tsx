@@ -1,12 +1,16 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import Constants from 'expo-constants';
-import { Alert } from 'react-native';
+import { AccessibilityInfo, Alert } from 'react-native';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
 import { signInWithCredential } from 'firebase/auth';
 import LoginLandingScreen from '../screens/LoginLandingScreen';
 import MeAiFirstScreen from '../screens/MeAiFirstScreen';
-import { SSOLoginScreen } from '../screens/SSOLoginScreen';
+import {
+  SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS,
+  SCHOOL_LOGIN_CONTINUE_DELAY_MS,
+  SSOLoginScreen,
+} from '../screens/SSOLoginScreen';
 import { signInWithStudentId } from '../services/studentIdAuth';
 import {
   resetSchoolLoginProviderCache,
@@ -67,6 +71,18 @@ jest.mock('../firebase', () => ({ getAuthInstance: jest.fn() }));
 jest.mock('firebase/auth', () => ({ signInWithCredential: jest.fn() }));
 jest.mock('../services/companionEngine', () => ({ recordCompanionFeatureSignal: jest.fn() }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+const mockHaptics = {
+  enabled: true,
+  selection: jest.fn(),
+  commit: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  destructive: jest.fn(),
+};
+jest.mock('../ui/haptics', () => ({
+  ...jest.requireActual('../ui/haptics'),
+  useHaptics: () => mockHaptics,
+}));
 jest.mock('../ui/navigationTheme', () => ({
   useTabBarContentBottomPadding: () => 80,
   TAB_BAR_CONTENT_BOTTOM_PADDING: 80,
@@ -98,6 +114,12 @@ afterEach(() => {
   resetSchoolLoginProviderCache();
   act(() => applyTheme('light'));
 });
+
+// Zone 3 of the landing (import, school portals, staff and demo entries) sits behind one disclosure.
+function openMoreEntries(view: ReturnType<typeof render>) {
+  const more = view.getByRole('button', { name: '更多入口' });
+  if (!more.props.accessibilityState?.expanded) fireEvent.press(more);
+}
 
 function enterSchoolCredentials(view: ReturnType<typeof render>) {
   fireEvent.changeText(view.getByTestId('student-id-input'), 'S123456');
@@ -240,22 +262,87 @@ test('a failed school request unlocks the platform choice and supports a school 
   expect(view.getByTestId('student-id-input').props.editable).toBe(true);
 });
 
-test('school success keeps both flows locked and clears the pending dialog after unmount', async () => {
+test('school success keeps both flows locked and cancels the automatic continuation after unmount', async () => {
   jest.useFakeTimers();
   try {
     jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
-    const view = render(<SSOLoginScreen />);
+    const goBack = jest.fn();
+    const view = render(<SSOLoginScreen navigation={{ goBack }} />);
     enterSchoolCredentials(view);
     await act(async () => fireEvent.press(view.getByText('使用學號登入')));
+    // The confirmation is inline (no blocking dialog) and is felt once.
     expect(view.getByText('登入完成')).toBeTruthy();
+    expect(view.getByText('歡迎，同學（資訊系）')).toBeTruthy();
+    expect(mockHaptics.success).toHaveBeenCalledTimes(1);
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(view.getByRole('button', { name: '使用學號登入' })).toBeDisabled();
     expect(view.getByRole('button', { name: '用 Google 帳號登入' })).toBeDisabled();
     view.unmount();
-    act(() => jest.advanceTimersByTime(250));
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS));
+    expect(goBack).not.toHaveBeenCalled();
     expect(Alert.alert).not.toHaveBeenCalled();
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('the success haptic waits for both the school provider and the profile refresh', async () => {
+  let finishRefresh!: () => void;
+  mockRefreshProfile.mockImplementationOnce(
+    () => new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    }),
+  );
+  jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
+  const goBack = jest.fn();
+  const view = render(<SSOLoginScreen navigation={{ goBack }} />);
+  enterSchoolCredentials(view);
+  // Do not await the login itself: it is still waiting for the profile refresh.
+  await act(async () => {
+    fireEvent.press(view.getByText('使用學號登入'));
+  });
+  expect(mockRefreshProfile).toHaveBeenCalledTimes(1);
+  expect(view.queryByText('登入完成')).toBeNull();
+  expect(mockHaptics.success).not.toHaveBeenCalled();
+  await act(async () => finishRefresh());
+  expect(view.getByText('登入完成')).toBeTruthy();
+  expect(mockHaptics.success).toHaveBeenCalledTimes(1);
+  expect(goBack).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+test('with a screen reader running, the confirmed state waits for 繼續 instead of leaving on a timer', async () => {
+  jest.useFakeTimers();
+  const reader = jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
+  try {
+    jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
+    const goBack = jest.fn();
+    const view = render(<SSOLoginScreen navigation={{ goBack }} />);
+    await act(async () => undefined);
+    enterSchoolCredentials(view);
+    await act(async () => fireEvent.press(view.getByText('使用學號登入')));
+    expect(view.getByText('登入完成')).toBeTruthy();
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith('登入完成，歡迎，同學（資訊系）');
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS * 2));
+    expect(goBack).not.toHaveBeenCalled();
+    expect(view.getByText('登入完成')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '繼續，離開登入頁' }));
+    expect(goBack).toHaveBeenCalledTimes(1);
+    view.unmount();
+  } finally {
+    reader.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+test('a failed school login never plays the success haptic', async () => {
+  jest.mocked(signInWithStudentId).mockRejectedValueOnce(new Error('denied'));
+  const view = render(<SSOLoginScreen />);
+  enterSchoolCredentials(view);
+  await act(async () => fireEvent.press(view.getByText('使用學號登入')));
+  expect(view.getByRole('alert')).toHaveTextContent(/學校帳號登入未完成/);
+  expect(mockHaptics.success).not.toHaveBeenCalled();
+  expect(view.queryByText('登入完成')).toBeNull();
 });
 
 test('school success separates E-campus data from the TronClass course list', async () => {
@@ -297,7 +384,8 @@ test('school success separates E-campus data from the TronClass course list', as
         ],
       },
     });
-    const view = render(<SSOLoginScreen />);
+    const goBack = jest.fn();
+    const view = render(<SSOLoginScreen navigation={{ goBack }} />);
     enterSchoolCredentials(view);
     await act(async () => fireEvent.press(view.getByText('使用學號登入')));
     expect(view.getByText('已讀取 6 筆上課紀錄')).toBeTruthy();
@@ -306,12 +394,13 @@ test('school success separates E-campus data from the TronClass course list', as
     expect(view.getByText('尚未取得課程清單，請重新連線後再試')).toBeTruthy();
     expect(view.getByText('部分資料尚未取得，可先查看已完成的項目。')).toBeTruthy();
     expect(view.getByText(/尚未取得校方完整畢業審核/)).toBeTruthy();
-    act(() => jest.advanceTimersByTime(250));
-    expect(Alert.alert).toHaveBeenCalledWith(
-      '登入成功',
-      expect.stringContaining('課程清單：尚未取得課程清單，請重新連線後再試'),
-      expect.any(Array),
-    );
+    expect(Alert.alert).not.toHaveBeenCalled();
+    // Missing data keeps the confirmed result on screen longer before continuing.
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_MS));
+    expect(goBack).not.toHaveBeenCalled();
+    expect(view.getByText('尚未取得課程清單，請重新連線後再試')).toBeTruthy();
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS - SCHOOL_LOGIN_CONTINUE_DELAY_MS));
+    expect(goBack).toHaveBeenCalledTimes(1);
     view.unmount();
   } finally {
     jest.useRealTimers();
@@ -417,9 +506,9 @@ test('after login from a storefront, returns to the same shop', async () => {
     );
     enterSchoolCredentials(view);
     await act(async () => fireEvent.press(view.getByText('使用學號登入')));
-    act(() => jest.advanceTimersByTime(250));
-    const confirm = jest.mocked(Alert.alert).mock.calls[0][2]?.[0].onPress;
-    act(() => confirm?.());
+    expect(safeNavigate).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_MS));
+    expect(safeNavigate).toHaveBeenCalledTimes(1);
     expect(safeNavigate).toHaveBeenCalledWith(expect.anything(), 'Storefront', {
       cafeteriaId: 'stall',
     });
@@ -442,17 +531,17 @@ test('blocks an off-site returnTo after login', async () => {
     );
     enterSchoolCredentials(view);
     await act(async () => fireEvent.press(view.getByText('使用學號登入')));
-    act(() => jest.advanceTimersByTime(250));
-    const confirm = jest.mocked(Alert.alert).mock.calls[0][2]?.[0].onPress;
-    act(() => confirm?.());
+    // Continuing right away from the confirmed state takes the same guarded route, once.
+    fireEvent.press(view.getByRole('button', { name: '繼續，離開登入頁' }));
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS));
     expect(safeNavigate).not.toHaveBeenCalled();
-    expect(goBack).toHaveBeenCalled();
+    expect(goBack).toHaveBeenCalledTimes(1);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test('an already displayed success dialog cannot navigate after its screen unmounts', async () => {
+test('an already displayed success state cannot navigate after its screen unmounts', async () => {
   jest.useFakeTimers();
   try {
     jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
@@ -460,12 +549,13 @@ test('an already displayed success dialog cannot navigate after its screen unmou
     const view = render(<SSOLoginScreen navigation={{ goBack }} />);
     enterSchoolCredentials(view);
     await act(async () => fireEvent.press(view.getByText('使用學號登入')));
-    act(() => jest.advanceTimersByTime(250));
-    expect(Alert.alert).toHaveBeenCalledTimes(1);
-    const confirm = jest.mocked(Alert.alert).mock.calls[0][2]?.[0].onPress;
+    const confirm = view.getByRole('button', { name: '繼續，離開登入頁' }).props.onClick;
+    expect(typeof confirm).toBe('function');
     view.unmount();
     act(() => confirm?.());
+    act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS));
     expect(goBack).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
   } finally {
     jest.useRealTimers();
   }
@@ -507,7 +597,7 @@ test('hides the school login button when no usable school provider is listed', (
   setSchoolLoginProviderKinds([]);
   const landing = render(<LoginLandingScreen />);
   expect(
-    landing.getByText('尚未開放學號登入，可手動匯入。'),
+    landing.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
   ).toBeTruthy();
   expect(landing.queryByTestId('school-login-start')).toBeNull();
   expect(landing.queryByText('前往學校登入')).toBeNull();
@@ -531,7 +621,7 @@ test('a release without school SSO keeps public and platform entries, but does n
   setSchoolLoginProviderKinds([]);
   const landing = render(<LoginLandingScreen />);
   expect(
-    landing.getByText('尚未開放學號登入，可手動匯入。'),
+    landing.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
   ).toBeTruthy();
   expect(landing.queryByTestId('school-login-start')).toBeNull();
   fireEvent.press(landing.getByTestId('public-Map'));
@@ -559,6 +649,8 @@ test.each(['production', 'preview'])('paused PU login never displays credential 
   setSchoolLoginProviderKinds(['school-issued']);
   const landing = render(<LoginLandingScreen />);
   expect(landing.queryByTestId('school-login-start')).toBeNull();
+  expect(landing.getByTestId('school-tronclass-connect')).toBeTruthy();
+  openMoreEntries(landing);
   expect(landing.getByTestId('school-tronclass-open')).toBeTruthy();
   expect(landing.getByTestId('login-start')).toBeTruthy();
   landing.unmount();
@@ -575,13 +667,11 @@ test.each(['production', 'preview'])('paused PU login never displays credential 
 test('the guest school-login entry always follows the selected university', () => {
   const view = render(<LoginLandingScreen />);
   expect(view.getByTestId('school-login-start')).toBeTruthy();
-  expect(view.getByText('學校帳號')).toBeTruthy();
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
-  expect(
-    view.getByText(
-      '手動匯入免登入學校；校方資料連線與平台帳號分開確認。',
-    ),
-  ).toBeTruthy();
+  // The school and Google accounts are verified separately; the entry says so to assistive tech.
+  expect(view.getByTestId('school-login-start').props.accessibilityHint).toBe(
+    '學校帳號與 Google 帳號分開驗證。',
+  );
   expect(view.queryByTestId('school-login-hint')).toBeNull();
   expect(view.queryByText(/尚未開放學號登入/)).toBeNull();
   expect(view.queryByText('學校帳號（尚未開放）')).toBeNull();
@@ -596,7 +686,7 @@ test('the guest school-login entry always follows the selected university', () =
   expect(view.queryByTestId('school-login-start')).toBeNull();
   expect(view.getByTestId('school-login-hint')).toBeTruthy();
   expect(
-    view.getByText('尚未開放學號登入，可手動匯入。'),
+    view.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
   ).toBeTruthy();
   expect(view.getByTestId('login-start')).toBeTruthy();
   mockSchool = { id: 'pu', name: '靜宜大學', shortName: '靜宜' };
@@ -610,6 +700,11 @@ test('the guest school-login entry always follows the selected university', () =
 test('the official TronClass directory opens without a nuni campus or account', async () => {
   mockSchool = { id: '', name: '', shortName: '' };
   const view = render(<LoginLandingScreen />);
+  // Without a campus there is nothing to import, so the disclosure does not promise it.
+  expect(view.getByText('學校官網、店家與教職員登入、失物招領')).toBeTruthy();
+  expect(view.queryByText(/匯入學校資料/)).toBeNull();
+  openMoreEntries(view);
+  expect(view.queryByTestId('school-import-start')).toBeNull();
   expect(view.queryByTestId('school-tronclass-open')).toBeNull();
   expect(view.queryByTestId('school-login-start')).toBeNull();
   expect(view.getByText(/官網登入不會同步課程到 nuni/)).toBeTruthy();
@@ -648,6 +743,7 @@ describe('official school TronClass action on the guest landing', () => {
 
   test('PU is hidden when the build gate blocks TronClass and opens through the gate when enabled', async () => {
     const view = render(<LoginLandingScreen />);
+    openMoreEntries(view);
     expect(view.getByTestId('school-login-start')).toBeTruthy();
     expect(view.queryByTestId('school-tronclass-open')).toBeNull();
     expect(view.queryByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
@@ -668,9 +764,13 @@ describe('official school TronClass action on the guest landing', () => {
     const entries = () => view
       .getAllByTestId(/^(school-tronclass-connect|school-tronclass-open|workspace-start|public-Map)$/)
       .map((entry) => entry.props.testID);
+    // The course destination sits with the account actions; the second portal waits under 更多入口.
+    expect(entries()).toEqual(['school-tronclass-connect', 'workspace-start', 'public-Map']);
+    openMoreEntries(view);
     expect(entries()).toEqual([
       'school-tronclass-connect', 'workspace-start', 'public-Map', 'school-tronclass-open',
     ]);
+    expect(view.getAllByTestId('login-start')).toHaveLength(1);
     mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
     view.rerender(<LoginLandingScreen />);
     expect(entries()).toEqual(['school-tronclass-open', 'workspace-start', 'public-Map']);
@@ -700,7 +800,8 @@ describe('official school TronClass action on the guest landing', () => {
   test('switching schools replaces or removes the action', () => {
     mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
     const view = render(<LoginLandingScreen />);
-    expect(view.getByText('開啟學校官方 輔大 TronClass →')).toBeTruthy();
+    // An external site carries the external-link mark.
+    expect(view.getByText('開啟學校官方 輔大 TronClass ↗')).toBeTruthy();
     mockSchool = { id: 'nthu', name: '國立清華大學', shortName: '清大' };
     view.rerender(<LoginLandingScreen />);
     expect(view.queryByTestId('school-tronclass-open')).toBeNull();
@@ -779,8 +880,11 @@ test('changing university cancels the old credential form and drops its late res
 
 test('public landing shows the current browsing campus and opens its library without school login', () => {
   const view = render(<LoginLandingScreen />);
-  expect(view.getByText('瀏覽校園')).toBeTruthy();
-  expect(view.getByLabelText('目前瀏覽靜宜大學，選擇其他學校')).toBeTruthy();
+  // The browsing campus is the masthead pill, visible before any scrolling.
+  expect(view.getByTestId('school-picker-open').props.accessibilityLabel).toBe(
+    '目前瀏覽靜宜大學，選擇其他學校',
+  );
+  expect(view.getByText('靜宜大學')).toBeTruthy();
   expect(view.getByTestId('public-Library')).toBeTruthy();
   fireEvent.press(view.getByTestId('public-Library'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'Library');
@@ -806,13 +910,14 @@ test('public landing exposes school-scoped CourseCatalog Health Dormitory Career
   expect(signInWithStudentId).not.toHaveBeenCalled();
 });
 
-test('guest campus connection surfaces the self-import path before the public directory', () => {
+test('guest campus connection keeps the self-import path one tap away under 更多入口', () => {
   mockSchool = { id: 'ntu', name: '國立臺灣大學', shortName: '臺大' };
   const view = render(<LoginLandingScreen />);
   expect(view.queryByTestId('school-login-start')).toBeNull();
   expect(
-    view.getByText('尚未開放學號登入，可手動匯入。'),
+    view.getByText('尚未開放學號登入，可在「更多入口」手動匯入。'),
   ).toBeTruthy();
+  openMoreEntries(view);
   fireEvent.press(view.getByTestId('school-import-start'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'PersonalImport', {
     kind: 'timetable',
@@ -883,6 +988,22 @@ test('school-account me page opens the timetable assistant only with a verified 
   const view = render(<MeAiFirstScreen />);
   fireEvent.press(view.getByText('開啟課表助理'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniTimetableAssistant');
+});
+
+test('school-account me page shows the Google chip only for a verified nuni session', () => {
+  mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
+  mockAuthProfile = { uid: 'firebase-a', displayName: '同學' };
+  const view = render(<MeAiFirstScreen />);
+  expect(view.getByText('學校帳號 已登入')).toBeTruthy();
+  expect(view.queryByText('Google 帳號 已連線')).toBeNull();
+  mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
+  view.rerender(<MeAiFirstScreen />);
+  expect(view.getByText('Google 帳號 已連線')).toBeTruthy();
+  for (const state of [{ loading: true }, { pendingLogout: true }, { error: '無法確認登入狀態' }]) {
+    mockPlatformAuth = { session: { platformAccountId: 'pa-restored' }, loading: false, error: '', pendingLogout: false, ...state };
+    view.rerender(<MeAiFirstScreen />);
+    expect(view.queryByText('Google 帳號 已連線')).toBeNull();
+  }
 });
 
 test('school-account me page hides the timetable assistant without a verified nuni session', () => {

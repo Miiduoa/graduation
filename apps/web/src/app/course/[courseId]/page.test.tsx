@@ -618,3 +618,49 @@ it('keeps the notification campus and assignment through school sign-in', async 
     vi.unstubAllGlobals();
   }
 });
+
+it('loads in the final course shape and then shows one shared header with its view, source and actions', async () => {
+  const pending = deferred<CourseWork>();
+  vi.mocked(loadCourseWork).mockReturnValueOnce(pending.promise);
+  await mount();
+  expect(screen.getAllByRole('status').some((node) => node.textContent === '正在讀取課程…')).toBe(true);
+  expect(screen.queryByRole('region', { name: '作業 A' })).toBeNull();
+  // No interim page title: the skeleton already has the header's shape, so nothing jumps.
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  await act(async () => { pending.resolve(coursework()); });
+  const heading = screen.getByRole('heading', { level: 1, name: '資料結構' });
+  const header = heading.closest('header')!;
+  expect(within(header).getByText('學生檢視')).toBeTruthy();
+  expect(within(header).getByText('學校帳號課程')).toBeTruthy();
+  expect(within(header).getByText('僅限修課者')).toBeTruthy();
+  expect(within(header).getByRole('link', { name: '簽到與出席紀錄' })).toBeTruthy();
+  expect(within(header).getByRole('button', { name: '更新課程' })).toBeTruthy();
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+});
+
+it('reads deadlines from one shared minute clock instead of a timer per assignment', async () => {
+  const intervals = vi.spyOn(globalThis, 'setInterval');
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({
+    assignments: Array.from({ length: 12 }, (_, index) =>
+      assignment(`work-${index}`, { dueAt: '2099-01-01T00:00:00.000Z' })),
+  }));
+  try {
+    await mount();
+    expect(screen.getAllByRole('button', { name: '繳交作業' })).toHaveLength(12);
+    expect(intervals).not.toHaveBeenCalled();
+  } finally {
+    intervals.mockRestore();
+  }
+});
+
+it('closes a past-due assignment that does not accept late work', async () => {
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({
+    assignments: [
+      assignment('late', { dueAt: '2020-01-01T00:00:00.000Z' }),
+      assignment('open', { dueAt: '2099-01-01T00:00:00.000Z' }),
+    ],
+  }));
+  await mount();
+  expect(within(screen.getByRole('region', { name: '作業 late' })).getByText('作業已截止。如需補交，請聯絡授課教師。')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: '作業 open' })).getByRole('button', { name: '繳交作業' })).toBeTruthy();
+});
