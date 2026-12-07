@@ -354,6 +354,24 @@
   resize: vertical;
   line-height: 1.8;
 }
+.form .rememberLogin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  min-height: 44px;
+}
+.rememberLogin input {
+  accent-color: var(--brand);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.rememberLogin + .muted {
+  margin: 0;
+  font-size: 13px;
+}
 .form input[type='file'] {
   line-height: 1.8;
   font-size: 13px;

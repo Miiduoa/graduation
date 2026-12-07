@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import { isTronClassActorRevoked, keepsTronClassConnectEntry } from '@campus/shared/src/tronClassIntegration';
 import {
@@ -11,7 +12,10 @@ import {
   tronClassHomeworkState,
   type TronClassHomeworkState,
 } from '@campus/shared/src/tronClassWorkspacePresentation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  type Dispatch, type SetStateAction,
+} from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
@@ -45,6 +49,19 @@ import {
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
+import {
+  browserPasswordCredentialsSupported,
+  claimSilentBrowserReconnect,
+  preventBrowserSilentAccess,
+  readBrowserPasswordCredential,
+  rememberBrowserPasswordCredential,
+  sameBrowserCredentialAccount,
+} from './tronClassBrowserCredential';
+import {
+  parseTronClassHomeworkLink,
+  TRONCLASS_HOMEWORK_LINK_MISSING,
+  type TronClassHomeworkLink,
+} from './tronClassHomeworkLink';
 import styles from './tronclass.module.css';
 
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
@@ -63,8 +80,25 @@ function verifiedStudentKey(connection: TronClassConnection | null): string | nu
     /^[a-f0-9]{64}$/.test(connection.studentKey) ? connection.studentKey : null;
 }
 
+const noBrowserCredentialChanges = () => () => {};
+type HomeworkLinkProps = {
+  homeworkLink: TronClassHomeworkLink | null;
+  onHomeworkLinkHandled: (key: string) => void;
+};
+
 export function TronClassWorkspace({ googleManagementEnabled = false }: { googleManagementEnabled?: boolean }) {
   const [bindingConsent] = useState(createTronClassBindingConsent);
+  const searchParams = useSearchParams();
+  const linkedCourse = searchParams?.get('course') ?? null;
+  const linkedHomework = searchParams?.get('homework') ?? null;
+  // One application per link: closing the opened homework or reconnecting must
+  // not reopen it, while a link to another homework applies again.
+  const [handledHomeworkLink, setHandledHomeworkLink] = useState<string | null>(null);
+  const requestedHomework = useMemo(() => parseTronClassHomeworkLink(linkedCourse, linkedHomework),
+    [linkedCourse, linkedHomework]);
+  const homeworkLink = requestedHomework && requestedHomework.key !== handledHomeworkLink ? requestedHomework : null;
+  const loginHref = `/classroom/login?returnUrl=${encodeURIComponent(requestedHomework
+    ? `/tronclass?course=${requestedHomework.courseId}&homework=${requestedHomework.homeworkId}` : '/tronclass')}`;
   const platform = useOptionalNuniSession();
   const firebase = useAuth();
   const platformSession = platform?.session;
@@ -136,7 +170,7 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
                     : platform?.error || '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
                 </p>
                 <div className={styles.actions}>
-                  <Link className="btn primary" href="/classroom/login?returnUrl=%2Ftronclass">
+                  <Link className="btn primary" href={loginHref}>
                     登入 nuni
                   </Link>
                   {platform?.error && (
@@ -156,34 +190,38 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
         )}
         {(ready || retainDuringPlatformRefresh) && (
           <AccountDraftRetention key={workspaceKey} identity={identity!} owner={owner!} active={!!ready}
-            bindingConsent={bindingConsent} snapshotScope={snapshotScope!} />
+            bindingConsent={bindingConsent} snapshotScope={snapshotScope!}
+            homeworkLink={homeworkLink} onHomeworkLinkHandled={setHandledHomeworkLink} />
         )}
       </div>
     </SiteShell>
   );
 }
 
-function AccountDraftRetention({ identity, owner, active, bindingConsent, snapshotScope }: {
+function AccountDraftRetention({ identity, owner, active, bindingConsent, snapshotScope, homeworkLink,
+  onHomeworkLinkHandled }: {
   identity: TronClassIdentity; owner: string; active: boolean; bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
-}) {
+} & HomeworkLinkProps) {
   const [recoveryDrafts, setRecoveryDrafts] = useState<SchoolDraft[]>([]);
   // No hidden editor/DOM remains during verification. Remounting the account
   // requires a fresh school status; recovery still requires the same studentKey
   // and a fresh prepare before the retained text or File handles become visible.
   return active ? <AccountWorkspace identity={identity} owner={owner}
     recoveryDrafts={recoveryDrafts} setRecoveryDrafts={setRecoveryDrafts} bindingConsent={bindingConsent}
-    snapshotScope={snapshotScope} /> : null;
+    snapshotScope={snapshotScope} homeworkLink={homeworkLink}
+    onHomeworkLinkHandled={onHomeworkLinkHandled} /> : null;
 }
 
-function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, bindingConsent, snapshotScope }: {
+function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, bindingConsent, snapshotScope,
+  homeworkLink, onHomeworkLinkHandled }: {
   identity: TronClassIdentity;
   owner: string;
   recoveryDrafts: SchoolDraft[];
   setRecoveryDrafts: Dispatch<SetStateAction<SchoolDraft[]>>;
   bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
-}) {
+} & HomeworkLinkProps) {
   const client = useMemo(() => createTronClassClient(identity), [identity]);
   const agentClient = useMemo(() => createTronClassAgentClient(identity), [identity]);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
@@ -197,6 +235,15 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
   const [disconnecting, setDisconnecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submissionBusy, setSubmissionBusy] = useState(false);
+  // The browser's password manager, never nuni storage. Server render: absent.
+  const browserCredentials = useSyncExternalStore(noBrowserCredentialChanges,
+    browserPasswordCredentialsSupported, () => false);
+  const [rememberInBrowser, setRememberInBrowser] = useState(false);
+  // The bound school login lapsed (status or TRONCLASS_RECONNECT_REQUIRED),
+  // unlike a nuni session problem that a school password cannot fix.
+  const [schoolLoginExpired, setSchoolLoginExpired] = useState(false);
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialNote, setCredentialNote] = useState('');
   const draftScope = useRef<{ studentKey: string; revision: string } | null>(null);
   const alive = useRef(true);
   const lock = useRef(false);
@@ -217,6 +264,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       setRecoveryDrafts((drafts) => studentKey ? drafts.filter((draft) => draft.studentKey === studentKey) : []);
     }
     if (value.connected) bindingConsent.accept(owner, value.revision, value.account);
+    setSchoolLoginExpired(!value.connected && !!value.account);
     setAwaitingBindingConsent(false);
     setConnection(value);
   }, [bindingConsent, owner, setRecoveryDrafts, snapshotScope]);
@@ -251,6 +299,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         const pause = value.connected && !bindingConsent.permits(owner, value.revision, value.account);
         if (pause) {
           invalidateTronClassSnapshot(snapshotScope);
+          setSchoolLoginExpired(false);
           setAwaitingBindingConsent(true);
           setConnection(value);
         } else acceptConnection(value);
@@ -291,6 +340,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     setBusy(false);
     setSubmissionBusy(false);
     setConnection(null);
+    setSchoolLoginExpired(false);
+    setCredentialNote('');
     setDisconnecting(false);
     setAwaitingBindingConsent(false);
     setLoading(source === 'remote');
@@ -324,12 +375,14 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     suspendDraft();
     setPassword('');
     setDisconnecting(false);
+    setCredentialNote('');
     if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, sourceRevision ?? null, connection?.account);
     if (reason instanceof TronClassRequestError && keepsTronClassConnectEntry(reason.code)) {
       // Keep compare-and-set revision and the account/password form. School
       // session expiry and nuni session codes are not a binding wipe.
       setConnection((value) => value ? { ...value, connected: false } : value);
+      setSchoolLoginExpired(reason.code === 'TRONCLASS_RECONNECT_REQUIRED');
       setEditing(true);
       setLoading(false);
       setError(reason.code === 'TRONCLASS_RECONNECT_REQUIRED'
@@ -338,6 +391,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       return;
     }
     setConnection(null);
+    setSchoolLoginExpired(false);
     setLoading(true);
     setError('');
     setEpoch((value) => value + 1);
@@ -349,26 +403,31 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     reloadStatus(connection?.revision, reason);
   }
 
-  async function connect(event: React.FormEvent<HTMLFormElement>) {
+  function connect(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || submissionBusy || !account.trim() || !password || !connection) return;
+    if (!connection) return;
+    void connectWith(account.trim(), password, connection, { remember: rememberInBrowser, fromBrowser: false });
+  }
+
+  async function connectWith(suppliedAccount: string, suppliedPassword: string, base: TronClassConnection,
+    options: { remember: boolean; fromBrowser: boolean }) {
+    if (lock.current || submissionBusy || !suppliedAccount || !suppliedPassword) return;
     lock.current = true;
     const request = ++connectionRequest.current;
     const controller = new AbortController();
     connectController.current = controller;
-    const expectedRevision = connection.revision;
-    const suppliedAccount = account.trim();
+    const expectedRevision = base.revision;
     invalidateTronClassSnapshot(snapshotScope);
     connectRecovery.current = { account: suppliedAccount, revision: expectedRevision,
       message: '連接尚未完成。請核對學校帳號後再試一次。' };
     bindingConsent.accept(owner, expectedRevision, suppliedAccount);
     setBusy(true);
     setError('');
-    const suppliedPassword = password;
+    setCredentialNote('');
     setPassword('');
     suspendDraft();
     // Retire old reads, downloads and grants before starting a replacement login.
-    setConnection({ ...connection, connected: false });
+    setConnection({ ...base, connected: false });
     try {
       const value = await client.connect(suppliedAccount, suppliedPassword, expectedRevision, controller.signal);
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current) return;
@@ -377,6 +436,9 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       setAccount(value.account ?? '');
       setEditing(!value.connected);
       setDisconnecting(false);
+      if (value.connected && options.remember)
+        void rememberBrowserPasswordCredential(suppliedAccount, suppliedPassword);
+      if (value.connected && options.fromBrowser) setCredentialNote('已用瀏覽器儲存的密碼重新連接。');
     } catch (reason) {
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current) return;
       if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED') {
@@ -385,6 +447,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         ['TRONCLASS_INVALID_CREDENTIALS', 'TRONCLASS_INVALID_INPUT'].includes(reason.code)) {
         // Explicit pre-commit rejection: retain the existing reconnect form.
         connectRecovery.current = null;
+        // A rejected password must not be offered again without the student.
+        if (reason.code === 'TRONCLASS_INVALID_CREDENTIALS') void preventBrowserSilentAccess();
         setError(tronClassErrorMessage(reason));
       } else {
         // Timeout, network failure, malformed success and generic server errors
@@ -423,6 +487,9 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     lock.current = true;
     setBusy(true);
     setError('');
+    setCredentialNote('');
+    // An unlinked account must not be signed back in automatically.
+    void preventBrowserSilentAccess();
     // Explicit unlink also discards local work even if the request later fails.
     invalidateTronClassSnapshot(snapshotScope);
     const request = ++connectionRequest.current;
@@ -455,6 +522,48 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       }
     }
   }
+
+  // Only a lapsed school login of a still-bound account can be renewed with
+  // that account's own password, against the same compare-and-set revision.
+  const reconnectAccount = browserCredentials && schoolLoginExpired && connection && !connection.connected &&
+    connection.account && connection.revision && editing && !loading && !busy && !submissionBusy
+    ? connection.account : null;
+
+  async function reconnectFromBrowser(mediation: 'optional' | 'silent') {
+    const base = connection;
+    const boundAccount = base?.account?.trim();
+    if (!base || base.connected || !boundAccount || lock.current || submissionBusy) return;
+    const request = connectionRequest.current;
+    if (mediation === 'optional') {
+      setCredentialBusy(true);
+      setCredentialNote('');
+    }
+    const credential = await readBrowserPasswordCredential(mediation);
+    if (!alive.current) return;
+    if (mediation === 'optional') setCredentialBusy(false);
+    // A status change, another login or unlink while the browser was asked wins.
+    if (request !== connectionRequest.current || lock.current) return;
+    if (!credential || !sameBrowserCredentialAccount(credential.id, boundAccount)) {
+      if (mediation === 'optional') setCredentialNote(credential
+        ? '瀏覽器提供的不是這個學校帳號的密碼，請在下方輸入密碼。'
+        : '瀏覽器沒有提供這個學校帳號的密碼，請在下方輸入密碼。');
+      return;
+    }
+    await connectWith(boundAccount, credential.password, base, { remember: false, fromBrowser: true });
+  }
+
+  const latestBrowserReconnect = useRef(reconnectFromBrowser);
+  useLayoutEffect(() => {
+    latestBrowserReconnect.current = reconnectFromBrowser;
+  });
+  const silentReconnectScope = reconnectAccount && connection?.revision
+    ? `${owner}\n${reconnectAccount.trim().toLowerCase()}\n${connection.revision}` : null;
+  useEffect(() => {
+    // Returns a login only if the student allowed automatic sign-in in this
+    // browser; otherwise nothing is shown and the manual form stays as is.
+    if (!silentReconnectScope || !claimSilentBrowserReconnect(silentReconnectScope)) return;
+    void latestBrowserReconnect.current('silent');
+  }, [silentReconnectScope]);
 
   return (
     <div className={styles.stack}>
@@ -498,12 +607,24 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
             繼續讀取目前帳號的課程
           </button>
         )}
+        {credentialNote && <p className={styles.muted} role="status">{credentialNote}</p>}
         {connection && editing && (
-          <form onSubmit={(event) => void connect(event)} className={styles.form}>
+          <form onSubmit={connect} className={styles.form}>
             <p className={styles.muted}>使用靜宜 E 校園服務網的帳號與密碼連接。nuni 會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。</p>
             <p className={styles.muted}>{identity.kind === 'platform'
               ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
               : '這筆連接會儲存在目前登入網頁的帳號。下次請用同一個帳號和登入方式。'}</p>
+            {homeworkLink && !connection.connected && (
+              <p className={styles.muted}>連接後會直接開啟你要查看的作業。</p>
+            )}
+            {reconnectAccount && (
+              <div className={styles.actions}>
+                <button className="btn" type="button" disabled={credentialBusy}
+                  onClick={() => void reconnectFromBrowser('optional')}>
+                  用瀏覽器儲存的密碼重新連接
+                </button>
+              </div>
+            )}
             <fieldset disabled={busy || submissionBusy}>
               <div className={styles.credentials}>
                 <label htmlFor="tronclass-account">
@@ -532,6 +653,16 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
                   />
                 </label>
               </div>
+              {browserCredentials && (
+                <>
+                  <label className={styles.rememberLogin}>
+                    <input type="checkbox" checked={rememberInBrowser}
+                      onChange={(event) => setRememberInBrowser(event.target.checked)} />
+                    讓瀏覽器記住這組校方帳號密碼
+                  </label>
+                  <p className={styles.muted}>由瀏覽器的密碼管理員保存，nuni 不會儲存密碼。連接到期時可用它重新連接。</p>
+                </>
+              )}
               <div className={styles.actions}>
                 <button className="btn primary" type="submit">
                   {busy ? '連接中…' : connection.connected ? '更新連接' : '連接 TronClass'}
@@ -570,6 +701,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
               onClick={() => {
                 setEditing(true);
                 setError('');
+                setCredentialNote('');
               }}
             >
               重新連接／更換帳號
@@ -621,6 +753,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
             retainDraft(connection.revision!, verifiedStudentKey(connection), null, courseId, homeworkId)}
           onDraftChange={(draft, courseId, homeworkId) =>
             retainDraft(connection.revision!, verifiedStudentKey(connection), draft, courseId, homeworkId)}
+          homeworkLink={homeworkLink}
+          onHomeworkLinkHandled={onHomeworkLinkHandled}
         />
       )}
       {connection?.connected && connection.revision && !awaitingBindingConsent && (
@@ -645,6 +779,8 @@ function ConnectedWorkspace({
   recoveryDrafts,
   onDiscardDraft,
   onDraftChange,
+  homeworkLink,
+  onHomeworkLinkHandled,
 }: {
   client: TronClassClient;
   revision: string;
@@ -656,7 +792,7 @@ function ConnectedWorkspace({
   recoveryDrafts: TronClassLocalDraft[];
   onDiscardDraft: (courseId: number, homeworkId: number) => void;
   onDraftChange: (draft: TronClassLocalDraft | null, courseId: number, homeworkId: number) => void;
-}) {
+} & HomeworkLinkProps) {
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
     readTronClassSnapshot(snapshotScope, connection));
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
@@ -676,7 +812,9 @@ function ConnectedWorkspace({
   const [submissionBusy, setSubmissionBusy] = useState(false);
   const [selected, setSelected] = useState<TronClassHomeworkItem | null>(null);
   const [selectedDraft, setSelectedDraft] = useState<TronClassLocalDraft | undefined>();
+  const [linkNotice, setLinkNotice] = useState('');
   const alive = useRef(true);
+  const appliedHomeworkLink = useRef<string | null>(null);
   const generation = useRef(0);
   const indexGeneration = useRef(0);
   const directorySequence = useRef(0);
@@ -690,7 +828,11 @@ function ConnectedWorkspace({
     currentConnectionChanged.current = onConnectionChanged;
   }, [onConnectionChanged]);
 
-  async function sync(scope = course, replace = false) {
+  /**
+   * Resolves with the coursework this read put on screen, `connection` when
+   * the binding changed underneath it, or null if it failed or was superseded.
+   */
+  async function sync(scope = course, replace = false): Promise<TronClassSnapshot | 'connection' | null> {
     const request = ++generation.current;
     const directoryOrder = ++directorySequence.current;
     syncController.current?.abort();
@@ -703,13 +845,14 @@ function ConnectedWorkspace({
     if (replace) setSnapshot(null);
     try {
       let value = await client.sync(scope === 'all' ? undefined : Number(scope), controller.signal, courseIndex?.revision ?? snapshot?.revision ?? revision);
-      if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
+      if (!alive.current || request !== generation.current) return null;
+      if (!snapshotCurrent()) return 'connection';
       if (value.revision !== revision) {
         invalidateTronClassSnapshot(snapshotScope);
         ++generation.current;
         setSnapshot(null);
         currentConnectionChanged.current();
-        return;
+        return 'connection';
       }
       if (scope === 'all') {
         // A backend cache or another mounted reader may finish out of order.
@@ -727,8 +870,10 @@ function ConnectedWorkspace({
           courses: value.courses, errors, partial: errors.length > 0 });
         setIndexError('');
       }
+      return value;
     } catch (reason) {
-      if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
+      if (!alive.current || request !== generation.current) return null;
+      if (!snapshotCurrent()) return 'connection';
       if (reason instanceof TronClassRequestError && isTronClassActorRevoked(reason.code)) {
         invalidateTronClassSnapshot(snapshotScope);
         ++generation.current;
@@ -739,7 +884,10 @@ function ConnectedWorkspace({
         setSelected(null);
         setSelectedDraft(undefined);
         currentConnectionChanged.current(reason);
-      } else setSyncError(tronClassErrorMessage(reason));
+        return 'connection';
+      }
+      setSyncError(tronClassErrorMessage(reason));
+      return null;
     } finally {
       if (alive.current && request === generation.current) setLoading(false);
     }
@@ -863,9 +1011,10 @@ function ConnectedWorkspace({
       : tab === 'announcements'
         ? announcements.length
         : materials.length;
-  function selectCourse(value: string) {
+  function selectCourse(value: string): ReturnType<typeof sync> | undefined {
     if (submissionBusy) return;
     setDraftError('');
+    setLinkNotice('');
     focusCourseHeading.current = true;
     setSelected(null);
     setSelectedDraft(undefined);
@@ -874,10 +1023,7 @@ function ConnectedWorkspace({
     setTab('homework');
     setNow(Date.now());
     setCourse(value);
-    if (value !== 'all') {
-      void sync(value, true);
-      return;
-    }
+    if (value !== 'all') return sync(value, true);
     // Explicit return to the directory retires a pending single-course read.
     ++generation.current;
     syncController.current?.abort();
@@ -898,6 +1044,40 @@ function ConnectedWorkspace({
     setSelectedDraft(draft);
     setSelected(item);
   }
+
+  const latestOpenHomework = useRef(openHomework);
+  const latestHomeworkLink = useRef(homeworkLink);
+  useLayoutEffect(() => {
+    latestOpenHomework.current = openHomework;
+    latestHomeworkLink.current = homeworkLink;
+  });
+  useEffect(() => {
+    // A linked homework opens once the course list is known, through the same
+    // course selection and homework opening a student's clicks would use.
+    const link = homeworkLink;
+    if (!link || appliedHomeworkLink.current === link.key || indexLoading || !courseIndex || submissionBusy) return;
+    appliedHomeworkLink.current = link.key;
+    const handled = () => {
+      if (latestHomeworkLink.current?.key === link.key) onHomeworkLinkHandled(link.key);
+    };
+    if (!courseIndex.courses.some((item) => item.id === link.courseId)) {
+      setLinkNotice(TRONCLASS_HOMEWORK_LINK_MISSING);
+      handled();
+      return;
+    }
+    void selectCourse(String(link.courseId))?.then((result) => {
+      // An unmounted view or a changed binding leaves the link for the next
+      // verified connection; failures already show their own message.
+      if (!alive.current || result === 'connection') return;
+      handled();
+      if (!result) return;
+      const item = result.homework.find((entry) => entry.courseId === link.courseId && entry.id === link.homeworkId);
+      if (item) latestOpenHomework.current(item);
+      else setLinkNotice(TRONCLASS_HOMEWORK_LINK_MISSING);
+    });
+    // selectCourse is recreated per render; the link, list and lock decide when to apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeworkLink, courseIndex, indexLoading, submissionBusy]);
 
   return (
     <>
@@ -948,6 +1128,7 @@ function ConnectedWorkspace({
           <p role="alert">課程清單：{indexError}</p>
         </div>}
         {directoryNotice && <p className={styles.notice} role="status">{directoryNotice}</p>}
+        {linkNotice && <p className={styles.notice} role="status">{linkNotice}</p>}
         {courseIndex?.partial && <p className={styles.notice} role="status">
           課程清單不完整，可重新讀取課程清單。
         </p>}
@@ -1004,7 +1185,7 @@ function ConnectedWorkspace({
                   id="tronclass-course"
                   value={course}
                   disabled={submissionBusy}
-                  onChange={(event) => selectCourse(event.target.value)}
+                  onChange={(event) => void selectCourse(event.target.value)}
                 >
                   <option value="all">課程清單／跨課程作業</option>
                   {courses.map((item) => (
@@ -1062,7 +1243,7 @@ function ConnectedWorkspace({
               <ul className={styles.courseDirectory} aria-label="課程清單">
                 {directoryCourses.map((item) => <li key={item.id}>
                   <button className={styles.courseCard} disabled={submissionBusy}
-                    onClick={() => selectCourse(String(item.id))} aria-label={`開啟 ${tronClassCourseLabel(item)}`}>
+                    onClick={() => void selectCourse(String(item.id))} aria-label={`開啟 ${tronClassCourseLabel(item)}`}>
                     <span className={styles.courseCardTop}>
                       <strong>{item.name}</strong>
                       {tronClassCourseStatusLabel(item.status) && <span className={styles.state}>{tronClassCourseStatusLabel(item.status)}</span>}
