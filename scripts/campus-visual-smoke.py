@@ -1972,8 +1972,11 @@ async def main():
             menu_search = page.get_by_role('searchbox', name='搜尋服務', exact=True)
             await expect(menu_search).to_be_focused()
             await menu_search.fill('借書')
-            menu_result = page.locator('[data-service-link]')
+            # A typed question also offers a「問 nuni」row, which is not a service result.
+            menu_result = page.locator('[data-service-link][aria-label]')
             await expect(menu_result).to_have_count(1)
+            await expect(page.locator('[data-service-link]')).to_have_count(2)
+            await expect(page.get_by_role('link', name='問 nuni「借書」', exact=True)).to_have_count(1)
             await expect(menu_result).to_have_attribute('aria-label', '圖書館')
             await menu_search.press('ArrowDown')
             await expect(menu_result).to_be_focused()
