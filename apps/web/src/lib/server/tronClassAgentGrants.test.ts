@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyTronClassAgentPermissions } from '@campus/shared/src/tronClassAgentPermissions';
-import { createTronClassBindingService, type TronClassBindingStore } from './tronClassBinding';
+import { createTronClassBindingService, TRONCLASS_BINDING_TTL_MS, type TronClassBindingStore } from './tronClassBinding';
 import { createTronClassAgentGrantService } from './tronClassAgentGrants';
 vi.mock('server-only', () => ({}));
 
@@ -166,7 +166,7 @@ describe('TronClass Agent grants', () => {
               await bindings.connect(OWNER, {
                 schoolId: 'pu', account: '410123456', password: 'synthetic-password', expectedRevision: revision,
               });
-              if (change === 'expired replacement') clock.now += 12 * 3600_000;
+              if (change === 'expired replacement') clock.now += TRONCLASS_BINDING_TTL_MS;
             }
             afterChange = structuredClone(rows.get(bindingPath()));
             return session;
@@ -190,6 +190,8 @@ describe('TronClass Agent grants', () => {
     { account: '410123457' },
     { userId: 43 },
     { expiresAt: NOW + 24 * 3600_000 },
+    // Renewal only ever extends a session; a shortened expiry is not one.
+    { expiresAt: NOW + 3600_000, renewedAt: NOW },
   ])('rejects a same-revision session mutation after the initial check %#', async (mutation) => {
     for (const operation of ['get', 'set'] as const) {
       const { grants, bindings, db, rows, clock, revision } = await setup();
@@ -211,10 +213,33 @@ describe('TronClass Agent grants', () => {
     }
   });
 
+  it('keeps consent across a renewal that lands after the initial session check', async () => {
+    for (const operation of ['get', 'set'] as const) {
+      const { grants, bindings, db, rows, clock, revision } = await setup();
+      const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+      clock.now += TRONCLASS_BINDING_TTL_MS / 2;
+      const before = rows.get(bindingPath())!.expiresAt as number;
+      const racing = createTronClassAgentGrantService({
+        db, now: () => clock.now,
+        bindings: { requireBinding: async (...args) => {
+          const session = await bindings.requireBinding(...args);
+          await bindings.renew(OWNER, revision);
+          return session;
+        } },
+      });
+      const result = operation === 'get'
+        ? await racing.get(OWNER, revision)
+        : await racing.set(OWNER, { revision, expectedVersion: first.version, permissions: NONE });
+      expect(rows.get(bindingPath())!.expiresAt as number).toBeGreaterThan(before);
+      expect(result.revision).toBe(revision);
+      expect(result.permissions).toEqual(operation === 'get' ? ALL : NONE);
+    }
+  });
+
   it('rejects expired or disconnected bindings without extending their lifetime', async () => {
     const { grants, bindings, clock, revision } = await setup();
     const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
-    clock.now += 12 * 3600_000;
+    clock.now += TRONCLASS_BINDING_TTL_MS;
     await expect(grants.require(OWNER, 'readCourseData')).rejects.toMatchObject({ status: 401 });
     clock.now = NOW;
     await bindings.disconnect(OWNER, revision);
@@ -244,7 +269,7 @@ describe('TronClass Agent grants', () => {
       }
       expect([...rows]).toEqual(before);
     };
-    clock.now += 12 * 3600_000;
+    clock.now += TRONCLASS_BINDING_TTL_MS;
     await rejectedOperations();
     clock.now = NOW;
     await bindings.disconnect(OWNER, replacement.revision);

@@ -27,6 +27,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type SetStateAction,
 } from 'react';
@@ -73,6 +74,14 @@ import {
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
+import {
+  browserPasswordCredentialsSupported,
+  claimSilentBrowserReconnect,
+  preventBrowserSilentAccess,
+  readBrowserPasswordCredential,
+  rememberBrowserPasswordCredential,
+  sameBrowserCredentialAccount,
+} from './tronClassBrowserCredential';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './tronclass.module.css';
 
@@ -106,6 +115,8 @@ const homeworkLabels: Record<TronClassCourseworkState, string> = {
   submitted: 'TronClass 已繳交',
   teaching: '授課作業',
 };
+
+const noBrowserCredentialChanges = () => () => {};
 
 function verifiedStudentKey(connection: TronClassConnection | null): string | null {
   return connection?.connected &&
@@ -390,6 +401,15 @@ function AccountWorkspace({
   const restoreConnectionControls = useRef(false);
   const [busy, setBusy] = useState(false);
   const [submissionBusy, setSubmissionBusy] = useState(false);
+  // The browser's own password manager, never nuni storage. Server render: absent.
+  const browserCredentials = useSyncExternalStore(noBrowserCredentialChanges,
+    browserPasswordCredentialsSupported, () => false);
+  const [rememberInBrowser, setRememberInBrowser] = useState(false);
+  // The bound school login lapsed (status or TRONCLASS_RECONNECT_REQUIRED),
+  // unlike a nuni session problem that a school password cannot fix.
+  const [schoolLoginExpired, setSchoolLoginExpired] = useState(false);
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialNote, setCredentialNote] = useState('');
   const draftScope = useRef<{ studentKey: string; revision: string } | null>(null);
   const alive = useRef(true);
   const lock = useRef(false);
@@ -430,6 +450,7 @@ function AccountWorkspace({
         );
       }
       if (value.connected) bindingConsent.accept(owner, value.revision, value.account);
+      setSchoolLoginExpired(!value.connected && !!value.account);
       setAwaitingBindingConsent(false);
       setConnection(value);
     },
@@ -470,6 +491,7 @@ function AccountWorkspace({
           value.connected && !bindingConsent.permits(owner, value.revision, value.account);
         if (pause) {
           invalidateTronClassSnapshot(snapshotScope);
+          setSchoolLoginExpired(false);
           setAwaitingBindingConsent(true);
           setConnection(value);
         } else acceptConnection(value);
@@ -519,6 +541,8 @@ function AccountWorkspace({
         setBusy(false);
         setSubmissionBusy(false);
         setConnection(null);
+        setSchoolLoginExpired(false);
+        setCredentialNote('');
         setDisconnecting(false);
         setAwaitingBindingConsent(false);
         setLoading(source === 'remote');
@@ -568,12 +592,14 @@ function AccountWorkspace({
     suspendDraft();
     setPassword('');
     setDisconnecting(false);
+    setCredentialNote('');
     if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, sourceRevision ?? null, connection?.account);
     if (reason instanceof TronClassRequestError && keepsTronClassConnectEntry(reason.code)) {
       // Keep compare-and-set revision and the account/password form. School
       // session expiry and nuni session codes are not a binding wipe.
       setConnection((value) => (value ? { ...value, connected: false } : value));
+      setSchoolLoginExpired(reason.code === 'TRONCLASS_RECONNECT_REQUIRED');
       setEditing(true);
       setLoading(false);
       setError(
@@ -584,6 +610,7 @@ function AccountWorkspace({
       return;
     }
     setConnection(null);
+    setSchoolLoginExpired(false);
     setLoading(true);
     setError('');
     setEpoch((value) => value + 1);
@@ -595,15 +622,24 @@ function AccountWorkspace({
     reloadStatus(connection?.revision, reason);
   }
 
-  async function connect(event: React.FormEvent<HTMLFormElement>) {
+  function connect(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || submissionBusy || !account.trim() || !password || !connection) return;
+    if (!connection) return;
+    void connectWith(account.trim(), password, connection, { remember: rememberInBrowser, fromBrowser: false });
+  }
+
+  async function connectWith(
+    suppliedAccount: string,
+    suppliedPassword: string,
+    base: TronClassConnection,
+    options: { remember: boolean; fromBrowser: boolean },
+  ) {
+    if (lock.current || submissionBusy || !suppliedAccount || !suppliedPassword) return;
     lock.current = true;
     const request = ++connectionRequest.current;
     const controller = new AbortController();
     connectController.current = controller;
-    const expectedRevision = connection.revision;
-    const suppliedAccount = account.trim();
+    const expectedRevision = base.revision;
     invalidateTronClassSnapshot(snapshotScope);
     connectRecovery.current = {
       account: suppliedAccount,
@@ -613,11 +649,11 @@ function AccountWorkspace({
     bindingConsent.accept(owner, expectedRevision, suppliedAccount);
     setBusy(true);
     setError('');
-    const suppliedPassword = password;
+    setCredentialNote('');
     setPassword('');
     suspendDraft();
     // Retire old reads, downloads and grants before starting a replacement login.
-    setConnection({ ...connection, connected: false });
+    setConnection({ ...base, connected: false });
     try {
       const value = await client.connect(
         suppliedAccount,
@@ -632,6 +668,10 @@ function AccountWorkspace({
       setAccount(value.account ?? '');
       setEditing(!value.connected);
       setDisconnecting(false);
+      // Only a login the school accepted is offered to the browser's password manager.
+      if (value.connected && options.remember)
+        void rememberBrowserPasswordCredential(suppliedAccount, suppliedPassword);
+      if (value.connected && options.fromBrowser) setCredentialNote('已用瀏覽器儲存的密碼重新連接。');
     } catch (reason) {
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current)
         return;
@@ -643,6 +683,8 @@ function AccountWorkspace({
       ) {
         // Explicit pre-commit rejection: retain the existing reconnect form.
         connectRecovery.current = null;
+        // A rejected password must not be offered again without the student.
+        if (reason.code === 'TRONCLASS_INVALID_CREDENTIALS') void preventBrowserSilentAccess();
         setError(tronClassErrorMessage(reason));
       } else {
         // Timeout, network failure, malformed success and generic server errors
@@ -685,6 +727,9 @@ function AccountWorkspace({
     lock.current = true;
     setBusy(true);
     setError('');
+    setCredentialNote('');
+    // An unlinked account must not be signed back in automatically.
+    void preventBrowserSilentAccess();
     // Explicit unlink also discards local work even if the request later fails.
     invalidateTronClassSnapshot(snapshotScope);
     const request = ++connectionRequest.current;
@@ -721,6 +766,50 @@ function AccountWorkspace({
       }
     }
   }
+
+  // Only a lapsed school login of a still-bound account can be renewed with
+  // that account's own password, against the same compare-and-set revision.
+  const reconnectAccount =
+    browserCredentials && schoolLoginExpired && connection && !connection.connected &&
+    connection.account && connection.revision && editing && !loading && !busy && !submissionBusy
+      ? connection.account
+      : null;
+
+  async function reconnectFromBrowser(mediation: 'optional' | 'silent') {
+    const base = connection;
+    const boundAccount = base?.account?.trim();
+    if (!base || base.connected || !boundAccount || lock.current || submissionBusy) return;
+    const request = connectionRequest.current;
+    if (mediation === 'optional') {
+      setCredentialBusy(true);
+      setCredentialNote('');
+    }
+    const credential = await readBrowserPasswordCredential(mediation);
+    if (!alive.current) return;
+    if (mediation === 'optional') setCredentialBusy(false);
+    // A status change, another login or unlink while the browser was asked wins.
+    if (request !== connectionRequest.current || lock.current) return;
+    if (!credential || !sameBrowserCredentialAccount(credential.id, boundAccount)) {
+      if (mediation === 'optional') setCredentialNote(credential
+        ? '瀏覽器提供的不是這個學校帳號的密碼，請在下方輸入密碼。'
+        : '瀏覽器沒有提供這個學校帳號的密碼，請在下方輸入密碼。');
+      return;
+    }
+    await connectWith(boundAccount, credential.password, base, { remember: false, fromBrowser: true });
+  }
+
+  const latestBrowserReconnect = useRef(reconnectFromBrowser);
+  useLayoutEffect(() => {
+    latestBrowserReconnect.current = reconnectFromBrowser;
+  });
+  const silentReconnectScope = reconnectAccount && connection?.revision
+    ? `${owner}\n${reconnectAccount.trim().toLowerCase()}\n${connection.revision}` : null;
+  useEffect(() => {
+    // Returns a login only if the student allowed automatic sign-in in this
+    // browser; otherwise nothing is shown and the manual form stays as is.
+    if (!silentReconnectScope || !claimSilentBrowserReconnect(silentReconnectScope)) return;
+    void latestBrowserReconnect.current('silent');
+  }, [silentReconnectScope]);
 
   // Once the binding is verified and idle, coursework is the page's subject;
   // the connection shrinks to one status row and expands again for any change.
@@ -809,12 +898,21 @@ function AccountWorkspace({
             繼續讀取目前帳號的課程
           </button>
         )}
+        {credentialNote && <p className={styles.muted} role="status">{credentialNote}</p>}
         {connection && editing && (
-          <form onSubmit={(event) => void connect(event)} className={styles.form}>
+          <form onSubmit={connect} className={styles.form}>
             <p className={styles.muted}>使用靜宜 E 校園服務網的帳號與密碼連接。nuni 會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。</p>
             <p className={styles.muted}>{identity.kind === 'platform'
               ? `這筆連接會儲存在目前的 ${ACCOUNT_TERMS.platformAccount}。下次請用同一個 ${ACCOUNT_TERMS.platformAccount}登入。`
               : '這筆連接會儲存在目前登入網頁的帳號。下次請用同一個帳號和登入方式。'}</p>
+            {reconnectAccount && (
+              <div className={styles.actions}>
+                <button className="btn" type="button" disabled={credentialBusy}
+                  onClick={() => void reconnectFromBrowser('optional')}>
+                  用瀏覽器儲存的密碼重新連接
+                </button>
+              </div>
+            )}
             <fieldset disabled={busy || submissionBusy}>
               <div className={styles.credentials}>
                 <label htmlFor="tronclass-account">
@@ -843,6 +941,13 @@ function AccountWorkspace({
                   />
                 </label>
               </div>
+              {browserCredentials && (
+                <label className={styles.rememberLogin}>
+                  <input type="checkbox" checked={rememberInBrowser}
+                    onChange={(event) => setRememberInBrowser(event.target.checked)} />
+                  讓瀏覽器記住這組校方帳號密碼
+                </label>
+              )}
               <div className={styles.actions}>
                 <button className="btn primary" type="submit">
                   {busy ? '連接中…' : connection.connected ? '更新連接' : '連接 TronClass'}
@@ -884,6 +989,7 @@ function AccountWorkspace({
                 onClick={() => {
                   setEditing(true);
                   setError('');
+                  setCredentialNote('');
                 }}
               >
                 重新連接／更換帳號

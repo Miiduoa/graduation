@@ -3,10 +3,14 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { handleTronClassIntegration, type TronClassRouteDependencies } from './tronClassIntegrationRoute';
+import { createTronClassAnnouncementReader } from './tronClassIntegrationSource';
 import type { LmsReadonlySource } from './tronClassLmsSource';
 import { TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 
-vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn(), createTronClassExamReader: vi.fn(), createTronClassCourseGradesReader: vi.fn() }));
+vi.mock('./tronClassIntegrationSource', () => ({
+  createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn(), createTronClassExamReader: vi.fn(),
+  createTronClassCourseGradesReader: vi.fn(), createTronClassAnnouncementReader: vi.fn(),
+}));
 vi.mock('./tronClassSubmission', async (importOriginal) => ({
   ...await importOriginal<typeof import('./tronClassSubmission')>(),
   getDefaultTronClassSubmissionService: vi.fn(),
@@ -37,12 +41,13 @@ function setup({ attachmentWritesEnabled = false } = {}) {
   const exams = vi.fn().mockResolvedValue({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 101, exams: [], partial: false });
   const courseGrades = vi.fn().mockResolvedValue({ source: 'tronclass', schoolId: 'pu', courseId: 101, revision,
     fetchedAt: '2026-12-06T00:00:00.000Z', totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
+  const announcements = vi.fn().mockResolvedValue({ kind: 'announcements', revision, fetchedAt: '2026-12-07T00:00:00.000Z', announcements: [], errors: [], partial: false });
   const getSubmissions = vi.fn().mockResolvedValue(submissions);
-  const dependencies = { bindings, authenticate, read, courses, exams, courseGrades, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
+  const dependencies = { bindings, authenticate, read, courses, exams, courseGrades, announcements, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
   const request = (input: unknown, headers: Record<string, string> = {}) => handleTronClassIntegration(new NextRequest('https://nuni.tw/api/tronclass', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw', ...headers }, body: JSON.stringify(input),
   }), dependencies);
-  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses, exams, courseGrades };
+  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses, exams, courseGrades, announcements };
 }
 
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
@@ -330,6 +335,97 @@ it('keeps course-picker reads separate from the six-sync budget while limiting b
     expect((await request({ action: 'status' })).status).toBe(200);
   }
   expect((await request({ action: 'status' })).status).toBe(429);
+});
+
+it('reads the all-course notice digest for the verified owner and binding, forwarding cancellation', async () => {
+  const { dependencies, announcements, read, courses, getSubmissions } = setup();
+  const controller = new AbortController();
+  const request = new NextRequest('https://nuni.tw/api/tronclass', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw' },
+    body: JSON.stringify({ action: 'announcements', revision }), signal: controller.signal,
+  });
+  const response = await handleTronClassIntegration(request, dependencies);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store, private');
+  expect(await response.json()).toMatchObject({ kind: 'announcements', revision, announcements: [], partial: false });
+  expect(announcements).toHaveBeenCalledExactlyOnceWith(ownerKey, revision, request.signal);
+  controller.abort();
+  expect(announcements.mock.calls[0][2].aborted).toBe(true);
+  expect(read).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
+  expect(getSubmissions).not.toHaveBeenCalled();
+});
+
+it('builds the default notice reader from the route binding service', async () => {
+  const { request, dependencies, bindings } = setup();
+  const reader = vi.fn().mockResolvedValue({ kind: 'announcements', revision });
+  vi.mocked(createTronClassAnnouncementReader).mockReturnValueOnce(reader);
+  delete dependencies.announcements;
+  expect((await request({ action: 'announcements', revision })).status).toBe(200);
+  expect(createTronClassAnnouncementReader).toHaveBeenCalledWith({ bindings });
+  expect(reader).toHaveBeenCalledWith(ownerKey, revision, expect.any(AbortSignal));
+});
+
+it.each([
+  { action: 'announcements' },
+  { action: 'announcements', revision: null },
+  { action: 'announcements', revision: 'short' },
+  { action: 'announcements', revision, courseId: 101 },
+  { action: 'announcements', revision, ownerKey: 'other-account' },
+])('accepts only the binding revision for notices: %j', async (input) => {
+  const { request, announcements } = setup();
+  const response = await request(input);
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ error: 'TRONCLASS_INVALID_INPUT' });
+  expect(announcements).not.toHaveBeenCalled();
+});
+
+it.each([
+  [new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'), 401],
+  [new NuniError(409, 'TRONCLASS_BINDING_CHANGED'), 409],
+  [new NuniError(503, 'TRONCLASS_READ_TIMEOUT'), 503],
+])('reports a notice read failure like sync: %s', async (error, status) => {
+  const { request, announcements } = setup();
+  announcements.mockRejectedValue(error);
+  const response = await request({ action: 'announcements', revision });
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ error: error.code });
+});
+
+it('limits notice reads to three a minute per owner without using the sync or picker budgets', async () => {
+  const { request, dependencies, authenticate, announcements, read, courses } = setup();
+  delete dependencies.rateLimit;
+  authenticate.mockResolvedValue({ ownerKey: 'platform:pa_announcement_quota_fixture', provider: 'platform' });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    expect((await request({ action: 'announcements', revision })).status).toBe(200);
+  }
+  const limited = await request({ action: 'announcements', revision });
+  expect(limited.status).toBe(429);
+  expect(await limited.json()).toMatchObject({ error: 'TRONCLASS_RATE_LIMITED' });
+  expect(announcements).toHaveBeenCalledTimes(3);
+  expect((await request({ action: 'sync' })).status).toBe(200);
+  expect((await request({ action: 'courses' })).status).toBe(200);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(courses).toHaveBeenCalledTimes(1);
+  // Another owner keeps a separate notice allowance.
+  authenticate.mockResolvedValue({ ownerKey: 'platform:pa_announcement_quota_other', provider: 'platform' });
+  expect((await request({ action: 'announcements', revision })).status).toBe(200);
+});
+
+it('rejects a stale notice revision through the shared operation without reading the school', async () => {
+  const { request, dependencies, bindings } = setup();
+  const actual = await vi.importActual<typeof import('./tronClassIntegrationSource')>('./tronClassIntegrationSource');
+  bindings.requireBinding.mockResolvedValue({ revision: 'b'.repeat(32), userId: 12, cookies: { session: 'session-b-fixture' } });
+  const source = {
+    fetchCourses: vi.fn().mockResolvedValue([]), fetchHomeworkPage: vi.fn(), fetchActivities: vi.fn(),
+    fetchCourseAnnouncements: vi.fn(), fetchSiteAnnouncements: vi.fn(),
+  } satisfies LmsReadonlySource;
+  dependencies.announcements = actual.createTronClassAnnouncementReader({ bindings, source });
+  const stale = await request({ action: 'announcements', revision });
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({ error: 'TRONCLASS_BINDING_CHANGED' });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
 });
 
 it('preserves passwords exactly for the login adapter and omits them from its response', async () => {

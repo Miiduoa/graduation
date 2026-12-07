@@ -19,6 +19,8 @@ import {
   endSavedCampusPlansSignOutCleanup,
 } from '../services/savedCampusPlans';
 import { NuniDraftScopeProvider, NuniDraftScopeStore } from './nuniDrafts';
+import { clearTronClassCoursework } from '../services/tronClassCourseworkStore';
+import { forgetTronClassLogin } from '../services/tronClassRememberedLogin';
 
 const KEY = 'campus-one.nuni.native-session.v1';
 type Auth = NativeNuniState &
@@ -66,6 +68,15 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
   if (!reference.current) reference.current = createController(drafts.current);
   const controller = reference.current;
   const [state, setState] = useState(controller.state);
+  // Signing out of nuni also drops TronClass coursework and any remembered school login.
+  const [logout] = useState(() => async () => {
+    try {
+      await controller.logout();
+    } finally {
+      clearTronClassCoursework();
+      await forgetTronClassLogin().catch(() => undefined);
+    }
+  });
   useEffect(() => {
     controller.activate();
     const unsubscribe = controller.subscribe((next) => {
@@ -96,7 +107,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
         isSessionCurrent: controller.isSessionCurrent,
         refresh: controller.refresh,
         signIn: controller.signIn,
-        logout: controller.logout,
+        logout,
         request: controller.request,
         upload: controller.upload,
         bffRequest: controller.bffRequest,

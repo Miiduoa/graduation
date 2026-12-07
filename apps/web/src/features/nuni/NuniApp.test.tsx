@@ -201,6 +201,19 @@ it('keeps the invitation draft and focus when a deferred school status hides the
   expect(input.closest('details')?.open).toBe(true);
 });
 
+it.each([
+  { connection: { connected: true, account: '410000001', expiresAt: '2999-01-01T00:00:00.000Z' }, label: '開啟玩課雲課務' },
+  { connection: { connected: true, account: '410000001', expiresAt: '2000-01-01T00:00:00.000Z' }, label: '重新連接靜宜帳號' },
+  { connection: { connected: false, account: '410000001', expiresAt: '2000-01-01T00:00:00.000Z' }, label: '重新連接靜宜帳號' },
+  { connection: { connected: false, account: null, expiresAt: null }, label: '連接靜宜帳號' },
+])('labels the TronClass entry by the current connection: $label', async ({ connection, label }) => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ schoolId: 'pu', revision: null, userName: null, studentKey: null, ...connection });
+  render(<NuniApp />);
+  expect((await screen.findByRole('link', { name: label })).getAttribute('href')).toBe('/tronclass?campus=pu');
+});
+
 it.each(
   [
     { pathname: '/classroom', label: '課業成績與回饋', destination: '/grades', tab: 'feedback' },

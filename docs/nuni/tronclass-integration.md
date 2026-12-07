@@ -8,7 +8,22 @@
 
 部署管理員可以逐課啟用站內繳交。伺服器核對已授權的受控作業回條、對應的操作紀錄及教師端確認，並在學生送出時重新讀取校方身分與作業規則。設定方法見[受控驗收與按課發布](../../scripts/tronclass/ACCEPTANCE.md)。下方各日期的狀態保留當時的版本與驗證範圍。
 
-更新日期：2026-11-23。此文件描述本分支的實作與驗證範圍；先前已完成指定真人帳號的校方唯讀抽樣，尚未完成 nuni 真人綁定、正式繳交及 Web 部署驗收。
+更新日期：2026-12-07。此文件描述本分支的實作與驗證範圍；先前已完成指定真人帳號的校方唯讀抽樣，尚未完成 nuni 真人綁定、正式繳交及 Web 部署驗收。
+
+## 2026-12-07：一次連接、使用中自動延長與各頁共用
+
+整合自 `claude/loving-archimedes-esince`，依目前整合分支的課務入口與深連結架構調整：
+
+- 校方連線不再固定 12 小時失效。每次成功讀取課程清單都會延長閒置期限（預設 3 天），最長自首次登入起 14 天；revision、加密 cookie 與 Agent 授權不變，每小時最多寫入一次。
+- 校方實際拒絕 session 時，伺服器立即把該 revision 標記到期，所有頁面下一次確認狀態就一致顯示「重新連接」。
+- 首頁待辦與行事曆在連線有效時自動讀取校方課務；同一分頁內多個畫面共用同一個請求，每個連線每 2 分鐘最多自動讀取一次（失敗也計入）。
+- `/classroom` 的靜宜入口依連線狀態顯示「開啟玩課雲課務」「重新連接靜宜帳號」或「連接靜宜帳號」。舊 `/school-lms`、`/school-courses` 頁沿用整合分支既有的 `legacyWorkspaceRedirect` 與工作區入口，不另加轉址元件。
+- 作業與公告連結使用整合分支既有的 `/tronclass?campus=pu&courseId=…&homeworkId=…`／`view=announcements` 深連結（Web）與 `TronClassWorkspace` 路由參數（App）；原分支另一套 `course=`／`homework=` 參數未採用。
+- 新增 `announcements` action 一次讀取進行中課程的公告；Web 與 App 今天頁顯示最近公告，App 助理可回答公告問題。
+- App 的工作區、今天、學習頁、行事曆與助理改用同一個連線與同一份記憶體內課務；助理在裝置與雲端模式都在裝置上回答玩課雲問題，課務不送進模型。
+- App 連接表單可選擇「記住密碼」（預設關閉，存於系統鑰匙圈）；Web 在支援 Credential Management API 的瀏覽器可選擇交給瀏覽器的密碼管理員保存，nuni 不保存密碼。安全界線見下方「安全」一節。
+
+細節見 [本輪紀錄](tronclass-unified-connection-2026-12-07.md)。
 
 ## 2026-12-06：課務導覽入口、工作區動線與測驗唯讀
 
@@ -118,7 +133,7 @@ Production default 仍未注入經實測驗證的 tenant provider，`contractVer
 
 ## 功能狀態
 
-Web 入口為 `/tronclass`，`/classroom` 的課程清單提供連接入口。原生 Mobile 入口為 `TronClassWorkspace`，學習首頁與 nuni 課程工作區均有入口；深連結路徑為 `/tronclass`。目前只支援靜宜大學 `https://tronclass.pu.edu.tw`。
+Web 入口為 `/tronclass`，`/classroom` 的課程清單依連線狀態提供「開啟玩課雲課務」「重新連接靜宜帳號」或「連接靜宜帳號」入口。首頁待辦與行事曆在連線有效時自動讀取課務。原生 Mobile 入口為 `TronClassWorkspace`，學習首頁與 nuni 課程工作區均有入口；深連結路徑為 `/tronclass`。目前只支援靜宜大學 `https://tronclass.pu.edu.tw`。
 
 Mobile 的 App 內密碼綁定與網頁版走同一條路：校方密碼只送到 nuni 自己的 BFF `https://nuni.tw/api/tronclass`，由伺服器端登入學校。React Native 全域 `fetch` 無法保證遵守 `redirect: 'error'`，收到 307 或 308 時，原生網路層可能在 App 收到回應前就把密碼重送到重新導向目標。因此帶密碼的 `connect` 請求一律改用 Expo 原生 `expo/fetch`，在原生層關閉重新導向（Android OkHttp `followRedirects(false)`、iOS URLSession 拒絕重新導向請求），任何重新導向都不會帶著密碼送出；回應若標示 `redirected` 或為 3xx 一律拒絕；原生 fetch 不可用時直接失敗，不會退回全域 `fetch`。其他不帶密碼的請求維持原本的傳輸方式。
 
@@ -226,13 +241,13 @@ Agent grant 存在既有 server-only 綁定文件中，每次更新以 `revision
 - 平台登入使用伺服器驗證過的 `platform:pa_UUID`；Firebase 使用 `firebase:UID`，兩個身分空間不互相替代。
 - 瀏覽器平台請求使用 HttpOnly cookie 與 `X-Campus-Session`。原生平台請求可用 `Authorization: Platform …`；Firebase 使用 Bearer ID token，後端檢查撤銷與帳號狀態。
 - 明確但不合法的 Authorization 不會退回另一個 cookie 帳號。平台登入載入、失敗或登出中，UI 不會轉用背景 Firebase 身分。
-- 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。
-- 校方 session 以 AES-256-GCM 加密存放，驗證資料包含 owner 與 revision；密鑰僅在伺服器。預設有效期 12 小時，重新綁定會更換 revision。
+- 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。唯一例外是 App 的「記住密碼」開關：預設關閉，學生在連接表單明確開啟後，密碼只存在該裝置的系統鑰匙圈（`WHEN_UNLOCKED_THIS_DEVICE_ONLY`，無其他儲存或網頁備援），用於連線到期時自動重新連接；登出、解除連接、校方拒絕密碼或保存滿 120 天即刪除。Web 端不保存密碼：支援 Credential Management API 的瀏覽器（Chromium 系）可勾選「讓瀏覽器記住這組校方帳號密碼」（預設不勾），由瀏覽器自己的密碼管理員詢問並保存；nuni 只在重新連接當下向瀏覽器取回、核對與綁定帳號相同後送出，不寫入任何 nuni 儲存。校方拒絕密碼或解除連接時呼叫 `preventSilentAccess()` 停止自動登入。
+- 校方 session 以 AES-256-GCM 加密存放，驗證資料包含 owner 與 revision；密鑰僅在伺服器。連線在閒置 3 天後到期；每次成功讀取課程清單會延長期限（每小時最多寫入一次），但自首次登入起最長 14 天，可用 `TRONCLASS_BINDING_IDLE_HOURS`、`TRONCLASS_BINDING_MAX_DAYS` 調整。延長不更換 revision，也保留 Agent 授權；重新綁定才會更換 revision。校方拒絕 session 時，伺服器立即將該 revision 標記到期。
 - 解除連接保留失效 revision，刪除帳號與 cookie 等連線資料，防止進行中的舊請求重新寫回。
 - 長時間讀取結束會再驗證 nuni 身分與校方綁定；使用者換帳號、重新連線或解除連線後，舊資料不會送回新畫面。
 - 本分支不授予校務角色、課程權限或組織成員資格，也不恢復 `alcat.pu.edu.tw` / `mypu.pu.edu.tw` 的暫停流程。
 
-當查詢、歷史讀取或下載收到 `TRONCLASS_RECONNECT_REQUIRED`，Web 會立即撤下依賴舊連線的畫面，清空密碼欄，在原頁顯示重新連接表單並保留 compare-and-set 所需的 revision。即使本地綁定的 12 小時期限尚未到，也不以本地 `connected` 狀態覆蓋校方的登入失效結果。重新連接前先停止舊資料與下載流程，晚到的 status、查詢或繳交紀錄不能恢復舊畫面。
+當查詢、歷史讀取或下載收到 `TRONCLASS_RECONNECT_REQUIRED`，Web 會立即撤下依賴舊連線的畫面，清空密碼欄，在原頁顯示重新連接表單並保留 compare-and-set 所需的 revision。即使本地綁定期限尚未到，也不以本地 `connected` 狀態覆蓋校方的登入失效結果；伺服器同時把該 revision 標記到期，其他頁面重新確認時會一致顯示需要重新連接。本地期限到時，頁面先重新確認伺服器狀態，連線若已因使用而延長就繼續顯示，不直接要求重新連接。重新連接前先停止舊資料與下載流程，晚到的 status、查詢或繳交紀錄不能恢復舊畫面。
 
 來源資料若提供 `is_hidden`、`hidden` 或 `published`，會依已知 boolean／0、1 編碼檢查；任一拒絕或無法辨識的值都不放行。缺少這些旗標的舊格式仍沿用既有本人課程及附件權限檢查，不能把「沒有隱藏旗標」當成獨立授權。相同活動在一般活動與 courseware 清單出現時，拒絕標記不會被另一份可見資料蓋過。
 
@@ -247,6 +262,7 @@ Agent grant 存在既有 server-only 綁定文件中，每次更新以 `revision
 | `disconnect` | `expectedRevision` | 解除目前綁定 |
 | `courses` | 無 | 僅讀取本人課程清單，回傳 `kind: "course-index"`；不讀作業、公告或教材 |
 | `sync` | 無；可加 `courseId` | 讀取全部本人課程與作業；選定課程時讀公告、教材 |
+| `announcements` | `revision` | 讀取進行中課程的公告（最多 20 門、每課 10 則、共 60 則，新到舊，內容最多 1,000 字），回傳 `kind: "announcements"`；不讀作業或教材。獨立 3 次／分鐘配額，延長與結束連線的規則同 `sync` |
 | `prepare` | `courseId`, `homeworkId` | 讀取作業資訊、可送出條件及獨立的本人歷史 `history`；歷史不構成 `receipt` |
 | `submit` | `courseId`, `homeworkId`, `revision`, `operationId`, `content`, `attachments`, `confirmed: true` | 最終送出；attachments 為本次已驗證的 fileId，非來源 upload key |
 | `reconcile` | `operationId`, `revision` | 只查證原操作，不重新送出 |
@@ -443,6 +459,8 @@ Binary 證據只採用先前 metadata 中完全相同的同來源 `upload_url`�
 | `BFF_SESSION_SECRET` | Platform session 加密及頁面身分核對所需，至少 32 字元；也可作為未另設 TronClass secret 時的加密來源。 |
 | `TRONCLASS_INTEGRATION_ENABLED=true` | 整合路由預設停用，只有明確設為 `true` 才開放。正式開放綁定前須先接通關帳清理 worker |
 | `TRONCLASS_RETENTION_ENABLED=true` | 綁定與重新連線須明確啟用到期清理，才可保存加密的校方 session |
+| `TRONCLASS_BINDING_IDLE_HOURS` | 選填。連線閒置多久後到期，1–336 小時，預設 72；不會超過最長期限。 |
+| `TRONCLASS_BINDING_MAX_DAYS` | 選填。自首次登入起最長保留天數，1–30，預設 14。到期後須重新輸入校方密碼。 |
 | `TRONCLASS_CLOSURE_INTERVAL_MS` | 平台關帳 worker 週期，預設 3600000（60 分鐘）；可覆寫。最低須大於 5 分鐘（300001ms），讓 Neon Free 的 5 分鐘自動休眠有機會完成。就緒視窗為目前間隔的兩倍。 |
 | `TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL` | 平台關帳 worker 專用連線。必須是 Neon **直連** compute host（例如 `ep-….neon.tech`），不可使用 transaction pooler（host 含 `-pooler`、`pooler.`）。Session advisory lock 無法可靠經過 pooler；誤用時 worker 保持未就緒。 |
 | `TRONCLASS_SESSION_SECRET` | 至少 32 字元，用來衍生 session 加密密鑰；未設時沿用 `BFF_SESSION_SECRET` |
@@ -480,7 +498,7 @@ Node.js Web 程序在 worker 設定齊全時，啟動立即跑第一批，之後
 
 | 文件 | purgeAt |
 | --- | --- |
-| 已連接校方 session | 12 小時有效期到期 |
+| 已連接校方 session | 閒置期限到期（預設 3 天，使用中延長，最長自首次登入起 14 天） |
 | 登入嘗試配額 | 15 分鐘視窗到期 |
 | v1 尚未最終送出的 draft operation | 24 小時 |
 | v1 已確認成功的 receipt operation | 30 天 |

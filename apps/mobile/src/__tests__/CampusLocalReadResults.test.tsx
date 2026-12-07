@@ -30,6 +30,7 @@ jest.mock('../services/campusSenseSnapshot', () => ({
   refreshCampusSenseSnapshot: jest.fn(),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 
 const results: LocalCampusReadResult[] = [
   {

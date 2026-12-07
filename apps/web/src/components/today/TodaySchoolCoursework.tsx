@@ -1,15 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
+import { compareTronClassAnnouncements } from '@campus/shared/src/tronClassAnnouncementDigest';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import { useTronClassAnnouncements, type TronClassAnnouncementsView } from '@/lib/useTronClassAnnouncements';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
 import styles from './TodaySchoolCoursework.module.css';
 
 type Props = TronClassCourseworkOptions;
 const workspaceHref = tronClassWorkspaceHref();
+/** Home shows a few recent notices only; the workspace keeps each course's full list. */
+const RECENT_ANNOUNCEMENT_DAYS = 14;
+const RECENT_ANNOUNCEMENT_ROWS = 3;
+const DAY_MS = 86_400_000;
+const TAIPEI_OFFSET_MS = 8 * 3_600_000;
+const dayFormatter = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' });
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -19,17 +27,26 @@ function formatDate(value: string) {
   return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '時間待確認';
 }
 /** Platform bindings are independent of Firebase school sessions. Never fall back between them. */
-export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated }: Props) {
+export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated, autoRead = true }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
-    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
+    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated}
+    autoRead={autoRead} />;
 }
 
-function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
-  accountId: string; context: string; onSessionInvalidated?: () => void;
+function ScopedCoursework({ accountId, context, onSessionInvalidated, autoRead }: {
+  accountId: string; context: string; onSessionInvalidated?: () => void; autoRead: boolean;
 }) {
-  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated });
+  // Connecting once is the consent to read: keep the home view current without a button press.
+  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated, autoRead });
   const busy = view.phase === 'checking' || view.phase === 'reading';
+  // Notices follow the verified binding; a failed notice read never touches homework.
+  const verified = view.phase === 'ready' || view.phase === 'reading' ? view.connection : null;
+  const recheck = useCallback(() => { void load(false); }, [load]);
+  const notices = useTronClassAnnouncements({
+    session: { accountId, context }, connection: verified, enabled: autoRead,
+    deferred: view.phase === 'reading', onRejected: recheck,
+  });
   return (
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
@@ -51,10 +68,14 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
           <button className={styles.button} type="button" disabled={busy} onClick={() => void load(true)}>
             {view.phase === 'reading' ? '正在讀取校方待辦…' : view.snapshot ? '重新讀取校方待辦' : '讀取校方待辦'}
           </button>
-          {!view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
+          {!view.snapshot && !autoRead && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
         </div>
       ) : null}
       {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} />}
+      {verified && notices.view.phase !== 'idle' && (
+        <RecentAnnouncements key={notices.view.digest?.fetchedAt ?? notices.view.phase}
+          view={notices.view} onRetry={notices.reload} />
+      )}
     </section>
   );
 }
@@ -131,6 +152,48 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
       <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；作業要求與最新繳交狀態以校方頁面為準。</p>
     </div>
   );
+}
+
+function taipeiDay(time: number) {
+  return Math.floor((time + TAIPEI_OFFSET_MS) / DAY_MS);
+}
+
+function publishedLabel(publishedAt: string, now: number) {
+  const time = Date.parse(publishedAt);
+  const days = taipeiDay(now) - taipeiDay(time);
+  const relative = days <= 0 ? '今天' : days === 1 ? '昨天' : `${days} 天前`;
+  return `${dayFormatter.format(time)}（${relative}）`;
+}
+
+function RecentAnnouncements({ view, onRetry }: { view: TronClassAnnouncementsView; onRetry: () => void }) {
+  const [now] = useState(Date.now);
+  const digest = view.digest;
+  const since = now - RECENT_ANNOUNCEMENT_DAYS * DAY_MS;
+  // Undated notices cannot be shown as recent; the workspace still lists them per course.
+  const recent = (digest?.announcements ?? [])
+    .filter(item => item.publishedAt !== null && Date.parse(item.publishedAt) >= since)
+    .sort(compareTronClassAnnouncements)
+    .slice(0, RECENT_ANNOUNCEMENT_ROWS);
+  return <div className={styles.group} role="region" aria-label="玩課雲公告" aria-busy={view.phase === 'reading'}>
+    <div className={styles.heading}>
+      <h3>玩課雲公告</h3>
+      <Link className={styles.link} href={workspaceHref}>查看各課公告</Link>
+    </div>
+    {view.phase === 'reading' && <p className={styles.meta} role="status">正在讀取玩課雲公告…</p>}
+    {view.phase === 'error' && <div className={styles.actions}>
+      <p className={styles.meta}>玩課雲公告暫時無法讀取，作業清單不受影響。</p>
+      <button className={styles.link} type="button" onClick={onRetry}>重新讀取公告</button>
+    </div>}
+    {digest && <>
+      {recent.length > 0 ? <ul className={styles.list}>{recent.map(item => <li key={item.id}>
+        <Link className={styles.row} href={tronClassWorkspaceHref(item.courseId, undefined, 'announcements')}>
+          <span className={styles.title}>{item.title}</span>
+          <span className={styles.meta}>{item.courseName} · <time dateTime={item.publishedAt!}>{publishedLabel(item.publishedAt!, now)}</time></span>
+        </Link>
+      </li>)}</ul> : !digest.partial && <p className={styles.meta}>最近 {RECENT_ANNOUNCEMENT_DAYS} 天沒有新的課程公告。</p>}
+      {digest.partial && <p className={styles.meta}>部分課程的公告尚未讀取完整，請到玩課雲各課程查看。</p>}
+    </>}
+  </div>;
 }
 
 function HomeworkList({ title, items, now }: { title: string; items: TronClassHomeworkItem[]; now: number }) {

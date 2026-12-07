@@ -34,6 +34,7 @@ import { loadStudentHome } from '../data/studentHome';
 import type { InboxTask } from '../data/types';
 import { todayClassRowKey, todayClassTimeLabels } from '../utils/scheduleDisplayDays';
 import { safeNavigate } from '../utils/safeNavigate';
+import { openTronClassWorkspace, type TronClassWorkspaceTarget } from '../navigation/tronClassLinks';
 import { rootNavigateNested } from '../app/rootNavigation';
 import { theme } from '../ui/theme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
@@ -52,6 +53,10 @@ import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { navigateFromInboxTask, resolveInboxAction } from '../services/inboxActions';
 import { hasTCSession } from '../services/tronClassClient';
+import { useTronClassCoursework, type TronClassCourseworkView } from '../hooks/useTronClassCoursework';
+import { useTronClassAnnouncements } from '../hooks/useTronClassAnnouncements';
+import type { TronClassAnnouncementDigest } from '../services/tronClassIntegrationTypes';
+import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import {
   courseWorkNavForClass,
   resolveTimetableClassroomNav,
@@ -333,7 +338,14 @@ export default function StudentTodayScreen() {
   const firstLoad = unsigned
     ? timetableStatus === 'loading'
     : !updatedAt && (loading || timetableStatus === 'loading');
-  const lmsUnconnected = !unsigned && !error && lmsConnected === false && todos.length === 0;
+  // The TronClass workspace connection is the one school coursework connection.
+  // Connecting once makes its homework appear here; no separate legacy sign-in.
+  const tronClass = useTronClassCoursework({ autoRead: true });
+  const tronClassShown = !unsigned && tronClass.phase !== 'unavailable' &&
+    toPublicSchoolId(schoolId ?? '') === 'pu';
+  // Recent announcements follow the same connection; a failed read never changes the homework block.
+  const tronClassAnnouncements = useTronClassAnnouncements({ autoRead: tronClassShown });
+  const lmsUnconnected = !unsigned && !error && lmsConnected === false && todos.length === 0 && !tronClassShown;
   // First appearance only: the sections that replace the skeleton enter once, staggered.
   const stagger = useStagger(!firstLoad);
   const showHero = Boolean(reminder?.task && updatedAt);
@@ -544,13 +556,26 @@ export default function StudentTodayScreen() {
         {firstLoad ? (
           <TodaySkeleton styles={s} />
         ) : (
-          (urgentWorkFirst ? (['todo', 'schedule'] as const) : (['schedule', 'todo'] as const)).map(
-            (section, index) => (
-              <FadeIn key={section} {...stagger(index + 1)}>
-                {section === 'todo' ? todoSection : scheduleSection}
+          <>
+            {(urgentWorkFirst ? (['todo', 'schedule'] as const) : (['schedule', 'todo'] as const)).map(
+              (section, index) => (
+                <FadeIn key={section} {...stagger(index + 1)}>
+                  {section === 'todo' ? todoSection : scheduleSection}
+                </FadeIn>
+              ),
+            )}
+            {tronClassShown && (
+              <FadeIn key="tronclass" {...stagger(3)}>
+                <TodayTronClassSection
+                  view={tronClass}
+                  announcements={tronClassAnnouncements.digest}
+                  now={now}
+                  styles={s}
+                  onOpenWorkspace={(target) => openTronClassWorkspace(navigation, target)}
+                />
               </FadeIn>
-            ),
-          )
+            )}
+          </>
         )}
         <View style={s.section} testID="today-service-shortcuts">
           <Text accessibilityRole="header" style={s.sectionTitle}>
@@ -945,6 +970,148 @@ function TodayClassList({
             />
           )}
         </View>
+      )}
+    </View>
+  );
+}
+
+const tronClassTime = (value: string) =>
+  new Date(value).toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+
+const TRONCLASS_ANNOUNCEMENT_DAYS = 14;
+const tronClassDate = (value: string) => {
+  // Taiwan has no daylight saving time.
+  const date = new Date(Date.parse(value) + 8 * 3_600_000);
+  return `${date.getUTCMonth() + 1}/${date.getUTCDate()}`;
+};
+
+/** The latest three announcements published in the last 14 days; nothing when none are recent. */
+function TodayTronClassAnnouncements({ digest, now, styles: s, onOpenWorkspace }: {
+  digest: TronClassAnnouncementDigest;
+  now: Date;
+  styles: ReturnType<typeof createStyles>;
+  onOpenWorkspace: (target?: TronClassWorkspaceTarget) => void;
+}) {
+  const since = now.getTime() - TRONCLASS_ANNOUNCEMENT_DAYS * 86_400_000;
+  const recent = digest.announcements
+    .map((item) => ({ item, at: item.publishedAt ? Date.parse(item.publishedAt) : NaN }))
+    .filter(({ at }) => Number.isFinite(at) && at >= since)
+    .sort((left, right) => right.at - left.at)
+    .slice(0, 3);
+  if (!recent.length) return null;
+  return (
+    <View style={s.subsection} accessibilityLabel="靜宜玩課雲公告">
+      <Text accessibilityRole="header" style={s.subsectionTitle}>玩課雲公告</Text>
+      {(digest.partial || digest.errors.length > 0) && (
+        <Text style={s.rowMeta}>這次只讀到部分課程的公告。</Text>
+      )}
+      <View style={s.list}>
+        {recent.map(({ item }, index) => (
+          <ActionPressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.title}，${item.courseName}，${tronClassDate(item.publishedAt!)}`}
+            accessibilityHint="在玩課雲課務開啟這門課"
+            onPress={() => onOpenWorkspace({ courseId: item.courseId })}
+            style={({ pressed }) => [s.row, index > 0 && s.rowBorder, pressed && s.rowPressed]}
+          >
+            <View style={s.rowBody}>
+              <Text style={s.rowTitle} numberOfLines={2}>{item.title}</Text>
+              <Text style={s.rowMeta}>{item.courseName} · {tronClassDate(item.publishedAt!)}</Text>
+            </View>
+          </ActionPressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Providence TronClass homework from the one workspace connection, read automatically. */
+function TodayTronClassSection({ view, announcements, now, styles: s, onOpenWorkspace }: {
+  view: TronClassCourseworkView;
+  announcements?: TronClassAnnouncementDigest | null;
+  now: Date;
+  styles: ReturnType<typeof createStyles>;
+  onOpenWorkspace: (target?: TronClassWorkspaceTarget) => void;
+}) {
+  const { snapshot } = view;
+  const at = now.getTime();
+  const sorted = snapshot ? [...snapshot.homework].sort((a, b) => compareTronClassHomework(a, b, at)) : [];
+  const pending = sorted.filter((item) => tronClassHomeworkState(item, at) === 'pending');
+  const overdue = sorted.filter((item) => tronClassHomeworkState(item, at) === 'overdue').length;
+  const unknown = sorted.filter((item) => item.submitted === null).length;
+  const incomplete = !!snapshot && (snapshot.partial || snapshot.errors.length > 0);
+  const action = (label: string, onPress: () => void) => (
+    <ActionPressable accessibilityRole="button" onPress={onPress} style={s.textButton}>
+      <Text style={s.link}>{label}</Text>
+    </ActionPressable>
+  );
+  return (
+    <View style={s.section} accessibilityLabel="靜宜玩課雲作業">
+      <View style={s.sectionHeader}>
+        <Text accessibilityRole="header" style={s.sectionTitle}>玩課雲作業</Text>
+        {action('查看全部', () => onOpenWorkspace())}
+      </View>
+      {view.phase === 'checking' ? (
+        <Text style={s.empty}>正在確認玩課雲連接…</Text>
+      ) : view.phase === 'disconnected' ? (
+        action(view.reconnect ? '重新連接玩課雲' : '連接玩課雲', () => onOpenWorkspace())
+      ) : view.phase === 'error' && !snapshot ? (
+        <>
+          <Text accessibilityRole="alert" style={s.empty}>{view.error || '目前無法讀取玩課雲作業。'}</Text>
+          {action('重試', () => void view.refresh())}
+        </>
+      ) : !snapshot ? (
+        view.phase === 'reading'
+          ? <Text style={s.empty}>正在讀取玩課雲作業，其他內容可以先看。</Text>
+          : <>
+            <Text style={s.empty}>還沒有讀取玩課雲作業。</Text>
+            {action('立即讀取', () => void view.refresh())}
+          </>
+      ) : (
+        <>
+          {incomplete && (
+            <Text accessibilityRole="alert" style={s.empty}>
+              這次只讀到部分課程資料，不能據此判定作業都已完成。
+            </Text>
+          )}
+          {pending.length === 0 ? (
+            <Text style={s.empty}>{incomplete ? '待辦仍需核對，請查看玩課雲課務。' : '目前沒有已確認待交的玩課雲作業。'}</Text>
+          ) : (
+            <View style={s.list}>
+              {pending.slice(0, 4).map((item, index) => (
+                <ActionPressable
+                  key={`${item.courseId}:${item.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.title}，${item.courseName}`}
+                  accessibilityHint="在玩課雲課務開啟這份作業"
+                  onPress={() => onOpenWorkspace({ courseId: item.courseId, homeworkId: item.id })}
+                  style={({ pressed }) => [s.row, index > 0 && s.rowBorder, pressed && s.rowPressed]}
+                >
+                  <View style={s.rowBody}>
+                    <Text style={s.rowTitle}>{item.title}</Text>
+                    <Text style={s.rowMeta}>{item.courseName}</Text>
+                    <Text style={s.rowMeta}>{item.deadline
+                      ? `截止 ${tronClassTime(item.deadline)}`
+                      : item.deadlineLabel || '截止時間待確認'}</Text>
+                  </View>
+                </ActionPressable>
+              ))}
+            </View>
+          )}
+          {pending.length > 4 && <Text style={s.rowMeta}>另有 {pending.length - 4} 份待交作業。</Text>}
+          {overdue > 0 && <Text style={s.rowMeta}>另有 {overdue} 份未交作業已過截止。</Text>}
+          {unknown > 0 && <Text style={s.rowMeta}>{unknown} 份作業的繳交狀態待確認。</Text>}
+          <Text style={s.rowMeta}>
+            {view.phase === 'reading' ? '正在更新… · ' : ''}擷取於 {tronClassTime(snapshot.fetchedAt)}（台灣時間）
+          </Text>
+          {view.phase === 'error' && <Text accessibilityRole="alert" style={s.rowMeta}>{view.error}</Text>}
+        </>
+      )}
+      {announcements && view.phase !== 'checking' && view.phase !== 'disconnected' && (
+        <TodayTronClassAnnouncements digest={announcements} now={now} styles={s} onOpenWorkspace={onOpenWorkspace} />
       )}
     </View>
   );
@@ -1416,6 +1583,13 @@ const createStyles = () =>
       lineHeight: 19,
     },
     rowBody: { flex: 1, minWidth: 0, gap: 2 },
+    subsection: { gap: 6, paddingTop: 10 },
+    subsectionTitle: {
+      color: theme.colors.text,
+      fontSize: 15,
+      lineHeight: 21,
+      fontWeight: '700',
+    },
     rowTitle: {
       color: theme.colors.text,
       fontSize: 16,

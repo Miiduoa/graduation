@@ -81,6 +81,7 @@ jest.mock('../screens/LegacyAssignmentReminders', () => ({
   LegacyAssignmentReminders: () => null,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 
 const { localLLM } = require('../services/localLLMInference');
 const originalFetch = globalThis.fetch;

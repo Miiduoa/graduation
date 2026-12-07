@@ -742,7 +742,7 @@ function ClassroomHome({ context }: { context: string }) {
 
 function ProvidenceClassroomHome({ context }: { context: string }) {
   const [state, setState] = useState<
-    'checking' | 'hidden' | 'connected' | 'disconnected' | 'unknown'
+    'checking' | 'hidden' | 'connected' | 'expired' | 'disconnected' | 'unknown'
   >('checking');
   useEffect(() => {
     const controller = new AbortController();
@@ -750,8 +750,12 @@ function ProvidenceClassroomHome({ context }: { context: string }) {
       .status(controller.signal)
       .then(
         (connection) => {
-          if (!controller.signal.aborted)
-            setState(connection.connected ? 'connected' : 'disconnected');
+          if (controller.signal.aborted) return;
+          // A binding past its expiry is no longer usable; it still names the
+          // school account, so the entry offers to reconnect that account.
+          const live = connection.connected &&
+            (!connection.expiresAt || Date.parse(connection.expiresAt) > Date.now());
+          setState(live ? 'connected' : connection.account ? 'expired' : 'disconnected');
         },
         (reason: unknown) => {
           if (controller.signal.aborted) return;
@@ -779,7 +783,7 @@ function ProvidenceClassroomHome({ context }: { context: string }) {
               <p role="status">正在確認校方課程連線…</p>
             ) : (
               <Link className={styles.button} href="/tronclass?campus=pu">
-                {state === 'disconnected' ? '連接靜宜帳號' : '開啟玩課雲課務'}
+                {state === 'disconnected' ? '連接靜宜帳號' : state === 'expired' ? '重新連接靜宜帳號' : '開啟玩課雲課務'}
               </Link>
             )}
           </section>

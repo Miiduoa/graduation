@@ -39,6 +39,9 @@ type StoredBinding = {
   userId?: number;
   userName?: string | null;
   expiresAt?: number;
+  /** Password login time; renewal never extends a connection beyond its absolute limit. */
+  connectedAt?: number;
+  renewedAt?: number;
   purgeAt?: Date;
   sealedCookies?: string;
 };
@@ -49,9 +52,35 @@ export type TronClassBindingDependencies = {
   login?: PuCampusGateway['loginTronClass'];
   now?: () => number;
   encryptionSecret?: string;
+  /** Test/ops override; defaults read TRONCLASS_BINDING_IDLE_HOURS / TRONCLASS_BINDING_MAX_DAYS. */
+  lifetime?: TronClassBindingLifetime;
 };
 
-export const TRONCLASS_BINDING_TTL_MS = 12 * 60 * 60 * 1000;
+export type TronClassBindingLifetime = { idleMs: number; maxMs: number };
+
+const HOUR_MS = 60 * 60 * 1000;
+/**
+ * Idle lifetime. Every school read that the stored session passes slides the
+ * deadline forward, so an actively used connection does not ask for the school
+ * password again. A connection left unused this long must log in again.
+ */
+export const TRONCLASS_BINDING_TTL_MS = 3 * 24 * HOUR_MS;
+/** Absolute lifetime from the password login; renewal never goes beyond it. */
+export const TRONCLASS_BINDING_MAX_TTL_MS = 14 * 24 * HOUR_MS;
+/** Renew only once the deadline moves this far, so reads do not write on every call. */
+export const TRONCLASS_BINDING_RENEW_STEP_MS = HOUR_MS;
+
+function boundedSetting(value: string | undefined, unitMs: number, min: number, max: number, fallback: number): number {
+  if (value === undefined || !/^\d{1,4}$/.test(value.trim())) return fallback;
+  const amount = Number(value.trim());
+  return amount >= min && amount <= max ? amount * unitMs : fallback;
+}
+
+export function readTronClassBindingLifetime(env: Record<string, string | undefined> = process.env): TronClassBindingLifetime {
+  const idleMs = boundedSetting(env.TRONCLASS_BINDING_IDLE_HOURS, HOUR_MS, 1, 14 * 24, TRONCLASS_BINDING_TTL_MS);
+  const maxMs = boundedSetting(env.TRONCLASS_BINDING_MAX_DAYS, 24 * HOUR_MS, 1, 30, TRONCLASS_BINDING_MAX_TTL_MS);
+  return { idleMs: Math.min(idleMs, maxMs), maxMs };
+}
 export const TRONCLASS_LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const TRONCLASS_OWNER_LOGIN_LIMIT = 6;
 export const TRONCLASS_ACCOUNT_LOGIN_LIMIT = 5;
@@ -133,6 +162,11 @@ function stored(snapshot: Snapshot, ownerKey: string): StoredBinding | null {
     !(row.userName === null || (typeof row.userName === 'string' && row.userName.length <= 200)) ||
     typeof row.expiresAt !== 'number' || !Number.isSafeInteger(row.expiresAt) || row.expiresAt <= row.updatedAt ||
     !Number.isFinite(new Date(row.expiresAt).getTime()) ||
+    // Rows written before renewal existed have no connectedAt; their login time is updatedAt.
+    !(row.connectedAt === undefined || (typeof row.connectedAt === 'number' && Number.isSafeInteger(row.connectedAt) &&
+      row.connectedAt > 0 && row.connectedAt <= row.updatedAt)) ||
+    !(row.renewedAt === undefined || (typeof row.renewedAt === 'number' && Number.isSafeInteger(row.renewedAt) &&
+      row.renewedAt > 0)) ||
     typeof row.sealedCookies !== 'string' || row.sealedCookies.length > 50_000)) unavailable();
   return row as StoredBinding;
 }
@@ -181,6 +215,7 @@ function assertRetentionEnabled(schedulerReady: boolean, closureReady: boolean):
 /** Owns independent LMS connections; never creates a school membership or an e-campus session. */
 export function createTronClassBindingService(dependencies: TronClassBindingDependencies = {}) {
   const now = dependencies.now ?? Date.now;
+  const lifetime = () => dependencies.lifetime ?? readTronClassBindingLifetime();
   const getStore = async (): Promise<TronClassBindingStore> => {
     const db = dependencies.db ?? await (dependencies.getStore ?? (async () =>
       (await getFirebaseAdmin())?.db as unknown as TronClassBindingStore ?? null))();
@@ -374,12 +409,13 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     }
     const timestamp = now();
     const revision = randomBytes(16).toString('hex');
+    const { idleMs } = lifetime();
     const row: StoredBinding = {
       ownerKey, schoolId: 'pu', revision, state: 'connected', account,
       userId: session.userId!,
       userName: typeof session.userName === 'string' ? [...session.userName].filter(character => !isControlCharacter(character)).join('').trim().slice(0, 200) || null : null,
-      updatedAt: timestamp, expiresAt: timestamp + TRONCLASS_BINDING_TTL_MS,
-      purgeAt: new Date(timestamp + TRONCLASS_BINDING_TTL_MS),
+      updatedAt: timestamp, connectedAt: timestamp, expiresAt: timestamp + idleMs,
+      purgeAt: new Date(timestamp + idleMs),
       sealedCookies: seal(ownerKey, revision, verifiedCookies),
     };
     await db.runTransaction(async (transaction) => {
@@ -467,7 +503,54 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     await readCurrent(ownerKey, revision, studentId);
   };
 
-  return { getStatus, connect, disconnect, requireBinding, assertCurrent };
+  /**
+   * Slide the deadline after the school accepted this exact stored session.
+   * The revision, sealed cookies and agent grant are kept: the verified school
+   * identity has not changed, so open pages and in-flight reads stay valid.
+   * Never resurrects a replaced, disconnected, closed or already expired row,
+   * never shortens a deadline, and never passes the absolute limit.
+   * Returns the deadline now in force, or null when this revision is not live.
+   */
+  const renew = async (ownerKey: string, revision: string): Promise<string | null> => {
+    checkedRevision(revision);
+    const { idleMs, maxMs } = lifetime();
+    const db = await getStore();
+    const ref = bindingRef(db, ownerKey);
+    return db.runTransaction(async (transaction) => {
+      const current = stored(await transaction.get(ref), ownerKey);
+      const at = now();
+      if (current?.state !== 'connected' || current.revision !== revision || !(current.expiresAt! > at)) return null;
+      const connectedAt = current.connectedAt ?? current.updatedAt;
+      const next = Math.min(at + idleMs, connectedAt + maxMs);
+      if (next - current.expiresAt! < TRONCLASS_BINDING_RENEW_STEP_MS) return new Date(current.expiresAt!).toISOString();
+      // updatedAt stays the login time: a same-account reconnect that started
+      // before this renewal must still be able to replace the credentials.
+      transaction.set(ref, {
+        ...current, connectedAt, renewedAt: Math.max(at, current.updatedAt), expiresAt: next, purgeAt: new Date(next),
+      });
+      return new Date(next).toISOString();
+    });
+  };
+
+  /**
+   * The school rejected this exact stored session. End it now so every device
+   * and tab sees the same status, and let retention remove the dead cookies.
+   */
+  const expire = async (ownerKey: string, revision: string): Promise<void> => {
+    checkedRevision(revision);
+    const db = await getStore();
+    const ref = bindingRef(db, ownerKey);
+    await db.runTransaction(async (transaction) => {
+      const current = stored(await transaction.get(ref), ownerKey);
+      const at = now();
+      if (current?.state !== 'connected' || current.revision !== revision || !(current.expiresAt! > at)) return;
+      const ended = Math.max(at, current.updatedAt + 1);
+      if (ended >= current.expiresAt!) return;
+      transaction.set(ref, { ...current, expiresAt: ended, purgeAt: new Date(ended) });
+    });
+  };
+
+  return { getStatus, connect, disconnect, requireBinding, assertCurrent, renew, expire };
 }
 
 export type TronClassBindingService = ReturnType<typeof createTronClassBindingService>;

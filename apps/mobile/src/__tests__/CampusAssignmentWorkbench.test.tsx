@@ -39,6 +39,7 @@ jest.mock('../screens/CampusAssignmentReminderAction', () => ({
   CampusAssignmentReminderAction: () => null,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 
 const now = Date.parse('2026-10-28T01:00:00Z');
 function snapshot(size = 30): CampusSenseSnapshot {

@@ -60,6 +60,7 @@ jest.mock('../../screens/LegacyAssignmentReminders', () => ({
   LegacyAssignmentReminders: () => null,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => null }));
 jest.mock('../../services/onDeviceSchoolContext', () => ({
   collectOnDeviceSchoolContext: (...args: unknown[]) => mockCollect(...args),
   formatOnDeviceSchoolPrompt: () => 'device context',

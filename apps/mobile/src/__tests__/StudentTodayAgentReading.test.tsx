@@ -44,6 +44,16 @@ jest.mock('../app/rootNavigation', () => ({
   isSchoolNavigationReady: () => true,
 }));
 jest.mock('../services/tronClassClient', () => ({ hasTCSession: jest.fn(async () => true) }));
+// 靜宜玩課雲 coursework on Today has its own coverage; here it is simply not connected.
+jest.mock('../hooks/useTronClassCoursework', () => ({
+  useTronClassCoursework: () => ({
+    phase: 'unavailable', owner: null, connection: null, snapshot: null, reconnect: false, error: '',
+    refresh: async () => undefined, ensure: async () => null,
+  }),
+}));
+jest.mock('../hooks/useTronClassAnnouncements', () => ({
+  useTronClassAnnouncements: () => ({ owner: null, digest: null, reading: false, error: '' }),
+}));
 jest.mock('../hooks/useTodayTimetableData', () => ({ useTodayTimetableData: () => mockTimetable }));
 jest.mock('../state/personalImportScope', () => ({ usePersonalImportScope: () => mockScope }));
 jest.mock('@react-navigation/native', () => ({

@@ -3,6 +3,16 @@ import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
 import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import {
+  TRONCLASS_ANNOUNCEMENT_MAX_COURSES,
+  TRONCLASS_ANNOUNCEMENTS_MAX,
+  TRONCLASS_ANNOUNCEMENTS_PER_COURSE,
+  clipTronClassAnnouncementContent,
+  compareTronClassAnnouncements,
+  type TronClassAnnouncementDigest,
+  type TronClassAnnouncementDigestError,
+  type TronClassAnnouncementDigestItem,
+} from '@campus/shared/src/tronClassAnnouncementDigest';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -39,7 +49,10 @@ const MAX_OVERVIEW_COURSES = 40;
 const READ_BUDGET_MS = 50_000;
 const MAX_FEED_ITEMS = 5_000;
 
-type BindingReader = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent'>;
+type BindingService = ReturnType<typeof createTronClassBindingService>;
+/** renew/expire are optional so narrow readers (tests, tools) keep a fixed-lifetime binding. */
+type BindingReader = Pick<BindingService, 'requireBinding' | 'assertCurrent'> &
+  Partial<Pick<BindingService, 'renew' | 'expire'>>;
 type Source = LmsReadonlySource;
 type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'otherActivities' | 'errors'>;
 type ReadStep = <T>(request: (options: LmsReadOptions) => Promise<T>) => Promise<T>;
@@ -388,6 +401,19 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         throw error;
       }
     };
+    let liveRevision: string | undefined;
+    // The school itself rejected the stored session. End the binding for
+    // every device and tab, so none keeps showing a dead "connected" state.
+    // Local expiry and replacement are already reflected in the stored row,
+    // so expire() is a no-op for them; it only shortens the live revision.
+    const endRejectedSession = (reason: unknown) => {
+      const rejected = reason instanceof NuniError
+        ? reason.code === 'TRONCLASS_RECONNECT_REQUIRED'
+        : classifySchoolReadError(reason) === 'session';
+      if (rejected && liveRevision && bindings.expire) {
+        void bindings.expire(ownerKey, liveRevision).catch(() => {});
+      }
+    };
     const operation = async (): Promise<T> => {
       try {
         active();
@@ -395,8 +421,13 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
         const check = () => checkBinding(binding.revision);
         await check();
+        liveRevision = binding.revision;
         const deniedStudentRoles = new Set<number>();
         const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)), deniedStudentRoles);
+        // The school accepted the stored session: keep this connection alive
+        // instead of asking for the school password again after a fixed time.
+        // Best effort; a failed renewal never fails or delays the read.
+        if (bindings.renew) void bindings.renew(ownerKey, binding.revision).catch(() => {});
         const errors: TronClassCourseIndexError[] = [];
         await check();
         try {
@@ -426,6 +457,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         let reason = error;
         try { rethrowSession(error); }
         catch (classified) { reason = classified; }
+        endRejectedSession(reason);
         throw stop(reason instanceof NuniError ? reason : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
       }
     };
@@ -785,4 +817,74 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       };
     }, signal, authorization, options.revision);
   };
+}
+
+// Known school statuses of courses that are not running now (see
+// tronClassCourseStatusLabel). An absent or unrecognised status is read, so a
+// format change cannot hide a running course's notices.
+const NOT_IN_PROGRESS_COURSE_STATUSES = new Set(['upcoming', 'completed', 'archived']);
+
+function isCourseInProgress(course: TronClassCourseSummary): boolean {
+  return !NOT_IN_PROGRESS_COURSE_STATUSES.has(course.status.trim().toLowerCase());
+}
+
+function digestAnnouncement(
+  item: TronClassSnapshot['announcements'][number], course: TronClassCourseSummary,
+): TronClassAnnouncementDigestItem {
+  return {
+    id: String(item.id), courseId: course.id, courseName: course.name, title: item.title,
+    content: clipTronClassAnnouncementContent(item.content), publishedAt: item.publishedAt,
+    href: item.href, source: item.source === 'activity' ? 'activity' : 'course',
+  };
+}
+
+/**
+ * Bounded all-course notice digest for home views. Reads only announcement
+ * feeds of in-progress courses through the shared identity, renewal and
+ * cancellation boundary; never reads homework or materials.
+ */
+export function createTronClassAnnouncementReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, revision: string, signal?: AbortSignal): Promise<TronClassAnnouncementDigest> =>
+    operation(ownerKey, async ({ binding, courses, errors: courseErrors, check, read, source, now }) => {
+      const inProgress = courses.filter(isCourseInProgress);
+      const selected = inProgress.slice(0, TRONCLASS_ANNOUNCEMENT_MAX_COURSES);
+      const errors: TronClassAnnouncementDigestError[] = [...courseErrors];
+      if (inProgress.length > TRONCLASS_ANNOUNCEMENT_MAX_COURSES) {
+        errors.push({ courseId: null, area: 'announcements',
+          message: `這次整理前 ${TRONCLASS_ANNOUNCEMENT_MAX_COURSES} 門進行中課程的公告；選擇個別課程可讀取該課完整公告。` });
+      }
+      // Results stay in course-index order, so equal dates keep a stable order.
+      const results: { items: TronClassAnnouncementDigestItem[]; errors: TronClassAnnouncementDigestError[] }[] = [];
+      let cursor = 0;
+      let stopped = false;
+      const worker = async () => {
+        try {
+          while (!stopped && cursor < selected.length) {
+            const index = cursor++;
+            const course = selected[index];
+            const contents = await readContents(source, binding.cookies, course, check, read,
+              { announcements: true, materials: false });
+            // One row per source notice, even if a feed repeats an ID with other text.
+            const ids = new Set<string>();
+            const items = contents.announcements.map(item => digestAnnouncement(item, course))
+              .filter(item => !ids.has(item.id) && !!ids.add(item.id))
+              .sort(compareTronClassAnnouncements).slice(0, TRONCLASS_ANNOUNCEMENTS_PER_COURSE);
+            results[index] = {
+              items,
+              errors: contents.errors.flatMap(error => error.area === 'announcements'
+                ? [{ courseId: error.courseId, area: 'announcements' as const, message: error.message }] : []),
+            };
+          }
+        } catch (error) { stopped = true; throw error; }
+      };
+      await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
+      for (const result of results) errors.push(...result.errors);
+      const announcements = results.flatMap(result => result.items)
+        .sort(compareTronClassAnnouncements).slice(0, TRONCLASS_ANNOUNCEMENTS_MAX);
+      return {
+        kind: 'announcements' as const, revision: binding.revision, fetchedAt: new Date(now()).toISOString(),
+        announcements, errors, partial: errors.length > 0,
+      };
+    }, signal, undefined, revision);
 }
