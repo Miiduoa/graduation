@@ -1026,7 +1026,9 @@ async def check_unsigned_today(page, campus='pu'):
     if needs_school:
         await expect(welcome.get_by_role('searchbox', name='搜尋校園', exact=True)).to_be_visible()
         await expect(welcome.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
-        await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_attribute(
+        # Choosing a campus is the card's only job; campus services sit beside it.
+        await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_count(0)
+        await expect(today.get_by_role('link', name='全部校園服務', exact=True)).to_have_attribute(
             'href', '/life?campus=all'
         )
         await expect(welcome.get_by_role('link', name='匯入我的課表', exact=True)).to_have_count(0)
@@ -1067,7 +1069,11 @@ async def check_unsigned_today(page, campus='pu'):
         }, destination
         assert not destination.fragment, destination
     await expect(page.get_by_role('link', name='登入', exact=True)).to_be_visible()
-    await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_be_visible()
+    # Guests set home preferences per campus, so they appear once a campus is chosen.
+    if needs_school:
+        await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_have_count(0)
+    else:
+        await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_be_visible()
     await expect(today.get_by_role('form', name='首頁安排偏好')).to_have_count(0)
     await check_primary_navigation(page, '今天', campus)
     await expect(page.get_by_role('heading', name='今天的校園日常')).to_have_count(0)
@@ -1229,23 +1235,19 @@ async def visit_fresh_directory(page, journey):
     await wait_for_campus_header(page, 'pu', '靜宜大學')
     document_start = await page.evaluate('performance.timeOrigin')
     if journey == 'life':
-        # Explore owns the primary tab. The real desktop workspace still links
-        # to the life directory: use that Next link so a fresh visit cannot pass
-        # merely because a document reload cleared the directory's memory.
-        viewport = page.viewport_size
-        try:
-            await page.set_viewport_size({'width': 1440, 'height': 1000})
-            link = page.get_by_role('navigation', name='工作工具', exact=True).get_by_role(
-                'link', name='校園生活', exact=True
-            )
-            await expect(link).to_be_visible()
-            destination = urlparse(await link.get_attribute('href'))
-            assert destination.path == '/life'
-            assert parse_qs(destination.query).get('campus') == ['pu']
-            await link.click()
-            await page.wait_for_url(lambda value: urlparse(value).path == '/life')
-        finally:
-            await page.set_viewport_size(viewport)
+        # Explore owns the primary tab and, like the app, opens the life
+        # directory from its 「全部校園服務」 link. Follow those Next links so a
+        # fresh visit cannot pass merely because a document reload cleared the
+        # directory's memory.
+        await navigation.get_by_role('link', name='探索', exact=True).click()
+        await page.wait_for_url(lambda value: urlparse(value).path == '/explore')
+        link = page.get_by_role('link', name='全部校園服務', exact=True)
+        await expect(link).to_be_visible()
+        destination = urlparse(await link.get_attribute('href'))
+        assert destination.path == '/life'
+        assert parse_qs(destination.query).get('campus') == ['pu']
+        await link.click()
+        await page.wait_for_url(lambda value: urlparse(value).path == '/life')
     else:
         assert journey == 'connect', journey
         await navigation.get_by_role('link', name='交流', exact=True).click()
@@ -1878,15 +1880,16 @@ async def main():
             starter = page.get_by_role('link', name='匯入我的課表', exact=True)
             await expect(starter).to_be_focused()
             await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nthu')
-            search = page.get_by_role('searchbox', name='搜尋校園服務', exact=True)
-            await search.fill('失物招領')
-            await search.press('Enter')
-            await page.wait_for_url('**/search?**')
+            # Searching lives in the header; the home links onward to the directory.
+            await expect(page.get_by_role('searchbox', name='搜尋校園服務', exact=True)).to_have_count(0)
+            directory = page.get_by_role('link', name='全部校園服務', exact=True)
+            await directory.focus()
+            await page.keyboard.press('Enter')
+            await page.wait_for_url(lambda value: urlparse(value).path == '/life')
             assert parse_qs(urlparse(page.url).query) == {
-                'school': ['NTHU'], 'schoolId': ['nthu'], 'campus': ['nthu'], 'q': ['失物招領'],
+                'school': ['NTHU'], 'schoolId': ['nthu'], 'campus': ['nthu'],
             }, page.url
-            await expect(page.locator('#service-search')).to_have_value('失物招領')
-            results.append('guest selects a school on the home page and opens the service directory with the original query and campus')
+            results.append('guest selects a school on the home page and opens the service directory with the newly selected campus')
             await goto_path(page, '/?campus=pu')
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')

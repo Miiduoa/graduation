@@ -109,10 +109,7 @@ export function TodayServiceShortcuts({
 }) {
   const Heading = headingLevel ?? (standalone ? 'h2' : 'h3');
   return (
-    <nav
-      className={styles.shortcuts + (standalone ? ' ' + styles.standalone : '')}
-      aria-label="常用校園服務"
-    >
+    <div className={styles.shortcuts + (standalone ? ' ' + styles.standalone : '')}>
       <div className={styles.shortcutHeading}>
         <Heading>校園服務</Heading>
         <Link
@@ -127,7 +124,8 @@ export function TodayServiceShortcuts({
           <CampusIcon name="arrow" size={16} />
         </Link>
       </div>
-      <div className={styles.shortcutGrid}>
+      {/* 導覽區只列四個常用服務；「全部校園服務」是通往目錄的連結，不算在內。 */}
+      <nav className={styles.shortcutGrid} aria-label="常用校園服務">
         {TODAY_SERVICE_SHORTCUTS.map((item) => (
           <Link
             key={item.destination}
@@ -139,7 +137,7 @@ export function TodayServiceShortcuts({
             <span>{item.label}</span>
           </Link>
         ))}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }

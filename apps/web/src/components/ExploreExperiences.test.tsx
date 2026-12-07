@@ -133,7 +133,7 @@ it('starts with campus services like the app and hands searching over to related
   expect(
     services.compareDocumentPosition(firstExample) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(within(services).getByRole('link', { name: '全部校園服務' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '全部校園服務' }).getAttribute('href')).toBe(
     '/life?campus=pu',
   );
   expect(within(services).getByRole('link', { name: '找教室，校園地圖' }).getAttribute('href')).toBe(
@@ -144,5 +144,6 @@ it('starts with campus services like the app and hands searching over to related
 
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '失物招領' } });
   expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '全部校園服務' })).toBeNull();
   expect(screen.getByRole('region', { name: '相關服務' })).toBeTruthy();
 });

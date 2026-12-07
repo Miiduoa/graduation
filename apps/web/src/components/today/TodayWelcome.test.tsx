@@ -21,9 +21,11 @@ it('starts with the actual timetable task and keeps four campus services navigab
     timetableHref,
   );
   const shortcuts = within(hero).getByRole('navigation', { name: '常用校園服務' });
-  const [directory, ...anchors] = within(shortcuts).getAllByRole('link');
-  expect(directory?.textContent).toBe('全部校園服務');
-  expect(directory?.getAttribute('href')).toBe('/life?campus=ntu');
+  const anchors = within(shortcuts).getAllByRole('link');
+  // The directory link sits beside the four everyday services, not inside their list.
+  const directory = within(hero).getByRole('link', { name: '全部校園服務' });
+  expect(shortcuts.contains(directory)).toBe(false);
+  expect(directory.getAttribute('href')).toBe('/life?campus=ntu');
   expect(anchors.map((anchor) => anchor.getAttribute('aria-label'))).toEqual([
     '找教室，校園地圖',
     '查公車，路線與到站時間',
