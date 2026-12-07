@@ -239,3 +239,43 @@ it('only lets same-school public names veto a sourced classroom code', () => {
   expect(resolve(null as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
   expect(resolve({} as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
 });
+
+
+// Source: official General Affairs venue directory, checked 2026-12-07:
+// https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
+it.each([
+  ['任垣樓電腦教室', 'pu-renyuan'],
+  ['任垣樓 電腦教室', 'pu-renyuan'],
+  ['至善樓大禮堂', 'pu-zhishan'],
+  ['至善樓 大禮堂', 'pu-zhishan'],
+  ['體育館羽球場', 'pu-gym'],
+  ['體育館桌球室', 'pu-gym'],
+  ['體育館１Ｆ健身中心', 'pu-gym'],
+  ['體育館 1F 健身中心', 'pu-gym'],
+])('locates published venue %s only at the existing outdoor hall %s', (query, id) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(result.matches[0].floor).toBeUndefined();
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['至善樓大禮堂303', '任垣樓電腦教室999', '體育館羽球場2F', '體育館1F健身中心入口'])(
+  'does not guess a room, floor or entrance from venue %s',
+  (query) => {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+  },
+);
+
+it('does not override an exact public venue name or accept a displaced hall', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhishan')!;
+  const stop = { ...point, id: 'test-stop', name: '至善樓大禮堂', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: stop.name, locations: [{ ...point, lat: point.lat + 0.02 }],
+  }).status).toBe('unmatched');
+});
