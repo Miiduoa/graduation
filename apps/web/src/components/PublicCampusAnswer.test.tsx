@@ -111,7 +111,14 @@ it('treats a failed request and stale data as unavailable instead of showing old
 it('reports that buses have stopped for the day', async () => {
   const ended = arrivals();
   if (ended.status === 'ready' && ended.kind === 'arrivals') {
-    ended.arrivals = ended.arrivals.map((row) => ({ ...row, status: 3, seconds: null }));
+    ended.arrivals = ['162', '301', '368', '326'].map((route, index) => ({
+      ...ended.arrivals[0]!,
+      id: String(index),
+      route,
+      destination: route === '162' ? '沙鹿' : '臺中車站',
+      status: 3,
+      seconds: null,
+    }));
   }
   transit.mockResolvedValue(ended);
   render(<PublicCampusAnswer phrase="查公車" schoolId="pu" />);
