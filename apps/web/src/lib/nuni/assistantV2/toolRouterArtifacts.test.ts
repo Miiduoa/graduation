@@ -697,6 +697,32 @@ describe('tool selection with the trained router', () => {
     expect(selectTools(question, false)).toEqual(generic);
   });
 
+  // An explicit refusal binds the router as it binds the first retriever (#1087): the router adds no
+  // reader of its own, so the learned layers leave the rule-selected tools unchanged.
+  it.each([
+    '別查我昨天購餐花了多少',
+    '別讀我昨天購餐花了多少',
+    '別再查我的購餐紀錄',
+    '別再去看我的購餐紀錄',
+    '別查我的行事曆',
+  ])('adds no reader of its own to an explicitly declined read: %s', (question) => {
+    expect(withinLearnedReadBoundary(question)).toBe(false);
+    expect(selectTools(question, false)).toEqual(generic);
+  });
+
+  it('treats a declined timetable read as outside the learned boundary', () => {
+    // The timetable readers here come from the rule layer's schedule route, which runs before
+    // either learned retriever; the router adds nothing on top of them.
+    expect(withinLearnedReadBoundary('別讀我的課表')).toBe(false);
+  });
+
+  it.each(['分別查我的購餐紀錄', '特別查我的購餐紀錄', '查我的購餐紀錄'])(
+    'still reads for an affirmative request that only looks like a refusal: %s', (question) => {
+      expect(withinLearnedReadBoundary(question)).toBe(true);
+      expect(selectTools(question, false)).toEqual([...generic, 'list_food_orders', 'get_food_order']);
+    },
+  );
+
   it('still adds its readers to a status question about an order already placed', () => {
     const question = '我送出去的餐點 request 店家處理到哪一步了？';
     expect(withinLearnedReadBoundary(question)).toBe(true);

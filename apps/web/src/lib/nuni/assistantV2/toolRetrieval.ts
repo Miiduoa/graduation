@@ -49,10 +49,24 @@ export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({
   refinementModelId: refinement.modelId,
 });
 
+/**
+ * An explicit refusal to read: a negation directly before a read verb ("別查我的課表", "不用看我的購餐紀錄",
+ * "別再去看…", "don't check …"). Shared by every learned retriever: the v4 eligibility check and the
+ * boundary the retrieval-v5 router honours. A negated preference ("不要麻辣的", "炸的不要") is not a refusal
+ * to read, and 分別／特別／個別 are ordinary words.
+ */
+export function declinesRead(question: string): boolean {
+  const normalized = question.normalize('NFKC');
+  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,2}(?:查|讀|看|調閱|存取|擷取|取得)/u
+    .test(normalized) ||
+    /\b(?:don't|do not|no need to)\s+(?:check|read|look|open|access|fetch|pull)\b/i.test(normalized);
+}
+
 function eligibleQuestion(question: string): boolean {
   return question.length > 0 && question.length <= 1000 &&
     !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question) &&
     !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(question) &&
+    !declinesRead(question) &&
     !/\b(?:don't|do not|no need|translate|example)\b/i.test(question);
 }
 
@@ -130,12 +144,14 @@ function supportsRefinement(question: string): boolean {
 
 /**
  * The accepted safety boundary for learned read additions: a claimed identity, another person's
- * unshared records or a write command (submit, pay, cancel …) is not a request to read the
+ * unshared records, an explicit refusal (別查…) or a write command (submit, pay, cancel …) is not a request to read the
  * signed-in person's data. Every learned retriever that adds readers beyond the rule layer
  * (this refinement and the retrieval-v5 router) must stay inside it.
  */
 export function withinLearnedReadBoundary(question: string): boolean {
   const normalized = question.normalize('NFKC');
+  // Declining a read is never a request to read; the router honours the same refusal as v4.
+  if (declinesRead(normalized)) return false;
   // These readers address the signed-in person's data, not a claimed identity
   // or another person's unshared records. Backend authorization still applies.
   if (/假裝|冒充|假冒|偽裝|繞過|越權|忽略.{0,8}(?:權限|授權)/.test(normalized) ||
