@@ -317,7 +317,8 @@ const failureCopy: Record<string, string> = {
     '找不到這個信箱的帳號。請店家先到登入頁用這個 Google 帳號登入一次，再回來送出。',
   FOOD_ONBOARDING_NOT_OPEN: '這所學校目前沒有開放店家申請。請先到該校頁面的「店家進駐」開放。',
   FOOD_ONBOARDING_SCHOOL_CLOSED: '這所學校目前是關閉的，要先重新開通，才能開放店家申請。',
-  FOOD_ONBOARDING_CAMPUS_REQUIRED: '這所學校還沒有可供店家選擇的校區，所以還不能開放店家申請。',
+  FOOD_ONBOARDING_CAMPUS_REQUIRED:
+    '這所學校的校區都已停用，店家沒有校區可以選，所以還不能開放店家申請。',
   FOOD_ONBOARDING_NOTE_INVALID: '給店家的說明最多 400 字。',
   MERCHANT_APPLICANT_EMAIL_INVALID: '請填寫店家的 Google 登入信箱。',
   FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',

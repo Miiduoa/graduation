@@ -47,7 +47,9 @@ it('opens a school for store applications and says what stores can now do', asyn
   );
   show();
   expect(await screen.findByText('尚未開放申請')).toBeTruthy();
-  expect(screen.getByText('這所學校還沒有可供店家選擇的校區。')).toBeTruthy();
+  expect(
+    screen.getByText('這所學校還沒有校區。開放申請時會先建立「主校區」，讓店家有校區可以選。'),
+  ).toBeTruthy();
   fireEvent.change(screen.getByLabelText('給店家的說明'), { target: { value: ' 限校內攤商 ' } });
   fireEvent.click(screen.getByRole('button', { name: '開放店家申請' }));
   expect(

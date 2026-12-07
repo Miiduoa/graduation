@@ -127,7 +127,9 @@ export function AdminSchoolStoreOnboarding({
           <p className={styles.muted}>
             {campuses.length
               ? `店家申請時可以選的校區：${campuses.map((campus) => campus.name).join('、')}。`
-              : '這所學校還沒有可供店家選擇的校區。'}
+              : current.open
+                ? '這所學校還沒有可供店家選擇的校區。'
+                : '這所學校還沒有校區。開放申請時會先建立「主校區」，讓店家有校區可以選。'}
           </p>
           {!canEdit && lockedHint && <p className={styles.muted}>{lockedHint}</p>}
           <fieldset disabled={!canEdit || mutation.busy || disabled}>
