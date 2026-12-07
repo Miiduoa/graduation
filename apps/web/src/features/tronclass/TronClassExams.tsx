@@ -67,8 +67,10 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
       if (request !== generation.current || current.signal.aborted) return;
       // A successful transport response must still match the requested course and
       // binding. Do not render or retain private rows from a mismatched response.
-      if (result.courseId !== scope.courseId || result.revision !== scope.revision ||
-        result.exams.some(item => item.courseId !== scope.courseId)) {
+      if (result.revision !== scope.revision) {
+        throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409, scope.revision);
+      }
+      if (result.courseId !== scope.courseId || result.exams.some(item => item.courseId !== scope.courseId)) {
         setRead({ scope, value: null, loading: false, error: '測驗資料與目前課程或連線不一致，請重新讀取。' });
         return;
       }
