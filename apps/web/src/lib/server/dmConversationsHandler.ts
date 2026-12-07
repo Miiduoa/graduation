@@ -53,6 +53,23 @@ function callerUnavailable(snapshot: any, requireCanonicalProfile: boolean) {
   return isAccountUnavailable(snapshot.data());
 }
 
+// Block records live at friendBlocks/{blockerUid}_{blockedUid}; only the blocker can create one.
+export function dmBlockRef(db: GroupFirestore, blockerUid: string, blockedUid: string) {
+  return db.collection('friendBlocks').doc(`${blockerUid}_${blockedUid}`);
+}
+
+// The ID joins two uids with '_', so two different pairs can produce the same ID.
+// A record counts only when its fields name this exact pair.
+export function isDmBlock(
+  snapshot: { exists: boolean; data(): { blockerUid?: unknown; blockedUid?: unknown } | undefined },
+  blockerUid: string,
+  blockedUid: string,
+) {
+  if (!snapshot.exists) return false;
+  const row = snapshot.data();
+  return row?.blockerUid === blockerUid && row?.blockedUid === blockedUid;
+}
+
 function inDmConversation(db: GroupFirestore, session: any, action: (context: any) => any, { allowMissing = false, requireCanonicalProfile = false } = {}) {
   const { uid, conversationId, schoolId, peerUid, messageId } = session;
   const thread = db.collection('conversations').doc(conversationId);
@@ -85,12 +102,18 @@ function inDmConversation(db: GroupFirestore, session: any, action: (context: an
       const callerSnap = await tx.get(caller);
       if (callerUnavailable(callerSnap, requireCanonicalProfile)) throw denied();
     } else {
-      // New DMs match main conversation create: caller school membership.
+      // New DMs match main conversation create: caller school membership, and the peer has not
+      // blocked the caller. A blocked person cannot start a new DM; existing DMs are unaffected.
       const senderMember = db.collection('schools').doc(schoolId).collection('members').doc(uid);
-      const [callerSnap, senderMembership] = await tx.getAll(caller, senderMember);
+      const [callerSnap, senderMembership, peerBlock] = await tx.getAll(
+        caller,
+        senderMember,
+        dmBlockRef(db, peerUid, uid),
+      );
       if (
         callerUnavailable(callerSnap, requireCanonicalProfile) ||
-        senderMembership.data()?.status !== 'active'
+        senderMembership.data()?.status !== 'active' ||
+        isDmBlock(peerBlock, peerUid, uid)
       )
         throw denied();
     }

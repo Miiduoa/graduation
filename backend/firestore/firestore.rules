@@ -1083,6 +1083,27 @@ service cloud.firestore {
           );
       }
 
+      // 封鎖紀錄 friendBlocks/{封鎖的人}_{被封鎖的人}。文件 ID 是兩個 uid 用底線接起來，
+      // 不同的兩個人可能接出同一個 ID，所以欄位也要對得上才算。
+      function blockedByMember(memberUid) {
+        let blockPath = /databases/$(database)/documents/friendBlocks/$(memberUid + '_' + request.auth.uid);
+        return exists(blockPath)
+          && get(blockPath).data.get('blockerUid', '') == memberUid
+          && get(blockPath).data.get('blockedUid', '') == request.auth.uid;
+      }
+
+      // 被封鎖的人不能和封鎖他的人開新的兩人對話；已經有的對話不受影響。
+      // 兩個人的對話，成員名單只能剛好兩筆：把同一個人重複填進去，不能用來繞過這項檢查。
+      function startsPairWithBlocker() {
+        let members = request.resource.data.memberIds;
+        return members is list
+          && members.toSet().size() == 2
+          && (
+            members.size() != 2
+            || blockedByMember(members[0] == request.auth.uid ? members[1] : members[0])
+          );
+      }
+
       allow read: if isSignedIn()
         && request.auth.uid in resource.data.memberIds;
       allow create: if isSignedIn()
@@ -1090,6 +1111,7 @@ service cloud.firestore {
         && request.resource.data.get('schoolId', '') != ''
         && request.resource.data.schoolId != null
         && isSchoolMember(request.resource.data.schoolId)
+        && !startsPairWithBlocker()
         && ownPresenceOnCreate('onlineUsers')
         && ownPresenceOnCreate('lastReadBy')
         && ownPresenceOnCreate('typingUsers');

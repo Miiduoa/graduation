@@ -10,6 +10,10 @@ const identity = { viewerUid: 'alice', schoolId: 'pu', peerUid: 'bob' };
 let store;
 let service;
 
+function block(blockerUid, blockedUid) {
+  return { schoolId: 'pu', blockerUid, blockedUid };
+}
+
 function prepare(data = {}, uid = 'alice') {
   return service.prepare({ auth: { uid }, data: { ...identity, ...data } });
 }
@@ -124,21 +128,102 @@ test.each([
   ['users/bob', { status: 'suspended', schoolId: '' }],
   ['users/bob', { status: 'deleted' }],
   ['users/bob', { accountDeletionInProgress: true }],
-  ['users/alice/blockedUsers/bob', {}],
-  ['users/bob/blockedUsers/alice', {}],
-  ['friendBlocks/alice_bob', {}],
+  // The older per-user list is not what the block button writes.
+  ['users/alice/blockedUsers/bob', { blockedUid: 'bob' }],
+  ['users/bob/blockedUsers/alice', { blockedUid: 'alice' }],
+  // Alice blocking Bob, or someone else blocking Alice, does not stop Alice from starting.
+  ['friendBlocks/alice_bob', block('alice', 'bob')],
+  ['friendBlocks/other_alice', block('other', 'alice')],
+  // A record at Bob's ID whose fields do not say "Bob blocked Alice" is not that block.
   ['friendBlocks/bob_alice', {}],
-])('peer account status and block records do not block first or existing DM at %s', async (path, value) => {
-  store.docs.set('users/alice', {});
-  store.docs.set(path, value);
+  ['friendBlocks/bob_alice', block('alice', 'bob')],
+  ['friendBlocks/bob_alice', block('bob', 'other')],
+  ['friendBlocks/bob_alice', block('other', 'alice')],
+])(
+  'peer account status, the older block list and blocks other than "the peer blocked the caller" do not stop a first or existing DM at %s %j',
+  async (path, value) => {
+    store.docs.set('users/alice', {});
+    store.docs.set(path, value);
+    expect(await prepare()).toEqual({ conversationId, peerUid: 'bob', exists: false });
+    expect(await send()).toEqual({ conversationId, messageId });
+    store.docs.set(path, value);
+    expect(await prepare()).toEqual({ conversationId, peerUid: 'bob', exists: true });
+    expect(await send({ messageId: 'next-text-message-000002' })).toEqual({
+      conversationId,
+      messageId: 'next-text-message-000002',
+    });
+  },
+);
+
+test('a person the peer has blocked cannot prepare or send a first DM, and nothing is created', async () => {
+  store.docs.set('friendBlocks/bob_alice', block('bob', 'alice'));
+  const before = [...store.docs];
+  await expect(prepare()).rejects.toMatchObject({ code: 'permission-denied' });
+  await expect(send()).rejects.toMatchObject({ code: 'permission-denied' });
+  expect([...store.docs]).toEqual(before);
+});
+
+test('the refusal for a blocked person reads the same as any other refusal', async () => {
+  store.docs.set('friendBlocks/bob_alice', block('bob', 'alice'));
+  const blocked = await send().catch((error) => error);
+  store.docs.delete('friendBlocks/bob_alice');
+  store.docs.delete('schools/pu/members/alice');
+  const notMember = await send().catch((error) => error);
+  expect(blocked.code).toBe('permission-denied');
+  expect([blocked.code, blocked.message]).toEqual([notMember.code, notMember.message]);
+});
+
+test('a block that lands after prepare still stops the first message', async () => {
+  expect(await prepare()).toEqual({ conversationId, peerUid: 'bob', exists: false });
+  store.docs.set('friendBlocks/bob_alice', block('bob', 'alice'));
+  await expect(send()).rejects.toMatchObject({ code: 'permission-denied' });
+  expect(store.docs.has(thread)).toBe(false);
+});
+
+test('removing the block lets the first DM through', async () => {
+  store.docs.set('friendBlocks/bob_alice', block('bob', 'alice'));
+  await expect(send()).rejects.toMatchObject({ code: 'permission-denied' });
+  store.docs.delete('friendBlocks/bob_alice');
   expect(await prepare()).toEqual({ conversationId, peerUid: 'bob', exists: false });
   expect(await send()).toEqual({ conversationId, messageId });
-  store.docs.set(path, value);
+});
+
+test('the person who blocked can still start the DM, and the blocked person can then reply in it', async () => {
+  store.docs.set('friendBlocks/bob_alice', block('bob', 'alice'));
+  const fromBob = { viewerUid: 'bob', peerUid: 'alice' };
+  expect(await prepare(fromBob, 'bob')).toEqual({ conversationId, peerUid: 'alice', exists: false });
+  expect(await send(fromBob, 'bob')).toEqual({ conversationId, messageId });
   expect(await prepare()).toEqual({ conversationId, peerUid: 'bob', exists: true });
   expect(await send({ messageId: 'next-text-message-000002' })).toEqual({
     conversationId,
     messageId: 'next-text-message-000002',
   });
+});
+
+test('a block added after the DM exists does not stop either side from sending', async () => {
+  await send();
+  store.docs.set('friendBlocks/bob_alice', block('bob', 'alice'));
+  expect(await prepare()).toEqual({ conversationId, peerUid: 'bob', exists: true });
+  expect(await send({ messageId: 'next-text-message-000002' })).toEqual({
+    conversationId,
+    messageId: 'next-text-message-000002',
+  });
+  expect(
+    await send({ viewerUid: 'bob', peerUid: 'alice', messageId: 'next-text-message-000003' }, 'bob'),
+  ).toEqual({ conversationId, messageId: 'next-text-message-000003' });
+});
+
+test('a block between two other people that happens to share the record ID does not count', async () => {
+  // friendBlocks/a_b_c is where "a blocked b_c" lives, and also where "a_b blocked c" lives.
+  for (const uid of ['a', 'b_c']) {
+    store.docs.set('users/' + uid, { schoolId: 'pu' });
+    store.docs.set('schools/pu/members/' + uid, { status: 'active' });
+  }
+  const pair = { viewerUid: 'b_c', peerUid: 'a', conversationId: 'dm_pu_a_b_c' };
+  store.docs.set('friendBlocks/a_b_c', block('a', 'b_c'));
+  await expect(send(pair, 'b_c')).rejects.toMatchObject({ code: 'permission-denied' });
+  store.docs.set('friendBlocks/a_b_c', block('a_b', 'c'));
+  expect(await send(pair, 'b_c')).toEqual({ conversationId: 'dm_pu_a_b_c', messageId });
 });
 
 test.each([
