@@ -9,11 +9,23 @@
 .intro {
   grid-column: 1;
   min-width: 0;
-  padding-block: 4px;
+  padding: clamp(18px, 2.4vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-soft);
+}
+
+.lead {
+  margin: 0;
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: var(--font-body-size);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .intro h2 {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   color: var(--text);
   font-size: var(--font-h2-size, 1.25rem);
   font-weight: 650;
@@ -159,36 +171,55 @@
 .shortcutGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 20px;
+  gap: 10px;
   min-width: 0;
 }
 
 .shortcut {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  min-height: 56px;
-  padding: 12px 2px;
-  border-top: 1px solid var(--border);
+  min-height: 68px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: var(--text);
   text-decoration: none;
   transition:
-    color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
     background-color var(--motion-fast) var(--ease-out);
 }
 
-.shortcut > svg {
+.shortcutIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--accent-soft);
   color: var(--brand);
 }
 
-.shortcut span {
-  display: block;
+.shortcutText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
   overflow-wrap: anywhere;
-  font-size: var(--font-body-sm-size);
+}
+
+.shortcutText strong {
+  font-size: var(--font-body-size);
   font-weight: 600;
-  line-height: 1.6;
+  line-height: 1.5;
+}
+
+.shortcutText small {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
 }
 
 .accountStep {
@@ -199,8 +230,7 @@
   justify-content: space-between;
   gap: 8px 24px;
   min-width: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  padding-inline: 4px;
 }
 
 .accountStep p {
@@ -239,7 +269,6 @@
 
 .standalone .shortcutGrid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 28px;
 }
 
 .welcome :is(a, input, button),
@@ -269,10 +298,15 @@
   }
 }
 
-@container welcome-shortcuts (max-width: 40rem) {
+@container welcome-shortcuts (max-width: 46rem) {
   .standalone .shortcutGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 20px;
+  }
+}
+
+@container welcome-shortcuts (max-width: 22rem) {
+  .shortcutText small {
+    display: none;
   }
 }
 
@@ -293,11 +327,11 @@
   .welcome .primary:hover {
     background: var(--brand2);
   }
-  .welcome .secondary:hover,
-  .shortcut:hover {
+  .welcome .secondary:hover {
     color: var(--brand);
   }
   .shortcut:hover {
+    border-color: var(--brand);
     background: var(--bg-soft);
   }
   .serviceSearch button:hover {
@@ -327,7 +361,7 @@
     border-color: ButtonText;
   }
   .shortcut,
-  .accountStep {
+  .intro {
     border-color: CanvasText;
   }
   .searchField,

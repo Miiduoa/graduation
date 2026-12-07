@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchoolSelector } from './SchoolSelector';
 
@@ -256,4 +256,43 @@ it('closes the school picker without changing the selected school', () => {
   expect(details.open).toBe(false);
   expect(selection.selectSchool).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(details.querySelector('summary'));
+});
+
+it('offers schools with live services in one tap on the timetable setup, until a search starts', () => {
+  selection.selectedSchool = null;
+  selection.selectedSchoolId = null;
+  const onChoose = vi.fn();
+  render(<SchoolSelector variant="timetable" onChoose={onChoose} />);
+  const quick = within(screen.getByRole('group', { name: '已開通校務的校園' }));
+  expect(quick.getAllByRole('button').map((button) => button.textContent)).toEqual(['靜宜大學']);
+
+  // Typing replaces the shortcut with search results, so a school is never listed twice.
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋校園' }), { target: { value: '靜宜' } });
+  expect(screen.queryByRole('group', { name: '已開通校務的校園' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: /靜宜大學/ })).toHaveLength(1);
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋校園' }), { target: { value: '' } });
+
+  fireEvent.click(screen.getByRole('button', { name: '靜宜大學' }));
+  expect(onChoose).toHaveBeenCalledWith('pu');
+  expect(selection.selectSchool).toHaveBeenCalledWith('pu');
+});
+
+it('keeps the one-tap shortcut out of the header picker and out of a directory where every school is live', () => {
+  selection.selectedSchool = null;
+  selection.selectedSchoolId = null;
+  const { unmount } = render(<SchoolSelector />);
+  expect(screen.queryByRole('group', { name: '已開通校務的校園' })).toBeNull();
+  unmount();
+
+  const original = selection.schools.slice();
+  selection.schools.push(
+    ...['a', 'b', 'c', 'd'].map((id) => ({ id, name: `合成校園 ${id}`, shortName: id, status: 'open' })),
+  );
+  try {
+    render(<SchoolSelector variant="timetable" />);
+    expect(screen.queryByRole('group', { name: '已開通校務的校園' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: '瀏覽校園' })).toBeTruthy();
+  } finally {
+    selection.schools.splice(0, selection.schools.length, ...original);
+  }
 });

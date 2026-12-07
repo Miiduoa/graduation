@@ -66,7 +66,7 @@ export function AssistantWorkspaceEntry({
   return (
     <section className={styles.starter} aria-labelledby={`${id}-title`}>
       <div className={styles.starterHeading}>
-        <h2 id={`${id}-title`}>詢問助理</h2>
+        <h2 id={`${id}-title`}>{workspace.guest ? '想知道什麼，直接問' : '詢問助理'}</h2>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
       </div>
       <form

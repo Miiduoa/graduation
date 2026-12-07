@@ -6,7 +6,10 @@ import Link from 'next/link';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
 import { SchoolSelector } from '@/components/SchoolSelector';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
-import { TODAY_SERVICE_SHORTCUTS } from '@campus/shared/src/todayServiceShortcuts';
+import {
+  TODAY_SERVICE_SHORTCUTS,
+  TODAY_TIMETABLE_SETUP_DETAIL,
+} from '@campus/shared/src/todayServiceShortcuts';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { loginHref } from '@/lib/navigation';
 import styles from './TodayWelcome.module.css';
@@ -53,6 +56,9 @@ export function TodayWelcome({
     <section className={styles.welcome} aria-labelledby="today-welcome-title">
       <div className={styles.intro}>
         <h2 id="today-welcome-title">{title}</h2>
+        {!needsSchool && !hasTimetable && (
+          <p className={styles.lead}>{TODAY_TIMETABLE_SETUP_DETAIL}</p>
+        )}
         {showPicker && (
           <SchoolSelector variant="timetable" onChoose={onSchoolChoose} />
         )}
@@ -158,8 +164,13 @@ export function TodayServiceShortcuts({
             className={styles.shortcut}
             aria-label={`${item.label}，${item.detail}`}
           >
-            <CampusIcon name={shortcutIcons[item.destination]} size={22} />
-            <span>{item.label}</span>
+            <span className={styles.shortcutIcon}>
+              <CampusIcon name={shortcutIcons[item.destination]} size={20} />
+            </span>
+            <span className={styles.shortcutText}>
+              <strong>{item.label}</strong>
+              <small>{item.detail}</small>
+            </span>
           </Link>
         ))}
       </div>

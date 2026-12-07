@@ -36,11 +36,12 @@
   border: 1px solid var(--control-border);
   border-radius: 22px;
   background: var(--surface);
+  box-shadow: var(--shadow-lg);
   transition: border-color var(--motion-fast) var(--ease-out);
 }
 
 .starterComposer:focus-within {
-  border-color: var(--text);
+  border-color: var(--brand);
 }
 
 .starterComposer textarea {
@@ -103,11 +104,11 @@
   min-height: 44px;
   max-width: 100%;
   margin-inline-start: auto;
-  padding: 10px 18px;
+  padding: 10px 20px;
   border: 1px solid transparent;
-  border-radius: 12px;
-  background: var(--text);
-  color: var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--on-brand);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
@@ -172,10 +173,10 @@
   min-width: 0;
   min-height: 44px;
   max-width: 100%;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: var(--font-body-sm-size);
@@ -341,7 +342,7 @@
   }
 
   .composerFooter button:not(:disabled):hover {
-    background: color-mix(in srgb, var(--text) 88%, var(--bg));
+    background: var(--brand2);
   }
 }
 

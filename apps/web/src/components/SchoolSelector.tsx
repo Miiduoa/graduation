@@ -10,6 +10,7 @@ import { Input, Select } from './ui/Input';
 import styles from './SchoolSelector.module.css';
 
 const INITIAL_MATCHES = 5;
+const QUICK_CHOICES = 4;
 
 function SchoolResultList({
   schools,
@@ -95,6 +96,12 @@ export function SchoolSelector({
       : null;
   const visible = pinned ? [pinned, ...results] : results;
   const hasMatches = Boolean(needle && results.length);
+  // Schools whose services are live are one tap away while nothing is typed.
+  const live = selection.schools.filter((school) => school.status !== 'not-open');
+  const quick =
+    variant === 'timetable' && !needle && !selection.selectedSchoolId && live.length <= QUICK_CHOICES
+      ? live
+      : [];
   const pending = selection.loading || selection.catalogStatus === 'loading';
   const unresolvedLabel = pending
     ? '確認校園中…'
@@ -145,6 +152,21 @@ export function SchoolSelector({
         </p>
       ) : (
         <>
+          {quick.length > 0 && (
+            <div className={styles.quick} role="group" aria-label="已開通校務的校園">
+              {quick.map((school) => (
+                <button
+                  key={school.id}
+                  type="button"
+                  className={styles.quickSchool}
+                  onClick={() => chooseSchool(school.id)}
+                >
+                  <span>{school.name}</span>
+                  <CampusIcon name="arrow" size={16} />
+                </button>
+              ))}
+            </div>
+          )}
           <Input
             ref={search}
             label="搜尋校園"
