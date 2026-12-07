@@ -65,6 +65,13 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
     try {
       const result = await scope.client.exams(scope.courseId, current.signal, scope.revision);
       if (request !== generation.current || current.signal.aborted) return;
+      // A successful transport response must still match the requested course and
+      // binding. Do not render or retain private rows from a mismatched response.
+      if (result.courseId !== scope.courseId || result.revision !== scope.revision ||
+        result.exams.some(item => item.courseId !== scope.courseId)) {
+        setRead({ scope, value: null, loading: false, error: '測驗資料與目前課程或連線不一致，請重新讀取。' });
+        return;
+      }
       setRead({ scope, value: result, loading: false, error: '' });
     } catch (reason) {
       if (request !== generation.current || current.signal.aborted) return;
