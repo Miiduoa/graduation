@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { augmentReadToolSelection, augmentRefinedToolSelection, augmentToolSelection, type ToolRetrievalLabel, type ToolRetrievalModel } from './toolRetrieval';
+import { augmentReadToolSelection, augmentRefinedToolSelection, augmentToolSelection, withinLearnedReadBoundary, type ToolRetrievalLabel, type ToolRetrievalModel } from './toolRetrieval';
 
 const fallback = ['get_today_context', 'propose_open_page'];
 const fixture = (labels: ToolRetrievalLabel[]): ToolRetrievalModel => ({
@@ -22,15 +22,22 @@ describe('additive retrieval refinement', () => {
     '別去讀我的購餐紀錄 QA',
     '別 幫我 查我的購餐紀錄 QA',
     '別再去看我的購餐紀錄 QA',
+    'don’t read my food orders QA',
+    'Don’t access my calendar QA',
+    'don’t fetch my schedule QA',
+    'don’t check my orders QA',
+    "don't read my food orders QA",
   ])('does not let either learned model expand a declined read: %s', question => {
+    expect(withinLearnedReadBoundary(question)).toBe(false);
     const candidate = fixture(['food_orders']);
     expect(augmentToolSelection(question, fallback, candidate)).toEqual(fallback);
     expect(augmentRefinedToolSelection(question, fallback, candidate, candidate)).toEqual(fallback);
     expect(augmentReadToolSelection(question, fallback, candidate, candidate)).toEqual(fallback);
   });
 
-  it.each(['分別查我的購餐紀錄 QA', '特別查我的購餐紀錄 QA', '查我的購餐紀錄 QA'])(
+  it.each(['分別查我的購餐紀錄 QA', '特別查我的購餐紀錄 QA', '查我的購餐紀錄 QA', 'read my food orders QA', 'I’m checking my food orders QA'])(
     'does not mistake an affirmative read for a refusal: %s', question => {
+      expect(withinLearnedReadBoundary(question)).toBe(true);
       expect(augmentReadToolSelection(question, fallback, fixture(['food_orders']), fixture([])))
         .toContain('list_food_orders');
     },

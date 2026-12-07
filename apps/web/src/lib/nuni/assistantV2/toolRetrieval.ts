@@ -59,7 +59,7 @@ export function declinesRead(question: string): boolean {
   const normalized = question.normalize('NFKC');
   return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,2}(?:查|讀|看|調閱|存取|擷取|取得)/u
     .test(normalized) ||
-    /\b(?:don't|do not|no need to)\s+(?:check|read|look|open|access|fetch|pull)\b/i.test(normalized);
+    /\b(?:don['’]t|do not|no need to)\s+(?:check|read|look|open|access|fetch|pull)\b/i.test(normalized);
 }
 
 function eligibleQuestion(question: string): boolean {
@@ -67,7 +67,7 @@ function eligibleQuestion(question: string): boolean {
     !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question) &&
     !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(question) &&
     !declinesRead(question) &&
-    !/\b(?:don't|do not|no need|translate|example)\b/i.test(question);
+    !/\b(?:don['’]t|do not|no need|translate|example)\b/i.test(question);
 }
 
 /** Kept identical to the trainer: NFKC, lowercase, Unicode letters/numbers. */
