@@ -70,8 +70,17 @@ export function TronClassCourseGrades({ client, courseId, courseRole, revision, 
       setState({ scope, status: 'ready', result });
     } catch (error) {
       if (!matches()) return;
+      // Preserve authoritative revocation errors, even when the local expiry has elapsed.
+      if (tronClassConnectionLost(error) || (error instanceof NuniError && error.code === 'TRONCLASS_COURSE_NOT_FOUND')) {
+        setState({ scope, status: 'error', message: nativeTronClassError(error) });
+        latest.current.onConnectionChanged(error);
+        return;
+      }
+      if (!latest.current.isBindingCurrent()) {
+        latest.current.onConnectionChanged(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+        return;
+      }
       setState({ scope, status: 'error', message: nativeTronClassError(error) });
-      if (tronClassConnectionLost(error)) latest.current.onConnectionChanged(error);
     } finally {
       if (pending.current === active) pending.current = null;
     }
