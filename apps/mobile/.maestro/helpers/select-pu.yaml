@@ -1,9 +1,9 @@
 appId: ${APP_ID}
 ---
-# Fresh landing already shows the picker; scrolling a visible row out of the
-# viewport is what made 02_authentication time out with the control on screen.
-# Avoid centering: settings can expose the row at the viewport bottom, and
-# centering may move it beneath the sticky header.
+# 選校控制在「我的」分頁登入頁的帳號卡片下方，剛開啟時通常在視窗外。
+# 五分頁殼層的底部分頁列佔住畫面下緣（iPhone 15 約 y 784–840）；不帶起點的
+# swipe 會從 y≈786 起手、按在分頁列上而完全不捲動。所以每次滑動都從登入頁
+# 捲動區內起手。不要置中：置中可能把控制移到標題列或分頁列底下。
 - hideKeyboard
 # A failed scrollUntilVisible aborts the flow before its opposite-direction
 # fallback. Probe both directions with at most four swipes, stopping once
@@ -17,7 +17,10 @@ appId: ${APP_ID}
               id: school-picker-open
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: UP
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - repeat:
@@ -29,19 +32,22 @@ appId: ${APP_ID}
               id: school-picker-open
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: DOWN
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - extendedWaitUntil:
     visible:
       id: school-picker-open
     timeout: 15000
-# 04_events tapped the control at y≈822 on an 874-tall screen; that is the
-# home-indicator band, so the sheet never opened. Lift it out of that band
-# without centering (centering from y≈739 made Maestro lose the control).
+# 控制剛露出時可能壓在底部分頁列或 home indicator 區（舊版 04_events 曾點在
+# y≈822 而沒開啟選單）。從捲動區內起手往上抬一小段，不置中（置中曾讓 Maestro
+# 找不到控制）；起點必須在分頁列上方，否則這一下不會捲動。
 - swipe:
-    start: 50%, 88%
-    end: 50%, 68%
+    start: 50%, 78%
+    end: 50%, 58%
     duration: 400
 - waitForAnimationToEnd:
     timeout: 3000
@@ -107,7 +113,10 @@ appId: ${APP_ID}
               text: '目前瀏覽靜宜大學，選擇其他學校'
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: UP
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - repeat:
@@ -120,7 +129,10 @@ appId: ${APP_ID}
               text: '目前瀏覽靜宜大學，選擇其他學校'
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: DOWN
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - assertVisible:

@@ -18,6 +18,7 @@ tags:
 # A failed scrollUntilVisible aborts before the opposite direction can run, and
 # centering can move the row under the sticky header or into the home-indicator
 # band. Probe both directions with bounded swipes, matching select-pu.
+# 滑動從登入頁捲動區內起手：不帶起點的 swipe 會按在底部分頁列上而不捲動。
 - hideKeyboard
 - repeat:
     times: 4
@@ -28,7 +29,10 @@ tags:
               id: school-picker-open
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: UP
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - repeat:
@@ -40,7 +44,10 @@ tags:
               id: school-picker-open
           commands:
             - swipe:
+                from:
+                  id: login-landing-scroll
                 direction: DOWN
+                duration: 400
             - waitForAnimationToEnd:
                 timeout: 2500
 - extendedWaitUntil:
