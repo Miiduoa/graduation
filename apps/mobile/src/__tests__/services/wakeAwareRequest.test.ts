@@ -124,4 +124,19 @@ describe('shared wake request lifecycle in the mobile test runtime', () => {
       expect(jest.getTimerCount()).toBe(0);
     },
   );
+
+  it.each([405, 410, 412, 415, 451, 499])(
+    'does not repeat HTTP %i and releases resources despite transport-like error text',
+    async (status) => {
+      const caller = new AbortController();
+      const remove = jest.spyOn(caller.signal, 'removeEventListener');
+      const error = { status, message: 'network request failed', cause: new Error('timeout') };
+      const run = jest.fn(async () => { throw error; });
+
+      await expect(withWakeRetry(run, { externalSignal: caller.signal })).rejects.toBe(error);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    },
+  );
 });
