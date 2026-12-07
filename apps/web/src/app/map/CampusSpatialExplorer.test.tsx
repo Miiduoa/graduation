@@ -655,6 +655,9 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+// Each case checks 58 search values through jsdom with coverage enabled. Locally a case
+// takes about 2 s; the CI coverage run took 5.2 to 5.5 s for two of them, past the default
+// 5 s limit. The explicit budget only bounds a hang; the assertions are unchanged.
 it.each([
   { school: 'pu', variant: 'verified', matches: true },
   { school: 'pu', variant: 'displaced', matches: false },
@@ -706,7 +709,7 @@ it.each([
     expect(dialog.getByText(/依圖書館公開樓層總覽整理/).textContent).toContain('未查證室內座標、入口或通行路線');
   }
   expect(onSelect).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it.each(['pu', 'other-school'])('offers the official classroom reference only on an unmatched Providence search (%s)', async (school) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
