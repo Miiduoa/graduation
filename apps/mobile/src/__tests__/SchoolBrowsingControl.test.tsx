@@ -75,13 +75,13 @@ test('the masthead pill names the campus, opens the same picker, and ticks only 
   expect(pill.props.accessibilityLabel).toBe('目前瀏覽埔里學院，選擇其他學校');
   expect(view.getByText('埔里學院')).toBeTruthy();
   fireEvent.press(pill);
-  await view.findByText('5 所學校 · 點選後切換公開資訊');
-  // The switching note the inline control shows moves into the sheet.
-  expect(view.getByText('切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。')).toBeTruthy();
+  await view.findByText('5 所學校');
+  // Name-only picker (#1055): the sheet carries no switching note.
+  expect(view.queryByText('切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。')).toBeNull();
   fireEvent.press(view.getByTestId('school-picker-option-puli'));
   expect(mockHaptics.selection).not.toHaveBeenCalled();
   fireEvent.press(view.getByTestId('school-picker-open'));
-  await view.findByText('5 所學校 · 點選後切換公開資訊');
+  await view.findByText('5 所學校');
   fireEvent.press(view.getByTestId('school-picker-option-ntu'));
   expect(mockHaptics.selection).toHaveBeenCalledTimes(1);
   expect(mockSetSelection).toHaveBeenLastCalledWith(expect.objectContaining({ schoolId: 'ntu' }));

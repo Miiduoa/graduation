@@ -19,8 +19,10 @@ vi.mock('./SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: () => nu
 
 const source = '/explore?campus=pu&category=work&workContext=teacher&q=%E6%8E%88%E8%AA%B2';
 function go(href: string) { window.history.replaceState(null, '', href); }
+// Name-only rows (#1055): example rows no longer carry a related-service link; the
+// matching service is listed in the 服務 region instead.
 function relatedService() {
-  return within(screen.getByRole('region', { name: '相關服務' })).getAllByRole('link')[0]!;
+  return within(screen.getByRole('region', { name: '服務' })).getAllByRole('link')[0]!;
 }
 function Fixture({ scope = 'alice-pu' }: { scope?: string }) {
   return <DirectoryVisitProvider scope={scope}>
