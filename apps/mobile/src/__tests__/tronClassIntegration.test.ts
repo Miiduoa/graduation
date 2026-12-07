@@ -687,12 +687,13 @@ it('reads course exams read-only and refuses another course, binding or an unexp
   expect(request.mock.calls[0][0]).toEqual({ action: 'exams', courseId: 10, revision });
   for (const bad of [
     { ...reply, courseId: 11 },
-    { ...reply, revision: 'b'.repeat(32) },
     { ...reply, exams: [{ ...row, courseId: 11 }] },
   ]) {
     request.mockResolvedValueOnce(bad);
     await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_EXAM_SCOPE_MISMATCH' });
   }
+  request.mockResolvedValueOnce({ ...reply, revision: 'b'.repeat(32) });
+  await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   request.mockRejectedValueOnce(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
   await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   for (const bad of [
