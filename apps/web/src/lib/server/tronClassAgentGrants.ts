@@ -79,8 +79,13 @@ export function createTronClassAgentGrantService(dependencies: {
     }
     // A revision identifies one immutable verified school session. Reject a
     // same-revision identity or expiry mutation rather than using stale consent.
+    // The one exception is renewal: reading coursework slides the same session's
+    // expiry forward and records renewedAt, keeping its cookies and consent.
+    const verifiedExpiry = Date.parse(binding.expiresAt);
+    const renewed = typeof value.renewedAt === 'number' && Number.isSafeInteger(value.renewedAt) &&
+      value.expiresAt > verifiedExpiry;
     if (value.revision !== binding.revision || value.account !== binding.account ||
-      value.userId !== binding.userId || value.expiresAt !== Date.parse(binding.expiresAt)) {
+      value.userId !== binding.userId || (value.expiresAt !== verifiedExpiry && !renewed)) {
       fail(409, 'TRONCLASS_BINDING_CHANGED');
     }
     return value;
