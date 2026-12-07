@@ -52,7 +52,11 @@ export function TronClassCourseGrades({ client, courseId, revision, courseRole, 
     }).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
       setRead({ scope, phase: 'error', message: tronClassErrorMessage(reason) });
-      if (reason instanceof TronClassRequestError && isTronClassActorRevoked(reason.code)) connectionChanged.current(reason);
+      if (reason instanceof TronClassRequestError &&
+        (isTronClassActorRevoked(reason.code) || reason.code === 'TRONCLASS_COURSE_NOT_FOUND')) {
+        // A confirmed course removal retires the parent coursework view, just as exams do.
+        connectionChanged.current(reason);
+      }
     });
     return () => controller.abort();
   }, [scope]);
