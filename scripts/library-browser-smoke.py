@@ -158,7 +158,7 @@ async def main():
             before = len(catalog_requests)
             await search.press('Enter')
             await expect(page.get_by_role('form', name='搜尋本校館藏')).to_have_count(0)
-            await expect(page.get_by_role('button', name='直接搜尋本校館藏 ↗')).to_have_count(0)
+            await expect(page.get_by_role('button', name=new_tab('直接搜尋本校館藏'))).to_have_count(0)
             await expect(page.get_by_text('請前往校方館藏網站搜尋。可先在這裡輸入並複製關鍵字，開啟後再貼上。')).to_be_visible()
             await expect(search).to_have_value('護理 & 健康')
             assert len(catalog_requests) == before and len(context.pages) == 1
@@ -174,7 +174,7 @@ async def main():
             await page.get_by_role('combobox', name='瀏覽校園', exact=True).select_option('ncue')
             await expect(page.get_by_text('國立彰化師範大學圖書與資訊處', exact=True)).to_be_visible()
             await expect(page.get_by_label('想找的書或關鍵字', exact=True)).to_have_value('')
-            await expect(page.get_by_role('button', name='直接搜尋本校館藏 ↗')).to_be_disabled()
+            await expect(page.get_by_role('button', name=new_tab('直接搜尋本校館藏'))).to_be_disabled()
             await expect(page.get_by_role('link', name=new_tab('前往官方館藏入口'))).to_have_attribute('href', 'https://webpacx.ncue.edu.tw/')
             assert await page.locator('form[aria-label="搜尋本校館藏"] input[type="hidden"]').count() == 0
             checks.append('changing the campus through the real header control clears the previous query and search payload')
