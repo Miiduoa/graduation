@@ -33,6 +33,7 @@ _2026-11-08 擷取的 nuni.tw 公開訪客畫面。下方功能以本儲存庫 m
 | 任務續接           | 保存計畫、核對來源變動，重新開啟 App 後查核已嘗試的行程    | [保存計畫](docs/evidence/agent-saved-plans/README.md) · [手機恢復](docs/assistant/2026-11-08-mobile-task-recovery.md) |
 | 課業紀錄查詢       | 查看確切作業、測驗與本人紀錄，接續原課程頁                 | [手機操作路徑](apps/mobile/DEMO.md)                                                                                   |
 | 校園服務接續       | 依目前帳號與校園找到服務，使用可用的原生頁或網站入口       | [共用服務目錄](docs/assistant/2026-11-07-service-connections.md)                                                      |
+| 免登入校園問答     | Web 訪客免登入直接問餐廳、圖書館、公車、地點與本機課表     | [校園問答模組](apps/web/src/features/guide)                                                                           |
 
 手機的個人行程保存於目前帳號、校園所屬的裝置資料；Web 的確認執行另依平台 API 與功能設定啟用。服務目錄中的 43 個識別項目代表接通的入口，不代表每項都能直接代辦或已在各校開放。
 
