@@ -756,6 +756,35 @@ it('retires native exam rows and ignores an old binding error after switching re
   expect(await view.findByText('這門課目前沒有測驗。')).toBeTruthy();
 });
 
+it.each(['expired binding', 'retired client'] as const)('hides cached native exams and closes the school form on %s', async (reason) => {
+  let bindingCurrent = true;
+  let clientCurrent = true;
+  const exams = jest.fn(async () => courseExams);
+  const client = { isCurrent: () => clientCurrent, exams } as unknown as NativeTronClassClient;
+  const onAccessError = jest.fn();
+  const props = { visible: true, client, courseId: 10, revision, courseRole: 'student' as const,
+    isBindingCurrent: () => bindingCurrent, onAccessError };
+  const view = render(<TronClassCourseExams {...props} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  fireEvent.press(view.getByRole('button', { name: '在玩課雲查看：期中測驗' }));
+  const lateClose = view.UNSAFE_getByType(TronClassSchoolForm).props.onClose;
+  if (reason === 'expired binding') bindingCurrent = false;
+  else clientCurrent = false;
+  view.rerender(<TronClassCourseExams {...props} />);
+  expect(view.queryByText('已作答 · TronClass 成績 86')).toBeNull();
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  expect(view.getByText('課務連線已變更，請返回重新確認。')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '重新讀取測驗' })).toBeNull();
+  await act(async () => { lateClose(); });
+  expect(exams).toHaveBeenCalledTimes(1);
+  if (reason === 'expired binding') {
+    expect(onAccessError).toHaveBeenCalledTimes(1);
+    expect(onAccessError).toHaveBeenCalledWith(expect.objectContaining({ code: 'TRONCLASS_RECONNECT_REQUIRED' }));
+  } else {
+    expect(onAccessError).not.toHaveBeenCalled();
+  }
+});
+
 it('waits for the tab before reading and ignores a school page close after the course changes', async () => {
   const client = {
     isCurrent: () => true,
