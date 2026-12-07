@@ -372,7 +372,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                   >
                     <CampusIcon name="services" size={18} />
                     學校管理
-                    <CampusIcon name="arrow" size={16} />
+                    <CampusIcon name="chevron" size={16} />
                   </Link>
                 )}
                 {!checking && nuni.session?.isPlatformOperator && (
