@@ -17,6 +17,8 @@
  * No command takes the held-out set, by its path, through a link or as a copy under another name, and
  * `fresh` refuses a report that names it in one of those ways as a source; `--read-heldout` lets this one
  * comparison read it as --data, which was done once (reports/heldout.json).
+ * No name is given twice as --data, or twice as --near: of the files of each, a report records one digest
+ * under a name.
  * `invariants` checks the G4 invariants alone, for the training and validation rows.
  * `parity` compares the runtime with the Python reference: logits on the question the
  * router is given, the list selectTools() returns, and how each code point is read.
@@ -204,9 +206,10 @@ export async function refuseHeldoutPaths(files) {
   if (files.some((file) => leadsToHeldout(plan, file))) throw new Error(HELDOUT_REFUSAL);
 }
 
-/** Every input file is read here, once: its digest, and the text of the bytes the digest was taken of,
- * so what is parsed is what was checked. A file with the bytes of the held-out set is refused before any
- * of it is parsed, whatever it is called; only the one comparison that may read the set asks for it. */
+/** Every input file is read here, once for each time it is named: its digest, and the text of the bytes the
+ * digest was taken of, so what is parsed is what was checked. A file with the bytes of the held-out set is
+ * refused before any of it is parsed, whatever it is called; only the one comparison that may read the set
+ * asks for it. */
 async function readInput(plan, file, { heldout = 'refuse' } = {}) {
   const bytes = await readFile(file);
   const digest = sha256(bytes), isTheHeldoutSet = isHeldout(plan, repositoryName(file), digest);
@@ -225,6 +228,9 @@ const jsonl = (text) => text.split('\n').filter((line) => line.trim()).map((line
 async function readRows(files, { heldout = 'refuse' } = {}) {
   const plan = await readPlan();
   const named = files.map((file) => [path.resolve(file), repositoryName(file)]);
+  // One digest stands for a name in a report, so no name is taken twice: a pipe is empty the second time,
+  // and the digest of nothing would be recorded for the rows that were parsed. No file is opened before this.
+  if (new Set(named.map(([, name]) => name)).size !== named.length) throw new Error('a data file is given twice');
   const rows = [], fingerprints = {};
   let heldoutUsed = false;
   for (const [absolute, name] of named) {

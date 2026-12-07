@@ -18,6 +18,9 @@ file. The stand-in is not JSON, so a tool that parsed it before the check would 
 none of those calls gets as far as a bundle. For train.py the path and the digest it compares with are
 replaced, in this process, by those of a made-up file.
 
+A few tests are about what a report records and not about the held-out set: the digest of an input is that
+of the bytes that were parsed, and one name does not stand for two contents.
+
 The tests of train.py need the training environment (numpy and scipy); without it they are skipped.
 """
 import contextlib
@@ -325,6 +328,47 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
         # second read would be no JSON at all.
         done = self.run_script("evaluate.mjs", "fresh", "--report", pipe, stdin='{"made-up": true}\n')
         self.assertIn("records no sources", done.stdout, done.stderr)
+
+    def test_a_name_that_is_given_twice_is_refused(self):
+        """One digest stands for a name in a report. A pipe that is named twice is empty the second time, and
+        the report would record the digest of nothing for the rows that were parsed under that name."""
+        pipe = "/dev/stdin"
+        if not Path("/dev/fd").is_dir():   # the script is given a pipe of its own: this process may have no input
+            self.skipTest("no /dev/fd here")
+        row = '{"id": "made-up-2", "text": "y", "soft": {}}\n'
+        again = "/dev/./stdin"   # the same name once the path is normalised
+        twice = (["rules", "--data", pipe, "--data", pipe, "--output", self.output],
+                 ["rules", "--data", pipe, "--data", again, "--output", self.output],
+                 ["invariants", "--baseline", NO_COMMIT, "--data", pipe, "--data", pipe, "--output", self.output],
+                 ["compare", "--baseline", NO_COMMIT, "--data", pipe, "--data", pipe, "--output", self.output],
+                 ["compare", "--baseline", NO_COMMIT, "--data", self.rows, "--near", pipe, "--near", pipe,
+                  "--output", self.output],
+                 ["parity", "--data", pipe, "--data", pipe, "--python-scores", self.rows, "--output", self.output],
+                 ["drift", "--accepted", NO_COMMIT, "--data", pipe, "--data", pipe, "--output", self.output])
+        for arguments in twice:
+            done = self.run_script("evaluate.mjs", *arguments, stdin=row)
+            self.assertNotEqual(done.returncode, 0, arguments)
+            self.assertIn("a data file is given twice", done.stderr, arguments)
+            self.assertFalse(self.output.exists(), arguments)
+        # A file is not taken twice either, and it is not opened for that answer: a copy of the stand-in that
+        # is named twice is not what the command ends on.
+        copy = self.other / "rows-of-something.jsonl"
+        shutil.copy(self.standin, copy)
+        for name in (self.rows, copy):
+            for command in (["rules"], ["drift", "--accepted", NO_COMMIT]):
+                done = self.run_script("evaluate.mjs", *command, "--data", name, "--data", name,
+                                       "--output", self.output)
+                self.assertNotEqual(done.returncode, 0, (command, name))
+                self.assertIn("a data file is given twice", done.stderr, (command, name))
+                self.assertNotIn(REFUSAL, done.stderr, (command, name))
+        # Two names are two inputs: the same rows under another name get as far as being parsed. So does a
+        # pipe under a second name, where it is empty by then: no link is followed for a name.
+        for names in ((pipe, self.rows), (pipe, "/dev/fd/0", self.rows)):
+            done = self.run_script("evaluate.mjs", "rules", *(part for name in names for part in ("--data", name)),
+                                   "--output", self.output, stdin=self.rows.read_text(encoding="utf-8"))
+            self.assertNotEqual(done.returncode, 0, names)
+            self.assertNotIn("a data file is given twice", done.stderr, names)
+            self.assertIn("duplicate row ids", done.stderr, names)
 
     def test_a_source_that_a_report_names_is_looked_at_like_an_argument(self):
         """`fresh` opens the files a report names as its sources. They are not arguments, and one that leads
@@ -775,7 +819,8 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
 
     def test_an_input_that_is_named_twice_has_to_be_the_same_both_times(self):
         """One digest stands for an input in a report. A pipe that is named twice is empty the second time:
-        under one path, and under two paths, which a report would record under one name."""
+        under one path, and under two paths that resolve to one (another spelling of it, or a symbolic link
+        to it, as /dev/stdin is one to /dev/fd/0), which a report would record under one name."""
         if not Path("/dev/fd").is_dir():
             self.skipTest("no /dev/fd here")
         model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
@@ -794,6 +839,16 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                                  "--output", output)
             self.assertIn("read twice", str(failure.exception))
             self.assertFalse(output.exists())
+            # Through a symbolic link the two paths differ in more than their spelling: folding the `..` of
+            # a path does not make them one, the link has to be followed.
+            with self.subTest("a pipe through a symbolic link"):
+                pipe = self.piped(rows)
+                with self.assertRaises(SystemExit) as failure:
+                    self.run_command("scores", "--model", model, "--data", pipe,
+                                     "--data", link(os.symlink, pipe, Path(directory) / "pipe-link", self),
+                                     "--output", output)
+                self.assertIn("read twice", str(failure.exception))
+                self.assertFalse(output.exists())
             # A file that is named twice is the same both times, under one path and under two,
             file = Path(directory) / "rows.jsonl"
             file.write_bytes(rows)
@@ -801,8 +856,39 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                 self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--data", second,
                                                   "--output", output), 0)
                 self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
+            changed = rows + rows.replace(b"made-up", b"made-up-2")
+            with self.subTest("a file through a symbolic link"):
+                linked = link(os.symlink, file, Path(directory) / "rows-link.jsonl", self)
+                self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--data", linked,
+                                                  "--output", output), 0)
+                self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
+                # and a file that changed between two reads is refused under each of the three paths.
+                for second in (file, another_way(file), linked):
+                    self.train.INPUT_DIGESTS.clear()
+                    file.write_bytes(rows)
+                    self.train.read_input(file)
+                    file.write_bytes(changed)
+                    with self.assertRaises(SystemExit) as failure:
+                        self.train.read_input(second)
+                    self.assertIn("read twice", str(failure.exception), second)
+            # A second name of the file (a hard link) is a name of its own in a report: it is an entry of its
+            # own, with the digest of what was read under it.
+            with self.subTest("a second name of a file"):
+                second_name = link(os.link, file, Path(directory) / "rows-second-name.jsonl", self)
+                digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+                self.train.INPUT_DIGESTS.clear()
+                file.write_bytes(rows)
+                self.train.read_input(file)
+                file.write_bytes(changed)   # written in place: the second name is the same file still
+                self.train.read_input(second_name)
+                relative = self.train.relative
+                self.assertEqual(self.train.recorded([file, second_name]),
+                                 {relative(file): digest(rows), relative(second_name): digest(changed)})
             # and each command starts anew: the file may have changed since the command before.
-            file.write_bytes(rows + rows.replace(b"made-up", b"made-up-2"))
+            file.write_bytes(rows)
+            self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--output", output), 0)
+            self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 1)
+            file.write_bytes(changed)
             self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--output", output), 0)
             self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
 

@@ -735,7 +735,8 @@ describe('the evaluation scripts refuse the held-out set', () => {
 // of it among their sources, in the working tree and in a commit. The scratch tree holds a copy of the
 // scripts, a made-up file where the plan names the held-out set and a plan with the digest of that file. The
 // stand-in is not JSON, so a script that parsed it before the check would end in another way; and no call
-// gets as far as a bundle, which the scratch tree could not build.
+// gets as far as a bundle, which the scratch tree could not build. One case of the block is about the
+// reports and not about the held-out set: no name is taken twice as an input.
 describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-out set under any name', () => {
   // The real path of the temporary folder: node finds a script by its real path, and on some systems the
   // temporary folder is behind a link.
@@ -911,6 +912,42 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
     // second read would be no JSON at all.
     const report = piped(rows, ['fresh', '--report', '/dev/stdin']);
     expect([report.status, report.stdout.includes('records no sources')]).toEqual([1, true]);
+    expect(existsSync(output)).toBe(false);
+  }, 90_000);
+
+  // One digest stands for a name in a report, so no name is taken twice: a pipe is empty the second time,
+  // and the report would record the digest of nothing for the rows that were parsed under that name.
+  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('refuses a name that is given twice', () => {
+    const twice = [
+      ['rules', '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+      // The same name once the path is normalised.
+      ['rules', '--data', '/dev/stdin', '--data', '/dev/./stdin', '--output', output],
+      ['invariants', '--baseline', commit, '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+      ['compare', '--baseline', commit, '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+      ['compare', '--baseline', commit, '--data', rows, '--near', '/dev/stdin', '--near', '/dev/stdin', '--output', output],
+      ['parity', '--data', '/dev/stdin', '--data', '/dev/stdin', '--python-scores', rows, '--output', output],
+      ['drift', '--accepted', commit, '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+    ];
+    for (const parameters of twice) {
+      const done = piped(rows, parameters);
+      expect([parameters, done.status, done.stderr.includes('a data file is given twice')]).toEqual([parameters, 1, true]);
+    }
+    // A file is not taken twice either, and it is not opened for that answer: a copy of the stand-in that is
+    // named twice is not what the command ends on.
+    for (const file of [rows, copy]) {
+      for (const command of [['rules'], ['drift', '--accepted', commit]]) {
+        const done = run('evaluate.mjs', [...command, '--data', file, '--data', file, '--output', output]);
+        expect([command[0], file, done.status, done.stderr.includes('a data file is given twice'),
+          done.stderr.includes('this is the held-out set')]).toEqual([command[0], file, 1, true, false]);
+      }
+    }
+    // Two names are two inputs: the same rows under another name get as far as being parsed. So does a pipe
+    // under a second name, where it is empty by then: no link is followed for a name.
+    for (const names of [['/dev/stdin', rows], ['/dev/stdin', '/dev/fd/0', rows]]) {
+      const two = piped(rows, ['rules', ...names.flatMap((name) => ['--data', name]), '--output', output]);
+      expect([names, two.status, two.stderr.includes('a data file is given twice'), two.stderr.includes('duplicate row ids')])
+        .toEqual([names, 1, false, true]);
+    }
     expect(existsSync(output)).toBe(false);
   }, 90_000);
 

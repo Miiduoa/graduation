@@ -107,8 +107,9 @@ def refuse_heldout(paths) -> None:
 
 
 # The digest of every input of the command, taken by read_input() from the bytes it parsed and kept by the
-# file its path leads to: two paths can be one file, or one pipe, and a report has one name for both.
-# main() starts each command with none.
+# path it resolves to, with symbolic links and /dev/fd names followed: two spellings of one file, or of one
+# pipe, are one entry, as a report has one name for both. A second name of a file (a hard link) is an entry
+# of its own, as it has a name of its own in a report. main() starts each command with none.
 INPUT_DIGESTS: dict[str, str] = {}
 
 
@@ -125,14 +126,14 @@ def read_input(path: Path) -> str:
     if digest == heldout_sha256():
         raise SystemExit(HELDOUT_REFUSAL)
     if INPUT_DIGESTS.setdefault(str(Path(path).resolve()), digest) != digest:
-        # Named twice, under one path or under two, and other bytes the second time (a pipe, a file that
-        # was changed): one digest cannot stand for both.
+        # Named twice, under one path or under two that resolve to one, and other bytes the second time
+        # (a pipe, a file that was changed): one digest cannot stand for both.
         raise SystemExit("an input was read twice and was not the same both times: " + str(path))
     return data.decode("utf-8")
 
 
 def input_digest(path: Path) -> str:
-    """The digest of the bytes read_input() parsed for the file this path leads to. No input is opened
+    """The digest of the bytes read_input() parsed under the path this one resolves to. No input is opened
     again for it, so a path that was not read is an error here."""
     return INPUT_DIGESTS[str(Path(path).resolve())]
 
