@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTronClassClient, TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import type { TronClassCourseExams, TronClassExamItem } from '@/lib/tronClassIntegrationTypes';
 import { TronClassExams } from './TronClassExams';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const revision = 'a'.repeat(32);
 const exam = (value: Partial<TronClassExamItem>): TronClassExamItem => ({
@@ -98,10 +100,14 @@ describe('TronClass exams tab', () => {
     if (mismatch === 'course') foreign.courseId = 13;
     if (mismatch === 'revision') foreign.revision = 'b'.repeat(32);
     const read = vi.fn()
-      .mockResolvedValueOnce(list([exam({})]))
-      .mockResolvedValueOnce(foreign)
-      .mockResolvedValueOnce(list([exam({ title: '重新讀取成功', score: '72' })]));
-    const { onConnectionChanged } = setup(read, '', 'student');
+      .mockResolvedValueOnce(Response.json(list([exam({})])))
+      .mockResolvedValueOnce(Response.json(foreign))
+      .mockResolvedValueOnce(Response.json(list([exam({ title: '重新讀取成功', score: '72' })])));
+    vi.stubGlobal('fetch', read);
+    const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
+    const onConnectionChanged = vi.fn();
+    render(<TronClassExams client={client} revision={revision} courseId={12}
+      courseRole="student" query="" onConnectionChanged={onConnectionChanged} />);
     await screen.findByText('已作答 · TronClass 成績 87.5');
     fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
     expect((await screen.findByRole('alert')).textContent).toBe('測驗資料與目前課程或連線不一致，請重新讀取。');
@@ -171,12 +177,20 @@ describe('TronClass exams tab', () => {
   });
 
   it('hands a replaced binding back to the workspace and removes the previous rows', async () => {
-    const reason = new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更。', 409);
-    const read = vi.fn().mockResolvedValueOnce(list([exam({})])).mockRejectedValueOnce(reason);
-    const { onConnectionChanged } = setup(read);
+    const read = vi.fn().mockResolvedValueOnce(Response.json(list([exam({})])))
+      .mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_BINDING_CHANGED',
+        message: 'TronClass 連線已變更。' }, { status: 409 }));
+    vi.stubGlobal('fetch', read);
+    const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
+    const onConnectionChanged = vi.fn();
+    render(<TronClassExams client={client} revision={revision} courseId={12}
+      courseRole="student" query="" onConnectionChanged={onConnectionChanged} />);
     await screen.findByRole('heading', { name: '期中考' });
     fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
-    await waitFor(() => expect(onConnectionChanged).toHaveBeenCalledExactlyOnceWith(reason));
+    await waitFor(() => expect(onConnectionChanged).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409,
+    })));
     expect(screen.queryByRole('heading', { name: '期中考' })).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });
