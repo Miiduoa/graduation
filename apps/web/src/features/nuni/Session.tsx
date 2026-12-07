@@ -19,6 +19,7 @@ import {
 } from '@campus/shared/src/nuni';
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { forgetAllAssistantConsent } from '@/lib/assistantConsentPreference';
 
 type Session = NuniPrincipal & { context: string; assignmentFileSubmit?: boolean };
 type SessionState = {
@@ -246,6 +247,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     logoutActive.current = true;
     ++generation.current;
     clearTronClassSnapshotContinuity();
+    forgetAllAssistantConsent();
     verifiedIdentity.current = null;
     announce(expectedContext);
     setState({ session: null, loading: true, error: '', pendingLogout: true });

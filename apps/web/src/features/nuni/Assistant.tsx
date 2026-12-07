@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
@@ -18,6 +18,7 @@ import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessInte
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
+import { forgetAssistantConsent, rememberAssistantConsent, useRememberedAssistantConsent } from '@/lib/assistantConsentPreference';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
 import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
@@ -341,7 +342,11 @@ function V2Conversation({
   const followthrough = useOptionalAssistantFollowthrough({ context, accountId, schoolId });
   const conversation = useRef(crypto.randomUUID());
   const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
-  const [consent, setConsent] = useState(false);
+  // A remembered account grant applies until this conversation makes its own
+  // choice; revoking the grant elsewhere also withdraws it here.
+  const rememberedConsent = useRememberedAssistantConsent(accountId, fallback);
+  const [consentChoice, setConsentChoice] = useState<boolean | null>(null);
+  const consent = consentChoice ?? rememberedConsent;
   const [localQuestion, setLocalQuestion] = useState(initialDraft);
   const question = inlineDraft?.text ?? localQuestion;
   const setQuestion = inlineDraft?.setText ?? setLocalQuestion;
@@ -364,7 +369,8 @@ function V2Conversation({
   const [recoverableQuestion, setRecoverableQuestion] = useState('');
   const routeToken = useRef<string | undefined>(undefined);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
-  const revisionConsent = useRef(false);
+  const revisionConsent = useRef(consent);
+  useLayoutEffect(() => { revisionConsent.current = consent; }, [consent]);
   const revisionTurns = useRef(new Set<V2Turn>());
   const preciseRevisionTurns = useRef(new Set<V2Turn>());
   const selectionRevisionTurns = useRef(new Set<V2Turn>());
@@ -1601,7 +1607,17 @@ function V2Conversation({
       foodPickupEnabled={foodPickupEnabled}
       fallback={fallback}
       consent={consent}
-      onConsent={value => { revisionConsent.current = value; setConsent(value); }}
+      onConsent={value => { revisionConsent.current = value; setConsentChoice(value); }}
+      consentRemembered={accountId ? rememberedConsent : undefined}
+      onRememberConsent={accountId ? remember => {
+        if (remember) {
+          if (rememberAssistantConsent(accountId, fallback)) setConsentChoice(true);
+          return;
+        }
+        forgetAssistantConsent(accountId);
+        revisionConsent.current = false;
+        setConsentChoice(false);
+      } : undefined}
       question={question}
       onQuestion={setQuestion}
       turns={turns}

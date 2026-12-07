@@ -133,11 +133,58 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, 'locks');
 });
 
-it('describes that home drafts are confirmed before sending', () => {
+it('describes that a home Enter sends, asking for consent first when needed', () => {
   render(<Fixture />);
   const homeDraft = screen.getByLabelText('想完成的事');
   const hint = document.getElementById(homeDraft.getAttribute('aria-describedby')!);
-  expect(hint?.textContent).toBe('內容會先確認再送出');
+  expect(hint?.textContent).toBe('Enter 送出；需要時會先徵求同意，排程會先預覽');
+  expect(screen.getByRole('button', { name: '開啟助理' })).toBeTruthy();
+  fireEvent.change(homeDraft, { target: { value: '協助我思考報告的開場' } });
+  expect(screen.getByRole('button', { name: '傳送給助理' })).toBeTruthy();
+});
+
+it('keeps a home Enter as a draft until this conversation has consent', async () => {
+  render(<Fixture />);
+  const panel = await openQuestion('協助我思考報告的開場');
+  const field = within(panel).getByRole('textbox', { name: '問題' });
+  expect(field).toHaveProperty('value', '協助我思考報告的開場');
+  expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent)
+    .toBe('這個問題需要雲端回答，先勾選同意後就能送出。');
+  // Granting consent afterwards does not replay the earlier gesture.
+  fireEvent.click(within(panel).getByRole('checkbox'));
+  await act(async () => {});
+  expect(askRequests()).toHaveLength(0);
+});
+
+it('sends a home Enter exactly once with a remembered consent, which this conversation can revoke', async () => {
+  localStorage.setItem('nuni:assistant-consent:alpha',
+    JSON.stringify({ v: 1, fallback: false, at: '2026-12-06T01:00:00.000Z' }));
+  render(<Fixture />);
+  const panel = await openQuestion('協助我思考報告的開場');
+  await within(panel).findByText('先整理目標，再確認需要的資料。');
+  expect(askRequests()).toHaveLength(1);
+  expect(JSON.parse(askRequests()[0][1].body as string)).toMatchObject({
+    question: '協助我思考報告的開場', consent: true,
+  });
+  expect((within(panel).getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(within(panel).getByRole('button', { name: '撤回同意' }));
+  expect((within(panel).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(localStorage.getItem('nuni:assistant-consent:alpha')).toBeNull();
+  expect(askRequests()).toHaveLength(1);
+});
+
+it('remembers a consent only for the account that chose it', async () => {
+  localStorage.setItem('nuni:assistant-consent:beta',
+    JSON.stringify({ v: 1, fallback: false, at: '2026-12-06T01:00:00.000Z' }));
+  render(<Fixture />);
+  const panel = await openQuestion('協助我思考報告的開場');
+  expect((within(panel).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(askRequests()).toHaveLength(0);
+  fireEvent.click(within(panel).getByRole('checkbox'));
+  fireEvent.click(within(panel).getByRole('button', { name: '以後都同意' }));
+  expect(JSON.parse(localStorage.getItem('nuni:assistant-consent:alpha')!)).toMatchObject({ v: 1, fallback: false });
+  expect(within(panel).getByText(/已記住這個帳號的同意/)).toBeTruthy();
+  expect(askRequests()).toHaveLength(0);
 });
 
 it.each(['unselected', 'loading', 'error'])('offers direct campus recovery without an extra open step on an empty assistant URL (%s)', async (status) => {

@@ -1338,3 +1338,38 @@
     padding-inline: 0;
   }
 }
+
+/* Persisting a grant is a quiet text action beside the consent, never a
+   second checkbox: the checkbox stays the only per-conversation switch. */
+.consentRemembered {
+  margin: 0;
+  padding: 2px 0 6px 34px;
+  color: var(--muted);
+  font-size: var(--font-label-size, 13px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.inlineSettings .consentRemembered {
+  padding-inline-start: 30px;
+}
+
+.consentLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.consentRemembered .consentLink:not(:first-child) {
+  margin-inline-start: 6px;
+}

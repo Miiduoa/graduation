@@ -74,12 +74,20 @@ export function AssistantWorkspaceEntry({
   const open = () => {
     if (!workspace.paused) workspace.openWorkspace({ workContext: preferredWorkContext });
   };
+  // Enter (or the send button) is an explicit send gesture. The conversation
+  // still applies its own consent and readiness checks before anything leaves.
+  const submit = () => {
+    if (workspace.paused) return;
+    if (workspace.submitDraft && workspace.draft.trim()) workspace.submitDraft({ workContext: preferredWorkContext });
+    else open();
+  };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
   useEffect(() => {
     onOpenChange?.(workspace.open);
   }, [onOpenChange, workspace.open]);
 
-  const label = workspace.hasStarted ? '接續任務' : '開啟助理';
+  const sends = Boolean(workspace.submitDraft && workspace.draft.trim());
+  const label = sends ? '傳送給助理' : workspace.hasStarted ? '接續任務' : '開啟助理';
   return (
     <section className={styles.starter} aria-labelledby={`${id}-title`}>
       <div className={styles.starterHeading}>
@@ -94,7 +102,7 @@ export function AssistantWorkspaceEntry({
         data-presence={workspace.draft.trim() ? 'ready' : undefined}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!composing.current) open();
+          if (!composing.current) submit();
         }}
       >
         <label className={styles.srOnly} htmlFor={`${id}-draft`}>
@@ -120,12 +128,14 @@ export function AssistantWorkspaceEntry({
             if (event.key !== 'Enter' || event.shiftKey) return;
             if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
             event.preventDefault();
-            open();
+            submit();
           }}
         />
         <div className={styles.composerFooter}>
           <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
-            {workspace.paused ? '正在確認登入與校園…' : '內容會先確認再送出'}
+            {workspace.paused ? '正在確認登入與校園…'
+              : workspace.submitDraft ? 'Enter 送出；需要時會先徵求同意，排程會先預覽'
+              : '內容會先確認再送出'}
           </span>
           <button
             type="submit"

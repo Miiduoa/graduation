@@ -37,10 +37,12 @@ import {
   AssistantWorkspaceContext,
   AssistantWorkspaceHandoffContext,
   AssistantWorkspacePageHostContext,
+  AssistantWorkspaceSendContext,
   acceptsAssistantWorkspaceRoute,
   type AssistantWorkspace,
   type AssistantWorkspaceEntryRequest,
   type AssistantWorkspaceEntryHandler,
+  type AssistantWorkspaceSendRequest,
 } from './AssistantWorkspaceContext';
 import { CampusIcon } from './CampusIcon';
 import styles from './AssistantWorkspace.module.css';
@@ -316,6 +318,39 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [ownerKey, generation, setSaved],
   );
 
+  // One explicit send gesture, bound to this identity scope and the exact draft.
+  const [sendRequest, setSendRequest] = useState<
+    (AssistantWorkspaceSendRequest & { scopeKey: string }) | null
+  >(null);
+  if (sendRequest && sendRequest.scopeKey !== scopeKey) setSendRequest(null);
+  const sendSequence = useRef(0);
+  const latestDraft = useRef(state.draft);
+  useLayoutEffect(() => {
+    latestDraft.current = state.draft;
+  }, [state.draft]);
+  const submitDraft = useCallback(
+    (options?: { workContext?: AssistantWorkContext }) => {
+      if (
+        activeScope.current.ownerKey !== ownerKey ||
+        activeScope.current.generation !== generation ||
+        activeScope.current.paused
+      )
+        return;
+      const prompt = latestDraft.current.trim();
+      if (prompt) {
+        sendSequence.current += 1;
+        setSendRequest({ scopeKey, id: sendSequence.current, prompt, expiresAt: Date.now() + 15_000 });
+      }
+      openWorkspace(options);
+    },
+    [ownerKey, generation, scopeKey, openWorkspace],
+  );
+  const send = useMemo(() => ({
+    request: sendRequest?.scopeKey === scopeKey
+      ? { id: sendRequest.id, prompt: sendRequest.prompt, expiresAt: sendRequest.expiresAt } : null,
+    settle: (id: number) => setSendRequest((previous) => previous?.id === id ? null : previous),
+  }), [sendRequest, scopeKey]);
+
   const handoff = useMemo(() => ({
     register(handler: NonNullable<typeof receiver.current>) {
       receiver.current = handler;
@@ -437,6 +472,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       draft: paused ? '' : state.draft,
       setDraft,
       openWorkspace,
+      submitDraft,
       requestEntry,
       minimize,
       scopeKey,
@@ -450,6 +486,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       paused,
       setDraft,
       openWorkspace,
+      submitDraft,
       requestEntry,
       minimize,
       scopeKey,
@@ -570,6 +607,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                 }
               >
                 <AssistantWorkspaceHandoffContext.Provider value={handoff}>
+                <AssistantWorkspaceSendContext.Provider value={send}>
                 <TodayCampusEntry
                   key={scopeKey}
                   active={state.open}
@@ -580,6 +618,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                   inlineDraft={{ text: state.draft, setText: setDraft }}
                   onNavigate={() => minimize(false)}
                 />
+                </AssistantWorkspaceSendContext.Provider>
                 </AssistantWorkspaceHandoffContext.Provider>
               </Suspense>
             </div>

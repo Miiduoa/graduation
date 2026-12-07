@@ -1,5 +1,5 @@
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { useAssistantWorkspaceHandoff, useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
+import { AssistantWorkspaceSendContext, useAssistantWorkspaceHandoff, useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
 import type { CSSProperties, ReactNode } from 'react';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
@@ -12,7 +12,7 @@ import { parseImportedAcademicIntent } from '@campus/shared/src/importedAcademic
 import { resolveAssistantServiceIntent } from '@campus/shared/src/assistantServices';
 import { AssistantRoleContext } from './AssistantRoleContext';
 import { PublicCourseAssistantResult } from '@/components/PublicCourseAssistantResult';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
@@ -142,6 +142,8 @@ export function AssistantThread({
   fallback,
   consent,
   onConsent,
+  consentRemembered,
+  onRememberConsent,
   question,
   onQuestion,
   turns,
@@ -180,6 +182,9 @@ export function AssistantThread({
   fallback: boolean;
   consent: boolean;
   onConsent: (value: boolean) => void;
+  /** Present only for a signed-in account that can keep a browser grant. */
+  consentRemembered?: boolean;
+  onRememberConsent?: (remember: boolean) => void;
   question: string;
   onQuestion: (value: string) => void;
   turns: V2Turn[];
@@ -383,6 +388,31 @@ export function AssistantThread({
     setDraft(sendComposerDraft(draft, question));
     onAsk();
   }
+  // An entry composer's Enter is the person's send gesture. Honour it once,
+  // only for the exact draft it named, and only through the same checks as
+  // this composer's own send button; otherwise the draft waits here.
+  const sendIntent = useContext(AssistantWorkspaceSendContext);
+  const sendRequest = inline ? sendIntent?.request ?? null : null;
+  const sendFromEntry = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => {
+    sendFromEntry.current = () => {
+      if (!sendRequest) return;
+      sendIntent?.settle(sendRequest.id);
+      if (Date.now() <= sendRequest.expiresAt && sendRequest.prompt === question.trim()) submitQuestion();
+    };
+  });
+  useEffect(() => {
+    if (!sendRequest) return;
+    let cancelled = false;
+    // A child effect runs before the conversation's own lifetime effect. Let
+    // that finish, including any recovered operation that claims the engine.
+    void Promise.resolve().then(() => {
+      if (!cancelled) sendFromEntry.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sendRequest]);
   function applyChip(phrase: string) {
     const suggestionProfile = assistantTaskProfileForWorkContext(workContext);
     if (suggestionProfile !== taskProfile && (taskProfileLocked || !onTaskProfile)) return;
@@ -403,12 +433,27 @@ export function AssistantThread({
     Groq
     {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
   </>;
+  const rememberControl = onRememberConsent ? consentRemembered ? (
+    <p className={styles.consentRemembered}>
+      已記住這個帳號的同意，之後的對話可直接送出。
+      <button type="button" className={styles.consentLink} onClick={() => onRememberConsent(false)}>撤回同意</button>
+    </p>
+  ) : consent ? (
+    <p className={styles.consentRemembered}>
+      <button type="button" className={styles.consentLink} onClick={() => onRememberConsent(true)}>以後都同意</button>
+      ，之後的對話不必再勾選，可隨時在設定撤回。
+    </p>
+  ) : null : null;
   const consentControl = (
-    <label className={styles.consent}>
-      <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} />
-      {consentDescription}
-    </label>
+    <>
+      <label className={styles.consent}>
+        <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} />
+        {consentDescription}
+      </label>
+      {rememberControl}
+    </>
   );
+  const needsConsent = !pending && !onStop && !!question.trim() && !canSubmit && !consent && ready;
   const workContextControl = <AssistantRoleTasks context={workContext} onContext={chooseWorkContext} schoolId={schoolId}
     linkedServiceIds={turns.flatMap(turn => turn.reply.roleGuide ? turn.reply.serviceIds ?? [] : [])}
     disabled={taskProfileLocked} compact={inline || turns.length > 0} />;
@@ -431,6 +476,7 @@ export function AssistantThread({
                 onChange={(event) => onConsent(event.target.checked)} />
               同意在本次對話使用 Groq 雲端回答
             </label>
+            {rememberControl}
             <details className={styles.consentSettings}>
               <summary>本次對話的資料使用設定</summary>
               <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>{consentDescription}</p>
@@ -698,7 +744,9 @@ export function AssistantThread({
           )}
         </form>
         <p id={`${fieldId}-hint`} className={styles.composerHint}>
-          {pending ? '正在處理上一個問題，可以先輸入下一句。' : 'Enter 送出 · Shift + Enter 換行'}
+          {pending ? '正在處理上一個問題，可以先輸入下一句。'
+            : needsConsent ? '這個問題需要雲端回答，先勾選同意後就能送出。'
+            : 'Enter 送出 · Shift + Enter 換行'}
         </p>
         {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled || onTaskProfile) && !turns.length && !question && !pending && (
           <div className={styles.chips} aria-label="試著問">
