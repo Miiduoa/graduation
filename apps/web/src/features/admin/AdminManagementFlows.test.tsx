@@ -131,6 +131,33 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('shows a public enquiry with whichever single contact it left', async () => {
+  const data = merchantData();
+  data.interest[0] = { ...data.interest[0], contactName: '', contactEmail: 'lead@example.test' };
+  data.interest[1] = { ...data.interest[1], contactName: '0912-345-678', contactEmail: '' };
+  data.interest.push({
+    ...data.interest[1],
+    id: 'interest-silent',
+    brandName: '沒留聯絡',
+    contactName: ' ',
+    contactEmail: '',
+  });
+  fetcher.mockResolvedValue(ok(data));
+  render(<AdminMerchantReview context={context} suspended={false} />);
+  const mail = await screen.findByRole('article', { name: '咖啡合作／第一大學合作意向' });
+  expect(within(mail).getByText('聯絡：lead@example.test')).toBeTruthy();
+  expect(
+    within(screen.getByRole('article', { name: '便當合作／第二大學合作意向' })).getByText(
+      '聯絡：0912-345-678',
+    ),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByRole('article', { name: '沒留聯絡／第二大學合作意向' })).getByText(
+      '聯絡：沒有留下聯絡方式',
+    ),
+  ).toBeTruthy();
+});
+
 it('shows only what still needs a decision and explains how a store signs in', async () => {
   const onDirectory = vi.fn();
   render(<AdminMerchantReview context={context} suspended={false} onDirectory={onDirectory} />);

@@ -320,7 +320,10 @@ function MerchantDecisions({
               <span className={styles.reviewType}>合作意向 · {interestStateLabel(row.state)}</span>
             </div>
             <p className={styles.muted}>
-              聯絡：{row.contactName} · {row.contactEmail}
+              {/* A public enquiry leaves one contact: an address or a phone number, not both. */}
+              聯絡：
+              {[row.contactName, row.contactEmail].filter((part) => part.trim()).join(' · ') ||
+                '沒有留下聯絡方式'}
             </p>
             {row.note ? <p className={styles.muted}>補充：{row.note}</p> : null}
             {row.state === 'submitted' ? (
