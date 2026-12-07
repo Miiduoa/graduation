@@ -710,7 +710,7 @@ it('保留部分載入的期限直到重試完成，並補上恢復連線的測�
   expect(dues.getByText(assignment.title)).toBeTruthy();
   await act(async () => finishRetry());
   expect(dues.getByRole('link', { name: '查看測驗' }).getAttribute('href')).toBe(quiz.href);
-  expect(dues.getByText('2026-10-21 09:30（台灣時間）').getAttribute('datetime')).toBe(
+  expect(dues.getByText('2026-10-21 09:30').getAttribute('datetime')).toBe(
     '2026-10-21T09:30+08:00',
   );
   expect(dues.getByText(quiz.title)).toBeTruthy();

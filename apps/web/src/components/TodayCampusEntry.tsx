@@ -319,6 +319,7 @@ function CampusEntryContent({
         ) : null}
         <QuickCampusEntry
           compact
+          loginPromptShown={!uid && !session}
           key={JSON.stringify([uid, session?.context, campus.schoolId])}
           onAsk={null}
           onNavigate={onNavigate}

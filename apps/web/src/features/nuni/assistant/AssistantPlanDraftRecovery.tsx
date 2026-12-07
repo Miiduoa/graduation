@@ -32,7 +32,7 @@ export function AssistantPlanDraftRecovery({ draft, restored, status, blocked, o
   return <section className={styles.panel} aria-labelledby={id + '-heading'}>
     <h2 id={id + '-heading'}>未送出的修訂草稿</h2>
     <p className={styles.hint}>
-      <time dateTime={new Date(draft.savedAt).toISOString()}>暫存時間：{savedTime}（台灣時間）</time>
+      <time dateTime={new Date(draft.savedAt).toISOString()}>暫存時間：{savedTime}</time>
       {' · '}原提議 {draft.source.events.length} 項，已勾選保留 {draft.protectedIndices.length} 項。
     </p>
     <p className={styles.hint}>本分頁只暫存最近一份修訂草稿，30 分鐘內可恢復。恢復僅帶回修改內容，不會復活原確認卡，也不會送出任何操作。</p>

@@ -29,7 +29,7 @@ function Status({ value, card, pending, onReconcile }: {
     const href = '/calendar?schoolId=' + encodeURIComponent(card.schoolId);
     return <div className={styles.receipt} aria-label="行程執行回執">
       <p className={`${styles.status} ${styles.statusOk}`}>已核對並加入個人行事曆</p>
-      <p className={styles.note}>核對時間：{formatTaipeiDateTime(value.receipt.verifiedAt, { seconds: true })}（台灣時間）</p>
+      <p className={styles.note}>核對時間：{formatTaipeiDateTime(value.receipt.verifiedAt, { seconds: true })}</p>
       {value.verificationWarning && <p className={styles.reason}>{value.verificationWarning}</p>}
       {value.local === 'ready'
         ? <AssistantReplyLink className={styles.pageLink} href={href + '&eventId=' + encodeURIComponent(value.receipt.record.id)}>開啟這筆行程</AssistantReplyLink>

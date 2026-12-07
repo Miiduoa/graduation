@@ -30,7 +30,7 @@ export function AssistantShiftPlanDraftRecovery({ draft, restored, status, block
   return <section className={styles.panel} aria-labelledby={id + '-heading'}>
     <h2 id={id + '-heading'}>未送出的平移草稿</h2>
     <p className={styles.hint}>
-      <time dateTime={new Date(draft.savedAt).toISOString()}>暫存時間：{savedTime}（台灣時間）</time>
+      <time dateTime={new Date(draft.savedAt).toISOString()}>暫存時間：{savedTime}</time>
       {' · '}原提議 {draft.source.events.length} 項，當時選取 {draft.selectedIndices.length} 項、保留原樣 {draft.protectedIndices.length} 項。
     </p>
     <p className={styles.hint}>本分頁只暫存最近一份平移草稿，30 分鐘內可恢復，與其他模式的草稿分開保存。恢復只帶回內容，不會授權、復活確認卡、送給模型或送出行程操作。</p>

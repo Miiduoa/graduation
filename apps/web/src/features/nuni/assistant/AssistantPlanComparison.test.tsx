@@ -23,8 +23,8 @@ it('shows only changed fields with exact dated cross-day values and counts uncha
   const row = within(changes).getByRole('listitem', { name: '跨日讀書' });
   expect(within(row).getAllByRole('term').map(term => term.textContent)).toEqual(['結束時間']);
   expect(within(row).getByText('依兩份提議中唯一相同的名稱對照。')).toBeTruthy();
-  expect(row.textContent).toContain('原提議：2030-11-11 00:30（台灣時間）');
-  expect(row.textContent).toContain('新提議：2030-11-11 01:30（台灣時間）');
+  expect(row.textContent).toContain('原提議：2030-11-11 00:30');
+  expect(row.textContent).toContain('新提議：2030-11-11 01:30');
   expect(summary.getByText(/行程是否已寫入，請查看確認卡的執行結果/)).toBeTruthy();
   expect(summary.queryByRole('button')).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ it('distinguishes added and omitted proposals from calendar execution or deletio
   const additions = within(region()).getByRole('list', { name: '新提議新增' });
   expect(within(additions).getAllByRole('listitem')).toHaveLength(1);
   expect(additions.textContent).toContain('新增討論');
-  expect(additions.textContent).toContain('2030-11-10 21:00 – 2030-11-10 21:30（台灣時間）');
+  expect(additions.textContent).toContain('2030-11-10 21:00 – 2030-11-10 21:30');
   expect(within(region()).queryByRole('list', { name: '新提議不再列入' })).toBeNull();
   view.rerender(<AssistantPlanComparison before={[first, added]} after={[first]} />);
   const removed = within(region()).getByRole('list', { name: '新提議不再列入' });

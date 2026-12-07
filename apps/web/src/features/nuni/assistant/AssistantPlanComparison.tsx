@@ -17,14 +17,14 @@ const FIELD_LABELS: Record<PlanComparisonField, string> = {
 
 function eventWhen(event: PlanComparisonEvent): string {
   if (event.allDay) return `${event.date} 起 · 全天（至 ${event.endDate}，不含結束日）`;
-  return `${event.date} ${event.startTime} – ${event.endDate} ${event.endTime}（台灣時間）`;
+  return `${event.date} ${event.startTime} – ${event.endDate} ${event.endTime}`;
 }
 
 function fieldValue(field: PlanComparisonField, event: PlanComparisonEvent): string {
   switch (field) {
     case 'allDay': return event.allDay ? '全天' : '指定時段';
-    case 'startTime': return event.allDay ? '不適用（全天）' : `${event.date} ${event.startTime}（台灣時間）`;
-    case 'endTime': return event.allDay ? '不適用（全天）' : `${event.endDate} ${event.endTime}（台灣時間）`;
+    case 'startTime': return event.allDay ? '不適用（全天）' : `${event.date} ${event.startTime}`;
+    case 'endTime': return event.allDay ? '不適用（全天）' : `${event.endDate} ${event.endTime}`;
     case 'endDate': return event.endDate + (event.allDay ? '（不含結束日）' : '');
     case 'date': return event.date;
     case 'title': return event.title;

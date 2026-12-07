@@ -374,3 +374,195 @@
     transition: none;
   }
 }
+
+/* ── Assistant-first home hero ─────────────────────────────────────────────
+   nuni is an assistant first, so its composer is the primary surface on the
+   home page: one prominent field with the send action inside it. */
+.hero {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 46rem;
+  min-width: 0;
+  padding-block: 4px 8px;
+}
+
+.greeting {
+  margin: 0;
+  color: var(--text);
+  font: 700 var(--font-h1-size) / var(--font-h1-line-height) var(--font-heading);
+  letter-spacing: var(--font-h1-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 6px 6px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  transition:
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease;
+}
+
+.composer:focus-within {
+  border-color: var(--brand);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent),
+    var(--shadow-md);
+}
+
+.composer textarea {
+  flex: 1;
+  display: block;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 14rem;
+  field-sizing: content;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  /* Below 16px, iOS zooms the page when the field takes focus. */
+  font-size: max(17px, var(--font-body-size));
+  line-height: 1.5;
+  resize: none;
+}
+
+/* The container carries the visible focus ring. */
+.composer textarea:focus-visible {
+  outline: none;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.composer textarea:disabled {
+  color: var(--muted);
+  cursor: wait;
+}
+
+.sendButton {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--on-brand);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) ease,
+    transform var(--motion-press) var(--ease-out);
+}
+
+.sendButton:disabled {
+  background: var(--panel2);
+  color: var(--muted);
+  cursor: default;
+}
+
+.sendButton:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.composerStatus {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chips button {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.chipLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  text-underline-offset: 4px;
+}
+
+.hero :is(.chips button, .chipLink):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .composer:hover:not(:focus-within) {
+    border-color: var(--control-border);
+  }
+
+  .sendButton:not(:disabled):hover {
+    background: var(--brand2);
+  }
+
+  .chips button:hover {
+    border-color: var(--border-strong);
+    background: var(--panel);
+    color: var(--text);
+  }
+
+  .chipLink:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+}
+
+@media (forced-colors: active) {
+  .composer,
+  .chips button {
+    border-color: ButtonText;
+  }
+
+  .sendButton {
+    border: 1px solid ButtonText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer,
+  .sendButton,
+  .chips button {
+    transition: none;
+  }
+}

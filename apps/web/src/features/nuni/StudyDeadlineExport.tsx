@@ -104,7 +104,7 @@ export function StudyDeadlineExport({
           </button>
           {preview && chosen.length > 0 && (
             <div aria-label="期限匯出預覽">
-              <p>將匯出 {chosen.length} 項參考期限（台灣時間）：</p>
+              <p>將匯出 {chosen.length} 項參考期限：</p>
               {chosen.map((task) => (
                 <p key={studyCalendarKey(task)}>
                   {task.courseTitle} · {task.title} ·{' '}

@@ -52,10 +52,13 @@ export function QuickCampusEntry({
   onNavigate,
   compact = false,
   inlineDraft,
+  loginPromptShown = false,
 }: {
   onAsk?: ((phrase: string) => void) | null;
   onNavigate?: (href: string) => void;
   compact?: boolean;
+  /** The host already offers sign-in; skip the guest notice that repeats it. */
+  loginPromptShown?: boolean;
   /** An in-memory workspace draft; never persisted as directory search history. */
   inlineDraft?: { text: string; setText: Dispatch<SetStateAction<string>> };
 } = {}) {
@@ -487,7 +490,9 @@ export function QuickCampusEntry({
               {active?.message || 'AI 暫時無法使用。以下是基本關鍵字捷徑，並非 AI 理解結果。'}
             </p>
           )}
-          {!canInterpret && !serviceIntent && !publicIntent && (
+          {!canInterpret && !serviceIntent && !publicIntent &&
+            !(loginPromptShown && campusReady && account.status !== 'checking' &&
+              account.status !== 'signing-out' && account.status !== 'error' && !platformAudience) && (
             <p className={styles.hint}>
               {!campusReady
                 ? selection?.catalogStatus === 'error'

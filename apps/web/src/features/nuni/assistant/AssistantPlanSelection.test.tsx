@@ -27,7 +27,7 @@ it('opens with every item checked, exact times, focus, no automatic requests, an
   expect(document.activeElement).toBe(checkbox(1));
   expect(screen.getAllByRole('checkbox').every(item => (item as HTMLInputElement).checked)).toBe(true);
   expect(checkbox(1).textContent).toBe('');
-  expect(screen.getByRole('checkbox', { name: '保留 第 1 項 · 英文複習 · 2030-11-04 20:00–21:00（台灣時間）' })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: '保留 第 1 項 · 英文複習 · 2030-11-04 20:00–21:00' })).toBeTruthy();
   expect(screen.getByText(/排除只是不建立，不會刪除既有行程/)).toBeTruthy();
   expect(screen.getByText(/不會送給模型/)).toBeTruthy();
   expect(screen.getByRole('status').textContent).toBe('保留 3 項，排除 0 項。');

@@ -36,10 +36,10 @@ export function AssistantCampusEvents({ targets: raw, schoolId, pending, blocked
           <h4>{!sourceOnly && <span className={styles.ordinal}>第 {index + 1} 筆 · </span>}{target.title}</h4>
           <p className={styles.when}>
             {formatTaipeiDateTime(target.startsAt, { seconds: false })}
-            {target.endsAt ? ` ～ ${formatTaipeiDateTime(target.endsAt, { seconds: false })}` : ' · 結束時間未提供'}（台灣時間）
+            {target.endsAt ? ` ～ ${formatTaipeiDateTime(target.endsAt, { seconds: false })}` : ' · 結束時間未提供'}
           </p>
           {target.location && <p className={styles.note}>來源地點：{target.location}</p>}
-          <p className={styles.checked}>來源核對：{formatTaipeiDateTime(target.checkedAt, { seconds: false })}（台灣時間）</p>
+          <p className={styles.checked}>來源核對：{formatTaipeiDateTime(target.checkedAt, { seconds: false })}</p>
           {!sourceOnly && issue && <p id={`${id}-issue-${index}`} className={styles.note}>{issue}</p>}
           <div className={styles.actions}>
             {!sourceOnly && onSelect && <button type="button" className={styles.prepare}

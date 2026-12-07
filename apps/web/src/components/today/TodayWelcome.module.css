@@ -112,92 +112,6 @@
   line-height: var(--font-h3-line-height);
 }
 
-.serviceSearch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-  max-width: 32rem;
-  margin-block: 4px 8px;
-}
-
-.searchField {
-  display: flex;
-  flex: 1 1 9rem;
-  align-items: center;
-  min-width: 0;
-  gap: 8px;
-  padding-inline: 14px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--muted);
-  cursor: text;
-  transition: border-color var(--motion-fast) ease;
-}
-
-.searchField svg {
-  flex: none;
-}
-
-.searchField input {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 46px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  /* Below 16px, iOS zooms the page when the field takes focus. */
-  font-size: max(16px, var(--font-body-size));
-  line-height: 1.5;
-}
-
-.searchField input::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
-/* The field draws its own clear affordance nowhere else in nuni. */
-.searchField input::-webkit-search-cancel-button {
-  appearance: none;
-}
-
-.searchField:focus-within {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
-  border-color: var(--brand);
-}
-
-.serviceSearch button:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
-}
-
-.serviceSearch button {
-  min-width: 64px;
-  min-height: 48px;
-  padding: 8px 16px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--font-body-sm-size);
-  font-weight: 600;
-  line-height: 1.5;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color var(--motion-fast) ease,
-    transform var(--motion-press) var(--ease-out);
-}
-
 /* Rows bleed 12px past the text edge so a hovered row has room around its
    label while every label still sits on the column line. */
 .shortcutGrid {
@@ -335,10 +249,6 @@
   background: color-mix(in srgb, var(--brand) 86%, #000000);
 }
 
-.serviceSearch button:active {
-  background: var(--panel2);
-}
-
 .shortcut:active {
   background: var(--panel);
 }
@@ -398,14 +308,6 @@
   .shortcut:hover {
     background: var(--bg-soft);
   }
-
-  .searchField:hover {
-    border-color: var(--brand);
-  }
-
-  .serviceSearch button:hover {
-    background: var(--panel);
-  }
 }
 
 @media (prefers-contrast: more) {
@@ -435,16 +337,6 @@
 
   .accountStep {
     border-color: CanvasText;
-  }
-
-  .searchField,
-  .serviceSearch button {
-    border-color: ButtonText;
-  }
-
-  .searchField:focus-within,
-  .serviceSearch button:focus-visible {
-    outline-color: Highlight;
   }
 }
 

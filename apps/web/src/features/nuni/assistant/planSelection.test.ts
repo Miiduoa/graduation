@@ -24,8 +24,8 @@ it('exposes all original rows with stable ordinal labels, exact IDs and detached
   const original = turn();
   const targets = getPlanSelectionTargets(original);
   expect(targets).toEqual([
-    { index: 0, mutationId: 'first', event: timed, label: '第 1 項 · 英文複習 · 2030-11-04 20:00–21:00（台灣時間）' },
-    { index: 1, mutationId: 'second', event: night, label: '第 2 項 · 跨日專題討論 · 2030-11-04 23:30 – 2030-11-05 00:30（台灣時間）' },
+    { index: 0, mutationId: 'first', event: timed, label: '第 1 項 · 英文複習 · 2030-11-04 20:00–21:00' },
+    { index: 1, mutationId: 'second', event: night, label: '第 2 項 · 跨日專題討論 · 2030-11-04 23:30 – 2030-11-05 00:30' },
     { index: 2, mutationId: 'third', event: allDay, label: '第 3 項 · 全天閱讀 · 2030-11-06 · 全天（至 2030-11-07，不含結束日）' },
   ]);
   expect(JSON.stringify(targets)).not.toMatch(/PRIVATE_|token|schoolId|conversationId|destination/);
@@ -74,8 +74,8 @@ it('permits independently selecting one exact duplicate row without fuzzy matchi
   expect(result.keptIndices).toEqual([1]);
   expect(result.removedIndices).toEqual([0]);
   expect(getPlanSelectionTargets(original).map(target => target.label)).toEqual([
-    '第 1 項 · 英文複習 · 2030-11-04 20:00–21:00（台灣時間）',
-    '第 2 項 · 英文複習 · 2030-11-04 20:00–21:00（台灣時間）',
+    '第 1 項 · 英文複習 · 2030-11-04 20:00–21:00',
+    '第 2 項 · 英文複習 · 2030-11-04 20:00–21:00',
   ]);
 });
 

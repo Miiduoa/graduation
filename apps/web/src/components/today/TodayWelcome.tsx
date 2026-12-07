@@ -1,7 +1,6 @@
 'use client';
 
 import type { Ref } from 'react';
-import Form from 'next/form';
 import Link from 'next/link';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
 import { SchoolSelector } from '@/components/SchoolSelector';
@@ -83,7 +82,6 @@ export function TodayWelcome({
       </div>
       {unsigned ? (
         <div className={styles.accountStep}>
-          <p>課表與公開資訊可先看；作業與通知請登入後查看。</p>
           <Link href={loginHref(campusServiceHref('/', campusSearch))}>登入查看作業與通知</Link>
         </div>
       ) : needsCourse ? (
@@ -107,7 +105,6 @@ export function TodayServiceShortcuts({
   standalone?: boolean;
 }) {
   const Heading = standalone ? 'h2' : 'h3';
-  const campus = new URLSearchParams(campusSearch);
   return (
     <nav
       className={styles.shortcuts + (standalone ? ' ' + styles.standalone : '')}
@@ -116,42 +113,6 @@ export function TodayServiceShortcuts({
       <div className={styles.shortcutHeading}>
         <Heading>校園服務</Heading>
       </div>
-      <Form
-        key={campusSearch}
-        action="/search"
-        role="search"
-        aria-label="搜尋校園服務"
-        className={styles.serviceSearch}
-      >
-        {['school', 'schoolId', 'campus'].map((name) => {
-          const value = campus.get(name);
-          return value ? <input key={name} type="hidden" name={name} value={value} /> : null;
-        })}
-        <label className={styles.searchField}>
-          <CampusIcon name="search" size={18} />
-          <input
-            type="search"
-            name="q"
-            required
-            maxLength={100}
-            autoComplete="off"
-            enterKeyHint="search"
-            aria-label="搜尋校園服務"
-            placeholder="搜尋其他服務"
-            onKeyDown={(event) => {
-              if (
-                event.key === 'Enter' &&
-                (event.nativeEvent.isComposing || event.keyCode === 229)
-              ) {
-                event.preventDefault();
-              }
-            }}
-          />
-        </label>
-        <button type="submit" className="pressable">
-          搜尋
-        </button>
-      </Form>
       <div className={styles.shortcutGrid}>
         {TODAY_SERVICE_SHORTCUTS.map((item) => (
           <Link

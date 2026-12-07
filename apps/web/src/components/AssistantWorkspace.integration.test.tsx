@@ -133,6 +133,14 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, 'locks');
 });
 
+it('leads the home with one assistant composer and an in-field send action', () => {
+  render(<Fixture />);
+  expect(screen.getByRole('heading', { level: 2, name: /，想先處理什麼？$/ })).toBeTruthy();
+  const form = screen.getByRole('form', { name: '開始校園任務' });
+  expect(within(form).getByLabelText('想完成的事')).toBeTruthy();
+  expect(within(form).getByRole('button', { name: /^(開啟助理|接續任務)$/ })).toBeTruthy();
+});
+
 it('describes that home drafts are confirmed before sending', () => {
   render(<Fixture />);
   const homeDraft = screen.getByLabelText('想完成的事');

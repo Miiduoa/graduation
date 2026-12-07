@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -9,14 +9,19 @@ import {
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useNuniSession } from '@/features/nuni/Session';
+import { assistantGreeting } from '@/lib/assistantGreeting';
 import { useAuth } from './AuthGuard';
+import { CampusIcon } from './CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useContentSizedTextarea } from '@/lib/useContentSizedTextarea';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
 import styles from './TodayCampusEntry.module.css';
 
-/** The home composer is the same draft as the persistent workspace, never a second conversation. */
+/**
+ * The home composer is the page's primary surface: nuni is an assistant first.
+ * It shares one draft with the persistent workspace, never a second conversation.
+ */
 export function AssistantWorkspaceEntry({
   workspace,
   preferredWorkContext,
@@ -37,14 +42,16 @@ export function AssistantWorkspaceEntry({
   const campusSearch = useCampusNavigationSearch(search);
   const auth = useAuth();
   const nuni = useNuniSession();
+  // Computed once per mount so the heading never flips while someone is typing.
+  const [greeting] = useState(() => assistantGreeting());
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
   const placeholder = !personal
-    ? '例如：圖書館在哪裡？'
+    ? '問問 nuni：圖書館幾點關？'
     : workflow.id === 'teacher'
       ? TEACHING_REVIEW_PLAN_PROMPT
       : workflow.id === 'student'
-        ? '例如：這週有哪些作業？'
+        ? '問問 nuni：這週有哪些作業？'
         : workflow.placeholder;
   const suggestions = personal
     ? workflow.suggestions.slice(0, 3)
@@ -58,13 +65,12 @@ export function AssistantWorkspaceEntry({
   }, [onOpenChange, workspace.open]);
 
   return (
-    <section className={styles.starter} aria-labelledby={`${id}-title`}>
-      <div className={styles.starterHeading}>
-        <h2 id={`${id}-title`}>詢問助理</h2>
-        <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
-      </div>
+    <section className={styles.hero} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} className={styles.greeting} suppressHydrationWarning>
+        {greeting}，想先處理什麼？
+      </h2>
       <form
-        className={styles.starterComposer}
+        className={styles.composer}
         aria-label="開始校園任務"
         onSubmit={(event) => {
           event.preventDefault();
@@ -97,24 +103,27 @@ export function AssistantWorkspaceEntry({
             open();
           }}
         />
-        <div className={styles.composerFooter}>
-          <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
-            {workspace.paused ? '正在確認登入與校園…' : '內容會先確認再送出'}
-          </span>
-          <button
-            type="submit"
-            className="pressable"
-            disabled={workspace.paused}
-            data-assistant-workspace-trigger="true"
-            aria-controls="campus-assistant-workspace"
-            aria-expanded={workspace.open}
-          >
-            {workspace.hasStarted ? '接續任務' : '開啟助理'}
-          </button>
-        </div>
+        <button
+          type="submit"
+          className={`${styles.sendButton} pressable`}
+          disabled={workspace.paused}
+          aria-label={workspace.hasStarted ? '接續任務' : '開啟助理'}
+          data-assistant-workspace-trigger="true"
+          aria-controls="campus-assistant-workspace"
+          aria-expanded={workspace.open}
+        >
+          <CampusIcon name="send" size={20} strokeWidth={2.2} />
+        </button>
       </form>
+      <p
+        id={`${id}-hint`}
+        className={workspace.paused ? styles.composerStatus : styles.srOnly}
+        role={workspace.paused ? 'status' : undefined}
+      >
+        {workspace.paused ? '正在確認登入與校園…' : '內容會先確認再送出'}
+      </p>
       {!workspace.paused && !workspace.draft && (
-        <div className={styles.suggestions} role="group" aria-label="可以從這些事情開始">
+        <div className={styles.chips} role="group" aria-label="可以從這些事情開始">
           {suggestions.map((text) => (
             <button
               key={text}
@@ -127,6 +136,9 @@ export function AssistantWorkspaceEntry({
               {text}
             </button>
           ))}
+          <Link href={campusServiceHref('/explore', campusSearch)} className={styles.chipLink}>
+            探索用法
+          </Link>
         </div>
       )}
     </section>

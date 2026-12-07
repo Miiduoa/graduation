@@ -24,8 +24,8 @@ it('shows the exact original ordered times, focuses the editor, and never previe
   open();
   expect(document.activeElement).toBe(screen.getByLabelText('修改條件'));
   expect(within(screen.getByLabelText('原提議行程')).getAllByRole('listitem')).toHaveLength(3);
-  expect(screen.getByText('2026-11-10 · 20:00–21:00（台灣時間）')).toBeTruthy();
-  expect(screen.getByText('2026-11-11 23:00 – 2026-11-12 01:00（台灣時間）')).toBeTruthy();
+  expect(screen.getByText('2026-11-10 · 20:00–21:00')).toBeTruthy();
+  expect(screen.getByText('2026-11-11 23:00 – 2026-11-12 01:00')).toBeTruthy();
   expect(screen.getByText('2026-11-12 · 全天（至 2026-11-14，不含結束日）')).toBeTruthy();
   expect(screen.getByText(/先撤銷整份未執行提議/)).toBeTruthy();
   expect(onPreview).not.toHaveBeenCalled();
@@ -137,8 +137,8 @@ it('distinguishes same-name items by ordinal and exact time and submits only the
     event(), event('second', { startTime: '22:00', endTime: '23:00' }),
   ])} onPreview={onPreview} />);
   open();
-  const first = screen.getByRole('checkbox', { name: '保留原樣 第 1 項 離散數學讀書 2026-11-10 · 20:00–21:00（台灣時間）' }) as HTMLInputElement;
-  const second = screen.getByRole('checkbox', { name: '保留原樣 第 2 項 離散數學讀書 2026-11-10 · 22:00–23:00（台灣時間）' }) as HTMLInputElement;
+  const first = screen.getByRole('checkbox', { name: '保留原樣 第 1 項 離散數學讀書 2026-11-10 · 20:00–21:00' }) as HTMLInputElement;
+  const second = screen.getByRole('checkbox', { name: '保留原樣 第 2 項 離散數學讀書 2026-11-10 · 22:00–23:00' }) as HTMLInputElement;
   expect(first.type).toBe('checkbox');
   expect(first.checked).toBe(false);
   expect(second.checked).toBe(false);

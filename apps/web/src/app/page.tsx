@@ -330,9 +330,11 @@ export default function HomePage() {
           ))}
         </section>
       ) : null}
-      <div className={styles.personalTools}>
-        <StudentCardEntry />
-      </div>
+      {signedIn ? (
+        <div className={styles.personalTools}>
+          <StudentCardEntry />
+        </div>
+      ) : null}
       <details className={styles.siteInformation}>
         <summary>關於 nuni</summary>
         <SiteFooter />

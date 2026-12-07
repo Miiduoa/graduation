@@ -120,7 +120,7 @@ it('requires an explicit school read and never treats an unread school source as
   expect(screen.queryByText('沒有截止日的作業')).toBeNull();
   const source = within(screen.getByRole('region', { name: '靜宜玩課雲期限' }));
   expect(source.getByText(/11:00/)).toBeTruthy();
-  expect(within(screen.getByTestId('calendar-due-list')).getAllByText('2026-12-04 00:30（台灣時間）')).toHaveLength(3);
+  expect(within(screen.getByTestId('calendar-due-list')).getAllByText('2026-12-04 00:30')).toHaveLength(3);
 });
 
 it('restores the same homework read on home after checking the calendar binding without another sync', async () => {

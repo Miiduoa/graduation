@@ -301,7 +301,8 @@ export function StudentToday(props: Props) {
       {!props.skeleton && !showWelcome ? (
         <TodayServiceShortcuts campusSearch={returnSearch} standalone />
       ) : null}
-      {props.personalization}
+      {/* Home preferences tune a signed-in day; guests get the plain public home. */}
+      {!props.unsigned && props.personalization}
       {props.updatedAt || props.refreshing ? (
         <p
           className={styles.updated}

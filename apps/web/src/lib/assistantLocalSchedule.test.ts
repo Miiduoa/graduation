@@ -79,7 +79,7 @@ describe('local schedule questions', () => {
     expect(result?.content).toContain('資料庫管理；教室：主顧 305；教師：王老師');
     expect(result?.content).not.toContain('專題實作');
     expect(result?.content).toContain('115 學年度第 1 學期');
-    expect(result?.content).toContain('2026-11-12 00:30（台灣時間）');
+    expect(result?.content).toContain('2026-11-12 00:30');
     expect(fetch).not.toHaveBeenCalled();
   });
 

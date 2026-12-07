@@ -80,7 +80,7 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
   const submitted = snapshot.homework.filter(item => item.submitted === true).length;
   return (
     <div className={styles.results}>
-      <p className={styles.meta}>來源：靜宜大學玩課雲 · 擷取於 {formatDate(snapshot.fetchedAt)}（台灣時間）</p>
+      <p className={styles.meta}>來源：靜宜大學玩課雲 · 擷取於 {formatDate(snapshot.fetchedAt)}</p>
       {incomplete && <div className={styles.notice} role="status">
         <p>這次僅讀到部分課程資料，不能據此判定校方作業都已完成。請重新讀取，或前往玩課雲確認。</p>
         {snapshot.errors.length > 0 && <details><summary>查看未完整讀取的項目（{snapshot.errors.length}）</summary>

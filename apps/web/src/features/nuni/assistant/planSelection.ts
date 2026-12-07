@@ -65,7 +65,7 @@ export function planSelectionEventTime(event: PlanProtectionEvent): string {
   const range = event.endDate && event.endDate !== event.date
     ? `${event.date} ${event.startTime} – ${event.endDate} ${event.endTime}`
     : `${event.date} ${event.startTime}–${event.endTime}`;
-  return range + '（台灣時間）';
+  return range;
 }
 
 /** Every original row stays individually selectable, including exact duplicate content. */

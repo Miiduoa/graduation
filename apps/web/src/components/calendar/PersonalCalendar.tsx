@@ -372,7 +372,7 @@ function TronClassCalendarSource({ coursework, undated }: {
       )}
       {snapshot && <>
         <p className={styles.note}>來源：靜宜大學玩課雲 · 擷取於{' '}
-          <time dateTime={snapshot.fetchedAt}>{Number.isFinite(readTime) ? schoolReadTime.format(readTime) : '時間待確認'}</time>（台灣時間）
+          <time dateTime={snapshot.fetchedAt}>{Number.isFinite(readTime) ? schoolReadTime.format(readTime) : '時間待確認'}</time>{' '}
           · 涵蓋這次回傳的 {snapshot.courses.length} 門課程</p>
         {(snapshot.partial || snapshot.errors.length > 0) && (
           <p role="status">玩課雲只讀到部分課程資料，目前無法確認所有校方期限。請重新讀取或前往原始課程核對。</p>
@@ -1515,7 +1515,7 @@ function PersonalCalendarWorkspace({
                     dateTime={item.dueTime ? `${item.dueDate}T${item.dueTime}+08:00` : item.dueDate}
                   >
                     {item.dueDate}
-                    {item.dueTime && ` ${item.dueTime}（台灣時間）`}
+                    {item.dueTime && ` ${item.dueTime}`}
                   </time>
                   <h3>{item.title}</h3>
                   <p>

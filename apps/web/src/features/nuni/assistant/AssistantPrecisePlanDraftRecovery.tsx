@@ -35,7 +35,7 @@ export function AssistantPrecisePlanDraftRecovery({ draft, restored, status, blo
   return <section className={styles.panel} aria-labelledby={id + '-heading'}>
     <h2 id={id + '-heading'}>未送出的時間草稿</h2>
     <p className={styles.hint}>
-      <time dateTime={new Date(draft.savedAt).toISOString()}>暫存時間：{savedTime}（台灣時間）</time>
+      <time dateTime={new Date(draft.savedAt).toISOString()}>暫存時間：{savedTime}</time>
       {' · '}原提議 {draft.source.events.length} 項，已編輯 {draft.edits.length} 項。
     </p>
     <p className={styles.hint}>本分頁只暫存最近一份時間草稿，30 分鐘內可恢復。恢復只帶回內容，不會復活舊確認卡、送給模型或送出行程操作。</p>

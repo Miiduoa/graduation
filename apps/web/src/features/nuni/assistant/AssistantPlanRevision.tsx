@@ -39,8 +39,8 @@ function eventTime(event: PlanRevisionEvent): string {
     return event.date + ' · 全天' + (endDate ? `（至 ${endDate}，不含結束日）` : '');
   }
   return event.endDate && event.endDate !== event.date
-    ? `${event.date} ${event.startTime} – ${event.endDate} ${event.endTime}（台灣時間）`
-    : `${event.date} · ${event.startTime}–${event.endTime}（台灣時間）`;
+    ? `${event.date} ${event.startTime} – ${event.endDate} ${event.endTime}`
+    : `${event.date} · ${event.startTime}–${event.endTime}`;
 }
 
 function focusGeometry(target: HTMLElement) {

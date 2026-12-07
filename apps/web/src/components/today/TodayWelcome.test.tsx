@@ -11,7 +11,6 @@ it('starts with the actual timetable task and keeps four campus services navigab
   );
   const hero = screen.getByRole('region', { name: '建立第一份課表' });
   expect(within(hero).getByRole('heading', { level: 2 }).textContent).toBe('建立第一份課表');
-  expect(within(hero).getByText('課表與公開資訊可先看；作業與通知請登入後查看。')).toBeTruthy();
   expect(screen.queryByText('你的校園日常')).toBeNull();
   expect(screen.queryByText('免登入')).toBeNull();
   expect(within(hero).getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(
@@ -90,26 +89,16 @@ it('preserves explicit school context in guest shortcuts and login return URL', 
   expect(url.searchParams.get('returnUrl')).toBe('/?school=NTU&schoolId=ntu&campus=ntu');
 });
 
-it('submits service searches to the shared directory with only the browsing campus fields', () => {
-  const { rerender } = render(
+it('leaves searching to the assistant composer and the global header search', () => {
+  render(
     <TodayWelcome importHref={importHref} timetableHref={timetableHref}
-      campusSearch="campus=pu&schoolId=pu&school=PU&category=old&q=previous" />,
+      campusSearch="campus=pu&schoolId=pu&school=PU" />,
   );
-  const form = screen.getByRole<HTMLFormElement>('search', { name: '搜尋校園服務' });
-  const search = within(form).getByRole<HTMLInputElement>('searchbox', { name: '搜尋校園服務' });
-  expect(form.action).toBe(new URL('/search', window.location.href).href);
-  expect(form.method).toBe('get');
-  expect(search.checkValidity()).toBe(false);
-  fireEvent.change(search, { target: { value: '失物招領' } });
-  expect(search.checkValidity()).toBe(true);
-  expect(fireEvent.keyDown(search, { key: 'Enter', isComposing: true })).toBe(false);
-  expect(Object.fromEntries(new FormData(form))).toEqual({
-    q: '失物招領', campus: 'pu', schoolId: 'pu', school: 'PU',
-  });
-
-  rerender(<TodayWelcome importHref={importHref} timetableHref={timetableHref} campusSearch="campus=all" />);
-  const newForm = screen.getByRole<HTMLFormElement>('search', { name: '搜尋校園服務' });
-  expect(Object.fromEntries(new FormData(newForm))).toEqual({ q: '', campus: 'all' });
+  // Home has one place to type a request; the service tiles stay plain links.
+  expect(screen.queryByRole('search', { name: '搜尋校園服務' })).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  const services = screen.getByRole('navigation', { name: '常用校園服務' });
+  expect(within(services).getAllByRole('link')).toHaveLength(4);
 });
 
 it('gives a signed-in account a course entry without asking it to sign in again', () => {

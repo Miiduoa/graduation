@@ -182,7 +182,7 @@ export function answerLocalSchedule(
         answer = timetableAnswer(intent, records, scope.schoolId, now);
       }
     }
-    return { ...answer, content: answer.content + `\n裝置資料讀取時間：${stamp(now)}（台灣時間）。`, serviceIds };
+    return { ...answer, content: answer.content + `\n裝置資料讀取時間：${stamp(now)}。`, serviceIds };
   } catch {
     return { content: '這個帳號的裝置資料暫時讀不到，無法確認課程或行程；原資料仍保留，請稍後重試。', serviceIds, availability: 'unavailable' };
   }

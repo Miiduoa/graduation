@@ -808,3 +808,14 @@ describe.each(directoryStorageFailures)('quick navigation with storage %s', (fai
     expect(new URL(href, window.location.origin).pathname).toBe(path);
   });
 });
+
+it('lets the assistant panel own the guest sign-in prompt instead of repeating it', () => {
+  state.uid = null;
+  const view = render(<QuickCampusEntry compact loginPromptShown />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '想安排讀書時間' } });
+  expect(screen.queryByText('目前顯示服務捷徑；登入 Google 或學校帳號後，可使用校園助理。')).toBeNull();
+  view.rerender(<QuickCampusEntry compact />);
+  expect(
+    screen.getByText('目前顯示服務捷徑；登入 Google 或學校帳號後，可使用校園助理。'),
+  ).toBeTruthy();
+});
