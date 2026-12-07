@@ -408,6 +408,10 @@ jobs:
       - name: Run functions tests
         run: pnpm --filter functions test --runInBand
 
+      - name: Assistant evaluation report
+        # 讀／寫分類與意圖路由的分數寫進 job 摘要；低於門檻（見 evals/assistant/README.md）就失敗。
+        run: node scripts/assistant-eval.mjs
+
   test-rules:
     name: Firestore Rules Tests
     runs-on: ubuntu-latest
