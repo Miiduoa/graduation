@@ -3,9 +3,29 @@ name: nuni assistant entry and conversation handoff
 tags: [smoke, nuni, assistant]
 ---
 # Interface v2 removed the nuni tab, but the Nuni route stays registered for
-# campus://nuni and the conversation entry. This flow keeps that path covered:
+# campus://nuni and the conversation entry. This flow covers the 今天 composer
+# a student actually sees, then the deep-link path:
 # deep link → nuni home → type a question → the campus assistant conversation opens.
 - runFlow: ../helpers/sign-in-student.yaml
+
+# Discoverable entry: the 今天 tab (where sign-in lands) carries the assistant
+# composer inline, so a student can reach nuni without knowing any link.
+- scrollUntilVisible:
+    element:
+      id: today-task-workspace
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- assertVisible: '說出或輸入想做的事'
+- tapOn:
+    text: '說出或輸入想做的事'
+- inputText: 'library hours'
+- extendedWaitUntil:
+    visible: '清除快速需求'
+    timeout: 10000
+- tapOn:
+    text: '清除快速需求'
+- assertNotVisible: '清除快速需求'
 
 - waitForAnimationToEnd:
     timeout: 2500
