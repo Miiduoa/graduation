@@ -1219,6 +1219,9 @@ async def controlled_native_smooth_tab_case(page):
         await no_writes(page)
         await no_overflow(page)
         return evidence
+    except Exception:
+        record_failure()
+        raise
     finally:
         native = await bounded_cleanup(button.evaluate('''node => {
           const probe=node.__qaNativeSmoothScroll;
@@ -1401,6 +1404,9 @@ async def revision_native_focus_policy_case(page):
         await no_overflow(page)
         await page.screenshot(path=str(OUT / f'{name}-restored-global-policy.png'), full_page=False)
         return evidence
+    except Exception:
+        record_failure()
+        raise
     finally:
         probe = await bounded_cleanup(page.evaluate('''() => {
           const probe=window.__qaRevisionScrollPolicy;probe?.stop();
@@ -1997,7 +2003,11 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
     base = f'http://127.0.0.1:{server.server_port}'
     try:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(executable_path=os.environ.get('ASSISTANT_QA_CHROMIUM_EXECUTABLE'))
+            try:
+                browser = await playwright.chromium.launch(executable_path=os.environ.get('ASSISTANT_QA_CHROMIUM_EXECUTABLE'))
+            except Exception:
+                record_failure()
+                raise
             report['browser'] = {'version': browser.version, 'executableOverride': os.environ.get('ASSISTANT_QA_CHROMIUM_EXECUTABLE')}
             try:
                 cases = [('native-1440', 1440, lambda p: native_case(p, 1440)),
@@ -2081,6 +2091,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                             await request_route.abort()
                     await context.route('**/*', route)
                     result = {'name': name, 'viewport': width, 'motion': motion, 'status': 'failed'}
+                    case_failed = False
                     try:
                         query = []
                         if name.startswith('draft-') or name == 'pickup-reload-390':
@@ -2093,23 +2104,38 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                         assert not blocked, blocked
                         result['status'] = 'passed'
                     except Exception:
-                        watch['failed'] = True
+                        case_failed = True
+                        record_failure()
                         result['error'] = traceback.format_exc()
-                        await capture(page, name + '-failure')
+                        try:
+                            if await bounded_cleanup(capture(page, name + '-failure')) is CLEANUP_UNAVAILABLE:
+                                result['failureScreenshotUnavailable'] = f'no answer within {CLEANUP_SECONDS}s'
+                        except Exception as screenshot_error:
+                            result['failureScreenshotUnavailable'] = str(screenshot_error)
                         raise
                     finally:
                         result['pageErrors'], result['blockedNetwork'] = errors, blocked
                         try:
-                            result['ledger'] = await snapshot(page)
+                            # Bounded only after a failure, which may be propagating. A passing case
+                            # reads unbounded so a browser stall there is retried, not recorded as a pass.
+                            page_ledger = await (bounded_cleanup(snapshot(page)) if case_failed else snapshot(page))
+                            if page_ledger is CLEANUP_UNAVAILABLE:
+                                result['ledgerUnavailable'] = f'no answer within {CLEANUP_SECONDS}s'
+                            else:
+                                result['ledger'] = page_ledger
                         except Exception as evidence_error:
                             result['ledgerUnavailable'] = str(evidence_error)
                         report['cases'].append(result)
                         (OUT / f'{name}-ledger.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
                         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
                         await context.close()
+            except Exception:
+                record_failure()
+                raise
             finally:
                 await browser.close()
     except Exception:
+        record_failure()
         report['failure'] = traceback.format_exc()
         raise
     finally:
@@ -2119,8 +2145,9 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
     print(json.dumps({'passed': len(report['cases']), 'runKind': report['runKind'], 'artifacts': str(OUT)}, ensure_ascii=False))
 
 
-# Evidence reads in cleanup run while a failure may already be propagating. Each one is
-# bounded so a wedged page cannot turn that failure into a silent stall.
+# Evidence reads in cleanup that can run while a failure is propagating are bounded, so a
+# wedged page cannot turn that failure into a silent stall. Each except that starts such a
+# cleanup calls record_failure() before the cleanup begins.
 CLEANUP_SECONDS = 10
 CLEANUP_UNAVAILABLE = object()
 
@@ -2138,7 +2165,15 @@ STALL_POLL_SECONDS = 5
 # second or two, so the budget only trips when a browser call stops answering. Two stalled
 # attempts still fit the job's 20-minute cap.
 STALL_SILENCE_SECONDS = 180
-watch = {'last_progress': 0.0, 'case': 'startup', 'failed': False}
+watch = {'last_progress': 0.0, 'case': 'startup', 'failed': False, 'failure': ''}
+
+
+def record_failure():
+    # Call from an except block before any cleanup await starts. If that cleanup then stalls,
+    # the watchdog still counts the run as a failure (exit 1, never retried) and prints this.
+    if not watch['failed']:
+        watch['failed'] = True
+        watch['failure'] = traceback.format_exc()
 
 
 def note_progress(case):
@@ -2150,8 +2185,8 @@ async def stall_watchdog():
     # A browser call can wait indefinitely on a stalled renderer, and until now such a
     # silent stall only ended when CI cancelled the job. Once a case has been silent for
     # the budget, print each pending task's stack so the blocked await is visible, then
-    # exit with the stall code. A case that had already failed exits 1 instead, so a real
-    # assertion failure is never retried as a stall.
+    # exit with the stall code. A run that had already failed exits 1 instead, even when its
+    # cleanup stalls, so a real assertion failure is never retried as a stall.
     while True:
         await asyncio.sleep(STALL_POLL_SECONDS)
         silent = time.monotonic() - watch['last_progress']
@@ -2159,6 +2194,9 @@ async def stall_watchdog():
             break
     print(f"Assistant QA made no progress for {int(silent)}s during case '{watch['case']}'; "
           'pending task stacks follow.', file=sys.stderr, flush=True)
+    if watch['failed'] and watch['failure']:
+        print('A failure was recorded before the stall; its traceback follows.', file=sys.stderr)
+        print(watch['failure'], file=sys.stderr, flush=True)
     current = asyncio.current_task()
     for task in asyncio.all_tasks():
         if task is current:
