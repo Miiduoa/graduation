@@ -655,9 +655,10 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
-// Each case checks 58 search values through jsdom with coverage enabled. Locally a case
-// takes about 2 s; the CI coverage run took 5.2 to 5.5 s for two of them, past the default
-// 5 s limit. The explicit budget only bounds a hang; the assertions are unchanged.
+// Each case checks 58 search values through jsdom with coverage enabled. Locally the three
+// pu cases take about 2 s each. On the CI coverage run two of them were aborted at the
+// default 5 s limit, so their real duration there is unknown. The explicit budget only
+// raises that limit: a real hang still fails, and the assertions are unchanged.
 it.each([
   { school: 'pu', variant: 'verified', matches: true },
   { school: 'pu', variant: 'displaced', matches: false },
