@@ -21,6 +21,11 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from playwright.async_api import Error as PlaywrightError, async_playwright, expect
 
 
+def new_tab(label):
+    """A new-tab link's name; browsers may put a space before the label when the link lays out its parts as boxes."""
+    return re.compile('^' + re.escape(label) + r'\s?（另開分頁）$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "artifacts/campus-spatial"
 CANVAS = "[data-spatial-canvas]"
@@ -241,8 +246,8 @@ async def assert_walking_link(link, destination_place):
 async def assert_navigation(page):
     dialog = dialog_for(page)
     await expect(dialog.get_by_role("heading", name=LIBRARY["name"], exact=True)).to_be_visible()
-    href = await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True), LIBRARY)
-    await expect(dialog.get_by_role("link", name="查看地點資料來源（另開分頁）", exact=True)).to_have_attribute(
+    href = await assert_walking_link(dialog.get_by_role("link", name=new_tab("開啟步行導航")), LIBRARY)
+    await expect(dialog.get_by_role("link", name=new_tab("查看地點資料來源"))).to_have_attribute(
         "href", LIBRARY["source"]
     )
     return href
@@ -547,7 +552,7 @@ async def classroom_unique(page, requests, resources):
     await expect(selector_for(page)).to_have_value(ZHUGU["id"])
     await expect(selector_for(page).locator("option")).to_have_count(1)
     await expect(dialog_for(page).get_by_role("heading", name=ZHUGU["name"], exact=True)).to_be_visible()
-    await assert_walking_link(dialog_for(page).get_by_role("link", name="開啟步行導航（另開分頁）", exact=True), ZHUGU)
+    await assert_walking_link(dialog_for(page).get_by_role("link", name=new_tab("開啟步行導航")), ZHUGU)
     graphics = await assert_webgl(page)
     await dialog_for(page).get_by_role("button", name="在平面地圖查看", exact=True).click()
     await expect(dialog_for(page)).to_have_count(0)
@@ -606,7 +611,7 @@ async def classroom_published_department_room(page, _requests, _resources):
     await open_explorer(page)
     await expect(selector_for(page)).to_have_value(GELUN["id"])
     await expect(selector_for(page).locator("option")).to_have_count(1)
-    await assert_walking_link(dialog_for(page).get_by_role("link", name="開啟步行導航（另開分頁）", exact=True), GELUN)
+    await assert_walking_link(dialog_for(page).get_by_role("link", name=new_tab("開啟步行導航")), GELUN)
     graphics = await assert_webgl(page)
     await page.screenshot(path=str(OUT / "map-classroom-published-department-room.png"), full_page=True)
     await page.keyboard.press("Escape")
@@ -664,9 +669,9 @@ async def classroom_destination_first(page, _requests, _resources):
     await expect(route_card).to_have_count(0)
     await expect(details.get_by_role("button", name="設為起點", exact=True)).to_be_disabled()
     google = await assert_walking_link(
-        pending.get_by_role("link", name="在 Google 地圖選擇起點（另開分頁）", exact=True), ZHUGU
+        pending.get_by_role("link", name=new_tab("在 Google 地圖選擇起點")), ZHUGU
     )
-    apple_link = pending.get_by_role("link", name="在 Apple 地圖選擇起點（另開分頁）", exact=True)
+    apple_link = pending.get_by_role("link", name=new_tab("在 Apple 地圖選擇起點"))
     apple = await apple_link.get_attribute("href")
     parsed = urlparse(apple)
     params = parse_qs(parsed.query)
@@ -685,7 +690,7 @@ async def classroom_destination_first(page, _requests, _resources):
     await expect(pending).to_have_count(0)
     heading = route_card.get_by_role("heading", name="蓋夏圖書館 → 主顧樓", exact=True)
     await expect(heading).to_be_focused()
-    route_href = await route_card.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True).get_attribute("href")
+    route_href = await route_card.get_by_role("link", name=new_tab("開啟步行導航")).get_attribute("href")
     route_params = parse_qs(urlparse(route_href).query)
     assert route_params.get("travelmode") == ["walking"], route_href
     assert [float(v) for v in route_params["origin"][0].split(",")] == [LIBRARY["lat"], LIBRARY["lng"]], route_href
@@ -696,7 +701,7 @@ async def classroom_destination_first(page, _requests, _resources):
     await expect(confirmed_reference).to_be_visible()
     assert await confirmed_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
     await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
-    confirmed_apple_link = route_card.get_by_role("link", name="使用 Apple 地圖規劃路線（另開分頁）", exact=True)
+    confirmed_apple_link = route_card.get_by_role("link", name=new_tab("使用 Apple 地圖規劃路線"))
     confirmed_apple = await confirmed_apple_link.get_attribute("href")
     confirmed_params = parse_qs(urlparse(confirmed_apple).query)
     assert confirmed_params.get("dirflg") == ["w"], confirmed_apple
@@ -734,7 +739,7 @@ async def classroom_ambiguous(page, _requests, _resources):
     await expect(page.get_by_role("link", name="從目前位置導航", exact=True)).to_have_count(0)
     await open_explorer(page)
     await expect(selector_for(page)).to_have_value("")
-    await expect(dialog_for(page).get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_have_count(0)
+    await expect(dialog_for(page).get_by_role("link", name=new_tab("開啟步行導航"))).to_have_count(0)
     await expect(dialog_for(page).get_by_role("button", name="在平面地圖查看", exact=True)).to_have_count(0)
     await page.keyboard.press("Escape")
     await expect(dialog_for(page)).to_have_count(0)
@@ -792,7 +797,7 @@ async def desktop(page, requests, resources):
     ), "The background accepted focus while the modal was open"
     await ready(page)
     await expect(selector_for(page)).to_have_value("")
-    await expect(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name=new_tab("開啟步行導航"))).to_have_count(0)
     loaded = resources.intersection(urlparse(url).path for url in requests)
     assert loaded, "Opening the explorer did not request its real lazy scene chunk"
     graphics = await assert_webgl(page)
@@ -805,7 +810,7 @@ async def desktop(page, requests, resources):
     await expect(selector_for(page)).to_have_value("")
     await expect(selector_for(page).locator(f'option[value="{LIBRARY["id"]}"]')).to_have_count(1)
     await expect(selector_for(page).locator(f'option[value="{ZHUGU["id"]}"]')).to_have_count(0)
-    await expect(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name=new_tab("開啟步行導航"))).to_have_count(0)
     await selector_for(page).select_option(LIBRARY["id"])
     await search.fill("不存在的合成測試地點")
     await expect(dialog.get_by_text("沒有符合的地點，請調整關鍵字。", exact=False)).to_be_visible()
@@ -820,10 +825,10 @@ async def desktop(page, requests, resources):
     await expect(selector_for(page)).to_have_value(LIBRARY["id"])
     await assert_navigation(page)
     await assert_layout(page)
-    source = dialog.get_by_role("link", name="查看地點資料來源（另開分頁）", exact=True)
+    source = dialog.get_by_role("link", name=new_tab("查看地點資料來源"))
     safety = dialog.get_by_role("region", name="校方校園安全與無障礙參考", exact=True)
-    guide = safety.get_by_role("link", name="校方無障礙設施位置資料（PDF）（另開分頁）", exact=True)
-    last = safety.get_by_role("link", name="校方校園安全走廊（PDF 第 5 頁）（另開分頁）", exact=True)
+    guide = safety.get_by_role("link", name=new_tab("校方無障礙設施位置資料（PDF）"))
+    last = safety.get_by_role("link", name=new_tab("校方校園安全走廊（PDF 第 5 頁）"))
     # Campus-wide links follow the selected-place actions. Verify the actual
     # keyboard order in both directions before checking native modal wrapping.
     await source.focus()
@@ -1268,7 +1273,7 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
     await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_have_count(0)
     await expect(east_button).to_have_count(0)
     await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
-    await expect(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("link", name=new_tab("開啟步行導航"))).to_be_visible()
     await assert_layout(page)
     await return_to_scene()
     assert seen == {"live": 1, "original": 1, "east": 2}, seen
@@ -1396,7 +1401,7 @@ async def composed_reference_scene(page, _requests, _resources):
     await expect(dialog.get_by_text("所有量體高度皆為示意", exact=False)).to_be_visible()
     await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
         "href", "https://www.openstreetmap.org/copyright")
-    await expect(dialog.get_by_role("link", name="ODbL 1.0 圖資授權（另開分頁）", exact=True)).to_have_attribute(
+    await expect(dialog.get_by_role("link", name=new_tab("ODbL 1.0 圖資授權"))).to_have_attribute(
         "href", "https://opendatacommons.org/licenses/odbl/1-0/")
     await return_to_scene()
     assert await canvas_fingerprint(page) != before, "Composed reference did not change WebGL pixels"
@@ -1621,14 +1626,14 @@ async def official_hall_floors(page, _requests, _resources):
     ]:
         await expect(dialog.get_by_text(label, exact=True)).to_be_visible()
 
-    official = dialog.get_by_role("link", name="查看校史資料室主顧樓單位清單（另開分頁）", exact=True)
+    official = dialog.get_by_role("link", name=new_tab("查看校史資料室主顧樓單位清單"))
     await expect(official).to_have_attribute("href", "https://c067.pu.edu.tw/p/412-1121-4218.php")
     await expect(official).to_have_attribute("target", "_blank")
     await expect(official).to_have_attribute("rel", "noopener noreferrer")
     await expect(dialog.get_by_text("此地點僅有單一資料來源，位置待再次確認。")).to_have_count(0)
     await expect(dialog.get_by_text("公開建築輪廓目前無法取得", exact=False)).to_be_visible()
-    await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True), ZHUGU)
-    guide = dialog.get_by_role("link", name="校方無障礙設施位置資料（PDF）（另開分頁）", exact=True)
+    await assert_walking_link(dialog.get_by_role("link", name=new_tab("開啟步行導航")), ZHUGU)
+    guide = dialog.get_by_role("link", name=new_tab("校方無障礙設施位置資料（PDF）"))
     await expect(guide).to_have_attribute("href", "https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf")
     await expect(guide).to_have_attribute("target", "_blank")
     await expect(guide).to_have_attribute("rel", "noopener noreferrer")
@@ -1798,7 +1803,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         detail, "從目前位置導航", "使用 Apple 地圖從目前位置導航", "map")
     _card, flat_layout = await check_reference(detail, 3, "map")
     navigation = await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall)
-    apple = detail.get_by_role("link", name="使用 Apple 地圖從目前位置導航（另開分頁）", exact=True)
+    apple = detail.get_by_role("link", name=new_tab("使用 Apple 地圖從目前位置導航"))
     apple_href = await apple.get_attribute("href")
     apple_query = parse_qs(urlparse(apple_href).query)
     assert apple_query.get("daddr") == [f"{hall['lat']},{hall['lng']}"] and apple_query.get("dirflg") == ["w"], apple_href
@@ -1815,8 +1820,8 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     spatial_navigation = await check_navigation_order(
         dialog, "開啟步行導航", "開啟 Apple 地圖步行導航", "spatial")
     _spatial_card, spatial_layout = await check_reference(dialog, 4, "spatial")
-    assert await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True), hall) == navigation
-    await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航（另開分頁）", exact=True)).to_have_attribute("href", apple_href)
+    assert await assert_walking_link(dialog.get_by_role("link", name=new_tab("開啟步行導航")), hall) == navigation
+    await expect(dialog.get_by_role("link", name=new_tab("開啟 Apple 地圖步行導航"))).to_have_attribute("href", apple_href)
     await assert_layout(page)
     await dialog.get_by_role("button", name="在平面地圖查看", exact=True).click()
     await expect(dialog_for(page)).to_have_count(0)
@@ -1891,11 +1896,11 @@ async def dark_large_text(page, _requests, _resources):
     # Keep the official recovery link usable without inventing a destination.
     dialog = dialog_for(page)
     await search.fill("ZZ303")
-    recovery = dialog.get_by_role("link", name="查看校方教室設備及借用清單（另開分頁）", exact=True)
+    recovery = dialog.get_by_role("link", name=new_tab("查看校方教室設備及借用清單"))
     await expect(recovery).to_be_visible()
     await expect(recovery).to_have_attribute("href", "https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw")
     await expect(selector_for(page)).to_have_value("")
-    await expect(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name=new_tab("開啟步行導航"))).to_have_count(0)
     recovery_size = await recovery.evaluate("""el => ({
       width: el.getBoundingClientRect().width,
       height: el.getBoundingClientRect().height,
@@ -1960,7 +1965,7 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         await search.fill("ZZ303" if owner == "source-link" else LIBRARY["name"])
         clear = dialog.get_by_role("button", name="清除地點搜尋", exact=True)
         confirm = dialog.get_by_role("button", name="選擇：" + LIBRARY["name"], exact=True)
-        source = dialog.get_by_role("link", name="查看校方教室設備及借用清單（另開分頁）", exact=True)
+        source = dialog.get_by_role("link", name=new_tab("查看校方教室設備及借用清單"))
         other = dialog.get_by_role("button", name="俯視", exact=True)
         control = {"search": search, "clear": clear, "confirm": confirm,
                    "source-link": source, "other-control": other}[owner]
@@ -1969,8 +1974,8 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         await refresh_catalogue("library-only")
         await expect(search).to_have_count(0)
         await expect(picker).to_have_value("")
-        await expect(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_have_count(0)
-        await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航（另開分頁）", exact=True)).to_have_count(0)
+        await expect(dialog.get_by_role("link", name=new_tab("開啟步行導航"))).to_have_count(0)
+        await expect(dialog.get_by_role("link", name=new_tab("開啟 Apple 地圖步行導航"))).to_have_count(0)
         late_controls = owner == "clear" and not large_text
         if late_controls:
             await expect(picker, "clear: focus must recover before the renderer finishes").to_be_focused()
@@ -2006,7 +2011,7 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         # then continue to navigation with a real Tab key press.
         await picker.press("ArrowDown")
         await expect(picker).to_have_value(LIBRARY["id"])
-        google = dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)
+        google = dialog.get_by_role("link", name=new_tab("開啟步行導航"))
         await assert_walking_link(google, LIBRARY)
         await page.keyboard.press("Tab")
         await expect(google).to_be_focused()
@@ -2026,7 +2031,7 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
     recovery = dialog.get_by_role("button", name="返回平面地圖", exact=True)
     await expect(recovery).to_be_focused()
     await expect(recovery).to_be_in_viewport(ratio=1)
-    await expect(dialog.get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name=new_tab("開啟步行導航"))).to_have_count(0)
     await assert_layout(page)
     await recovery.press("Enter")
     await expect(dialog).to_have_count(0)
@@ -2058,7 +2063,7 @@ async def motion_and_visibility(page, _requests, _resources):
     await page.set_viewport_size({"width": 320, "height": 568})
     await page.locator(CANVAS).scroll_into_view_if_needed()
     await page.wait_for_timeout(650)
-    navigation = dialog_for(page).get_by_role("link", name="開啟步行導航（另開分頁）", exact=True)
+    navigation = dialog_for(page).get_by_role("link", name=new_tab("開啟步行導航"))
     await navigation.scroll_into_view_if_needed()
     await expect(page.locator(CANVAS)).not_to_be_in_viewport()
     await page.wait_for_timeout(150)

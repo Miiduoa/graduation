@@ -3,6 +3,7 @@
 Run after `pnpm --filter web build`. This never authenticates a real account,
 contacts a school or enables the production writer. See README.md for setup.
 """
+import re
 import asyncio
 import hashlib
 import importlib.util
@@ -18,6 +19,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
+
+
+def new_tab(label):
+    """A new-tab link's name; browsers may put a space before the label when the link lays out its parts as boxes."""
+    return re.compile('^' + re.escape(label) + r'\s?（另開分頁）$')
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / 'apps/web/.next/standalone/apps/web'
@@ -572,7 +578,7 @@ async def expect_activity_index(page):
     for row in OTHER_ACTIVITIES:
         item = activities.get_by_role('listitem').filter(has=page.get_by_text(row['title'], exact=True))
         await expect(item).to_be_visible()
-        link = item.get_by_role('link', name=f"到校方課程查看：{row['title']}（另開分頁）", exact=True)
+        link = item.get_by_role('link', name=new_tab(f"到校方課程查看：{row['title']}"))
         await expect(link).to_have_attribute('href', row['href'])
         await expect(link).to_have_attribute('target', '_blank')
     for label in ['點名', '問卷', '討論']:
@@ -609,7 +615,7 @@ async def run_activity_index_scenario(browser, origin, report, width, theme):
         # Opening the generic same-course source and returning cannot mark an
         # activity as completed or trigger a school writer.
         async with context.expect_page() as opened:
-            await region.get_by_role('link', name=f"到校方課程查看：{OTHER_ACTIVITIES[0]['title']}（另開分頁）", exact=True).click()
+            await region.get_by_role('link', name=new_tab(f"到校方課程查看：{OTHER_ACTIVITIES[0]['title']}")).click()
         school_page = await opened.value
         await expect(school_page).to_have_url('https://tronclass.pu.edu.tw/course/12/content')
         await page.evaluate("window.dispatchEvent(new Event('blur'))")

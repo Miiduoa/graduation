@@ -13,6 +13,11 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def new_tab(label):
+    """A new-tab link's name; browsers may put a space before the label when the link lays out its parts as boxes."""
+    return re.compile('^' + re.escape(label) + r'\s?（另開分頁）$')
+
 BASE = os.environ.get('CAMPUS_VISUAL_URL', 'http://127.0.0.1:3100')
 if urlparse(BASE).hostname not in ('localhost', '127.0.0.1'):
     raise RuntimeError('Visual checks must run against a local server')
@@ -772,10 +777,10 @@ async def check_unsigned_login_entry(page):
     await expect(terms).to_be_checked()
     await expect(adult).not_to_be_checked()
     for label, destination in [
-        ('隱私權政策（另開分頁）', '/privacy'),
-        ('服務條款（另開分頁）', '/terms'),
+        ('隱私權政策', '/privacy'),
+        ('服務條款', '/terms'),
     ]:
-        policy = consent.get_by_role('link', name=label, exact=True)
+        policy = consent.get_by_role('link', name=new_tab(label))
         await page.keyboard.press('Tab')
         await keyboard_focus(policy)
         await expect(policy).to_have_attribute('href', destination)
@@ -1309,7 +1314,7 @@ async def check_student_card_school_scope(page, preference, saved_school):
         '目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。', exact=True,
     )).to_be_visible()
     await expect(page.get_by_role('link', name='登入學校帳號', exact=True)).to_have_count(0)
-    official = page.get_by_role('link', name='開啟校方學生證服務（另開分頁）', exact=True)
+    official = page.get_by_role('link', name=new_tab('開啟校方學生證服務'))
     await expect(official).to_be_visible()
     await expect(official).to_have_attribute(
         'href', 'https://dorac.pu.edu.tw/var/file/59/1059/img/451/1090415NEWS.pdf',
