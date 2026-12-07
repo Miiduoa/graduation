@@ -436,7 +436,10 @@ it('resolves ticket photos through the authorized backend only on request', asyn
       index: 0,
     }),
   );
-  expect((await screen.findByRole('img')).getAttribute('src')).toBe(
+  expect((await screen.findByRole('img', { name: '報修照片 1' })).getAttribute('src')).toBe(
+    'https://signed.invalid/random',
+  );
+  expect(screen.getByRole('link', { name: '報修照片 1（另開分頁）' }).getAttribute('href')).toBe(
     'https://signed.invalid/random',
   );
 });
