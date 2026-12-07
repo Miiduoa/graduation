@@ -1503,3 +1503,12 @@ test('an old mobile shortlist press cannot write after switching accounts, retur
   });
   expect(JSON.parse((await AsyncStorage.getItem(aKey))!).items).toHaveLength(1);
 });
+
+test('an authoritative lecture alert opens the original announcement and displays Taiwan time alongside its body', async () => {
+  jest.mocked(loadCampusAnnouncement).mockResolvedValueOnce({ ...announcement, title: '校友講座',
+    startsAt: '2026-12-09T06:00:00.000Z', endsAt: '2026-12-09T08:00:00.000Z' });
+  const view = render(<AnnouncementScreen route={{ params: { schoolId: 'pu', sourceKind: 'school-announcement', id: 'lecture-id' } }} />);
+  await view.findByText('講座時間（台灣時間）');
+  expect(view.getByText(/14:00.*16:00/)).toBeTruthy();
+  expect(loadCampusAnnouncement).toHaveBeenCalledWith('pu', 'lecture-id', 'school-announcement');
+});

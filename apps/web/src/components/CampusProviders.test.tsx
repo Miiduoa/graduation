@@ -252,7 +252,8 @@ for (const field of ['schoolId', 'primarySchoolId']) {
     await waitFor(() => expect(screen.getByRole('combobox', { name: '瀏覽校園' }).getAttribute('disabled')).toBeNull());
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('pu');
     expect(profileRead).toHaveBeenCalledWith('users/alice');
-    expect(localStorage.length).toBe(0);
+    // 帳號預設學校不會被存成偏好；助理自己的裝置紀錄不算在內。
+    expect(Object.keys(localStorage).filter((key) => !key.startsWith('campus.agent-mind.v1:'))).toEqual([]);
   });
 }
 

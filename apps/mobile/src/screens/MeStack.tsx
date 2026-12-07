@@ -8,6 +8,7 @@ import MySocialProfileScreen from './MySocialProfileScreen';
 import ProfileEditAiFirstScreen from './ProfileEditAiFirstScreen';
 import AchievementsAiFirstScreen from './AchievementsAiFirstScreen';
 import SettingsAiFirstScreen from './SettingsAiFirstScreen';
+import { AgentPerceptionSettingsScreen } from './AgentPerceptionSettingsScreen';
 import { NotificationSettingsScreen } from './NotificationSettingsScreen';
 import { AssistantPermissionsScreen } from './AssistantPermissionsScreen';
 import NotificationsAiFirstScreen from './NotificationsAiFirstScreen';
@@ -288,6 +289,11 @@ export function MeStack() {
         name="Settings"
         component={SettingsAiFirstScreen}
         options={{ title: '設定', headerShown: false }}
+      />
+      <Stack.Screen
+        name="AgentPerceptionSettings"
+        component={AgentPerceptionSettingsScreen}
+        options={{ title: 'nuni 注意到', headerShown: false }}
       />
       <Stack.Screen
         name="LanguageSettings"

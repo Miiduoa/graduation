@@ -7,6 +7,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { readCampusEventFilters } from '@/components/events/eventPresentation';
 import type { ServiceListSearchParams } from '@/lib/serviceListNavigation';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 export default function CampusEventsPage(props: {
   searchParams?: Promise<ServiceListSearchParams>;
@@ -31,7 +32,10 @@ export default function CampusEventsPage(props: {
                 : '先選擇一所學校'}
           </h2>
           {context.status === 'unselected' ? (
-            <p>選擇學校後，才能讀取該校的公開活動資料。</p>
+            <>
+              <p>選好學校，就能看該校的公開活動。</p>
+              <SchoolQuickPicker label="選擇學校" />
+            </>
           ) : null}
         </section>
       ) : (

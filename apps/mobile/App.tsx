@@ -31,6 +31,7 @@ import { DemoProvider } from './src/state/demo';
 import { DemoRoleProvider } from './src/state/demoRole';
 import { DemoStoreProvider } from './src/state/demoStore';
 import { AuthProvider, useAuth } from './src/state/auth';
+import { LectureWatchSyncBridge } from './src/components/LectureWatchSyncBridge';
 import { PersonalImportSyncBridge } from './src/components/PersonalImportSyncBridge';
 import { PersonalEventReminderBridge } from './src/components/PersonalEventReminderBridge';
 import { PersonalImportAuthorityProvider } from './src/state/personalImportAuthority';
@@ -73,6 +74,9 @@ import { NuniStack } from './src/screens/NuniStack';
 import { PreAuthStack } from './src/screens/PreAuthStack';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
+import { AgentNudgeHost } from './src/components/agentPerception/AgentNudgeHost';
+import { AgentNotificationTapBridge } from './src/components/agentPerception/AgentNotificationTapBridge';
+import { AgentPerceptionProvider } from './src/state/agentPerception';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
 import { parseStudentCardDeepLink } from './src/app/studentCardDeepLink';
@@ -522,6 +526,7 @@ function PublicNavigation() {
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
         <PreAuthStack />
         <AssistantContinuationHost navigationRef={publicNavigationRef} />
+        <AgentNudgeHost navigationRef={publicNavigationRef} nav="public" />
       </View>
     </NavigationContainer>
   );
@@ -753,6 +758,7 @@ function SchoolNavigation() {
         <AppTabNavigator />
         <HeaderDrawerHost />
         <AssistantContinuationHost navigationRef={rootNavigationRef} hasTabBar />
+        <AgentNudgeHost navigationRef={rootNavigationRef} hasTabBar nav="school" />
       </View>
     </NavigationContainer>
   );
@@ -798,6 +804,7 @@ function AppInner() {
       <NuniSessionProvider>
         <AuthProvider>
           <PersonalImportAuthorityProvider>
+            <LectureWatchSyncBridge />
             <PersonalImportSyncBridge />
             <PersonalEventReminderBridge />
             <StudentCardLinkHandler />
@@ -807,7 +814,10 @@ function AppInner() {
                   <DemoProvider>
                     <DemoRoleProvider>
                       <DemoStoreProvider>
-                        <AppNavigation />
+                        <AgentPerceptionProvider>
+                          <AgentNotificationTapBridge />
+                          <AppNavigation />
+                        </AgentPerceptionProvider>
                       </DemoStoreProvider>
                     </DemoRoleProvider>
                   </DemoProvider>

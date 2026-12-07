@@ -256,6 +256,56 @@
   outline-offset: -3px;
 }
 
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.quickSchool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 10px 18px;
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font: inherit;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--motion-fast, 160ms) ease;
+}
+
+.quickSchool svg {
+  flex: none;
+}
+
+.quickSchool:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.quickSchool:active {
+  background: var(--brand2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quickSchool:hover {
+    background: var(--brand2);
+  }
+}
+
 .more > summary {
   width: fit-content;
   min-height: 44px;
@@ -345,6 +395,7 @@
 
 :global([data-reduced-motion='true']) .matches,
 :global([data-reduced-motion='true']) .result,
+:global([data-reduced-motion='true']) .quickSchool,
 :global([data-reduced-motion='true']) .compact * {
   animation: none !important;
   transition: none !important;
@@ -357,6 +408,7 @@
 @media (prefers-reduced-motion: reduce) {
   .matches,
   .result,
+  .quickSchool,
   .compact * {
     animation: none !important;
     transition: none !important;
@@ -404,7 +456,12 @@
     border-color: ButtonText;
   }
 
+  .quickSchool {
+    border-color: ButtonText;
+  }
+
   .result:focus-visible,
+  .quickSchool:focus-visible,
   .more > summary:focus-visible,
   .compact > summary:focus-visible,
   .popover .closeButton:focus-visible {

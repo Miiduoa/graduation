@@ -45,7 +45,11 @@ export interface AssistantWorkspace {
   paused: boolean;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
-  openWorkspace(options?: { workContext?: AssistantWorkContext }): void;
+  /**
+   * `toType`: the person opens it to type (for example with a draft already written), so the
+   * typing field gets focus even when there are noticed items to read.
+   */
+  openWorkspace(options?: { workContext?: AssistantWorkContext; toType?: boolean }): void;
   /** Opens the workspace and asks the mounted conversation to submit the
    * current draft once. The conversation applies its own consent and readiness
    * checks; when they do not pass, the draft simply waits in the composer. */
@@ -59,6 +63,8 @@ export interface AssistantWorkspace {
   identityKey: string | null;
   /** Presentation only. Both surfaces use the same mounted conversation. */
   presentation?: 'workspace' | 'companion';
+  /** No account is signed in: questions are answered from public campus data. */
+  guest?: boolean;
 }
 
 /** A page supplies a destination for the provider's existing portal container.

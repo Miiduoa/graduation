@@ -100,6 +100,8 @@ export async function declineFriendRequest(friendshipId: string) {
 /**
  * 封鎖：另外記一筆 friendBlocks，不改原本邀請的狀態（婉拒的七天才不會被跳過）。
  * 原本那筆能刪就刪（待確認或好友），刪不掉的（例如對方婉拒、還沒滿七天）就留著。
+ * 有這筆紀錄時，對方不能再送好友邀請，也不能和封鎖的人開始新的一對一私訊
+ * （伺服器與 Firestore 規則檢查）；已經有的私訊對話不受影響。
  */
 export async function blockUser(schoolId: string, myUid: string, otherUid: string, friendshipId?: string) {
   const db = getDb();

@@ -1322,7 +1322,7 @@ test('campus me stack requires a verified nuni session for the timetable assista
 });
 
 
-test('a signed-in student can resolve a real saved event conflict from the landing page without asking nuni', async () => {
+test('the signed-in landing surfaces tomorrow’s conflict after the student resolves today’s', async () => {
   mockRealTimetablePanel = true;
   const scope = { owner: 'nuni:' + account, schoolId: 'pu' };
   const event = {
@@ -1333,6 +1333,10 @@ test('a signed-in student can resolve a real saved event conflict from the landi
   const records = [
     { ...event, id: 'other-meeting', startTime: '13:00', endTime: '14:00' },
     { ...event, id: 'overlap-meeting', startTime: '09:40', endTime: '10:30' },
+    { ...event, date: '2026-11-06', id: 'future-meeting', title: '模擬面試', startTime: '11:30', endTime: '13:00' },
+    { id: 'friday-course', batchId: 'classes', kind: 'timetable', title: '資料分析', schoolId: 'pu',
+      academicYear: '115', semester: '1', dayOfWeek: 5, startPeriod: 4, endPeriod: 4,
+      importedAt: event.importedAt, source: event.source },
   ];
   await AsyncStorage.setItem(personalImportStorageKey(scope), JSON.stringify({ version: 1, batches: [], records }));
   const navigation = createNavigationContainerRef<PreAuthStackParamList>();
@@ -1355,6 +1359,13 @@ test('a signed-in student can resolve a real saved event conflict from the landi
   const updated = (await loadPersonalImports(scope)).records;
   expect(updated.find((row) => row.id === 'other-meeting')).toEqual(records[0]);
   expect(updated.find((row) => row.id === 'overlap-meeting')?.startTime).toBe('10:00');
+  await screen.findByRole('header', { name: 'nuni 發現 2026-11-06 有行程重疊' });
+  expect(screen.getByText('11:30–12:00，你的「模擬面試」和「資料分析」上課時間重疊。')).toBeTruthy();
+  await fireEventAsync.press(screen.getByRole('button', { name: '查看個人行程「模擬面試」' }));
+  await screen.findByText('編輯 模擬面試');
+  expect(navigation.getCurrentRoute()).toMatchObject({
+    name: 'PersonalCalendar', params: { eventId: 'future-meeting', eventScope: JSON.stringify(scope) },
+  });
 });
 
 test('asking about class and calendar overlap opens only the matching personal event from the chat', async () => {

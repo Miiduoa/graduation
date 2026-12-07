@@ -1,3 +1,4 @@
+import { lectureOccurrence } from '@campus/shared/src/lectureOccurrence';
 import {
   collection,
   doc,
@@ -154,6 +155,27 @@ export async function loadAnnouncementFeed(schoolId: string, guard?: PublicCampu
   };
 }
 
+/**
+ * The newest student-feed announcements only: one bounded query plus the
+ * source health list, with no per-office follow-up reads. For background
+ * checks that must stay cheap; the page itself uses `loadAnnouncementFeed`.
+ */
+export async function loadRecentAnnouncements(schoolId: string, maxItems = 30): Promise<Announcement[]> {
+  if (!isAnnouncementSchoolVisibleToPublic({ schoolId }, getAnnouncementVisibilityEnv())) return [];
+  if (!isFirebaseConfigured()) throw new Error('Announcement source unavailable');
+  const count = Math.max(1, Math.min(ANNOUNCEMENT_RECENT_LIMIT, Math.trunc(maxItems) || 30));
+  const recent = await querySchoolAnnouncements(schoolId, [orderBy('publishedAt', 'desc')], count);
+  const sourcesSnap = await getDocsFromServer(collection(getDb(), 'schools', schoolId, 'announcement-sources'));
+  const sources = sourcesSnap.docs.map((document) => {
+    const data = document.data();
+    return {
+      sourceId: typeof data.sourceId === 'string' ? data.sourceId : document.id,
+      status: data.status === 'unavailable' ? 'unavailable' : 'healthy',
+    };
+  });
+  return selectStudentAnnouncements(mergeAnnouncementsById([recent]), sources);
+}
+
 function normalizeAnnouncement(
   document: { id: string; data: () => Record<string, unknown> },
   schoolId: string,
@@ -166,6 +188,7 @@ function normalizeAnnouncement(
   ) {
     throw new Error('Invalid announcement source');
   }
+  const occurrence = lectureOccurrence(data);
   const summary =
     typeof data.summary === 'string' && data.summary.trim()
       ? data.summary
@@ -182,6 +205,7 @@ function normalizeAnnouncement(
     origin: typeof data.origin === 'string' ? data.origin : undefined,
     office: typeof data.office === 'string' ? data.office : undefined,
     publishedAt: publishedDate(data.publishedAt),
+    ...(occurrence ? { startsAt: new Date(occurrence.startAt).toISOString(), endsAt: new Date(occurrence.endAt).toISOString() } : {}),
     source: typeof data.source === 'string' ? data.source : undefined,
     category: typeof data.category === 'string' ? data.category : undefined,
     pinned: data.pinned === true,

@@ -492,7 +492,7 @@ export function QuickCampusEntry({
                       ? '暫時無法確認帳號；公開服務仍可瀏覽，請重新確認登入狀態後使用助理。'
                       : platformAudience
                         ? '服務捷徑可直接開啟；複合需求可以交給目前帳號的校園助理。'
-                        : '目前顯示服務捷徑；登入 Google 或學校帳號後，可使用校園助理。'}
+                        : '目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'}
             </p>
           )}
           {publicAnswer ||
@@ -556,7 +556,7 @@ export function QuickCampusEntry({
               campusReady &&
               (canUseAssistant || account.status === 'guest') ? (
               <Link href={assistantHref} onClick={navigateQuick}>
-                {account.status === 'guest' ? '登入後詢問助理' : '詢問校園助理'}
+                詢問校園助理
               </Link>
             ) : null}
             <button type="button" onClick={startOver}>

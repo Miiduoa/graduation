@@ -185,7 +185,28 @@ export function resolveNotificationDestination(
     };
   }
 
+  if (type === 'assignment' && data.assistantWatch === 'assignment-due-tomorrow') {
+    if (!context.uid) return { ok: false, code: 'role_denied', reason: '請登入收到這則作業提醒的學校帳號。' };
+    const school = requireId(noticeSchoolId, '學校編號');
+    if (school.ok === false) return school.destination;
+    const course = requireId(data.groupId, '課程編號');
+    if (course.ok === false) return course.destination;
+    const work = requireId(data.assignmentId, '作業編號');
+    if (work.ok === false) return work.destination;
+    return { ok: true, mode: 'nested', tab: '學習', screen: 'HomeworkSubmit',
+      params: { groupId: course.id, assignmentId: work.id, fromReminder: true, sourceUid: context.uid, sourceSchoolId: school.id }, summary: '開啟這份作業' };
+  }
   switch (type) {
+    case 'library_due': {
+      if (data.loanId == null) return {
+        ok: true, mode: 'nested', tab: '訊息', screen: 'Notifications', summary: '開啟通知中心',
+      };
+      if (!noticeSchoolId) return { ok: false, code: 'missing_ids', reason: '借閱通知缺少學校編號。' };
+      const loan = requireId(data.loanId, '借閱編號');
+      if (loan.ok === false) return loan.destination;
+      return { ok: true, mode: 'nested', tab: '校園', screen: 'Library',
+        params: { loanId: loan.id, sourceSchoolId: noticeSchoolId }, summary: '查看這筆站內借閱' };
+    }
     case 'menu_subscription':
       if (!context.uid || !context.schoolId || ('uid' in data && data.uid !== context.uid)) {
         return {

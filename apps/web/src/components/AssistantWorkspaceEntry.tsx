@@ -12,6 +12,8 @@ import { useNuniSession } from '@/features/nuni/Session';
 import { useAuth } from './AuthGuard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { GUIDE_STARTERS } from '@/features/guide/starters';
+import { queueGuideQuestion } from '@/features/guide/session';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
 import styles from './TodayCampusEntry.module.css';
@@ -68,17 +70,25 @@ export function AssistantWorkspaceEntry({
       : workflow.id === 'student'
         ? '問 nuni，例如這週有哪些作業'
         : workflow.placeholder;
-  const suggestions = personal
-    ? workflow.suggestions.slice(0, 3)
-    : ['找圖書館', '查公車', '找校園活動'];
+  const suggestions = personal ? workflow.suggestions.slice(0, 3) : GUIDE_STARTERS;
   const open = () => {
-    if (!workspace.paused) workspace.openWorkspace({ workContext: preferredWorkContext });
+    if (workspace.paused) return;
+    // A visitor's question is answered right away from public campus data.
+    // A signed-in draft is only carried into the assistant, never sent here.
+    if (workspace.guest && workspace.draft.trim()) {
+      queueGuideQuestion(workspace.draft);
+      workspace.setDraft('');
+    }
+    // A draft already written means the person came to type it, not to read what was noticed.
+    workspace.openWorkspace({ workContext: preferredWorkContext,
+      ...(workspace.draft.trim() ? { toType: true } : {}) });
   };
   // Enter (or the send button) is an explicit send gesture. The conversation
   // still applies its own consent and readiness checks before anything leaves.
   const submit = () => {
     if (workspace.paused) return;
-    if (workspace.submitDraft && workspace.draft.trim()) workspace.submitDraft({ workContext: preferredWorkContext });
+    // A visitor's question goes to the public-data guide, never to the account assistant.
+    if (!workspace.guest && workspace.submitDraft && workspace.draft.trim()) workspace.submitDraft({ workContext: preferredWorkContext });
     else open();
   };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
@@ -134,6 +144,7 @@ export function AssistantWorkspaceEntry({
         <div className={styles.composerFooter}>
           <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
             {workspace.paused ? '正在確認登入與校園…'
+              : workspace.guest ? '不用登入，校園的事直接問'
               : workspace.submitDraft ? 'Enter 送出；需要時會先徵求同意，排程會先預覽'
               : '內容會先確認再送出'}
           </span>
@@ -159,6 +170,11 @@ export function AssistantWorkspaceEntry({
                 key={text}
                 type="button"
                 onClick={() => {
+                  if (workspace.guest) {
+                    queueGuideQuestion(text);
+                    workspace.openWorkspace({ workContext: preferredWorkContext });
+                    return;
+                  }
                   workspace.setDraft(text);
                   field.current?.focus({ preventScroll: true });
                 }}

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
 import styles from '@/app/servicePages.module.css';
+import own from './NuniSignIn.module.css';
 
 function signInPurpose(path: string): string {
   if (path.startsWith('/merchant')) return '登入後繼續店家申請、查看審核進度與授權門市。';
@@ -78,83 +79,120 @@ export function NuniSignIn({
   }, [auth.session, auth.pendingLogout, auth.loading, auth.error, attempt]);
 
   return (
-    <section className={styles.loginHelp} aria-labelledby="platform-sign-in-title">
+    <section className={`${styles.loginHelp} ${own.signIn}`} aria-labelledby="platform-sign-in-title">
       <h2 id="platform-sign-in-title">{platformReady ? '你的 nuni 帳號' : '用 Google 帳號登入'}</h2>
       <p>{purpose}</p>
-      <p>不需要先登入學校，也不要求學號或學校信箱。</p>
-      {!platformReady && <p>
-        第一次使用？透過 Google 繼續即可建立帳號，不必另外設定密碼。之後請使用同一個 Google
-        帳號登入。
-      </p>}
       {issue && <p role="alert">這次登入沒有完成，請重新登入。</p>}
-      {auth.loading ? (
-        <p role="status">正在確認帳號…</p>
-      ) : auth.pendingLogout ? (
-        <div role="alert">
-          <p>上一次登出尚未完成。請先結束登入，再選擇帳號。</p>
-          <button className="btn" disabled={disabled} onClick={() => void auth.logout()}>
-            重試登出
-          </button>
-        </div>
-      ) : auth.error ? (
-        <div role="alert">
-          <p>{auth.error}</p>
-          <button className="btn" disabled={disabled} onClick={() => void auth.refresh()}>
-            重新確認帳號
-          </button>
-        </div>
-      ) : auth.session ? (
-        <>
-          <p>你已登入 nuni 帳號。</p>
-          <Link className="btn primary" href={destination}>
-            繼續使用
-          </Link>
-          <button className="btn" disabled={disabled} onClick={() => void auth.logout()}>
-            登出並切換帳號
-          </button>
-        </>
-      ) : available ? (
-        <form
-          action={`/auth/platform/start?returnUrl=${encodeURIComponent(destination)}`}
-          method="post"
-          aria-busy={starting}
-          onSubmit={(event) => {
-            if (disabled || submitting.current || onStart?.() === false) {
-              event.preventDefault();
-              return;
-            }
-            submitting.current = true;
-            setStarting(true);
-          }}
-        >
-          <button className="btn primary" type="submit" disabled={disabled || starting}>
-            {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
-          </button>
-        </form>
-      ) : available === null ? (
-        <p role="status">正在確認登入服務…</p>
-      ) : (
-        <div role="status">
-          <p>目前無法使用帳號登入，請稍後再試。</p>
-          <button
-            className="btn"
-            disabled={disabled}
-            onClick={() => {
-              setAvailable(null);
-              setAttempt((value) => value + 1);
+      <div className={own.action}>
+        {auth.loading ? (
+          <p role="status">正在確認帳號…</p>
+        ) : auth.pendingLogout ? (
+          <div role="alert">
+            <p>上一次登出尚未完成。請先結束登入，再選擇帳號。</p>
+            <button className="btn" disabled={disabled} onClick={() => void auth.logout()}>
+              重試登出
+            </button>
+          </div>
+        ) : auth.error ? (
+          <div role="alert">
+            <p>{auth.error}</p>
+            <button className="btn" disabled={disabled} onClick={() => void auth.refresh()}>
+              重新確認帳號
+            </button>
+          </div>
+        ) : auth.session ? (
+          <>
+            <p>你已登入 nuni 帳號。</p>
+            <div className={own.sessionActions}>
+              <Link className="btn primary" href={destination}>
+                繼續使用
+              </Link>
+              <button className="btn" disabled={disabled} onClick={() => void auth.logout()}>
+                登出並切換帳號
+              </button>
+            </div>
+          </>
+        ) : available ? (
+          <form
+            action={`/auth/platform/start?returnUrl=${encodeURIComponent(destination)}`}
+            method="post"
+            aria-busy={starting}
+            onSubmit={(event) => {
+              if (disabled || submitting.current || onStart?.() === false) {
+                event.preventDefault();
+                return;
+              }
+              submitting.current = true;
+              setStarting(true);
             }}
           >
-            重新確認
-          </button>
-        </div>
-      )}
-      <p>
-        學生、教師與店家共用這個帳號入口。店家身分須另行申請及審核；課程身分依每門課的成員資格決定。Google
-        登入不會自動取得校籍或管理權限。
-      </p>
-      <p>
-        <Link href="/privacy">隱私政策</Link> · <Link href="/terms">服務條款</Link>
-      </p>
+            <button
+              className={`btn primary ${own.google}`}
+              type="submit"
+              disabled={disabled || starting}
+            >
+              <GoogleMark />
+              {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
+            </button>
+          </form>
+        ) : available === null ? (
+          <p role="status">正在確認登入服務…</p>
+        ) : (
+          <div role="status">
+            <p>目前無法使用帳號登入，請稍後再試。</p>
+            <button
+              className="btn"
+              disabled={disabled}
+              onClick={() => {
+                setAvailable(null);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              重新確認
+            </button>
+          </div>
+        )}
+      </div>
+      <div className={own.notes}>
+        <p>不需要先登入學校，也不要求學號或學校信箱。</p>
+        {!platformReady && <p>
+          第一次使用？透過 Google 繼續即可建立帳號，不必另外設定密碼。之後請使用同一個 Google
+          帳號登入。
+        </p>}
+        <p>
+          學生、教師與店家共用這個帳號入口。店家身分須另行申請及審核；課程身分依每門課的成員資格決定。Google
+          登入不會自動取得校籍或管理權限。
+        </p>
+        <p>
+          <Link href="/privacy">隱私政策</Link> · <Link href="/terms">服務條款</Link>
+        </p>
+      </div>
     </section>
+  );
+}
+
+/** The provider's mark, so the button reads as a Google sign-in before its label is read. */
+function GoogleMark() {
+  return (
+    <span className={own.googleMark} aria-hidden="true">
+      <svg viewBox="0 0 18 18" width="18" height="18" focusable="false">
+        <path
+          fill="#4285F4"
+          d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z"
+        />
+        <path
+          fill="#34A853"
+          d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18Z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M3.96 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33Z"
+        />
+        <path
+          fill="#EA4335"
+          d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58Z"
+        />
+      </svg>
+    </span>
   );
 }

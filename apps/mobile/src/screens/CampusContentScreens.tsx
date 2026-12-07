@@ -59,6 +59,11 @@ import { campusEventDetailPath } from '@campus/shared/src/campusEventLinks';
 import type { AnnouncementCategory } from '../data/types';
 import { matchesCampusContent } from '../utils/campusContentList';
 import {
+  AGENT_PUBLIC_OWNER,
+  announcementRowsFromFeed,
+  publishAgentAnnouncementReading,
+} from '../services/agentPerception/readings';
+import {
   campusEventPhase,
   campusEventPhaseLabel,
   compareCampusEventTime,
@@ -142,6 +147,25 @@ function hasAnnouncementRows(feed: CampusAnnouncementFeed | null) {
   return Boolean(feed?.announcements.length || feed?.officialAnnouncements?.length);
 }
 
+/**
+ * Hand the feed this screen just read to "nuni 注意到", so a watch on announcements sees it without
+ * reading the network again. Same rules as the engine's own read (loadAgentAnnouncementReading):
+ * a feed whose every source is down is not "no announcements", and is not handed over.
+ */
+function publishAnnouncementReading(schoolId: string, feed: CampusAnnouncementFeed | null) {
+  if (!schoolId || schoolId === 'personal' || !feed || !Array.isArray(feed.announcements)) return;
+  if (feed.allUnavailable && !feed.announcements.length) return;
+  const sources = feed.sources ?? [];
+  if (!feed.announcements.length && !sources.length) return;
+  publishAgentAnnouncementReading({
+    ownerKey: AGENT_PUBLIC_OWNER,
+    schoolId,
+    checkedAt: Date.now(),
+    complete: !feed.allUnavailable && !sources.some((source) => source.status === 'unavailable'),
+    value: { rows: announcementRowsFromFeed(feed.announcements) },
+  });
+}
+
 function useAnnouncementFeed() {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user } = useAuth();
@@ -170,8 +194,10 @@ function useAnnouncementFeed() {
     }));
     try {
       const feed = await loadCampusAnnouncementFeed(school.id);
-      if (mounted.current && activeScope.current === scope && generation.current === request)
+      if (mounted.current && activeScope.current === scope && generation.current === request) {
         setState({ scope, feed, loading: false, stale: false, failed: false });
+        publishAnnouncementReading(school.id, feed);
+      }
     } catch {
       if (mounted.current && activeScope.current === scope && generation.current === request) {
         setState((prev) => {
@@ -218,6 +244,10 @@ const categoryNames: Record<AnnouncementCategory, string> = {
   emergency: '緊急',
   system: '系統',
 };
+
+function lectureTime(value: string) {
+  return new Date(value).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
 
 function dateLabel(value?: string) {
   const date = value ? new Date(value) : null;
@@ -803,6 +833,11 @@ export function CampusAnnouncementDetailScreen({ navigation, route }: Props) {
                 .join(' · ')}
             </Text>
           </AICard>
+          {announcement.startsAt && announcement.endsAt && (
+            <AICard title="講座時間（台灣時間）">
+              <Text style={{ color: aiTokens.text }}>{lectureTime(announcement.startsAt)} 至 {lectureTime(announcement.endsAt)}</Text>
+            </AICard>
+          )}
           <AICard title="公告內容">
             <Text selectable style={{ color: aiTokens.text, lineHeight: 25 }}>
               {announcement.body?.trim() || announcement.summary?.trim() || '此公告沒有提供內文。'}

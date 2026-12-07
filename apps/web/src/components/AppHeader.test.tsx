@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
+import {
+  AgentPerceptionContext,
+  type AgentPerceptionValue,
+} from './agentPerception/AgentPerceptionContext';
 import {
   AssistantWorkspaceContext,
   type AssistantWorkspace,
@@ -101,9 +105,11 @@ vi.mock('@/features/nuni/Assistant', async () => {
   };
 });
 
-// Compile the lazy entry before timing keyboard and speech interactions in jsdom.
+// Compile the lazy entry and the visitor conversation it renders before timing
+// keyboard and speech interactions in jsdom.
 beforeAll(async () => {
   await import('./TodayCampusEntry');
+  await import('@/features/guide/GuideConversation');
 }, 15000);
 
 beforeEach(() => {
@@ -513,7 +519,7 @@ it('does not treat a confirmed all-campus selection as an unresolved campus', as
   state.schoolId = null;
   const view = render(<AppHeader />);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const field = await screen.findByRole('searchbox');
+  const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(field, { target: { value: '不限校園的搜尋' } });
   state.schoolId = 'pu';
   view.rerender(<AppHeader />);
@@ -615,7 +621,7 @@ it('preserves the current service, filters and campus in the guest assistant log
   window.history.replaceState({}, '', '/life?campus=pu&group=travel&q=%E5%85%AC%E8%BB%8A');
   render(<AppHeader />);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const login = await screen.findByRole('link', { name: '登入後，接著詢問校園助理' });
+  const login = await screen.findByRole('link', { name: '登入帳號' });
   const url = new URL(login.getAttribute('href')!, window.location.origin);
   const destination = new URL(url.searchParams.get('returnUrl')!, window.location.origin);
   expect(destination.pathname).toBe('/life');
@@ -686,4 +692,91 @@ it('gives each global job exactly one entrance in the shell', () => {
   expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual(['/support']);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
   expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
+});
+
+describe('assistant button badge for what nuni noticed', () => {
+  // The header reads only the badge count; the rest of the value is never touched here.
+  const noticed = (badgeCount: number) => ({ badgeCount }) as AgentPerceptionValue;
+  const withNoticed = (badgeCount: number) => (
+    <AgentPerceptionContext.Provider value={noticed(badgeCount)}>
+      <AppHeader />
+    </AgentPerceptionContext.Provider>
+  );
+  const trigger = () =>
+    within(screen.getByRole('banner')).getByRole('button', { name: '開啟校園助理' });
+
+  it('keeps the button name exactly 「開啟校園助理」 and describes the count separately', () => {
+    render(withNoticed(3));
+    const button = trigger();
+    expect(button.getAttribute('aria-label')).toBe('開啟校園助理');
+    const describedBy = button.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    const description = document.getElementById(describedBy!);
+    expect(description).not.toBeNull();
+    expect(button.contains(description)).toBe(true);
+    expect(description!.textContent).toContain('助理注意到 3 件新的事');
+    // The visible number is decoration; screen readers get the sentence once, not "3 助理注意到 3…".
+    expect(
+      within(screen.getByRole('banner')).getByRole('button', {
+        name: '開啟校園助理',
+        description: '助理注意到 3 件新的事',
+      }),
+    ).toBe(button);
+    const shown = description!.querySelector('[aria-hidden="true"]');
+    expect(shown?.textContent).toBe('3');
+  });
+
+  it('shows 9+ above nine but still says the real number', () => {
+    render(withNoticed(12));
+    const description = document.getElementById(trigger().getAttribute('aria-describedby')!)!;
+    expect(description.querySelector('[aria-hidden="true"]')?.textContent).toBe('9+');
+    expect(description.textContent).toContain('助理注意到 12 件新的事');
+  });
+
+  it('shows exactly nine as 9', () => {
+    render(withNoticed(9));
+    const description = document.getElementById(trigger().getAttribute('aria-describedby')!)!;
+    expect(description.querySelector('[aria-hidden="true"]')?.textContent).toBe('9');
+  });
+
+  it('has no badge element and no aria-describedby with nothing new', () => {
+    const view = render(withNoticed(0));
+    expect(trigger().hasAttribute('aria-describedby')).toBe(false);
+    expect(document.getElementById('campus-assistant-noticed-count')).toBeNull();
+    expect(view.container.textContent).not.toContain('助理注意到');
+  });
+
+  it('drops the badge and the description when the count goes back to zero', () => {
+    const view = render(withNoticed(2));
+    expect(trigger().getAttribute('aria-describedby')).toBeTruthy();
+    view.rerender(withNoticed(0));
+    expect(trigger().hasAttribute('aria-describedby')).toBe(false);
+    expect(document.getElementById('campus-assistant-noticed-count')).toBeNull();
+  });
+
+  it('works unchanged without the perception provider', () => {
+    render(<AppHeader />);
+    const button = trigger();
+    expect(button.hasAttribute('aria-describedby')).toBe(false);
+    expect(button.textContent).not.toContain('助理注意到');
+    fireEvent.click(button);
+    expect(screen.getByRole('dialog', { name: '校園助理' })).toBeTruthy();
+  });
+
+  it('still opens the shared workspace with a badge showing', () => {
+    const openWorkspace = vi.fn();
+    render(
+      <AssistantWorkspaceContext.Provider value={{ ...sharedAssistantWorkspace(), openWorkspace }}>
+        {withNoticed(4)}
+      </AssistantWorkspaceContext.Provider>,
+    );
+    fireEvent.click(trigger());
+    expect(openWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses none of the forbidden phrases in the badge', () => {
+    render(withNoticed(5));
+    const text = document.getElementById('campus-assistant-noticed-count')!.textContent!;
+    for (const phrase of ['為你推薦', '智慧', 'AI 幫你']) expect(text).not.toContain(phrase);
+  });
 });

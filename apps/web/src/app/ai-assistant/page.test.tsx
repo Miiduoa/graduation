@@ -690,6 +690,10 @@ it('answers a school-account timetable and calendar conflict from this device on
   expect(callCampusAssistant).not.toHaveBeenCalled();
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
 
+  ask('那明天呢？');
+  await waitFor(() => expect(logText()).toContain('明天的已知課程'));
+  expect(callCampusAssistant).not.toHaveBeenCalled();
+
   ask('我這週的作業有哪些');
   await screen.findByText('雲端一般回覆');
   expect(callCampusAssistant).toHaveBeenCalledTimes(1);

@@ -394,8 +394,9 @@ async def check_explore_return(page, report):
 
 
 async def check_guest_mixed_shortcuts(page, report, config):
-    # Exercise the actual guest search UI for already merged local intent
-    # handling. Destination pages are synthetic; only routing is verified.
+    # Ask the actual visitor assistant a sentence with more than one request.
+    # Destination pages are synthetic; only the answer's campus pages and
+    # routing are verified.
     before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     home = page.get_by_role('textbox', name='想完成的事', exact=True)
     library_task = config.get('libraryTask')
@@ -410,21 +411,21 @@ async def check_guest_mixed_shortcuts(page, report, config):
     prompt = library_task or '圖書館怎麼走？公車何時到？'
     await home.fill(prompt)
     journey['steps'].append('enter mixed task')
-    # The guest workspace has already been opened and minimized above, so
+    # The guest conversation has already been opened and minimized above, so
     # the home composer now offers continuation, not the first-open action.
     composer = page.get_by_role('form', name='開始校園任務', exact=True)
     await composer.get_by_role('button', name='接續任務', exact=True).click()
-    journey['steps'].append('open local service results')
+    journey['steps'].append('ask the visitor assistant')
     panel = page.get_by_role('region', name='校園助理', exact=True)
-    search = panel.get_by_role('searchbox')
-    await expect(search).to_have_value(prompt)
-    results = panel.get_by_role('region', name='服務搜尋結果', exact=True)
-    map_link = results.get_by_role('link').filter(has_text='校園地圖')
-    bus_link = results.get_by_role('link').filter(has_text='公車')
-    library_link = results.get_by_role('link').filter(has_text='圖書館')
-    links = {'/map': map_link, '/bus': bus_link, '/library': library_link}
+    turn = panel.get_by_role('log', name='對話內容', exact=True).get_by_role('article').last
+    await expect(turn).to_contain_text(prompt)
+    # Count in-app campus pages by destination. An answer may also link the
+    # school's own sites in a new tab; those are not campus routes.
+    links = {path: turn.locator(f'a[href^="{path}?"]') for path in ('/map', '/bus', '/library')}
+    # Asking the way to the library is answered by the library, so its page is
+    # offered with the map. A withdrawn borrowing request offers no library page.
     expected = ('/map',) if config.get('libraryCancelled') else (
-        ('/map', '/library') if library_task else ('/map', '/bus'))
+        ('/map', '/library') if library_task else ('/map', '/bus', '/library'))
     for path in expected:
         link = links[path]
         await expect(link).to_have_count(1)
@@ -434,9 +435,11 @@ async def check_guest_mixed_shortcuts(page, report, config):
     for path, link in links.items():
         if path not in expected:
             await expect(link).to_have_count(0)
-    assert urlparse(page.url).path == '/', 'Typing a mixed query must not navigate automatically'
+    if config.get('libraryCancelled'):
+        await expect(turn.get_by_role('link').filter(has_text=re.compile('館藏|借閱|圖書館'))).to_have_count(0)
+    assert urlparse(page.url).path == '/', 'Asking a mixed question must not navigate automatically'
     pending = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
-    assert pending['requests'] == before['requests'], 'Guest shortcuts must not send a model request'
+    assert pending['requests'] == before['requests'], 'Guest answers must not send a model request'
 
     await links[target_path].click()
     journey['steps'].append('open selected service ' + target_path)
@@ -449,9 +452,9 @@ async def check_guest_mixed_shortcuts(page, report, config):
                     'elapsedMs': round((time.perf_counter() - started) * 1000, 1)})
     report['checks'].append(
         'Mixed guest wayfinding and library request (' + config['libraryTaskId'] +
-        ') shows only expected scoped links; explicit navigation preserves campus without a model request'
+        ') is answered with only the expected campus pages; explicit navigation preserves campus without a model request'
         if library_task else
-        'Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request')
+        'Mixed guest wayfinding and bus request is answered with the map, bus and library pages; explicit bus navigation preserves campus without a model request')
 
 
 async def check_awareness_settings(page, report):
@@ -737,15 +740,24 @@ async def run_scenario(browser, origin, config):
         report['checks'].append('Account and campus changes synchronously discard private conversation and drafts')
 
         await page.evaluate('window.__aiWorkspaceQA.setGuest(true)')
+        guest_before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
         await home_input.fill('library catalog')
         await page.get_by_role('button', name='開啟助理', exact=True).click()
-        search = panel.get_by_role('searchbox')
-        await expect(search).to_have_value('library catalog')
-        await expect(panel.get_by_role('link').filter(has_text='圖書館').first).to_be_visible()
-        await inspect_layout(page, report, 'guest-search')
-        await search.press('Escape')
+        # A visitor's question is asked and answered at once, on this device:
+        # there is no draft to confirm and no cloud consent to grant.
+        guest_turn = panel.get_by_role('log', name='對話內容', exact=True).get_by_role('article').last
+        await expect(guest_turn).to_contain_text('library catalog')
+        # English is read like Chinese: the library answers with its own entrances.
+        await expect(guest_turn.get_by_role('link', name='圖書館頁面', exact=True)).to_be_visible()
+        guest_field = panel.get_by_role('textbox', name='問校園助理', exact=True)
+        await expect(guest_field).to_have_value('')
+        await expect(panel.get_by_role('checkbox')).to_have_count(0)
+        await inspect_layout(page, report, 'guest-answer')
+        guest_after = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+        assert guest_after['requests'] == guest_before['requests'], 'A guest answer must not send a model request'
+        await guest_field.press('Escape')
         await expect(panel).not_to_be_visible()
-        report['checks'].append('Guest handoff uses real local service search and Escape closes without a model call')
+        report['checks'].append('Guest handoff answers the home question on this device and Escape closes without a model call')
 
         await check_guest_mixed_shortcuts(page, report, config)
         # Verify actual product CSS before any diagnostic override. Keep the

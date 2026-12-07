@@ -22,14 +22,13 @@ import { areFunctionsConfigured } from '@/lib/functionsUrl';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { currentReturnPath } from '@/lib/navigation';
-import { AssistantLinkNavigation, useAssistantLinkNavigation } from './AssistantReplyLink';
+import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import { useAuth } from './AuthGuard';
-import { LoginLink } from './LoginLink';
 import { CampusIcon } from './CampusIcon';
 import { QuickCampusEntry } from './QuickCampusEntry';
-import { PublicCampusAnswer } from './PublicCampusAnswer';
+import { SchoolQuickPicker } from './SchoolQuickPicker';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { AssistantWorkspaceEntry } from './AssistantWorkspaceEntry';
 import styles from './TodayCampusEntry.module.css';
@@ -40,6 +39,9 @@ import {
 
 const NuniConversation = lazy(async () => ({
   default: (await import('@/features/nuni/Assistant')).Conversation,
+}));
+const GuideConversation = lazy(async () => ({
+  default: (await import('@/features/guide/GuideConversation')).GuideConversation,
 }));
 const SchoolConversation = lazy(async () => ({
   default: (await import('@/app/ai-assistant/LegacyAssistant')).AssistantConversation,
@@ -152,6 +154,7 @@ function TodayConversation({
 export function TodayCampusEntry({
   active = true,
   focusRequest = 0,
+  quietFocus = false,
   returnAnchor = 'today-voice-entry',
   preferredWorkContext,
   onNavigate,
@@ -164,6 +167,8 @@ export function TodayCampusEntry({
   paused?: boolean;
   active?: boolean;
   focusRequest?: number;
+  /** Take focus where the field is, without scrolling its container to it. */
+  quietFocus?: boolean;
   returnAnchor?: 'today-voice-entry' | 'campus-assistant-entry';
 } = {}) {
   const entry = useRef<HTMLDivElement>(null);
@@ -202,7 +207,7 @@ export function TodayCampusEntry({
       if (!field) return;
       field.focus({ preventScroll: true });
       completedFocusRequest.current = focusRequest;
-      field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      if (!quietFocus) field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       observer.disconnect();
     }
     const observer = new MutationObserver(focusInput);
@@ -214,6 +219,8 @@ export function TodayCampusEntry({
     });
     focusInput();
     return () => observer.disconnect();
+    // `quietFocus` belongs to the request it arrives with; alone it asks for nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, paused, focusRequest]);
   return (
     <div ref={entry}>
@@ -244,7 +251,6 @@ function CampusEntryContent({
   paused?: boolean;
 }) {
   const hydrated = useClientHydrated();
-  const navigateLink = useAssistantLinkNavigation();
   const auth = useAuth();
   const nuni = useNuniSession();
   const enabled = useAssistantEnabled();
@@ -296,31 +302,29 @@ function CampusEntryContent({
     return <p role="status">正在確認登入狀態…</p>;
   if (nuni.pendingLogout) return <p role="status">正在確認登出狀態…</p>;
   if (campus.status === 'loading') return <p role="status">正在確認瀏覽校園…</p>;
-  if (!account || campus.status !== 'ready' || !campus.schoolId) {
+  if (!account) {
+    // Visitors get real answers from public campus data; nothing is sent to an account.
+    return (
+      <Suspense fallback={<p role="status">正在開啟校園助理…</p>}>
+        <GuideConversation returnPath={returnPath} inlineDraft={inlineDraft} />
+      </Suspense>
+    );
+  }
+  if (campus.status !== 'ready' || !campus.schoolId) {
     const preparedQuestion = inlineDraft?.text.trim();
-    // Drafts belong to this document's memory. Login resumes the original route
-    // and filters without serializing an unsent draft into the return URL.
+    // The draft stays in this document's memory and is handed to the assistant
+    // once the campus is known; it is never sent before that.
     return (
       <>
         {preparedQuestion && (
           <p className={styles.preparedQuestion}>你的問題：{preparedQuestion}</p>
         )}
-        {/* Public campus data answers the question first; signing in is only for what comes next. */}
-        {preparedQuestion && campus.status === 'ready' && campus.schoolId && (
-          <PublicCampusAnswer phrase={preparedQuestion} schoolId={campus.schoolId} />
+        {campus.status === 'unselected' && (
+          <SchoolQuickPicker
+            label="先選擇你的學校"
+            hint="選好之後，就能在這裡詢問校園助理。"
+          />
         )}
-        {!uid && !session ? (
-          <p className={styles.hint}>
-            <LoginLink
-              returnPath={returnPath}
-              onNavigateClick={navigateLink}
-            >
-              登入後，接著詢問校園助理
-            </LoginLink>
-          </p>
-        ) : account && campus.status === 'unselected' ? (
-          <p className={styles.hint}>請先從頁首選擇學校，就能在這裡詢問校園助理。</p>
-        ) : null}
         <QuickCampusEntry
           compact
           key={JSON.stringify([uid, session?.context, campus.schoolId])}

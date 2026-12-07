@@ -54,7 +54,7 @@ OS set to `no-preference`. Both motion cases independently verify the panel's
 entrance animation and the home composer's focus transitions are disabled.
 Other checks cover homepage entry visibility, explicit consent, actual question/response UI,
 shared drafts, minimize/resume, navigation to coursework and map, account/campus
-isolation, same-session revalidation, guest local search and keyboard closing.
+isolation, same-session revalidation, guest on-device answers and keyboard closing.
 They also expand the actual companion conversation into the real assistant page
 and return to the original task. The panel and textarea must be the identical DOM
 nodes, with the same draft, response and consent, without a second ask. The main

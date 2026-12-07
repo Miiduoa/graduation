@@ -26,7 +26,8 @@ import { AssistantMarkdown } from './AssistantMarkdown';
 import { accountDemoAssistantIntent, type AccountDemoAssistantScope } from '@/lib/accountDemoAssistant';
 import { AccountDemoAssistantCard } from './AccountDemoAssistantCard';
 import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/AssistantServiceLinks';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { localScheduleFollowup } from '@/lib/assistantLocalActions';
+import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
@@ -192,6 +193,9 @@ export function AssistantThread({
   renderPlanRevision,
   renderPlanComparison,
   renderTronClass,
+  renderPerception,
+  deviceAnswerable,
+  deviceSituationShared = false,
   allowBatchConfirmation,
   preferredWorkContext,
 }: {
@@ -235,6 +239,12 @@ export function AssistantThread({
   renderPlanRevision?: (turn: V2Turn) => ReactNode;
   renderPlanComparison?: (turn: V2Turn) => ReactNode;
   renderTronClass?: (turn: V2Turn) => ReactNode;
+  /** Extras of a turn the assistant answered from this device. */
+  renderPerception?: (turn: V2Turn) => ReactNode;
+  /** Sentences this device can answer or carry out by itself, with no consent or cloud needed. */
+  deviceAnswerable?: (question: string) => boolean;
+  /** The device's short summary of the user's situation goes along with a consented cloud answer. */
+  deviceSituationShared?: boolean;
   allowBatchConfirmation?: (turn: V2Turn) => boolean;
   /** Display preference from an already-loaded workspace, never authorization. */
   preferredWorkContext?: AssistantWorkContext;
@@ -387,19 +397,19 @@ export function AssistantThread({
   const publicCourseIntent = !tronClass && !publicCompound && resolvePublicCourseAssistantIntent(question, schoolId);
   const profile = getAssistantRoleProfile(taskProfile)!;
   const foodPickup = !tronClass && taskProfile === 'student' && parseAssistantFoodPickupIntent(question) !== null;
-  const readRoute = assistantQuestionReadRoute(taskProfile, question);
+  const readRoute = assistantQuestionReadRoute(taskProfile, localScheduleFollowup(question, turns.at(-1)?.reply.local));
   const useProfileExamples = taskProfile !== 'student' && workContext === assistantWorkContextForTaskProfile(taskProfile);
   const studentWork = taskProfile === 'student' && workContext === 'student';
   const suggestions = useProfileExamples ? profile.examples.map(example => example.prompt)
     : [...(studentWork ? [PRIORITY_SUGGESTION] : []), ...workflow.suggestions,
-      ...(studentWork ? [TODAY_CONFLICT_QUESTION] : []),
+      ...(studentWork ? [UPCOMING_CONFLICT_QUESTION] : []),
       ...(foodPickupEnabled && taskProfile === 'student' ? [PICKUP_SUGGESTION] : [])];
   const suggestionsLocked = assistantTaskProfileForWorkContext(workContext) !== taskProfile &&
     (taskProfileLocked || !onTaskProfile);
   const courseworkFollowup = onStudyTarget && taskProfile === 'student' &&
     (courseworkLocationQuestion(question) !== null || courseworkStudyFollowup(question) !== null);
   const canSubmit = !pending && !onStop && !!question.trim() &&
-    (parseAgentAwarenessIntent(question) !== null || (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
+    (parseAgentAwarenessIntent(question) !== null || deviceAnswerable?.(question) === true || (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
       (!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
       : tronClass || navigation || parseCampusMapCommand(question) !== null || (onEventTarget && parseCampusEventCommand(question) !== null) ||
         (onTaskRetry && isAssistantTaskRetryQuestion(question)) ||
@@ -454,7 +464,7 @@ export function AssistantThread({
     field.current?.focus();
   }
   const consentDescription = <>
-    同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要傳送
+    同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要{deviceSituationShared ? '，以及這台裝置整理的目前處境摘要（下一堂課、近期待繳、你設定的提醒與記下的偏好）' : ''}傳送
     Groq
     {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
   </>;
@@ -573,6 +583,7 @@ export function AssistantThread({
                   </SpokenReply>
                 ) : <ReplyBody reply={turn.reply} />}
                 {renderTronClass?.(turn)}
+                {renderPerception?.(turn)}
                 {turn.reply.roleGuide && turn.reply.serviceIds && <AssistantServiceLinks serviceIds={turn.reply.serviceIds} schoolId={schoolId} audience="platform" />}
                 {onStudyTarget && taskProfile === 'student' && parseAssistantCourseworkTargets(turn.reply.courseworkTargets).length > 0 ? (
                   <div className={styles.courseworkChoices} role="group" aria-label="安排作業準備時間">
@@ -776,7 +787,7 @@ export function AssistantThread({
         </p>
         {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled || onTaskProfile) && !turns.length && !question && !pending && (
           <div className={styles.chips} aria-label="試著問">
-            {(studentWork ? [ASSISTANT_ROLE_BRIEFING_PROMPT, PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
+            {(studentWork ? [ASSISTANT_ROLE_BRIEFING_PROMPT, PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', UPCOMING_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
               <button type="button" key={phrase} className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                 {phrase}
               </button>

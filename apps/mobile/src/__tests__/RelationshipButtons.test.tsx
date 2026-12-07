@@ -178,6 +178,11 @@ test('blocking an incoming invitation shows the block right away', async () => {
   };
   const view = await show('bob', invite);
   fireEvent.press(view.getByText('封鎖'));
+  expect(alertSpy).toHaveBeenLastCalledWith(
+    '封鎖對方',
+    '封鎖後，對方不能再送好友邀請給你，也不能和你開始新的私訊。已經有的私訊對話不受影響。',
+    expect.any(Array),
+  );
   await answer('封鎖');
   expect(blockUser).toHaveBeenCalledWith('pu', 'alice', 'bob', 'req_pu_bob_alice');
   expect(onFriendshipChange).toHaveBeenCalledWith('bob', null);

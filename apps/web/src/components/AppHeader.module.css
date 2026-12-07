@@ -222,6 +222,36 @@
   font-weight: 600;
 }
 
+/* How many things the assistant noticed and the user has not looked at yet. */
+.noticedCount {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+.noticedCount > b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+}
+
+.noticedCount > i {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .accountMenu[open] > summary {
   color: var(--text);
 }

@@ -1,5 +1,6 @@
 import type { AssignmentPageRequest, AssignmentRead, OfflineCampusToolResult } from './offlineCampusTools';
 import { assignmentOrdinal, assignmentPageTarget, pageChoice } from './assignmentResultPage';
+import { chineseOrDecimal } from './chineseOrDecimal';
 import { validCampusSenseSnapshot, type CampusSenseSnapshot } from './campusSenseSnapshot';
 import { confirmedTimestamp } from './campusStudyAgenda';
 import { parseAssignmentDeadlineWindow } from './assignmentDeadlineWindow';
@@ -9,7 +10,20 @@ import { isNuniReceiptStatusFollowUp } from './nuniReceiptQuery';
 
 type FollowUp = { question: string; filter: string; page?: AssignmentPageRequest } | { reply: OfflineCampusToolResult };
 
-const reminder = /^(?:這份(?:作業)?|這個(?:作業)?)?(?:請)?(?:幫我|替我|我要|我想)?(?:為這份(?:作業)?)?(?:設(?:定)?(?:一?個)?(?:截止)?提醒|提醒我)(?:交(?:這份)?作業)?$/u;
+const reminder = /^(?:這份(?:作業)?|這個(?:作業)?)?(?:請)?(?:幫我|替我|我要|我想)?(?:為這份(?:作業)?)?(?:設(?:定)?(?:一?個)?(?:作業)?(?:截止)?提醒|提醒我)(?:交(?:這份)?作業)?$/u;
+
+/** "提醒我交第二份": the same request, with the assignment given by its place on the list. */
+const reminderAt = /^(?:請)?(?:幫我|替我)?提醒我(?:要|記得)?(?:繳交|提交|交|繳)第([一二三四五六七八九十]|\d{1,2})(?:個|份|筆|項)(?:作業)?$/u;
+
+/**
+ * Whether the sentence asks for a reminder about an assignment that was just listed
+ * ("設定提醒", "設定作業提醒", "提醒我交這份作業", "提醒我交第二份"). After such a list it continues the list;
+ * it is not a new request. A time said with it ("提醒我交第二份，明天早上八點") makes it one.
+ */
+export function isAssignmentReminderFollowUp(question: string): boolean {
+  const text = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!。！？，,、]+$/u, '');
+  return reminder.test(text) || reminderAt.test(text);
+}
 
 export function assignmentFollowUp(
   question: string,
@@ -23,8 +37,9 @@ export function assignmentFollowUp(
   const window = parseAssignmentDeadlineWindow(period, now);
   const clarifyDate = window === 'clarify' && /^[上下本這個和與或及還是、未來接下周週星期禮拜昨今明後天日末一二兩三四五六七八九十年月號至到以之前年內0-9/-]+$/u.test(period);
   const date = window && window !== 'clarify' && window.label === period;
-  const choice = assignmentOrdinal(text);
-  const wantsReminder = reminder.test(text);
+  const placed = reminderAt.exec(text);
+  const choice = placed ? chineseOrDecimal(placed[1]) : assignmentOrdinal(text);
+  const wantsReminder = !!placed || reminder.test(text);
   const move = pageChoice(text);
   const receiptFollowUp = isNuniReceiptStatusFollowUp(question);
   if (!date && !clarifyDate && choice === null && !wantsReminder && move === null && !receiptFollowUp) return null;

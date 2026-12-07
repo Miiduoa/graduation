@@ -14,8 +14,10 @@ import {
   type BrowseSchool,
 } from './SelectedSchoolProvider';
 import { DirectoryVisitProvider } from './DirectoryVisit';
+import { LectureWatchBridge } from './LectureWatchBridge';
 import { PersonalImportSyncBridge } from './imports/PersonalImportSync';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
+import { AgentPerceptionProvider } from './agentPerception/AgentPerceptionProvider';
 
 type Catalog = { schools: BrowseSchool[]; status: 'loading' | 'ready' | 'error' };
 const CATALOG_RETRY_DELAY_MS = 4_000;
@@ -173,7 +175,10 @@ function SchoolPreferences({ children }: { children: ReactNode }) {
     >
       <CampusDraftMount>
         <PersonalImportSyncBridge />
-        <AssistantWorkspaceProvider>{children}</AssistantWorkspaceProvider>
+        {uid && !nuni.session && !auth.loading && !nuni.loading && <LectureWatchBridge />}
+        <AgentPerceptionProvider>
+          <AssistantWorkspaceProvider>{children}</AssistantWorkspaceProvider>
+        </AgentPerceptionProvider>
       </CampusDraftMount>
     </SelectedSchoolProvider>
   );

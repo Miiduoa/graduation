@@ -33,6 +33,8 @@
 .guestAccess nav a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -270,15 +272,30 @@
 .methodHeading h2 { margin-bottom: 0; }
 .methodStatus { color: var(--muted); font-size: .8125rem; text-align: end; }
 .schoolConnection > summary {
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-height: 44px;
-  list-style-position: outside;
+  list-style: none;
+  cursor: pointer;
 }
+.schoolConnection > summary::-webkit-details-marker { display: none; }
+.schoolConnection > summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: 4px 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.schoolConnection[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .schoolConnection > summary .methodHeading {
-  display: inline-flex;
-  width: calc(100% - 12px);
+  display: flex;
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  vertical-align: middle;
 }
 .schoolConnection[open] > summary { margin-bottom: 18px; }
 .schoolConnection > summary:focus-visible {
@@ -319,7 +336,7 @@
   color: var(--info);
 }
 .connectionDetails { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
-.connectionDetails summary { cursor: pointer; min-height: 40px; font-size: 13px; font-weight: 600; }
+.connectionDetails summary { cursor: pointer; min-height: 44px; font-size: 13px; font-weight: 600; }
 .connectionDetails p + p { margin-top: 8px; }
 .importRoute {
   margin-top: 24px;
