@@ -844,5 +844,15 @@
       "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
       "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
     }
-  ]
+  ],
+  "reviewedSyntheticShareToken": {
+    "fingerprint": "0669e44965d2efc22492b07454bb54833ef988f1:packages/shared/tests/agentMind.test.cjs:generic-api-key:1644",
+    "fileBlob": "17ca409738061f1091108f88d8cf795bd3e39f9d",
+    "evidence": {
+      "sourcePullRequest": "https://github.com/Miiduoa/graduation/pull/1080",
+      "sourceRun": "https://github.com/Miiduoa/graduation/actions/runs/47781604855",
+      "replacedIn": "b86308c7",
+      "reason": "A fixed 20-character stand-in for a timetable share-link segment in a privacy test that asserts stored page visits drop the share link. It was never issued by any service and confers no access. b86308c7 replaced it with a low-entropy literal. Only this exact commit, line and complete test-file blob are exempt; another commit, path, line or blob must be reviewed again."
+    }
+  }
 }

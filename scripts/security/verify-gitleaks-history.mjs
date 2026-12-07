@@ -29,6 +29,14 @@ const reviewedTronclassEmulatorFixture = Object.freeze({
   observed: '149cfbe2f806ee15da1985854b34dfe72a7e07d9:scripts/test-env/verify-tronclass.cjs:generic-api-key:53',
   reviewedBlob: 'd85bd50fa1d4f0b86a36247b316822831f0d375a',
 });
+// A fixed timetable share-link stand-in in a privacy test: the test asserts the
+// stored-visit reader drops it. A later commit replaced it with a low-entropy
+// literal. Only this commit, line and complete test-file blob are exempt.
+const reviewedSyntheticShareToken = Object.freeze({
+  fingerprint: '0669e44965d2efc22492b07454bb54833ef988f1:packages/shared/tests/agentMind.test.cjs:generic-api-key:1644',
+  fileBlob: '17ca409738061f1091108f88d8cf795bd3e39f9d',
+});
+const SYNTHETIC_SHARE_TOKEN_LINE = /^  const token = '[A-Za-z0-9]{20}';$/;
 // #768's main squash repeats the same public course-access workflow object ID.
 // The policy file is not byte-identical (a new workflow pin shifted the line).
 const reviewedPolicySquash = Object.freeze({
@@ -191,6 +199,14 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
       expected.add(ref.squashFingerprint);
     }
   }
+  if (manifest.reviewedSyntheticShareToken !== undefined) {
+    const token = manifest.reviewedSyntheticShareToken;
+    assert.ok(token && typeof token === 'object' && !Array.isArray(token), 'Invalid reviewed synthetic share token');
+    const { fingerprint, fileBlob } = token;
+    assert.deepEqual({ fingerprint, fileBlob }, reviewedSyntheticShareToken, 'Only the reviewed synthetic share-token fingerprint and complete blob are allowed');
+    assert.ok(!expected.has(fingerprint), 'Duplicate synthetic share-token fingerprint');
+    expected.add(fingerprint);
+  }
   if (manifest.historicalSourceDigests !== undefined) {
     validateHistoricalSourceDigests(manifest.historicalSourceDigests);
     for (const { fingerprint } of manifest.historicalSourceDigests) {
@@ -207,6 +223,18 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
   }
   assert.deepEqual(ignoreEntries(candidate), expected, 'Candidate must preserve every original entry and add only the declared exact aliases');
   return pairs;
+}
+export function verifySyntheticShareToken(ref, resolveBlob = regularBlobAt,
+  readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha])) {
+  const { fingerprint, fileBlob } = ref ?? {};
+  assert.deepEqual({ fingerprint, fileBlob }, reviewedSyntheticShareToken, 'Only the reviewed synthetic share-token fingerprint and complete blob are allowed');
+  const { commit, path, line } = parseFingerprint(fingerprint);
+  assert.equal(resolveBlob(commit, path), fileBlob, 'Historical test file identity changed');
+  const bytes = readBlob(fileBlob);
+  assert.ok(Buffer.isBuffer(bytes), 'Historical test file must be read as original bytes');
+  assert.equal(blobSha(bytes), fileBlob, 'Historical test file bytes differ from their Git object');
+  assert.ok(SYNTHETIC_SHARE_TOKEN_LINE.test(bytes.toString('utf8').split('\n')[line - 1] ?? ''), 'Reported line must be the synthetic share-token test literal');
+  return { fingerprint, fileBlob };
 }
 export async function verifyAliases(aliases, resolveBlob) {
   const cache = new Map();
@@ -366,9 +394,13 @@ function positiveControl() {
     // Generated, nonfunctional test marker. Never print or upload its value.
     const marker = controlMarker('gcp-api-key', 'apps/mobile/eas.json', 55);
     writeFileSync(join(root, 'apps/mobile/eas.json'), ['{', ...Array(53).fill(''), `"apiKey": "${marker}"`, '}'].join('\n'));
-    const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
+    const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, reviewedSyntheticShareToken: shareToken, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
     const fixturePositions = reviewedTestFixtures.map(({ observed }) => parseFingerprint(observed));
     if (emulatorFixture) fixturePositions.push(parseFingerprint(emulatorFixture.observed));
+    if (shareToken !== undefined) {
+      assert.equal(shareToken?.fingerprint, reviewedSyntheticShareToken.fingerprint, 'Only the reviewed synthetic share-token fingerprint is allowed');
+      fixturePositions.push(parseFingerprint(shareToken.fingerprint));
+    }
     const podPositions = reviewedPodspecs.map(({ line }) => ({ path: podfilePath, rule: 'generic-api-key', line }));
     const positions = [...fixturePositions, ...podPositions];
     if (publicWorkflowReference) {
@@ -427,10 +459,11 @@ async function main() {
   const publicWorkflowReference = manifest.publicWorkflowReference && verifyPublicWorkflowReference(manifest.publicWorkflowReference);
   const sourceDigests = manifest.historicalSourceDigests && verifyHistoricalSourceDigests(manifest.historicalSourceDigests);
   const evidenceDigests = manifest.historicalEvidenceDigests && verifyHistoricalEvidenceDigests(manifest.historicalEvidenceDigests);
+  const syntheticShareToken = manifest.reviewedSyntheticShareToken && verifySyntheticShareToken(manifest.reviewedSyntheticShareToken);
   const evidence = await verifyAliases(aliases, githubBlob);
   mkdirSync('security-evidence', { recursive: true });
   writeFileSync('security-evidence/verified-podspecs.json', JSON.stringify({ commits: podfileCommits, path: podfilePath, blob: podfileBlob, podspecs: reviewedPodspecs }, null, 2) + '\n');
-  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests }, null, 2)}\n`);
+  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests, reviewedSyntheticShareToken: syntheticShareToken }, null, 2)}\n`);
   console.log(`Verified ${evidence.length} exact fingerprints against their reviewed file blobs.`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

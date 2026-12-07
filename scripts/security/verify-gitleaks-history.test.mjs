@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blobSha, controlMarker, ensureHistoricalCommit, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+import { blobSha, controlMarker, ensureHistoricalCommit, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference, verifySyntheticShareToken } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -444,4 +444,38 @@ test('the squash line must still be the reviewed workflow object ID', () => {
     (commit, path) => commit === squashCommit && path === 'scripts/merge-gate/policy.json' ? blobSha(shifted) : squashResolve(commit, path),
     (sha) => sha === blobSha(shifted) ? shifted : readPolicy(sha),
   ));
+});
+test('allows only the reviewed synthetic share-token fingerprint, complete blob and line shape', () => {
+  const token = {
+    fingerprint: '0669e44965d2efc22492b07454bb54833ef988f1:packages/shared/tests/agentMind.test.cjs:generic-api-key:1644',
+    fileBlob: '17ca409738061f1091108f88d8cf795bd3e39f9d',
+  };
+  const m = { ...manifest(), reviewedSyntheticShareToken: token };
+  const ignore = candidate + token.fingerprint + '\n';
+  assert.equal(validateAliases(m, baseline, ignore).length, 1);
+  assert.throws(() => validateAliases(m, baseline, candidate), /Candidate must preserve/);
+  assert.throws(() => validateAliases(manifest(), baseline, ignore), /Candidate must preserve/);
+  for (const change of [
+    { fingerprint: token.fingerprint.replace(/^.{40}/, newCommit) },
+    { fingerprint: token.fingerprint.replace(':1644', ':1645') },
+    { fingerprint: token.fingerprint.replace('agentMind.test.cjs', 'other.test.cjs') },
+    { fingerprint: token.fingerprint.replace(':generic-api-key:', ':gcp-api-key:') },
+    { fileBlob: 'c'.repeat(40) },
+    { fileBlob: undefined },
+  ]) {
+    const altered = { ...token, ...change };
+    assert.throws(() => validateAliases({ ...m, reviewedSyntheticShareToken: altered }, baseline, candidate + altered.fingerprint + '\n'), /Only the reviewed synthetic share-token/);
+    assert.throws(() => verifySyntheticShareToken(altered, () => altered.fileBlob, () => Buffer.alloc(0)), /Only the reviewed synthetic share-token/);
+  }
+  for (const invalid of [null, [], 'invalid']) {
+    assert.throws(() => validateAliases({ ...m, reviewedSyntheticShareToken: invalid }, baseline, ignore), /Invalid reviewed synthetic share token/);
+  }
+  let read = false;
+  assert.throws(() => verifySyntheticShareToken(token, () => 'd'.repeat(40), () => { read = true; return Buffer.alloc(0); }), /identity changed/);
+  assert.equal(read, false);
+  assert.throws(() => verifySyntheticShareToken(token, () => token.fileBlob, () => Buffer.from('changed\n')), /bytes differ/);
+});
+test('the pinned synthetic share-token blob holds only a test literal at the reported line', () => {
+  const ref = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).reviewedSyntheticShareToken;
+  assert.deepEqual(verifySyntheticShareToken(ref), { fingerprint: ref.fingerprint, fileBlob: ref.fileBlob });
 });

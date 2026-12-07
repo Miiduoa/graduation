@@ -196,3 +196,8 @@ f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/rep
 7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2822
 7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2853
 7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2859
+
+# Fixed 20-character timetable share-link stand-in in a privacy test that asserts
+# stored page visits drop the link; replaced with a low-entropy literal in b86308c7.
+# The verifier pins the complete test-file blob and the exact line shape.
+0669e44965d2efc22492b07454bb54833ef988f1:packages/shared/tests/agentMind.test.cjs:generic-api-key:1644
