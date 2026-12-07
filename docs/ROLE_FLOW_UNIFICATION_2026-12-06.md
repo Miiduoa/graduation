@@ -163,7 +163,7 @@
 
 本機以 Node 22 執行。以下為本次執行的結果；未合併提交以 PR Checks 為準。
 
-- Web：`apps/web` TypeScript 通過；Vitest 全套通過。
-- App：`apps/mobile` TypeScript 通過；Jest 全套結果見提交說明。
+- Web：`apps/web` TypeScript 通過；Vitest 全套 1029 個測試檔、41853 項通過（216 項原本即略過）。
+- App：`apps/mobile` TypeScript 通過；Jest 全套 622 個測試檔、13561 項通過（1 項原本即略過）。
 - Firestore 規則：`school-responsibility-rules` 在 emulator 下 12 項通過；改動前的規則在新增案例下失敗，確認測試能抓到問題。
 - Maestro `01_onboarding` 的帳號卡標題斷言同步改為「nuni 帳號」。本機沒有模擬器，尚未實際執行原生 E2E，也沒有實機測試。
