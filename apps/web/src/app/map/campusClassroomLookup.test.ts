@@ -401,3 +401,32 @@ it('does not let punctuation-spacing normalization bypass the same-school exact 
     schoolId: 'pu', query, locations: [point, { ...stop, schoolId: 'other-school' }],
   }).matches).toEqual([point]);
 });
+
+it('requires filtered imported classroom markers to agree with the current full campus catalogue', () => {
+  const marker = { ...hall, schoolId: 'pu' };
+  const resolve = (publicNameLocations: readonly CampusMapPlaceLike[]) =>
+    resolveCampusClassroom({
+      schoolId: 'pu', query: '主顧樓303', locations: [marker], publicNameLocations,
+    });
+  expect(resolve([{ ...marker, description: 'Updated description only' }]).matches).toEqual([marker]);
+  expect(resolve([]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, lat: marker.lat + 0.001 }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, lng: marker.lng + 0.001 }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, name: '其他教學樓' }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, category: '公車站' }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, transitStopIds: ['stop-1'] }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, schoolId: 'other-school' }]).status).toBe('unmatched');
+  expect(resolve(null as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
+});
+
+it('keeps the same full-catalogue safety check in the shared resolver for another campus', () => {
+  const marker = { ...hall, schoolId: 'school-a' };
+  const resolve = (publicNameLocations: readonly CampusMapPlaceLike[]) =>
+    resolveCampusClassroom({
+      schoolId: 'school-a', query: '主顧樓303', locations: [marker], publicNameLocations,
+    });
+  expect(resolve([{ ...marker }]).matches).toEqual([marker]);
+  expect(resolve([{ ...marker, building: '其他教學樓' }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, lat: marker.lat + 0.001 }]).status).toBe('unmatched');
+  expect(resolve([]).status).toBe('unmatched');
+});
