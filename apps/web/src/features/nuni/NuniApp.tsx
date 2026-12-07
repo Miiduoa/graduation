@@ -29,6 +29,7 @@ import { AccountMemberships } from '@/components/AccountMemberships';
 import { NuniSignIn } from '@/components/NuniSignIn';
 import { SchoolSelector } from '@/components/SchoolSelector';
 import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
+import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
@@ -95,7 +96,7 @@ function Login() {
   const query = params.toString();
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
   return (
-    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={params.has('issue')} />
+    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={readLoginIssue(params)} />
   );
 }
 

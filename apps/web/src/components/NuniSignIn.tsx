@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { getLoginIssueCopy, type LoginIssue } from '@/lib/loginIssue';
+import { AccountConsent } from '@/components/legal/AccountConsent';
 import styles from '@/app/servicePages.module.css';
 import own from './NuniSignIn.module.css';
 
@@ -34,12 +36,12 @@ function signInPurpose(path: string): string {
 
 export function NuniSignIn({
   returnUrl,
-  issue = false,
+  issue,
   disabled = false,
   onStart,
 }: {
   returnUrl?: string;
-  issue?: boolean;
+  issue?: LoginIssue;
   disabled?: boolean;
   onStart?: () => boolean;
 }) {
@@ -48,8 +50,10 @@ export function NuniSignIn({
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
   const [starting, setStarting] = useState(false);
+  const [consented, setConsented] = useState(false);
   const destination = platformDestination(returnUrl);
   const platformReady = !!auth.session && !auth.loading && !auth.pendingLogout && !auth.error;
+  const issueCopy = getLoginIssueCopy(issue);
   const taskUrl = new URL(destination, 'https://campus.local');
   const taskPath = taskUrl.pathname;
   const purpose = signInPurpose(taskPath);
@@ -83,7 +87,17 @@ export function NuniSignIn({
     <section className={`${styles.loginHelp} ${own.signIn}`} aria-labelledby="platform-sign-in-title">
       <h2 id="platform-sign-in-title">{platformReady ? `你的 ${ACCOUNT_TERMS.platformAccount}` : `登入 ${ACCOUNT_TERMS.platformAccount}`}</h2>
       <p>{purpose}</p>
-      {issue && <p role="alert">這次登入沒有完成，請重新登入。</p>}
+        {issueCopy && (
+          <div role="alert">
+            <p>{issueCopy.title}</p>
+            <p>
+              {platformReady
+                ? '你可以直接選擇「繼續使用」；若要改用另一個帳號，請先「登出並切換帳號」。'
+                : issueCopy.recovery}
+            </p>
+            {!platformReady && <Link href="/search">先瀏覽公開資訊</Link>}
+          </div>
+        )}
       <div className={own.action}>
         {auth.loading ? (
           <p role="status">正在確認帳號…</p>
@@ -119,7 +133,7 @@ export function NuniSignIn({
             method="post"
             aria-busy={starting}
             onSubmit={(event) => {
-              if (disabled || submitting.current || onStart?.() === false) {
+              if (!consented || disabled || submitting.current || onStart?.() === false) {
                 event.preventDefault();
                 return;
               }
@@ -127,6 +141,7 @@ export function NuniSignIn({
               setStarting(true);
             }}
           >
+            <AccountConsent disabled={disabled} onChange={setConsented} />
             <button
               className={`btn primary ${own.google}`}
               type="submit"
@@ -165,7 +180,13 @@ export function NuniSignIn({
           登入不會自動取得校籍或管理權限。
         </p>
         <p>
-          <Link href="/privacy">隱私政策</Link> · <Link href="/terms">服務條款</Link>
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer">
+            隱私政策（另開分頁）
+          </Link>{' '}
+          ·{' '}
+          <Link href="/terms" target="_blank" rel="noopener noreferrer">
+            服務條款（另開分頁）
+          </Link>
         </p>
       </div>
     </section>

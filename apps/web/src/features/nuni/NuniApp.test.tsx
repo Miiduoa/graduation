@@ -287,7 +287,7 @@ it.each(['/admin', '/merchant?application=current#status', '/tronclass', '/tronc
     window.history.replaceState({}, '', `${mocks.pathname}?${mocks.search}`);
     render(<NuniApp />);
     const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
-    expect(screen.getByText('這次登入沒有完成，請重新登入。')).toBeTruthy();
+    expect(screen.getByText('這次 Google 登入已取消。')).toBeTruthy();
     expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe(destination);
   },
 );
@@ -361,6 +361,20 @@ it('retires a pending Providence status when the course overview switches to ano
   expect(screen.queryByRole('link', { name: '開啟玩課雲課務' })).toBeNull();
   expect(mocks.tronClassStatus).toHaveBeenCalledTimes(1);
 });
+it.each(['issue=unknown', 'issue=cancelled&issue=expired', 'issue=__proto__'])(
+  'ignores an untrusted login issue while preserving the task: %s',
+  async (query) => {
+    mocks.signedIn = false;
+    mocks.pathname = '/classroom/login';
+    mocks.search = `returnUrl=${encodeURIComponent('/classroom/material-bookmarks?campus=pu')}&${query}`;
+    window.history.replaceState({}, '', `${mocks.pathname}?${mocks.search}`);
+    render(<NuniApp />);
+    const form = (await screen.findByRole('button', { name: '使用 Google 帳號繼續' })).closest('form')!;
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(new URL(form.action).searchParams.get('returnUrl')).toBe('/classroom/material-bookmarks?campus=pu');
+    expect((screen.getByRole('checkbox', { name: /我已閱讀/ }) as HTMLInputElement).checked).toBe(false);
+  },
+);
 
 it('keeps a draft while moving between course panels with mouse and keyboard', async () => {
   render(<NuniApp />);

@@ -350,10 +350,8 @@ export default function HomePage() {
           <StudentCardEntry />
         </div>
       ) : null}
-      <details className={styles.siteInformation}>
-        <summary>關於 nuni</summary>
-        <SiteFooter />
-      </details>
+      {/* 政策入口直接顯示在頁尾，不收合（#958）。 */}
+      <SiteFooter />
     </AppFrame>
   );
 }

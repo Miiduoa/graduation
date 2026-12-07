@@ -1,466 +1,53 @@
-# Campus Helper (校園助手) - Legal Documents
+# nuni 政策與資料處理紀錄
 
-This directory contains all enterprise-grade legal documents for the Campus Helper mobile application, ready for submission to app stores and regulatory authorities.
+更新日期：2026-12-03。
 
-**Effective Date:** 2026-03-20
-**Last Updated:** 2026-03-20
+本目錄記錄產品政策的來源、已核對的程式行為及尚缺證據。它不是法律認證、商店提交回執，亦不代表所有功能已部署。公開政策的可讀內容以對應 Web 頁面為準，不再維護與產品行為不符的雙語範本。
 
----
+## 對外入口與原始碼
 
-## Documents Overview
+| 入口                | 內容                               | 原始碼                               |
+| ------------------- | ---------------------------------- | ------------------------------------ |
+| `/privacy`          | 資料類別、目的、接收者、權利與申請 | `apps/web/src/app/privacy/page.tsx`  |
+| `/terms`            | 服務、帳號、內容權利與費用         | `apps/web/src/app/terms/page.tsx`    |
+| `/refunds`          | 現有收費狀態、店家交易、退款規則   | `apps/web/src/app/refunds/page.tsx`  |
+| `/cookies`          | Web 必要儲存與告知控制             | `apps/web/src/app/cookies/page.tsx`  |
+| `/about`            | 具公開證據的團隊與聯絡資料         | `apps/web/src/app/about/page.tsx`    |
+| `/licenses`         | 字型、地圖、隨附授權及權利申請     | `apps/web/src/app/licenses/page.tsx` |
+| `/privacy/requests` | 準備資料權利申請信，不冒充已送出   | `apps/web/src/app/privacy/requests/` |
+| `/unsubscribe`      | 通知與行銷停止方式                 | `apps/web/src/app/unsubscribe/`      |
 
-### 1. `privacy-policy.md` (隱私權政策)
+版本與公開聯絡信箱集中於 `apps/web/src/lib/legal.ts`。`demohan513@gmail.com` 原已出現在 privacy、terms、support 及 account-deletion 頁面；本次未發送測試信，信箱可送達性仍未在本輪驗證。
 
-**Size:** ~34 KB | **Language:** Traditional Chinese + English
+## 依實作確認的差異
 
-Comprehensive privacy policy covering all data collection, processing, and protection practices.
+- 團隊姓名來自根目錄 README 的專題團隊。沒有公司登記或地址證據，不把學校地址當營業地址，不補造統編。
+- 正式環境的外部付款在 `backend/functions/index.js` 使用 `EXTERNAL_PAYMENT_ENABLED = !isProductionRuntime()` 關閉。餐飲到店付款與外部店家訂購不等於平台線上扣款；本輪未執行真實金融交易。
+- Web 未發現分析／廣告 SDK 初始化；Mobile 的分析套件與歷史預設不同，須分別盤點。新原生設定須重新建置才會進入安裝版本，不能由 Web 部署推論 App 已更新。
+- TronClass 綁定保存加密工作階段，清除與期限受實際服務設定控制；不把所有資料承諾為固定 30／90 天全部刪除。
+- 權利申請的郵件準備、App 已有刪除功能及伺服器刪除查詢，是不同能力，沒有 Web 一鍵刪除的證據就不顯示為已提供。
+- 未成年人自助帳號限制是產品政策，不是把 GDPR 13／16 歲當台灣法律。未建立可驗證代理人流程前，不以一個自行勾選宣稱取得代理人同意。
 
-**Key Sections:**
+第三方資料流見 [SDK 盤點](sdk-inventory.md)，素材來源與未完成證據見 [素材登錄](asset-register.md)。
 
-- Data collection methods (location, camera, photos, device info, etc.)
-- Firebase services and third-party integrations
-- School SSO integration
-- Payment processing (Stripe, TapPay, LINE Pay)
-- AI assistant data handling
-- Data retention and deletion policies
-- Account deletion support (already implemented)
-- Data export functionality (already implemented)
-- GDPR compliance (Section 19)
-- Taiwan PDPA compliance (Section 20)
-- User privacy controls and settings
-- Security measures and encryption standards
+## 2026-12-03 官方法源核對
 
-**Compliant With:**
+- [個人資料保護法](https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=I0050021)：第 3、5、7、8、11、13、20 條，分別涉及權利、最少必要、同意舉證、告知、刪除、更正處理期限及行銷拒絕。官方頁標示部分新修條文尚未施行，不能把全文所有條文一律當已施行。
+- [個資委員會第 8 條函釋](https://www.pdpc.gov.tw/News_Content/101/395/)：依兒童年齡理解程度告知；不得將預設自動上傳直接推定為同意。
+- [民法](https://law.moj.gov.tw/LawClass/LawAll.aspx?PCODE=B0000001)：第 12、13、77 條。成年 18 歲；行為能力與法定例外需個別判斷。
+- [消費者保護法](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001) 第 18、19、19-2 條及 [通訊交易解除權合理例外情事適用準則](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170012)：先揭露交易條件，不以「數位服務」概括排除解除權。
+- [W3C Privacy Principles](https://www.w3.org/TR/privacy-principles/)：同意與撤回的控制、必要資料與非必要目的分開。
+- [WCAG 2.2](https://www.w3.org/TR/wcag/)：文字替代、鍵盤操作、焦點及對比。本輪修改不能當作全站 AA 驗證。
 
-- Taiwan's Personal Data Protection Act (個人資料保護法)
-- GDPR (EU/UK/Swiss residents)
-- CCPA/CPRA (California residents)
-- COPPA (for under-13 protections)
+## 尚需部署或營運證據
 
-**Use For:**
+1. 確認實際資料蒐集者的完整法律身分、有效聯絡資訊；若開始收費，補齊業者、代表人與營業所資訊。
+2. 依正式部署核對 Firebase／Supabase／AI 各服務實際啟用情形、處理國家、DPA 與次處理者。原始碼預設區域不能代替雲端專案實際所在地。
+3. 為每類資料指定可執行的保存期限、負責人、備份及清除證據；本次沒有憑空補上天數。
+4. 用實際收到的申請驗證身分核對、準駁通知、必要保留說明與處理期限；寄信草稿不是已建立工單。
+5. 若需支援未成年人帳號，建立法定代理人的身分與同意驗證、撤回及紀錄保存流程，並避免過度蒐集證件。
+6. 完成原生 App 重建、SDK 網路行為與商店揭露核對；在指定瀏覽器／裝置驗證鍵盤、讀屏、放大與色彩對比。
 
-- App Store product page (link in Privacy Policy)
-- Google Play Store
-- Website privacy statement
-- Regulatory compliance documentation
-- GDPR/PDPA data controller documentation
+## 歷史文件
 
----
-
-### 2. `terms-of-service.md` (服務條款)
-
-**Size:** ~24 KB | **Language:** Traditional Chinese + English
-
-Complete terms of service governing use of the Campus Helper application.
-
-**Key Sections:**
-
-- Service description and scope
-- User eligibility requirements (18+, university students/staff)
-- Account creation and responsibility
-- Acceptable use policy (detailed prohibited behaviors)
-- Intellectual property rights
-- Payment terms and refund policy
-- Limitation of liability
-- Service availability and maintenance
-- Dispute resolution and arbitration
-- Termination and account suspension
-- Governing law (Taiwan ROC)
-- Contact information
-
-**Compliant With:**
-
-- Taiwan civil law
-- Consumer Protection Law (消費者保護法)
-- E-Commerce regulations
-- Apple App Store guidelines
-- Google Play Store policies
-
-**Use For:**
-
-- App Store terms of service link
-- Google Play Store
-- In-app terms acceptance
-- Website legal section
-- Dispute resolution reference
-
----
-
-### 3. `app-store-review-notes.md`
-
-**Size:** ~25 KB | **Language:** English
-
-Detailed explanation of app features, permissions, and testing instructions specifically for app store review teams.
-
-**Key Sections:**
-
-- App functionality overview
-- Permission usage justification (location, camera, photos)
-- School SSO integration explanation
-- Testing without school account (demo credentials)
-- Payment feature explanation
-- Push notification usage
-- Background modes justification
-- Demo credentials (demo@campushelper.app)
-- Feature-specific review notes (AI assistant, social features)
-- Age restrictions and parental controls
-- Accessibility compliance (WCAG 2.1)
-- Content restrictions and moderation
-- Data privacy declaration
-- Common review concerns and responses
-
-**Includes:**
-
-- Demo account credentials (ready for review)
-- Test payment information
-- Feature testing guide
-
-**Use For:**
-
-- Apple App Review team review
-- Google Play Store review
-- TestFlight testers
-- Internal QA team testing
-- Reviewer communication/clarification
-
----
-
-### 4. `data-safety.md`
-
-**Size:** ~34 KB | **Language:** English
-
-Google Play Store Data Safety form mapping. Comprehensive documentation of all data types collected, shared, and retained.
-
-**Key Sections:**
-
-- Data collection summary
-- Detailed data types (16 categories):
-  - Personal information
-  - Financial information
-  - Location data
-  - Contacts
-  - Photos and videos
-  - Audio and messages
-  - Search history and browsing
-  - App activity
-  - Device information
-  - Advertising IDs
-  - AI and machine learning data
-  - Health and fitness (not collected)
-  - Biometric data (on-device only)
-  - Calendar and events
-  - Sensitive personal information (not collected)
-- Third-party sharing details (8-10 services)
-- Data security measures
-- User controls and privacy settings
-- Data retention schedule (table format)
-- Compliance and certifications
-- Data breach response procedure
-- Children's privacy / COPPA compliance
-- International data transfers
-
-**Structured For:**
-
-- Google Play Data Safety form fields
-- Regulatory compliance documentation
-- Data subject access requests
-- Privacy impact assessments
-
-**Use For:**
-
-- Google Play Store Data Safety form submission
-- GDPR data controller documentation
-- Privacy audit documentation
-- User data request responses
-- Regulatory authority inquiries
-
----
-
-### 5. `apple-privacy-nutrition-labels.md`
-
-**Size:** ~19 KB | **Language:** English
-
-Apple's App Privacy Details framework. Maps all data practices to Apple's privacy categories.
-
-**Key Sections:**
-
-- Data used to track you (IDFA, cookies, cross-app tracking)
-- Data linked to you (user-identified data)
-- Data not linked to you (anonymized data)
-- Data categories by Apple standards:
-  - Contact Info
-  - Health & Fitness
-  - Financial Info
-  - Location
-  - Sensitive Info
-  - Search & Browse History
-  - User ID
-  - Purchase History
-  - Product Interaction
-  - App Activity
-  - Device ID
-- Summary table for app store display
-- Privacy practices overview
-- Data practices changes and future collection
-- Privacy label verification and accuracy
-
-**Structured For:**
-
-- Apple App Store Privacy Details form
-- App Store product page privacy section
-- User privacy understanding
-
-**Use For:**
-
-- Apple App Store Privacy Details submission
-- iOS app privacy label generation
-- User privacy transparency
-- Privacy audit and verification
-
----
-
-## Quick Reference Table
-
-| Document                 | Format   | Language | Size  | Purpose                           | Platform        |
-| ------------------------ | -------- | -------- | ----- | --------------------------------- | --------------- |
-| Privacy Policy           | Markdown | ZH + EN  | 34 KB | Data handling & privacy practices | Universal       |
-| Terms of Service         | Markdown | ZH + EN  | 24 KB | Usage terms & legal agreement     | Universal       |
-| App Store Review Notes   | Markdown | EN       | 25 KB | Review team guidance              | iOS + Android   |
-| Data Safety              | Markdown | EN       | 34 KB | Data collection mapping           | Google Play     |
-| Privacy Nutrition Labels | Markdown | EN       | 19 KB | Privacy category mapping          | Apple App Store |
-
----
-
-## Implementation Guide
-
-### For App Store Submission
-
-**Apple App Store (iOS):**
-
-1. Copy content from `privacy-policy.md` (Taiwan PDPA + GDPR sections)
-2. Add link to full Privacy Policy on website
-3. Copy content from `terms-of-service.md` for Terms of Service link
-4. Use `apple-privacy-nutrition-labels.md` to fill App Privacy Details form
-5. Reference `app-store-review-notes.md` when communicating with review team
-
-**Google Play Store (Android):**
-
-1. Copy content from `privacy-policy.md`
-2. Copy content from `terms-of-service.md`
-3. Use `data-safety.md` to fill Data Safety form
-4. Reference `app-store-review-notes.md` for review clarifications
-
-### For Website Publication
-
-1. **Privacy Policy Page:**
-   - Use content from `privacy-policy.md`
-   - Translate to any additional languages needed
-   - Link from footer and app pages
-
-2. **Terms of Service Page:**
-   - Use content from `terms-of-service.md`
-   - Link from footer
-   - Reference in app terms acceptance flow
-
-3. **Legal Section:**
-   - Link all privacy and legal documents
-   - Include contact information section
-   - Add data subject rights (GDPR, PDPA)
-
-### For In-App Display
-
-1. **Settings > Legal:**
-   - Link to Privacy Policy
-   - Link to Terms of Service
-   - Data subject rights link (GDPR/PDPA)
-
-2. **Settings > Privacy:**
-   - Privacy controls (based on privacy-policy.md sections 16-17)
-   - Data export function
-   - Account deletion option
-   - Contact privacy team link
-
-3. **First-Run Onboarding:**
-   - Request acceptance of Terms of Service
-   - Show permissions justification (from app-store-review-notes.md)
-   - Request privacy consent
-
----
-
-## Key Features & Compliance Highlights
-
-### Data Protection Features
-
-✓ **Encryption:**
-
-- TLS 1.3 for all data in transit
-- AES-256 for sensitive data at rest
-- bcrypt for passwords
-
-✓ **User Controls:**
-
-- Granular privacy settings for each feature
-- Data export (JSON/CSV format)
-- Account deletion with 30-day cooling-off
-- Notification preferences
-- Analytics opt-out
-- Location toggle
-
-✓ **Data Minimization:**
-
-- Collects only necessary data
-- Automatic deletion of old data (30-90 days)
-- No data sale or marketing use
-- Limited third-party sharing
-
-✓ **Transparency:**
-
-- Clear explanation of data use
-- User-visible privacy settings
-- Regular policy updates with notification
-- Available data export
-
-### Regulatory Compliance
-
-✓ **Taiwan Personal Data Protection Act (個人資料保護法)**
-
-- Full compliance with local regulations
-- Chinese language documentation
-- Data subject rights implementation
-- Explicit consent collection
-
-✓ **GDPR (General Data Protection Regulation)**
-
-- For EU/UK/Swiss residents
-- Data Processing Agreements in place
-- Right to access, correct, delete
-- 72-hour breach notification
-- Data Protection Officer contact
-
-✓ **COPPA (Children's Online Privacy Protection)**
-
-- Under-13 users cannot create accounts
-- Parental controls for 13-17 year-olds
-- No behavioral advertising to children
-- Data minimization for minors
-
-✓ **CCPA/CPRA (California Consumer Privacy Act)**
-
-- Right to know, delete, opt-out
-- No sale of personal data
-- Privacy policy disclosure
-
-### App Store Compliance
-
-✓ **Apple App Store:**
-
-- All privacy requirements met
-- App Privacy Details form filled
-- No hidden data collection
-- Transparent permission requests
-- Age-appropriate content
-
-✓ **Google Play Store:**
-
-- Data Safety form complete
-- All data types declared
-- Security practices documented
-- Compliance certifications included
-
----
-
-## Contact Information
-
-支援、隱私請求與安全問題：[demohan513@gmail.com](mailto:demohan513@gmail.com)。
-
-此地址由專案負責人確認使用。舊文件中的 `campushelper.app` 信箱與分工是早期規劃，沒有作為正式聯絡管道。此更新不代表其他法律文件中的服務承諾已完成驗證。
-
----
-
-## Document Maintenance
-
-### Version Control
-
-**Current Version:** 1.0
-**Release Date:** 2026-03-20
-**Last Updated:** 2026-03-20
-
-### Review Schedule
-
-- **Privacy Policy:** Quarterly review (or upon major feature changes)
-- **Terms of Service:** Annual review
-- **Data Safety:** Upon app update or feature addition
-- **App Store Review Notes:** Updated per app version
-- **Privacy Nutrition Labels:** Updated per app version
-
-### Update Triggers
-
-Documents will be updated when:
-
-- New data collection features are added
-- Third-party services are added/removed
-- Legal requirements change
-- Security improvements are made
-- User requests/feedback indicates clarification needed
-- Major version releases occur
-
-### Approval Process
-
-1. Development team documents new practices
-2. Privacy team reviews for compliance
-3. Legal team approves for regulatory compliance
-4. Executive team approves for public release
-5. App store submissions updated
-6. Website and in-app privacy policies updated
-7. Users notified of material changes
-
----
-
-## Testing Checklist
-
-Before app store submission, verify:
-
-- [ ] All documents are readable in Markdown format
-- [ ] No typos or grammatical errors
-- [ ] All contact information is correct
-- [ ] Legal compliance sections are accurate
-- [ ] Demo credentials are functional
-- [ ] Third-party service links are valid
-- [ ] GDPR/PDPA sections are complete
-- [ ] Age restriction requirements are clear
-- [ ] Data retention schedule is accurate
-- [ ] Permission justifications are comprehensive
-- [ ] Breach response procedures documented
-- [ ] User rights are clearly stated
-- [ ] Privacy settings mapping is complete
-- [ ] Accessibility compliance documented
-
----
-
-## Additional Resources
-
-### Related Documents
-
-- App architecture documentation: `../API.md`
-- Product blueprint: `../TRONCLASS_PLUS_PRODUCT_BLUEPRINT.md`
-- UI guidelines: `../UI_GUIDELINES.md`
-
-### External References
-
-- Taiwan PDPA: https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=I0030030
-- GDPR: https://gdpr-info.eu/
-- COPPA: https://www.ftc.gov/enforcement/rules/rulemaking-regulatory-process/coppa-rule
-- Apple App Privacy Details: https://developer.apple.com/app-privacy-details/
-- Google Play Data Safety: https://support.google.com/googleplay/android-developer/answer/10787469
-
----
-
-**Status:** Ready for App Store Submission
-**Enterprise Grade:** YES
-**Regulatory Compliant:** YES
-**Translation Ready:** YES (English + Traditional Chinese)
-**User Friendly:** YES
-
----
-
-For questions or contributions, contact the Campus Helper Legal and Privacy Team.
+過往草稿中的虛構團隊職務、未證實支付整合、IDFA、匿名分析、固定保存期限、SLA、強制仲裁與全面合規宣稱已移除；歷史內容仍可由 Git 記錄查閱。`app-store-review-notes.md` 保留 2026-10-08 的具版本來源準備紀錄，必須重新對照待上傳版本，不能當成目前商店狀態。
