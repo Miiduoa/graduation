@@ -11,24 +11,15 @@ import {
   tronClassHomeworkState,
   type TronClassHomeworkState,
 } from '@campus/shared/src/tronClassWorkspacePresentation';
-import { useAuth } from '../state/auth';
-import { useNuniSession } from '../state/nuniSession';
 import { AIButton, AICard, AIHero, AIRow, AIScreen, aiTokens } from '../ui/aiFirst';
 import {
-  createNativeTronClassClient,
   nativeTronClassError,
   nativeTronClassDownloadTarget,
   safeTronClassSourceHref,
   tronClassConnectionLost,
   type NativeTronClassClient,
 } from '../services/tronClassIntegration';
-import {
-  isNativeTronClassFirebaseOwner,
-  nativeTronClassFirebaseRequest,
-  nativeTronClassFirebaseDownload,
-  nativeTronClassFirebaseSubmissionDownload,
-  tronClassUploadQuery,
-} from '../services/tronClassNativeTransport';
+import { useNativeTronClassAccess } from '../hooks/useNativeTronClassAccess';
 import type {
   TronClassConnection,
   TronClassCourseIndex,
@@ -40,6 +31,8 @@ import {
   TronClassAssignmentPanel,
   tronClassNativeTime,
 } from './tronclass/TronClassAssignmentPanel';
+import { TronClassRememberLogin } from './tronclass/TronClassRememberLogin';
+import { onTronClassReconnected } from '../services/tronClassCourseworkStore';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
@@ -100,107 +93,8 @@ export function TronClassWorkspaceScreen() {
 /** One independently verified BFF owner, with platform-session precedence over Firebase. */
 function EnabledTronClassWorkspace() {
   const [bindingConsent] = useState(createTronClassBindingConsent);
-  const platform = useNuniSession();
-  const school = useAuth();
+  const { platform, school, platformBlocked, owner, scope, access } = useNativeTronClassAccess();
   const navigation = React.useContext(NavigationContext);
-  const latest = useRef({ platform, school });
-  latest.current = { platform, school };
-  const platformBlocked = platform.loading || !!platform.error || platform.pendingLogout;
-  const platformSession = !platformBlocked ? platform.session : null;
-  const schoolUid =
-    !platformBlocked &&
-    !platform.session &&
-    !school.loading &&
-    !school.tokenExpired &&
-    school.user &&
-    !school.user.uid.startsWith('demo_')
-      ? school.user.uid
-      : null;
-  const owner = platformSession ? `platform:${platformSession.platformAccountId}` : `firebase:${schoolUid}`;
-  const scope = platformSession
-    ? `platform:${platformSession.platformAccountId}:${platformSession.context}`
-    : schoolUid
-      ? `firebase:${schoolUid}`
-      : '';
-  const access = useMemo(() => {
-    if (!scope) return null;
-    const controller = new AbortController();
-    if (platformSession) {
-      const { platformAccountId, context } = platformSession;
-      const isCurrent = () => {
-        const auth = latest.current.platform;
-        return (
-          !controller.signal.aborted &&
-          !auth.loading &&
-          !auth.error &&
-          !auth.pendingLogout &&
-          auth.session?.platformAccountId === platformAccountId &&
-          auth.session.context === context &&
-          auth.isSessionCurrent(platformAccountId, context)
-        );
-      };
-      return {
-        controller,
-        client: createNativeTronClassClient({
-          owner: `platform:${platformAccountId}`,
-          isCurrent,
-          request: (input, signal) => latest.current.platform.bffRequest(
-            'tronclass', context, input, undefined, undefined, signal ?? controller.signal,
-          ),
-          download: (input) => latest.current.platform.tronClassDownload(input, context),
-          downloadSubmissionAttachment: typeof platform.tronClassSubmissionDownload === 'function'
-            ? (input, signal) => latest.current.platform.tronClassSubmissionDownload(input, context, signal)
-            : undefined,
-          upload: (target, bytes, contentType) =>
-            latest.current.platform.upload(
-              'tronclass',
-              context,
-              bytes,
-              contentType,
-              tronClassUploadQuery(target),
-            ),
-        }),
-      };
-    }
-    const uid = schoolUid!;
-    const isCurrent = () => {
-      const auth = latest.current;
-      return (
-        !controller.signal.aborted &&
-        !auth.platform.loading &&
-        !auth.platform.pendingLogout &&
-        !auth.platform.error &&
-        !auth.platform.session &&
-        !auth.school.loading &&
-        !auth.school.tokenExpired &&
-        auth.school.user?.uid === uid &&
-        isNativeTronClassFirebaseOwner(uid)
-      );
-    };
-    return {
-      controller,
-      client: createNativeTronClassClient({
-        owner: `firebase:${uid}`,
-        isCurrent,
-        request: (input, signal) =>
-          nativeTronClassFirebaseRequest(uid, isCurrent, input, signal ?? controller.signal),
-        download: (input) =>
-          nativeTronClassFirebaseDownload(uid, isCurrent, input, controller.signal),
-        downloadSubmissionAttachment: (input, signal) =>
-          nativeTronClassFirebaseSubmissionDownload(uid, isCurrent, input, signal),
-        upload: (target, bytes, contentType) =>
-          nativeTronClassFirebaseRequest(
-            uid,
-            isCurrent,
-            { scope: target, bytes, contentType },
-            controller.signal,
-          ),
-      }),
-    };
-    // A fresh object from either auth provider must not replace a live screen's owner.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope]);
-  useEffect(() => () => access?.controller.abort(), [access]);
   if (platform.loading || (!platform.session && school.loading))
     return (
       <AIScreen>
@@ -489,8 +383,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
     const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
     const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
+    // A remembered login reconnected this owner (here or on another screen).
+    const unsubscribeReconnect = onTronClassReconnected(owner, () => { if (current()) void load(); });
     return () => {
       mounted.current = false;
+      unsubscribeReconnect();
       if (connectController.current) {
         // A context refresh can remount this workspace for the same nuni owner.
         // The cancelled request may already have committed on the server.
@@ -790,8 +687,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}（讀取課務時會自動延長）
           </Text>
         ) : null}
+        {statusKnown && connection?.connected && !reconnecting ? (
+          <TronClassRememberLogin owner={owner} mode="status" disabled={!!busy || assignmentBusy} />
+        ) : null}
         <Text style={copy}>
-          校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
+          除非你選擇在這台裝置記住，校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
           並在離頁時清除。連接不會改變你的 nuni 身分。
         </Text>
         {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
@@ -829,6 +729,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               placeholderTextColor={aiTokens.muted}
               style={field}
             />
+            <TronClassRememberLogin owner={owner} mode="form" disabled={!!busy || assignmentBusy} />
             <AIButton
               label="驗證並連接 TronClass"
               disabled={!!busy || assignmentBusy || !account.trim() || !password}

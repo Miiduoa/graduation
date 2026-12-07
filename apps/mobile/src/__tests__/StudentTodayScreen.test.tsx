@@ -45,6 +45,21 @@ jest.mock('../services/companionSignalRecorder', () => ({ recordCompanionEvent: 
 jest.mock('../app/useAIOverlay', () => ({ aiOverlay: { open: jest.fn() } }));
 jest.mock('../app/rootNavigation', () => ({ rootNavigateNested: jest.fn() }));
 jest.mock('../services/tronClassClient', () => ({ hasTCSession: jest.fn(async () => true) }));
+type MockTronClassView = Omit<import('../hooks/useTronClassCoursework').TronClassCourseworkView, 'refresh' | 'ensure'> & {
+  refresh: jest.Mock; ensure: jest.Mock;
+};
+const unavailableTronClass = (): MockTronClassView => ({
+  phase: 'unavailable', owner: null, connection: null, snapshot: null, reconnect: false, error: '',
+  refresh: jest.fn(async () => undefined), ensure: jest.fn(async () => null),
+});
+let mockTronClass = unavailableTronClass();
+const mockTronClassOptions: unknown[] = [];
+jest.mock('../hooks/useTronClassCoursework', () => ({
+  useTronClassCoursework: (options: unknown) => {
+    mockTronClassOptions.push(options);
+    return mockTronClass;
+  },
+}));
 jest.mock('../hooks/useTodayTimetableData', () => ({
   useTodayTimetableData: () => mockTimetable,
 }));
@@ -127,6 +142,8 @@ beforeEach(() => {
   applyTheme('light');
   jest.mocked(loadStudentHome).mockResolvedValue(result());
   jest.mocked(hasTCSession).mockResolvedValue(true);
+  mockTronClass = unavailableTronClass();
+  mockTronClassOptions.length = 0;
 });
 
 afterEach(() => {
@@ -356,6 +373,85 @@ test('shows the LMS-unconnected sentence instead of an empty homework list', asy
   jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
   const view = render(<StudentTodayScreen />);
   expect(await view.findByText(TODAY_COPY.lmsUnconnected)).toBeTruthy();
+});
+
+describe('Providence TronClass coursework', () => {
+  const connection = {
+    schoolId: 'pu' as const, connected: true, revision: 'a'.repeat(32), account: '410123456',
+    userName: '王同學', expiresAt: '2026-11-06T08:00:00.000Z', studentKey: 'b'.repeat(64),
+  };
+  const homework = (id: number, title: string, deadline: string | null, submitted: boolean | null) => ({
+    id, courseId: 7, courseName: '資料結構', title, deadline, deadlineLabel: null, submitted,
+    description: null, startTime: null, url: null, attachments: [],
+  });
+  const snapshot = (rows: ReturnType<typeof homework>[], partial = false) => ({
+    kind: 'snapshot', revision: connection.revision, fetchedAt: '2026-11-03T00:00:00.000Z',
+    courses: [], homework: rows, announcements: [], materials: [], errors: [], partial,
+  });
+  beforeEach(() => {
+    mockAuth = { user: { uid: 'student-a' }, profile: { uid: 'student-a', schoolId: 'pu', role: 'student' } };
+  });
+  const ready = (value: ReturnType<typeof snapshot> | null): MockTronClassView => ({
+    ...unavailableTronClass(), phase: 'ready', owner: 'firebase:student-a', connection, snapshot: value as never,
+  });
+
+  test('reads automatically and lists confirmed pending homework from the one connection', async () => {
+    mockTronClass = ready(snapshot([
+      homework(1, '期中報告', '2026-11-05T15:59:00.000Z', false),
+      homework(2, '已交作業', '2026-11-04T15:59:00.000Z', true),
+      homework(3, '過期作業', '2026-11-01T15:59:00.000Z', false),
+      homework(4, '狀態不明', '2026-11-06T15:59:00.000Z', null),
+    ]));
+    const view = render(<StudentTodayScreen />);
+    expect(await view.findByText('玩課雲作業')).toBeTruthy();
+    expect(mockTronClassOptions[0]).toEqual({ autoRead: true });
+    expect(view.getByText('期中報告')).toBeTruthy();
+    expect(view.queryByText('已交作業')).toBeNull();
+    expect(view.queryByText('過期作業')).toBeNull();
+    expect(view.getByText('另有 1 份未交作業已過截止。')).toBeTruthy();
+    expect(view.getByText('1 份作業的繳交狀態待確認。')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('期中報告，資料結構'));
+    expect(mockNavigate).toHaveBeenCalledWith('學習', expect.objectContaining({ screen: 'TronClassWorkspace' }));
+  });
+
+  test('does not claim completion from a partial read', async () => {
+    mockTronClass = ready(snapshot([], true));
+    const view = render(<StudentTodayScreen />);
+    expect(await view.findByText('這次只讀到部分課程資料，不能據此判定作業都已完成。')).toBeTruthy();
+    expect(view.queryByText('目前沒有已確認待交的玩課雲作業。')).toBeNull();
+  });
+
+  test('offers reconnect for an expired connection instead of the legacy LMS sentence', async () => {
+    jest.mocked(hasTCSession).mockResolvedValue(false);
+    jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
+    mockTronClass = { ...unavailableTronClass(), phase: 'disconnected', owner: 'firebase:student-a',
+      connection: { ...connection, connected: false }, reconnect: true };
+    const view = render(<StudentTodayScreen />);
+    fireEvent.press(await view.findByText('重新連接玩課雲'));
+    expect(mockNavigate).toHaveBeenCalledWith('學習', expect.objectContaining({ screen: 'TronClassWorkspace' }));
+    expect(view.queryByText(TODAY_COPY.lmsUnconnected)).toBeNull();
+  });
+
+  test('lets the student read now when nothing has been read yet', async () => {
+    mockTronClass = ready(null);
+    const view = render(<StudentTodayScreen />);
+    fireEvent.press(await view.findByText('立即讀取'));
+    expect(mockTronClass.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('stays hidden for other schools and when TronClass is unavailable', async () => {
+    mockAuth = { user: { uid: 'student-a' }, profile: { uid: 'student-a', schoolId: 'school-a', role: 'student' } };
+    mockTronClass = ready(snapshot([homework(1, '期中報告', '2026-11-05T15:59:00.000Z', false)]));
+    const other = render(<StudentTodayScreen />);
+    await other.findByText('待處理');
+    expect(other.queryByText('玩課雲作業')).toBeNull();
+    other.unmount();
+    mockAuth = { user: { uid: 'student-a' }, profile: { uid: 'student-a', schoolId: 'pu', role: 'student' } };
+    mockTronClass = unavailableTronClass();
+    const hidden = render(<StudentTodayScreen />);
+    await hidden.findByText('待處理');
+    expect(hidden.queryByText('玩課雲作業')).toBeNull();
+  });
 });
 
 test('keeps other blocks when the timetable cannot be read', async () => {

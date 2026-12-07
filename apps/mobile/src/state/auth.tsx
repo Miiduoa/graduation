@@ -42,6 +42,8 @@ import {
   clearTCSession,
   purgeLegacyTCSensitiveStorage,
 } from '../services/tronClassClient';
+import { forgetTronClassLogin } from '../services/tronClassRememberedLogin';
+import { clearTronClassCoursework } from '../services/tronClassCourseworkStore';
 
 import type { UserRole as DataUserRole } from '../data/types';
 import type { MerchantAssignment } from '../data/types';
@@ -897,7 +899,13 @@ export function AuthProvider(props: { children: React.ReactNode }) {
           console.warn('[auth] clearTCSession failed:', e);
           throw e;
         }),
+        // An opted-in school password belongs to this sign-in only.
+        forgetTronClassLogin().catch((e) => {
+          console.warn('[auth] forgetTronClassLogin failed:', e);
+          throw e;
+        }),
       ];
+      clearTronClassCoursework();
 
       if (currentUserId && hasUsableFirebaseConfig()) {
         cleanupTasks.push(

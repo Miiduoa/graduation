@@ -221,7 +221,7 @@ Agent grant 存在既有 server-only 綁定文件中，每次更新以 `revision
 - 平台登入使用伺服器驗證過的 `platform:pa_UUID`；Firebase 使用 `firebase:UID`，兩個身分空間不互相替代。
 - 瀏覽器平台請求使用 HttpOnly cookie 與 `X-Campus-Session`。原生平台請求可用 `Authorization: Platform …`；Firebase 使用 Bearer ID token，後端檢查撤銷與帳號狀態。
 - 明確但不合法的 Authorization 不會退回另一個 cookie 帳號。平台登入載入、失敗或登出中，UI 不會轉用背景 Firebase 身分。
-- 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。
+- 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。唯一例外是 App 的「在這台裝置記住密碼」：預設關閉，學生在連接表單明確開啟後，密碼只存在該裝置的系統鑰匙圈（`WHEN_UNLOCKED_THIS_DEVICE_ONLY`，無其他儲存或網頁備援），用於連線到期時自動重新連接；登出、解除連接、校方拒絕密碼或保存滿 120 天即刪除。
 - 校方 session 以 AES-256-GCM 加密存放，驗證資料包含 owner 與 revision；密鑰僅在伺服器。連線在閒置 3 天後到期；每次成功讀取課程清單會延長期限（每小時最多寫入一次），但自首次登入起最長 14 天，可用 `TRONCLASS_BINDING_IDLE_HOURS`、`TRONCLASS_BINDING_MAX_DAYS` 調整。延長不更換 revision，也保留 Agent 授權；重新綁定才會更換 revision。校方拒絕 session 時，伺服器立即將該 revision 標記到期。
 - 解除連接保留失效 revision，刪除帳號與 cookie 等連線資料，防止進行中的舊請求重新寫回。
 - 長時間讀取結束會再驗證 nuni 身分與校方綁定；使用者換帳號、重新連線或解除連線後，舊資料不會送回新畫面。

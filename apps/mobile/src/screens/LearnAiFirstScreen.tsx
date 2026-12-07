@@ -9,6 +9,8 @@ import type { InboxTask } from '../data/types';
 import { safeNavigate } from '../utils/safeNavigate';
 import { navigateFromInboxTask } from '../services/inboxActions';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
+import { useTronClassCoursework } from '../hooks/useTronClassCoursework';
+import { tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { SchoolLearningLinks } from '../components/SchoolLearningLinks';
@@ -94,10 +96,26 @@ function LearnTab(props: {
   );
 }
 
+/** One connection label for the entry: connected, expired or not yet connected. */
+function useTronClassRow(): { status?: string; metadata?: string; tone?: RowTone } {
+  const { phase, reconnect, snapshot } = useTronClassCoursework();
+  if (phase === 'unavailable' || phase === 'checking') return {};
+  if (phase === 'disconnected') {
+    return reconnect
+      ? { status: '連接已到期', tone: 'warning', metadata: '重新連接後，作業會自動出現在今天與行事曆' }
+      : { metadata: '連接一次，作業就會自動出現在今天、行事曆與助理' };
+  }
+  if (!snapshot) return { status: '已連接', tone: 'success' };
+  const now = Date.now();
+  const pending = snapshot.homework.filter((item) => tronClassHomeworkState(item, now) === 'pending').length;
+  return { status: '已連接', tone: 'success', metadata: pending ? `${pending} 份待交作業` : '目前沒有已確認待交的作業' };
+}
+
 export default function LearnAiFirstScreen() {
   const s = useThemeStyleSheet(createStyles);
   const navigation = useNavigation();
   const auth = useAuth();
+  const tronClassRow = useTronClassRow();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role]);
@@ -446,6 +464,7 @@ export default function LearnAiFirstScreen() {
         {isTronClassDataFetchEnabled() && (
           <LearnRow
             title="靜宜玩課雲課程與作業"
+            {...tronClassRow}
             onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
             styles={s}
           />
