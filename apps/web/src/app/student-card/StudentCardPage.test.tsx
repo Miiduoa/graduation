@@ -368,6 +368,26 @@ it.each(['closed', 'student-paused'])('does not send visitors into an unavailabl
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('keeps visitor recovery available until student sign-in availability is confirmed', () => {
+  state.signedIn = false;
+  state.signIn.loading = true;
+  const { rerender } = render(<StudentCardPage />);
+  expect(screen.getByText('正在確認學校驗證方式…')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  state.signIn.loading = false;
+  state.signIn.error = true;
+  rerender(<StudentCardPage />);
+  fireEvent.click(screen.getByRole('button', { name: '重新確認驗證方式' }));
+  expect(state.signIn.retry).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(screen.getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+  state.signIn.error = false;
+  rerender(<StudentCardPage />);
+  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(state.read).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('does not restore the card after a hidden-tab transition', async () => {
   let finish!: (value: string) => void;
   state.qr.mockImplementationOnce(
