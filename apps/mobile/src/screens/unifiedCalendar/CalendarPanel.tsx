@@ -33,6 +33,7 @@ import { navigateFromInboxTask } from '../../services/inboxActions';
 import { linkingOpenWithPuTronClassGate } from '../../services/tronClassWebUiGate';
 import { isTeachingRole } from '../../utils/campusOs';
 import { safeNavigate } from '../../utils/safeNavigate';
+import { useTronClassCoursework } from '../../hooks/useTronClassCoursework';
 import type { InboxTask } from '../../data/types';
 import {
   pickAndParseICalFile,
@@ -43,6 +44,17 @@ import {
   type ICalEvent,
   type ParsedCalendar,
 } from '../../services/ical';
+import {
+  calendarDayKey,
+  showsTronClassForSchool,
+  tronClassCalendarDeadlines,
+  type TronClassCalendarDeadline,
+} from './tronClassDeadlines';
+import {
+  TronClassCalendarNotices,
+  TronClassDeadlineRow,
+  TronClassUpcomingRow,
+} from './TronClassCalendarParts';
 
 type CalendarEvent = {
   id: string;
@@ -54,6 +66,35 @@ type CalendarEvent = {
   groupId?: string;
   groupName?: string;
 };
+
+/**
+ * One row in a day or upcoming list. TronClass deadlines stay their own kind and
+ * are merged here only for display, never mixed into the Firestore assignment data.
+ */
+type CalendarListEntry =
+  | { kind: 'calendar'; key: string; at: number; event: CalendarEvent }
+  | { kind: 'tronclass'; key: string; at: number; item: TronClassCalendarDeadline };
+
+function calendarListEntries(
+  events: CalendarEvent[],
+  deadlines: TronClassCalendarDeadline[],
+): CalendarListEntry[] {
+  const entries: CalendarListEntry[] = [
+    ...events.map((event) => ({
+      kind: 'calendar' as const,
+      key: event.id,
+      at: event.date instanceof Date && !isNaN(event.date.getTime()) ? event.date.getTime() : 0,
+      event,
+    })),
+    ...deadlines.map((item) => ({
+      kind: 'tronclass' as const,
+      key: item.key,
+      at: item.dueAt,
+      item,
+    })),
+  ];
+  return entries.sort((a, b) => a.at - b.at);
+}
 
 function getMonthDays(year: number, month: number): Date[] {
   const days: Date[] = [];
@@ -279,6 +320,9 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
   const [importedEvents, setImportedEvents] = useState<ICalEvent[]>([]);
   const [importedCalendarName, setImportedCalendarName] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const tronClass = useTronClassCoursework({ autoRead: true });
+  const showTronClass =
+    tronClass.phase !== 'unavailable' && showsTronClassForSchool(school.id, auth.profile?.schoolId);
 
   const {
     items: events,
@@ -367,6 +411,17 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
     return items.sort((a, b) => safeTime(a.date) - safeTime(b.date));
   }, [events, assignments, importedEvents]);
 
+  // Providence TronClass deadlines: read from the in-memory snapshot, never persisted or exported.
+  const tronClassSnapshot = showTronClass ? tronClass.snapshot : null;
+  const tronClassDeadlines = useMemo(
+    () => tronClassCalendarDeadlines(tronClassSnapshot),
+    [tronClassSnapshot],
+  );
+  const tronClassDays = useMemo(
+    () => new Set(tronClassDeadlines.map((item) => item.dayKey)),
+    [tronClassDeadlines],
+  );
+
   const handleImportIcal = async () => {
     try {
       const result = await pickAndParseICalFile();
@@ -431,6 +486,15 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
     return calendarEvents.filter((e) => isSameDay(e.date, selectedDate));
   }, [calendarEvents, selectedDate]);
 
+  const entriesOnSelectedDate = useMemo(() => {
+    if (!selectedDate) return [];
+    const dayKey = calendarDayKey(selectedDate);
+    return calendarListEntries(
+      eventsOnSelectedDate,
+      tronClassDeadlines.filter((item) => item.dayKey === dayKey),
+    );
+  }, [eventsOnSelectedDate, tronClassDeadlines, selectedDate]);
+
   const hasEventOnDay = (date: Date) => {
     return calendarEvents.some((e) => isSameDay(e.date, date));
   };
@@ -439,7 +503,8 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
     const dayEvents = calendarEvents.filter((e) => isSameDay(e.date, date));
     return {
       hasEvent: dayEvents.some((e) => e.type === 'event'),
-      hasAssignment: dayEvents.some((e) => e.type === 'assignment'),
+      hasAssignment:
+        dayEvents.some((e) => e.type === 'assignment') || tronClassDays.has(calendarDayKey(date)),
     };
   };
 
@@ -477,6 +542,13 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
     },
     [nav, auth.profile?.role],
   );
+
+  const openTronClassWorkspace = useCallback(() => {
+    safeNavigate(nav, 'TronClassWorkspace', undefined, {
+      crossTabInitialRoute: 'destination',
+      fallbackMessage: '「玩課雲課務」目前無法開啟，請返回後再試一次。',
+    });
+  }, [nav]);
 
   const goToPrevMonth = () => {
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
@@ -691,6 +763,10 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
           </View>
         </Card>
 
+        {showTronClass ? (
+          <TronClassCalendarNotices view={tronClass} onOpenWorkspace={openTronClassWorkspace} />
+        ) : null}
+
         {eventsError ? (
           <ErrorState
             title="校園活動載入失敗"
@@ -712,7 +788,7 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
         {isLoading && calendarEvents.length > 0 ? (
           <LoadingState title="更新事件" subtitle="已載入的事件仍可查看" rows={1} />
         ) : null}
-        {isLoading && calendarEvents.length === 0 ? (
+        {isLoading && calendarEvents.length === 0 && tronClassDeadlines.length === 0 ? (
           <LoadingState title="事件" subtitle="載入中..." rows={2} />
         ) : (
           <Card
@@ -721,9 +797,9 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
                 ? `${selectedDate.getMonth() + 1}/${selectedDate.getDate()} 的事件`
                 : '選擇日期'
             }
-            subtitle={`${hasLoadError || isLoading ? '已載入' : '共'} ${eventsOnSelectedDate.length} 個事件`}
+            subtitle={`${hasLoadError || isLoading ? '已載入' : '共'} ${entriesOnSelectedDate.length} 個事件`}
           >
-            {eventsOnSelectedDate.length === 0 ? (
+            {entriesOnSelectedDate.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: 20 }}>
                 <Ionicons name="calendar-outline" size={32} color={theme.colors.muted} />
                 <Text style={{ color: theme.colors.textSecondary, marginTop: 8, fontSize: 14 }}>
@@ -744,57 +820,78 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
               </View>
             ) : (
               <View style={{ gap: 10 }}>
-                {eventsOnSelectedDate.map((e) => (
-                  <Pressable
-                    key={e.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${e.type === 'event' ? '查看活動' : '查看作業'}：${e.title}`}
-                    onPress={() => openCalendarEvent(e)}
-                    style={({ pressed }) => ({
-                      paddingVertical: 14,
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderColor: theme.colors.border,
-                      backgroundColor: pressed ? theme.colors.surface2 : 'transparent',
-                    })}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <View
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: theme.radius.sm,
-                          backgroundColor:
-                            e.type === 'event' ? theme.colors.accentSoft : theme.colors.warningSoft,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Ionicons
-                          name={e.type === 'event' ? 'calendar' : 'document-text'}
-                          size={18}
-                          color={e.type === 'event' ? theme.colors.accent : theme.colors.warning}
+                {entriesOnSelectedDate.map((entry) => {
+                  if (entry.kind === 'tronclass') {
+                    return (
+                      <TronClassDeadlineRow
+                        key={entry.key}
+                        item={entry.item}
+                        now={today.getTime()}
+                        onPress={openTronClassWorkspace}
+                      />
+                    );
+                  }
+                  const e = entry.event;
+                  return (
+                    <Pressable
+                      key={entry.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${e.type === 'event' ? '查看活動' : '查看作業'}：${e.title}`}
+                      onPress={() => openCalendarEvent(e)}
+                      style={({ pressed }) => ({
+                        paddingVertical: 14,
+                        borderBottomWidth: StyleSheet.hairlineWidth,
+                        borderColor: theme.colors.border,
+                        backgroundColor: pressed ? theme.colors.surface2 : 'transparent',
+                      })}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <View
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: theme.radius.sm,
+                            backgroundColor:
+                              e.type === 'event'
+                                ? theme.colors.accentSoft
+                                : theme.colors.warningSoft,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons
+                            name={e.type === 'event' ? 'calendar' : 'document-text'}
+                            size={18}
+                            color={e.type === 'event' ? theme.colors.accent : theme.colors.warning}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}
+                          >
+                            {e.title}
+                          </Text>
+                          <Text
+                            style={{
+                              color: theme.colors.textSecondary,
+                              fontSize: 12,
+                              marginTop: 3,
+                            }}
+                          >
+                            {formatDateTime(e.date)}
+                            {e.location ? ` · ${e.location}` : ''}
+                            {e.groupName ? ` · ${e.groupName}` : ''}
+                          </Text>
+                        </View>
+                        <Pill
+                          text={e.type === 'event' ? '活動' : '作業'}
+                          kind={e.type === 'event' ? 'accent' : 'warning'}
+                          size="sm"
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}>
-                          {e.title}
-                        </Text>
-                        <Text
-                          style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 3 }}
-                        >
-                          {formatDateTime(e.date)}
-                          {e.location ? ` · ${e.location}` : ''}
-                          {e.groupName ? ` · ${e.groupName}` : ''}
-                        </Text>
-                      </View>
-                      <Pill
-                        text={e.type === 'event' ? '活動' : '作業'}
-                        kind={e.type === 'event' ? 'accent' : 'warning'}
-                        size="sm"
-                      />
-                    </View>
-                  </Pressable>
-                ))}
+                    </Pressable>
+                  );
+                })}
               </View>
             )}
           </Card>
@@ -803,7 +900,12 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
         <Card title="即將到來" subtitle="未來 7 天的事件">
           {(() => {
             const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
-            const upcoming = calendarEvents.filter((e) => e.date >= today && e.date <= nextWeek);
+            const upcoming = calendarListEntries(
+              calendarEvents.filter((e) => e.date >= today && e.date <= nextWeek),
+              tronClassDeadlines.filter(
+                (item) => item.dueAt >= today.getTime() && item.dueAt <= nextWeek.getTime(),
+              ),
+            );
             if (upcoming.length === 0) {
               return (
                 <View style={{ alignItems: 'center', paddingVertical: 16 }}>
@@ -827,42 +929,54 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
             }
             return (
               <View style={{ gap: 10 }}>
-                {upcoming.slice(0, 5).map((e) => (
-                  <Pressable
-                    key={e.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${e.type === 'event' ? '查看活動' : '查看作業'}：${e.title}`}
-                    onPress={() => openCalendarEvent(e)}
-                    style={({ pressed }) => ({
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 12,
-                      paddingVertical: 8,
-                      paddingHorizontal: 10,
-                      borderRadius: theme.radius.sm,
-                      backgroundColor: theme.colors.surface,
-                      opacity: pressed ? 0.9 : 1,
-                    })}
-                  >
-                    <View
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: theme.radius.full,
-                        backgroundColor:
-                          e.type === 'event' ? theme.colors.accent : theme.colors.warning,
-                      }}
-                    />
-                    <Text style={{ color: theme.colors.text, flex: 1, fontSize: 14 }}>
-                      {e.title}
-                    </Text>
-                    <Pill
-                      text={`${e.date.getMonth() + 1}/${e.date.getDate()}`}
-                      size="sm"
-                      kind="muted"
-                    />
-                  </Pressable>
-                ))}
+                {upcoming.slice(0, 5).map((entry) => {
+                  if (entry.kind === 'tronclass') {
+                    return (
+                      <TronClassUpcomingRow
+                        key={entry.key}
+                        item={entry.item}
+                        onPress={openTronClassWorkspace}
+                      />
+                    );
+                  }
+                  const e = entry.event;
+                  return (
+                    <Pressable
+                      key={entry.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${e.type === 'event' ? '查看活動' : '查看作業'}：${e.title}`}
+                      onPress={() => openCalendarEvent(e)}
+                      style={({ pressed }) => ({
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        borderRadius: theme.radius.sm,
+                        backgroundColor: theme.colors.surface,
+                        opacity: pressed ? 0.9 : 1,
+                      })}
+                    >
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: theme.radius.full,
+                          backgroundColor:
+                            e.type === 'event' ? theme.colors.accent : theme.colors.warning,
+                        }}
+                      />
+                      <Text style={{ color: theme.colors.text, flex: 1, fontSize: 14 }}>
+                        {e.title}
+                      </Text>
+                      <Pill
+                        text={`${e.date.getMonth() + 1}/${e.date.getDate()}`}
+                        size="sm"
+                        kind="muted"
+                      />
+                    </Pressable>
+                  );
+                })}
                 {upcoming.length > 5 ? (
                   <Text
                     style={{
