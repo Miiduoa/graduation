@@ -14,6 +14,7 @@ import {
   schoolModuleLabels as moduleLabels,
   type AdminSchool,
 } from './api';
+import { operatorInvitesDoor } from './AdminSchoolInvites';
 import { AdminSchoolPeople, operatorPeopleTransport } from './AdminSchoolPeople';
 import { AdminSchoolStoreOnboarding } from './AdminSchoolStoreOnboarding';
 import { useOpsCapabilities } from './capabilities';
@@ -98,6 +99,11 @@ export function AdminSchoolDetail({
   const mutation = useAdminMutation(context, !suspended);
   const capabilities = useOpsCapabilities();
   const canReopen = capabilities.has('school-reopen');
+  const canHoldRoles = capabilities.has('school-invites');
+  const invitesDoor = useMemo(
+    () => (canHoldRoles ? operatorInvitesDoor(tenantId) : undefined),
+    [canHoldRoles, tenantId],
+  );
   const [now, setNow] = useState(() => Date.now());
   const [displayName, setDisplayName] = useState(school.displayName);
   const [description, setDescription] = useState(school.description);
@@ -490,6 +496,8 @@ export function AdminSchoolDetail({
 
             <AdminSchoolPeople
               transport={peopleTransport}
+              invitesDoor={invitesDoor}
+              context={context}
               tenantId={tenantId}
               schoolName={savedProfile.displayName}
               people={people}

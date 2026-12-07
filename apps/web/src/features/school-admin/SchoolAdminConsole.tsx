@@ -12,13 +12,19 @@ import {
   SCHOOL_ADMIN_PATH,
   type SchoolPeopleTransport,
 } from '@/features/admin/AdminSchoolPeople';
+import type { SchoolInvitesDoor } from '@/features/admin/AdminSchoolInvites';
 import { adminError } from '@/features/admin/api';
 import { useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
 import { SCHOOL_TENANT } from '@/lib/schoolRoles';
 import common from '@/app/servicePages.module.css';
 import styles from '@/features/admin/Admin.module.css';
-import { parseSchoolAdminWorkspace, schoolAdminRequest, type SchoolAdminWorkspace } from './api';
+import {
+  parseSchoolAdminWorkspace,
+  schoolAdminJson,
+  schoolAdminRequest,
+  type SchoolAdminWorkspace,
+} from './api';
 import { SchoolAdminSettings } from './SchoolAdminSettings';
 import { SchoolAdminStores } from './SchoolAdminStores';
 
@@ -180,6 +186,22 @@ function Console({
         : null,
     [school, context],
   );
+  const canHoldRoles =
+    shown.status === 'ready' && shown.workspace.capabilities.includes('school-invites');
+  const invitesTenant = canHoldRoles && school ? school.tenantId : null;
+  const invitesDoor = useMemo<SchoolInvitesDoor | undefined>(
+    () =>
+      invitesTenant
+        ? {
+            request: schoolAdminJson,
+            listPath: `invites?tenantId=${encodeURIComponent(invitesTenant)}`,
+            invitePath: 'invites',
+            revokePath: (inviteId) => `invites/${encodeURIComponent(inviteId)}/revoke`,
+            revokeInput: { tenantId: invitesTenant },
+          }
+        : undefined,
+    [invitesTenant],
+  );
 
   if (suspended || shown.status === 'loading')
     return (
@@ -260,6 +282,8 @@ function Console({
           <AdminSchoolPeople
             key={workspace.school.tenantId}
             transport={transport}
+            invitesDoor={invitesDoor}
+            context={context}
             tenantId={workspace.school.tenantId}
             schoolName={workspace.school.schoolName}
             people={{
@@ -274,8 +298,10 @@ function Console({
             onDraftChange={setPeopleDirty}
           />
           <p className={styles.muted}>
-            要新增的同事必須先用自己的 Google 帳號登入 nuni
-            一次。把他設為學校管理員後，他也可以到這一頁（
+            {invitesDoor
+              ? '同事還沒登入過 nuni 也可以先保留身分，等他第一次用那個 Google 帳號登入後生效。'
+              : '要新增的同事必須先用自己的 Google 帳號登入 nuni 一次。'}
+            把他設為學校管理員後，他也可以到這一頁（
             <code>{SCHOOL_ADMIN_PATH}</code>）管理校方人員。
           </p>
         </section>

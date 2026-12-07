@@ -53,3 +53,45 @@ export function parseMerchantOnboarding(value: unknown, tenantId: string): Merch
     campuses,
   };
 }
+
+/** A school role held for a Google account that has not signed in yet. */
+export type SchoolInvite = {
+  inviteId: string;
+  email: string;
+  role: 'school_admin' | 'school_staff';
+  invitedAt: string;
+  expiresAt: string;
+};
+export type SchoolInvites = { tenantId: string; invites: SchoolInvite[] };
+
+function timestamp(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+}
+
+export function parseSchoolInvites(value: unknown, tenantId: string): SchoolInvites {
+  const row = nuniRecord(value);
+  if (row.tenantId !== tenantId || !Array.isArray(row.invites) || row.invites.length > 500)
+    invalid();
+  const invites = (row.invites as unknown[]).map((item) => {
+    const invite = nuniRecord(item);
+    if (
+      typeof invite.inviteId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,120}$/.test(invite.inviteId) ||
+      typeof invite.email !== 'string' ||
+      invite.email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+$/.test(invite.email) ||
+      (invite.role !== 'school_admin' && invite.role !== 'school_staff') ||
+      !timestamp(invite.invitedAt) ||
+      !timestamp(invite.expiresAt)
+    )
+      invalid();
+    return {
+      inviteId: invite.inviteId as string,
+      email: invite.email as string,
+      role: invite.role as SchoolInvite['role'],
+      invitedAt: invite.invitedAt as string,
+      expiresAt: invite.expiresAt as string,
+    };
+  });
+  return { tenantId, invites };
+}

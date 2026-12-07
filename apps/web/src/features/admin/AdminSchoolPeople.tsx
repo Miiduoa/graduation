@@ -8,6 +8,13 @@ import { adminLoginHref, currentPageReturnPath } from '@/features/platform/const
 import { adminFetch, type PlatformResponse } from '@/features/platform/platformFetch';
 import { useActiveRequest } from '@/features/platform/useActiveRequest';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
+import {
+  inviteDay,
+  inviteRoleLabels,
+  PendingSchoolInvites,
+  useSchoolInvites,
+  type SchoolInvitesDoor,
+} from './AdminSchoolInvites';
 import { adminError } from './api';
 import { createPeopleParser, type OversightPeople, type OversightPerson } from './oversightApi';
 import styles from './Admin.module.css';
@@ -36,6 +43,8 @@ export type SchoolPeopleTransport = {
   /** Where to send the browser when the session has ended. */
   signInHref: () => string;
 };
+
+const ACCOUNT_NOT_FOUND = 'SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND';
 
 export function operatorPeopleTransport(tenantId: string, context: string): SchoolPeopleTransport {
   return {
@@ -81,6 +90,8 @@ type RowAction = keyof typeof actionCopy;
  */
 export function AdminSchoolPeople({
   transport,
+  invitesDoor,
+  context,
   tenantId,
   schoolName,
   people,
@@ -92,6 +103,13 @@ export function AdminSchoolPeople({
   onDraftChange,
 }: {
   transport: SchoolPeopleTransport;
+  /**
+   * Set when the API can hold a role for someone who has not signed in yet.
+   * Must be a stable object.
+   */
+  invitesDoor?: SchoolInvitesDoor;
+  /** The signed-in session the held-role list is read with. */
+  context?: string;
   tenantId: string;
   schoolName: string;
   people: SchoolPeopleResource;
@@ -124,7 +142,15 @@ export function AdminSchoolPeople({
   const mutationPending = useRef(false);
   const retryKeys = useRef(new Map<string, string>());
   const demo = tenantId === 'campus-demo';
-  const dirty = Boolean(account.trim()) || busy;
+  const invites = useSchoolInvites(
+    demo || !context ? undefined : invitesDoor,
+    tenantId,
+    context ?? '',
+    !disabled,
+  );
+  // The address that has no account yet, waiting for the choice to hold a role for it.
+  const [offer, setOffer] = useState<{ email: string; role: Role } | null>(null);
+  const dirty = Boolean(account.trim()) || busy || invites.busy;
   useEffect(() => {
     onDraftChange?.(dirty);
   }, [dirty, onDraftChange]);
@@ -144,13 +170,16 @@ export function AdminSchoolPeople({
     send: (idempotencyKey: string) => Promise<PlatformResponse>,
     fallback: string,
     done: () => void,
+    /** Returns true when the refusal was turned into a next step instead of an error. */
+    refused?: (result: PlatformResponse) => boolean,
   ) {
     const isCurrent = captureRequest();
-    if (!isCurrent() || mutationPending.current || !ready) return;
+    if (!isCurrent() || mutationPending.current || !ready || invites.busy) return;
     mutationPending.current = true;
     setBusy(true);
     setError('');
     setNotice('');
+    setOffer(null);
     const idempotencyKey = retryKeys.current.get(signature) ?? `web-people-${crypto.randomUUID()}`;
     retryKeys.current.set(signature, idempotencyKey);
     void send(idempotencyKey)
@@ -160,7 +189,13 @@ export function AdminSchoolPeople({
           window.location.replace(transport.signInHref());
           return;
         }
-        if (!result.ok) throw failure(result, fallback);
+        if (!result.ok) {
+          if (refused?.(result)) {
+            retryKeys.current.delete(signature);
+            return;
+          }
+          throw failure(result, fallback);
+        }
         try {
           setLatest({ base: listed, value: parsePeople(result.body) });
         } catch {
@@ -200,7 +235,41 @@ export function AdminSchoolPeople({
             : `已將這個帳號加入${schoolName}的學校職員。`,
         );
       },
+      (result) => {
+        // Nobody has signed in with this address yet: offer to hold the role for them.
+        if (
+          !invites.available ||
+          !body.email ||
+          result.status !== 404 ||
+          result.body.error !== ACCOUNT_NOT_FOUND
+        )
+          return false;
+        setOffer({ email: trimmed, role: effectiveRole });
+        return true;
+      },
     );
+  }
+
+  function hold() {
+    if (!offer || !ready || busy || invites.busy) return;
+    setError('');
+    setNotice('');
+    void invites.hold(offer.email, offer.role).then((updated) => {
+      if (!updated) return;
+      const held = updated.invites.find(
+        (invite) => invite.email.toLowerCase() === offer.email.toLowerCase(),
+      );
+      setOffer(null);
+      setAccount('');
+      setRole('school_staff');
+      setNotice(
+        `已保留 ${offer.email} 的${inviteRoleLabels[offer.role]}身分。${
+          held
+            ? `對方在 ${inviteDay(held.expiresAt)} 前第一次用這個 Google 帳號登入就會自動生效`
+            : '對方第一次用這個 Google 帳號登入就會自動生效'
+        }；請把登入方式告訴對方。`,
+      );
+    });
   }
 
   function act(person: OversightPerson, action: RowAction) {
@@ -264,9 +333,9 @@ export function AdminSchoolPeople({
         </p>
       )}
 
-      {error ? (
+      {error || invites.error ? (
         <p role="alert" className={styles.error}>
-          {error}
+          {error || invites.error}
         </p>
       ) : null}
       {notice ? (
@@ -368,6 +437,15 @@ export function AdminSchoolPeople({
         </p>
       )}
 
+      <PendingSchoolInvites
+        state={invites}
+        ready={ready && !busy}
+        onCancelled={(email) => {
+          setError('');
+          setNotice(`已取消保留 ${email} 的身分。`);
+        }}
+      />
+
       <form
         aria-label="新增校方人員"
         className={styles.addPerson}
@@ -389,17 +467,27 @@ export function AdminSchoolPeople({
             inputMode="email"
             autoComplete="off"
             value={account}
-            onChange={(event) => setAccount(event.target.value)}
+            onChange={(event) => {
+              setAccount(event.target.value);
+              setOffer(null);
+            }}
             required
             maxLength={200}
-            disabled={busy || !ready}
-            hint="對方必須先用這個 Google 帳號登入過一次，系統才找得到。"
+            disabled={busy || invites.busy || !ready}
+            hint={
+              invites.available
+                ? '對方還沒登入過也可以：系統會問你要不要先保留身分，等對方第一次登入後生效。'
+                : '對方必須先用這個 Google 帳號登入過一次，系統才找得到。'
+            }
           />
           <Select
             label="角色"
             value={effectiveRole}
-            disabled={busy || !ready}
-            onChange={(event) => setRole(event.target.value as Role)}
+            disabled={busy || invites.busy || !ready}
+            onChange={(event) => {
+              setRole(event.target.value as Role);
+              setOffer(null);
+            }}
             hint={hasRoleAdmin ? undefined : '第一位人員必須是學校管理員。'}
             options={[
               ...(hasRoleAdmin ? [{ value: 'school_staff', label: '學校職員' }] : []),
@@ -407,21 +495,64 @@ export function AdminSchoolPeople({
             ]}
           />
         </div>
-        <div className={styles.actions}>
-          <Button type="submit" variant="primary" disabled={busy || !ready || !account.trim()}>
-            {busy ? '處理中…' : '新增人員'}
-          </Button>
-        </div>
+        {offer ? (
+          <div role="alert" className={styles.notice}>
+            <p>
+              <strong>{offer.email}</strong> 還沒有登入過 nuni，所以現在不能直接新增。
+            </p>
+            <p>
+              {`可以先保留這個${inviteRoleLabels[offer.role]}身分，對方第一次用這個 Google 帳號登入時自動生效。請再確認信箱沒有打錯，因為身分會交給用這個信箱登入的人。`}
+            </p>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={busy || invites.busy || !ready}
+                onClick={hold}
+              >
+                {invites.busy ? '處理中…' : '保留身分，等對方登入'}
+              </Button>
+              <Button type="button" disabled={invites.busy} onClick={() => setOffer(null)}>
+                先不要
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.actions}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={busy || invites.busy || !ready || !account.trim()}
+            >
+              {busy ? '處理中…' : '新增人員'}
+            </Button>
+          </div>
+        )}
       </form>
 
       {showSignInGuide && (
         <aside className={styles.signInGuide} aria-labelledby="school-signin-heading">
           <h4 id="school-signin-heading">校方人員怎麼登入</h4>
           <ol>
-            <li>
-              請對方先到 nuni 登入頁（<code>/login</code>），用自己的 Google 帳號登入一次。
-            </li>
-            <li>在上方填入同一個 Google 信箱，指定為學校管理員或學校職員。</li>
+            {invites.available ? (
+              <>
+                <li>
+                  在上方填入對方的 Google
+                  信箱，指定為學校管理員或學校職員。對方還沒登入過時，可以先保留身分。
+                </li>
+                <li>
+                  請對方到 nuni 登入頁（<code>/login</code>），用同一個 Google
+                  帳號登入。保留的身分會在登入時生效。
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  請對方先到 nuni 登入頁（<code>/login</code>），用自己的 Google 帳號登入一次。
+                </li>
+                <li>在上方填入同一個 Google 信箱，指定為學校管理員或學校職員。</li>
+              </>
+            )}
             <li>
               學校管理員之後到學校管理頁（<code>{SCHOOL_ADMIN_PATH}</code>
               ），用同一個 Google 帳號登入，就能自己管理校方人員。不需要另外設定密碼。

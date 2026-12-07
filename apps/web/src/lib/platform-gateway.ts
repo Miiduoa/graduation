@@ -29,6 +29,13 @@ function boundedText(value: unknown, min: number, max: number): value is string 
 function retryKey(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 8 && value.length <= 100;
 }
+function emailAddress(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 200 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+  );
+}
 function adminUpstream(path: string, method: 'GET' | 'POST'): string {
   if (path === 'reports') return 'ops/social/reports';
   if (path === 'boards') return method === 'GET' ? 'social/boards' : 'ops/social/boards';
@@ -132,7 +139,7 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       const fields: Record<string, number> =
         path === 'schools'
           ? { q: 80 }
-          : path === 'people'
+          : path === 'people' || path === 'school-invites'
             ? { tenantId: 80 }
             : path === 'reports'
               ? { state: 20, limit: 3 }
@@ -144,6 +151,7 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
           'schools',
           'audit',
           'people',
+          'school-invites',
           'merchants',
           'reports',
           'boards',
@@ -193,6 +201,9 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     else if (new RegExp(`^people/${tenant}/${person}/role$`).test(path))
       keys = ['role', 'idempotencyKey'];
     else if (new RegExp(`^people/${tenant}/${person}/(?:suspend|revoke|restore)$`).test(path))
+      keys = ['idempotencyKey'];
+    else if (path === 'school-invites') keys = ['tenantId', 'email', 'role', 'idempotencyKey'];
+    else if (new RegExp(`^school-invites/${tenant}/${identifier}/revoke$`).test(path))
       keys = ['idempotencyKey'];
     else if (new RegExp(`^merchants/locations/${tenant}/${identifier}/mode$`).test(path))
       keys = ['merchantMode'];
@@ -277,10 +288,29 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       )
         throw new NuniError(400, 'INVALID_INPUT');
     }
+    if (path === 'school-invites') {
+      // Holds a school role for a Google account that has not signed in yet.
+      if (
+        typeof input.tenantId !== 'string' ||
+        !new RegExp(`^${tenant}$`).test(input.tenantId) ||
+        (input.role !== 'school_admin' && input.role !== 'school_staff') ||
+        !emailAddress(input.email) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest(adminUpstream(path, 'POST'), session, {
+          ...input,
+          email: input.email.trim(),
+        }),
+      );
+    }
+    if (path.startsWith('school-invites/') && !retryKey(input.idempotencyKey))
+      throw new NuniError(400, 'INVALID_INPUT');
     if (path.endsWith('/merchant-onboarding')) {
       if (
         typeof input.open !== 'boolean' ||
-        (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 500)) ||
+        (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 400)) ||
         !retryKey(input.idempotencyKey)
       )
         throw new NuniError(400, 'INVALID_INPUT');
@@ -288,12 +318,7 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     if (path === 'merchants/applications/on-behalf') {
       // The operator files it for a store; the store's own Google account owns it.
       const { applicantEmail, ...application } = input;
-      if (
-        typeof applicantEmail !== 'string' ||
-        applicantEmail.length > 254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicantEmail.trim())
-      )
-        throw new NuniError(400, 'INVALID_INPUT');
+      if (!emailAddress(applicantEmail)) throw new NuniError(400, 'INVALID_INPUT');
       return jsonResponse(
         await platformRequest(adminUpstream(path, 'POST'), session, {
           ...validateMerchantApplicationInput(application),

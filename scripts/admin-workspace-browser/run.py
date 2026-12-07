@@ -87,6 +87,7 @@ class Fixture:
         # Extra operations the deployed API advertises; an older API has none.
         self.capabilities = []
         self.onboarding = {}
+        self.invites = {}
         self.catalog = [dict(
             tenantId="school-a", tenantName="青禾科技大學", locationId="food-location-a",
             locationName="圖書館旁餐車", merchantMode="info_only", merchantModeLabel="資訊展示",
@@ -121,6 +122,38 @@ class Fixture:
             tenantId=tenant_id, note="",
             open=any(row["tenantId"] == tenant_id for row in self.merchant_programs),
             campuses=[dict(id="main", name="主校區")]))
+
+    def invites_for(self, tenant_id):
+        assert "school-invites" in self.capabilities, "Held roles on an API without them"
+        assert tenant_id in [row["tenantId"] for row in self.schools], tenant_id
+        return dict(tenantId=tenant_id, invites=self.invites.setdefault(tenant_id, []))
+
+    def hold(self, tenant_id, body):
+        """A role kept for a Google account that has not signed in yet."""
+        assert set(body) == {"email", "role", "idempotencyKey"}, body
+        assert body["role"] in ("school_admin", "school_staff") and "@" in body["email"], body
+        assert isinstance(body["idempotencyKey"], str) and 8 <= len(body["idempotencyKey"]) <= 100, body
+        pending = self.invites_for(tenant_id)["invites"]
+        email = body["email"].lower()
+        if not email.startswith("never-signed-in"):
+            return 409, {"error": "SCHOOL_INVITE_ACCOUNT_EXISTS"}
+        if any(row["email"] == email for row in pending):
+            return 409, {"error": "SCHOOL_INVITE_ALREADY_PENDING"}
+        if not self.people_for(tenant_id)["hasRoleAdmin"] and body["role"] != "school_admin":
+            return 409, {"error": "SCHOOL_FIRST_PERSON_MUST_BE_ADMIN"}
+        now = datetime.now(timezone.utc)
+        pending.insert(0, dict(
+            inviteId=f"invite-{len(pending) + 1}", email=email, role=body["role"],
+            invitedAt=now.isoformat(), expiresAt=(now + timedelta(days=14)).isoformat()))
+        return 200, self.invites_for(tenant_id)
+
+    def release(self, tenant_id, invite_id, body):
+        assert set(body) == {"idempotencyKey"}, body
+        pending = self.invites_for(tenant_id)["invites"]
+        if not any(row["inviteId"] == invite_id for row in pending):
+            return 404, {"error": "SCHOOL_INVITE_NOT_FOUND"}
+        pending[:] = [row for row in pending if row["inviteId"] != invite_id]
+        return 200, self.invites_for(tenant_id)
 
     def proxy_open(self, tenant_id):
         proxy = self.proxies.get(tenant_id)
@@ -236,6 +269,9 @@ class Fixture:
                 tenant_id = parse_qs(url.query).get("tenantId", [None])[0]
                 assert tenant_id in [row["tenantId"] for row in self.schools]
                 return await route.fulfill(json=self.people_for(tenant_id))
+            if endpoint == "school-invites":
+                assert set(parse_qs(url.query)) == {"tenantId"}, url.query
+                return await route.fulfill(json=self.invites_for(parse_qs(url.query)["tenantId"][0]))
             if re.fullmatch(r"schools/[a-z-]+/proxy", endpoint):
                 tenant_id = endpoint.split("/")[1]
                 return await route.fulfill(json=self.proxies.get(tenant_id) or dict(tenantId=tenant_id, expiresAt="1970-01-01T00:00:00.000Z", extended=False, ended=True))
@@ -252,7 +288,16 @@ class Fixture:
         decision = re.fullmatch(r"school-applications/(soa_[0-9a-f-]{36})/decision", endpoint)
         person = re.fullmatch(r"people/([a-z-]+)/(person-\d+)/(role|suspend|revoke|restore)", endpoint)
         store = re.fullmatch(r"merchants/locations/([a-z-]+)/([a-z-]+)/(mode|publish)", endpoint)
-        if endpoint == "school-applications":
+        released = re.fullmatch(r"school-invites/([a-z-]+)/(invite-\d+)/revoke", endpoint)
+        if endpoint == "school-invites" or released:
+            tenant_id = released.group(1) if released else body.pop("tenantId")
+            if self.needs_proxy(tenant_id):
+                status, result = 403, {"error": "SCHOOL_OPS_PROXY_REQUIRED"}
+            elif released:
+                status, result = self.release(tenant_id, released.group(2), body)
+            else:
+                status, result = self.hold(tenant_id, body)
+        elif endpoint == "school-applications":
             assert set(body) == {"displayName", "proposedTenantId", "proposedEmailDomain", "contactName",
                                  "contactEmail", "justification", "idempotencyKey"}, body
             assert re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]", body["proposedTenantId"]), body
@@ -396,12 +441,14 @@ class Fixture:
         assert self.role in ("school-admin", "member"), "Signed-out visitor requested school data"
         roles = self.school_roles if self.role == "school-admin" else []
         if method == "GET":
-            assert endpoint in ("workspace", "school", "merchants"), f"Unknown school read: {endpoint}"
+            assert endpoint in ("workspace", "school", "merchants", "invites"), f"Unknown school read: {endpoint}"
             if not roles:
                 return await route.fulfill(status=403, json={"error": "SCHOOL_ROLE_REQUIRED"})
             role = roles[0]
             if endpoint != "workspace":
                 assert parse_qs(url.query) == {"tenantId": [role["tenantId"]]} and role["role"] == "school_admin", url.query
+                if endpoint == "invites":
+                    return await route.fulfill(json=self.invites_for(role["tenantId"]))
                 needed = "school-detail" if endpoint == "school" else "school-merchants"
                 assert needed in self.capabilities, f"{endpoint} read on an API without it"
                 if endpoint == "school":
@@ -418,8 +465,13 @@ class Fixture:
         store = re.fullmatch(r"merchants/([a-z-]+)/(mode|publish)", endpoint)
         item = next(row for row in self.schools if row["tenantId"] == tenant_id)
         status = 200
+        released = re.fullmatch(r"invites/(invite-\d+)/revoke", endpoint)
         if endpoint == "people/bind":
             status, result = self.bind(tenant_id, body)
+        elif endpoint == "invites":
+            status, result = self.hold(tenant_id, body)
+        elif released:
+            status, result = self.release(tenant_id, released.group(1), body)
         elif endpoint == "school/profile":
             assert set(body) == {"displayName", "description", "idempotencyKey"} and body["displayName"].strip(), body
             item.update(displayName=body["displayName"], description=body["description"])
@@ -890,6 +942,60 @@ async def scenarios(browser, report):
         await capture(page, report, f"school-admin-{width}-light.png")
         await page.close()
     report["checks"].append("School administrator signs in on /school/admin and adds a colleague to their own school")
+
+    # With API support a role is held for someone who has not signed in yet: asked first, listed, cancellable.
+    fixture = Fixture()
+    fixture.capabilities = ["school-invites"]
+    fixtures.append(fixture)
+    page = await new_page(browser, fixture, report, 1440, 1000)
+    await page.goto(f"{ORIGIN}/admin#schools/school-b")
+    staff = page.get_by_role("region", name="校方人員", exact=True)
+    await expect(staff.get_by_text("對方還沒登入過也可以：系統會問你要不要先保留身分，等對方第一次登入後生效。")).to_be_visible()
+    await staff.get_by_label("對方的 Google 登入信箱", exact=True).fill("never-signed-in-dean@example.test")
+    await staff.get_by_role("button", name="新增人員", exact=True).click()
+    await expect(staff.get_by_text("never-signed-in-dean@example.test 還沒有登入過 nuni，所以現在不能直接新增。")).to_be_visible()
+    await expect(staff.get_by_text("可以先保留這個學校管理員身分")).to_be_visible()
+    assert [row["status"] for row in fixture.writes] == [404], "Holding a role must wait for the operator's choice"
+    await capture(page, report, "school-invite-offer-1440-light.png")
+    await staff.get_by_role("button", name="保留身分，等對方登入", exact=True).click()
+    await expect(staff.get_by_text(re.compile(r"^已保留 never-signed-in-dean@example\.test 的學校管理員身分。"))).to_be_visible()
+    waiting = staff.get_by_role("group", name="等待對方第一次登入", exact=True)
+    await expect(waiting.get_by_role("cell", name="never-signed-in-dean@example.test", exact=True)).to_be_visible()
+    await expect(waiting.get_by_role("cell", name="學校管理員", exact=True)).to_be_visible()
+    assert fixture.writes[-1] == dict(
+        path="/api/platform-admin/school-invites", status=200,
+        body=dict(email="never-signed-in-dean@example.test", role="school_admin", idempotencyKey=fixture.writes[-1]["body"]["idempotencyKey"]))
+    # A held role is not an administrator yet, so the school still cannot be opened.
+    await expect(page.get_by_role("button", name="開通學校", exact=True)).to_be_disabled()
+    await capture(page, report, "school-invite-pending-1440-light.png")
+    await waiting.get_by_role("button", name="取消保留never-signed-in-dean@example.test", exact=True).click()
+    assert len(fixture.writes) == 2, "Cancelling must be confirmed first"
+    await waiting.get_by_role("button", name="確定取消保留", exact=True).click()
+    await expect(staff.get_by_text("已取消保留 never-signed-in-dean@example.test 的身分。", exact=True)).to_be_visible()
+    await expect(staff.get_by_role("group", name="等待對方第一次登入", exact=True)).to_have_count(0)
+    assert fixture.invites["school-b"] == [] and fixture.writes[-1]["path"].endswith("/school-invites/school-b/invite-1/revoke")
+    report["checks"].append("With API support an operator holds a school role for an address that has not signed in, after confirming, and can cancel it")
+    await page.close()
+
+    fixture = Fixture("school-admin")
+    fixture.capabilities = ["school-invites"]
+    fixture.bind("school-b", dict(email="me@example.test", role="school_admin", idempotencyKey="fixture-seed"))
+    fixtures.append(fixture)
+    page = await new_page(browser, fixture, report, 390, 844)
+    await page.goto(f"{ORIGIN}/school/admin?role=school-admin")
+    await page.get_by_label("對方的 Google 登入信箱", exact=True).fill("never-signed-in-clerk@example.test")
+    await page.get_by_label("角色", exact=True).select_option("school_staff")
+    await page.get_by_role("button", name="新增人員", exact=True).click()
+    await page.get_by_role("button", name="保留身分，等對方登入", exact=True).click()
+    await expect(page.get_by_text(re.compile(r"^已保留 never-signed-in-clerk@example\.test 的學校職員身分。"))).to_be_visible()
+    await expect(page.get_by_role("cell", name="never-signed-in-clerk@example.test", exact=True)).to_be_visible()
+    assert [row["path"].removeprefix("/api/school-admin/") for row in fixture.writes] == ["people/bind", "invites"]
+    assert fixture.invites["school-b"][0]["role"] == "school_staff"
+    overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
+    assert not overflow, "school-admin-invite-390: horizontal overflow"
+    await capture(page, report, "school-admin-invite-390-light.png")
+    report["checks"].append("With API support the school's own administrator holds a role for a colleague who has not signed in")
+    await page.close()
 
     # With API support the school's own administrator also edits the school and its stores.
     fixture = Fixture("school-admin")

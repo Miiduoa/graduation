@@ -291,6 +291,12 @@ const failureCopy: Record<string, string> = {
   SCHOOL_ADMIN_REQUIRED: '只有學校管理員可以管理校方人員。',
   SCHOOL_ADMIN_TENANT_LOCKED: '只能管理自己的學校。',
   SCHOOL_ROLE_REQUIRED: '這個帳號還不是任何學校的校方人員。',
+  SCHOOL_INVITE_ACCOUNT_EXISTS: '這個信箱已經登入過，可以直接新增，不需要先保留身分。',
+  SCHOOL_INVITE_ALREADY_PENDING:
+    '這個信箱已經有一筆等待對方登入的身分。要更換角色，請先取消原本那筆。',
+  SCHOOL_INVITE_EMAIL_INVALID: '信箱格式不正確，請檢查後再試。',
+  SCHOOL_INVITE_LIMIT_REACHED: '等待對方登入的名額已滿。請先取消不需要的，再新增。',
+  SCHOOL_INVITE_NOT_FOUND: '這筆等待登入的身分已經生效、取消或過期，請重新讀取名單。',
   SCHOOL_TENANT_NOT_FOUND: '找不到這所學校，請重新讀取。',
   SCHOOL_TENANT_OPEN_STATE_INVALID:
     '只有待開通的學校可以開通。已關閉的學校目前無法重新開通，請重新讀取確認狀態。',
@@ -310,6 +316,10 @@ const failureCopy: Record<string, string> = {
   MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND:
     '找不到這個信箱的帳號。請店家先到登入頁用這個 Google 帳號登入一次，再回來送出。',
   FOOD_ONBOARDING_NOT_OPEN: '這所學校目前沒有開放店家申請。請先到該校頁面的「店家進駐」開放。',
+  FOOD_ONBOARDING_SCHOOL_CLOSED: '這所學校目前是關閉的，要先重新開通，才能開放店家申請。',
+  FOOD_ONBOARDING_CAMPUS_REQUIRED: '這所學校還沒有可供店家選擇的校區，所以還不能開放店家申請。',
+  FOOD_ONBOARDING_NOTE_INVALID: '給店家的說明最多 400 字。',
+  MERCHANT_APPLICANT_EMAIL_INVALID: '請填寫店家的 Google 登入信箱。',
   FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',
   FOOD_LOCATION_PUBLISH_STATE_INVALID: '這家店目前的狀態不能公開或下架，請重新讀取。',
 };

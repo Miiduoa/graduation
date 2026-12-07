@@ -649,6 +649,97 @@ it('does not hide a real failure behind an empty list of extra operations', asyn
   expect(filtered.status).toBe(400);
 });
 
+it('lets an operator hold a school role for someone who has not signed in, list and cancel it', async () => {
+  operatorThen({ tenantId: 'school-one', invites: [] });
+  const read = await handlePlatformAdmin(
+    req('platform-admin/school-invites?tenantId=school-one', { auth: true }),
+    ['school-invites'],
+  );
+  expect(read.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites?tenantId=school-one',
+  );
+
+  operatorThen({ tenantId: 'school-one', invites: [] });
+  const held = await handlePlatformAdmin(
+    req('platform-admin/school-invites', {
+      auth: true,
+      body: {
+        tenantId: 'school-one',
+        email: ' dean@school.example ',
+        role: 'school_admin',
+        idempotencyKey: 'web-invite-1',
+      },
+    }),
+    ['school-invites'],
+  );
+  expect(held.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites',
+  );
+  expect(JSON.parse(fetcher.mock.calls.at(-1)?.[1].body)).toEqual({
+    tenantId: 'school-one',
+    email: 'dean@school.example',
+    role: 'school_admin',
+    idempotencyKey: 'web-invite-1',
+  });
+
+  operatorThen({ tenantId: 'school-one', invites: [] });
+  const cancelled = await handlePlatformAdmin(
+    req('platform-admin/school-invites/school-one/inv_1/revoke', {
+      auth: true,
+      body: { idempotencyKey: 'web-invite-2' },
+    }),
+    ['school-invites', 'school-one', 'inv_1', 'revoke'],
+  );
+  expect(cancelled.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites/school-one/inv_1/revoke',
+  );
+  expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
+    method: 'POST',
+    body: JSON.stringify({ idempotencyKey: 'web-invite-2' }),
+  });
+});
+
+const invite = {
+  tenantId: 'school-one',
+  email: 'dean@school.example',
+  role: 'school_admin',
+  idempotencyKey: 'web-invite-1',
+};
+it.each([
+  ['school-invites', { ...invite, tenantId: 'School One' }],
+  ['school-invites', { ...invite, email: 'dean' }],
+  ['school-invites', { ...invite, email: `${'x'.repeat(196)}@a.tw` }],
+  ['school-invites', { ...invite, role: 'owner' }],
+  ['school-invites', { ...invite, idempotencyKey: 'short' }],
+  ['school-invites', { ...invite, personId: 'person-1' }],
+  ['school-invites/school-one/inv_1/revoke', {}],
+  ['school-invites/school-one/inv_1/revoke', { idempotencyKey: 'web-invite-2', reason: 'x' }],
+])('refuses a malformed held-role request to %s', async (path, body) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each(['school-invites/School-One/inv_1/revoke', 'school-invites/school-one/inv_1/delete'])(
+  'does not recognise %s as a held-role action',
+  async (path) => {
+    operatorThen({});
+    const response = await handlePlatformAdmin(
+      req(`platform-admin/${path}`, { auth: true, body: { idempotencyKey: 'web-invite-2' } }),
+      path.split('/'),
+    );
+    expect(response.status).toBe(404);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
+
 const onBehalf = {
   applicantEmail: 'owner@shop.example',
   tenantId: 'school-one',
@@ -722,7 +813,7 @@ it.each([
   ['schools/school-one/merchant-onboarding', { open: true }],
   [
     'schools/school-one/merchant-onboarding',
-    { open: true, note: 'x'.repeat(501), idempotencyKey: 'web-stores-1' },
+    { open: true, note: 'x'.repeat(401), idempotencyKey: 'web-stores-1' },
   ],
   [
     'schools/school-one/merchant-onboarding',

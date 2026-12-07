@@ -46,7 +46,7 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
     const roles = await schoolRoles(session);
 
     if (request.method === 'GET') {
-      if (!['workspace', 'school', 'merchants'].includes(path))
+      if (!['workspace', 'school', 'merchants', 'invites'].includes(path))
         throw new NuniError(404, 'NOT_FOUND');
       const params = request.nextUrl.searchParams;
       const wanted = params.get('tenantId');
@@ -63,6 +63,10 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
         const own = roles.find((role) => role.tenantId === wanted);
         if (!own) throw new NuniError(403, 'SCHOOL_ADMIN_TENANT_LOCKED');
         if (own.role !== 'school_admin') throw new NuniError(403, 'SCHOOL_ADMIN_REQUIRED');
+        if (path === 'invites')
+          return jsonResponse(
+            await platformRequest('ops/school-invites', session, undefined, { tenantId: wanted }),
+          );
         return jsonResponse(
           await platformRequest(
             path === 'school' ? `ops/schools/${wanted}` : `ops/schools/${wanted}/merchants`,
@@ -120,8 +124,35 @@ export async function handleSchoolAdmin(request: NextRequest, segments: string[]
         throw new NuniError(400, 'INVALID_INPUT');
       return jsonResponse(await platformRequest('ops/people/bind', session, input));
     }
+    if (path === 'invites') {
+      // Holds a role for someone who has not signed in yet; it starts at their first sign-in.
+      allow(['tenantId', 'role', 'email', 'idempotencyKey']);
+      if (
+        (input.role !== 'school_admin' && input.role !== 'school_staff') ||
+        typeof input.email !== 'string' ||
+        input.email.length > 200 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest('ops/school-invites', session, {
+          ...input,
+          email: input.email.trim(),
+        }),
+      );
+    }
     const { tenantId: _tenant, ...body } = input;
     void _tenant;
+    const invite = /^invites\/([^/]+)\/revoke$/.exec(path);
+    if (invite) {
+      if (!LOCATION.test(invite[1])) throw new NuniError(404, 'NOT_FOUND');
+      allow(['tenantId', 'idempotencyKey']);
+      if (!retryKey(input.idempotencyKey)) throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest(`ops/school-invites/${tenantId}/${invite[1]}/revoke`, session, body),
+      );
+    }
     if (path === 'school/profile') {
       allow(['tenantId', 'displayName', 'description', 'idempotencyKey']);
       if (

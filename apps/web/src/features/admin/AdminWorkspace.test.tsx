@@ -924,6 +924,56 @@ it('offers store applications per school only when the service can open them', a
   expect(posts()[0][0]).toBe('/api/platform-admin/schools/school-one/merchant-onboarding');
 });
 
+it('holds a school role for someone who has not signed in only when the service says it can', async () => {
+  window.history.replaceState(null, '', '/admin#schools/school-one');
+  fetcher.mockImplementation(async (url: string) => standard(url, [provisioned]));
+  const older = render(<AdminWorkspace />);
+  await screen.findByText('對方必須先用這個 Google 帳號登入過一次，系統才找得到。');
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('school-invites'))).toBe(false);
+  older.unmount();
+
+  const extra = capable('school-invites');
+  const pending = {
+    inviteId: 'inv_1',
+    email: 'dean@school.example',
+    role: 'school_staff',
+    invitedAt: '2026-12-07T02:00:00.000Z',
+    expiresAt: '2026-12-21T02:00:00.000Z',
+  };
+  let held: unknown[] = [];
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url === '/api/platform-admin/people/bind')
+      return new Response(JSON.stringify({ error: 'SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      });
+    if (url === '/api/platform-admin/school-invites' && options?.method === 'POST')
+      held = [pending];
+    if (url.startsWith('/api/platform-admin/school-invites'))
+      return ok({ tenantId: tenant.tenantId, invites: held });
+    return extra(url) ?? standard(url, [provisioned]);
+  });
+  render(<AdminWorkspace />);
+  await screen.findByText(
+    '對方還沒登入過也可以：系統會問你要不要先保留身分，等對方第一次登入後生效。',
+  );
+  fireEvent.change(screen.getByLabelText('對方的 Google 登入信箱'), {
+    target: { value: 'dean@school.example' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '新增人員' }));
+  fireEvent.click(await screen.findByRole('button', { name: '保留身分，等對方登入' }));
+  await screen.findByText(/已保留 dean@school\.example 的學校職員身分。/);
+  expect(posts().map(([url]) => url)).toEqual([
+    '/api/platform-admin/people/bind',
+    '/api/platform-admin/school-invites',
+  ]);
+  expect(
+    within(screen.getByRole('group', { name: '等待對方第一次登入' })).getByText(
+      'dean@school.example',
+    ),
+  ).toBeTruthy();
+});
+
 it('locks store applications of an opened school behind proxy editing', async () => {
   window.history.replaceState(null, '', '/admin#schools/school-one');
   const extra = capable('merchant-onboarding');

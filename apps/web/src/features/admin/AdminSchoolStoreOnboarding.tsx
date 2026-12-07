@@ -134,7 +134,7 @@ export function AdminSchoolStoreOnboarding({
             <Textarea
               label="給店家的說明"
               hint="會顯示在店家的進駐頁，例如招商對象或聯絡窗口。可以留白。"
-              maxLength={500}
+              maxLength={400}
               value={note}
               onChange={(event) => setDraft({ base: current.base, note: event.target.value })}
             />

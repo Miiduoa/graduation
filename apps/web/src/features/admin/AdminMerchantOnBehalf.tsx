@@ -197,7 +197,7 @@ export function AdminMerchantOnBehalf({
                   label="店家的 Google 登入信箱"
                   type="email"
                   required
-                  maxLength={254}
+                  maxLength={200}
                   hint="店家之後用這個帳號登入管理門市，必須先登入過 nuni 一次。"
                   value={draft.applicantEmail}
                   onChange={(event) => update('applicantEmail', event.target.value)}

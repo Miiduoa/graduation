@@ -506,3 +506,109 @@ it('treats an ended API session as signed out', async () => {
   fetcher.mockResolvedValueOnce(json({ authenticated: false }));
   expect((await call('workspace')).status).toBe(401);
 });
+
+it('lets the school’s own administrator hold a role for a colleague, list and cancel it', async () => {
+  const pending = { tenantId: 'school-one', invites: [] };
+  signedIn([adminOfOne], pending);
+  const read = await call('invites?tenantId=school-one', { auth: true });
+  expect(read.status).toBe(200);
+  expect(await read.json()).toEqual(pending);
+  expect(fetcher.mock.calls[1][0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites?tenantId=school-one',
+  );
+
+  fetcher.mockClear();
+  signedIn([adminOfOne], pending);
+  const held = await call('invites', {
+    body: {
+      tenantId: 'school-one',
+      email: ' clerk@school.example ',
+      role: 'school_staff',
+      idempotencyKey: 'web-invite-1',
+    },
+  });
+  expect(held.status).toBe(200);
+  expect(fetcher.mock.calls[1][0]).toBe('https://api.nuni.tw/v1/auth/platform/ops/school-invites');
+  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
+    tenantId: 'school-one',
+    email: 'clerk@school.example',
+    role: 'school_staff',
+    idempotencyKey: 'web-invite-1',
+  });
+
+  fetcher.mockClear();
+  signedIn([adminOfOne], pending);
+  const cancelled = await call('invites/inv_1/revoke', {
+    body: { tenantId: 'school-one', idempotencyKey: 'web-invite-2' },
+  });
+  expect(cancelled.status).toBe(200);
+  // The school travels in the path the API expects, never in the forwarded body.
+  expect(fetcher.mock.calls[1][0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites/school-one/inv_1/revoke',
+  );
+  expect(fetcher.mock.calls[1][1]).toMatchObject({
+    method: 'POST',
+    body: JSON.stringify({ idempotencyKey: 'web-invite-2' }),
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['invites', { email: 'clerk', role: 'school_staff', idempotencyKey: 'web-invite-1' }],
+  ['invites', { email: 'clerk@school.example', role: 'owner', idempotencyKey: 'web-invite-1' }],
+  ['invites', { email: 'clerk@school.example', role: 'school_staff' }],
+  [
+    'invites',
+    {
+      email: 'clerk@school.example',
+      role: 'school_staff',
+      idempotencyKey: 'web-invite-1',
+      personId: 'someone',
+    },
+  ],
+  ['invites/inv_1/revoke', {}],
+  ['invites/inv_1/revoke', { idempotencyKey: 'web-invite-2', role: 'school_admin' }],
+])('refuses the malformed held-role request %s %j', async (path, change) => {
+  signedIn([adminOfOne]);
+  expect((await call(path, { body: { tenantId: 'school-one', ...change } })).status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('keeps held roles to the school’s own administrator', async () => {
+  signedIn([adminOfOne]);
+  const otherRead = await call('invites?tenantId=school-two', { auth: true });
+  expect(otherRead.status).toBe(403);
+  expect(await otherRead.json()).toEqual({ error: 'SCHOOL_ADMIN_TENANT_LOCKED' });
+  signedIn([staffOfTwo]);
+  const staffRead = await call('invites?tenantId=school-two', { auth: true });
+  expect(staffRead.status).toBe(403);
+  expect(await staffRead.json()).toEqual({ error: 'SCHOOL_ADMIN_REQUIRED' });
+  signedIn([adminOfOne]);
+  expect((await call('invites', { auth: true })).status).toBe(400);
+
+  const invite = {
+    email: 'clerk@school.example',
+    role: 'school_staff',
+    idempotencyKey: 'web-1234',
+  };
+  signedIn([adminOfOne]);
+  const other = await call('invites', { body: { tenantId: 'school-two', ...invite } });
+  expect(other.status).toBe(403);
+  expect(await other.json()).toEqual({ error: 'SCHOOL_ADMIN_TENANT_LOCKED' });
+  signedIn([staffOfTwo]);
+  const staff = await call('invites/inv_1/revoke', {
+    body: { tenantId: 'school-two', idempotencyKey: 'web-invite-2' },
+  });
+  expect(staff.status).toBe(403);
+  expect(await staff.json()).toEqual({ error: 'SCHOOL_ADMIN_REQUIRED' });
+  signedIn([adminOfOne]);
+  expect(
+    (
+      await call('invites/inv%201/revoke', {
+        body: { tenantId: 'school-one', idempotencyKey: 'web-invite-2' },
+      })
+    ).status,
+  ).toBe(404);
+  // Only role lookups; nothing was forwarded.
+  expect(fetcher).toHaveBeenCalledTimes(6);
+});

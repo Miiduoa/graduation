@@ -630,6 +630,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A squeezed column scrolls sideways instead of stacking a button one character per line. */
+.table td button {
+  white-space: nowrap;
+}
+
 .table thead th {
   position: sticky;
   top: 0;

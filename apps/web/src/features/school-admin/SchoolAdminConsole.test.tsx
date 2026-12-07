@@ -602,6 +602,60 @@ it('reports unreadable school settings without hiding the staff list', async () 
   expect(screen.getByText('王主任')).toBeTruthy();
 });
 
+it('holds a role for a colleague who has not signed in yet, through the school’s own door', async () => {
+  const pending = {
+    inviteId: 'inv_1',
+    email: 'clerk@school.example',
+    role: 'school_staff',
+    invitedAt: '2026-12-07T02:00:00.000Z',
+    expiresAt: '2026-12-21T02:00:00.000Z',
+  };
+  let held: unknown[] = [];
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url === '/api/school-admin/people/bind')
+      return ok({ error: 'SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND' }, 404);
+    if (url === '/api/school-admin/invites' && options?.method === 'POST') held = [pending];
+    if (url.endsWith('/revoke')) held = [];
+    if (url.startsWith('/api/school-admin/invites'))
+      return ok({ tenantId: 'school-one', invites: held });
+    return ok({ ...workspace(), capabilities: ['school-invites'] });
+  });
+  render(<SchoolAdminConsole />);
+  await screen.findByText(/同事還沒登入過 nuni 也可以先保留身分/);
+  fireEvent.change(screen.getByLabelText('對方的 Google 登入信箱'), {
+    target: { value: 'clerk@school.example' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '新增人員' }));
+  fireEvent.click(await screen.findByRole('button', { name: '保留身分，等對方登入' }));
+  await screen.findByText(/已保留 clerk@school\.example 的學校職員身分。/);
+  const writes = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST');
+  expect(writes.map(([url]) => url)).toEqual([
+    '/api/school-admin/people/bind',
+    '/api/school-admin/invites',
+  ]);
+  expect(JSON.parse(writes[1][1].body)).toEqual({
+    tenantId: 'school-one',
+    email: 'clerk@school.example',
+    role: 'school_staff',
+    idempotencyKey: expect.any(String),
+  });
+  fireEvent.click(screen.getByRole('button', { name: '取消保留clerk@school.example' }));
+  fireEvent.click(screen.getByRole('button', { name: '確定取消保留' }));
+  await screen.findByText('已取消保留 clerk@school.example 的身分。');
+  const cancel = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')[2];
+  expect(cancel[0]).toBe('/api/school-admin/invites/inv_1/revoke');
+  expect(JSON.parse(cancel[1].body)).toEqual({
+    tenantId: 'school-one',
+    idempotencyKey: expect.any(String),
+  });
+});
+
+it('does not read held roles on an older service', async () => {
+  render(<SchoolAdminConsole />);
+  await screen.findByText(/要新增的同事必須先用自己的 Google 帳號登入 nuni 一次。/);
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('/invites'))).toBe(false);
+});
+
 it('keeps only the extra operations this page knows, and none when the list is missing', () => {
   expect(
     parseSchoolAdminWorkspace({ ...workspace(), capabilities: ['school-detail', 'made-up'] })
