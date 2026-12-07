@@ -5,8 +5,8 @@ on:
     branches: [main, develop]
     paths:
       - 'apps/web/src/features/admin/**'
-      - 'apps/web/src/features/platform/OpsConsole*'
-      - 'apps/web/src/features/platform/SchoolReview*'
+      - 'apps/web/src/features/school-admin/**'
+      - 'apps/web/src/lib/schoolRoles.ts'
       - 'apps/web/src/features/platform/ReviewControls*'
       - 'apps/web/src/features/platform/useActiveRequest.ts'
       - 'apps/web/src/features/platform/platformFetch.ts'
