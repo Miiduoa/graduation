@@ -12,13 +12,14 @@ const origin = { id: 1, lat: 10.001, lng: 20.001, version: 1 };
 const entrance = { id: 2, lat: 10.001, lng: 20.002, version: 1 };
 const destination = { id: 'fixture-building', name: 'Fixture building', category: '教學大樓',
   lat: 10.002, lng: 20.003, building: 'Fixture', floor: '2' };
-const candidates = (tags: Record<string, string> = { entrance: 'main' }) =>
+const candidates = (tags: Record<string, string> = { entrance: 'main' },
+  wayTags: Record<string, string> = {}) =>
   parseCampusWalkingOsmCandidates({
     osm3s: { timestamp_osm_base: '2026-11-24T08:00:00Z' },
     elements: [
       { ...origin, lon: origin.lng, type: 'node', ...revision },
       { ...entrance, lon: entrance.lng, type: 'node', tags, ...revision },
-      { id: 101, type: 'way', nodes: [1, 2], tags: { highway: 'footway' }, ...revision },
+      { id: 101, type: 'way', nodes: [1, 2], tags: { highway: 'footway', ...wayTags }, ...revision },
     ],
   }, 'fixture', bounds, now)!;
 const review: CampusEntranceReview = { schoolId: 'fixture', destination, entrance,
@@ -245,6 +246,36 @@ describe('reviewed outdoor entrance route handoff', () => {
     const foreign = { schoolId: 'other', destination: null } as unknown as CampusEntranceReview;
     expect(plan([foreign, review]).status).toBe('ready');
     expect(plan().status).toBe('ready');
+  });
+
+
+  it('keeps water crossings and flood-prone segments out of reviewed outdoor entrance routes', () => {
+    const restricted: Record<string, string>[] = [
+      { ford: 'yes' }, { ford: 'stepping_stones' }, { ford: 'boat' },
+      { flood_prone: 'yes' }, { ford: '' }, { flood_prone: 'unknown' },
+    ];
+    const eligible: Record<string, string>[] = [
+      { ford: 'no' }, { flood_prone: 'no' }, { ford: 'false', flood_prone: '0' },
+      { bridge: 'yes' }, {},
+    ];
+    const route = (data: ReturnType<typeof candidates>) =>
+      routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now);
+    for (const tags of restricted) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, tags)]) {
+        expect(data.graph.edges[0].access).toBe('restricted');
+        expect(route(data).status).toBe('route-unavailable');
+        // Re-evaluate source tags even if a serialized graph lost its restriction.
+        const cached = { ...data, graph: { ...data.graph,
+          edges: data.graph.edges.map(edge => ({ ...edge, access: 'unknown' as const })) } };
+        expect(route(cached).status).toBe('route-unavailable');
+      }
+    }
+    for (const tags of eligible) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, tags)]) {
+        expect(data.graph.edges[0].access).toBe('unknown');
+        expect(route(data).status).toBe('ready');
+      }
+    }
   });
 
   it('requires matching destination identity and a current exact source revision', () => {

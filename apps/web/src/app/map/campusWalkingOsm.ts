@@ -106,6 +106,11 @@ const hasNonPublicAccess = (value: string | undefined): boolean =>
 
 const restrictsWalking = (tags: Tags) =>
   nonOutdoor(tags) ||
+  // Water crossings and flood-prone paths need current conditions, not just
+  // a historical open audit. Explicit negatives remain eligible for review.
+  // https://wiki.openstreetmap.org/wiki/Key:ford
+  ['ford', 'flood_prone'].some(key =>
+    tags[key] !== undefined && !['no', 'false', '0'].includes(tags[key])) ||
   hasNonPublicAccess(tags.foot) ||
   hasNonPublicAccess(tags.access) ||
   // Motorroad commonly implies motor-vehicle-only access; conflicting or
