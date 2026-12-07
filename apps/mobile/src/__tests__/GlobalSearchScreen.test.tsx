@@ -297,13 +297,14 @@ test('menu hits open their actual restaurant and public courses retain the searc
   expect(mockHistory.addSearch).toHaveBeenCalledWith('專題', 'all');
 });
 
-test('search results and selected categories use the OLED theme with readable touch targets', async () => {
+test('search results and selected categories use the dark theme with readable touch targets', async () => {
   applyTheme('dark');
   mockSource.listAnnouncements.mockResolvedValue([announcement]);
   const view = render(<GlobalSearchScreen navigation={navigation} />);
   await search(view, '專題');
   const button = view.getByLabelText(`公告：${announcement.title}`);
-  expect(StyleSheet.flatten(button.props.style).backgroundColor).toBe('#000000');
+  // v2 深色底色（與 web 一致的 #1A1A1A），不是寫死的淺色版面。
+  expect(StyleSheet.flatten(button.props.style).backgroundColor).toBe('#1A1A1A');
   const category = view.getByLabelText('搜尋分類：公告');
   expect(StyleSheet.flatten(category.props.style).minHeight).toBeGreaterThanOrEqual(44);
   fireEvent.press(category);

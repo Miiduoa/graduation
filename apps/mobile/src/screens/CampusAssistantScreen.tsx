@@ -4,9 +4,10 @@ import { LegacyAssignmentReminders } from './LegacyAssignmentReminders';
 import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  Linking, ScrollView, StyleSheet, Text, TextInput, View,
+  Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { AssistantWorkContextPicker } from './AssistantWorkContextPicker';
 import { OfficialLibraryReply } from './OfficialLibraryReply';
@@ -14,6 +15,8 @@ import { AssistantConversationLayout, type AssistantPanel } from './AssistantCon
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { AIButton, aiTokens } from '../ui/aiFirst';
+import { NuniThinkingLabel } from '../ui/NuniPresence';
+import { NuniVoiceMode } from '../components/NuniVoiceMode';
 import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { NuniCourseworkReply, courseworkReplyTitle } from './NuniCourseworkReply';
 import { NuniCourseworkStudyAction } from './NuniCourseworkStudyAction';
@@ -483,6 +486,7 @@ function AssistantConversation({
     });
     return () => { active = false; };
   }, [deviceCheck, platformTimetable]);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const editDraft = (text: string) => {
     if (studyLock.current || calendarBusy) return;
     // Asking only locks sending, not composing the next question.
@@ -783,8 +787,9 @@ function AssistantConversation({
     }
   };
 
-  const send = async (shortcut?: Exclude<AssistantShortcut, { kind: 'brief' | 'plan-study' | 'plan-study-batch' }>) => {
-    const question = shortcut?.question ?? draft.trim();
+  // typed: 使用者在語音模式按下「送出」時的文字；與按「送出問題」走同一條路徑與同一組檢查。
+  const send = async (shortcut?: Exclude<AssistantShortcut, { kind: 'brief' | 'plan-study' | 'plan-study-batch' }>, typed?: string) => {
+    const question = shortcut?.question ?? (typed ?? draft).trim();
     if ((!uid && mode === 'campus') || !question || lock.current || syncLock.current || studyLock.current || calendarBusy || !current()) return;
     if (shortcut?.kind === 'selection' && shortcut.checkedAt !== validCampusSenseSnapshot(sense, { uid, schoolId })?.checkedAt) return;
     lock.current = true;
@@ -1145,9 +1150,17 @@ function AssistantConversation({
             placeholder={busy ? '可以先寫下一句，完成後再送出…' : workContext ? '想找哪天的工作空檔？' : platformTimetable ? '問課表、作業或安排這週…' : mode === 'device' ? '問課表、作業…' : '查校園資訊…'}
             placeholderTextColor={aiTokens.muted}
             style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 96, borderWidth: 1,
-              borderRadius: theme.radius.lg, borderColor: aiTokens.border, color: aiTokens.text,
-              backgroundColor: aiTokens.surface, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 }}
+              borderRadius: aiTokens.radius.composer, borderColor: aiTokens.border, color: aiTokens.text,
+              backgroundColor: aiTokens.surface, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16 }}
           />
+          <Pressable testID="assistant-voice-button" accessibilityRole="button" accessibilityLabel="開啟語音模式"
+            accessibilityHint="用說的提問，文字會先顯示讓你確認。"
+            accessibilityState={{ disabled: studyBusy || calendarBusy }} disabled={studyBusy || calendarBusy}
+            onPress={() => setVoiceOpen(true)}
+            style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: pressed ? aiTokens.panel : 'transparent', opacity: studyBusy || calendarBusy ? 0.4 : 1 })}>
+            <Ionicons name="mic-outline" size={22} color={aiTokens.text} />
+          </Pressable>
           {calendarBusy ? <AIButton label="核對行程中…" size="sm" disabled /> : updatingReminder && busy ? <AIButton label="處理提醒中…" size="sm" disabled /> : busy && mode === 'device' ? (
             <AIButton label={syncBusy ? '取消這次同步' : platformTimetable && activeShortcut?.kind === 'brief' ? '取消這次規劃'
               : activeShortcut?.kind === 'plan-study-batch' ? '取消整體準備安排'
@@ -1159,6 +1172,16 @@ function AssistantConversation({
               size="sm" disabled={busy || syncBusy || !draft.trim()} onPress={() => void send()} />
           )}
           </View>
+          <NuniVoiceMode visible={voiceOpen} initialText={draft}
+            submitLabel={busy || syncBusy ? '放進輸入框' : '送出'}
+            submitHint={busy || syncBusy ? '目前的查詢完成後，再由你送出。' : '把這段文字當成問題送給 nuni。'}
+            onClose={() => setVoiceOpen(false)}
+            onSubmit={(text) => {
+              setVoiceOpen(false);
+              // 先放進輸入框：若目前不能送出（例如上一題還在查詢），文字仍保留給使用者稍後送出。
+              editDraft(text);
+              if (!busy && !syncBusy) void send(undefined, text);
+            }} />
         </View>
       ) : null}
     >
@@ -1608,10 +1631,12 @@ function AssistantConversation({
       ))}
       {busy && (
         <View onLayout={scrollToEntry}>
-          <AssistantBlock title={updatingReminder ? '正在處理作業提醒…' : platformTimetable && activeShortcut?.kind === 'brief' ? '正在整理學習計畫…'
+          <AssistantBlock>
+            {/* 呼吸光點只代表 AI 正在運作；文字仍是實際進行中的步驟，不虛構其他步驟。 */}
+            <NuniThinkingLabel label={updatingReminder ? '正在處理作業提醒…' : platformTimetable && activeShortcut?.kind === 'brief' ? '正在整理學習計畫…'
             : activeShortcut?.kind === 'plan-study-batch' ? '正在核對作業並安排整體準備時間…'
             : activeShortcut?.kind === 'plan-study' ? '正在核對計畫中的作業…'
-            : queryingQueue ? '正在核對授課權限與待批作業…' : queryingWork ? '正在核對課程與作業…' : syncBusy ? '正在同步校園資料…' : queryingGaps ? '正在查手機課表的空堂…' : mode === 'device' ? '手機正在整理回答…' : '正在查詢校園資料…'}>
+            : queryingQueue ? '正在核對授課權限與待批作業…' : queryingWork ? '正在核對課程與作業…' : syncBusy ? '正在同步校園資料…' : queryingGaps ? '正在查手機課表的空堂…' : mode === 'device' ? '手機正在整理回答…' : '正在查詢校園資料…'} />
             <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text, lineHeight: 22 }}>
               {activeShortcut?.question ?? pendingQuestion}
             </Text>

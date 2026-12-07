@@ -16,6 +16,8 @@ import {
 type NestedStackParams = NavigatorScreenParams<ParamListBase> | undefined;
 
 export type RootTabParamList = {
+  /** 對話首頁（分頁列中間、預設）。 */
+  Nuni: NestedStackParams;
   Today: NestedStackParams;
   學習: NestedStackParams;
   校園: NestedStackParams;

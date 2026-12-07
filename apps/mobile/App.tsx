@@ -7,11 +7,10 @@ import { useSubmittedAssignmentReminders } from './src/app/useSubmittedAssignmen
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonActions, NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
-import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { AppActionIcon } from './src/ui/AppActionIcon';
 import {
   ActivityIndicator,
-  StyleSheet,
   View,
   Text,
   AppState,
@@ -19,7 +18,7 @@ import {
   Modal,
   Pressable,
 } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 
@@ -70,6 +69,7 @@ import { LearnStack } from './src/screens/LearnStack';
 import { MapStack } from './src/screens/MapStack';
 import { MessagesStack } from './src/screens/MessagesStack';
 import { MeStack } from './src/screens/MeStack';
+import { NuniStack } from './src/screens/NuniStack';
 import { PreAuthStack } from './src/screens/PreAuthStack';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
@@ -84,8 +84,8 @@ import { useProactiveAIReporter } from './src/app/useProactiveAIReporter';
 import { useProactiveAIAgentLoop } from './src/app/useProactiveAIAgentLoop';
 import { useWebLearningSync } from './src/app/useWebLearningSync';
 import { initializeRuntimeDataSource } from './src/config/runtime';
-import { usePermissions } from './src/hooks/usePermissions';
-import { useUnreadMessagingCount } from './src/hooks/useUnreadMessagingCount';
+import { CampusTabBar } from './src/app/CampusTabBar';
+import { UnreadMessagingProvider } from './src/app/unreadMessagingBadge';
 import {
   markSchoolNavigationReady,
   markSchoolNavigationUnready,
@@ -110,11 +110,9 @@ import { initCrossModuleConnections } from './src/services/crossModuleConnector'
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
 import { resolveDeprecatedRouteRedirect } from './src/app/deprecatedRouteRedirect';
-import { tabsWithMessages } from './src/app/tabsWithMessages';
 
 /**
- * 主導覽：今天｜課務｜生活｜交流｜我的。
- * 導覽名稱與網頁一致，既有 route key 保持相容。
+ * 主導覽：今天｜nuni｜我；其他入口沿用既有 route key（見 AppTabNavigator）。
  */
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
@@ -439,154 +437,39 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
   );
 }
 
-function CampusTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  useThemeVersion();
-  const insets = useSafeAreaInsets();
-  const permissions = usePermissions();
-  // 訊息 Tab 上的紅色未讀徽章：即時訂閱我自己 DM 未讀數
-  const unreadDms = useUnreadMessagingCount();
-  const tabs = tabsWithMessages(permissions.tabs);
-
-  const visibleTabKeys = tabs.map((t) => t.key);
-  const visibleRoutes = state.routes.filter((r) => visibleTabKeys.includes(r.name));
-
-  const renderTab = (route: (typeof visibleRoutes)[number]) => {
-    const originalIndex = state.routes.findIndex((r) => r.key === route.key);
-    const { options } = descriptors[route.key];
-    const focused = state.index === originalIndex;
-    const config = tabs.find((t) => t.key === route.name);
-    const iconName = config?.icon ?? 'ic_tab_today';
-    const showUnreadBadge = route.name === '訊息' && unreadDms > 0;
-    const badgeLabel = unreadDms > 99 ? '99+' : String(unreadDms);
-
-    return (
-      <Pressable
-        key={route.key}
-        testID={`tab-${String(route.name)}`}
-        accessibilityRole="tab"
-        accessibilityState={focused ? { selected: true } : {}}
-        accessibilityLabel={
-          options.tabBarAccessibilityLabel ??
-          `${config?.label ?? route.name}${showUnreadBadge ? `，${unreadDms} 則未讀訊息` : ''}`
-        }
-        onPress={() => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-        }}
-        onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-        style={({ pressed }) => [
-          tabStyles.item,
-          { backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent' },
-        ]}
-      >
-        <View style={tabStyles.content}>
-          <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
-          <View>
-            <AppActionIcon
-              name={iconName}
-              size={21}
-              fallback="ionicon"
-              color={focused ? theme.colors.accent : theme.colors.textSecondary}
-            />
-            {showUnreadBadge ? (
-              <View
-                accessibilityLabel={`未讀訊息 ${unreadDms} 則`}
-                style={{
-                  position: 'absolute',
-                  top: -4,
-                  right: -10,
-                  minWidth: 16,
-                  height: 16,
-                  paddingHorizontal: 4,
-                  borderRadius: 8,
-                  backgroundColor: theme.colors.danger,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 1.5,
-                  borderColor: theme.colors.surface,
-                }}
-              >
-                <Text style={{ color: theme.colors.onDanger, fontSize: 9, fontWeight: '700' }}>{badgeLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text
-            style={{
-              fontSize: 11,
-              lineHeight: 15,
-              fontWeight: focused ? '700' : '500',
-              color: focused ? theme.colors.accent : theme.colors.textSecondary,
-              letterSpacing: 0,
-            }}
-          >
-            {config?.label ?? route.name}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  };
-
-  return (
-    <View
-      style={[
-        tabStyles.bar,
-        {
-          paddingBottom: Math.max(insets.bottom, 4),
-          paddingLeft: Math.max(insets.left, 6),
-          paddingRight: Math.max(insets.right, 6),
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
-        },
-      ]}
-    >
-      {visibleRoutes.map(renderTab)}
-    </View>
-  );
-}
-
-const tabStyles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  item: { flex: 1, minHeight: 56 },
-  content: { alignItems: 'center', gap: 3, paddingBottom: 4, paddingHorizontal: 2 },
-  indicator: { width: 20, height: 2, marginBottom: 4 },
-});
-
 /**
- * 主導覽：今天｜探索｜課務｜交流｜我的（沿用所有既有 route key）。
+ * 主導覽：分頁列只顯示 今天｜nuni｜我，nuni（對話首頁）為預設分頁。
+ * 探索（校園）、課務（學習）、交流（訊息）的分頁仍全部註冊、沿用既有 route key，
+ * 只是不放在分頁列：深層連結、通知、navigate('學習', …) 與 Maestro 仍可直接開啟，
+ * 使用者則從「我」的應用清單或對話回覆進入。
  */
 function AppTabNavigator() {
   return (
-    <Tab.Navigator
-      id={undefined}
-      initialRouteName="Today"
-      tabBar={(props) => <CampusTabBar {...props} />}
-      screenOptions={() => ({
-        headerShown: false,
-        sceneStyle: {
-          backgroundColor: theme.colors.bg,
-          // Custom tab bar is overlaid; keep tab scenes above it so bottom
-          // rows like「使用設定」receive the tap instead of the 課務 tab.
-          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
-        },
-      })}
-    >
-      <Tab.Screen name="Today" component={HomeStack} />
-      <Tab.Screen name="校園" component={MapStack} />
-      <Tab.Screen name="學習" component={LearnStack} />
-      <Tab.Screen name="訊息" component={MessagesStack} />
-      <Tab.Screen name="我的" component={MeStack} />
-    </Tab.Navigator>
+    <UnreadMessagingProvider>
+      <Tab.Navigator
+        id={undefined}
+        initialRouteName="Nuni"
+        // 從「我」的應用進入探索／課務／交流後，Android 返回鍵回到上一個分頁，而不是固定回到第一個分頁。
+        backBehavior="history"
+        tabBar={(props) => <CampusTabBar {...props} />}
+        screenOptions={() => ({
+          headerShown: false,
+          sceneStyle: {
+            backgroundColor: theme.colors.bg,
+            // Custom tab bar is overlaid; keep tab scenes above it so bottom
+            // rows like「使用設定」receive the tap instead of the tab bar.
+            paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
+          },
+        })}
+      >
+        <Tab.Screen name="Today" component={HomeStack} />
+        <Tab.Screen name="Nuni" component={NuniStack} />
+        <Tab.Screen name="校園" component={MapStack} />
+        <Tab.Screen name="學習" component={LearnStack} />
+        <Tab.Screen name="訊息" component={MessagesStack} />
+        <Tab.Screen name="我的" component={MeStack} />
+      </Tab.Navigator>
+    </UnreadMessagingProvider>
   );
 }
 
@@ -839,7 +722,7 @@ function SchoolNavigation() {
               { text: '取消', style: 'cancel' },
               hint
                 ? {
-                    text: `前往${hint === 'Today' ? '首頁' : hint}`,
+                    text: `前往${hint === 'Today' ? '今天' : hint}`,
                     onPress: () => {
                       try {
                         rootNavigateNested(hint as any, targetName);

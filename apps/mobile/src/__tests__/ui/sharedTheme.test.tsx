@@ -48,6 +48,24 @@ test.each([createLightTheme(), createDarkTheme()])(
   },
 );
 
+test.each([createLightTheme(), createDarkTheme()])(
+  'v2 monochrome chrome keeps secondary text readable and the presence color visible in $mode mode',
+  ({ mode, colors }) => {
+    for (const surface of [colors.bg, colors.surface, colors.surface2]) {
+      expect(contrast(colors.text, surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colors.textSecondary, surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colors.muted, surface)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(colors.onAccent, colors.accentHover)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.text, colors.accentSoft)).toBeGreaterThanOrEqual(4.5);
+    // 存在感顏色只用在非文字的光點，至少達到 3:1 的圖形對比。
+    expect(contrast(colors.presence, colors.bg)).toBeGreaterThanOrEqual(3);
+    // 預設主要動作為墨色，不再是品牌綠。
+    expect(colors.accent).toBe(mode === 'light' ? '#0D0D0D' : '#F3F3F3');
+    expect(colors.presence).not.toBe(colors.accent);
+  },
+);
+
 test('mounted shared primitives follow the current theme instead of retaining a light palette', () => {
   const view = render(
     <>

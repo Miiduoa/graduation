@@ -137,3 +137,20 @@ test('探索使用相同公開路徑，舊campus生活頁與地圖路徑仍可�
   expect(legacy?.routes[0].state?.routes.at(-1)?.name).toBe('CampusHome');
   expect(getPathFromState(legacy!, schoolLinking.config)).toBe('/campus');
 });
+
+test('nuni 首頁有自己的路徑，不提供帶問題自動開啟對話的連結', () => {
+  const state = schoolLinking.getStateFromPath?.('nuni', schoolLinking.config);
+  expect(state?.routes[0]).toMatchObject({ name: 'Nuni', state: { routes: [{ name: 'NuniHome' }] } });
+  expect(getPathFromState(state!, schoolLinking.config)).toBe('/nuni');
+  const screens = schoolLinking.config?.screens as Record<string, { screens?: Record<string, unknown> }>;
+  expect(Object.keys(screens.Nuni.screens ?? {})).toEqual(['NuniHome']);
+  expect(preAuthLinking.getStateFromPath?.('nuni', preAuthLinking.config)).toBeUndefined();
+});
+
+test.each([
+  ['personal-timetable', '學習'],
+  ['map', '校園'],
+  ['community', '訊息'],
+] as const)('分頁列收進「我」的 %s 深層連結仍開在原本的 %s 分頁', (path, tabName) => {
+  expect(schoolLinking.getStateFromPath?.(path, schoolLinking.config)?.routes[0].name).toBe(tabName);
+});

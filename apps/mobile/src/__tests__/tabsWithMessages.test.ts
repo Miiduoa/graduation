@@ -28,7 +28,9 @@ describe('tabsWithMessages', () => {
   });
 });
 
-test('共同主導覽使用一致名稱，同時保留五個既有 route keys 與店家工作入口', () => {
+// 這些是各角色可去的入口（destinations）。分頁列只顯示其中的 今天｜nuni｜我，
+// 其餘入口收進「我」的應用清單（見 primaryTabs.test.ts），route key 不變。
+test('各角色入口使用一致名稱，同時保留五個既有 route keys 與店家工作入口', () => {
   const student = tabsWithMessages(getTabsForRole('student'));
   expect(student.map((tab) => tab.label)).toEqual(['今天', '探索', '課務', '交流', '我的']);
   expect(student.map((tab) => tab.key)).toEqual(['Today', '校園', '學習', '訊息', '我的']);

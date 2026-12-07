@@ -9,6 +9,12 @@ export const schoolLinking: LinkingOptions<RootTabParamList> = {
   prefixes: [Linking.createURL('/'), 'campus://'],
   config: {
     screens: {
+      Nuni: {
+        initialRouteName: 'NuniHome',
+        screens: {
+          NuniHome: 'nuni',
+        },
+      },
       Today: {
         screens: {
           TodayHome: 'home',

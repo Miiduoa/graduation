@@ -64,6 +64,24 @@ describe('resolveTabForRoute', () => {
   test('未知 route → null', () => {
     expect(resolveTabForRoute('TotallyMadeUpRoute')).toBeNull();
   });
+
+  test('nuni 首頁與跨分頁對話屬於 nuni 分頁', () => {
+    expect(resolveTabForRoute('NuniHome')).toBe('Nuni');
+    expect(resolveTabForRoute('AIChat')).toBe('Nuni');
+  });
+});
+
+test('從收進「我」的應用開啟對話時落在 nuni 分頁；同堆疊已有對話時仍直接開啟', () => {
+  const fromLearn = makeNavigation(['LearnHome']);
+  expect(safeNavigate(fromLearn, 'AIChat', { prompt: '這週作業' })).toBe(true);
+  expect(fromLearn.navigate).toHaveBeenCalledWith('Nuni', {
+    screen: 'AIChat',
+    params: { prompt: '這週作業' },
+    initial: false,
+  });
+  const fromToday = makeNavigation(['TodayHome', 'AIChat']);
+  expect(safeNavigate(fromToday, 'AIChat', { prompt: '今天' })).toBe(true);
+  expect(fromToday.navigate).toHaveBeenCalledWith('AIChat', { prompt: '今天' });
 });
 
 describe('safeNavigate / same-stack', () => {
