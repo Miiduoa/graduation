@@ -6,7 +6,6 @@ import { AppHeader } from '@/components/AppHeader';
 import { AppFrame } from '@/components/AppFrame';
 import { StudentCardEntry } from '@/components/StudentCardEntry';
 import { TodayAssistantDisclosure, type TodayAssistantHandle } from '@/components/TodayCampusEntry';
-import { SiteFooter } from '@/components/SiteFooter';
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
@@ -363,8 +362,6 @@ export default function HomePage() {
           })}
         </div>
       ) : null}
-      {/* 政策入口直接顯示在頁尾，不收合（#958）。 */}
-      <SiteFooter />
     </AppFrame>
   );
 }

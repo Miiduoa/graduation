@@ -176,7 +176,7 @@ async def check_coursework(page, report):
     started = time.perf_counter()
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('幫我規劃資料模型的準備時間')
     journey['steps'].append('enter task')
-    await page.get_by_role('button', name='開啟助理', exact=True).click()
+    await page.get_by_role('button', name='傳送給助理', exact=True).click()
     journey['steps'].append('open task')
     panel = page.get_by_role('region', name='校園助理', exact=True)
     await expect(panel.get_by_role('textbox', name='問題', exact=True)).to_have_value('幫我規劃資料模型的準備時間')
@@ -291,7 +291,7 @@ async def check_coursework(page, report):
 async def check_workspace_confirmation(page, report):
     """The real pending card survives expansion; its confirm remains reachable."""
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('幫我規劃資料模型的準備時間')
-    await page.get_by_role('button', name='開啟助理', exact=True).click()
+    await page.get_by_role('button', name='傳送給助理', exact=True).click()
     panel = page.get_by_role('region', name='校園助理', exact=True)
     await panel.get_by_role('checkbox').check()
     await panel.get_by_role('button', name='送出', exact=True).click()
@@ -362,8 +362,9 @@ async def check_explore_return(page, report):
         phase_started = now
 
     await search.fill('地圖')
-    # Example rows open the assistant; the public map itself is listed under 相關服務.
-    card = page.get_by_role('region', name='相關服務', exact=True).locator('a[data-experience-return="/map"]')
+    # Example rows open the assistant; the public map itself is listed under 服務
+    # (name-only rows, #1055).
+    card = page.get_by_role('region', name='服務', exact=True).locator('a[data-experience-return="/map"]')
     await expect(card).to_be_visible()
     await expect(page.get_by_role('status').filter(has_text='找到')).to_be_visible()
     journey['steps'].append('filter experiences')
@@ -412,10 +413,10 @@ async def check_guest_mixed_shortcuts(page, report, config):
     prompt = library_task or '圖書館怎麼走？公車何時到？'
     await home.fill(prompt)
     journey['steps'].append('enter mixed task')
-    # The guest conversation has already been opened and minimized above, so
-    # the home composer now offers continuation, not the first-open action.
+    # The guest conversation has already been opened and minimized above; a
+    # written question turns the home button into the explicit send gesture.
     composer = page.get_by_role('form', name='開始校園任務', exact=True)
-    await composer.get_by_role('button', name='接續任務', exact=True).click()
+    await composer.get_by_role('button', name='傳送給助理', exact=True).click()
     journey['steps'].append('ask the visitor assistant')
     panel = page.get_by_role('region', name='校園助理', exact=True)
     turn = panel.get_by_role('log', name='對話內容', exact=True).get_by_role('article').last
@@ -463,12 +464,12 @@ async def check_awareness_settings(page, report):
     initial = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     assert all(row['method'] == 'GET' for row in initial['requests']), initial
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('記住偏好：我喜歡早上讀書')
-    await page.get_by_role('button', name='開啟助理', exact=True).click()
+    await page.get_by_role('button', name='傳送給助理', exact=True).click()
     panel = page.get_by_role('region', name='校園助理', exact=True)
     field = panel.get_by_role('textbox', name='問題', exact=True)
     await expect(panel.get_by_role('checkbox')).not_to_be_checked()
-    await expect(panel.get_by_role('button', name='送出', exact=True)).to_be_enabled()
-    await panel.get_by_role('button', name='送出', exact=True).click()
+    # The home send gesture carries this explicit memory command straight
+    # through; it is handled on this device and needs no cloud consent.
     await expect(panel.get_by_text(re.compile('^已記住：我喜歡早上讀書'))).to_be_visible()
     await field.fill('你記得我什麼')
     await panel.get_by_role('button', name='送出', exact=True).click()
@@ -645,7 +646,9 @@ async def run_scenario(browser, origin, config):
 
         prompt = '幫我整理讀書方法'
         await home_input.fill(prompt)
-        await page.get_by_role('button', name='開啟助理', exact=True).click()
+        # A written draft turns the home button into an explicit send gesture;
+        # without consent the conversation keeps it as a draft (117512c9e).
+        await page.get_by_role('button', name='傳送給助理', exact=True).click()
         panel = page.get_by_role('region', name='校園助理', exact=True)
         field = panel.get_by_role('textbox', name='問題', exact=True)
         await expect(field).to_have_value(prompt)
@@ -743,7 +746,7 @@ async def run_scenario(browser, origin, config):
         await page.evaluate('window.__aiWorkspaceQA.setGuest(true)')
         guest_before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
         await home_input.fill('library catalog')
-        await page.get_by_role('button', name='開啟助理', exact=True).click()
+        await page.get_by_role('button', name='傳送給助理', exact=True).click()
         # A visitor's question is asked and answered at once, on this device:
         # there is no draft to confirm and no cloud consent to grant.
         guest_turn = panel.get_by_role('log', name='對話內容', exact=True).get_by_role('article').last
