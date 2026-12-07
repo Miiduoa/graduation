@@ -116,6 +116,31 @@ it('keeps a budget answer to real meals that fit, fullest first', async () => {
   expect(cards(answer)[0].lines).toEqual(['鐵板麵套餐　$100', '火腿蛋餅　$40', '奶茶　$25']);
 });
 
+it('does not claim a shop fits a budget when only its name matches', async () => {
+  const answer = await answerGuideQuestion('預算 50 的咖啡', context());
+  expect(texts(answer)).toContain('沒找到');
+  expect(texts(answer)).not.toContain('可以看這');
+  expect(cards(answer).every((card) => !card.lines?.length)).toBe(true);
+});
+
+it('does not present over-budget or sold-out menu items as fallback recommendations', async () => {
+  const answer = await answerGuideQuestion('10 元以內吃什麼', context({}, {
+    cafeterias: vi.fn(async () => ({
+      cafeterias: shops,
+      menus: [...menus, { name: '特價麵包', cafeteriaId: 'brunch', price: 10, soldOut: true }],
+    })),
+  }));
+  expect(texts(answer)).toContain('沒找到');
+  expect(cards(answer)).toHaveLength(4);
+  expect(cards(answer).every((card) => !card.lines?.length)).toBe(true);
+});
+
+it('requires a verified in-budget item even for a named convenience store', async () => {
+  const answer = await answerGuideQuestion('預算 50 的超商', context());
+  expect(texts(answer)).toContain('沒找到');
+  expect(cards(answer).every((card) => !card.lines?.length)).toBe(true);
+});
+
 it('matches shops by what they sell and says so when nothing matches', async () => {
   expect(cards(await answerGuideQuestion('哪裡有咖啡', context())).map((card) => card.title)).toEqual(['路易莎咖啡']);
   expect(cards(await answerGuideQuestion('附近有超商嗎', context())).map((card) => card.title)).toEqual(['全家便利商店']);

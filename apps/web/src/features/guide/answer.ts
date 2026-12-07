@@ -162,14 +162,18 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
     return { shop, hours, open, menu, picks, nameHit };
   });
   const matched = filtered
-    ? rows.filter((row) => (wantsConvenience ? row.nameHit : row.nameHit || row.picks.length > 0))
+    ? rows.filter((row) => {
+        // A shop name alone cannot prove that any item fits a stated budget.
+        if (budget !== null) return row.picks.length > 0 && (!wantsConvenience || row.nameHit);
+        return wantsConvenience ? row.nameHit : row.nameHit || row.picks.length > 0;
+      })
     : rows;
   const shown = (matched.length ? matched : rows)
     .slice()
     .sort((a, b) => Number(b.open === true) - Number(a.open === true));
 
   const cards: GuideCard[] = shown.slice(0, 6).map((row) => {
-    const pool = matched.length && filtered ? row.picks : row.menu;
+    const pool = budget !== null || (matched.length && filtered) ? row.picks : row.menu;
     const samples = pool.slice(0, 3);
     const tags: string[] = [];
     if (row.open === true) tags.push('營業時段內');
