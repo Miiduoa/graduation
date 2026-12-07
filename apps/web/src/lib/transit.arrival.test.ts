@@ -1,13 +1,36 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   arrivalKind, arrivalLabel, campusStopRank, directionLabel, nextLiveArrival, pickCampusNext,
-  type TransitArrival,
+  queryTransit, type TransitArrival,
 } from './transit';
 
 const now = Date.parse('2026-10-19T14:40:00.000Z');
 const row = (overrides: Partial<TransitArrival> = {}): TransitArrival => ({
   id: 'r1', route: '162', direction: 1, destination: '', status: 0, seconds: 180,
   updatedAt: new Date(now).toISOString(), ...overrides,
+});
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it('filters malformed API arrivals before limiting results while preserving nullable and optional fields', async () => {
+  const valid = [
+    row({ id: 'unknown', direction: null, status: null, seconds: null, updatedAt: null, scheduledAt: null }),
+    ...Array.from({ length: 200 }, (_, index) => row({ id: `arrival-${index}` })),
+  ];
+  const invalid = [
+    null, {}, { ...row(), route: 162 }, { ...row(), direction: 0.5 },
+    { ...row(), seconds: '180' }, { ...row(), stopName: null }, { ...row(), scheduledAt: 123 },
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    status: 'ready', kind: 'arrivals', fetchedAt: new Date(now).toISOString(), arrivals: [...invalid, ...valid],
+  })));
+
+  const result = await queryTransit(
+    { action: 'arrivals', city: 'Taichung', stopId: 'TXG1' }, new AbortController().signal,
+  );
+  expect(result).toEqual({
+    status: 'ready', kind: 'arrivals', fetchedAt: new Date(now).toISOString(), arrivals: valid.slice(0, 200),
+  });
 });
 
 it('classifies live, not-started, ended and stale arrivals honestly', () => {
