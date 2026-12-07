@@ -13,11 +13,11 @@ const entrance = { id: 2, lat: 10.001, lng: 20.002, version: 1 };
 const destination = { id: 'fixture-building', name: 'Fixture building', category: '教學大樓',
   lat: 10.002, lng: 20.003, building: 'Fixture', floor: '2' };
 const candidates = (tags: Record<string, string> = { entrance: 'main' },
-  wayTags: Record<string, string> = {}) =>
+  wayTags: Record<string, string> = {}, originTags: Record<string, string> = {}) =>
   parseCampusWalkingOsmCandidates({
     osm3s: { timestamp_osm_base: '2026-11-24T08:00:00Z' },
     elements: [
-      { ...origin, lon: origin.lng, type: 'node', ...revision },
+      { ...origin, lon: origin.lng, type: 'node', tags: originTags, ...revision },
       { ...entrance, lon: entrance.lng, type: 'node', tags, ...revision },
       { id: 101, type: 'way', nodes: [1, 2], tags: { highway: 'footway', ...wayTags }, ...revision },
     ],
@@ -274,6 +274,27 @@ describe('reviewed outdoor entrance route handoff', () => {
       for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, tags)]) {
         expect(data.graph.edges[0].access).toBe('unknown');
         expect(route(data).status).toBe('ready');
+      }
+    }
+  });
+
+  it('rejects legacy highway=ford at either endpoint, including cached candidates', () => {
+    for (const tags of [{ highway: 'ford' }, { highway: 'ford', ford: 'no' }]) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, {}, tags)]) {
+        expect(data.graph.edges[0].access).toBe('restricted');
+        expect(routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now).status)
+          .toBe('route-unavailable');
+        const cached = { ...data, graph: { ...data.graph,
+          edges: data.graph.edges.map(edge => ({ ...edge, access: 'unknown' as const })) } };
+        expect(routeToCampusEntrance(cached, 'fixture', bounds, 1, destination, [review], [segment], now).status)
+          .toBe('route-unavailable');
+      }
+    }
+    for (const tags of [{ highway: 'crossing' }, { highway: 'crossing', ford: 'no' }, {}]) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, {}, tags)]) {
+        expect(data.graph.edges[0].access).toBe('unknown');
+        expect(routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now).status)
+          .toBe('ready');
       }
     }
   });

@@ -109,6 +109,9 @@ const restrictsWalking = (tags: Tags) =>
   // Water crossings and flood-prone paths need current conditions, not just
   // a historical open audit. Explicit negatives remain eligible for review.
   // https://wiki.openstreetmap.org/wiki/Key:ford
+  // Older OSM nodes can still use highway=ford (deprecated, not invalid).
+  // https://wiki.openstreetmap.org/wiki/Tag:highway%3Dford
+  tags.highway === 'ford' ||
   ['ford', 'flood_prone'].some(key =>
     tags[key] !== undefined && !['no', 'false', '0'].includes(tags[key])) ||
   hasNonPublicAccess(tags.foot) ||
