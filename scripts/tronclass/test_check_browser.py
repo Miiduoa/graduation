@@ -129,5 +129,41 @@ class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('failureScreenshot', report['courseLayouts'][0])
 
 
+class NarrowSchoolNoticeDiagnostics(unittest.IsolatedAsyncioTestCase):
+    async def check_notice(self, report, theme, **changes):
+        metrics = dict(width=320, scrollWidth=320, fullMessageVisible=True, textInsideNotice=True,
+            retryInsideNotice=True, retry=dict(height=44), textRectsInsideNotice=True, textClearOfRetry=True)
+        metrics.update(changes)
+        page = SimpleNamespace(viewport_size=dict(width=390, height=844),
+            set_viewport_size=AsyncMock(), evaluate=AsyncMock(), screenshot=AsyncMock(),
+            get_by_role=lambda *_args, **_kwargs: SimpleNamespace(evaluate=AsyncMock(return_value=metrics)))
+        with patch.object(checks, 'expect_unverified_school_identity', AsyncMock()):
+            await checks.expect_narrow_school_identity_notice(page, object(), f'390-{theme}-connect', report, theme)
+        self.assertEqual(page.set_viewport_size.await_args_list[0].args[0], dict(width=320, height=844))
+        self.assertEqual(page.set_viewport_size.await_args_list[-1].args[0], dict(width=390, height=844))
+        self.assertTrue(page.screenshot.await_count)
+
+    async def test_collects_narrow_failure_and_restores_the_viewport_but_the_final_gate_still_fails(self):
+        for field in ['fullMessageVisible', 'textRectsInsideNotice', 'textClearOfRetry']:
+            with self.subTest(field=field):
+                report = {}
+                await self.check_notice(report, 'light', **{field: False})
+                await self.check_notice(report, 'dark')
+                self.assertEqual(len(report['schoolNoticeFailures']), 1)
+                self.assertEqual(len(report['schoolNoticeLayouts']), 2)
+                self.assertFalse(report['schoolNoticeLayouts'][0]['passed'])
+                self.assertTrue(report['schoolNoticeLayouts'][1]['passed'])
+                with self.assertRaises(AssertionError):
+                    checks.assert_narrow_school_identity_notice_results(report)
+
+    async def test_the_final_gate_requires_both_narrow_themes_to_pass(self):
+        report = {}
+        await self.check_notice(report, 'light')
+        with self.assertRaises(AssertionError):
+            checks.assert_narrow_school_identity_notice_results(report)
+        await self.check_notice(report, 'dark')
+        checks.assert_narrow_school_identity_notice_results(report)
+
+
 if __name__ == '__main__':
     unittest.main()

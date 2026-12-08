@@ -371,6 +371,7 @@ async def expect_unverified_school_identity(page, fixture):
 
 async def expect_narrow_school_identity_notice(page, fixture, prefix, report, theme):
     viewport = dict(page.viewport_size)
+    screenshot = f'{prefix}-320-notice.png'
     try:
         await page.set_viewport_size(dict(viewport, width=320))
         await expect_unverified_school_identity(page, fixture)
@@ -382,9 +383,23 @@ async def expect_narrow_school_identity_notice(page, fixture, prefix, report, th
             const box = node.getBoundingClientRect();
             const textBox = text.getBoundingClientRect();
             const buttonBox = button.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const textRects = [...range.getClientRects()];
+            const textStyle = getComputedStyle(text);
             return {
                 width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
                 notice: box.toJSON(), text: textBox.toJSON(), retry: buttonBox.toJSON(),
+                textScrollWidth: text.scrollWidth, textClientWidth: text.clientWidth,
+                textScrollHeight: text.scrollHeight, textClientHeight: text.clientHeight,
+                textRects: textRects.map(rect => rect.toJSON()),
+                textRectsInsideNotice: textRects.length > 0 && textRects.every(rect =>
+                    rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom),
+                textClearOfRetry: textRects.every(rect => rect.right <= buttonBox.left || rect.left >= buttonBox.right ||
+                    rect.bottom <= buttonBox.top || rect.top >= buttonBox.bottom),
+                textStyle: { fontFamily: textStyle.fontFamily, fontSize: textStyle.fontSize,
+                    lineHeight: textStyle.lineHeight, overflowX: textStyle.overflowX, overflowY: textStyle.overflowY,
+                    textOverflow: textStyle.textOverflow, lineClamp: textStyle.webkitLineClamp },
                 fullMessageVisible: text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight,
                 textInsideNotice: textBox.left >= box.left && textBox.right <= box.right &&
                     textBox.top >= box.top && textBox.bottom <= box.bottom,
@@ -392,14 +407,30 @@ async def expect_narrow_school_identity_notice(page, fixture, prefix, report, th
                     buttonBox.top >= box.top && buttonBox.bottom <= box.bottom
             };
         }''')
-        screenshot = f'{prefix}-320-notice.png'
-        report.setdefault('schoolNoticeLayouts', []).append(dict(name=prefix, theme=theme, screenshot=screenshot, **metrics))
+        layout = dict(name=prefix, theme=theme, screenshot=screenshot, passed=False, **metrics)
+        report.setdefault('schoolNoticeLayouts', []).append(layout)
         await page.screenshot(path=str(OUT / screenshot), full_page=True)
         assert metrics['width'] == 320 and metrics['scrollWidth'] <= metrics['width'] + 1, metrics
         assert metrics['fullMessageVisible'] and metrics['textInsideNotice'] and metrics['retryInsideNotice'], metrics
         assert metrics['retry']['height'] >= 44, metrics
+        assert metrics['textRectsInsideNotice'] and metrics['textClearOfRetry'], metrics
+        layout['passed'] = True
+    except AssertionError as error:
+        # Only these additional 320px checks collect failures. The final hard
+        # gate still fails the run after all existing journeys have been tried.
+        await page.screenshot(path=str(OUT / screenshot), full_page=True)
+        report.setdefault('schoolNoticeFailures', []).append(dict(name=prefix, theme=theme,
+            screenshot=screenshot, error=str(error)))
     finally:
         await page.set_viewport_size(viewport)
+
+
+def assert_narrow_school_identity_notice_results(report):
+    assert not report.get('schoolNoticeFailures'), report['schoolNoticeFailures']
+    layouts = report.get('schoolNoticeLayouts', [])
+    assert [(row['name'], row['theme']) for row in layouts] == [
+        ('390-light-connect', 'light'), ('390-dark-connect', 'dark')], layouts
+    assert all(row.get('passed') for row in layouts), layouts
 
 
 async def read_material_previews(page):
@@ -1519,6 +1550,7 @@ async def run_browser(origin):
         assert report['scenarios'] == tronclass_scenarios + [row for row in report['scenarios']
             if row.get('kind') == 'component-fixture'], 'Campus login scenarios run after the TronClass scenarios'
         assert not report['pageErrors'], report['pageErrors']
+        assert_narrow_school_identity_notice_results(report)
         report['passed'] = True
         return report
     except Exception as error:
