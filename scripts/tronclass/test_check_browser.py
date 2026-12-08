@@ -98,6 +98,39 @@ class SchoolSessionFixtureContract(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(fixture.pending_reads)
         self.assertFalse(any(fixture.read_plans.values()))
 
+    async def test_releasing_concurrent_identity_reads_keeps_the_next_classroom_barrier_closed(self):
+        fixture = checks.Fixture('classroom', ORIGIN)
+        fixture.plan_read('status', tag='identity', hold_concurrent=True)
+        fixture.plan_read('status', tag='classroom', hold_concurrent=True)
+        identity = [route('/api/tronclass', body={'action': 'status'}) for _ in range(2)]
+        classroom = [route('/api/tronclass', body={'action': 'status'}) for _ in range(2)]
+        await asyncio.gather(*(fixture.handle(request) for request in identity))
+        await fixture.wait_for_read('identity')
+        self.assertFalse(fixture.read_started['classroom'].is_set())
+        for request in identity:
+            request.fulfill.assert_not_awaited()
+
+        async def mount_classroom(**_response):
+            # The next consumer may mount before all first-phase responses settle.
+            await asyncio.gather(*(fixture.handle(request) for request in classroom))
+
+        identity[0].fulfill.side_effect = mount_classroom
+        await fixture.release_read('identity')
+        await fixture.wait_for_read('classroom')
+        for request in identity:
+            request.fulfill.assert_awaited_once_with(json=checks.CONNECTION)
+        for request in classroom:
+            request.fulfill.assert_not_awaited()
+        self.assertEqual(set(fixture.pending_reads), {'classroom'})
+        self.assertEqual([plan['tag'] for plan in fixture.read_plans['status']], ['classroom'])
+
+        await fixture.release_read('classroom')
+        for request in classroom:
+            request.fulfill.assert_awaited_once_with(json=checks.CONNECTION)
+        self.assertEqual([row['tag'] for row in fixture.read_outcomes], ['identity', 'identity', 'classroom', 'classroom'])
+        self.assertFalse(fixture.pending_reads)
+        self.assertFalse(any(fixture.read_plans.values()))
+
 
 class ClassroomNavigationContract(unittest.IsolatedAsyncioTestCase):
     async def check_navigation(self, study_href, timetable_href, *, selection_ready):
@@ -147,6 +180,36 @@ class ClassroomNavigationContract(unittest.IsolatedAsyncioTestCase):
                     with self.subTest(ready=ready, changed=changed, invalid=invalid), self.assertRaises(AssertionError):
                         await self.check_navigation(invalid if changed == 'study' else '/classroom?' + search,
                             invalid if changed == 'timetable' else '/timetable?' + search, selection_ready=ready)
+
+
+class ClassroomFailureDiagnostics(unittest.IsolatedAsyncioTestCase):
+    async def test_preserves_the_current_stage_and_evidence_without_swallowing_the_original_failure(self):
+        for capture_fails in (False, True):
+            with self.subTest(capture_fails=capture_fails), tempfile.TemporaryDirectory() as output:
+                original = AssertionError('synthetic classroom navigation failure')
+                page = SimpleNamespace(on=lambda *_args: None, clock=SimpleNamespace(set_fixed_time=AsyncMock()),
+                    goto=AsyncMock(side_effect=original), screenshot=AsyncMock(),
+                    content=AsyncMock(return_value='<main>classroom pending</main>'))
+                if capture_fails:
+                    page.screenshot.side_effect = RuntimeError('synthetic capture failure')
+                context = SimpleNamespace(add_init_script=AsyncMock(), route=AsyncMock(), on=lambda *_args: None,
+                    new_page=AsyncMock(return_value=page), close=AsyncMock())
+                report = {'pageErrors': []}
+                with patch.object(checks, 'OUT', Path(output)), \
+                    patch.object(checks, 'consenting_context', AsyncMock(return_value=context)), \
+                    self.assertRaises(AssertionError) as caught:
+                    await checks.run_classroom_entry_scenario(object(), ORIGIN, report)
+                self.assertIs(caught.exception, original)
+                failure = report['activeScenario']
+                self.assertEqual(failure['stage'], 'identity-pending')
+                self.assertEqual(failure['failure'], str(original))
+                page.screenshot.assert_awaited_once_with(
+                    path=str(Path(output) / failure['failureScreenshot']), full_page=True)
+                if capture_fails:
+                    self.assertEqual(failure['captureError'], 'synthetic capture failure')
+                else:
+                    self.assertEqual((Path(output) / failure['failureHtml']).read_text(), '<main>classroom pending</main>')
+                context.close.assert_awaited_once()
 
 
 class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):

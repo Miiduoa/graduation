@@ -1234,9 +1234,12 @@ async def run_classroom_entry_scenario(browser, origin, report):
         timezone_id='Asia/Taipei')
     fixture = Fixture('classroom', origin)
     native_requests = []
+    fixture.plan_read('status', tag='classroom-identity-status', hold_concurrent=True)
     fixture.plan_read('status', tag='classroom-school-status', hold_concurrent=True)
     report['activeScenario'] = dict(name=name, actions=fixture.actions,
-        schoolSessionReads=fixture.school_session_reads, nativeRequests=native_requests, unhandled=fixture.unhandled)
+        schoolSessionReads=fixture.school_session_reads, nativeRequests=native_requests,
+        readOutcomes=fixture.read_outcomes, stage='setup', unhandled=fixture.unhandled)
+    page = None
 
     async def route_classroom(route):
         request = route.request
@@ -1264,23 +1267,45 @@ async def run_classroom_entry_scenario(browser, origin, report):
         context.on('page', lambda opened: extra_pages.append(opened))
         page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
         await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+        report['activeScenario']['stage'] = 'identity-pending'
         await page.goto(origin + '/classroom?campus=pu', wait_until='domcontentloaded')
-        await fixture.wait_for_read('classroom-school-status')
+        await fixture.wait_for_read('classroom-identity-status')
         await expect(page.get_by_role('heading', name='我的課程', level=1, exact=True)).to_be_visible()
         study = await expect_classroom_navigation(page, selection_ready=False)
-        await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_be_visible()
+        await expect(page.get_by_text('正在確認所選校園…', exact=True)).to_be_visible()
+        await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_have_count(0)
         native_summary = page.get_by_text('加入或建立 nuni 課程', exact=True)
         native_details = native_summary.locator('..')
         await expect(native_summary).to_be_visible()
         await expect(native_details).to_have_js_property('open', False)
         await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
         await expect(page.get_by_role('button', name='加入課程', exact=True)).to_be_hidden()
+        assert not fixture.school_session_reads, fixture.school_session_reads
 
-        await fixture.release_read('classroom-school-status')
+        # The bridge resolves identity before the Providence-specific entry can
+        # mount. Keep that entry's own status request behind a separate barrier.
+        report['activeScenario']['stage'] = 'identity-resolution'
+        await fixture.release_read('classroom-identity-status')
         await expect_unverified_school_identity(page, fixture)
+        report['activeScenario']['stage'] = 'school-status-pending'
+        await fixture.wait_for_read('classroom-school-status')
         await expect_classroom_navigation(page, selection_ready=True)
+        await expect(page.get_by_text('正在確認所選校園…', exact=True)).to_have_count(0)
+        await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_be_visible()
+        await expect(native_summary).to_be_visible()
+        await expect(native_details).to_have_js_property('open', False)
+        await expect(page.get_by_role('button', name='加入課程', exact=True)).to_be_hidden()
+        await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
+
+        report['activeScenario']['stage'] = 'connected'
+        await fixture.release_read('classroom-school-status')
         school = page.get_by_role('link', name='開啟玩課雲課務', exact=True)
+        await expect(school).to_be_visible()
         await expect(school).to_have_attribute('href', '/tronclass?campus=pu')
+        await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_have_count(0)
+        await expect(native_summary).to_be_visible()
+        await expect(native_details).to_have_js_property('open', False)
+        await expect(page.get_by_role('button', name='加入課程', exact=True)).to_be_hidden()
         await expect(page.get_by_role('heading', level=1)).to_have_count(1)
         assert await school.evaluate('''node => Boolean(node.compareDocumentPosition(
             document.getElementById('course-entry')) & Node.DOCUMENT_POSITION_FOLLOWING)'''), \
@@ -1290,6 +1315,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
 
         # Native join/create remains keyboard reachable. Expanding, collapsing,
         # and reopening must preserve the same invitation input and its draft.
+        report['activeScenario']['stage'] = 'native-keyboard'
         await native_summary.focus()
         await native_summary.press('Enter')
         await expect(native_details).to_have_js_property('open', True)
@@ -1311,6 +1337,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
         await expect(invitation).to_be_visible()
         assert all(row['method'] == 'GET' for row in native_requests), native_requests
 
+        report['activeScenario']['stage'] = 'school-directory'
         await school.focus()
         await school.press('Enter')
         await expect(page).to_have_url(origin + '/tronclass?campus=pu')
@@ -1326,12 +1353,14 @@ async def run_classroom_entry_scenario(browser, origin, report):
                 & Node.DOCUMENT_POSITION_FOLLOWING)'''), \
             'Course tasks must precede connection settings'
         assert not any(row['action'] == 'sync' for row in fixture.actions), fixture.actions
+        report['activeScenario']['stage'] = 'school-course'
         await directory.get_by_role('button', name='開啟 ' + COURSES[0]['name']).click()
         await expect(page.get_by_role('list', name='作業清單', exact=True)).to_be_visible()
         await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
         await expect(settings).to_have_js_property('open', False)
         await capture(page, name + '-school-course', report, theme)
         # The primary study destination returns to the course overview, preserving campus.
+        report['activeScenario']['stage'] = 'classroom-return'
         await study.focus()
         await study.press('Enter')
         await expect(page).to_have_url(origin + '/classroom?schoolId=pu&campus=pu&school=PU')
@@ -1341,10 +1370,13 @@ async def run_classroom_entry_scenario(browser, origin, report):
         assert all(row['action'] in ('status', 'courses', 'sync') for row in fixture.actions), fixture.actions
         assert native_requests and not fixture.unhandled, fixture.unhandled
         assert 'tronclass.pu.edu.tw' not in fixture.blocked_external
+        assert not fixture.pending_reads and not any(fixture.read_plans.values())
         report['scenarios'].append(dict(name=name, actions=fixture.actions,
             schoolSessionReads=fixture.school_session_reads, nativeRequests=native_requests,
+            readOutcomes=fixture.read_outcomes,
             assertions=['school entry stays primary while school status resolves',
                 'pending navigation preserves the explicit campus, then ready navigation includes the canonical school ID and code',
+                'identity selection and the subsequent classroom connection each show their own loading state',
                 'one page title; no false first-course invitation',
                 'native join/create defaults closed and works from the keyboard',
                 'native invitation draft survives explicit disclosure toggles',
@@ -1352,6 +1384,18 @@ async def run_classroom_entry_scenario(browser, origin, report):
                 'primary study navigation returns to the course overview and leaves the timetable one click away',
                 'no actual school requests or native-course writes'],
             externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
+    except Exception as error:
+        failure = report['activeScenario']
+        failure['failure'] = str(error)
+        if page is not None:
+            failure['failureScreenshot'] = f'{name}-{failure["stage"]}-failure.png'
+            failure['failureHtml'] = f'{name}-{failure["stage"]}-failure.html'
+            try:
+                await page.screenshot(path=str(OUT / failure['failureScreenshot']), full_page=True)
+                (OUT / failure['failureHtml']).write_text(await page.content())
+            except Exception as capture_error:
+                failure['captureError'] = str(capture_error)
+        raise
     finally:
         await context.close()
     report.pop('activeScenario', None)
