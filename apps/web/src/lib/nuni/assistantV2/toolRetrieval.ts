@@ -57,10 +57,10 @@ export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({
  */
 export function declinesRead(question: string): boolean {
   const normalized = question.normalize('NFKC');
-  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,3}(?:查|讀|看|調閱|存取|擷取|取得)/u
+  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u
     .test(normalized) ||
-    // 請勿／禁止／停止 count only where they open a clause: "查禁止存取通知的設定" asks to read a setting.
-    /(?:^|[\s，,、。；;！!？?：:])(?:(?:請|拜託|麻煩)\s*)?(?:勿|禁止|停止|不准|不許)\s*(?:(?:再|去|替我|幫我|幫忙)\s*){0,3}(?:查|讀|看|調閱|存取|擷取|取得)/u
+    // 請勿／禁止／停止／中止 count only where they open a clause: "查禁止存取通知的設定" asks to read a setting.
+    /(?:^|[\s，,、。；;！!？?：:])(?:(?:請|拜託|麻煩)\s*)?(?:勿|禁止|停止|中止|不准|不許)\s*(?:(?:再|去|替我|幫我|幫忙|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u
       .test(normalized) ||
     /\b(?:don['’]t|do not|no need to)\s+(?:check|read|look|open|access|fetch|pull)\b/i.test(normalized);
 }

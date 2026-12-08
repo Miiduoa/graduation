@@ -710,16 +710,19 @@ describe('tool selection with the trained router', () => {
     '請勿查我的購餐紀錄',
     '請勿讀我的行事曆',
     '別再去幫我查行事曆',
+    '勿自動查我的購餐紀錄',
     'don’t check my food orders',
   ])('adds no reader of its own to an explicitly declined read: %s', (question) => {
     expect(withinLearnedReadBoundary(question)).toBe(false);
     expect(selectTools(question, false)).toEqual(generic);
   });
 
-  // 禁止／停止 refusals whose readers the rule layer already lists: the learned layers add nothing more.
+  // 禁止／停止／中止 and 別繼續 refusals whose readers the rule layer already lists: the learned layers add nothing more.
   it.each([
     ['禁止存取我的課表', ['get_today_context', 'get_schedule', 'get_calendar', 'find_free_time']],
     ['停止查我的訂單', ['get_today_context', 'list_food_orders', 'get_food_order']],
+    ['中止讀取我的行程', [...generic, 'propose_personal_event', 'get_schedule', 'get_calendar', 'find_free_time']],
+    ['別繼續搜尋我的訂單', ['get_today_context', 'list_food_orders', 'get_food_order']],
   ])('keeps only the rule-selected tools for a clause-opening refusal: %s', (question, rule) => {
     expect(withinLearnedReadBoundary(question)).toBe(false);
     expect(selectTools(question, false)).toEqual(rule);
@@ -731,6 +734,7 @@ describe('tool selection with the trained router', () => {
     ['請勿打擾模式怎麼開', generic],
     ['幫我查停止營業的店家', generic],
     ['我想知道停止查詢的方法', generic],
+    ['查我的訂單是否停止出餐', ['get_today_context', 'list_food_orders', 'get_food_order']],
   ])('does not read a refusal into an ordinary request: %s', (question, tools) => {
     expect(withinLearnedReadBoundary(question)).toBe(true);
     expect(selectTools(question, false)).toEqual(tools);
