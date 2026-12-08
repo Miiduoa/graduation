@@ -12,6 +12,7 @@ import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
 import { DisclosureChevron } from '../components/DisclosureChevron';
@@ -243,6 +244,7 @@ export function CampusHubScreen({ navigation, route }: DirectoryProps) {
 
 function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: string; initialQuery: string; navigation?: Navigation }) {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding();
   const animateNext = useAnimateNextLayout();
   // The directory settles in once when it first appears; searching and expanding never replay it.
   const stagger = useStagger();
@@ -335,7 +337,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentContainerStyle={s.content}
-      bottomPadding={theme.space.xl}
+      bottomPadding={bottomPadding}
     >
       <View style={s.header}>
         {canGoBack ? (

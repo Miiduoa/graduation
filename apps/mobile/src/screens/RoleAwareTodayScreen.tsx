@@ -11,6 +11,7 @@ import { AIButton, AIScreen } from '../ui/aiFirst';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { useAnimateNextLayout } from '../ui/motion';
 import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { UnavailableFeatureScreen, type ServiceScreenProps } from './UnavailableFeatureScreen';
 import { resolveDashboardRole, type ResolvedDashboardRole } from '../services/dashboardRole';
 import { isSchoolLoginEntryAvailable } from '../services/schoolLoginAvailability';
@@ -34,6 +35,7 @@ function RoleWorkflow({
   children?: React.ReactNode;
 }) {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding();
   const auth = useAuth();
   const [dailyOpen, setDailyOpen] = useState(false);
   const animateNext = useAnimateNextLayout();
@@ -59,7 +61,7 @@ function RoleWorkflow({
     </ActionPressable>
   );
   return (
-    <AIScreen bottomPadding={theme.space.xl}>
+    <AIScreen bottomPadding={bottomPadding}>
       <View style={s.heading}>
         <Text accessibilityRole="header" style={s.title}>
           {flow.title}

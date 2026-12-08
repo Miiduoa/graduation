@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
-import { Alert, Share } from 'react-native';
+import { Alert, ScrollView, Share, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import LearnAiFirstScreen from '../screens/LearnAiFirstScreen';
 import MeAiFirstScreen from '../screens/MeAiFirstScreen';
@@ -11,6 +11,7 @@ import { isFirebaseMockMode } from '../firebase';
 import { safeNavigate } from '../utils/safeNavigate';
 import type { BusRoute, CourseSpace, InboxTask } from '../data/types';
 
+let mockBottomPadding = 32;
 const mockNavigation = { goBack: jest.fn(), navigate: jest.fn() };
 let mockRoute = {
   params: { routeId: 'route-1', vehicleId: 'unverified-vehicle', alightStopId: 'stop-2' },
@@ -43,7 +44,7 @@ jest.mock('../hooks/useTronClassCoursework', () => ({
 jest.mock('../data/firebaseSource', () => ({ firebaseSource: { listBusRoutes: jest.fn() } }));
 jest.mock('../firebase', () => ({ isFirebaseMockMode: jest.fn(() => false) }));
 jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
-jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
+jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => mockBottomPadding }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), impactAsync: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({
@@ -95,6 +96,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockBottomPadding = 32;
   mockAuth = {
     user: { uid: 'student-a', email: 'student-a@example.edu' },
     profile: {
@@ -274,6 +276,14 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'Settings');
   fireEvent.press(view.getByText('個人資料'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'ProfileEdit');
+});
+
+test.each([32, 66])('my account preserves the full %i dp scroll-end padding below school sign-out', (padding) => {
+  mockBottomPadding = padding;
+  const view = render(<MeAiFirstScreen />);
+  expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
+    padding,
+  );
 });
 
 test('the school sign-out control has a stable accessible target and requires confirmation', () => {

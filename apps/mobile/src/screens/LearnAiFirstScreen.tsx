@@ -24,6 +24,7 @@ import { tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePre
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { useHaptics } from '../ui/haptics';
 import { FadeIn, SkeletonPulse, useAnimateNextLayout, useStagger } from '../ui/motion';
@@ -305,8 +306,9 @@ function CourseworkSkeleton({ styles: s, label }: { styles: Styles; label?: stri
  */
 export function LearnLoadingScreen() {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding();
   return (
-    <AIScreen bottomPadding={theme.space.xl} scrollEnabled={false} testID="learn-loading">
+    <AIScreen bottomPadding={bottomPadding} scrollEnabled={false} testID="learn-loading">
       <LearnHeader styles={s} />
       <View accessible accessibilityLabel="正在確認帳號身分" accessibilityState={{ busy: true }}>
         <SkeletonPulse>
@@ -336,6 +338,7 @@ export default function LearnAiFirstScreen({
   courseScope?: 'all' | 'enrolled';
 } = {}) {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding();
   const navigation = useNavigation();
   const auth = useAuth();
   const tronClassRow = useTronClassRow();
@@ -516,7 +519,7 @@ export default function LearnAiFirstScreen({
   return (
     <AIScreen
       testID="learn-home"
-      bottomPadding={theme.space.xl}
+      bottomPadding={bottomPadding}
       refreshControl={
         <RefreshControl
           refreshing={pulling}

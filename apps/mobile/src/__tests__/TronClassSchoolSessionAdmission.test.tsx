@@ -131,6 +131,89 @@ test('restores a persisted derived App user through the real AuthProvider and re
   expect(renders.every(row => row.loading || row.profileUid === row.uid)).toBe(true);
 });
 
+test('a hidden derived App user can recover an offline profile before being admitted', async () => {
+  let online = false;
+  const readProfile = mockProfile.getMockImplementation()!;
+  mockProfile.mockImplementation(async (ref: { path: string }) => {
+    if (ref.path.startsWith('users/') && !online) {
+      throw Object.assign(new Error('the client is offline'), { code: 'unavailable' });
+    }
+    return readProfile(ref);
+  });
+  const quietError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const view = render(<View />);
+    // The auth listener and the bridge refresh both start while this user is hidden.
+    await waitFor(() => expect(mockProfile.mock.calls.filter(([ref]) => ref.path.startsWith('users/')).length).toBeGreaterThanOrEqual(2));
+    expect(view.getByText('確認校園身分中')).toBeTruthy();
+    expect(reads).toEqual([]);
+    online = true;
+    await view.findByText('school-pa_a');
+    expect(reads).toContainEqual({ owner: 'pa_a', uid: 'school-pa_a' });
+    expect(renders.every(row => row.loading || row.profileUid === row.uid)).toBe(true);
+  } finally {
+    quietError.mockRestore();
+  }
+});
+
+test.each([
+  ['auth listener', 'success'],
+  ['auth listener', 'failure'],
+  ['profile refresh', 'success'],
+  ['profile refresh', 'failure'],
+] as const)('%s discards a late profile %s when the Firebase User object was replaced', async (source, outcome) => {
+  const user = { ...makeUser(), getIdTokenResult: async () => ({ claims: {} }) } as User;
+  mockCurrentUser = user;
+  let latest!: ReturnType<typeof useAuth>;
+  function Probe() {
+    latest = useAuth();
+    return null;
+  }
+  render(<AuthProvider><Probe /></AuthProvider>);
+  await waitFor(() => expect(latest.profile?.merchantAssignmentsLoading).toBe(false));
+
+  const readProfile = mockProfile.getMockImplementation()!;
+  let resolveRead!: (value: unknown) => void;
+  let rejectRead!: (reason: unknown) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>(resolve => { markStarted = resolve; });
+  const deferred = new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject; });
+  mockProfile.mockImplementation((ref: { path: string }) => {
+    if (ref.path === `users/${user.uid}`) {
+      markStarted();
+      return deferred;
+    }
+    return readProfile(ref);
+  });
+  let pending!: Promise<void>;
+  await act(async () => {
+    pending = source === 'auth listener' ? mockAuthChanged!(user) : latest.refreshProfile();
+    await started;
+  });
+  const before = latest;
+  // Same uid, different token/user instance. Deliberately delay the next auth callback:
+  // requestId has not changed yet, so only the exact User check can discard this result.
+  mockCurrentUser = { ...user };
+  const quietError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    await act(async () => {
+      if (outcome === 'success') {
+        resolveRead({ exists: () => true, data: () => ({ role: 'teacher', primarySchoolId: 'pu' }) });
+      } else {
+        rejectRead(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }));
+      }
+      await pending;
+    });
+    expect(latest.profile).toBe(before.profile);
+    expect(latest.error).toBe(before.error);
+    expect(latest.profileError).toBe(before.profileError);
+    expect(latest.loading).toBe(before.loading);
+    expect(latest.profileLoading).toBe(before.profileLoading);
+  } finally {
+    quietError.mockRestore();
+  }
+});
+
 test('the first render after A changes to B cannot read A school identity or profile', async () => {
   const view = render(<View />);
   await view.findByText('school-pa_a');

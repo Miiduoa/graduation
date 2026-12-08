@@ -7,6 +7,7 @@ import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { TronClassWorkspaceScreen } from './TronClassWorkspaceScreen';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { AIDetailScreen, AICard, AIButton, AIRow, AISection } from '../ui/aiFirst';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { SegmentedControl } from '../ui/interactive/SegmentedControl';
@@ -279,6 +280,7 @@ function CourseContent({
   activeScope: React.MutableRefObject<string>;
 }) {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding();
   const animateNext = useAnimateNextLayout();
   const mounted = useRef(true);
   const scrollRef = useRef<ScrollView>(null);
@@ -438,7 +440,7 @@ function CourseContent({
       subtitle={target ? 'nuni 課程' : undefined}
       onBack={() => navigation?.goBack?.()}
       scrollRef={scrollRef}
-      bottomPadding={theme.space.xl}
+      bottomPadding={bottomPadding}
     >
       <View style={s.page}>
       {!target || !uid ? (

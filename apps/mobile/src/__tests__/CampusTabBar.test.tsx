@@ -28,8 +28,8 @@ jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ tabs: [] 
 jest.mock('../hooks/useUnreadMessagingCount', () => ({ useUnreadMessagingCount: () => 0 }));
 
 const TABS: CampusTabItem[] = [
-  { key: '今天', label: '今天', icon: 'ic_tab_today' },
-  { key: '課務', label: '課務', icon: 'ic_tab_study' },
+  { key: 'Today', label: '今天', icon: 'ic_tab_today' },
+  { key: '學習', label: '課務', icon: 'ic_tab_study' },
   { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
 ];
 
@@ -74,10 +74,10 @@ test('exposes a tab list with one selected tab and a filled icon for it', () => 
   expect(study).toHaveAccessibilityState({ selected: true });
   expect(view.getByRole('tab', { name: '今天' })).not.toHaveAccessibilityState({ selected: true });
 
-  expect(within(view.getByTestId('tab-課務')).getByTestId('tab-icon')).toHaveTextContent(
+  expect(within(view.getByTestId('tab-學習')).getByTestId('tab-icon')).toHaveTextContent(
     /^school$/,
   );
-  expect(within(view.getByTestId('tab-今天')).getByTestId('tab-icon')).toHaveTextContent(
+  expect(within(view.getByTestId('tab-Today')).getByTestId('tab-icon')).toHaveTextContent(
     'calendar-outline',
   );
 
@@ -87,6 +87,13 @@ test('exposes a tab list with one selected tab and a filled icon for it', () => 
     expect(label.props.maxFontSizeMultiplier).toBe(1.3);
     expect(label).toHaveStyle({ fontWeight: '500' });
   });
+});
+
+test('the production Today route keeps testID tab-Today rather than a Chinese label id', () => {
+  const { props } = makeProps(0);
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+  expect(view.getByTestId('tab-Today')).toBeTruthy();
+  expect(view.queryByTestId('tab-今天')).toBeNull();
 });
 
 test('names unread messages in the tab and caps the badge at 99+', () => {
@@ -108,10 +115,10 @@ test('switching tabs emits tabPress, navigates and plays one selection haptic', 
   fireEvent.press(view.getByRole('tab', { name: '課務' }));
   expect(navigation.emit).toHaveBeenCalledWith({
     type: 'tabPress',
-    target: '課務-key',
+    target: '學習-key',
     canPreventDefault: true,
   });
-  expect(navigation.navigate).toHaveBeenCalledWith('課務');
+  expect(navigation.navigate).toHaveBeenCalledWith('學習');
   expect(mockSelection).toHaveBeenCalledTimes(1);
 });
 
@@ -134,7 +141,7 @@ test('pressing the selected tab or a prevented press does not navigate or buzz',
   fireEvent(view.getByRole('tab', { name: '課務' }), 'longPress');
   expect(prevented.navigation.emit).toHaveBeenCalledWith({
     type: 'tabLongPress',
-    target: '課務-key',
+    target: '學習-key',
   });
 });
 
@@ -172,11 +179,12 @@ test('renders only tabs the role can use', () => {
   const view = render(
     <CampusTabBarView
       {...props}
-      tabs={TABS.filter((tab) => tab.key !== '課務')}
+      tabs={TABS.filter((tab) => tab.key !== '學習')}
       unreadMessages={0}
     />,
   );
-  expect(view.queryByTestId('tab-課務')).toBeNull();
+  expect(view.queryByTestId('tab-學習')).toBeNull();
+  expect(view.queryByTestId('tab-Today')).toBeTruthy();
   expect(view.getAllByRole('tab')).toHaveLength(2);
   expect(view.queryByText('課務', { exact: true })).toBeNull();
 });
@@ -203,12 +211,12 @@ test('maps navigator routes to shell tabs for the public shell (own testID prefi
     insets: { top: 0, bottom: 0, left: 0, right: 0 },
   } as unknown as BottomTabBarProps;
   const shellTabOf = (name: string) =>
-    ({ PublicToday: '今天', PublicConnect: '訊息' } as Record<string, string>)[name] ?? null;
+    ({ PublicToday: 'Today', PublicConnect: '訊息' } as Record<string, string>)[name] ?? null;
   const view = render(
     <CampusTabBarView {...props} tabs={TABS} shellTabOf={shellTabOf} testIDPrefix="public-tab-" />,
   );
   expect(view.getAllByRole('tab')).toHaveLength(2);
-  expect(view.getByTestId('public-tab-今天')).toHaveAccessibilityState({ selected: true });
+  expect(view.getByTestId('public-tab-Today')).toHaveAccessibilityState({ selected: true });
   expect(view.queryByTestId('tab-unread-badge')).toBeNull();
   fireEvent.press(view.getByTestId('public-tab-訊息'));
   expect(navigation.navigate).toHaveBeenCalledWith('PublicConnect');

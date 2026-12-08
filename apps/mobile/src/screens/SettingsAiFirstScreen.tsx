@@ -10,7 +10,7 @@ import { useThemeMode } from '../state/theme';
 import { getLegalUrl } from '../services/release';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
-import { theme } from '../ui/theme';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
 type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Record<string, unknown>) => void };
@@ -18,6 +18,7 @@ type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Re
 export default function SettingsAiFirstScreen({ navigation }: { navigation?: Navigation }) {
   const auth = useAuth();
   const confirmSignedOut = useSignOutFeedback();
+  const bottomPadding = useTabBarContentBottomPadding();
   const platform = useOptionalNuniSession();
   const { mode, appearanceMode, setMode } = useThemeMode();
   const uid = auth.user?.uid;
@@ -141,7 +142,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
       testID="settings-screen"
       title="設定"
       keyboardShouldPersistTaps="handled"
-      bottomPadding={theme.space.xl}
+      bottomPadding={bottomPadding}
       onBack={() => navigation?.goBack?.()}
     >
       <AICard

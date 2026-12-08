@@ -5,6 +5,7 @@ import type { User } from 'firebase/auth';
 import { signOut } from 'firebase/auth';
 import { getDoc, getDocs, type CollectionReference } from 'firebase/firestore';
 import { AuthProvider, useAuth } from '../state/auth';
+import { PROFILE_LOAD_RETRY_TIMEOUT_MS } from '../state/profileLoadRetry';
 import { SchoolProvider } from '../state/school';
 import { isSchoolProfileUnavailable } from '../app/SchoolSessionBoundary';
 import {
@@ -170,10 +171,33 @@ afterEach(() => {
 });
 
 describe('a signed-in school account whose profile cannot be read', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  async function finishProfileRead(read: () => Promise<void>, milliseconds: number) {
+    await act(async () => {
+      const pending = read();
+      await jest.advanceTimersByTimeAsync(milliseconds);
+      await pending;
+    });
+  }
+
+  async function signInWhileOffline() {
+    jest.mocked(getDoc).mockRejectedValue(
+      Object.assign(new Error('the client is offline'), { code: 'unavailable' }),
+    );
+    const user = firebaseUser();
+    mockFirebaseAuth.currentUser = user;
+    await finishProfileRead(() => mockAuthCallback!(user), PROFILE_LOAD_RETRY_TIMEOUT_MS);
+    expect(getDoc).toHaveBeenCalledTimes(
+      jest.mocked(getDoc).mock.calls.filter(([ref]) => ref.path === `users/${user.uid}`).length,
+    );
+    expect(jest.mocked(getDoc).mock.calls.length).toBeGreaterThan(1);
+  }
+
   test('stays an explicit unavailable state instead of a guest, and recovers on retry', async () => {
     mountProvider();
-    jest.mocked(getDoc).mockRejectedValue(new Error('network unavailable'));
-    await signIn();
+    await signInWhileOffline();
 
     expect(auth.user?.uid).toBe('u1');
     expect(auth.profile).toBeNull();
@@ -182,7 +206,7 @@ describe('a signed-in school account whose profile cannot be read', () => {
     expect(isSchoolProfileUnavailable(auth)).toBe(true);
 
     readFromRecords();
-    await act(async () => auth.refreshProfile());
+    await finishProfileRead(auth.refreshProfile, 100);
     expect(auth.profile).toMatchObject({ uid: 'u1', role: 'student' });
     expect(auth.profileError).toBeNull();
     expect(isSchoolProfileUnavailable(auth)).toBe(false);
@@ -190,17 +214,15 @@ describe('a signed-in school account whose profile cannot be read', () => {
 
   test('a failed retry keeps the unavailable state', async () => {
     mountProvider();
-    jest.mocked(getDoc).mockRejectedValue(new Error('network unavailable'));
-    await signIn();
-    await act(async () => auth.refreshProfile());
+    await signInWhileOffline();
+    await finishProfileRead(auth.refreshProfile, 100 + PROFILE_LOAD_RETRY_TIMEOUT_MS);
     expect(auth.profile).toBeNull();
     expect(isSchoolProfileUnavailable(auth)).toBe(true);
   });
 
   test('signing out clears the unavailable state', async () => {
     mountProvider();
-    jest.mocked(getDoc).mockRejectedValue(new Error('network unavailable'));
-    await signIn();
+    await signInWhileOffline();
     await act(async () => {
       await auth.signOut();
     });

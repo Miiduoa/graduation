@@ -61,6 +61,7 @@ import type { MerchantAssignment } from '../data/types';
 import { DEMO_EXAM_BENTO_MERCHANT_ID } from '../data/demoMerchants';
 import { getRoleGroup, type RoleGroup } from '../services/permissions';
 import { useOptionalSchool } from './school';
+import { retryTransientFirestoreRead } from './profileLoadRetry';
 
 export type UserRole = DataUserRole;
 
@@ -702,24 +703,27 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     }
 
     const currentRequestId = ++requestIdRef.current;
+    const isCurrent = () =>
+      requestIdRef.current === currentRequestId && getAuthInstance().currentUser === currentUser;
     // 同一帳號重新讀取資料（儲存個人資料、重新載入門市指派、登入後更新角色）時保留現有資料；
     // profileLoading 會讓學校 session 暫時不就緒，整個學校分頁被卸載、回到首頁。
     if (profileRef.current?.uid !== currentUser.uid) setProfileLoading(true);
 
     try {
-      const preparation = prepareSchoolSessionUser(currentUser, () =>
-        requestIdRef.current === currentRequestId && getAuthInstance().currentUser === currentUser);
+      const preparation = prepareSchoolSessionUser(currentUser, isCurrent);
       if (preparation) {
         await preparation;
-        if (requestIdRef.current !== currentRequestId || getAuthInstance().currentUser !== currentUser) return;
       }
+      if (!isCurrent()) return;
       setUser(currentUser);
       // 等待一小段時間確保 Firebase Auth 狀態已完全同步
       // 這解決了 SSO 登入後立即呼叫 refreshProfile 時可能拿到舊資料的問題
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const p = await loadCoreProfile(currentUser);
-      if (requestIdRef.current !== currentRequestId || getAuthInstance().currentUser !== currentUser) return;
+      const p = await retryTransientFirestoreRead(() => loadCoreProfile(currentUser), {
+        isCancelled: () => !isCurrent(),
+      });
+      if (!isCurrent()) return;
       setProfile((current) => (p ? keepMerchantAssignmentsWhileLoading(current, p) : p));
       setError(null);
       setProfileFailure(null);
@@ -728,11 +732,11 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       setProfileLoading(false);
       await hydrateMerchantAssignments(
         currentUser.uid,
-        () => requestIdRef.current === currentRequestId,
+        isCurrent,
         (updater) => setProfile(updater),
       );
     } catch (e) {
-      if (requestIdRef.current === currentRequestId) {
+      if (isCurrent()) {
         console.error('[auth] refreshProfile failed:', e);
         setError(loadFailureCopy(e));
         setProfileFailure({ uid: currentUser.uid, message: loadFailureCopy(e) });
@@ -852,12 +856,13 @@ export function AuthProvider(props: { children: React.ReactNode }) {
         return;
       }
 
-      const preparation = prepareSchoolSessionUser(u, () => !isCancelled && requestIdRef.current === currentRequestId && auth.currentUser === u);
+      const isCurrent = () =>
+        !isCancelled && requestIdRef.current === currentRequestId && auth.currentUser === u;
+      const preparation = prepareSchoolSessionUser(u, isCurrent);
       if (preparation) {
         await preparation;
-        if (isCancelled || requestIdRef.current !== currentRequestId || auth.currentUser !== u) return;
       }
-      if (isCancelled || requestIdRef.current !== currentRequestId) return;
+      if (!isCurrent()) return;
       setUser(u);
       setLoading(true);
       setProfileLoading(true);
@@ -865,18 +870,20 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       setProfileFailure(null);
 
       try {
-        const p = await loadCoreProfile(u);
-        if (isCancelled || requestIdRef.current !== currentRequestId) return;
+        const p = await retryTransientFirestoreRead(() => loadCoreProfile(u), {
+          isCancelled: () => !isCurrent(),
+        });
+        if (!isCurrent()) return;
         setProfile(p);
         setLoading(false);
         setProfileLoading(false);
         await hydrateMerchantAssignments(
           u.uid,
-          () => !isCancelled && requestIdRef.current === currentRequestId,
+          isCurrent,
           (updater) => setProfile(updater),
         );
       } catch (e) {
-        if (!isCancelled && requestIdRef.current === currentRequestId) {
+        if (isCurrent()) {
           console.error('[auth] onAuthStateChanged profile load failed:', e);
           setError(loadFailureCopy(e));
           // 仍是已登入的學校帳號，只是讀不到資料（常見於離線冷啟動）；

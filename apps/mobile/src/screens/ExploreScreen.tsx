@@ -16,6 +16,7 @@ import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
@@ -100,6 +101,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   initialContext: AssistantWorkContext;
 }) {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding();
   const haptics = useHaptics();
   const animateNext = useAnimateNextLayout();
   // The first paint of the tab settles in once; filtering and returning never replay it.
@@ -160,7 +162,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   return (
     <AIScreen
       contentContainerStyle={[s.content, nativeHeaderShown && s.belowNativeHeader]}
-      bottomPadding={theme.space.xl}
+      bottomPadding={bottomPadding}
       testID="explore-screen"
     >
       <View style={[s.masthead, nativeHeaderShown && s.compactMasthead]}>

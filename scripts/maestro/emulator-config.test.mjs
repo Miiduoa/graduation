@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { assertMaestroEmulatorConfig } from '../../apps/mobile/e2e/emulatorConfig.ts';
 import './maestro-school-picker.test.mjs';
@@ -72,6 +73,48 @@ test('authentication retry asserts the replacement fixture before the second sub
     flow,
     /retryTapIfNoChange: true\n- extendedWaitUntil:\n    visible:\n      id: tab-Today\n    timeout: 90000/,
   );
+});
+
+function maestroYamlFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return maestroYamlFiles(path);
+    return entry.name.endsWith('.yaml') ? [path] : [];
+  });
+}
+
+test('authenticated Maestro flows keep the stable tab-Today shell id, never a Chinese label id', () => {
+  const files = maestroYamlFiles('apps/mobile/.maestro');
+  assert.ok(files.length >= 18, `expected Maestro yaml files, got ${files.length}`);
+  for (const file of files) {
+    const yaml = readFileSync(file, 'utf8');
+    assert.doesNotMatch(yaml, /id: tab-今天/);
+  }
+  const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
+  const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
+  assert.match(helper, /id: tab-Today/);
+  assert.match(nav, /id: tab-Today/);
+  assert.match(helper, /runFlow: open-emulator-login.yaml/);
+  assert.match(
+    readFileSync('apps/mobile/.maestro/flows/12_campus_hub_and_social.yaml', 'utf8'),
+    /sign-in-student.yaml/,
+  );
+});
+
+test('profile load retries Firestore offline and Maestro never holds the launch view over the overlay', () => {
+  const retry = readFileSync('apps/mobile/src/state/profileLoadRetry.ts', 'utf8');
+  const auth = readFileSync('apps/mobile/src/state/auth.tsx', 'utf8');
+  const boundary = readFileSync('apps/mobile/src/app/SchoolSessionBoundary.tsx', 'utf8');
+  const bar = readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8');
+  assert.match(retry, /PROFILE_LOAD_RETRY_TIMEOUT_MS = 70_000/);
+  assert.match(retry, /client is offline/);
+  assert.match(auth, /retryTransientFirestoreRead\(\(\) => loadCoreProfile/);
+  assert.match(boundary, /EXPO_PUBLIC_MAESTRO === '1'/);
+  assert.match(boundary, /!isMaestroHarnessBuild\(\)/);
+  // School shell: default prefix tab- and identity route→tab key, so route "Today" is tab-Today.
+  assert.match(bar, /testIDPrefix = 'tab-'/);
+  assert.match(bar, /shellTabOf = \(name\) => name/);
+  assert.match(bar, /testID=\{`\$\{testIDPrefix\}\$\{shellKey\}`\}/);
 });
 
 test('shared student sign-in asserts the fixture password before submit', () => {

@@ -1,8 +1,9 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet } from 'react-native';
 import SettingsAiFirstScreen from '../screens/SettingsAiFirstScreen';
 
+let mockBottomPadding = 32;
 let mockAuth: {
   user: { uid: string; email: string } | null;
   profile: { uid: string; displayName: string } | null;
@@ -41,7 +42,7 @@ jest.mock('../services/release', () => ({
   getLegalUrl: (kind: string) => (mockLegalBase ? `${mockLegalBase}/${kind}` : null),
 }));
 jest.mock('expo-constants', () => ({ expoConfig: { version: '2.3.4' } }));
-jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
+jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => mockBottomPadding }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 const mockHaptics = {
   enabled: true,
@@ -68,6 +69,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockBottomPadding = 32;
   mockAuth = {
     user: { uid: 'student-a', email: 'student-a@example.edu' },
     profile: { uid: 'student-a', displayName: '陳同學' },
@@ -79,6 +81,14 @@ beforeEach(() => {
   mockLegalBase = 'https://nuni.tw';
 });
 afterEach(() => jest.restoreAllMocks());
+
+test.each([32, 66])('settings preserves the full %i dp scroll-end padding without adding a second gap', (padding) => {
+  mockBottomPadding = padding;
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
+    padding,
+  );
+});
 
 test('settings rows keep their titles as native labels so the visible copy is findable', () => {
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
