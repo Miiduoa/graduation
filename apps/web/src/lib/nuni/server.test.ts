@@ -185,6 +185,34 @@ describe('Nuni additive classroom configuration', () => {
     expect(courses.status).toBe(404);
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it('tells the browser which schools the account works for, and nothing when that list is unusable', async () => {
+    const value = session();
+    const cookie = `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}`;
+    const school = { tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' };
+    fetcher.mockResolvedValueOnce(
+      response({
+        authenticated: true,
+        platformAccountId: account,
+        isPlatformOperator: false,
+        schoolIssuedRoles: [{ ...school, personId: 'not-forwarded' }],
+      }),
+    );
+    const current = await handleNuni(request('api/nuni/session', { cookie }), ['session']);
+    expect(await current.json()).toMatchObject({ authenticated: true, schoolRoles: [school] });
+
+    fetcher.mockResolvedValueOnce(
+      response({
+        authenticated: true,
+        platformAccountId: account,
+        isPlatformOperator: false,
+        schoolIssuedRoles: [{ ...school, role: 'owner' }],
+      }),
+    );
+    const unusable = await handleNuni(request('api/nuni/session', { cookie }), ['session']);
+    const body = await unusable.json();
+    expect(body.authenticated).toBe(true);
+    expect('schoolRoles' in body).toBe(false);
+  });
   it('verifies and revokes an existing session even after course integration is disabled', async () => {
     vi.stubEnv('NUNI_CLASSROOM_ENABLED', 'false');
     const value = session();

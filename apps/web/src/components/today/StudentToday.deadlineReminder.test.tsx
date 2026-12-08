@@ -13,11 +13,25 @@ const scopeKey = JSON.stringify(['school:uid-a', 'pu', 'uid-a']);
 const workspaceId = 'cw_12345678-1234-1234-1234-123456789abc';
 const request = vi.fn<typeof fetch>();
 function receipt(schoolId = 'pu') {
-  return { workspaceId, membershipActive: true, memberRole: 'student', status: 'reviewed', course: {
-    workspaceId, schoolId, id: 'ccd_12345678-1234-1234-1234-123456789abc', version: 1,
-    verification: 'administrator-reviewed', academicYear: '115', semester: '1', courseCode: 'CS301',
-    className: '三甲', teacher: '老師', title: '已審查課程',
-  } };
+  return {
+    workspaceId,
+    membershipActive: true,
+    memberRole: 'student',
+    status: 'reviewed',
+    course: {
+      workspaceId,
+      schoolId,
+      id: 'ccd_12345678-1234-1234-1234-123456789abc',
+      version: 1,
+      verification: 'administrator-reviewed',
+      academicYear: '115',
+      semester: '1',
+      courseCode: 'CS301',
+      className: '三甲',
+      teacher: '老師',
+      title: '已審查課程',
+    },
+  };
 }
 const REMINDER = 'today-priority-reminder';
 
@@ -77,7 +91,10 @@ beforeEach(() => {
   request.mockReset();
   vi.stubGlobal('fetch', request);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it('shows one reminder before the lists and opens the original work with its campus', () => {
   render(today());
@@ -86,8 +103,13 @@ it('shows one reminder before the lists and opens the original work with its cam
   expect(reminder.textContent).toContain('作業三 繳交');
   expect(reminder.textContent).toContain('11:00');
   expect(reminder.textContent).toContain('資料庫系統');
+  // It qualifies the 「下一件事」 card and comes before the lists.
   expect(
-    reminder.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
+    screen.getByTestId('next-action').compareDocumentPosition(reminder) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    reminder.compareDocumentPosition(screen.getByTestId('today-classes')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   const link = within(reminder).getByRole('link', { name: /前往這份作業：作業三 繳交/ });
@@ -96,12 +118,24 @@ it('shows one reminder before the lists and opens the original work with its cam
   expect(document.activeElement).toBe(link);
 });
 
-function platform(accountId = 'account-a', schoolId = 'pu', overrides: Partial<ComponentProps<typeof StudentToday>> = {}) {
+function platform(
+  accountId = 'account-a',
+  schoolId = 'pu',
+  overrides: Partial<ComponentProps<typeof StudentToday>> = {},
+) {
   return today({
     scopeKey: JSON.stringify([`platform:${accountId}`, schoolId, 'uid-a']),
-    campusSearch: 'campus=' + schoolId, timetableSchoolId: schoolId,
+    campusSearch: 'campus=' + schoolId,
+    timetableSchoolId: schoolId,
     platformSession: { accountId, context: accountId + '-session' },
-    todos: [todo({ schoolId: undefined, id: workspaceId + ':q1', courseId: workspaceId, href: '/classroom/course/' + workspaceId + '#quiz-q1' })],
+    todos: [
+      todo({
+        schoolId: undefined,
+        id: workspaceId + ':q1',
+        courseId: workspaceId,
+        href: '/classroom/course/' + workspaceId + '#quiz-q1',
+      }),
+    ],
     ...overrides,
   });
 }
@@ -111,49 +145,69 @@ it('uses the reviewed student workspace and the original quiz anchor for a platf
   render(platform());
   expect(screen.queryByTestId(REMINDER)).toBeNull();
   const reminder = await screen.findByTestId(REMINDER);
-  expect(within(reminder).getByRole('link', { name: /前往這份測驗/ }).getAttribute('href'))
-    .toBe('/classroom/course/' + workspaceId + '?campus=pu#quiz-q1');
+  expect(
+    within(reminder)
+      .getByRole('link', { name: /前往這份測驗/ })
+      .getAttribute('href'),
+  ).toBe('/classroom/course/' + workspaceId + '?campus=pu#quiz-q1');
   expect(request).toHaveBeenCalledTimes(1);
-  expect(request).toHaveBeenCalledWith('/api/nuni/course-access/workspace-course', expect.objectContaining({
-    method: 'POST', headers: expect.objectContaining({ 'X-Campus-Session': 'account-a-session' }),
-    body: JSON.stringify({ workspaceId, schoolId: 'pu' }),
-  }));
+  expect(request).toHaveBeenCalledWith(
+    '/api/nuni/course-access/workspace-course',
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ 'X-Campus-Session': 'account-a-session' }),
+      body: JSON.stringify({ workspaceId, schoolId: 'pu' }),
+    }),
+  );
 });
 
-it.each(['account', 'school', 'refresh'] as const)('ignores a previous platform receipt after %s changes', async change => {
-  const previous = Promise.withResolvers<Response>();
-  const latest = Promise.withResolvers<Response>();
-  request.mockReturnValueOnce(previous.promise).mockReturnValueOnce(latest.promise);
-  const view = render(platform());
-  if (change === 'refresh') view.rerender(platform('account-a', 'pu', { refreshing: true }));
-  const schoolId = change === 'school' ? 'ntu' : 'pu';
-  view.rerender(platform(change === 'account' ? 'account-b' : 'account-a', schoolId));
-  await act(async () => previous.resolve(Response.json(receipt())));
-  expect(screen.queryByTestId(REMINDER)).toBeNull();
-  await act(async () => latest.resolve(Response.json(receipt(schoolId))));
-  expect(screen.getByTestId(REMINDER)).toBeTruthy();
-  expect(request).toHaveBeenCalledTimes(2);
-});
+it.each(['account', 'school', 'refresh'] as const)(
+  'ignores a previous platform receipt after %s changes',
+  async (change) => {
+    const previous = Promise.withResolvers<Response>();
+    const latest = Promise.withResolvers<Response>();
+    request.mockReturnValueOnce(previous.promise).mockReturnValueOnce(latest.promise);
+    const view = render(platform());
+    if (change === 'refresh') view.rerender(platform('account-a', 'pu', { refreshing: true }));
+    const schoolId = change === 'school' ? 'ntu' : 'pu';
+    view.rerender(platform(change === 'account' ? 'account-b' : 'account-a', schoolId));
+    await act(async () => previous.resolve(Response.json(receipt())));
+    expect(screen.queryByTestId(REMINDER)).toBeNull();
+    await act(async () => latest.resolve(Response.json(receipt(schoolId))));
+    expect(screen.getByTestId(REMINDER)).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+  },
+);
 
 it.each(['unreviewed', 'other school', 'other workspace', 'teacher', 'revoked', 'failed'])(
-  'withholds the platform reminder on %s verification', async state => {
+  'withholds the platform reminder on %s verification',
+  async (state) => {
     const response = Promise.withResolvers<Response>();
     request.mockReturnValue(response.promise);
     render(platform());
     const reviewed = receipt();
-    const body = state === 'unreviewed' ? { ...reviewed, status: 'unreviewed', course: null }
-      : state === 'other school' ? receipt('ntu')
-      : state === 'other workspace' ? { ...reviewed, workspaceId: 'wrong-workspace' }
-      : state === 'teacher' ? { ...reviewed, memberRole: 'owner-teacher' }
-      : { ...reviewed, membershipActive: false };
-    await act(async () => response.resolve(Response.json(body, { status: state === 'failed' ? 503 : 200 })));
+    const body =
+      state === 'unreviewed'
+        ? { ...reviewed, status: 'unreviewed', course: null }
+        : state === 'other school'
+          ? receipt('ntu')
+          : state === 'other workspace'
+            ? { ...reviewed, workspaceId: 'wrong-workspace' }
+            : state === 'teacher'
+              ? { ...reviewed, memberRole: 'owner-teacher' }
+              : { ...reviewed, membershipActive: false };
+    await act(async () =>
+      response.resolve(Response.json(body, { status: state === 'failed' ? 503 : 200 })),
+    );
     expect(request).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId(REMINDER)).toBeNull();
   },
 );
 
 it('does not request workspace evidence for another account or a non-conflicting deadline', () => {
-  const view = render(platform('account-a', 'pu', { platformSession: { accountId: 'account-b', context: 'other' } }));
+  const view = render(
+    platform('account-a', 'pu', { platformSession: { accountId: 'account-b', context: 'other' } }),
+  );
   expect(screen.queryByTestId(REMINDER)).toBeNull();
   view.rerender(platform('account-a', 'pu', { classes: [] }));
   expect(screen.queryByTestId(REMINDER)).toBeNull();
@@ -178,9 +232,11 @@ it('withdraws an already verified reminder immediately when a refreshed workspac
 });
 
 it('drops other schools before ranking Firebase work and requires the timetable owner to match the school account', () => {
-  const view = render(today({ todos: [
-    todo({ schoolId: 'ntu', title: '他校作業', dueAt: now.getTime() + 60000 }), todo(),
-  ] }));
+  const view = render(
+    today({
+      todos: [todo({ schoolId: 'ntu', title: '他校作業', dueAt: now.getTime() + 60000 }), todo()],
+    }),
+  );
   expect(within(screen.getByTestId(REMINDER)).getByText('作業三 繳交')).toBeTruthy();
   view.rerender(today({ scopeKey: JSON.stringify(['school:uid-a', 'pu', 'uid-b']) }));
   expect(screen.queryByTestId(REMINDER)).toBeNull();
@@ -280,13 +336,24 @@ it('withdraws the reminder when the page fails, signs out, or refreshes, and ret
 });
 
 it('does not let an invalid earlier work anchor suppress a later valid class-time reminder', () => {
-  render(today({ todos: [
-    todo({ id: 'cs-db:bad', title: '無法驗證的作業', href: '/course/cs-db#material-bad',
-      dueAt: Date.parse('2026-10-25T10:30:00+08:00') }),
-    todo({ title: '有效測驗', href: '/course/cs-db#quiz-hw-3' }),
-  ] }));
+  render(
+    today({
+      todos: [
+        todo({
+          id: 'cs-db:bad',
+          title: '無法驗證的作業',
+          href: '/course/cs-db#material-bad',
+          dueAt: Date.parse('2026-10-25T10:30:00+08:00'),
+        }),
+        todo({ title: '有效測驗', href: '/course/cs-db#quiz-hw-3' }),
+      ],
+    }),
+  );
   const reminder = screen.getByTestId(REMINDER);
-  expect(within(reminder).getByRole('link', { name: /前往這份測驗：有效測驗/ }).getAttribute('href'))
-    .toBe('/course/cs-db?campus=pu#quiz-hw-3');
+  expect(
+    within(reminder)
+      .getByRole('link', { name: /前往這份測驗：有效測驗/ })
+      .getAttribute('href'),
+  ).toBe('/course/cs-db?campus=pu#quiz-hw-3');
   expect(reminder.textContent).not.toContain('無法驗證的作業');
 });

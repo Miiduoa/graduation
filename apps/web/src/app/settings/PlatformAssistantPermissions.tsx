@@ -1,7 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
   PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS,
@@ -12,6 +19,7 @@ import {
 } from '@campus/shared/src/platformAssistantPermissions';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
+import { SaveBar, saveStateOf } from './SaveBar';
 import styles from './settings.module.css';
 
 const CHANGE_KEY = 'nuni.platform.assistant-permissions-changed';
@@ -22,11 +30,52 @@ function samePermissions(a: PlatformAssistantPermissions, b: PlatformAssistantPe
   );
 }
 
+type PendingDraft = { revision: number; permissions: PlatformAssistantPermissions };
+
+// Settings unmounts a section when another one opens. An unsaved draft
+// outlives the editor for this page, and comes back only while the server
+// still holds the revision it was made from.
+const pendingDrafts = new Map<string, PendingDraft>();
+const draftListeners = new Set<() => void>();
+
+function setPendingDraft(key: string, draft: PendingDraft | null) {
+  if (draft) pendingDrafts.set(key, draft);
+  else if (!pendingDrafts.delete(key)) return;
+  draftListeners.forEach((listener) => listener());
+}
+
+function subscribeDrafts(listener: () => void) {
+  draftListeners.add(listener);
+  return () => {
+    draftListeners.delete(listener);
+  };
+}
+
+function draftScope(auth: ReturnType<typeof useNuniSession>) {
+  return !auth.loading && !auth.pendingLogout && !auth.error && auth.session
+    ? `${auth.session.platformAccountId}:${auth.session.context}`
+    : '';
+}
+
+/** Whether the signed-in Google account has assistant-permission changes that are not saved. */
+export function usePlatformAssistantDraftPending(): boolean {
+  const scope = draftScope(useNuniSession());
+  return useSyncExternalStore(
+    subscribeDrafts,
+    () => scope !== '' && pendingDrafts.has(scope),
+    () => false,
+  );
+}
+
+/** Tests start from a page without unsaved drafts. */
+export function clearPlatformAssistantDrafts() {
+  pendingDrafts.clear();
+  draftListeners.forEach((listener) => listener());
+}
+
 export function PlatformAssistantPermissions({ returnUrl = '/settings?section=assistant' }: { returnUrl?: string }) {
   const auth = useNuniSession();
-  const ready = !auth.loading && !auth.pendingLogout && !auth.error;
-  const scope =
-    ready && auth.session ? `${auth.session.platformAccountId}:${auth.session.context}` : '';
+  const scope = draftScope(auth);
   const currentScope = useRef(scope);
   useLayoutEffect(() => {
     currentScope.current = scope;
@@ -54,7 +103,7 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
   if (!auth.session) {
     return (
       <div className={styles.notice}>
-        <h3>登入後設定 AI 代辦權限</h3>
+        <h3>登入後設定助理權限</h3>
         <p>使用 Google 帳號登入後，即可選擇允許助理代辦的項目。</p>
         <Link className="btn primary" href={loginHref(returnUrl)}>
           前往登入
@@ -65,6 +114,7 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
   return (
     <PlatformAssistantPermissionsEditor
       key={scope}
+      draftKey={scope}
       accountId={auth.session.platformAccountId}
       context={auth.session.context}
       isCurrent={isCurrent}
@@ -73,10 +123,12 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
 }
 
 function PlatformAssistantPermissionsEditor({
+  draftKey,
   accountId,
   context,
   isCurrent,
 }: {
+  draftKey: string;
   accountId: string;
   context: string;
   isCurrent: () => boolean;
@@ -86,6 +138,7 @@ function PlatformAssistantPermissionsEditor({
   const [busy, setBusy] = useState<'load' | 'save' | null>('load');
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [needsReload, setNeedsReload] = useState(false);
   const mounted = useRef(false);
   const lock = useRef(false);
@@ -111,15 +164,21 @@ function PlatformAssistantPermissionsEditor({
     try {
       const next = checked(await browserRequest('assistant-permissions', context));
       if (!current() || run !== generation.current) return;
+      const pending = pendingDrafts.get(draftKey);
+      const restore =
+        pending?.revision === next.revision &&
+        !samePermissions(pending.permissions, next.permissions);
       setSnapshot(next);
-      setDraft(next.permissions);
+      setDraft(restore ? pending.permissions : next.permissions);
+      if (!restore) setPendingDraft(draftKey, null);
       setNeedsReload(false);
+      setUnconfirmed(false);
     } catch {
       if (current() && run === generation.current) {
         setSnapshot(null);
         setDraft(createDefaultPlatformAssistantPermissions());
         setNeedsReload(true);
-        setMessage('暫時無法讀取 AI 代辦權限。請重新讀取後再調整。');
+        setMessage('暫時無法讀取助理權限。請重新讀取後再調整。');
       }
     } finally {
       if (run === generation.current) {
@@ -127,7 +186,7 @@ function PlatformAssistantPermissionsEditor({
         if (current()) setBusy(null);
       }
     }
-  }, [checked, context, current]);
+  }, [checked, context, current, draftKey]);
 
   useEffect(() => {
     mounted.current = true;
@@ -177,6 +236,7 @@ function PlatformAssistantPermissionsEditor({
         throw new Error('Permission save was not confirmed');
       setSnapshot(next);
       setDraft(next.permissions);
+      setPendingDraft(draftKey, null);
       setSaved(true);
       try {
         localStorage.setItem(CHANGE_KEY, crypto.randomUUID());
@@ -185,7 +245,10 @@ function PlatformAssistantPermissionsEditor({
       }
     } catch (error) {
       if (!current() || run !== generation.current) return;
+      // The result is unknown: after re-reading, show what the server holds.
+      setPendingDraft(draftKey, null);
       setNeedsReload(true);
+      setUnconfirmed(true);
       setMessage(
         error instanceof NuniError && error.status === 409
           ? '帳號或權限已變更，這次設定尚未確認。請重新讀取後再調整。'
@@ -201,7 +264,7 @@ function PlatformAssistantPermissionsEditor({
 
   const disabled = busy !== null || !snapshot || needsReload;
   return (
-    <section className={styles.stack} aria-label="Google 帳號 AI 代辦權限">
+    <section className={styles.stack} aria-label="Google 帳號的助理權限">
       <div className={styles.sectionHeading}>
         <h3 className={styles.groupHeading}>Google 帳號的代辦動作</h3>
         <p>選擇允許助理代辦的項目。預設開啟，每次執行仍需確認。</p>
@@ -222,8 +285,16 @@ function PlatformAssistantPermissionsEditor({
               aria-checked={draft[row.key]}
               disabled={disabled}
               onClick={() => {
-                setDraft((previous) => ({ ...previous, [row.key]: !previous[row.key] }));
+                if (!snapshot) return;
+                const next = { ...draft, [row.key]: !draft[row.key] };
+                setDraft(next);
                 setSaved(false);
+                setPendingDraft(
+                  draftKey,
+                  samePermissions(next, snapshot.permissions)
+                    ? null
+                    : { revision: snapshot.revision, permissions: next },
+                );
               }}
             >
               <span />
@@ -231,7 +302,7 @@ function PlatformAssistantPermissionsEditor({
           </div>
         ))}
       </div>
-      {busy === 'load' && <p role="status">正在讀取 AI 代辦權限…</p>}
+      {busy === 'load' && <p role="status">正在讀取助理權限…</p>}
       {message && (
         <div className={styles.notice} role="alert">
           <p>{message}</p>
@@ -240,20 +311,25 @@ function PlatformAssistantPermissionsEditor({
           </button>
         </div>
       )}
-      {saved && <p role="status">AI 代辦權限已儲存。</p>}
-      <div className={styles.actions}>
-        <p>{dirty ? '有尚未儲存的變更。' : '設定會儲存至目前登入的 Google 帳號。'}</p>
+      {/* The alert above offers 重新讀取權限; the bar only reports the state. */}
+      <SaveBar
+        id="platform-assistant-save-status"
+        state={saveStateOf({ saving: busy === 'save', unconfirmed, dirty, saved })}
+        idleText="儲存到目前登入的 Google 帳號。"
+        detail="請重新讀取後檢查，不會自動重送。"
+      >
         <button
           type="button"
           className="btn primary"
+          aria-describedby="platform-assistant-save-status"
           disabled={disabled || !dirty}
           onClick={() => void save()}
         >
-          {busy === 'save' ? '儲存中…' : '儲存 AI 代辦權限'}
+          {busy === 'save' ? '儲存中…' : '儲存 Google 帳號的助理權限'}
         </button>
-      </div>
+      </SaveBar>
       <p className={styles.description}>
-        關閉只影響助理代辦，不會關閉 AI 對話或一般服務。學校帳號的校內權限另行設定。
+        關閉只影響助理代辦，不會關閉 AI 對話或一般服務。
       </p>
     </section>
   );

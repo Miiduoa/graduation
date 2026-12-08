@@ -7,9 +7,13 @@ import styles from './Platform.module.css';
 
 export type ReviewDecision = 'approve' | 'reject';
 
+/** Approving is the common case, so its reason starts filled in and stays editable. */
+export const DEFAULT_APPROVE_REASON = '申請資料核對無誤，同意核准。';
+
 export function ReviewControls({
   subject,
   approveLabel,
+  approveReason = DEFAULT_APPROVE_REASON,
   disabled,
   busy,
   onDecide,
@@ -17,6 +21,7 @@ export function ReviewControls({
 }: {
   subject: string;
   approveLabel: string;
+  approveReason?: string;
   disabled: boolean;
   busy: boolean;
   onDecide: (decision: ReviewDecision, reason: string) => Promise<boolean>;
@@ -38,7 +43,7 @@ export function ReviewControls({
   function choose(next: ReviewDecision) {
     if (disabled) return;
     setDecision(next);
-    setReason('');
+    setReason(next === 'approve' ? approveReason : '');
   }
 
   return (
@@ -61,8 +66,9 @@ export function ReviewControls({
             <div className={styles.reviewConfirmation}>
               <strong>{decision === 'approve' ? '確認核准' : '確認拒絕'}</strong>
               <p>
-                審核對象：{subject}。請核對申請資料並寫下本次決定的實際依據；
-                送出後會變更申請狀態。
+                {decision === 'approve'
+                  ? `即將核准：${subject}。理由可以直接修改。`
+                  : `即將拒絕：${subject}。請寫下拒絕的原因，方便日後查對。`}
               </p>
             </div>
             <Textarea
@@ -74,10 +80,14 @@ export function ReviewControls({
               maxLength={500}
               rows={3}
               autoFocus
-              hint="至少 5 個字，請勿填入不必要的個人資料。"
+              hint="至少 5 個字，會記入操作紀錄。"
             />
             <div className={styles.actions}>
-              <Button type="submit" disabled={disabled || !valid}>
+              <Button
+                type="submit"
+                variant={decision === 'approve' ? 'primary' : 'danger'}
+                disabled={disabled || !valid}
+              >
                 {busy ? '處理中…' : decision === 'approve' ? '確認核准' : '確認拒絕'}
               </Button>
               <Button
@@ -95,7 +105,12 @@ export function ReviewControls({
         </form>
       ) : (
         <div className={styles.actions}>
-          <Button type="button" disabled={disabled} onClick={() => choose('approve')}>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={disabled}
+            onClick={() => choose('approve')}
+          >
             {approveLabel}
           </Button>
           <Button type="button" disabled={disabled} onClick={() => choose('reject')}>

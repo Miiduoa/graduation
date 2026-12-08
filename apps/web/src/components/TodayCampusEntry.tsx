@@ -29,6 +29,7 @@ import { useAuth } from './AuthGuard';
 import { LoginLink } from './LoginLink';
 import { CampusIcon } from './CampusIcon';
 import { QuickCampusEntry } from './QuickCampusEntry';
+import { PublicCampusAnswer } from './PublicCampusAnswer';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { AssistantWorkspaceEntry } from './AssistantWorkspaceEntry';
 import styles from './TodayCampusEntry.module.css';
@@ -303,6 +304,10 @@ function CampusEntryContent({
       <>
         {preparedQuestion && (
           <p className={styles.preparedQuestion}>你的問題：{preparedQuestion}</p>
+        )}
+        {/* Public campus data answers the question first; signing in is only for what comes next. */}
+        {preparedQuestion && campus.status === 'ready' && campus.schoolId && (
+          <PublicCampusAnswer phrase={preparedQuestion} schoolId={campus.schoolId} />
         )}
         {!uid && !session ? (
           <p className={styles.hint}>

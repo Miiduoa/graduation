@@ -1,6 +1,7 @@
 'use client';
 
-import { CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
+import styles from './Skeleton.module.css';
 
 interface SkeletonProps {
   width?: string | number;
@@ -10,22 +11,19 @@ interface SkeletonProps {
   className?: string;
 }
 
+/** A decorative placeholder. Announce loading from the surrounding region, not here. */
 export function Skeleton({
   width = '100%',
   height = '20px',
-  borderRadius = '8px',
+  borderRadius,
   style,
   className,
 }: SkeletonProps) {
   return (
-    <div
-      className={`skeleton ${className ?? ''}`}
-      style={{
-        width,
-        height,
-        borderRadius,
-        ...style,
-      }}
+    <span
+      aria-hidden="true"
+      className={[styles.skeleton, className].filter(Boolean).join(' ')}
+      style={{ width, height, borderRadius, ...style }}
     />
   );
 }
@@ -42,28 +40,21 @@ export function SkeletonText({
   gap?: string | number;
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap }}>
+    <span className={styles.stack} style={{ gap }} aria-hidden="true">
       {Array.from({ length: lines }).map((_, i) => (
         <Skeleton key={i} width={i === lines - 1 ? lastLineWidth : width} height="14px" />
       ))}
-    </div>
+    </span>
   );
 }
 
 export function SkeletonCard() {
   return (
-    <div
-      style={{
-        border: '1px solid var(--border)',
-        background: 'var(--panel)',
-        borderRadius: 'var(--radius-lg)',
-        padding: '20px',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-        <Skeleton width="48px" height="48px" borderRadius="12px" />
-        <div style={{ flex: 1 }}>
-          <Skeleton width="60%" height="16px" style={{ marginBottom: '8px' }} />
+    <div className={styles.card} aria-hidden="true">
+      <div className={styles.cardHead}>
+        <Skeleton width="48px" height="48px" borderRadius="var(--radius-sm)" />
+        <div className={styles.cardHeadText}>
+          <Skeleton width="60%" height="16px" />
           <Skeleton width="40%" height="12px" />
         </div>
       </div>
@@ -74,7 +65,7 @@ export function SkeletonCard() {
 
 export function SkeletonList({ count = 3 }: { count?: number }) {
   return (
-    <div style={{ display: 'grid', gap: '16px' }}>
+    <div className={styles.list} aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (
         <SkeletonCard key={i} />
       ))}
@@ -87,37 +78,20 @@ export function SkeletonAvatar({ size = 40 }: { size?: number }) {
 }
 
 export function SkeletonButton({ width = '100px' }: { width?: string | number }) {
-  return <Skeleton width={width} height="44px" borderRadius="12px" />;
+  return <Skeleton width={width} height="44px" borderRadius="var(--radius-sm)" />;
 }
 
 export function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {
+  const columnStyle = { '--skeleton-columns': columns } as CSSProperties;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${columns}, 1fr)`,
-          gap: '12px',
-          padding: '12px',
-          background: 'var(--panel2)',
-          borderRadius: '8px',
-        }}
-      >
+    <div className={styles.table} aria-hidden="true">
+      <div className={`${styles.tableRow} ${styles.tableHead}`} style={columnStyle}>
         {Array.from({ length: columns }).map((_, i) => (
           <Skeleton key={i} width="80%" height="14px" />
         ))}
       </div>
       {Array.from({ length: rows }).map((_, rowIndex) => (
-        <div
-          key={rowIndex}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: `repeat(${columns}, 1fr)`,
-            gap: '12px',
-            padding: '12px',
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
+        <div key={rowIndex} className={styles.tableRow} style={columnStyle}>
           {Array.from({ length: columns }).map((_, colIndex) => (
             <Skeleton key={colIndex} width={colIndex === 0 ? '90%' : '70%'} height="14px" />
           ))}
