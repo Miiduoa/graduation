@@ -2416,3 +2416,24 @@ it.each([
   expect(body(calls('courses').at(-1)?.[1]).revision).toBe(nextRevision);
   expect(body(calls('sync').at(-1)?.[1]).revision).toBe(nextRevision);
 });
+
+it('reads the selected course exams in the nuni workspace without an external navigation', async () => {
+  fetchMock.mockImplementation(async (url, init) => {
+    const input = body(init);
+    if (input.action === 'exams') return json({ kind: 'course-exams', revision, courseId: 12,
+      fetchedAt: '2026-11-18T00:00:00.000Z', partial: false,
+      exams: [{ id: 44, courseId: 12, courseName: '課程', title: '站內期末測驗', kind: 'exam',
+        opensAt: null, closesAt: null, window: 'closed', attempted: true, attempts: 1,
+        score: '88', scoreStatus: 'available', href: 'https://tronclass.pu.edu.tw/course/12/content' }] });
+    return defaultResponse(url, init);
+  });
+  render(<TronClassWorkspace />);
+  fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
+  fireEvent.click(await screen.findByRole('button', { name: '測驗' }));
+  expect(await screen.findByText('站內期末測驗')).toBeTruthy();
+  expect(screen.getByText(/TronClass 成績 88/)).toBeTruthy();
+  const requests = fetchMock.mock.calls.map(([, init]) => body(init)).filter(value => value.action === 'exams');
+  expect(requests).toEqual([{ action: 'exams', courseId: 12, revision }]);
+  fireEvent.click(screen.getByRole('button', { name: '教材' }));
+  expect(screen.queryByText('站內期末測驗')).toBeNull();
+});
