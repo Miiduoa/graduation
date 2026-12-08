@@ -1,59 +1,109 @@
+/* A quiet disclosure row: specialist entries stay one tap away without
+   competing with the sign-in choices above it. */
 .roles {
   margin-block: 20px;
   border-block: 1px solid var(--border);
 }
+
 .summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 76px;
-  padding: 16px 4px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 4px;
   color: var(--text);
   cursor: pointer;
   list-style: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
+
 .summary::-webkit-details-marker {
   display: none;
 }
+
 .summary strong {
-  font-size: 15px;
+  font-size: var(--font-body-sm-size);
   font-weight: 600;
 }
+
+/* Disclosure chevron: down when closed, up when open. */
 .summary > svg {
   flex-shrink: 0;
-  transition: transform 160ms ease;
+  color: var(--muted);
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
+
 .roles[open] > .summary > svg {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
 }
+
 .roles ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 0 24px;
   list-style: none;
   margin: 0;
-  padding: 0 4px 20px;
+  padding: 0 0 12px;
 }
+
 .roles li {
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
+
+/* Internal destinations: full-width rows with a trailing chevron. */
 .roles a {
   display: flex;
   align-items: center;
-  min-height: 52px;
-  padding-block: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 4px;
   color: var(--text);
+  font-size: var(--font-body-sm-size);
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
+
+.roles a::after {
+  content: '';
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 4px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+@media (hover: hover) {
+  .summary:hover,
+  .roles a:hover {
+    background: var(--panel);
+  }
+}
+
+.summary:active,
+.roles a:active {
+  background: var(--panel2);
+}
+
 .roles :is(a, summary):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .summary > svg {
+  .summary,
+  .summary > svg,
+  .roles a {
     transition: none;
   }
+}
+
+:global(:root[data-reduced-motion='true']) :is(.summary, .summary > svg, .roles a) {
+  transition: none;
 }

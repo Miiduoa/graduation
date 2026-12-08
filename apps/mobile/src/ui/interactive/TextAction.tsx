@@ -1,8 +1,13 @@
 import React from 'react';
-import { Pressable, Text } from 'react-native';
+import { Text } from 'react-native';
 import { theme } from '../theme';
 import { useThemeVersion } from '../useThemeStyleSheet';
+import { ActionPressable } from './ActionPressable';
 
+/**
+ * Plain text action. Text links dim while pressed (the platform convention for
+ * borderless buttons) instead of scaling, and keep a 44pt touch height.
+ */
 export function TextAction({
   label,
   onPress,
@@ -21,20 +26,22 @@ export function TextAction({
   useThemeVersion();
   const color = tone === 'neutral' ? theme.colors.textSecondary : theme.colors[tone];
   return (
-    <Pressable
+    <ActionPressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      pressScale={1}
+      hitSlop={{ left: 8, right: 8 }}
       style={({ pressed }) => ({
         minHeight: 44,
         justifyContent: 'center',
         alignSelf: 'flex-start',
-        opacity: disabled ? 0.45 : pressed ? 0.65 : 1,
+        opacity: disabled ? 0.45 : pressed ? 0.6 : 1,
       })}
     >
       <Text style={{ color, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
+    </ActionPressable>
   );
 }
