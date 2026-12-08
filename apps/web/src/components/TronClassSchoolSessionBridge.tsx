@@ -6,6 +6,7 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { NuniError } from '@campus/shared/src/nuni';
 import { TronClassSchoolSessionController, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from './AuthGuard';
+import { useTronClassIntegrationEnabled } from './SchoolLmsReadonlyProvider';
 import { getAuth, getDb } from '@/lib/firebase';
 import { useNuniSession } from '@/features/nuni/Session';
 import { createTronClassClient } from '@/lib/tronClassIntegrationClient';
@@ -15,6 +16,7 @@ import { subscribeTronClassConnectionSettled } from '@/lib/tronClassSnapshotCont
 export function TronClassSchoolSessionBridge() {
   const platform = useNuniSession();
   const school = useAuth();
+  const enabled = useTronClassIntegrationEnabled();
   const latest = useRef({ platform, school });
   useLayoutEffect(() => { latest.current = { platform, school }; }, [platform, school]);
   const [state, setState] = useState<SchoolSessionBridgeState>({ status: 'idle', message: '' });
@@ -51,7 +53,10 @@ export function TronClassSchoolSessionBridge() {
   const context = session?.context;
   const paused = !school.authReady || platform.loading || !!platform.error;
   const scope = useMemo<SchoolSessionScope | null | undefined>(() => {
-    if (platform.pendingLogout) return null;
+    // Wait for Firebase restoration before cleaning up a disabled bridge.
+    // Returning null first would miss a persisted user restored later.
+    if (!school.authReady) return undefined;
+    if (!enabled || platform.pendingLogout) return null;
     if (paused) return undefined;
     if (!accountId || !context) return null;
     const current = () => {
@@ -80,15 +85,15 @@ export function TronClassSchoolSessionBridge() {
         return value;
       },
     };
-  }, [accountId, context, paused, platform.pendingLogout]);
+  }, [accountId, context, enabled, paused, platform.pendingLogout, school.authReady]);
   useLayoutEffect(() => { controller.current?.setScope(scope); }, [scope]);
   useEffect(() => {
-    if (!accountId || !context) return;
+    if (!enabled || !accountId || !context) return;
     return subscribeTronClassConnectionSettled(
       { kind: 'platform', accountId, context, schoolId: 'pu' },
       () => controller.current?.connectionChanged(),
     );
-  }, [accountId, context]);
+  }, [accountId, context, enabled]);
   useEffect(() => {
     const visible = () => {
       if (document.visibilityState === 'visible') void controller.current?.refresh();
@@ -96,7 +101,7 @@ export function TronClassSchoolSessionBridge() {
     document.addEventListener('visibilitychange', visible);
     return () => document.removeEventListener('visibilitychange', visible);
   }, []);
-  if (paused || platform.pendingLogout || !accountId || !context ||
+  if (!enabled || paused || platform.pendingLogout || !accountId || !context ||
     (state.status !== 'error' && state.status !== 'unverified')) return null;
   return (
     <section role="alert" aria-label="校園身分同步">

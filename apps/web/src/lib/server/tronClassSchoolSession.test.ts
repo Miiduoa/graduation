@@ -70,7 +70,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 describe('TronClass verified school session', () => {
   it('uses the existing school UID and writes member, profile and grant atomically, with student-card claims', async () => {
     const test = setup();
-    test.store.docs.set(`users/${UID}`, { displayName: '舊姓名', role: 'student', schoolId: 'pu', unrelatedPreference: true });
+    test.store.docs.set(`users/${UID}`, { displayName: '舊姓名', role: 'student', schoolId: 'pu',
+      department: '資訊管理學系', unrelatedPreference: true });
     const response = await test.request();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -81,7 +82,7 @@ describe('TronClass verified school session', () => {
     expect(test.verifyIdentity).toHaveBeenCalledWith(test.bound, { signal: expect.any(AbortSignal) });
     expect(test.store.docs.get(`users/${UID}`)).toMatchObject({
       email: '410000001@pu.edu.tw', studentId: '410000001', schoolId: 'pu', primarySchoolId: 'pu',
-      role: 'student', unrelatedPreference: true,
+      role: 'student', department: '資訊管理學系', unrelatedPreference: true,
     });
     expect(test.store.docs.get(`schools/pu/members/${UID}`)).toMatchObject({ status: 'active', role: 'member', studentId: '410000001' });
     expect(test.store.docs.get(GRANT_PATH)).toMatchObject({

@@ -5,6 +5,7 @@ import { sha256 } from 'js-sha256';
 import { AuthProvider, useAuth } from './AuthGuard';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
+import { TronClassIntegrationProvider } from './SchoolLmsReadonlyProvider';
 
 type TestUser = {
   uid: string;
@@ -64,11 +65,11 @@ function Reader() {
   }, [auth.user, auth.loading]);
   return <output>{auth.loading ? '確認校園身分中' : auth.user?.uid ?? '需要登入學校帳號'}</output>;
 }
-function View() {
+function View({ enabled = true }: { enabled?: boolean }) {
   const owner = fixture.account && !fixture.platformLoading
     ? JSON.stringify([fixture.account, `context-${fixture.account}`]) : null;
   return <AuthProvider><SchoolSessionOwnerContext.Provider value={owner}>
-    <TronClassSchoolSessionBridge /><Reader />
+    <TronClassIntegrationProvider enabled={enabled}><TronClassSchoolSessionBridge /><Reader /></TronClassIntegrationProvider>
   </SchoolSessionOwnerContext.Provider></AuthProvider>;
 }
 beforeEach(() => {
@@ -150,4 +151,15 @@ it('clears a revoked school grant when the live server profile no longer contain
   await screen.findByText('需要登入學校帳號');
   expect(fixture.signOut).toHaveBeenCalledTimes(1);
   expect(reads).toEqual([]);
+});
+
+it('cleans a persisted derived user after auth initializes while integration is disabled, without exposing readers', async () => {
+  fixture.firebase.currentUser = makeUser('pa_b');
+  render(<View enabled={false} />);
+  await screen.findByText('需要登入學校帳號');
+  expect(fixture.signOut).toHaveBeenCalledTimes(1);
+  expect(fixture.status).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(reads).toEqual([]);
+  expect(screen.queryByRole('alert')).toBeNull();
 });

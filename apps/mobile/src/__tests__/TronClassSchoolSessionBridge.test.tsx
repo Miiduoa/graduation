@@ -1,5 +1,6 @@
 import React from 'react';
 import { sha256 } from 'js-sha256';
+import Constants from 'expo-constants';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { TronClassSchoolSessionBridge } from '../components/TronClassSchoolSessionBridge';
 
@@ -43,6 +44,7 @@ function receipt(account = 'a') {
 const connection = { schoolId: 'pu', connected: true, revision, account: 'account-a', userName: 'Student', studentKey: null, expiresAt: new Date(expiresAt).toISOString() };
 beforeEach(() => {
   mockAccount = 'a'; mockCurrentUser = null; mockConnection = null;
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockRefresh.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset().mockImplementation(async () => { mockCurrentUser = null; });
   mockSignIn.mockReset().mockImplementation(async (_auth: unknown, token: string) => {
@@ -105,4 +107,42 @@ test('a role verification failure offers a manual retry without re-binding', asy
   expect(mockSignIn).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: '重新確認校園身分' }));
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+});
+
+test.each([false, undefined])('does not call TronClass or show an alert when both App feature flags are %s', async enabled => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: enabled, tronClassWorkspaceEnabled: enabled });
+  const view = render(<TronClassSchoolSessionBridge />);
+  await act(async () => {});
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(mockSignIn).not.toHaveBeenCalled();
+  expect(view.queryByRole('alert')).toBeNull();
+});
+
+test('permits the release student workspace when the legacy data adapter is disabled', async () => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true });
+  render(<TronClassSchoolSessionBridge />);
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockRequest).toHaveBeenCalledWith('tronclass/school-session', 'context-a', { expectedRevision: revision }, undefined, undefined, expect.any(AbortSignal));
+});
+
+test('clears a derived App session and keeps the platform transport idle when the feature is disabled', async () => {
+  const view = render(<TronClassSchoolSessionBridge />);
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  mockRequest.mockClear();
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false });
+  view.rerender(<TronClassSchoolSessionBridge />);
+  await waitFor(() => expect(mockCurrentUser).toBeNull());
+  expect(mockSignOut).toHaveBeenCalledTimes(1);
+  expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('keeps an independent App school session when the feature is disabled', async () => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false });
+  const user = { uid: 'independent', getIdTokenResult: jest.fn(async () => ({ claims: { schoolId: 'pu', role: 'student' } })) };
+  mockCurrentUser = user;
+  render(<TronClassSchoolSessionBridge />);
+  await waitFor(() => expect(user.getIdTokenResult).toHaveBeenCalled());
+  expect(mockCurrentUser).toBe(user);
+  expect(mockSignOut).not.toHaveBeenCalled();
+  expect(mockRequest).not.toHaveBeenCalled();
 });

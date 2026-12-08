@@ -20,6 +20,9 @@ import {
   type NuniMembershipRequest,
 } from '@campus/shared/src/nuniAccount';
 import { NuniError } from '@campus/shared/src/nuni';
+import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
+import { useAuth } from '../state/auth';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { useNuniSession } from '../state/nuniSession';
 import {
   NuniDraftProvider, NuniDraftScopeStore, useNuniDraftScope, useNuniDraftState, type NuniDraftScope,
@@ -66,9 +69,11 @@ function Action({
 function MembershipRequest({
   onConfirmed,
   disabled,
+  otherSchool,
 }: {
   onConfirmed: () => void;
   disabled: boolean;
+  otherSchool: boolean;
 }) {
   const auth = useNuniSession();
   const context = auth.session!.context;
@@ -151,10 +156,7 @@ function MembershipRequest({
   return (
     <View style={s.panel}>
       <Text accessibilityRole="header" style={s.title}>
-        申請學校資格
-      </Text>
-      <Text style={s.body}>
-        填入學校配發的信箱，送交學校驗證。這一步不會取得學生、教師或管理權限。
+        {otherSchool ? '申請其他學校資格' : '申請學校資格'}
       </Text>
       <TextInput
         accessibilityLabel="學校配發信箱"
@@ -179,7 +181,7 @@ function MembershipRequest({
         </Text>
       ) : null}
       <Action
-        label={busy ? '正在送出…' : retry ? '重試確認申請' : '申請學校資格'}
+        label={busy ? '正在送出…' : retry ? '重試確認申請' : otherSchool ? '申請其他學校資格' : '申請學校資格'}
         disabled={disabled || busy || (!retry && !email.trim())}
         onPress={() => void send()}
       />
@@ -189,6 +191,8 @@ function MembershipRequest({
 
 function Account({ onLogout }: { onLogout: () => void }) {
   const auth = useNuniSession();
+  const school = useAuth();
+  const schoolScope = React.useContext(SchoolSessionOwnerContext);
   const context = auth.session!.context;
   const request = auth.request;
   const s = useThemeStyleSheet(createStyles);
@@ -196,6 +200,9 @@ function Account({ onLogout }: { onLogout: () => void }) {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [linkError, setLinkError] = useState('');
+  const [membershipSessionExpired, setMembershipSessionExpired] = useState(false);
+  const hasVerifiedSchool = !membershipSessionExpired && !auth.loading && !auth.error &&
+    !auth.pendingLogout && !school.loading && hasAdmittedTronClassSchoolSession(school.user, schoolScope);
 
   useEffect(() => {
     let current = true;
@@ -204,10 +211,17 @@ function Account({ onLogout }: { onLogout: () => void }) {
     void request('memberships', context)
       .then(parseNuniMemberships)
       .then((value) => {
-        if (current) setMemberships(value);
+        if (current) {
+          setMemberships(value);
+          setMembershipSessionExpired(false);
+        }
       })
-      .catch(() => {
-        if (current) setError('目前無法確認學校資格，請重新讀取。');
+      .catch((failure) => {
+        if (current) {
+          if (failure instanceof NuniError && (failure.status === 401 || failure.code === 'SESSION_CHANGED'))
+            setMembershipSessionExpired(true);
+          setError('目前無法確認學校資格，請重新讀取。');
+        }
       });
     return () => {
       current = false;
@@ -233,9 +247,12 @@ function Account({ onLogout }: { onLogout: () => void }) {
         <Text accessibilityRole="header" style={s.title}>
           學校資格
         </Text>
-        <Text style={s.body}>
-          瀏覽哪所學校不會改變你的資格。教師、店家與管理權限依各服務實際授權。
-        </Text>
+        {hasVerifiedSchool && (
+          <View style={s.membership} accessibilityLabel="已連結的學校帳號">
+            <Text style={s.title}>靜宜大學</Text>
+            <Text style={s.body}>已連結・已驗證</Text>
+          </View>
+        )}
         {error ? (
           <>
             <Text accessibilityRole="alert" style={s.error}>
@@ -249,7 +266,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
             <Text style={s.body}>正在讀取學校資格…</Text>
           </View>
         ) : memberships.length === 0 ? (
-          <Text style={s.body}>目前沒有學校資格紀錄。你仍可加入獨立課程；學校服務需另外驗證。</Text>
+          hasVerifiedSchool ? null : <Text style={s.body}>目前沒有學校資格紀錄。</Text>
         ) : (
           memberships.map((membership) => (
             <View key={membership.membershipId} style={s.membership}>
@@ -262,6 +279,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
       </View>
       <MembershipRequest
         disabled={!!error || memberships === null}
+        otherSchool={hasVerifiedSchool}
         onConfirmed={() => setRevision((value) => value + 1)}
       />
       {auth.session!.isPlatformOperator ? (

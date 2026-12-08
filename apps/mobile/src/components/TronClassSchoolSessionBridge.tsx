@@ -7,6 +7,7 @@ import { getAuthInstance, getDb, hasUsableFirebaseConfig } from '../firebase';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { parseNativeTronClassConnection } from '../services/tronClassIntegration';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { readTronClassCoursework, subscribeTronClassCoursework } from '../services/tronClassCourseworkStore';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
@@ -16,6 +17,7 @@ export function TronClassSchoolSessionBridge() {
   useThemeVersion();
   const platform = useNuniSession();
   const school = useAuth();
+  const enabled = isTronClassDataFetchEnabled('student-workspace');
   const latest = useRef({ platform, school });
   useLayoutEffect(() => { latest.current = { platform, school }; }, [platform, school]);
   const [state, setState] = useState<SchoolSessionBridgeState>({ status: 'idle', message: '' });
@@ -48,7 +50,8 @@ export function TronClassSchoolSessionBridge() {
   const paused = !school.authReady || platform.loading || !!platform.error;
   const scope = useMemo<SchoolSessionScope | null | undefined>(() => {
     if (!hasUsableFirebaseConfig()) return undefined;
-    if (platform.pendingLogout) return null;
+    if (!school.authReady) return undefined;
+    if (!enabled || platform.pendingLogout) return null;
     if (paused) return undefined;
     if (!accountId || !context) return null;
     const current = () => {
@@ -68,10 +71,10 @@ export function TronClassSchoolSessionBridge() {
         'tronclass/school-session', context, { expectedRevision }, undefined, undefined, signal,
       ),
     };
-  }, [accountId, context, paused, platform.pendingLogout]);
+  }, [accountId, context, enabled, paused, platform.pendingLogout, school.authReady]);
   useLayoutEffect(() => { controller.current?.setScope(scope); }, [scope]);
   useEffect(() => {
-    if (!accountId) return;
+    if (!enabled || !accountId) return;
     const owner = `platform:${accountId}`;
     let previous: string | null = null;
     return subscribeTronClassCoursework(() => {
@@ -82,14 +85,14 @@ export function TronClassSchoolSessionBridge() {
       previous = fingerprint;
       controller.current?.connectionChanged();
     });
-  }, [accountId]);
+  }, [accountId, enabled]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', value => {
       if (value === 'active') void controller.current?.refresh();
     });
     return () => subscription.remove();
   }, []);
-  if (!hasUsableFirebaseConfig() || paused || platform.pendingLogout || !accountId || !context ||
+  if (!hasUsableFirebaseConfig() || !enabled || paused || platform.pendingLogout || !accountId || !context ||
     (state.status !== 'error' && state.status !== 'unverified')) return null;
   return (
     <View accessibilityLiveRegion="polite" style={{ backgroundColor: theme.colors.bg, padding: 16, gap: 8 }}>

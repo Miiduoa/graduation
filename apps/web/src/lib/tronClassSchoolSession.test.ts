@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from 'js-sha256';
 import {
-  canReadSchoolSession, parseTronClassSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending,
+  canReadSchoolSession, hasAdmittedTronClassSchoolSession, parseTronClassSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending,
   TronClassSchoolSessionController, type SchoolSessionScope, type SchoolSessionUser,
 } from '@campus/shared/src/tronClassSchoolSession';
 
@@ -66,6 +66,9 @@ describe('TronClass school session bridge', () => {
     expect(f.refresh).toHaveBeenCalledTimes(1);
     expect(f.changes).toHaveBeenLastCalledWith({ status: 'ready', message: '' });
     expect(readHiddenSchoolSessionUsers()).not.toContain('school-a');
+    expect(hasAdmittedTronClassSchoolSession(f.current(), 'a:context')).toBe(true);
+    expect(hasAdmittedTronClassSchoolSession(f.current(), 'b:context')).toBe(false);
+    expect(hasAdmittedTronClassSchoolSession(f.current(), null)).toBe(false);
     await f.controller.refresh();
     expect(f.signIn).toHaveBeenCalledTimes(1);
   });
@@ -115,6 +118,7 @@ describe('TronClass school session bridge', () => {
 
   it('keeps independent school login intact during platform logout', async () => {
     const initial = user('independent', null);
+    expect(hasAdmittedTronClassSchoolSession(initial, 'a:context')).toBe(false);
     const f = fixture(initial);
     f.controller.setScope(null);
     await f.controller.refresh(true);

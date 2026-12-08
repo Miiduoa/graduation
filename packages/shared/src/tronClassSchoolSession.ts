@@ -53,6 +53,10 @@ export const readSchoolSessionPending = () => pendingControllers.size > 0;
 export const readServerSchoolSessionPending = () => false;
 export const canReadSchoolSession = (user: SchoolSessionUser, scopeKey: string | null) =>
   !classifiedUsers.get(user) || (!!scopeKey && admittedUsers.get(user) === scopeKey);
+/** Display only: an admitted TronClass identity for this exact platform account/context. */
+export const hasAdmittedTronClassSchoolSession = (user: SchoolSessionUser | null, scopeKey: string | null) =>
+  !!user && !!scopeKey && classifiedUsers.get(user) === true &&
+  admittedUsers.get(user) === scopeKey && !hiddenUsers.includes(user.uid);
 const EMPTY: readonly string[] = [];
 export function subscribeSchoolSessionVisibility(listener: () => void) {
   visibilityListeners.add(listener);

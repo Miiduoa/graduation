@@ -1,0 +1,103 @@
+"""Verify the browser fixture's school-session contract and concurrent read barriers."""
+import asyncio
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
+
+
+with tempfile.TemporaryDirectory() as output, patch.dict(os.environ, {'TRONCLASS_BROWSER_OUTPUT': output}):
+    spec = importlib.util.spec_from_file_location('tronclass_browser_checks', Path(__file__).with_name('check-browser.py'))
+    checks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checks)
+
+
+ORIGIN = 'http://127.0.0.1:4173'
+
+
+def route(path='/api/tronclass/school-session', *, body=None, method='POST', context='b' * 43, page=None):
+    return SimpleNamespace(
+        request=SimpleNamespace(url=ORIGIN + path, method=method,
+            headers={'x-campus-session': context}, post_data_json=body,
+            frame=SimpleNamespace(page=page)),
+        fulfill=AsyncMock(), abort=AsyncMock(), continue_=AsyncMock())
+
+
+class SchoolSessionFixtureContract(unittest.IsolatedAsyncioTestCase):
+    async def test_course_role_is_explicitly_unverified_without_a_firebase_credential(self):
+        fixture = checks.Fixture('flow', ORIGIN)
+        request = route(body={'expectedRevision': checks.REVISION})
+        await fixture.handle(request)
+        request.fulfill.assert_awaited_once_with(status=403,
+            json={'error': 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED'})
+        self.assertEqual(fixture.school_session_reads, [dict(tab=None,
+            revision=checks.REVISION, status=403, error='TRONCLASS_CAMPUS_ROLE_UNVERIFIED')])
+        self.assertFalse(fixture.actions)
+        self.assertFalse(fixture.unhandled)
+
+    async def test_requires_the_platform_context_and_only_the_expected_revision(self):
+        for mode, kwargs in [
+            ('guest', {}),
+            ('flow', {'method': 'GET'}),
+            ('flow', {'context': 'wrong-context'}),
+            ('flow', {'body': {'expectedRevision': checks.REVISION, 'role': 'student'}}),
+            ('flow', {'body': {'expectedRevision': 42}}),
+        ]:
+            with self.subTest(mode=mode, kwargs=kwargs):
+                fixture = checks.Fixture(mode, ORIGIN)
+                request = route(**{'body': {'expectedRevision': checks.REVISION}, **kwargs})
+                with self.assertRaises(AssertionError):
+                    await fixture.handle(request)
+                request.fulfill.assert_not_awaited()
+                self.assertFalse(fixture.school_session_reads)
+
+    async def test_binding_change_and_disconnect_keep_the_server_error_contract(self):
+        fixture = checks.Fixture('flow', ORIGIN)
+        stale = route(body={'expectedRevision': 'c' * 32})
+        await fixture.handle(stale)
+        stale.fulfill.assert_awaited_once_with(status=409, json={'error': 'TRONCLASS_BINDING_CHANGED'})
+        fixture.connected = False
+        disconnected = route(body={'expectedRevision': checks.REVISION})
+        await fixture.handle(disconnected)
+        disconnected.fulfill.assert_awaited_once_with(status=401, json={'error': 'TRONCLASS_RECONNECT_REQUIRED'})
+
+    async def test_status_barrier_holds_both_consumers_only_in_the_selected_tab(self):
+        fixture = checks.Fixture('two-tabs', ORIGIN)
+        observer, mutator = object(), object()
+        fixture.tabs = {observer: {'name': 'observer'}, mutator: {'name': 'mutator'}}
+        fixture.plan_read('status', tag='owner-change', tab='observer', hold_concurrent=True)
+        requests = [route('/api/tronclass', body={'action': 'status'}, page=observer) for _ in range(2)]
+        other_tab = route('/api/tronclass', body={'action': 'status'}, page=mutator)
+        await asyncio.gather(*(fixture.handle(request) for request in [*requests, other_tab]))
+        await fixture.wait_for_read('owner-change')
+        for request in requests:
+            request.fulfill.assert_not_awaited()
+        other_tab.fulfill.assert_awaited_once_with(json=checks.CONNECTION)
+        self.assertEqual(len(fixture.pending_reads['owner-change']), 2)
+        await fixture.release_read('owner-change')
+        for request in requests:
+            request.fulfill.assert_awaited_once_with(json=checks.CONNECTION)
+        self.assertFalse(fixture.pending_reads)
+        self.assertFalse(any(fixture.read_plans.values()))
+        self.assertEqual(len(fixture.read_outcomes), 2)
+
+    async def test_single_course_read_plan_still_releases_only_its_original_request(self):
+        fixture = checks.Fixture('flow', ORIGIN)
+        fixture.plan_read('courses', tag='late-course')
+        first = route('/api/tronclass', body={'action': 'courses'})
+        second = route('/api/tronclass', body={'action': 'courses'})
+        await fixture.handle(first)
+        await fixture.handle(second)
+        first.fulfill.assert_not_awaited()
+        second.fulfill.assert_awaited_once()
+        await fixture.release_read('late-course')
+        first.fulfill.assert_awaited_once()
+        self.assertFalse(fixture.pending_reads)
+        self.assertFalse(any(fixture.read_plans.values()))
+
+
+if __name__ == '__main__':
+    unittest.main()

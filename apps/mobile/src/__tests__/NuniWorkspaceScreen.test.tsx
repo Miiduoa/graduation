@@ -8,8 +8,14 @@ import { safeNavigate } from '../utils/safeNavigate';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { NativeNuniState } from '../services/nuniSessionController';
+import { sha256 } from 'js-sha256';
+import { prepareSchoolSessionUser, TronClassSchoolSessionController, type SchoolSessionUser } from '@campus/shared/src/tronClassSchoolSession';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 
 const mockCapability = jest.fn();
+let mockSchool: { user: SchoolSessionUser | null; loading: boolean } = { user: null, loading: false };
+jest.mock('../state/auth', () => ({ useAuth: () => mockSchool }));
+const schoolControllers: TronClassSchoolSessionController<SchoolSessionUser>[] = [];
 const mockHaptics = {
   enabled: true,
   selection: jest.fn(),
@@ -89,6 +95,7 @@ const membership = (state: string) => ({
   assurance: 'school-verified',
 });
 beforeEach(() => {
+  mockSchool = { user: null, loading: false };
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   mockCapability.mockReturnValue({ available: true });
   mockClearFoodPending.mockReset().mockResolvedValue(undefined);
@@ -104,6 +111,88 @@ beforeEach(() => {
   };
 });
 afterEach(() => jest.restoreAllMocks());
+afterEach(async () => {
+  for (const controller of schoolControllers.splice(0)) {
+    controller.setScope(null);
+    await controller.refresh(true);
+    controller.dispose();
+  }
+});
+
+async function admittedSchool() {
+  const ownerKey = `platform:${principal.platformAccountId}`;
+  const scope = JSON.stringify([principal.platformAccountId, principal.context]);
+  mockSchool.user = {
+    uid: 'pu-410000001',
+    getIdTokenResult: async () => ({ claims: {
+      schoolId: 'pu', schoolIdentitySource: 'tronclass', role: 'student',
+      tronClassOwnerKey: ownerKey, tronClassGrantId: sha256(ownerKey),
+      bindingRevision: 'a'.repeat(32), schoolIdentityExpiresAt: String(Date.now() + 60_000),
+    } }),
+  };
+  await prepareSchoolSessionUser(mockSchool.user, () => true);
+  const controller = new TronClassSchoolSessionController({
+    currentUser: () => mockSchool.user,
+    signIn: async () => { throw new Error('Retained identity does not exchange'); },
+    signOut: async () => { mockSchool.user = null; },
+    verifyExisting: async () => true,
+    refresh: async () => {},
+    changed: () => {},
+  });
+  schoolControllers.push(controller);
+  controller.setScope({
+    key: scope, ownerKey, isCurrent: () => true,
+    status: async () => ({ connected: false, revision: null, account: null, expiresAt: null }),
+    exchange: async () => { throw new Error('No active cookie binding'); },
+  });
+  await controller.refresh(true);
+  return scope;
+}
+
+test('shows the current verified school connection without requesting verification again', async () => {
+  mockAuth.session = principal;
+  const scope = await admittedSchool();
+  const view = render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <NuniWorkspaceScreen route={{ params: { tab: 'account' } }} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  expect(await view.findByText('靜宜大學')).toBeTruthy();
+  expect(view.getByText('已連結・已驗證')).toBeTruthy();
+  expect(view.getByRole('button', { name: '申請其他學校資格' })).toBeTruthy();
+  expect(view.queryByText(/沒有學校資格紀錄|學校服務需另外驗證/)).toBeNull();
+  expect(mockAuth.request.mock.calls.every((call) => call[2] === undefined)).toBe(true);
+});
+
+test('does not carry a verified school badge into a replacement platform session', async () => {
+  mockAuth.session = principal;
+  const scope = await admittedSchool();
+  const content = (value: string) => (
+    <SchoolSessionOwnerContext.Provider value={value}>
+      <NuniWorkspaceScreen route={{ params: { tab: 'account' } }} />
+    </SchoolSessionOwnerContext.Provider>
+  );
+  const view = render(content(scope));
+  await view.findByText('已連結・已驗證');
+  mockAuth.session = { ...principal, context: 'account-b' };
+  view.rerender(content(JSON.stringify([principal.platformAccountId, 'account-b'])));
+  expect(view.queryByText('已連結・已驗證')).toBeNull();
+  await view.findByText('目前沒有學校資格紀錄。');
+  expect(view.getByRole('button', { name: '申請學校資格' })).toBeTruthy();
+});
+
+test('hides the linked school when the platform membership session is rejected', async () => {
+  mockAuth.session = principal;
+  const scope = await admittedSchool();
+  mockAuth.request.mockRejectedValueOnce(new NuniError(401, 'SESSION_EXPIRED'));
+  const view = render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <NuniWorkspaceScreen route={{ params: { tab: 'account' } }} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  await view.findByText('目前無法確認學校資格，請重新讀取。');
+  expect(view.queryByText('已連結・已驗證')).toBeNull();
+});
 
 test('shows registration semantics and catches a failed sign-in instead of leaving an unhandled promise', async () => {
   mockAuth.signIn.mockRejectedValueOnce(new Error('native failure'));

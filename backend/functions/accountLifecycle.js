@@ -17,6 +17,16 @@ async function assertAccountAvailable(db, uid) {
   }
 }
 
+async function isOwnAccountDeletionRetry(db, request) {
+  const uid = request.auth?.uid;
+  if (!uid || request.data?.expectedUserId !== uid ||
+      request.data?.confirmation !== 'DELETE_MY_ACCOUNT') return false;
+  const profile = await db.collection('users').doc(uid).get();
+  // Only the server can set this marker. A disabled account or a client-supplied
+  // flag does not prove that a previously authorized deletion has started.
+  return profile.exists && profile.data()?.accountDeletionInProgress === true;
+}
+
 // This admission check blocks new calls. Handlers with in-flight writes still need
 // to read the account marker inside their transaction to serialize with deletion.
 function createAccountGuardedOnCall({ onCall, getDb }) {
@@ -25,9 +35,20 @@ function createAccountGuardedOnCall({ onCall, getDb }) {
     return onCall(firebaseOptions, async (request, ...args) => {
       // Authentication and input limits can reject a request without reading the account.
       if (preflight) await preflight(request, ...args);
-      if (request.auth) await assertTronClassSchoolSession(getDb(), {
-        ...request.auth.token, uid: request.auth.uid,
-      });
+      if (request.auth) {
+        const db = getDb();
+        try {
+          await assertTronClassSchoolSession(db, { ...request.auth.token, uid: request.auth.uid });
+        } catch (error) {
+          // Deletion closes its school grant before erasing private data. Auth
+          // stays present after cleanup failure so this same owner can retry.
+          // The deletion handler still enforces its recent-login, balance and
+          // ownership checks; no ordinary callable gets this exception.
+          if (!allowClosingAccount || error?.code !== 'unauthenticated' ||
+              error?.details?.reason !== 'school-session' ||
+              !(await isOwnAccountDeletionRetry(db, request))) throw error;
+        }
+      }
       if (!allowClosingAccount) await assertAccountAvailable(getDb(), request.auth?.uid);
       return handler(request, ...args);
     });

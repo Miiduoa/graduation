@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Text } from 'react-native';
 import { act, cleanup, render, waitFor } from '@testing-library/react-native';
 import { sha256 } from 'js-sha256';
+import Constants from 'expo-constants';
 import type { User } from 'firebase/auth';
 import { AuthProvider, useAuth } from '../state/auth';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
@@ -97,6 +98,7 @@ function View() {
 }
 beforeEach(() => {
   mockAccount = 'pa_a'; mockCurrentUser = null; renders.length = 0; reads.length = 0;
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockProfile.mockReset().mockImplementation(async (ref: { path: string }) => ({
     exists: () => true,
     data: () => ref.path.startsWith('users/')
@@ -163,4 +165,16 @@ test('hides and removes an App identity whose live server grant was revoked', as
   await view.findByText('需要登入學校帳號');
   expect(mockSignOut).toHaveBeenCalledTimes(1);
   expect(reads).toEqual([]);
+});
+
+test.each([false, undefined])('removes a restored derived App identity without starting TronClass when the flags are %s', async enabled => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: enabled, tronClassWorkspaceEnabled: enabled });
+  mockCurrentUser = makeUser('pa_b');
+  const view = render(<View />);
+  await view.findByText('需要登入學校帳號');
+  expect(mockSignOut).toHaveBeenCalledTimes(1);
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(mockServerProfile).not.toHaveBeenCalled();
+  expect(reads).toEqual([]);
+  expect(view.queryByRole('alert')).toBeNull();
 });

@@ -1,6 +1,7 @@
 const { FieldValue } = require('firebase-admin/firestore');
 const { createHash } = require('node:crypto');
 const { createDeleteUserAccountHandler, RETAINED_CATEGORIES } = require('./accountDeletion');
+const { createAccountGuardedOnCall } = require('./accountLifecycle');
 const { closeTronClassOwner } = require('./tronClassAccountLifecycle');
 
 const bindingPath = (owner) => `_tronClassBindings/${createHash('sha256').update(owner).digest('hex')}`;
@@ -11,7 +12,7 @@ function addSchoolGrant(state, ownerKey, uid, revision = 'a'.repeat(32)) {
     expiresAt: new Date(NOW + 86_400_000) };
   const grantPath = `_tronClassSchoolGrants/${id}`;
   const userPath = `users/${uid}`, memberPath = `schools/pu/members/${uid}`;
-  state.docs.set(bindingPath(ownerKey), { ownerKey, schoolId: 'pu', state: 'connected', revision, sealedCookies: 'synthetic-school-cookie' });
+  state.docs.set(bindingPath(ownerKey), { ownerKey, schoolId: 'pu', state: 'connected', revision, userId: 57, sealedCookies: 'synthetic-school-cookie' });
   state.docs.set(grantPath, { uid, ...entry, schoolId: 'pu', sourceUserId: 57, verifiedAt: new Date(NOW), state: 'active' });
   for (const path of [userPath, memberPath]) {
     const previous = state.docs.get(path) || {};
@@ -148,6 +149,7 @@ function store(seed = []) {
     return { docs: rows, empty: rows.length === 0, size: rows.length };
   }
   const db = {
+    doc: ref,
     collection: query,
     collectionGroup: (name) => query(name, { group: true }),
     recursiveDelete: async (reference) => {
@@ -542,6 +544,60 @@ test('school-user deletion retains its revoked platform grant until private-owne
   expect(state.docs.has(operationPath)).toBe(false);
   expect(state.docs.has(grant.grantPath)).toBe(false);
   expect(state.auth.deleteUser).toHaveBeenCalledWith(uid);
+});
+
+test.each(['revoked', 'removed'])('the callable boundary lets the same closing owner finish cleanup after its grant was %s', async grantState => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  try {
+    const uid = 'pu-410123456', ownerKey = 'platform:pa_alice';
+    const operationPath = '_tronClassSubmissionOperations/private';
+    const privatePath = `users/${uid}/private/note`;
+    const state = store([
+      [`users/${uid}`, { status: 'active', schoolId: 'pu', role: 'student' }],
+      [operationPath, { ownerKey, content: 'private-work' }],
+      [privatePath, { text: 'private-note' }],
+    ]);
+    const grant = addSchoolGrant(state, ownerKey, uid);
+    const signedRequest = request({}, uid);
+    Object.assign(signedRequest.auth.token, {
+      schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey, tronClassGrantId: grant.id,
+      bindingRevision: grant.entry.bindingRevision, schoolId: 'pu', role: 'student',
+      campusCardStudentId: grant.entry.studentId, schoolIdentityExpiresAt: String(NOW + 86_400_000),
+      firebase: { sign_in_provider: 'custom' },
+    });
+    const guarded = createAccountGuardedOnCall({ onCall: (_options, handler) => handler, getDb: () => state.db });
+    const call = guarded({ allowClosingAccount: true }, state.handler);
+    if (grantState === 'revoked') state.afterQuery(collection => {
+      if (collection === '_tronClassSchoolGrants') state.fail('query', '_tronClassSubmissionOperations');
+    });
+    else state.fail('query', '_tronClassSchoolSubjects');
+    await expect(call(signedRequest)).rejects.toThrow('unavailable');
+    expect(state.docs.get(`users/${uid}`).accountDeletionInProgress).toBe(true);
+    expect(state.docs.get(grant.grantPath)?.state).toBe(grantState === 'revoked' ? 'revoked' : undefined);
+    expect(state.docs.has(privatePath)).toBe(true);
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+    state.afterQuery(null);
+
+    // A revoked school grant still cannot authorize other account operations.
+    const ordinary = jest.fn();
+    await expect(guarded({}, ordinary)(signedRequest)).rejects.toMatchObject({ code: 'unauthenticated' });
+    expect(ordinary).not.toHaveBeenCalled();
+    // The retry exception does not replace the deletion handler's recent-login gate.
+    await expect(call({ ...signedRequest, auth: { ...signedRequest.auth,
+      token: { ...signedRequest.auth.token, auth_time: (NOW - 600_001) / 1000 },
+    } })).rejects.toMatchObject({ details: { reason: 'recent-login' } });
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+
+    await expect(call(signedRequest)).resolves.toMatchObject({ success: true, userId: uid });
+    expect(state.docs.has(operationPath)).toBe(false);
+    expect(state.docs.has(privatePath)).toBe(false);
+    expect(state.docs.has(grant.grantPath)).toBe(false);
+    expect(state.docs.get(bindingPath(ownerKey)).state).toBe('closed');
+    expect(state.auth.deleteUser).toHaveBeenCalledTimes(1);
+    expect(state.auth.deleteUser).toHaveBeenCalledWith(uid);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test('keeps a credential-free closure barrier after a cleanup failure and finishes on retry', async () => {

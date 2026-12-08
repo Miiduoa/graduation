@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { browserRequest } from '@/features/nuni/Session';
 import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 import {
@@ -12,6 +12,9 @@ import {
   type NuniMembership,
 } from '@campus/shared/src/nuniAccount';
 import styles from './NuniAccountPanel.module.css';
+import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
+import { useAuth } from './AuthGuard';
+import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 
 type Result =
   | { status: 'loading' }
@@ -43,7 +46,11 @@ function MembershipScope({
   paused: boolean;
   refreshAccount: () => Promise<void>;
 }) {
+  const school = useAuth();
+  const schoolScope = useContext(SchoolSessionOwnerContext);
   const [result, setResult] = useState<Result>({ status: 'loading' });
+  const hasVerifiedSchool = result.status !== 'expired' && !paused && !school.loading &&
+    hasAdmittedTronClassSchoolSession(school.user, schoolScope);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   const [submissionPending, setSubmissionPending] = useState(false);
@@ -116,7 +123,14 @@ function MembershipScope({
           </button>
         )}
       </div>
-      <p>切換瀏覽校園不會加入該校，也不會取得學生、教師或管理權限；各校資格分別驗證。</p>
+      {hasVerifiedSchool && (
+        <ul className={styles.membershipList} aria-label="已連結的學校帳號">
+          <li>
+            <strong>靜宜大學</strong>
+            <span>已連結・已驗證</span>
+          </li>
+        </ul>
+      )}
       {notice ? <p role="status">{notice}</p> : null}
       {result.status === 'loading' ? (
         <p role="status">正在確認學校資格…</p>
@@ -134,13 +148,13 @@ function MembershipScope({
         </div>
       ) : result.status === 'error' ? (
         <div role="alert">
-          <p>目前無法讀取學校資格，請稍後再試。</p>
+          <p>{hasVerifiedSchool ? '目前無法讀取其他學校資格，請稍後再試。' : '目前無法讀取學校資格，請稍後再試。'}</p>
           <button className="btn" onClick={reload} disabled={paused}>
             重新讀取學校資格
           </button>
         </div>
       ) : result.memberships.length === 0 ? (
-        <p>這個帳號目前沒有學校資格紀錄。已授權的課程與店家服務仍依各自資格提供。</p>
+        hasVerifiedSchool ? null : <p>這個帳號目前沒有學校資格紀錄。</p>
       ) : (
         <ul className={styles.membershipList}>
           {result.memberships.map((membership) => (
@@ -156,6 +170,7 @@ function MembershipScope({
           key={context}
           context={context}
           paused={paused}
+          otherSchool={hasVerifiedSchool}
           onStarted={() => {
             markSubmissionPending(true);
             setNotice('');
@@ -180,6 +195,7 @@ function MembershipScope({
 function MembershipRequestForm({
   context,
   paused,
+  otherSchool,
   onStarted,
   onRejected,
   onSubmitted,
@@ -187,6 +203,7 @@ function MembershipRequestForm({
 }: {
   context: string;
   paused: boolean;
+  otherSchool: boolean;
   onStarted(): void;
   onRejected(): void;
   onSubmitted(message: string): void;
@@ -256,11 +273,10 @@ function MembershipRequestForm({
     <form
       className={styles.membershipForm}
       onSubmit={(event) => void submit(event)}
-      aria-label="申請學校資格"
+      aria-label={otherSchool ? '申請其他學校資格' : '申請學校資格'}
       noValidate
     >
-      <h4>申請學校資格</h4>
-      <p>填寫合作學校配發的信箱。申請由學校驗證，收件後不會直接授予校園身分或權限。</p>
+      <h4>{otherSchool ? '申請其他學校資格' : '申請學校資格'}</h4>
       <label htmlFor={inputId}>學校配發的電子郵件</label>
       <input
         id={inputId}

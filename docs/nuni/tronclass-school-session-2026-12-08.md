@@ -89,3 +89,15 @@ Web Admin SDK wrapper、Functions callable／HTTP 入口與 Firestore rules 使�
 先部署包含 grant 核對與撤銷的 Firestore／Storage rules、Fly Functions，再發布交換 token 的 Web／BFF 與新版 App。既有獨立學校登入不需要 bridge claims，仍使用原授權流程。
 
 本修正以目前校園登入整合分支為基底，需以獨立差異審查後整合，再對整合後的確切 head 執行完整 CI。登入、權限與規則變更仍遵循既有獨立人工審查與正式發布條件；本機測試成功不代表已上線。
+
+## 後續審查修正與帳號頁一致性
+
+PR #1089 的三個審查問題已補上回歸：
+
+- 刪帳中途清理失敗後，只允許已認證的本人、正確刪帳確認與伺服器既有刪帳中標記共同成立時，通過已撤銷 grant 的清除重試。一般操作仍拒絕失效 grant；最近登入時間、財務與管理責任檢查維持原 handler 的限制。測試經過真正 callable wrapper，涵蓋 grant 已撤銷與已刪除兩種情況。
+- 校園 profile writer 在來源省略 `department` 時保留既有系所；來源明確提供字串才更新，新使用者仍使用空字串預設。
+- Web 與 App bridge 遵守既有 TronClass 功能開關。關閉時不查詢或交換身分，待 Firebase 初始化完成後清理橋接登入；獨立學校登入仍保留，已在途的交換也不能遲到套用。
+
+Web 與 App 帳號頁原本只讀平台的學校資格申請清單，因此該清單為空時，即使已取得校園登入仍顯示未驗證。現在另顯示同一平台 owner／context 已完成 admission 的校園身分，並將保留的申請表標示為「申請其他學校資格」。未完成 admission、獨立的另一套學校登入、不同 owner／context，以及平台已拒絕的 session 都不能產生這個已連結狀態。這只是顯示已驗證結果，不建立平台資料庫的 membership 或新增管理權限。
+
+本次追加驗證包含帳號頁、過期 session 與切換帳號回歸；Functions 刪帳／grant guard 3 suites 96 項、Web profile／交換 4 suites 105 項通過。瀏覽器 fixture 也明確模擬未確認全域角色的交換結果，並對並行 status 讀取、換帳號與解除連結保留原有邊界。完整 GitHub CI 需在能與最新主線合併的整合候選上執行；功能差異仍保留在 #1089 供獨立審查，候選驗證不取代正式整合版本的檢查。

@@ -1,10 +1,25 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { sha256 } from 'js-sha256';
 import { NuniError } from '@campus/shared/src/nuni';
+import { prepareSchoolSessionUser, TronClassSchoolSessionController, type SchoolSessionUser } from '@campus/shared/src/tronClassSchoolSession';
 import { AccountMemberships } from './AccountMemberships';
+import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 
-const mocks = vi.hoisted(() => ({ request: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  school: { user: null as SchoolSessionUser | null, loading: false },
+}));
 vi.mock('@/features/nuni/Session', () => ({ browserRequest: mocks.request }));
+vi.mock('./AuthGuard', () => ({ useAuth: () => mocks.school }));
+const controllers: TronClassSchoolSessionController<SchoolSessionUser>[] = [];
+afterEach(async () => {
+  for (const controller of controllers.splice(0)) {
+    controller.setScope(null);
+    await controller.refresh(true);
+    controller.dispose();
+  }
+});
 const receipt = {
   membershipId: 'pm_11111111-1111-4111-8111-111111111111',
   tenantId: 'school-a',
@@ -23,9 +38,94 @@ function deferred<T>() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.school = { user: null, loading: false };
   mocks.request.mockImplementation(async (_path, _context, input) =>
     input ? receipt : { memberships: [] },
   );
+});
+
+async function admittedSchool() {
+  const ownerKey = 'platform:account-a';
+  const scope = JSON.stringify(['account-a', 'context-a']);
+  mocks.school.user = {
+    uid: 'pu-410000001',
+    getIdTokenResult: async () => ({ claims: {
+      schoolId: 'pu', schoolIdentitySource: 'tronclass', role: 'student',
+      tronClassOwnerKey: ownerKey, tronClassGrantId: sha256(ownerKey),
+      bindingRevision: 'a'.repeat(32), schoolIdentityExpiresAt: String(Date.now() + 60_000),
+    } }),
+  };
+  await prepareSchoolSessionUser(mocks.school.user, () => true);
+  const controller = new TronClassSchoolSessionController({
+    currentUser: () => mocks.school.user,
+    signIn: async () => { throw new Error('Retained identity does not exchange'); },
+    signOut: async () => { mocks.school.user = null; },
+    verifyExisting: async () => true,
+    refresh: async () => {},
+    changed: () => {},
+  });
+  controllers.push(controller);
+  controller.setScope({
+    key: scope, ownerKey, isCurrent: () => true,
+    status: async () => ({ connected: false, revision: null, account: null, expiresAt: null }),
+    exchange: async () => { throw new Error('No active cookie binding'); },
+  });
+  await controller.refresh(true);
+  return scope;
+}
+
+it('shows an admitted school identity even when the separate membership list is empty', async () => {
+  const scope = await admittedSchool();
+  render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <AccountMemberships context="context-a" refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  await screen.findByRole('form', { name: '申請其他學校資格' });
+  expect(screen.getByText('靜宜大學')).toBeTruthy();
+  expect(screen.getByText('已連結・已驗證')).toBeTruthy();
+  expect(screen.queryByText(/沒有學校資格紀錄/)).toBeNull();
+  expect(mocks.request).toHaveBeenCalledWith('memberships', 'context-a');
+  expect(mocks.request.mock.calls.every((call) => call[2] === undefined)).toBe(true);
+});
+
+it('immediately hides the previous account identity when its owner or context changes', async () => {
+  const scope = await admittedSchool();
+  const content = (value: string, context: string) => (
+    <SchoolSessionOwnerContext.Provider value={value}>
+      <AccountMemberships context={context} refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>
+  );
+  const view = render(content(scope, 'context-a'));
+  await screen.findByText('已連結・已驗證');
+  view.rerender(content(JSON.stringify(['account-a', 'context-b']), 'context-b'));
+  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+  await screen.findByRole('form', { name: '申請學校資格' });
+  view.rerender(content(JSON.stringify(['account-b', 'context-a']), 'context-a'));
+  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+});
+
+it('does not treat an independent school login or a claimed profile as a linked platform identity', async () => {
+  mocks.school.user = { uid: 'pu-410000001', getIdTokenResult: async () => ({ claims: { schoolId: 'pu', role: 'student' } }) };
+  render(
+    <SchoolSessionOwnerContext.Provider value={JSON.stringify(['account-a', 'context-a'])}>
+      <AccountMemberships context="context-a" refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  await screen.findByRole('form', { name: '申請學校資格' });
+  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+});
+
+it('hides the linked identity when the platform rejects the membership reader session', async () => {
+  const scope = await admittedSchool();
+  mocks.request.mockRejectedValueOnce(new NuniError(409, 'SESSION_CHANGED'));
+  render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <AccountMemberships context="context-a" refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  await screen.findByText('登入已失效或帳號已變更，學校資格已隱藏。');
+  expect(screen.queryByText('已連結・已驗證')).toBeNull();
 });
 async function form() {
   const view = render(
