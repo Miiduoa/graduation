@@ -203,6 +203,38 @@ describe('TronClass exams tab', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps cached exam links unavailable during refresh and failure until a successful retry', async () => {
+    const initial = list([exam({ window: 'open', attempted: false, attempts: 0, score: null, scoreStatus: 'none' })]);
+    let finishRefresh!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finishRefresh = resolve; });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json(initial))
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(Response.json(initial));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
+    const onConnectionChanged = vi.fn();
+    render(<TronClassExams client={client} revision={revision} courseId={12}
+      courseRole="student" query="" onConnectionChanged={onConnectionChanged} />);
+    expect(await screen.findByRole('link', { name: /到 TronClass 作答/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect(screen.queryByRole('link', { name: /TronClass/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: '期中考' })).toBeTruthy();
+    await act(async () => {
+      finishRefresh(Response.json({ error: 'TRONCLASS_SOURCE_UNAVAILABLE', message: '暫時無法讀取 TronClass。' }, { status: 503 }));
+    });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /TronClass/ })).toBeNull();
+    expect(screen.getByText(/重新讀取成功後才能開啟校方測驗/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '期中考' })).toBeTruthy();
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect(await screen.findByRole('link', { name: /到 TronClass 作答/ })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+  });
+
   it.each(['http-409', 'successful-revision-mismatch'] as const)('hands a replaced binding (%s) back to the workspace and removes the previous rows', async mode => {
     const read = vi.fn().mockResolvedValueOnce(Response.json(list([exam({})])))
       .mockResolvedValueOnce(mode === 'http-409'
