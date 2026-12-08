@@ -819,6 +819,35 @@ it.each([401, 403] as const)('clears cached native exams on unclassified HTTP %s
   expect(onAccessError).not.toHaveBeenCalled();
 });
 
+it('blocks cached school exam links during a refresh and ignores a retired school-page close', async () => {
+  let finishRefresh!: (value: unknown) => void;
+  const pendingRefresh = new Promise<unknown>(resolve => { finishRefresh = resolve; });
+  const request = jest.fn(async () => courseExams as unknown)
+    .mockResolvedValueOnce(courseExams)
+    .mockReturnValueOnce(pendingRefresh);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => true} onAccessError={onAccessError} />);
+  const link = await view.findByRole('button', { name: '在玩課雲查看：期中測驗' });
+  fireEvent.press(link);
+  const lateClose = view.UNSAFE_getByType(TronClassSchoolForm).props.onClose;
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  const cachedLink = view.getByRole('button', { name: '在玩課雲查看：期中測驗' });
+  expect(cachedLink).toBeDisabled();
+  fireEvent.press(cachedLink);
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  await act(async () => { lateClose(); });
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => { finishRefresh({ ...courseExams, courseId: 11 }); });
+  expect(await view.findByText('測驗資料與目前課程或連線不一致，請重新讀取。')).toBeTruthy();
+  expect(view.queryByText('期中測驗')).toBeNull();
+  expect(onAccessError).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 it('retires native exam rows and ignores an old binding error after switching read scope', async () => {
   let rejectOld!: (error: unknown) => void;
   let finishNew!: (value: typeof courseExams) => void;
