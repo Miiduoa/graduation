@@ -525,3 +525,40 @@ it('rejects a conflicting public name or a relocated Wenxing marker for BK-203',
   expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
   expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
 });
+
+// Official summer works notice, checked 2026-12-08. Outdoor buildings only.
+// https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+it.each([
+  ['伯鐸215多功能教室', 'pu-boduo'],
+  ['伯鐸樓215多功能教室', 'pu-boduo'],
+  ['伯鐸336外語創新學習未來教室', 'pu-boduo'],
+  ['伯鐸樓336外語創新學習未來教室', 'pu-boduo'],
+  ['主顧430 iConnect Hub智鏈樞紐中心', 'pu-zhugu'],
+  ['主顧樓430 iConnect Hub 智鏈樞紐中心', 'pu-zhugu'],
+  ['主顧430 iConnect Hub 智鏈樞紐中心', 'pu-zhugu'],
+  ['靜安227智慧大數據人才培育教室', 'pu-jingan'],
+  ['靜安樓227智慧大數據人才培育教室', 'pu-jingan'],
+  ['方濟B014永續發展多功能教室', 'pu-fangji'],
+  ['方濟樓B014永續發展多功能教室', 'pu-fangji'],
+  ['思源325普通教室', 'pu-siyuan'],
+  ['思源樓325普通教室', 'pu-siyuan'],
+])('finds the building referenced by a published summer works venue %s', (query, id) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'other-school', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+it.each(['方濟B015永續發展多功能教室', '主顧431 iConnect Hub智鏈樞紐中心', '伯鐸336外語創新學習未來教室入口', '靜安228智慧大數據人才培育教室'])('does not extrapolate summer works venue %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+it('rejects a conflicting public name for a summer works venue', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-fangji')!;
+  const query = '方濟B014永續發展多功能教室';
+  const stop = { ...point, id: 'test-summer-stop', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});

@@ -396,6 +396,9 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '任垣樓視聽教室', '任垣樓 視聽教室', '任垣樓語言教室', '任垣樓 語言教室', '任垣藝廊',
   ]],
   ['pu-boduo', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '伯鐸215多功能教室', '伯鐸樓215多功能教室', '伯鐸336外語創新學習未來教室', '伯鐸樓336外語創新學習未來教室',
     '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
     '伯鐸樓101小劇場', '伯鐸樓 101 小劇場',
     // Chinese Literature department teaching rooms (checked 2026-12-08):
@@ -409,6 +412,9 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '伯鐸樓227多功能專業教室', '伯鐸樓 227 多功能專業教室',
   ]],
   ['pu-zhugu', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '主顧430 iConnect Hub智鏈樞紐中心', '主顧樓430 iConnect Hub 智鏈樞紐中心', '主顧430 iConnect Hub 智鏈樞紐中心',
     '主顧樓115演講廳', '主顧樓 115 演講廳',
     // Official venue equipment list, 2026-09-02, p.3.
     '主顧樓電腦教室', '主顧樓 電腦教室',
@@ -438,8 +444,16 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '智慧系統開發與網路安全實驗室', '517-智慧系統開發與網路安全實驗室',
     '多媒體與軟體應用實驗室', '519-多媒體與軟體應用實驗室',
   ]],
-  ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
-  ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
+  ['pu-jingan', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '靜安227智慧大數據人才培育教室', '靜安樓227智慧大數據人才培育教室',
+    '靜安樓101演講廳', '靜安樓 101 演講廳']],
+  ['pu-siyuan', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '思源325普通教室', '思源樓325普通教室',
+    '思源樓113演講廳', '思源樓 113 演講廳']],
   ['pu-wenxing', [
     '文興樓一樓會議廳',
     // Procurement notices explicitly identify BK-203 as Wenxing's second meeting room.
@@ -464,7 +478,11 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '體育館飛輪教室', '體育館攀岩場', '體育館3F健身中心', '體育館 3F 健身中心',
     '體育館舞蹈教室', '體育館籃排球場', '體育館多功能教室',
   ]],
-  ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
+  ['pu-fangji', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '方濟B014永續發展多功能教室', '方濟樓B014永續發展多功能教室',
+    '惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
   // Exact published teaching-space identifiers, not a general G/格 prefix.
   // Food & Nutrition: https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
   // Tourism: https://c050.pu.edu.tw/p/404-1083-4501.php?Lang=zh-tw
