@@ -341,12 +341,11 @@ function LoginForm({
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
-  const nuniWorkspaceLink =
-    generalEntry && !options.loading && !options.error ? (
-      <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
-        {workspaceAvailable ? '在 nuni 連接靜宜玩課雲' : '連接 TronClass'}
-      </Link>
-    ) : null;
+  const nuniWorkspaceLink = workspaceAvailable ? (
+    <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
+      在 nuni 連接靜宜玩課雲
+    </Link>
+  ) : null;
   const schoolPortals = officialLms ? (
     <div className={loginStyles.portal}>
       <p className={loginStyles.note}>
@@ -355,7 +354,7 @@ function LoginForm({
           : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
       </p>
       <div className={loginStyles.actions}>
-        {workspaceAvailable ? nuniWorkspaceLink : null}
+        {nuniWorkspaceLink}
         {externalLink(officialLms.url, `前往 ${officialLms.label}`)}
       </div>
     </div>
@@ -376,9 +375,6 @@ function LoginForm({
           <h2 id="school-course-title">我的學校課程</h2>
           <p>連接 nuni 的靜宜玩課雲，或前往校方網站查看課程。</p>
         </div>
-        {nuniWorkspaceLink && !workspaceAvailable ? (
-          <div className={loginStyles.actions}>{nuniWorkspaceLink}</div>
-        ) : null}
         {schoolPortals}
       </section>
     ) : null;

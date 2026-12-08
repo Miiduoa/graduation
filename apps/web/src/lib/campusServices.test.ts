@@ -83,8 +83,14 @@ it.each(['WOW Class', 'TronClass', 'LMS', '玩課雲'])(
   },
 );
 
-it('lists the nuni TronClass workspace as a searchable classroom secondary', () => {
-  const service = searchCampusServices('連接 TronClass').find((item) => item.href === '/tronclass');
+it('hides the nuni TronClass workspace from guests and lists it when the connect entry is enabled', () => {
+  expect(searchCampusServices('連接 TronClass').some((item) => item.href === '/tronclass')).toBe(
+    false,
+  );
+  expect(flattenCampusServices().some((item) => item.href === '/tronclass')).toBe(false);
+  const service = searchCampusServices('連接 TronClass', 'all', false, true).find(
+    (item) => item.href === '/tronclass',
+  );
   expect(service?.name).toBe('連接 TronClass');
   expect(service?.access).toBe('platform');
   expect(service?.category).toBe('study');

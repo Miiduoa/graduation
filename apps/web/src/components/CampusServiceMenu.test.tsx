@@ -1,5 +1,6 @@
 import { directoryStorageFailures, rejectDirectoryStorage } from '@/test/directoryStorageFailures';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampusServiceMenu } from './CampusServiceMenu';
@@ -206,9 +207,7 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '成績回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
-    '/tronclass',
-  );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: '校方課程' }).getAttribute('href')).toBe(
     '/school-courses',
   );
@@ -224,6 +223,31 @@ it('retains all existing services and search while adding a separate classroom e
   expect(routes).toContain('/leave');
   expect(routes).toContain('/leave/review');
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length + 1);
+});
+
+it('hides the TronClass connect entry when the workspace is off', () => {
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <CampusServiceMenu />
+    </TronClassConnectProvider>,
+  );
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
+  expandAllServices();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <CampusServiceMenu />
+    </TronClassConnectProvider>,
+  );
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
+  expandAllServices();
+  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+    '/tronclass',
+  );
+  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices(false, true).length + 1);
 });
 
 it('preserves school context without copying unrelated session or return parameters', () => {

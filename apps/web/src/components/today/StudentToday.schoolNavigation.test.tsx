@@ -22,6 +22,10 @@ vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
 vi.mock('@/components/imports/PersonalImportSync', () => ({
   PersonalImportSyncBridge: () => null,
 }));
+vi.mock('@/components/TronClassConnectProvider', () => ({
+  TronClassConnectProvider: ({ children }: { children: React.ReactNode }) => children,
+  useTronClassConnectEnabled: () => false,
+}));
 vi.mock('@/components/today/TodayUnreadNotifications', () => ({
   TodayUnreadNotifications: () => null,
 }));

@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
@@ -280,10 +281,33 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
   );
 });
 
+it('hides the home TronClass connect entry from guests and when the workspace is off', async () => {
+  state.uid = null;
+  state.session = null;
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  const guest = render(<HomePage />);
+  expect(await screen.findByRole('link', { name: '查看所有校園服務' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  guest.unmount();
+  state.uid = 'alice';
+  state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <HomePage />
+    </TronClassConnectProvider>,
+  );
+  expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
 it('shows a TronClass connect entry on the main home shell for a signed-in platform student', async () => {
   state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
-  render(<HomePage />);
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <HomePage />
+    </TronClassConnectProvider>,
+  );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
   const entries = screen.getAllByRole('link', { name: '連接 TronClass' });
   expect(entries.some((link) => link.getAttribute('href') === '/tronclass')).toBe(true);

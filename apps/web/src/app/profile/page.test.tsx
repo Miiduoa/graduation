@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import { browserRequest } from '@/features/nuni/Session';
 import { SelectedSchoolProvider, schoolPreferenceKey } from '@/components/SelectedSchoolProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import ProfilePage from './page';
 
 const state = vi.hoisted(() => ({
@@ -439,7 +440,7 @@ it('offers Google users their actual services without sending them to school-onl
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<ProfilePage />);
   const services = screen.getByRole('region', { name: '常用入口' });
-  expect(within(services).getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe('/tronclass');
+  expect(within(services).queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(within(services).getByRole('link', { name: /課堂成績與回饋/ }).getAttribute('href')).toBe('/grades?tab=feedback');
   expect(within(services).getByRole('link', { name: /匯入成績/ }).getAttribute('href')).toBe('/import?kind=grades');
   expect(screen.queryByRole('link', { name: /我的社群頁/ })).toBeNull();
@@ -451,6 +452,31 @@ it('offers Google users their actual services without sending them to school-onl
   expect(screen.queryByRole('link', { name: /通知偏好/ })).toBeNull();
   await waitFor(() => expect(browserRequest).toHaveBeenCalledWith('memberships', 'a'));
   expect(state.read).not.toHaveBeenCalled();
+});
+
+it('hides the TronClass connect entry when the workspace is off', () => {
+  state.user = null;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <ProfilePage />
+    </TronClassConnectProvider>,
+  );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  state.user = null;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <ProfilePage />
+    </TronClassConnectProvider>,
+  );
+  const services = screen.getByRole('region', { name: '常用入口' });
+  expect(within(services).getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+    '/tronclass',
+  );
 });
 
 it('lets visitors use personal tools and appearance before choosing the unified sign-in', () => {

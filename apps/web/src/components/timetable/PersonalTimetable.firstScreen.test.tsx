@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { cleanCourse, cleanMeta, type PersonalImportRecord } from '@campus/shared';
 import { PersonalTimetable } from './PersonalTimetable';
 import TimetablePage from '@/app/timetable/page';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 
 const state = vi.hoisted(() => ({
   schoolId: 'pu',
@@ -96,9 +97,30 @@ it('puts the weekly courses before optional export and adjustment forms', async 
   const classroom = screen.getByRole('link', { name: '課程教材與作業' });
   expect(new URL(classroom.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
   expect(week.compareDocumentPosition(classroom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('hides the TronClass connect entry when the workspace is off', async () => {
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <TimetablePage />
+    </TronClassConnectProvider>,
+  );
+  await screen.findByRole('region', { name: '一週課程' });
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', async () => {
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <TimetablePage />
+    </TronClassConnectProvider>,
+  );
+  const week = await screen.findByRole('region', { name: '一週課程' });
   const tronClass = screen.getByRole('link', { name: '連接 TronClass' });
   expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
   expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
+  expect(week.compareDocumentPosition(tronClass) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('offers importing as the first clear action when there are no courses', async () => {

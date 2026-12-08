@@ -420,9 +420,13 @@ function isSecondary(service: CampusService) {
 }
 
 /** 含主入口與次級選項（供路由判斷、快捷意圖查找）。 */
-export function flattenCampusServices(schoolLmsEnabled = false) {
+export function flattenCampusServices(
+  schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
+) {
   return CAMPUS_SERVICES.filter((service) =>
     (schoolLmsEnabled || service.href !== '/school-lms') &&
+    (tronClassConnectEnabled || service.href !== '/tronclass') &&
     (service.href !== '/orders' || isWebOnlineOrderingEnabled()),
   );
 }
@@ -453,18 +457,30 @@ export function directoryServiceStatus(service: {
   return { access, notes };
 }
 
-export function visibleCampusServices(schoolLmsEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled);
+export function visibleCampusServices(
+  schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
 }
 
 /** 目錄預設只列主入口；有搜尋詞時才展開命中的次級選項。 */
-export function directoryCampusServices(schoolLmsEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled).filter((service) => !isSecondary(service));
+export function directoryCampusServices(
+  schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled).filter(
+    (service) => !isSecondary(service),
+  );
 }
 
 /** 主入口底下的次級服務（瀏覽目錄時展開用）。 */
-export function secondaryCampusServices(parentHref: string, schoolLmsEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled)
+export function secondaryCampusServices(
+  parentHref: string,
+  schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled)
     .filter((service) => isSecondary(service) && service.parentHref === parentHref)
     .map(presentCampusService);
 }
@@ -494,10 +510,14 @@ export function countCampusSearchResults(
   matches: readonly CampusService[],
   browsing: boolean,
   schoolLmsEnabled: boolean,
+  tronClassConnectEnabled = false,
 ) {
   if (!browsing) return matches.length;
   return matches.reduce(
-    (count, service) => count + 1 + secondaryCampusServices(service.href, schoolLmsEnabled).length,
+    (count, service) =>
+      count +
+      1 +
+      secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled).length,
     0,
   );
 }
@@ -506,6 +526,7 @@ export function searchCampusServices(
   query: string,
   category: ServiceCategory | 'all' = 'all',
   schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
 ) {
   const terms = query
     .normalize('NFKC')
@@ -513,8 +534,8 @@ export function searchCampusServices(
     .toLocaleLowerCase('zh-TW')
     .split(/\s+/)
     .filter(Boolean);
-  const all = flattenCampusServices(schoolLmsEnabled);
-  const pool = terms.length ? all : directoryCampusServices(schoolLmsEnabled);
+  const all = flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
+  const pool = terms.length ? all : directoryCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
   return pool.map(presentCampusService).filter((service) => {
     const childText = terms.length
       ? ''

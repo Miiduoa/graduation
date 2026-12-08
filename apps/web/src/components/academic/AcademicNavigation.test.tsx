@@ -1,4 +1,5 @@
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SiteShell } from '@/components/SiteShell';
@@ -33,12 +34,14 @@ beforeEach(() => {
   navigation.schoolId = 'pu';
 });
 
-function renderShell(enabled = true) {
+function renderShell(enabled = true, tronClassConnectEnabled = true) {
   return render(
     <SchoolLmsReadonlyProvider enabled={enabled}>
-      <SiteShell title="目前頁面">
-        <p>此頁內容</p>
-      </SiteShell>
+      <TronClassConnectProvider enabled={tronClassConnectEnabled}>
+        <SiteShell title="目前頁面">
+          <p>此頁內容</p>
+        </SiteShell>
+      </TronClassConnectProvider>
     </SchoolLmsReadonlyProvider>,
   );
 }
@@ -199,6 +202,17 @@ it('hides readonly homework navigation by default and keeps shared labels', () =
   expect(destination('課程與作業').pathname).toBe('/classroom');
   expect(destination('連接 TronClass').pathname).toBe('/tronclass');
   expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('hides the TronClass connect entry from guests and when the workspace is off', () => {
+  renderShell(true, false);
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(destination('課表').pathname).toBe('/timetable');
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  renderShell(true, true);
+  expect(destination('連接 TronClass').pathname).toBe('/tronclass');
 });
 
 describe('academic strip visibility', () => {

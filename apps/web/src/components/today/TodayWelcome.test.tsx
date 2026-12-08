@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { TodayWelcome } from './TodayWelcome';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 
 const importHref = '/import?kind=timetable&campus=ntu';
 const timetableHref = '/timetable?campus=ntu';
@@ -150,11 +151,29 @@ it('gives a signed-in account a course entry without asking it to sign in again'
   expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom?campus=ntu',
   );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
+  expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+});
+
+it('hides the TronClass connect entry when the workspace is off', () => {
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <TodayWelcome unsigned={false} needsCourse importHref={importHref} timetableHref={timetableHref} />
+    </TronClassConnectProvider>,
+  );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <TodayWelcome unsigned={false} needsCourse importHref={importHref} timetableHref={timetableHref} />
+    </TronClassConnectProvider>,
+  );
   expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
     '/tronclass?campus=ntu',
   );
-  rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
-  expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
 });
 
 it('keeps timetable destinations separate from the browsing campus used by public services', () => {
@@ -171,7 +190,6 @@ it('keeps timetable destinations separate from the browsing campus used by publi
   for (const link of [
     screen.getByRole('link', { name: '查看行事曆' }),
     screen.getByRole('link', { name: '加入 nuni 課程' }),
-    screen.getByRole('link', { name: '連接 TronClass' }),
   ]) {
     const destination = new URL(link.getAttribute('href')!, 'https://fixture.invalid');
     expect(destination.searchParams.get('campus')).toBe('nchu');

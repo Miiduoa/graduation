@@ -1286,6 +1286,8 @@ it('opens the external TronClass institution directory without a selected nuni s
   expect(directory.closest('form')).toBeNull();
   expect(screen.getByText(/在 TronClass 官網搜尋學校或機構/)).toBeTruthy();
   expect(screen.queryByLabelText('密碼')).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
 it('offers the internal workspace only for an enabled, confirmed Providence campus on general entry', () => {
@@ -1358,9 +1360,8 @@ it('keeps Google first and shows the school picker in school sign-in with TronCl
   expect(portal.closest('details')).toBeNull();
   expect(google.compareDocumentPosition(portal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(view.container.querySelectorAll('a[href="https://ilearn.ttu.edu.tw/"]')).toHaveLength(1);
-  const workspace = screen.getByRole('link', { name: '連接 TronClass' });
-  expect(workspace.getAttribute('href')).toBe('/tronclass');
-  expect(workspace.closest('details')).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(view.container.querySelector('a[href="/tronclass"]')).toBeNull();
   expect(screen.getByRole('heading', { name: '我的學校課程' })).toBeTruthy();
   expect(screen.getByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。')).toBeTruthy();
   expect(signIn).not.toHaveBeenCalled();
