@@ -68,13 +68,20 @@ tags: [smoke, auth]
 - assertVisible: '測試學生甲'
 - takeScreenshot: authenticated_seeded_profile
 - tapOn: '返回'
+# Sign-out is the last row. Centering cannot succeed once the page is already at its end
+# (returning from 個人資料 can restore that offset), so scroll it into view and then push the
+# content one more step so the button sits clear of the tab bar before the tap.
 - scrollUntilVisible:
     element:
       id: me-school-sign-out
     direction: DOWN
-    centerElement: true
     timeout: 20000
-    centerElement: true
+- swipe:
+    direction: UP
+    duration: 400
+- assertVisible:
+    id: me-school-sign-out
+    enabled: true
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:
     id: me-school-sign-out
