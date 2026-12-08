@@ -322,8 +322,10 @@ test('library watch pages canonical loans, checks owner consent and membership, 
     assert.equal((await run()).created, 0);
   }
   await prefs.set({ libraryDueWatch: true, quietHoursEnabled: true, quietHoursStart: '11:00', quietHoursEnd: '13:00' });
-  await member.set({ status: 'revoked' });
-  assert.equal((await run()).created, 0);
+  for (const membership of [{ status: 'revoked' }, { role: 'student' }, { status: null }, { status: 'active', schoolId: 'other' }]) {
+    await member.set(membership);
+    assert.equal((await run()).created, 0);
+  }
   await member.set({ status: 'active' });
   await userRef.set({ status: 'suspended' });
   assert.equal((await run()).created, 0);
