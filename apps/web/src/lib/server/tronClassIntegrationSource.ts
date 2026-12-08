@@ -561,7 +561,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
             const result = await read(options => fetchScore!(binding.cookies, exam.item.id, options));
             const receipts = result.ok ? ownExamReceipts(result.value, exam.item.id, binding.userId) : null;
             exam.item.receipts = receipts;
-            if (receipts === null) { partial = true; continue; }
+            if (!result.ok || receipts === null) { partial = true; continue; }
             // Receipt metadata does not grant access to a withheld score.
             if (exam.readScore) {
               const score = ownExamScore(result.value);
