@@ -11,7 +11,7 @@ import {
   personalImportAiTableAuditMessage,
   personalImportAiTableCoverageNotice,
 } from '@campus/shared/src/imports/aiTableAudit';
-import { IMPORT_AI_CACHE_NAME, IMPORT_AI_DOWNLOAD_LABEL, isOnDeviceImportAiEnabled } from './personalImportAiConfig';
+import { getImportAiModelProfile } from './personalImportAiConfig';
 
 export type PersonalImportAiRequest = {
   input: { text?: string; image?: File };
@@ -27,14 +27,7 @@ export function getPersonalImportAiAvailability(): {
   reason?: string;
   downloadLabel: string;
 } {
-  const downloadLabel = IMPORT_AI_DOWNLOAD_LABEL;
-  if (!isOnDeviceImportAiEnabled()) {
-    return {
-      available: false,
-      downloadLabel,
-      reason: '裝置端 AI 目前未開放。可以改用雲端整理、從學校複製表格，或直接讀取檔案。',
-    };
-  }
+  const downloadLabel = getImportAiModelProfile().downloadLabel;
   if (
     typeof window === 'undefined' ||
     typeof Worker === 'undefined' ||
@@ -64,8 +57,9 @@ export async function deletePersonalImportAiModelCache(): Promise<void> {
     throw new Error('此瀏覽器無法管理模型快取，請從瀏覽器設定清除本站資料。');
   deletingCache = true;
   try {
-    await caches.delete(IMPORT_AI_CACHE_NAME);
-    if (await caches.has(IMPORT_AI_CACHE_NAME)) throw new Error('cache still exists');
+    const cacheName = getImportAiModelProfile().cacheName;
+    await caches.delete(cacheName);
+    if (await caches.has(cacheName)) throw new Error('cache still exists');
   } catch {
     throw new Error('模型快取尚未完全移除，請重試或從瀏覽器設定清除本站資料。');
   } finally {

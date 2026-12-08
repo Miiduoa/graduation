@@ -5,19 +5,52 @@ import type {
   Tensor as ModelTensor,
 } from '@huggingface/transformers';
 import {
-  IMPORT_AI_CACHE_NAME,
   IMPORT_AI_MAX_IMAGE_BYTES,
   IMPORT_AI_MAX_INPUT_TOKENS,
   IMPORT_AI_MAX_OUTPUT_TOKENS,
-  IMPORT_AI_MODEL_ID,
-  IMPORT_AI_MODEL_REVISION,
   IMPORT_AI_WASM_ROOT,
   fitImportAiImage,
+  getImportAiModelProfile,
   isImportAiAssetUrl,
+  type ImportAiModelLoader,
   type PersonalImportAiWorkerRequest,
   type PersonalImportAiWorkerResponse,
   type PersonalImportAiWorkerErrorCode,
 } from './personalImportAiConfig';
+
+type ImportAiModelClass = {
+  from_pretrained: (
+    modelId: string,
+    options: {
+      revision: string;
+      device: 'webgpu';
+      dtype: ReturnType<typeof getImportAiModelProfile>['dtype'];
+      progress_callback: (info: {
+        status?: string;
+        file?: string;
+        loaded?: number;
+        total?: number;
+        progress?: number;
+      }) => void;
+    },
+  ) => Promise<PreTrainedModel>;
+};
+
+function loadImportAiModelClass(
+  loader: ImportAiModelLoader,
+  classes: { AutoModelForVision2Seq: ImportAiModelClass; Qwen3VLForConditionalGeneration: ImportAiModelClass },
+): ImportAiModelClass {
+  switch (loader) {
+    case 'vision2seq':
+      return classes.AutoModelForVision2Seq;
+    case 'qwen3vl':
+      return classes.Qwen3VLForConditionalGeneration;
+    default: {
+      const exhaustive: never = loader;
+      throw new ImportRecognitionError(`unsupported model loader: ${String(exhaustive)}`, 'runtime');
+    }
+  }
+}
 
 type WorkerScope = {
   location: { origin: string };
@@ -171,13 +204,19 @@ async function recognize(request: PersonalImportAiWorkerRequest): Promise<string
   if (request.image) await validateImage(request.image);
 
   progress(request.id, '正在準備這台裝置的 AI 辨識');
+  const profile = getImportAiModelProfile();
   const {
     env,
     AutoProcessor,
+    AutoModelForVision2Seq,
     Qwen3VLForConditionalGeneration,
     RawImage: RawImageClass,
     Tensor,
   } = await import('@huggingface/transformers');
+  const ModelClass = loadImportAiModelClass(profile.loader, {
+    AutoModelForVision2Seq,
+    Qwen3VLForConditionalGeneration,
+  });
 
   // This worker owns its environment; no main-thread model settings are changed.
   if (!environmentConfigured) {
@@ -204,12 +243,12 @@ async function recognize(request: PersonalImportAiWorkerRequest): Promise<string
     env.remoteHost = 'https://huggingface.co/';
     // The SDK's tokenizer metadata probe does not forward the revision option.
     // Pin the path template too so every probe and download uses the same snapshot.
-    env.remotePathTemplate = `{model}/resolve/${IMPORT_AI_MODEL_REVISION}/`;
+    env.remotePathTemplate = `{model}/resolve/${profile.revision}/`;
     env.useFS = false;
     env.useFSCache = false;
     env.useCustomCache = false;
     env.experimental_useCrossOriginStorage = false;
-    env.cacheKey = IMPORT_AI_CACHE_NAME;
+    env.cacheKey = profile.cacheName;
     env.useBrowserCache = typeof caches !== 'undefined';
     // A self-hosted module keeps script-src limited to this origin. The default
     // WASM cache loads a blob script and the default runtime URL is a third-party CDN.
@@ -277,8 +316,8 @@ async function recognize(request: PersonalImportAiWorkerRequest): Promise<string
     };
     const processor =
       retainedProcessor ??
-      (await AutoProcessor.from_pretrained(IMPORT_AI_MODEL_ID, {
-        revision: IMPORT_AI_MODEL_REVISION,
+      (await AutoProcessor.from_pretrained(profile.id, {
+        revision: profile.revision,
         progress_callback: onProgress,
       }));
     if (request.keepAlive === true) retainedProcessor = processor;
@@ -319,14 +358,10 @@ async function recognize(request: PersonalImportAiWorkerRequest): Promise<string
     progress(request.id, '資料範圍檢查完成，正在載入辨識模型；已下載的檔案會使用裝置快取');
     model =
       model ??
-      (await Qwen3VLForConditionalGeneration.from_pretrained(IMPORT_AI_MODEL_ID, {
-        revision: IMPORT_AI_MODEL_REVISION,
+      (await ModelClass.from_pretrained(profile.id, {
+        revision: profile.revision,
         device: 'webgpu',
-        dtype: {
-          embed_tokens: 'q4f16',
-          vision_encoder: 'fp16',
-          decoder_model_merged: 'q4f16',
-        },
+        dtype: profile.dtype,
         progress_callback: onProgress,
       }));
     progress(
@@ -364,8 +399,8 @@ async function recognize(request: PersonalImportAiWorkerRequest): Promise<string
     }
     const generated = output.slice(null, [inputLength, output.dims[1]]);
     retainTensor(generated);
-    const eosConfig = model.generation_config?.eos_token_id ?? [151645, 151643];
-    const eos = Array.isArray(eosConfig) ? eosConfig : [eosConfig];
+    const eosConfig = model.generation_config?.eos_token_id;
+    const eos = eosConfig == null ? [] : Array.isArray(eosConfig) ? eosConfig : [eosConfig];
     const lastToken = Number(generated.data[generated.data.length - 1]);
     if (generated.dims[1] >= IMPORT_AI_MAX_OUTPUT_TOKENS && !eos.includes(lastToken)) {
       throw new ImportRecognitionError(
