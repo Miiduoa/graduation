@@ -1,6 +1,12 @@
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
 
 export type SchoolModules = { leave: boolean; identity: boolean; food: boolean };
+export const schoolModuleIds = ['leave', 'identity', 'food'] as const;
+export const schoolModuleLabels: Record<keyof SchoolModules, string> = {
+  leave: '請假',
+  identity: '證件',
+  food: '校園點餐',
+};
 export type AdminSchool = {
   kind: 'application' | 'tenant';
   applicationId: string | null;
@@ -214,7 +220,9 @@ export function parseReports(value: unknown): AdminReport[] {
   });
 }
 
-export async function adminRequest(
+/** One JSON call to a same-origin management door; failures become NuniError. */
+export async function managementRequest(
+  base: '/api/platform-admin' | '/api/school-admin',
   path: string,
   context?: string,
   input?: Record<string, unknown>,
@@ -224,7 +232,7 @@ export async function adminRequest(
   const timeout = AbortSignal.timeout(12000);
   const verb = method ?? (input !== undefined ? 'POST' : 'GET');
   const sendJson = verb !== 'GET';
-  const response = await fetch(`/api/platform-admin/${path}`, {
+  const response = await fetch(`${base}/${path}`, {
     method: verb,
     cache: 'no-store',
     credentials: 'same-origin',
@@ -248,16 +256,83 @@ export async function adminRequest(
   return value;
 }
 
+export type ManagementRequester = (
+  path: string,
+  context?: string,
+  input?: Record<string, unknown>,
+  signal?: AbortSignal,
+) => Promise<unknown>;
+
+export async function adminRequest(
+  path: string,
+  context?: string,
+  input?: Record<string, unknown>,
+  signal?: AbortSignal,
+  method?: 'GET' | 'POST',
+): Promise<unknown> {
+  return managementRequest('/api/platform-admin', path, context, input, signal, method);
+}
+
+/** Upstream failures an administrator can act on, in plain words. */
+const failureCopy: Record<string, string> = {
+  PLATFORM_SOCIAL_POST_UNAVAILABLE: '原貼文已移除或不再公開，請重新讀取檢舉後再決定是否駁回。',
+  SCHOOL_OPS_PROXY_EXPIRED: '代操作已到期或尚未開始，請先開始代操作再試一次。',
+  SCHOOL_OPS_PROXY_REQUIRED: '代操作已到期或尚未開始，請先開始代操作再試一次。',
+  SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND:
+    '找不到這個信箱的帳號。請對方先到登入頁用這個 Google 帳號登入一次，再回來新增。',
+  SCHOOL_FIRST_TEACHER_PERSON_NOT_FOUND: '找不到這個人員代號，請改填對方的 Google 登入信箱。',
+  SCHOOL_FIRST_TEACHER_EMAIL_INVALID: '信箱格式不正確，請檢查後再試。',
+  SCHOOL_FIRST_TEACHER_TARGET_INVALID: '請填寫對方的 Google 登入信箱。',
+  SCHOOL_PERSON_ALREADY_BOUND: '這個帳號已經是這所學校的校方人員。要調整角色，請直接在名單上操作。',
+  SCHOOL_FIRST_PERSON_MUST_BE_ADMIN: '第一位校方人員必須是學校管理員。',
+  SCHOOL_LAST_ADMIN_REQUIRED: '至少要保留一位學校管理員，請先指派另一位管理員。',
+  SCHOOL_PERSON_STATE_INVALID: '這位人員目前的狀態不能做這項操作，請重新讀取名單。',
+  SCHOOL_PERSON_NOT_FOUND: '找不到這位人員，請重新讀取名單。',
+  SCHOOL_ADMIN_REQUIRED: '只有學校管理員可以管理校方人員。',
+  SCHOOL_ADMIN_TENANT_LOCKED: '只能管理自己的學校。',
+  SCHOOL_ROLE_REQUIRED: '這個帳號還不是任何學校的校方人員。',
+  SCHOOL_INVITE_ACCOUNT_EXISTS: '這個信箱已經登入過，可以直接新增，不需要先保留身分。',
+  SCHOOL_INVITE_ALREADY_PENDING:
+    '這個信箱已經有一筆等待對方登入的身分。要更換角色，請先取消原本那筆。',
+  SCHOOL_INVITE_EMAIL_INVALID: '信箱格式不正確，請檢查後再試。',
+  SCHOOL_INVITE_LIMIT_REACHED: '等待對方登入的名額已滿。請先取消不需要的，再新增。',
+  SCHOOL_INVITE_NOT_FOUND: '這筆等待登入的身分已經生效、取消或過期，請重新讀取名單。',
+  SCHOOL_TENANT_NOT_FOUND: '找不到這所學校，請重新讀取。',
+  SCHOOL_TENANT_OPEN_STATE_INVALID:
+    '只有待開通的學校可以開通。已關閉的學校目前無法重新開通，請重新讀取確認狀態。',
+  SCHOOL_TENANT_SUSPEND_STATE_INVALID: '只有已開通的學校可以關閉，請重新讀取確認狀態。',
+  SCHOOL_TENANT_REOPEN_STATE_INVALID: '只有已關閉的學校可以重新開通，請重新讀取確認狀態。',
+  SCHOOL_TENANT_DEMO_FORBIDDEN: '示範學校不開放這項操作。',
+  SCHOOL_ONBOARDING_DOMAIN_TAKEN: '這個信箱網域已經屬於其他學校，請確認後再試。',
+  SCHOOL_ONBOARDING_ALREADY_PENDING:
+    '已有相同代號或網域的學校申請在等待審核，請到「學校申請」處理那一筆。',
+  SCHOOL_ONBOARDING_TENANT_ID_INVALID: '學校代號只能用小寫英文、數字與連字號。',
+  SCHOOL_ONBOARDING_DOMAIN_INVALID: '信箱網域格式不正確，例如 pu.edu.tw。',
+  SCHOOL_ONBOARDING_DISPLAY_NAME_INVALID: '學校名稱需要 2 到 100 個字。',
+  SCHOOL_ONBOARDING_CONTACT_INVALID: '請填寫聯絡人姓名與正確的聯絡信箱。',
+  SCHOOL_ONBOARDING_TENANT_SUSPENDED:
+    '同代號的學校已關閉，不能用同一個代號再建立。請改用其他代號，或聯絡系統維護人員恢復原本的學校。',
+  SCHOOL_ONBOARDING_ALREADY_DECIDED: '這筆申請已經審核過了，請重新讀取。',
+  MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND:
+    '找不到這個信箱的帳號。請店家先到登入頁用這個 Google 帳號登入一次，再回來送出。',
+  FOOD_ONBOARDING_NOT_OPEN: '這所學校目前沒有開放店家申請。請先到該校頁面的「店家進駐」開放。',
+  FOOD_ONBOARDING_SCHOOL_CLOSED: '這所學校目前是關閉的，要先重新開通，才能開放店家申請。',
+  FOOD_ONBOARDING_CAMPUS_REQUIRED:
+    '這所學校的校區都已停用，店家沒有校區可以選，所以還不能開放店家申請。',
+  FOOD_ONBOARDING_NOTE_INVALID: '給店家的說明最多 400 字。',
+  MERCHANT_APPLICANT_EMAIL_INVALID: '請填寫店家的 Google 登入信箱。',
+  FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',
+  FOOD_LOCATION_PUBLISH_STATE_INVALID: '這家店目前的狀態不能公開或下架，請重新讀取。',
+};
+
 export function adminError(error: unknown): string {
   if (error instanceof NuniError) {
     if (error.status === 401) return '登入已失效，請重新登入。';
-    if (error.code === 'PLATFORM_SOCIAL_POST_UNAVAILABLE')
-      return '原貼文已移除或不再公開，請重新讀取檢舉後再決定是否駁回。';
-    if (error.code === 'SCHOOL_OPS_PROXY_EXPIRED' || error.code === 'SCHOOL_OPS_PROXY_REQUIRED')
-      return '代操作已到期或尚未開始，請重新取得代操作權限。';
+    const specific = failureCopy[error.code];
+    if (specific) return specific;
     if (error.status === 403) return '目前帳號沒有這項管理權限，請重新確認登入狀態。';
     if (error.status === 409) return '資料或操作狀態已變更，請重新讀取後再試。';
-    if (error.status === 429) return '操作較頻繁，請稍候再試。';
+    if (error.status === 429) return '操作較頻繁，請稍候一分鐘再試。';
     if (error.status === 400 || error.status === 422) return '資料格式不符，請檢查欄位後再試。';
     if (error.code === 'INVALID_RESPONSE') return '收到的資料不完整，請重新讀取。';
   }

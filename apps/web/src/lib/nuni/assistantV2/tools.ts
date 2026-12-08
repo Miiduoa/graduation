@@ -2,7 +2,13 @@ import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food
 import { operationSignal, withOperationSignal } from './operation';
 import { genericOrderQuestion, informationKinds } from './information';
 import { withoutDeclinedPlanning } from './planningIntent';
-import { augmentToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
+import {
+  augmentReadToolSelection,
+  augmentToolSelection,
+  TOOL_RETRIEVAL_DOMAINS,
+  withinLearnedReadBoundary,
+} from './toolRetrieval';
+import { augmentWithToolRouter, type ToolRouterLabel } from './toolRouter';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
@@ -528,6 +534,8 @@ function personalEventRequested(question: string): boolean {
 // Role overviews and the fixed library directory are deliberately not mixed with
 // the broader campus-info keyword tools for the same clause.
 const dedicatedRead = (name: string) => isRoleWorkspaceTool(name) || name === 'get_library_catalog';
+// Cafeteria wording for get_dining; 學餐 is the usual short form of 學生餐廳.
+const diningQuestion = (question: string) => /吃|中午|餐廳|學餐/.test(question);
 // One executable reader/proposal per explicitly requested domain takes precedence
 // over optional context and secondary tools when the eight-tool budget is full.
 function requestedToolDomains(question: string, simulation: boolean, schoolId = ''): [string, string][] {
@@ -575,7 +583,7 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
   add(campusLookup && /活動/.test(campusQuestion) && !/開啟|打開|前往|進入|報名/.test(campusQuestion), '公開活動', 'get_campus_events');
   add(foodOrderIntent(question) || (/點餐|菜單|便當/.test(question) && !genericOrderQuestion(question)), '點餐',
     /再點|跟上次一樣/.test(question) ? 'reorder_last_food_order' : 'get_food_menu');
-  add(/吃|中午|餐廳/.test(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
+  add(diningQuestion(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
   add(/課|有空|下午|行程/.test(question) && !studyPlanSelect(question), '課表／行程', 'get_schedule');
   add(!studyPlanSelect(question) && personalEventRequested(question), '個人事件', 'propose_personal_event');
   add(/成績|學分/.test(question) && /匯入|儲存|保存|本機紀錄/.test(question),
@@ -601,15 +609,53 @@ export function toolSelectionNotice(question: string, simulation: boolean, compl
     ? '本輪尚未查詢：' + deferred.join('、') + '。請下一輪分別詢問這些領域。'
     : '';
 }
+/** Only an explicit physical destination justifies an automatic route read. */
+export function campusInfoPrelude(question: string): 'library' | 'directions' | null {
+  if (question.length > 1000 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question)) return null;
+  const text = question.normalize('NFKC').trim();
+  // Leave quoted examples, negation and historical statements to the normal
+  // question handler; mentioning a place is not a request to navigate there.
+  if (/[「」『』“”"'`]|不要|不用|不必|無須|不需要|不想|不是要|先別|別幫|翻譯|這句話|假設|如果|昨天|前天|剛才|之前|曾經|以前/.test(text))
+    return null;
+  const library = /圖書館/.test(text);
+  const campusPlace = library || /校園|校內|學校|宿舍|教室|餐廳|教學樓|校門|活動中心/.test(text);
+  const serviceSurface = /網頁|頁面|網站|流程|操作步驟|線上服務|功能入口/.test(text);
+  const directions = campusPlace && !serviceSurface && (
+    /怎麼走|如何走|如何前往|如何抵達|怎麼去|怎麼抵達|怎麼到達/.test(text) ||
+    /帶我(?:去|到)|導航(?:去|到)|(?:走路|步行)(?:去|到)/.test(text) ||
+    (library && /圖書館(?:的)?(?:位置|交通指引)|(?:前往|走到)圖書館|在哪(?:裡|裏)?(?:[？?。!！,，\s]|$)/.test(text))
+  );
+  return directions ? 'directions' : library ? 'library' : null;
+}
 export function selectTools(question: string, simulation: boolean, schoolId = ''): string[] {
   question = withoutDeclinedPlanning(question);
   const existing = selectRuleTools(question, simulation, schoolId);
-  const retrievalTools = new Set<string>(Object.values(TOOL_RETRIEVAL_DOMAINS).flat());
+  // The distilled retrievers only supplement a general selection. Dedicated reads,
+  // orders and planning routes keep their curated tool lists.
+  if (!existing.includes('get_today_context') || studyPlanSelect(question) ||
+      scheduleIntent(question) || personalSlotSelect(question))
+    return existing;
   // Include known simulation-only domains in this scope check. A missing live
   // reader (for example notifications) is not an invitation to guess a new domain.
-  if (requestedToolDomains(question, true, schoolId).some(([, name]) => !retrievalTools.has(name)))
-    return existing;
-  return augmentToolSelection(question, existing);
+  const requested = requestedToolDomains(question, true, schoolId).map(([, name]) => name);
+  if (requested.includes('get_notifications')) return existing;
+  // The first retriever keeps its own scope: requests whose rule-routed domains it knows.
+  const retrievalTools = new Set<string>(Object.values(TOOL_RETRIEVAL_DOMAINS).flat());
+  const inScope = !requested.some((name) => !retrievalTools.has(name));
+  // Declined, quoted, impersonation and write requests are not learned personal reads.
+  // Keep the original fallback retriever; do not let the v5 router re-serve them.
+  if (!withinLearnedReadBoundary(question))
+    return inScope ? augmentToolSelection(question, existing) : existing;
+  const suggested = inScope
+    ? augmentReadToolSelection(question, existing).slice(existing.length) : [];
+  // One curated list stays without the map reader: a request for a campus lookup (圖書館, 怎麼走 or 地圖)
+  // for which the rule layer lists the campus entry and the runner reads the map entry itself before the
+  // model is asked. A request that reaches this point has no public-course clause, so this is the
+  // question the runner's prelude reads.
+  const routed: ToolRouterLabel[] = requested.includes('get_campus_info') && existing.includes('get_campus_info') &&
+    campusInfoPrelude(question) === 'directions' ? ['campus_map'] : [];
+  // The router reviews the first retriever's suggestions, then adds its own readers.
+  return augmentWithToolRouter(question, existing, routed, suggested);
 }
 
 function selectRuleTools(question: string, simulation: boolean, schoolId = ''): string[] {
@@ -670,7 +716,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
   if (/課|有空|下午|行程|規劃/.test(question))
     add('get_schedule', 'get_calendar', 'find_free_time');
   if (/教材/.test(question)) add('list_courses', 'get_materials');
-  if (/吃|中午|餐廳|規劃/.test(question)) add('get_dining');
+  if (diningQuestion(question) || /規劃/.test(question)) add('get_dining');
   if (foodOrderIntent(question))
     add(
       'get_food_locations',
@@ -725,7 +771,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
       'get_due_work',
       'find_free_time',
       'propose_study_plan',
-      ...(/吃|餐廳|中午/.test(question) ? ['get_dining'] : []),
+      ...(diningQuestion(question) ? ['get_dining'] : []),
       ...connected.map(read => read.tool),
     ].slice(0, 8);
   if (names.length <= 8) return names;

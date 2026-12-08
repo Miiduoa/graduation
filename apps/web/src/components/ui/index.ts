@@ -10,6 +10,9 @@ export type { ModalProps, ConfirmModalProps } from './Modal';
 export { ToastProvider, useToast } from './Toast';
 export type { Toast, ToastType, ToastContextType } from './Toast';
 
+export { StatusView, statusViewDefaults } from './StatusView';
+export type { StatusViewProps, StatusViewAction } from './StatusView';
+
 export { EmptyState, ErrorState, NoDataState, NoSearchResults } from './EmptyState';
 export type {
   EmptyStateProps,

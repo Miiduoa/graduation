@@ -11,7 +11,6 @@ import {
   AccessibilityInfo,
   Animated,
   AppState,
-  Easing,
   Platform,
   Pressable,
   ScrollView,
@@ -25,6 +24,7 @@ import { BlurView } from 'expo-blur';
 import { theme, softShadowStyle } from './theme';
 import { useThemeMode } from '../state/theme';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { motionDuration, motionEasing } from './motion/tokens';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -184,18 +184,16 @@ function ToastItem({
       if (exiting) onDismiss(toast.id);
       return;
     }
+    // Shared motion tokens: enter 240ms on the enter curve, exit 160ms on the exit curve.
+    const timing = {
+      duration: exiting ? motionDuration.exit : motionDuration.enter,
+      easing: exiting ? motionEasing.exit : motionEasing.enter,
+      useNativeDriver: true,
+      isInteraction: false,
+    } as const;
     const animation = Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: exiting ? (snackbar ? 6 : -6) : 0,
-        duration: exiting ? 160 : 180,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: exiting ? 0 : 1,
-        duration: exiting ? 160 : 180,
-        useNativeDriver: true,
-      }),
+      Animated.timing(translateY, { ...timing, toValue: exiting ? (snackbar ? 6 : -6) : 0 }),
+      Animated.timing(opacity, { ...timing, toValue: exiting ? 0 : 1 }),
     ]);
     animation.start(({ finished }) => {
       if (current && finished && exiting) onDismiss(toast.id);

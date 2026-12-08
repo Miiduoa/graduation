@@ -33,11 +33,13 @@
   line-height: var(--font-body-line-height);
   box-shadow: none;
   transition:
-    border-color var(--motion-fast, 160ms) ease,
-    background-color var(--motion-fast, 160ms) ease;
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
-.input:hover:not(:disabled) {
-  border-color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .input:hover:not(:disabled) {
+    border-color: var(--brand);
+  }
 }
 .input:active:not(:disabled):not(:focus-visible) {
   background: var(--panel);

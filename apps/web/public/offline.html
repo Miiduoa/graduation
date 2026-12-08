@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant-TW">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#faf8f2" />
+    <meta name="theme-color" content="#ffffff" />
     <title>離線 · nuni</title>
     <script>
       try {
@@ -18,7 +18,7 @@
         var dark =
           selectedTheme === 'dark' ||
           (selectedTheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#faf8f2';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#ffffff';
         if (selectedTheme === 'light' || selectedTheme === 'dark') {
           document.documentElement.setAttribute('data-theme', selectedTheme);
         }
@@ -27,37 +27,36 @@
       }
     </script>
     <style>
+      /* Same palette as the app. Each color is written once: --light and
+         --dark switch which half of each pair applies (the app gets the same
+         result from light-dark(); this page is served without a CSS build). */
       :root {
-        color-scheme: light;
-        --bg: #faf8f2;
-        --text: #24251f;
-        --muted: #5e6057;
-        --border: #dedbd0;
-        --brand: #214c3d;
-        --on-brand: #ffffff;
-        --focus-ring: #bd581f;
+        color-scheme: light dark;
+        --light: initial;
+        --dark: ;
+        --bg: var(--light, #ffffff) var(--dark, #000000);
+        --text: var(--light, #202124) var(--dark, #f2f0e8);
+        --muted: var(--light, #62666c) var(--dark, #b3b4aa);
+        --border: var(--light, #e0e3e6) var(--dark, #34362f);
+        --brand: var(--light, #214c3d) var(--dark, #b6d0b9);
+        --on-brand: var(--light, #ffffff) var(--dark, #0b140e);
+        --focus-ring: color-mix(in srgb, var(--brand) 88%, var(--text));
       }
       @media (prefers-color-scheme: dark) {
-        :root:not([data-theme='light']) {
-          color-scheme: dark;
-          --bg: #000000;
-          --text: #f2f0e8;
-          --muted: #b0b2a8;
-          --border: #34362f;
-          --brand: #b6d0b9;
-          --on-brand: #0b140e;
-          --focus-ring: #d6b16a;
+        :root {
+          --light: ;
+          --dark: initial;
         }
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --light: initial;
+        --dark: ;
       }
       :root[data-theme='dark'] {
         color-scheme: dark;
-        --bg: #000000;
-        --text: #f2f0e8;
-        --muted: #b0b2a8;
-        --border: #34362f;
-        --brand: #b6d0b9;
-        --on-brand: #0b140e;
-        --focus-ring: #d6b16a;
+        --light: ;
+        --dark: initial;
       }
       :root {
         --body-size: 0.9375rem;
@@ -84,7 +83,13 @@
         background: var(--bg);
         color: var(--text);
         font:
-          var(--body-size) / 1.65 system-ui,
+          var(--body-size) / 1.65 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'PingFang TC',
+          'Noto Sans TC',
+          'Noto Sans CJK TC',
+          'Microsoft JhengHei',
           sans-serif;
       }
       main {
@@ -102,10 +107,10 @@
         overflow-wrap: anywhere;
       }
       h1 {
-        font-family: "Songti TC", "Noto Serif TC", PMingLiU, serif;
         font-size: var(--title-size);
-        font-weight: 650;
-        line-height: 1.4;
+        font-weight: 700;
+        line-height: 1.3;
+        text-wrap: balance;
         margin: 0 0 8px;
       }
       p {

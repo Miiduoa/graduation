@@ -110,6 +110,7 @@ const inputs = [
     'scripts/qa/interface-design/course_editing.py',
     'scripts/qa/interface-design/record_editing.py',
     'scripts/qa/interface-design/search_continuity.py',
+    'scripts/qa/interface-design/settle.py',
     'scripts/qa/interface-design/workspace.py',
     'scripts/qa/browser/install-playwright.sh',
     'package.json',

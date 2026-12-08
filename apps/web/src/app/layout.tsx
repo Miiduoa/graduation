@@ -9,6 +9,7 @@ import { AuthProvider } from '@/components/AuthGuard';
 import { ToastProvider } from '@/components/ui';
 import { AppearancePreferences } from '@/components/AppearancePreferences';
 import { appearanceBootstrap } from '@/lib/appearanceBootstrap';
+import { themeChromeColors } from '@/lib/webPreferences';
 import { CampusProviders } from '@/components/CampusProviders';
 import './globals.css';
 
@@ -50,8 +51,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#faf8f2' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: themeChromeColors.light },
+    { media: '(prefers-color-scheme: dark)', color: themeChromeColors.dark },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -64,7 +65,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-Hant" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="zh-Hant-TW" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrap }} />
         <link rel="apple-touch-icon" href="/icons/icon-180x180.png" />
@@ -72,7 +73,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="nuni" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="msapplication-TileColor" content="#faf8f2" />
+        <meta name="msapplication-TileColor" content={themeChromeColors.light} />
         <meta name="msapplication-tap-highlight" content="no" />
       </head>
       <body>
@@ -82,7 +83,9 @@ export default function RootLayout({
         <AuthProvider>
           <ToastProvider position="top-center">
             <SchoolLmsReadonlyProvider enabled={isSchoolLmsReadonlyEnabled()}>
-              <AssistantEnabledProvider enabled={nuniEnabled() && process.env.CAMPUS_ASSISTANT_ENABLED === 'true'}>
+              <AssistantEnabledProvider
+                enabled={nuniEnabled() && process.env.CAMPUS_ASSISTANT_ENABLED === 'true'}
+              >
                 <CampusProviders>{children}</CampusProviders>
               </AssistantEnabledProvider>
             </SchoolLmsReadonlyProvider>

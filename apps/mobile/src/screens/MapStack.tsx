@@ -35,24 +35,25 @@ import { PaymentScreen } from './PaymentScreen';
 import StorefrontScreen from './StorefrontScreen';
 import HonestOrderScreen from './HonestOrderScreen';
 import { useThemeMode } from '../state/theme';
-import { createStackScreenOptions } from '../ui/navigationTheme';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
 export function MapStack() {
   useThemeMode();
+  const screenOptions = useStackScreenOptions();
 
   return (
-    <Stack.Navigator
-      id={undefined}
-      initialRouteName="Explore"
-      screenOptions={createStackScreenOptions()}
-    >
-      <Stack.Screen name="Explore" component={ExploreScreen} options={{ title: '探索', headerShown: false }} />
+    <Stack.Navigator id={undefined} initialRouteName="Explore" screenOptions={screenOptions}>
+      <Stack.Screen
+        name="Explore"
+        component={ExploreScreen}
+        options={{ title: '探索', headerShown: false }}
+      />
       <Stack.Screen
         name="CampusHome"
         component={CampusHubScreen}
-        options={{ title: '生活', headerShown: false }}
+        options={{ title: '全部校園服務', headerShown: false }}
       />
       {/* Map 保留為舊連結的相容入口。 */}
       <Stack.Screen
@@ -159,7 +160,9 @@ export function MapStack() {
       <Stack.Screen
         name="Dormitory"
         component={DormitoryScreen}
-        getId={({ params }) => dormNotificationView(params?.notificationView) ? 'resident-notification' : 'workspace'}
+        getId={({ params }) =>
+          dormNotificationView(params?.notificationView) ? 'resident-notification' : 'workspace'
+        }
         options={{ title: '宿舍', headerShown: false }}
       />
       <Stack.Screen

@@ -40,6 +40,10 @@ describe('an evening clock time alone is not a study slot', () => {
     const events = selectTools('明晚7點的活動在哪', false);
     expect(events).toContain('get_campus_events');
     expect(events.filter((name) => PLANNING.includes(name))).toEqual([]);
+    const dining = selectTools('今晚8點學餐還開嗎', false);
+    expect(dining).toContain('get_dining');
+    expect(dining).not.toContain('propose_personal_event');
+    expect(dining.filter((name) => PLANNING.includes(name))).toEqual([]);
   });
 });
 

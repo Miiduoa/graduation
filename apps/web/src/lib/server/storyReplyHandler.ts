@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from './httpsError';
 import type { GroupFirestore } from './groupInviteHandlers';
-import { isAccountUnavailable } from './dmConversationsHandler';
+import { dmBlockRef, isAccountUnavailable, isDmBlock } from './dmConversationsHandler';
 
 // Transaction behavior mirrors backend/functions/storyReplies.js.
 function unavailable() {
@@ -115,6 +115,14 @@ export function createReplyToCampusStory({ db }: { db: GroupFirestore }) {
         return { conversationId, messageId };
       }
       if (!canReadCampusStory(senderProfile, senderMembership, schoolId)) {
+        throw unavailable();
+      }
+      // A first reply would open a new DM with the author. A blocked person cannot start one;
+      // replies in a DM that already exists are unaffected.
+      if (
+        !thread.exists &&
+        isDmBlock(await tx.get(dmBlockRef(db, authorUid, uid)), authorUid, uid)
+      ) {
         throw unavailable();
       }
       const source = story.data();
