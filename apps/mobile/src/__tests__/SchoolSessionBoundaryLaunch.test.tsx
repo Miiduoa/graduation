@@ -71,6 +71,21 @@ test('a guest with no stored session goes straight to the landing while authenti
   expect(mountPrivate).not.toHaveBeenCalled();
 });
 
+test('the Maestro harness never holds on the launch view, even with a returning-session hint', () => {
+  const previous = process.env.EXPO_PUBLIC_MAESTRO;
+  process.env.EXPO_PUBLIC_MAESTRO = '1';
+  try {
+    resetColdLaunchForTests('returning');
+    const view = render(app());
+    expect(view.getByTestId('login-landing')).toBeTruthy();
+    expect(view.queryByTestId('app-launch')).toBeNull();
+    expect(mountPrivate).not.toHaveBeenCalled();
+  } finally {
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_MAESTRO;
+    else process.env.EXPO_PUBLIC_MAESTRO = previous;
+  }
+});
+
 test('a returning device waits on the launch view instead of flashing the landing, then shows the tabs', async () => {
   jest.useFakeTimers();
   resetColdLaunchForTests('returning');

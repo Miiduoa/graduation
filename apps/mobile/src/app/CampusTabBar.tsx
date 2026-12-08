@@ -114,7 +114,7 @@ export function CampusTabBarView({
     return (
       <ActionPressable
         key={route.key}
-        testID={`tab-${String(route.name)}`}
+        testID={`tab-${String(route.name)}`} // Maestro and native tests pin tab-Today to route name "Today".
         accessibilityRole="tab"
         accessibilityState={focused ? { selected: true } : {}}
         accessibilityLabel={
