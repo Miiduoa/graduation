@@ -757,6 +757,34 @@ it.each([401, 403] as const)('clears cached native exams on unclassified HTTP %s
   expect(onAccessError).not.toHaveBeenCalled();
 });
 
+it('keeps cached native exam results read-only after a failed refresh until a successful retry', async () => {
+  const request = jest.fn(async () => courseExams as unknown)
+    .mockResolvedValueOnce(courseExams)
+    .mockRejectedValueOnce(new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'))
+    .mockResolvedValueOnce(courseExams);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => true} onAccessError={onAccessError} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await view.findByText('目前顯示上次讀取的測驗資料，重新讀取成功後才能開啟校方測驗。');
+  expect(view.getByText('已作答 · TronClass 成績 86')).toBeTruthy();
+  const cachedLink = view.getByRole('button', { name: '在玩課雲查看：期中測驗' });
+  expect(cachedLink).toBeDisabled();
+  fireEvent.press(cachedLink);
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(onAccessError).toHaveBeenCalledTimes(1);
+  expect(onAccessError).toHaveBeenCalledWith(expect.objectContaining({ code: 'TRONCLASS_SOURCE_UNAVAILABLE' }));
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await waitFor(() => expect(view.getByRole('button', { name: '在玩課雲查看：期中測驗' })).not.toBeDisabled());
+  fireEvent.press(view.getByRole('button', { name: '在玩課雲查看：期中測驗' }));
+  expect(view.getByTestId('tronclass-school-webview')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(onAccessError).toHaveBeenCalledTimes(1);
+});
+
 it('blocks cached school exam links during a refresh and ignores a retired school-page close', async () => {
   let finishRefresh!: (value: unknown) => void;
   const pendingRefresh = new Promise<unknown>(resolve => { finishRefresh = resolve; });
