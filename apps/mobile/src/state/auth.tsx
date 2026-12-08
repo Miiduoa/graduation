@@ -58,6 +58,7 @@ import type { MerchantAssignment } from '../data/types';
 import { DEMO_EXAM_BENTO_MERCHANT_ID } from '../data/demoMerchants';
 import { getRoleGroup, type RoleGroup } from '../services/permissions';
 import { useOptionalSchool } from './school';
+import { retryTransientFirestoreRead } from './profileLoadRetry';
 
 export type UserRole = DataUserRole;
 
@@ -703,7 +704,9 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       // 這解決了 SSO 登入後立即呼叫 refreshProfile 時可能拿到舊資料的問題
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const p = await loadCoreProfile(currentUser);
+      const p = await retryTransientFirestoreRead(() => loadCoreProfile(currentUser), {
+        isCancelled: () => requestIdRef.current !== currentRequestId,
+      });
       if (requestIdRef.current !== currentRequestId) return;
       setProfile((current) => (p ? keepMerchantAssignmentsWhileLoading(current, p) : p));
       setError(null);
@@ -842,7 +845,9 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       setProfileFailure(null);
 
       try {
-        const p = await loadCoreProfile(u);
+        const p = await retryTransientFirestoreRead(() => loadCoreProfile(u), {
+          isCancelled: () => isCancelled || requestIdRef.current !== currentRequestId,
+        });
         if (isCancelled || requestIdRef.current !== currentRequestId) return;
         setProfile(p);
         setLoading(false);

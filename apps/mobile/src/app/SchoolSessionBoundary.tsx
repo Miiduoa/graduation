@@ -172,9 +172,20 @@ export function resetColdLaunchForTests(hint: LaunchHint = 'unknown'): void {
   changeColdLaunch({ hint, settled: false });
 }
 
+function isMaestroHarnessBuild(): boolean {
+  return process.env.EXPO_PUBLIC_MAESTRO === '1';
+}
+
 function useColdLaunchHold({ ready, resolving }: { ready: boolean; resolving: boolean }) {
   useSyncExternalStore(subscribeColdLaunch, coldLaunchVersion, coldLaunchVersion);
-  const holding = !coldLaunch.settled && !ready && resolving && coldLaunch.hint !== 'none';
+  // The Maestro overlay needs the public landing (and its school picker) immediately.
+  // A returning-session launch view would hide login-landing until auth resolves.
+  const holding =
+    !isMaestroHarnessBuild() &&
+    !coldLaunch.settled &&
+    !ready &&
+    resolving &&
+    coldLaunch.hint !== 'none';
   useEffect(() => {
     if (ready || !resolving) settleColdLaunch();
   }, [ready, resolving]);
