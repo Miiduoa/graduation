@@ -17,6 +17,7 @@ import {
 import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from './TronClassConnectProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
   EVERYDAY_SERVICE_HREFS,
@@ -139,6 +140,7 @@ export function ExploreExperiences() {
   const visit = useDirectoryVisit();
   const content = useRef<HTMLDivElement>(null);
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const id = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   // Text an input method is still composing; filtering waits for the final characters.
@@ -236,13 +238,15 @@ export function ExploreExperiences() {
   }
 
   const experiences = filterAssistantExperiences(filters);
-  const services = flattenCampusServices(schoolLmsEnabled).map(presentCampusService);
+  const services = flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled).map(
+    presentCampusService,
+  );
   const term = filters.query.trim();
   const experienceDestinations = new Set(
     experiences.map((item) => getAssistantService(item.serviceId)?.href),
   );
   const matches = term
-    ? searchCampusServices(term, 'all', schoolLmsEnabled).filter(
+    ? searchCampusServices(term, 'all', schoolLmsEnabled, tronClassConnectEnabled).filter(
         (item) => !experienceDestinations.has(item.href),
       )
     : [];

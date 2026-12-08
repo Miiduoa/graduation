@@ -464,6 +464,30 @@ it('v2 keeps local timetable answers out of later cloud history and clears them 
   expect(screen.queryByText(/裝置專用課程/)).toBeNull();
 });
 
+it('v2 understands a date-only follow-up after a conflict check and releases that context after another topic', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('capability')) return json({ enabled: true, ready: true, version: 2 });
+    throw new Error('Expected a device-only read');
+  }));
+  render(<Assistant />);
+  const question = await screen.findByLabelText('問題');
+  const submit = () => screen.getByRole('button', { name: '送出' }) as HTMLButtonElement;
+  const ask = (text: string) => {
+    fireEvent.change(question, { target: { value: text } });
+    fireEvent.click(submit());
+  };
+  ask('接下來七天的課表和行程有衝突嗎？');
+  await screen.findByText(/部分或全部查詢日期缺少對應學期的課表/);
+  ask('那今天呢？');
+  await screen.findByText(/還沒有可核對的本學期課表/);
+  ask('幫我留意借書期限');
+  await screen.findByText(/到期前 24 小時/);
+  const settings = screen.getAllByRole('link').find(link => link.getAttribute('href')?.includes('section=notifications'));
+  expect(settings?.getAttribute('href')).toContain('/settings?section=notifications');
+  fireEvent.change(question, { target: { value: '那明天呢？' } });
+  expect(submit().disabled).toBe(true);
+});
+
 it('v2 uses cloud reads for a timetable question only when local data is absent and consent is granted', async () => {
   const bodies: Record<string, unknown>[] = [];
   vi.stubGlobal(

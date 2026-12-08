@@ -6,7 +6,7 @@ jest.mock('firebase-admin/firestore', () => ({
 const { getFirestore, Timestamp, FieldValue } = require('firebase-admin/firestore');
 const database = { collection: jest.fn(), runTransaction: jest.fn() };
 getFirestore.mockReturnValue(database);
-const { upsertSchoolEvent, deleteSchoolEvent, bulkDeleteSchoolEvents } = require('./index');
+const { upsertSchoolAnnouncement, upsertSchoolEvent, deleteSchoolEvent, bulkDeleteSchoolEvents } = require('./index');
 
 describe('school event publication', () => {
   let records;
@@ -31,6 +31,7 @@ describe('school event publication', () => {
     revokeOnRetry = false;
     const snapshot = (reference) => ({
       exists: records.has(reference.path),
+      get: field => records.get(reference.path)?.[field],
       data: () => records.get(reference.path),
     });
     const reference = (path) => ({
@@ -89,6 +90,26 @@ describe('school event publication', () => {
         records.set(ref.path, merged);
       }
     });
+  });
+
+  test('announcement editor verifies lecture times, preserves omitted times and records an explicit clear', async () => {
+    const publish = data => upsertSchoolAnnouncement.run({
+      auth: { uid: 'editor', token: {} }, data: { schoolId: 'pu', title: 'AI 的未來', ...data },
+    });
+    for (const invalid of [
+      { startsAt: '2026-02-30T14:00:00+08:00', endsAt: '2026-03-02T15:00:00+08:00' },
+      { startsAt: '2026-12-09T25:00:00+08:00', endsAt: '2026-12-09T15:00:00+08:00' },
+      { startsAt: '2026-12-09T14:00:00', endsAt: '2026-12-09T15:00:00' },
+      { startsAt: '2026-12-09T14:00:00Z', endsAt: '2026-12-10T15:00:00Z' },
+      { startsAt: '2026-12-09T14:00:00Z' },
+    ]) await expect(publish(invalid)).rejects.toMatchObject({ code: 'invalid-argument' });
+    const { announcementId } = await publish({ startsAt: start.toDate().toISOString(), endsAt: end.toDate().toISOString() });
+    const path = 'schools/pu/announcements/' + announcementId;
+    expect(records.get(path)).toMatchObject({ eventKind: 'lecture', startsAt: start, endsAt: end });
+    await publish({ announcementId, body: '更新主題' });
+    expect(records.get(path)).toMatchObject({ startsAt: start, endsAt: end });
+    await publish({ announcementId, startsAt: null, endsAt: null });
+    expect(records.get(path)).toMatchObject({ startsAt: null, endsAt: null });
   });
 
   test('publishes to the reader collection without inventing an unscheduled date', async () => {

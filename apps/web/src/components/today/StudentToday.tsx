@@ -12,13 +12,9 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { PERSONAL_IMPORT_MAX_ID_LENGTH } from '@campus/shared/src/imports/types';
 import { buildPersonalToday } from '@campus/shared';
 import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
-import {
-  currentTermClassCalendarMeetings,
-  findClassCalendarOverlaps,
-} from '@campus/shared/src/classCalendarOverlap';
+import { nextClassCalendarOverlap } from '@campus/shared/src/classCalendarOverlap';
 import {
   formatTodayHeaderDate,
   formatTodoDueLine,
@@ -273,7 +269,7 @@ export function StudentToday(props: Props) {
         </p>
       </header>
       {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
-        <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} />
+        <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
       ) : null}
       <div className={styles.taskEntry} data-testid="today-workspace-entry">
         <TodayAssistantContext.Provider value={signals}>
@@ -783,13 +779,12 @@ export function StudentTodayPage(props: BoundProps) {
     !records.imported.error;
   let conflict: TodayClassCalendarConflictItem | null = null;
   if (conflictReady) {
-    const { classes } = currentTermClassCalendarMeetings(timetableRecords, schoolId, now);
-    const overlap = findClassCalendarOverlaps(
-      classes,
+    const overlap = nextClassCalendarOverlap(
+      timetableRecords,
       records.imported.records,
       schoolId,
-      now.getTime(),
-    ).find((item) => item.eventId.length <= PERSONAL_IMPORT_MAX_ID_LENGTH);
+      now,
+    );
     if (overlap) {
       const query = new URLSearchParams({ campus: schoolId, eventId: overlap.eventId });
       conflict = { ...overlap, href: `/calendar?${query}` };
