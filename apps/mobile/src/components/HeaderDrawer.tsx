@@ -33,6 +33,7 @@ import { useAuth } from '../state/auth';
 import { useNotifications } from '../state/notifications';
 import { usePermissions } from '../hooks/usePermissions';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { accountRows } from '../screens/meRowModel';
 import {
   rootNavigateCampusCommunity,
   rootNavigate,
@@ -441,9 +442,9 @@ export function HeaderDrawerHost() {
             <DrawerSection testID="drawer-section-個人" title="個人">
               <DrawerRow
                 disabled={closing}
-                icon="ic_profile"
-                label="個人資料"
-                onPress={() => go(auth.user ? 'ProfileEdit' : 'SSOLogin')}
+                icon={accountRows.profile.icon}
+                label={accountRows.profile.title}
+                onPress={() => go(auth.user ? accountRows.profile.screen : 'SSOLogin')}
               />
               <DrawerRow
                 disabled={closing}
@@ -481,24 +482,17 @@ export function HeaderDrawerHost() {
 
                 onPress={() => requestClose(() => rootNavigateNested('訊息', 'Notifications'))}
               />
-              <DrawerRow
-                disabled={closing}
-                icon="ic_options"
-                label="通知設定"
-                onPress={() => go('NotificationSettings')}
-              />
-              <DrawerRow
-                disabled={closing}
-                icon="ic_settings"
-                label="一般設定"
-                onPress={() => go('Settings')}
-              />
-              <DrawerRow
-                disabled={closing}
-                icon="ic_accessibility"
-                label="語言與無障礙"
-                onPress={() => go('AccessibilitySettings')}
-              />
+              {([accountRows.notificationSettings, accountRows.settings, accountRows.accessibility] as const).map(
+                (row) => (
+                  <DrawerRow
+                    key={row.id}
+                    disabled={closing}
+                    icon={row.icon}
+                    label={row.title}
+                    onPress={() => go(row.screen)}
+                  />
+                ),
+              )}
             </DrawerSection>
 
             <DrawerSection title="課表與訊息">
@@ -612,9 +606,9 @@ export function HeaderDrawerHost() {
             <DrawerSection title="幫助">
               <DrawerRow
                 disabled={closing}
-                icon="ic_help"
-                label="幫助中心"
-                onPress={() => go('Help')}
+                icon={accountRows.help.icon}
+                label={accountRows.help.title}
+                onPress={() => go(accountRows.help.screen)}
               />
               <DrawerRow
                 disabled={closing}

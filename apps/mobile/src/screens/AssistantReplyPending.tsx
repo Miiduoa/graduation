@@ -1,8 +1,94 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Animated, Text, View } from 'react-native';
+import { useAnimatedValue } from '../hooks/useAnimatedValue';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { subscribeAssistantReply } from '../services/groupAssistantReply';
+import { motionEasing, motionPulse, useOptionalScreenFocus } from '../ui/motion';
 import { theme } from '../ui/theme';
-import { ASSISTANT_AUTHOR_NAME, ASSISTANT_PENDING_COPY, ASSISTANT_UNAVAILABLE_COPY } from './groupAssistant';
+import {
+  ASSISTANT_AUTHOR_NAME,
+  ASSISTANT_PENDING_COPY,
+  ASSISTANT_UNAVAILABLE_COPY,
+} from './groupAssistant';
+
+/** Static opacities with reduced motion: still reads as "…" without moving. */
+const STILL_DOTS = [0.9, 0.6, 0.35] as const;
+const DOT_STEP = 160;
+const DOT_RISE = 300;
+const DOT_LOW = 0.3;
+
+/**
+ * Three-dot pulse shown beside a waiting status. Each dot brightens in turn over
+ * one 1.2s cycle on the native driver. Static with reduced motion and while the
+ * screen is not focused. Decorative: the status text next to it is what screen
+ * readers hear.
+ */
+export function AssistantPendingDots({ color, size = 6 }: { color: string; size?: number }) {
+  const reducedMotion = useReducedMotion();
+  const focused = useOptionalScreenFocus();
+  const first = useAnimatedValue(STILL_DOTS[0]);
+  const second = useAnimatedValue(STILL_DOTS[1]);
+  const third = useAnimatedValue(STILL_DOTS[2]);
+  const running = !reducedMotion && focused;
+
+  useEffect(() => {
+    const dots = [first, second, third];
+    const settle = () => dots.forEach((dot, index) => dot.setValue(STILL_DOTS[index]));
+    if (!running) {
+      settle();
+      return;
+    }
+    const config = {
+      easing: motionEasing.move,
+      useNativeDriver: true,
+      isInteraction: false,
+    } as const;
+    const loops = dots.map((dot, index) => {
+      const lead = index * DOT_STEP;
+      dot.setValue(DOT_LOW);
+      return Animated.loop(
+        Animated.sequence([
+          Animated.timing(dot, { ...config, toValue: 1, duration: DOT_RISE, delay: lead }),
+          Animated.timing(dot, { ...config, toValue: DOT_LOW, duration: DOT_RISE }),
+          // Hold so every dot keeps the same 1.2s period.
+          Animated.timing(dot, {
+            ...config,
+            toValue: DOT_LOW,
+            duration: 0,
+            delay: motionPulse.cycle - DOT_RISE * 2 - lead,
+          }),
+        ]),
+      );
+    });
+    loops.forEach((loop) => loop.start());
+    return () => {
+      loops.forEach((loop) => loop.stop());
+      settle();
+    };
+  }, [first, running, second, third]);
+
+  return (
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.6 }}
+    >
+      {[first, second, third].map((opacity, index) => (
+        <Animated.View
+          key={index}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: color,
+            opacity,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 
 /** 等超過一分鐘就改成「助理暫時沒辦法回答」，不會一直轉。 */
 export const ASSISTANT_WAIT_MS = 60 * 1000;
@@ -55,7 +141,8 @@ export function AssistantReplyPending(props: {
   }, [groupId, postId, started, onArrived]);
 
   // 伺服器標成失敗（沒有金鑰、模型出錯或逾時）時寫的是固定說法，照一般提示顯示
-  const failed = status === 'failed' || status === 'unavailable' || reply === ASSISTANT_UNAVAILABLE_COPY;
+  const failed =
+    status === 'failed' || status === 'unavailable' || reply === ASSISTANT_UNAVAILABLE_COPY;
   if (reply && !failed) {
     return (
       <View
@@ -67,7 +154,9 @@ export function AssistantReplyPending(props: {
           borderColor: theme.colors.accent,
         }}
       >
-        <Text style={{ color: theme.colors.accent, fontSize: 11, fontWeight: '700', marginBottom: 4 }}>
+        <Text
+          style={{ color: theme.colors.accent, fontSize: 11, fontWeight: '700', marginBottom: 4 }}
+        >
           {ASSISTANT_AUTHOR_NAME}
         </Text>
         <Text style={{ color: theme.colors.text, fontSize: 13, lineHeight: 18 }} numberOfLines={2}>
@@ -78,8 +167,14 @@ export function AssistantReplyPending(props: {
   }
   const unavailable = failed || timedOut;
   return (
-    <Text style={{ color: theme.colors.muted, fontSize: 12 }} accessibilityLiveRegion="polite">
-      {unavailable ? ASSISTANT_UNAVAILABLE_COPY : ASSISTANT_PENDING_COPY}
-    </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      {unavailable ? null : <AssistantPendingDots color={theme.colors.muted} size={5} />}
+      <Text
+        style={{ color: theme.colors.muted, fontSize: 12, flexShrink: 1 }}
+        accessibilityLiveRegion="polite"
+      >
+        {unavailable ? ASSISTANT_UNAVAILABLE_COPY : ASSISTANT_PENDING_COPY}
+      </Text>
+    </View>
   );
 }

@@ -479,3 +479,12 @@ test('root legacy event pages keep the school filter after both school collectio
   expect(collection).toHaveBeenLastCalledWith('db', 'events');
   expect(where).toHaveBeenCalledWith('schoolId', '==', 'pu');
 });
+
+test('an exact lecture detail reads its scheduled times even when its text has no time', async () => {
+  jest.mocked(getDocFromServer).mockResolvedValue({ id: 'talk1', exists: () => true, data: () => ({
+    schoolId: 'pu', title: '行銷講座', body: '請同學踴躍參加。', startsAt: '2026-12-09T14:00:00+08:00', endsAt: '2026-12-09T16:00:00+08:00',
+  }) } as never);
+  await expect(loadCampusAnnouncement('pu', 'talk1', 'school-announcement')).resolves.toMatchObject({
+    startsAt: '2026-12-09T06:00:00.000Z', endsAt: '2026-12-09T08:00:00.000Z',
+  });
+});

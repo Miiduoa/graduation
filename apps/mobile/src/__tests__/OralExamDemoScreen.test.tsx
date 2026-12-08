@@ -34,6 +34,7 @@ jest.mock('../ui/useThemeStyleSheet', () => ({
 
 test('landing opens the isolated oral-exam workspace without school login', () => {
   const view = render(<LoginLandingScreen />);
+  fireEvent.press(view.getByRole('button', { name: '更多入口' }));
   fireEvent.press(view.getByTestId('oral-exam-demo-start'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'OralExamDemo');
   expect(view.queryByText('示範工具')).toBeNull();

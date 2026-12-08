@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* global require, __dirname */
+// The service suite also exercises the rules reached through the assistant's chat commands.
+require('./lectureWatch.cases.cjs');
 const assert = require('node:assert/strict');
 const { test, describe } = require('node:test');
 const fs = require('node:fs');
@@ -20,8 +22,39 @@ const {
   assistantServiceHref,
   resolveAssistantServiceIntent,
 } = require('../src/assistantServices.ts');
+const { announcementTopicsDocId, readAnnouncementTopics, editAnnouncementTopics, matchesAnnouncementTopics } =
+  require('../src/announcementWatch.ts');
 const { ROUTE_TO_TAB } = require('../../../apps/mobile/src/utils/routeRegistry.ts');
 require.extensions['.ts'] = original;
+
+describe('ongoing school announcement topics', () => {
+  test('routes literal standing requests and leaves lookups and mixed actions to their own flows', () => {
+    const request = resolveAssistantServiceIntent('幫我留意「ＡＩ Lab」相關的校園公告');
+    assert.equal(request.service.id, 'announcement-watch');
+    assert.equal(request.announcementTopic, 'AI Lab');
+    assert.equal(resolveAssistantServiceIntent('有獎學金公告時提醒我').announcementTopic, '獎學金');
+    for (const input of ['有哪些獎學金公告？', '幫我留意獎學金公告，並替我報名', '幫我留意「A」的公告']) {
+      assert.equal(resolveAssistantServiceIntent(input), null);
+    }
+  });
+
+  test('matches literal text within each field and preserves one topic per normalized word', () => {
+    assert.equal(announcementTopicsDocId('tw-pu'), announcementTopicsDocId('pu'));
+    assert.equal(announcementTopicsDocId('all'), null);
+    assert.equal(announcementTopicsDocId('../pu'), null);
+    const topics = editAnnouncementTopics(['C++', 'AI Lab'], 'ａｉ Lab', 'add');
+    assert.deepEqual(topics, ['C++', 'AI Lab']);
+    assert.equal(matchesAnnouncementTopics(topics, '新課', '面向 ＡＩ LAB 開放'), true);
+    assert.equal(matchesAnnouncementTopics(topics, 'C', '++'), false);
+    assert.equal(matchesAnnouncementTopics(['.*'], '普通文字', '也沒有命中'), false);
+    assert.deepEqual(editAnnouncementTopics(topics, 'c++', 'remove'), ['AI Lab']);
+    const full = ['資訊', '交流', '報名', '住宿', '獎學金'];
+    assert.throws(() => editAnnouncementTopics(full, '助學金', 'add'));
+    assert.deepEqual(readAnnouncementTopics([...full, '超額']), []);
+    assert.throws(() => editAnnouncementTopics([...full, '超額'], '實習', 'add'));
+    assert.throws(() => editAnnouncementTopics({ invalid: true }, '實習', 'add'));
+  });
+});
 
 describe('assistant service destinations', () => {
   test('each destination has an existing page and every native hint is registered', () => {
@@ -44,6 +77,7 @@ describe('assistant service destinations', () => {
     assert.equal(getAssistantService('messages').href, '/dms');
     assert.equal(getAssistantService('notifications').href, '/messages');
     assert.equal(getAssistantService('classroom').href, '/classroom');
+    assert.equal(getAssistantService('tronclass').href, '/tronclass');
     assert.equal(getAssistantService('material-bookmarks').href, '/classroom/material-bookmarks');
     assert.equal(getAssistantService('school-courses').href, '/school-courses');
     assert.equal(getAssistantService('account').href, '/profile');
@@ -142,7 +176,7 @@ describe('assistant service destinations', () => {
     for (const id of [
       'leave', 'clubs', 'school-courses', 'merchant', 'admin', 'attendance',
       'grade-feedback', 'leave-review', 'appeals', 'teacher', 'school-lms',
-      'food', 'assistant', 'account-deletion', 'school-account', 'material-bookmarks',
+      'food', 'assistant', 'account-deletion', 'school-account', 'material-bookmarks', 'tronclass',
     ]) {
       assert.equal(getAssistantService(id).mobileRoute, undefined);
     }
@@ -297,6 +331,7 @@ describe('assistant service command routing', () => {
     ['幫我開啟資料匯入入口！', 'import'],
     ['打開首頁', 'today'],
     ['打開我的帳號', 'account'],
+    ['打開連接 TronClass', 'tronclass'],
     ['打開TronClass', 'school-courses'],
     ['打開ＷＯＷ Ｃｌａｓｓ', 'school-courses'],
     ['打開玩課雲課程', 'school-courses'],

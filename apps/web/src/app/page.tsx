@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AppHeader } from '@/components/AppHeader';
 import { AppFrame } from '@/components/AppFrame';
 import { StudentCardEntry } from '@/components/StudentCardEntry';
 import { TodayAssistantDisclosure, type TodayAssistantHandle } from '@/components/TodayCampusEntry';
-import { SiteFooter } from '@/components/SiteFooter';
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
@@ -16,8 +15,11 @@ import { isTeacherRole } from '@/lib/useSchoolRole';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
+import type { TodayWorkItem } from '@/components/today/todayTimeline';
+import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
 
 const teachingRoles = ['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher'];
@@ -62,6 +64,7 @@ export default function HomePage() {
     refreshSession,
     logoutSession,
   } = session;
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
 
   const assistantIdentity = JSON.stringify([owner, blocked]);
   const [assistantBoundary, setAssistantBoundary] = useState({
@@ -118,18 +121,19 @@ export default function HomePage() {
   }
   const teacherOnly = presentationReady && presentation.teacherOnly;
 
-  const todos = useMemo(() => todayTodosFromHomeTasks(data?.tasks ?? []), [data]);
-  const [leavingTodoIds, setLeavingTodoIds] = useState<string[]>([]);
-  const previousTodos = useRef<string[]>([]);
-  useEffect(() => {
-    const current = todos.map((item) => item.id);
-    const gone = previousTodos.current.filter((id) => !current.includes(id));
-    previousTodos.current = current;
-    if (!gone.length) return;
-    setLeavingTodoIds(gone);
-    const timer = window.setTimeout(() => setLeavingTodoIds([]), 200);
-    return () => window.clearTimeout(timer);
-  }, [todos]);
+  // Each to-do keeps the source it was read from, so Today can label it when
+  // sources are mixed. Removed to-dos leave through the list's own exit animation.
+  const nuniTasks = rows.nuni?.data?.tasks;
+  const todos = useMemo<TodayWorkItem[]>(() => {
+    const fromNuni = new Set(nuniTasks ?? []);
+    return (data?.tasks ?? []).flatMap((task) =>
+      todayTodosFromHomeTasks([task]).map((todo) => ({
+        ...todo,
+        source: fromNuni.has(task) ? ('nuni' as const) : ('school' as const),
+      })),
+    );
+  }, [data, nuniTasks]);
+  const refreshing = loading && Boolean(data);
 
   const assistant = (
     <TodayAssistantDisclosure
@@ -218,9 +222,7 @@ export default function HomePage() {
     >
       {blocked ? (
         <section className={styles.focus} aria-labelledby="session-title">
-          <h2 id="session-title">
-            {pendingLogout ? '登出尚未完成' : '暫時無法確認 Google 帳號'}
-          </h2>
+          <h2 id="session-title">{pendingLogout ? '登出尚未完成' : '暫時無法確認 Google 帳號'}</h2>
           <p role="alert">{sessionError || '請重試登出，再切換帳號。'}</p>
           <div className={styles.focusActions}>
             <button
@@ -265,31 +267,70 @@ export default function HomePage() {
           signedIn={signedIn}
           unsigned={!signedIn}
           skeleton={busy}
-          refreshing={loading && Boolean(data)}
+          refreshing={refreshing}
           courseDataResolved={courseDataResolved}
           todos={todos}
           todosError={error || data?.tasksError || ''}
           lmsUnconnected={lmsUnconnected}
-          leavingTodoIds={leavingTodoIds}
           onRetryTodos={retryIncompleteSources}
         />
       )}
       {blocked && assistant}
-      {!sessionLoading && uid && !platformSession ? (
-        <p className={styles.notice}>
+      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
+        <p className={styles.todayNotice}>
+          <Link className="btn" href="/tronclass">
+            連接 TronClass
+          </Link>
+        </p>
+      ) : !sessionLoading && uid && !platformSession ? (
+        <p className={styles.todayNotice}>
           E 校園資料擷取暫停。可獨立連接靜宜 TronClass，查看課程、作業、公告與教材。{' '}
-          <Link href="/tronclass">連接 TronClass</Link> · <Link href="/classroom">前往 nuni 課程</Link>
+          <Link href="/tronclass">連接 TronClass</Link> ·{' '}
+          <Link href="/classroom">前往 nuni 課程</Link>
         </p>
       ) : null}
       {isTeacherRole(role) && (
-        <p className={styles.notice}>
+        <p className={styles.todayNotice}>
           <Link href="/teacher">課務申訴審核 →</Link> 看學生送來的課程申訴。
         </p>
       )}
+      {data?.recentFeedback?.length ? (
+        <section className={styles.todayFeedback} aria-labelledby="feedback-title">
+          <h2 id="feedback-title">最近公布的成績與回饋</h2>
+          <ul>
+            {data.recentFeedback.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} transitionTypes={['nav-forward']}>
+                  <span>
+                    {item.courseName} · {item.title}
+                  </span>
+                  {item.score !== null ? <span>成績：{item.score}</span> : null}
+                  {item.feedback ? <span>老師評語：{item.feedback}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {signedIn ? (
-        <div className={styles.sourceStatuses} aria-label="課程來源狀態">
+        <div className={styles.personalTools}>
+          <StudentCardEntry />
+        </div>
+      ) : null}
+      {signedIn ? (
+        // One quiet row for every source: when data was updated, what is still
+        // reading, and a retry beside any source that failed.
+        <div className={styles.sourceStatuses} role="group" aria-label="課程來源狀態">
+          {refreshing ? (
+            <p className={styles.sourceUpdated} role="status">
+              正在更新課程待辦…
+            </p>
+          ) : updatedAt ? (
+            <p className={styles.sourceUpdated}>{formatUpdatedAt(updatedAt)}</p>
+          ) : null}
           {sources.map((source) => {
             const row = rows[source];
+            const label = source === 'nuni' ? 'nuni 課程' : '校園課程';
             return (
               <section
                 key={source}
@@ -299,7 +340,7 @@ export default function HomePage() {
               >
                 <div aria-live="polite">
                   {!row || row.loading ? (
-                    <p>{source === 'nuni' ? 'nuni' : '校園'}課程還在讀取，其他內容可以先看。</p>
+                    <p className={refreshing ? styles.loadedStatus : undefined}>{label}讀取中…</p>
                   ) : row.error ? (
                     <>
                       <p>{row.error}</p>
@@ -308,9 +349,7 @@ export default function HomePage() {
                       </button>
                     </>
                   ) : (
-                    <p className={styles.loadedStatus}>
-                      {source === 'nuni' ? 'nuni 課程已更新。' : '校園課程已更新。'}
-                    </p>
+                    <p className={styles.loadedStatus}>{label}已更新。</p>
                   )}
                 </div>
               </section>
@@ -318,27 +357,6 @@ export default function HomePage() {
           })}
         </div>
       ) : null}
-      {data?.recentFeedback?.length ? (
-        <section className={styles.section} aria-labelledby="feedback-title">
-          <h2 id="feedback-title">最近公布的成績與回饋</h2>
-          {data.recentFeedback.map((item) => (
-            <Link key={item.href} href={item.href} className={styles.course}>
-              <span>
-                {item.courseName} · {item.title}
-              </span>
-              {item.score !== null ? <span>成績：{item.score}</span> : null}
-              {item.feedback ? <span>老師評語：{item.feedback}</span> : null}
-            </Link>
-          ))}
-        </section>
-      ) : null}
-      <div className={styles.personalTools}>
-        <StudentCardEntry />
-      </div>
-      <details className={styles.siteInformation}>
-        <summary>關於 nuni</summary>
-        <SiteFooter />
-      </details>
     </AppFrame>
   );
 }

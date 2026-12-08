@@ -6,20 +6,23 @@ const flow = readFileSync(new URL('../../apps/mobile/.maestro/helpers/select-pu.
 const steps = flow.split(/\n(?=- )/);
 const probes = steps.filter(step => step.startsWith('- repeat:'));
 
-test('picker lookup probes both directions without aborting or moving a visible target', () => {
-  assert.equal(probes.length, 4);
+test('picker lookup waits in the sticky masthead without probing swipes or a home-indicator lift', () => {
+  assert.equal(probes.length, 0);
+  assert.doesNotMatch(flow, /^\s*- repeat:/m);
   assert.doesNotMatch(flow, /^\s*- scrollUntilVisible:/m);
-  for (const [index, step] of probes.entries()) {
-    assert.match(step, /times: 4\b/);
-    assert.match(step, /when:\n\s+notVisible:\n\s+id: school-picker-open/);
-    assert.match(step, new RegExp('direction: ' + (index % 2 === 0 ? 'UP' : 'DOWN')));
-    assert.match(step, /waitForAnimationToEnd/);
-    if (index >= 2) assert.match(step, /text: '目前瀏覽靜宜大學，選擇其他學校'/);
-    else assert.doesNotMatch(step, /text:/);
-  }
+  assert.doesNotMatch(flow, /centerElement: true/);
+  assert.doesNotMatch(flow, /^\s*- swipe:/m);
+  assert.doesNotMatch(flow, /start: 50%, 88%/);
+  assert.doesNotMatch(flow, /end: 50%, 68%/);
+  const wait = steps.findIndex(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step));
+  const open = steps.findIndex(step =>
+    /^- retry:/.test(step)
+    && /id: school-picker-open\n\s+enabled: true/.test(step),
+  );
+  assert.ok(wait >= 0 && open === wait + 1);
 });
 
-test('lookup still requires real picker, enabled tap and exact selected school', () => {
+test('lookup still requires a visible enabled masthead picker, search retry, and exact selected school', () => {
   const wait = steps.findIndex(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step));
   const open = steps.findIndex(step =>
     /^- retry:/.test(step)
@@ -28,16 +31,17 @@ test('lookup still requires real picker, enabled tap and exact selected school',
     && /id: school-picker-search/.test(step),
   );
   const selection = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-option-pu/m.test(step));
+  const searchGone = steps.findIndex(step => /^- extendedWaitUntil:\n\s+notVisible:\n\s+id: school-picker-search/m.test(step));
+  const selectedWait = steps.findIndex(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/m.test(step));
   const end = steps.at(-1);
-  assert.ok(wait > steps.indexOf(probes[1]) && open > wait);
-  const lift = steps.findIndex(step => /^- swipe:\n\s+start: 50%, 88%\n\s+end: 50%, 68%/m.test(step));
-  assert.ok(lift > wait && lift < open);
-  assert.ok(steps.slice(lift + 1, open).some(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step)));
+  assert.ok(wait >= 0 && open === wait + 1);
+  assert.equal(steps.findIndex(step => /^- swipe:\n\s+start: 50%, 88%\n\s+end: 50%, 68%/m.test(step)), -1);
   assert.match(steps[open], /maxRetries: 2/);
   assert.match(steps[open], /when:\n\s+notVisible:\n\s+id: school-picker-search/);
-  assert.ok(selection > open && steps.indexOf(probes[2]) > selection);
+  assert.ok(selection > open && searchGone > selection && selectedWait > searchGone);
   assert.match(end, /^- assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
   assert.doesNotMatch(end, /optional:/);
+  assert.doesNotMatch(flow, /optional:/);
 });
 
 test('signed-in settings uses the same guarded bidirectional lookup before mandatory campus assertions', () => {
@@ -58,34 +62,41 @@ test('signed-in settings uses the same guarded bidirectional lookup before manda
   assert.match(lookup, /assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
 });
 
-test('guest map lookup probes both directions without centering the picker off screen', () => {
+test('guest map waits for the masthead picker before selecting without probing swipes', () => {
   const map = readFileSync(new URL('../../apps/mobile/.maestro/flows/05_map.yaml', import.meta.url), 'utf8');
   const start = map.indexOf('# Choose this flow');
   const end = map.indexOf('select-nthu.yaml');
   assert.ok(start >= 0 && end > start);
   const lookup = map.slice(start, end);
   const probes = lookup.split(/\n(?=- )/).filter(step => step.startsWith('- repeat:'));
-  assert.equal(probes.length, 2);
-  for (const [index, step] of probes.entries()) {
-    assert.match(step, /times: 4\b/);
-    assert.match(step, /when:\n\s+notVisible:\n\s+id: school-picker-open/);
-    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'UP' : 'DOWN')));
-    assert.match(step, /waitForAnimationToEnd/);
-  }
+  assert.equal(probes.length, 0);
+  assert.doesNotMatch(lookup, /^\s*- repeat:/m);
   assert.doesNotMatch(lookup, /centerElement: true/);
   assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  assert.doesNotMatch(lookup, /^\s*- swipe:/m);
+  assert.doesNotMatch(lookup, /start: 50%, 88%|end: 50%, 68%/);
   assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
 });
 
-test('NTHU school picker is lifted out of the home-indicator band before tap', () => {
+test('NTHU school picker waits in the sticky masthead then taps without a home-indicator lift', () => {
   const helper = readFileSync(new URL('../../apps/mobile/.maestro/helpers/select-nthu.yaml', import.meta.url), 'utf8');
   const steps = helper.split(/\n(?=- )/);
   const wait = steps.findIndex(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step));
   const tap = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-open\n\s+enabled: true/m.test(step));
   const lift = steps.findIndex(step => /^- swipe:\n\s+start: 50%, 88%\n\s+end: 50%, 68%/m.test(step));
-  assert.ok(lift >= 0 && wait > lift && tap > wait);
+  const selection = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-option-nthu/m.test(step));
+  const searchGone = steps.findIndex(step => /^- extendedWaitUntil:\n\s+notVisible:\n\s+id: school-picker-search/m.test(step));
+  const end = steps.at(-1);
+  assert.equal(lift, -1);
+  assert.doesNotMatch(helper, /^\s*- repeat:/m);
+  assert.doesNotMatch(helper, /^\s*- scrollUntilVisible:/m);
+  assert.doesNotMatch(helper, /centerElement: true/);
+  assert.ok(wait >= 0 && tap === wait + 1);
   assert.match(steps[tap], /retryTapIfNoChange: true/);
   assert.match(helper, /id: school-picker-search/);
+  assert.ok(selection > tap && searchGone > selection);
+  assert.match(end, /^- assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽國立清華大學，選擇其他學校'/);
+  assert.doesNotMatch(end, /optional:/);
   assert.doesNotMatch(helper, /optional:/);
 });
 
@@ -116,10 +127,10 @@ test('data export lookup anchors on the signed-in account before target-aware sc
   assert.doesNotMatch(after, /optional:/);
 });
 
-test('guest map returns toward the map shortcut after campus selection without dropping source and return assertions', () => {
+test('guest map scrolls down toward the map shortcut after campus selection without dropping source and return assertions', () => {
   const map = readFileSync(new URL('../../apps/mobile/.maestro/flows/05_map.yaml', import.meta.url), 'utf8');
   const after = map.slice(map.indexOf('- runFlow: ../helpers/select-nthu.yaml'));
-  assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: UP/);
+  assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: DOWN/);
   assert.match(after, /- assertVisible:\n\s+id: public-Map/);
   assert.match(after, /- tapOn:\n\s+id: public-Map/);
   assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: campus-map-screen/);
