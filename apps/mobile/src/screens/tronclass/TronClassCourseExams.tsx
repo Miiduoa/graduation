@@ -215,7 +215,9 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
         <TronClassSchoolForm key={visit.id} title={visit.exam.title}
           kind={courseRole === 'student' ? 'exam' : 'course'}
           url={tcBuildExamViewUrl(courseId, visit.exam.id)}
-          isCurrent={isBindingCurrent}
+          // The native form may still receive navigation callbacks before unmount.
+          // Require the exact live visit and account, not just a valid binding.
+          isCurrent={() => schoolVisit.current === visit.id && scope.client.isCurrent() && bindingLive.current()}
           onClose={() => {
             if (schoolVisit.current !== visit.id) return;
             ++schoolVisit.current;
