@@ -1282,7 +1282,7 @@ it('opens the external TronClass institution directory without a selected nuni s
   expect(directory.getAttribute('href')).toBe('https://az.tronclass.com/login#/');
   expect(directory.getAttribute('target')).toBe('_blank');
   expect(directory.getAttribute('rel')).toContain('noreferrer');
-  expect(directory.closest('details')).toBe(screen.getByLabelText('學校帳號登入'));
+  expect(directory.closest('details')).toBeNull();
   expect(directory.closest('form')).toBeNull();
   expect(screen.getByText(/在 TronClass 官網搜尋學校或機構/)).toBeTruthy();
   expect(screen.queryByLabelText('密碼')).toBeNull();
@@ -1297,7 +1297,7 @@ it('offers the internal workspace only for an enabled, confirmed Providence camp
   state.tronClassWorkspace = true;
   view.rerender(<LoginPage />);
   expect(workspace()?.getAttribute('href')).toBe('/tronclass');
-  expect(workspace()?.closest('details')).toBe(screen.getByLabelText('學校帳號登入'));
+  expect(workspace()?.closest('details')).toBeNull();
   expect(workspace()?.closest('form')).toBeNull();
   state.selectedNameOverride = '輔仁大學';
   view.rerender(<LoginPage />);
@@ -1336,7 +1336,7 @@ it('offers platform login when the requested destination is the TronClass worksp
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/tronclass');
 });
 
-it('keeps Google first and puts the school picker and the chosen official portal in school sign-in', () => {
+it('keeps Google first and shows the school picker in school sign-in with TronClass entries visible', () => {
   state.params = new URLSearchParams();
   state.user = null;
   const view = render(<LoginPage />);
@@ -1355,10 +1355,13 @@ it('keeps Google first and puts the school picker and the chosen official portal
   expect(school.open).toBe(true);
   const portal = screen.getByRole('link', { name: /大同大學 TronClass/ });
   expect(portal.getAttribute('href')).toBe('https://ilearn.ttu.edu.tw/');
-  expect(portal.closest('details')).toBe(school);
+  expect(portal.closest('details')).toBeNull();
   expect(google.compareDocumentPosition(portal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(view.container.querySelectorAll('a[href="https://ilearn.ttu.edu.tw/"]')).toHaveLength(1);
-  expect(view.container.querySelector('a[href="/tronclass"]')).toBeNull();
+  const workspace = screen.getByRole('link', { name: '連接 TronClass' });
+  expect(workspace.getAttribute('href')).toBe('/tronclass');
+  expect(workspace.closest('details')).toBeNull();
+  expect(screen.getByRole('heading', { name: '我的學校課程' })).toBeTruthy();
   expect(screen.getByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。')).toBeTruthy();
   expect(signIn).not.toHaveBeenCalled();
 });
@@ -1403,7 +1406,7 @@ it('offers the selected school’s official LMS even when in-app school login is
   expect(screen.queryByRole('link', { name: /輔大 TronClass/ })).toBeNull();
   const ntuPortal = screen.getByRole('link', { name: /前往 NTU COOL/ });
   expect(ntuPortal.getAttribute('href')).toBe('https://cool.ntu.edu.tw/');
-  expect(ntuPortal.closest('details')).toBe(screen.getByLabelText('學校帳號登入'));
+  expect(ntuPortal.closest('details')).toBeNull();
   expect(ntuPortal.closest('form')).toBeNull();
   expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();

@@ -150,6 +150,9 @@ it('gives a signed-in account a course entry without asking it to sign in again'
   expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom?campus=ntu',
   );
+  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+    '/tronclass?campus=ntu',
+  );
   rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
 });
@@ -168,6 +171,7 @@ it('keeps timetable destinations separate from the browsing campus used by publi
   for (const link of [
     screen.getByRole('link', { name: '查看行事曆' }),
     screen.getByRole('link', { name: '加入 nuni 課程' }),
+    screen.getByRole('link', { name: '連接 TronClass' }),
   ]) {
     const destination = new URL(link.getAttribute('href')!, 'https://fixture.invalid');
     expect(destination.searchParams.get('campus')).toBe('nchu');

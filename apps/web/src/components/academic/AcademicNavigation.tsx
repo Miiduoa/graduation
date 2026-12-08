@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef } from 'react';
 import {
   ACADEMIC_LMS_SECTIONS,
   ACADEMIC_SECTIONS,
+  TRONCLASS_SECTION,
   academicNavigationPath,
 } from '@/lib/academicSections';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -63,6 +64,7 @@ function AcademicLinks({
   const sections = [
     ...ACADEMIC_SECTIONS,
     ACADEMIC_LMS_SECTIONS[0],
+    TRONCLASS_SECTION,
     ...(schoolLmsEnabled ? [ACADEMIC_LMS_SECTIONS[1]] : []),
   ];
 

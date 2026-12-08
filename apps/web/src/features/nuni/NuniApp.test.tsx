@@ -172,10 +172,15 @@ it('adds the TronClass entry at the end of the side column so it never moves the
     throw new Error(`Unexpected request: ${path}`);
   });
   render(<NuniApp />);
-  const entry = await screen.findByRole('link', { name: '連接 TronClass' });
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
+  const entry = await within(aside).findByRole('link', { name: '連接 TronClass' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
+  expect(
+    within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
+      name: '連接 TronClass',
+    }).getAttribute('href'),
+  ).toBe('/tronclass');
 });
 
 it.each([
@@ -187,7 +192,13 @@ it.each([
   mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
   await act(async () => { render(<NuniApp />); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
-  expect(Boolean(screen.queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
+  expect(Boolean(within(aside).queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  expect(
+    within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
+      name: '連接 TronClass',
+    }),
+  ).toBeTruthy();
 });
 
 it.each(

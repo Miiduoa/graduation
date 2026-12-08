@@ -240,6 +240,7 @@ export default function ProfilePage() {
   const needsSignIn = !loading && !user && !nuni.loading && !nuni.session && !nuni.error && !nuni.pendingLogout;
   const services: PersonalService[] = [
     { href: '/timetable', label: '我的課表' },
+    ...(hasCourseAccount ? [{ href: '/tronclass', label: '連接 TronClass' }] : []),
     { href: '/events?saved=1', label: '收藏的活動' },
     ...(hasSchoolAccount ? [
       { href: '/community/me', label: '我的社群頁' },

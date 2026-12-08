@@ -96,6 +96,9 @@ it('puts the weekly courses before optional export and adjustment forms', async 
   const classroom = screen.getByRole('link', { name: '課程教材與作業' });
   expect(new URL(classroom.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
   expect(week.compareDocumentPosition(classroom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const tronClass = screen.getByRole('link', { name: '連接 TronClass' });
+  expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
+  expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
 });
 
 it('offers importing as the first clear action when there are no courses', async () => {

@@ -274,7 +274,13 @@ export default function HomePage() {
         />
       )}
       {blocked && assistant}
-      {!sessionLoading && uid && !platformSession ? (
+      {!teacherOnly && signedIn && platformSession ? (
+        <p className={styles.todayNotice}>
+          <Link className="btn" href="/tronclass">
+            連接 TronClass
+          </Link>
+        </p>
+      ) : !sessionLoading && uid && !platformSession ? (
         <p className={styles.todayNotice}>
           E 校園資料擷取暫停。可獨立連接靜宜 TronClass，查看課程、作業、公告與教材。{' '}
           <Link href="/tronclass">連接 TronClass</Link> ·{' '}

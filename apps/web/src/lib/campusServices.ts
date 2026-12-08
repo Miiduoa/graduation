@@ -118,6 +118,15 @@ export const CAMPUS_SERVICES = [
     category: 'study',
   },
   {
+    name: '連接 TronClass',
+    text: '在 nuni 連接靜宜玩課雲，查看課程、作業、公告與教材',
+    href: '/tronclass',
+    access: 'platform',
+    keywords: '連接 TronClass 玩課雲 WOW Class 綁定 靜宜 LMS',
+    category: 'study',
+    parentHref: '/classroom',
+  },
+  {
     name: '教材收藏',
     text: '開啟這台裝置上以目前帳號收藏的課程教材',
     href: '/classroom/material-bookmarks',

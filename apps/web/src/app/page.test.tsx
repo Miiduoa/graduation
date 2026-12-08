@@ -280,6 +280,16 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
   );
 });
 
+it('shows a TronClass connect entry on the main home shell for a signed-in platform student', async () => {
+  state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  render(<HomePage />);
+  expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
+  const entries = screen.getAllByRole('link', { name: '連接 TronClass' });
+  expect(entries.some((link) => link.getAttribute('href') === '/tronclass')).toBe(true);
+  expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
+});
+
 it('shows a lost connection on Today while keeping the already loaded assignment available', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(data('資料庫管理'));
   render(<HomePage />);

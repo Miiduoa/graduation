@@ -132,6 +132,7 @@ export function TodayWelcome({
       ) : !unsigned && needsCourse ? (
         <div className={styles.accountStep}>
           <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
+          <Link href={campusServiceHref('/tronclass', campusSearch)}>連接 TronClass</Link>
           <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
         </div>
       ) : null}

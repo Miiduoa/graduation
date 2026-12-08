@@ -15,6 +15,9 @@ export default function TimetablePage() {
       <Link className="btn" href={campusServiceHref('/classroom', campusSearch)}>
         課程教材與作業
       </Link>
+      <Link className="btn" href={campusServiceHref('/tronclass', campusSearch)}>
+        連接 TronClass
+      </Link>
     </SiteShell>
   );
 }
