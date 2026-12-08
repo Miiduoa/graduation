@@ -49,6 +49,8 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
   const value = activeRead?.value ?? null;
   const loading = activeRead?.loading ?? true;
   const error = activeRead?.error ?? '';
+  // Cached rows remain readable, but their school links are not current until a successful read.
+  const schoolLinksDisabled = loading || Boolean(error);
   const generation = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const changed = useRef(onConnectionChanged);
@@ -134,7 +136,7 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
       {loading && <p role="status" className={styles.muted}>正在讀取這門課的測驗…</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {error && value && <p className={styles.notice} role="status">
-        這次讀取未完成，以下保留 {tronClassTime(value.fetchedAt)} 取得的資料。
+        這次讀取未完成，以下保留 {tronClassTime(value.fetchedAt)} 取得的資料。重新讀取成功後才能開啟校方測驗。
       </p>}
       {value && <>
         <div aria-live="polite" className={styles.resultCount}>
@@ -155,9 +157,13 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
               </div>
               <div className={styles.rowActions}>
                 <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>
-                <SourceLink href={item.href}>
-                  {canAnswer && item.window === 'open' && item.attempted !== true ? '到 TronClass 作答' : '在 TronClass 查看'}
-                </SourceLink>
+                {schoolLinksDisabled ? (
+                  <span className={styles.muted}>待重新讀取</span>
+                ) : (
+                  <SourceLink href={item.href}>
+                    {canAnswer && item.window === 'open' && item.attempted !== true ? '到 TronClass 作答' : '在 TronClass 查看'}
+                  </SourceLink>
+                )}
               </div>
             </li>
           ))}
