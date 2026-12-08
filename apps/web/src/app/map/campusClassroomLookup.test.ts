@@ -451,3 +451,48 @@ it('preserves an exact eligible primary name and guards inferred rooms on other 
   const exact = { ...marker, name: '主顧樓303' };
   expect(resolveCampusClassroom({ schoolId: 'school-a', query: exact.name, locations: [exact] }).matches).toEqual([exact]);
 });
+
+// Official Chinese Literature teaching-room directory, checked 2026-12-08.
+// https://c088.pu.edu.tw/p/412-1158-699.php
+it.each([
+  "伯鐸樓121視聽專業階梯教室",
+  "伯鐸樓 121 視聽專業階梯教室",
+  "伯鐸樓122書法專業教室",
+  "伯鐸樓 122 書法專業教室",
+  "伯鐸樓132多功能學習教室",
+  "伯鐸樓 132 多功能學習教室",
+  "伯鐸樓331專業錄音室",
+  "伯鐸樓 331 專業錄音室",
+  "伯鐸樓433研究生教室暨研討室",
+  "伯鐸樓 433 研究生教室暨研討室",
+  "伯鐸樓227多功能專業教室",
+  "伯鐸樓 227 多功能專業教室",
+  '伯鐸樓 １２２ 書法專業教室',
+])('resolves the published building-qualified Chinese Literature room %s', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-boduo')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each([
+  "伯鐸樓999書法專業教室",
+  "伯鐸樓121書法專業教室",
+  "伯鐸樓331專業錄音室入口",
+  "伯鐸樓433研究生教室暨研討室5F",
+  "多功能專業教室",
+])('does not invent a Chinese Literature room or access point: %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('does not override a conflicting public name or a displaced Boduo marker', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-boduo')!;
+  const query = '伯鐸樓122書法專業教室';
+  const stop = { ...point, id: 'test-boduo-stop', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});
