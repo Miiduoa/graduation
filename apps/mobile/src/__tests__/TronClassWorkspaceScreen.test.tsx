@@ -3017,6 +3017,43 @@ it('reads a text-only material in the app and opens its scoped school source onl
   expect(actions('submit')).toHaveLength(0);
 });
 
+
+it('previews permitted text material entirely in the app without a school page or share sheet', async () => {
+  mockSnapshot = { ...snapshot, materials: [{ ...material, files: [{ ...material.files[0], name: '筆記.txt' }] }] };
+  mockDownload.mockResolvedValueOnce({
+    bytes: new Uint8Array([110, 117, 110, 105, 32, 110, 111, 116, 101, 115]),
+    filename: '筆記.txt', contentType: 'text/plain',
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
+  fireEvent.press(await view.findByRole('button', { name: '站內預覽：筆記.txt' }));
+  expect(await view.findByText('nuni notes')).toBeTruthy();
+  expect(mockDownload).toHaveBeenCalledWith({ courseId: 10, activityId: 30, uploadKey: 'material-key', revision }, 'context-a');
+  expect(mockShare).not.toHaveBeenCalled();
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  expect(mockOpenBrowser).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button', { name: '關閉教材預覽' }));
+  expect(view.queryByText('nuni notes')).toBeNull();
+});
+
+it('drops a late private preview when the nuni owner changes', async () => {
+  mockSnapshot = { ...snapshot, materials: [{ ...material, files: [{ ...material.files[0], name: '筆記.txt' }] }] };
+  let finish!: (value: unknown) => void;
+  mockDownload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
+  fireEvent.press(await view.findByRole('button', { name: '站內預覽：筆記.txt' }));
+  await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
+  mockAuth = { ...mockAuth, session: { platformAccountId: accountB, context: 'context-b' } };
+  mockConnection = { ...disconnected };
+  view.rerender(<TronClassWorkspaceScreen />);
+  await act(async () => finish({ bytes: new Uint8Array([115, 101, 99, 114, 101, 116]), filename: '筆記.txt', contentType: 'text/plain' }));
+  expect(view.queryByText('secret')).toBeNull();
+  expect(mockShare).not.toHaveBeenCalled();
+});
+
 it('requests the selected course explicitly and downloads its authorized material through the native BFF', async () => {
   mockBffRequest.mockImplementation((path, context, input) =>
     input.action === 'sync' && input.courseId === 10
