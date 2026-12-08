@@ -451,15 +451,29 @@ it.each(['guest', 'platform'] as const)(
 it('shows a grounded conflict on Sunday for Monday and drops it at the end of the overlap', async () => {
   const owner = prepare('platform');
   await seedImport(owner);
-  await savePersonalImportBatch({ owner, schoolId: 'ntu' }, [{
-    id: 'monday-event', kind: 'events', title: '系學會會議', schoolId: 'ntu',
-    academicYear: '', semester: '', date: '2026-11-02', startTime: '09:30', endTime: '11:00',
-    source: { type: 'paste', line: 1, rawText: '' },
-  }]);
+  await savePersonalImportBatch(
+    { owner, schoolId: 'ntu' },
+    [
+      {
+        id: 'monday-event',
+        kind: 'events',
+        title: '系學會會議',
+        schoolId: 'ntu',
+        academicYear: '',
+        semester: '',
+        date: '2026-11-02',
+        startTime: '09:30',
+        endTime: '11:00',
+        source: { type: 'paste', line: 1, rawText: '' },
+      },
+    ],
+  );
   const view = render(<App at={new Date('2026-11-01T23:59:00+08:00')} />);
   const card = within(await screen.findByTestId('today-conflict'));
   expect(card.getByRole('heading').textContent).toContain('11月2日 週一');
-  expect(card.getByRole('link').getAttribute('href')).toBe('/calendar?campus=ntu&eventId=monday-event');
+  expect(card.getByRole('link').getAttribute('href')).toBe(
+    '/calendar?campus=ntu&eventId=monday-event',
+  );
   view.rerender(<App at={new Date('2026-11-02T10:00:00+08:00')} />);
   expect(screen.queryByTestId('today-conflict')).toBeNull();
 });

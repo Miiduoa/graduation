@@ -472,10 +472,10 @@ it('v2 understands a date-only follow-up after a conflict check and releases tha
   }));
   render(<Assistant />);
   const question = await screen.findByLabelText('問題');
-  const submit = screen.getByRole('button', { name: '送出' });
+  const submit = () => screen.getByRole('button', { name: '送出' }) as HTMLButtonElement;
   const ask = (text: string) => {
     fireEvent.change(question, { target: { value: text } });
-    fireEvent.click(submit);
+    fireEvent.click(submit());
   };
   ask('接下來七天的課表和行程有衝突嗎？');
   await screen.findByText(/部分或全部查詢日期缺少對應學期的課表/);
@@ -486,7 +486,7 @@ it('v2 understands a date-only follow-up after a conflict check and releases tha
   const settings = screen.getAllByRole('link').find(link => link.getAttribute('href')?.includes('section=notifications'));
   expect(settings?.getAttribute('href')).toContain('/settings?section=notifications');
   fireEvent.change(question, { target: { value: '那明天呢？' } });
-  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  expect(submit().disabled).toBe(true);
 });
 
 it('v2 uses cloud reads for a timetable question only when local data is absent and consent is granted', async () => {

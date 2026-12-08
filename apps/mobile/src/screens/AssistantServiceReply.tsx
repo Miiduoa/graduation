@@ -29,8 +29,14 @@ const categories: Array<{ id: AssistantService['category']; label: string }> = [
 function SchoolTopicDraft({ topic, schoolId }: { topic: string; schoolId: string }) {
   const { user } = useAuth();
   if (!user) return null;
-  return <AnnouncementTopicEditor key={JSON.stringify([user.uid, schoolId, topic])}
-    uid={user.uid} schoolId={schoolId} initialTopic={topic} />;
+  return (
+    <AnnouncementTopicEditor
+      key={JSON.stringify([user.uid, schoolId, topic])}
+      uid={user.uid}
+      schoolId={schoolId}
+      initialTopic={topic}
+    />
+  );
 }
 
 export function AssistantServiceReply({

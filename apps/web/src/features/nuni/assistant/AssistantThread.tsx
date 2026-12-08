@@ -55,7 +55,10 @@ import {
 import { AccountDemoAssistantCard } from './AccountDemoAssistantCard';
 import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/AssistantServiceLinks';
 import { localScheduleFollowup } from '@/lib/assistantLocalActions';
-import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import {
+  TODAY_CONFLICT_QUESTION,
+  UPCOMING_CONFLICT_QUESTION,
+} from '@campus/shared/src/classCalendarOverlapQuestion';
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
@@ -664,7 +667,7 @@ export function AssistantThread({
     : [
         ...(studentWork ? [PRIORITY_SUGGESTION] : []),
         ...workflow.suggestions,
-        ...(studentWork ? [UPCOMING_CONFLICT_QUESTION] : []),
+        ...(studentWork ? [TODAY_CONFLICT_QUESTION, UPCOMING_CONFLICT_QUESTION] : []),
         ...(foodPickupEnabled && taskProfile === 'student' ? [PICKUP_SUGGESTION] : []),
       ];
   const suggestionsLocked =
@@ -955,6 +958,7 @@ export function AssistantThread({
           PRIORITY_SUGGESTION,
           '下一堂課在哪裡？',
           '這週有哪些作業要交？',
+          TODAY_CONFLICT_QUESTION,
           UPCOMING_CONFLICT_QUESTION,
           ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : []),
         ]
