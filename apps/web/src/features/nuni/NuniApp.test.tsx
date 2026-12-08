@@ -163,7 +163,11 @@ it.each([
   { code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
 ])('shows the TronClass entry according to status error $code', async ({ code, visible }) => {
   mocks.pathname = '/classroom';
-  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path === 'sign-in-options') return { google: true, studentId: true, tronClassWorkspace: true };
+    if (path === 'class-workspaces') return { workspaces: [] };
+    throw new Error(`Unexpected request: ${path}`);
+  });
   mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
   await act(async () => {
     render(<NuniApp />);

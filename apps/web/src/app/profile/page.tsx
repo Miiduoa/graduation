@@ -17,6 +17,7 @@ import { useSignInOptions } from '@/lib/signInOptions';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { MySocialProfile } from './MySocialProfile';
 import styles from './profile.module.css';
 
@@ -237,8 +238,10 @@ export default function ProfilePage() {
   const hasCourseAccount = !nuni.loading && !nuni.pendingLogout && !nuni.error && !!nuni.session;
   const hasSchoolAccount = !loading && !error && !!user;
   const needsSignIn = !loading && !user && !nuni.loading && !nuni.session && !nuni.error && !nuni.pendingLogout;
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const services: PersonalService[] = [
     { href: '/timetable', label: '我的課表' },
+    ...(tronClassConnectEnabled ? [{ href: '/tronclass', label: '連接 TronClass' }] : []),
     { href: '/events?saved=1', label: '收藏的活動' },
     ...(hasSchoolAccount ? [
       { href: '/community/me', label: '我的社群頁' },

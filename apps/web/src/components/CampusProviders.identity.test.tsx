@@ -34,6 +34,10 @@ vi.mock('@/features/nuni/Session', () => ({
     loading: identity.loading, error: identity.error, pendingLogout: identity.pendingLogout,
   }),
 }));
+vi.mock('./TronClassConnectProvider', () => ({
+  TronClassConnectProvider: ({ children }: { children: ReactNode }) => children,
+  useTronClassConnectEnabled: () => false,
+}));
 vi.mock('./imports/PersonalImportSync', () => ({ PersonalImportSyncBridge: () => null }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',

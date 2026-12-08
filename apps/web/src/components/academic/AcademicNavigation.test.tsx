@@ -1,4 +1,5 @@
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TronClassIntegrationProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -242,6 +243,29 @@ it('links the PU workspace from the strip and retires the duplicate read-only en
   expect(destination('玩課雲課務').pathname).toBe('/tronclass');
   expect(destination('校方課程').pathname).toBe('/school-courses');
   expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
+});
+
+it('hides the TronClass entry from guests and when the workspace is off', () => {
+  renderShell(true, false);
+  expect(screen.queryByRole('link', { name: '玩課雲課務' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(destination('課表').pathname).toBe('/timetable');
+});
+
+it('shows one TronClass entry for an eligible student without the integration context', () => {
+  render(
+    <SchoolLmsReadonlyProvider enabled>
+      <TronClassConnectProvider enabled>
+        <SiteShell title="目前頁面">
+          <p>此頁內容</p>
+        </SiteShell>
+      </TronClassConnectProvider>
+    </SchoolLmsReadonlyProvider>,
+  );
+  const nav = screen.getByRole('navigation', { name: '課務導覽' });
+  expect(within(nav).getAllByRole('link').filter((link) => new URL(link.getAttribute('href')!, 'https://campus.local').pathname === '/tronclass')).toHaveLength(1);
+  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
 it('marks the workspace as the current academic section on its own page', () => {

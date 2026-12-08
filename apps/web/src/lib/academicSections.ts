@@ -59,6 +59,7 @@ export function academicNavigationPath(
   if (campusServicePathname(pathname) === '/clubs') return null;
   if (pathname === '/credit-planner/review') return '/credit-planner';
   if (pathname.startsWith('/school-lms/')) return '/school-lms';
+  if (pathname === '/tronclass' || pathname.startsWith('/tronclass/')) return '/tronclass';
   // School course and group workspaces provide their own navigation. Highlighting
   // Google Classroom here would send their return flow to a different account/source.
   if (

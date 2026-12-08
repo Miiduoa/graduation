@@ -1,7 +1,10 @@
 import { AssignmentReplyActions } from './AssignmentReplyActions';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import { LegacyAssignmentReminders } from './LegacyAssignmentReminders';
-import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import {
+  TODAY_CONFLICT_QUESTION,
+  UPCOMING_CONFLICT_QUESTION,
+} from '@campus/shared/src/classCalendarOverlapQuestion';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Animated,
@@ -2145,6 +2148,16 @@ function AssistantConversation({
       });
     }
     if (offersCalendarExamples) {
+      list.push({
+        label: '查今天有沒有行程撞課',
+        group: 'calendar',
+        onPress: () => editDraft(TODAY_CONFLICT_QUESTION),
+      });
+      list.push({
+        label: '查未來七天的行程撞課',
+        group: 'calendar',
+        onPress: () => editDraft(UPCOMING_CONFLICT_QUESTION),
+      });
       list.push({
         label: '查未來七天的行程撞課',
         group: 'calendar',

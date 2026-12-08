@@ -11,6 +11,7 @@ import {
 } from '@campus/shared/src/todayServiceShortcuts';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { loginHref } from '@/lib/navigation';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './TodayWelcome.module.css';
 
 const shortcutIcons: Record<
@@ -52,6 +53,7 @@ export function TodayWelcome({
   primaryActionRef?: Ref<HTMLElement>;
 }) {
   const selection = useOptionalSelectedSchool();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const showPicker = needsSchool && Boolean(selection);
   const params = new URL(timetableHref, 'https://campus.local').searchParams;
   const campusSearch = serviceSearch ?? buildCampusNavigationSearch(params);
@@ -135,6 +137,9 @@ export function TodayWelcome({
       ) : !unsigned && needsCourse ? (
         <div className={styles.accountStep}>
           <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
+          {tronClassConnectEnabled ? (
+            <Link href={campusServiceHref('/tronclass', campusSearch)}>連接 TronClass</Link>
+          ) : null}
           <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
         </div>
       ) : null}

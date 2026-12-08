@@ -7,6 +7,7 @@ import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from './TronClassConnectProvider';
 import { Skeleton } from './ui/Skeleton';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
@@ -110,6 +111,7 @@ function ServiceRow({
   service,
   scope,
   schoolLmsEnabled,
+  tronClassConnectEnabled,
   showChildren,
   publicOnly,
   onVisit,
@@ -118,6 +120,7 @@ function ServiceRow({
   service: CampusService;
   scope: string;
   schoolLmsEnabled: boolean;
+  tronClassConnectEnabled: boolean;
   showChildren: boolean;
   publicOnly: boolean;
   onVisit: (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
@@ -126,7 +129,7 @@ function ServiceRow({
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
   const children = showChildren
-    ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
+    ? secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
       )
     : [];
@@ -180,6 +183,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const scope = useCampusNavigationSearch(params);
   const visit = useDirectoryVisit();
   const id = useId();
@@ -230,7 +234,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
     return () => window.removeEventListener('popstate', restoreHistoryFilters);
   }, [journey]);
   const groups = SERVICE_JOURNEY_GROUPS[journey];
-  const matches = journeyServices(journey, filters, schoolLmsEnabled);
+  const matches = journeyServices(journey, filters, schoolLmsEnabled, tronClassConnectEnabled);
   const filtering = Boolean(filters.query.trim() || filters.group !== 'all' || filters.publicOnly);
   const searching = Boolean(filters.query.trim());
   const resultsId = `${journey}-service-results`;
@@ -289,7 +293,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
       return () => window.cancelAnimationFrame(frame);
     }
     publishDirectoryReturn(null);
-  }, [historyReturn, journey, queryString, schoolLmsEnabled, scope, visit]);
+  }, [historyReturn, journey, queryString, schoolLmsEnabled, tronClassConnectEnabled, scope, visit]);
 
   function rememberReturn(event: MouseEvent<HTMLAnchorElement>, serviceHref: string) {
     if (
@@ -394,6 +398,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
           service={service}
           scope={scope}
           schoolLmsEnabled={schoolLmsEnabled}
+          tronClassConnectEnabled={tronClassConnectEnabled}
           showChildren={!searching}
           publicOnly={Boolean(filters.publicOnly)}
           onVisit={rememberReturn}

@@ -41,6 +41,7 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { ExternalMark } from '@/components/ExternalMark';
+import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -184,8 +185,14 @@ function LoginForm({
   const otherSchoolEntry = guestEntry && confirmedSchool && !officialLms
     ? getSchoolLearningEntry(confirmedSchool.id, confirmedSchool.name)
     : null;
-  const workspaceAvailable = generalEntry && !!officialLms && isProvidenceSchoolId(confirmedSchool?.id) &&
-    options.tronClassWorkspace && !options.loading && !options.error;
+  const workspaceAvailable = isLoginTronClassWorkspaceAvailable({
+    schoolTask,
+    officialLms: Boolean(officialLms),
+    schoolId: confirmedSchool?.id,
+    tronClassWorkspace: options.tronClassWorkspace,
+    optionsLoading: options.loading,
+    optionsError: Boolean(options.error),
+  });
   const campusAccountAvailable = !schoolTask && isProvidenceSchoolId(confirmedSchool?.id) &&
     options.campusAccountLogin && !options.loading && !options.error &&
     !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout;
@@ -357,6 +364,12 @@ function LoginForm({
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
+  // The campus account sign-in above already connects TronClass, so offer one route only.
+  const nuniWorkspaceLink = workspaceAvailable && !campusAccountAvailable ? (
+    <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
+      在 nuni 連接靜宜玩課雲
+    </Link>
+  ) : null;
   const schoolPortals = officialLms ? (
     <div className={loginStyles.portal}>
       <p className={loginStyles.note}>
@@ -365,11 +378,7 @@ function LoginForm({
           : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
       </p>
       <div className={loginStyles.actions}>
-        {workspaceAvailable && !campusAccountAvailable && (
-          <Link className="btn" href="/tronclass" transitionTypes={['nav-forward']}>
-            在 nuni 連接靜宜玩課雲
-          </Link>
-        )}
+        {nuniWorkspaceLink}
         {externalLink(officialLms.url, `前往 ${officialLms.label}`)}
       </div>
     </div>
@@ -383,6 +392,16 @@ function LoginForm({
       </div>
     </div>
   ) : null;
+  const courseEntry =
+    !schoolTask && (nuniWorkspaceLink || schoolPortals) ? (
+      <section className={loginStyles.courseEntry} aria-labelledby="school-course-title">
+        <div className={loginStyles.browseHead}>
+          <h2 id="school-course-title">我的學校課程</h2>
+          <p>連接 nuni 的靜宜玩課雲，或前往校方網站查看課程。</p>
+        </div>
+        {schoolPortals}
+      </section>
+    ) : null;
   let schoolState;
   if (options.loading) {
     schoolState = <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
@@ -512,7 +531,6 @@ function LoginForm({
       </summary>
       <div className={loginStyles.schoolBody}>
         {schoolPicker}
-        {schoolPortals}
         <div className={loginStyles.schoolState}>{schoolState}</div>
         <div className={loginStyles.importRoute}>
           <Link href={importHref} className={loginStyles.rowLink} transitionTypes={['nav-forward']}>
@@ -590,6 +608,7 @@ function LoginForm({
           {platformSignIn}
           {schoolSignIn}
         </div>
+        {courseEntry}
         <section className={loginStyles.browse} aria-labelledby="guest-access-title">
           <div className={loginStyles.browseHead}>
             <h2 id="guest-access-title">先逛逛</h2>

@@ -523,7 +523,18 @@ describe('TronClass account isolation and course reads', () => {
     expect(screen.getByRole('button', { name: '重新讀取課程清單' }).textContent).toBe('重新讀取課程清單');
   });
 
-  it('opens Google login management separately from coursework only when enabled for a verified platform session', async () => {
+  it('sends a logged-out visitor through nuni login before the TronClass connect step', () => {
+  state.platform.session = null;
+  render(<TronClassWorkspace />);
+  expect(screen.getByRole('heading', { name: '連接你的學校課程' })).toBeTruthy();
+  // The return keeps the Providence campus scope the workspace opened with.
+  expect(screen.getByRole('link', { name: '登入 nuni' }).getAttribute('href')).toBe(
+    '/classroom/login?returnUrl=%2Ftronclass%3Fcampus%3Dpu',
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('opens Google login management separately from coursework only when enabled for a verified platform session', async () => {
     const linkName = '管理 nuni 的 Google 登入方式（另開分頁）';
     const view = render(<TronClassWorkspace />);
     await screen.findByLabelText('課程');

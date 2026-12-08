@@ -84,6 +84,20 @@ it.each(['WOW Class', 'TronClass', 'LMS', '玩課雲'])(
   },
 );
 
+it('hides the nuni TronClass workspace from guests and lists it when the connect entry is enabled', () => {
+  expect(searchCampusServices('連接 TronClass').some((item) => item.href === '/tronclass')).toBe(
+    false,
+  );
+  expect(flattenCampusServices().some((item) => item.href === '/tronclass')).toBe(false);
+  const service = searchCampusServices('連接 TronClass', 'all', false, true).find(
+    (item) => item.href === '/tronclass',
+  );
+  expect(service?.name).toBe('連接 TronClass');
+  expect(service?.access).toBe('platform');
+  expect(service?.category).toBe('study');
+  expect(service?.parentHref).toBe('/classroom');
+});
+
 it('lists the read-only homework surface as a searchable secondary', () => {
   const service = searchCampusServices('玩課雲作業', 'all', true).find((item) => item.href === '/school-lms');
   expect(service?.name).toBe(ACADEMIC_LMS_SECTIONS[1].label);
@@ -174,7 +188,7 @@ it('merges course-work aliases under one directory primary with shared academic 
     CAMPUS_SERVICES.filter((service) => 'parentHref' in service && service.parentHref === '/classroom').map(
       (service) => service.href,
     ),
-  ).toEqual(['/classroom/material-bookmarks', '/school-courses', '/school-lms', '/groups']);
+  ).toEqual(['/tronclass', '/classroom/material-bookmarks', '/school-courses', '/school-lms', '/groups']);
 });
 
 it('merges cafeteria under the food primary while keeping both reachable', () => {

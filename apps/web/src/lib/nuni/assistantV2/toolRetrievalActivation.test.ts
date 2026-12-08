@@ -155,6 +155,48 @@ describe('trained retrieval activation in the actual assistant runner', () => {
     expect(fixture.orderCalls).toEqual([]);
   });
 
+  it.each([
+    '暫停查我昨天購餐花了多少',
+    '停止：查我昨天購餐花了多少',
+    'Ｄｏ ｎｏｔ 查我昨天購餐花了多少',
+    'do  not 查我昨天購餐花了多少',
+  ])('rejects a model-requested order reader after the user declines the learned read: %s', async question => {
+    const fixture = fixtureAdapter();
+    const orders = vi.spyOn(fixture.adapter, 'orders');
+    const order = vi.spyOn(fixture.adapter, 'order');
+    const model = vi.fn<Model>()
+      .mockResolvedValueOnce(call('list_food_orders', {}))
+      .mockResolvedValue(prose('尚未讀取購餐紀錄。'));
+    const result = await ask(question, fixture, model);
+
+    expect(model).toHaveBeenCalled();
+    expect(model.mock.calls.flatMap(([input]) => offeredNames(input))).not.toContain('list_food_orders');
+    expect(model.mock.calls.flatMap(([input]) => offeredNames(input))).not.toContain('get_food_order');
+    expect(result.steps).toContainEqual(expect.objectContaining({ name: 'unknown', status: 'error', summary: 'UNKNOWN_TOOL' }));
+    expect(orders).not.toHaveBeenCalled();
+    expect(order).not.toHaveBeenCalled();
+    expect(result.cards).toEqual([]);
+    expect(fixture.writes).toEqual([]);
+    expect(fixture.orderCalls).toEqual([]);
+  });
+
+  it.each(['分別查我的購餐紀錄', '特別查我的購餐紀錄'])(
+    'keeps the order reader usable for an affirmative read: %s', async question => {
+      const fixture = fixtureAdapter();
+      const orders = vi.spyOn(fixture.adapter, 'orders');
+      const model = vi.fn<Model>()
+        .mockResolvedValueOnce(call('list_food_orders', { limit: 1 }))
+        .mockResolvedValue(prose('已讀取自己的購餐紀錄。'));
+      const result = await ask(question, fixture, model);
+
+      expect(offeredNames(model.mock.calls[0][0])).toContain('list_food_orders');
+      expect(orders).toHaveBeenCalledExactlyOnceWith('fixture-realm', undefined, { state: undefined, limit: 1 });
+      expect(result.steps).toContainEqual(expect.objectContaining({ name: 'list_food_orders', status: 'ok' }));
+      expect(fixture.writes).toEqual([]);
+      expect(fixture.orderCalls).toEqual([]);
+    },
+  );
+
   it('keeps tenant authorization ahead of the source call even for a trained-added reader', async () => {
     const fixture = fixtureAdapter();
     const orders = vi.spyOn(fixture.adapter, 'orders');

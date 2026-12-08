@@ -20,6 +20,7 @@ import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
 
 const teachingRoles = ['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher'];
@@ -69,6 +70,7 @@ export default function HomePage() {
     refreshSession,
     logoutSession,
   } = session;
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
 
   const assistantIdentity = JSON.stringify([owner, blocked]);
   const [assistantBoundary, setAssistantBoundary] = useState({
@@ -291,7 +293,13 @@ export default function HomePage() {
         />
       )}
       {blocked && assistant}
-      {!sessionLoading && uid && !platformSession ? (
+      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
+        <p className={styles.todayNotice}>
+          <Link className="btn" href="/tronclass">
+            連接 TronClass
+          </Link>
+        </p>
+      ) : !sessionLoading && uid && !platformSession ? (
         <p className={styles.todayNotice}>
           {schoolCourseworkCampusId && tronClassEnabled && (
             <><Link href="/tronclass?campus=pu">開啟玩課雲課務</Link> · </>

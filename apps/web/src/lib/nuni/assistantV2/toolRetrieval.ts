@@ -57,20 +57,23 @@ export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({
  */
 export function declinesRead(question: string): boolean {
   const normalized = question.normalize('NFKC');
-  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?:(?:再|去|替我|幫我|幫忙|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u
+  return /(?:(?<![分特個差識辨])別|不要|不用|不必|不需要|無須)\s*(?::\s*)?(?:(?:再|去|替我|幫我|幫忙|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u
     .test(normalized) ||
-    // 請勿／禁止／停止／中止 count only where they open a clause: "查禁止存取通知的設定" asks to read a setting.
-    /(?:^|[\s，,、。；;！!？?：:])(?:(?:請|拜託|麻煩)\s*)?(?:勿|禁止|停止|中止|不准|不許)\s*(?:(?:再|去|替我|幫我|幫忙|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u
+    // Command words open a clause: "查禁止存取通知的設定" asks to read a setting.
+    /(?:^|[\s，,、。；;！!？?：:])(?:(?:請|拜託|麻煩)\s*)?(?:勿|禁止|停止|中止|暫停|不准|不許)\s*(?::\s*)?(?:(?:再|去|替我|幫我|幫忙|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u
       .test(normalized) ||
-    /\b(?:don['’]t|do not|no need to)\s+(?:check|read|look|open|access|fetch|pull)\b/i.test(normalized);
+    /\b(?:don['‘’]t|do\s+not|no\s+need\s+to)\s+(?:(?:check|read|look|open|access|fetch|pull)\b|查|讀|看|調閱|存取|擷取|取得|搜尋)/i.test(normalized);
 }
 
 function eligibleQuestion(question: string): boolean {
-  return question.length > 0 && question.length <= 1000 &&
-    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question) &&
-    !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(question) &&
-    !declinesRead(question) &&
-    !/\b(?:don['’]t|do not|no need|translate|example)\b/i.test(question);
+  if (question.length === 0 || question.length > 1000 ||
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return false;
+  // Match the same Unicode form used by the trained features, while checking
+  // the original input for length and control characters before normalization.
+  const normalized = question.normalize('NFKC');
+  return !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(normalized) &&
+    !declinesRead(normalized) &&
+    !/\b(?:don['‘’]t|do\s+not|no\s+need|translate|example)\b/i.test(normalized);
 }
 
 /** Kept identical to the trainer: NFKC, lowercase, Unicode letters/numbers. */

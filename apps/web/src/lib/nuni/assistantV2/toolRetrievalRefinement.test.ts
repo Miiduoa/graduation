@@ -22,10 +22,6 @@ describe('additive retrieval refinement', () => {
     '別去讀我的購餐紀錄 QA',
     '別 幫我 查我的購餐紀錄 QA',
     '別再去看我的購餐紀錄 QA',
-    'don’t read my food orders QA',
-    'Don’t access my calendar QA',
-    'don’t fetch my schedule QA',
-    'don’t check my orders QA',
     '請勿查我的購餐紀錄 QA',
     '請勿讀我的行事曆 QA',
     '禁止存取我的課表 QA',
@@ -34,6 +30,18 @@ describe('additive retrieval refinement', () => {
     '中止讀取我的行程 QA',
     '勿自動查我的購餐紀錄 QA',
     '別繼續搜尋我的訂單 QA',
+    '暫停查我昨天購餐花了多少 QA',
+    '停止：查我昨天購餐花了多少 QA',
+    'Ｄｏ ｎｏｔ 查我昨天購餐花了多少 QA',
+    'do  not 查我昨天購餐花了多少 QA',
+    'no  need to read my food orders QA',
+    '分別查我的購餐紀錄，別讀我的購餐紀錄 QA',
+    'Don＇t read my food orders QA',
+    'don‘t read my food orders QA',
+    'don’t read my food orders QA',
+    'Don’t access my calendar QA',
+    'don’t fetch my schedule QA',
+    'don’t check my orders QA',
     "don't read my food orders QA",
   ])('does not let either learned model expand a declined read: %s', question => {
     expect(withinLearnedReadBoundary(question)).toBe(false);
@@ -43,13 +51,14 @@ describe('additive retrieval refinement', () => {
     expect(augmentReadToolSelection(question, fallback, candidate, candidate)).toEqual(fallback);
   });
 
-  it.each(['分別查我的購餐紀錄 QA', '特別查我的購餐紀錄 QA', '查我的購餐紀錄 QA', 'read my food orders QA', 'I’m checking my food orders QA', '查我的訂單是否停止出餐 QA'])(
+  it.each(['分別查我的購餐紀錄 QA', '特別查我的購餐紀錄 QA', '查我的購餐紀錄 QA', 'read my food orders QA', 'I’m checking my food orders QA', '查我的訂單是否停止出餐 QA', '查我的訂單是否暫停出餐 QA', '查禁止存取通知的設定 QA'])(
     'does not mistake an affirmative read for a refusal: %s', question => {
       expect(withinLearnedReadBoundary(question)).toBe(true);
       expect(augmentReadToolSelection(question, fallback, fixture(['food_orders']), fixture([])))
         .toContain('list_food_orders');
     },
   );
+
   it('keeps established tools and their order before filling the remaining budget', () => {
     const primary = fixture(['coursework', 'food_menu']);
     const prior = augmentToolSelection('QA', fallback, primary);

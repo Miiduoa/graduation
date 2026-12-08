@@ -1,6 +1,7 @@
 'use client';
 
 import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
 import { CampusIcon } from './CampusIcon';
@@ -90,7 +91,8 @@ export function CampusServiceMenu() {
   const params = useSearchParams();
   const context = useCampusNavigationSearch(params);
   const lmsMode = useCampusLmsMode(context);
-  const currentService = visibleCampusServices(lmsMode)
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
+  const currentService = visibleCampusServices(lmsMode, tronClassConnectEnabled)
     .filter((service) => campusServiceMatches(service.href, pathname, params))
     .sort((first, second) => second.href.length - first.href.length)[0]?.href;
   const menu = useRef<HTMLDetailsElement>(null);
@@ -206,7 +208,7 @@ export function CampusServiceMenu() {
       document.removeEventListener('keydown', openSearch);
     };
   }, []);
-  const matches = searchCampusServices(query, category, lmsMode);
+  const matches = searchCampusServices(query, category, lmsMode, tronClassConnectEnabled);
   const browsing = !query.trim();
   const filtering = browsing ? category !== 'all' : true;
   const href = (path: string) => campusServiceHref(path, context);
@@ -249,7 +251,9 @@ export function CampusServiceMenu() {
     search.current?.focus({ preventScroll: true });
   }
   function renderService(service: CampusService & { note?: string }) {
-    const children = browsing ? secondaryCampusServices(service.href, lmsMode) : [];
+    const children = browsing
+      ? secondaryCampusServices(service.href, lmsMode, tronClassConnectEnabled)
+      : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         <ServiceMenuLink
@@ -489,7 +493,7 @@ export function CampusServiceMenu() {
           {filtering && (
             <div className={styles.resultSummary}>
               <p role="status" aria-live="polite">
-                找到 {countCampusSearchResults(matches, browsing, lmsMode)} 項服務
+                找到 {countCampusSearchResults(matches, browsing, lmsMode, tronClassConnectEnabled)} 項服務
               </p>
               <button type="button" onClick={resetSearch}>
                 清除篩選
@@ -557,7 +561,7 @@ export function CampusServiceMenu() {
             const currentInMore = entries.more.some(
               (service) =>
                 service.href === currentService ||
-                secondaryCampusServices(service.href, lmsMode).some(
+                secondaryCampusServices(service.href, lmsMode, tronClassConnectEnabled).some(
                   (child) => child.href === currentService,
                 ),
             );

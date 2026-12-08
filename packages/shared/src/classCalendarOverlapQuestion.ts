@@ -1,3 +1,4 @@
+export const TODAY_CONFLICT_QUESTION = '今天的課表和行程有衝突嗎？';
 export const UPCOMING_CONFLICT_QUESTION = '接下來七天的課表和行程有衝突嗎？';
 
 export type ClassCalendarWindow = 'today' | 'tomorrow' | 'dayAfterTomorrow' | 'nextSevenDays';
