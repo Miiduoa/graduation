@@ -2,8 +2,8 @@
 
 import { buildPersonalToday, type PersonalTodayEntry } from '@campus/shared/src/imports/today';
 import { PERSONAL_IMPORT_MAX_ID_LENGTH, type PersonalImportRecord } from '@campus/shared/src/imports/types';
-import { isTodayClassCalendarOverlapQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
-import { formatTodayClassCalendarOverlapAnswer } from '@campus/shared/src/classCalendarOverlap';
+import { classCalendarQuestionWindow, type ClassCalendarWindow } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { formatClassCalendarOverlapAnswer } from '@campus/shared/src/classCalendarOverlap';
 import { exclusiveAllDayEnd } from '@campus/shared/src/imports/eventCalendar';
 import {
   classDate,
@@ -17,10 +17,10 @@ import { readPersonalTimetableOnDevice } from './timetable/store';
 
 type DayPart = 'morning' | 'noon' | 'afternoon' | 'evening';
 export type LocalScheduleIntent = {
-  kind: 'classes' | 'next-class' | 'events' | 'conflicts';
+  kind: 'classes' | 'next-class' | 'events';
   day: number | string;
   part?: DayPart;
-};
+} | { kind: 'conflicts'; window: ClassCalendarWindow };
 type LocalScheduleAnswer = {
   content: string;
   serviceIds: AssistantServiceId[];
@@ -43,7 +43,8 @@ const PART_LABELS: Readonly<Record<DayPart, string>> = {
 /** Only complete read questions are local; mixed requests and mutations keep their task handlers. */
 export function parseLocalScheduleIntent(question: string): LocalScheduleIntent | null {
   if (question.length > 160 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question)) return null;
-  if (isTodayClassCalendarOverlapQuestion(question)) return { kind: 'conflicts', day: 0 };
+  const window = classCalendarQuestionWindow(question);
+  if (window) return { kind: 'conflicts', window };
   let text = question.normalize('NFKC').trim().replace(/[?!.。]+$/u, '').trim();
   text = text.replace(/^(?:(?:請問|請|麻煩)(?:你)?\s*)?(?:(?:可以|能不能|可不可以)(?:幫我|告訴我)?\s*)?(?:(?:幫我|替我|我想知道|我想看|我要看)\s*)?(?:(?:查詢|查看|查一下|看一下|看看|告訴我|列出)\s*)?/u, '');
   text = text.replace(/(?:好嗎|可以嗎|謝謝)$/u, '').trim();
@@ -92,7 +93,7 @@ function classLine(entry: PersonalTodayEntry): string {
 }
 
 function timetableAnswer(
-  intent: LocalScheduleIntent,
+  intent: Exclude<LocalScheduleIntent, { kind: 'conflicts' }>,
   records: PersonalImportRecord[],
   schoolId: string,
   now: Date,
@@ -129,7 +130,7 @@ function timetableAnswer(
   ].join('\n') };
 }
 
-function eventAnswer(intent: LocalScheduleIntent, records: PersonalImportRecord[], now: Date): string {
+function eventAnswer(intent: Exclude<LocalScheduleIntent, { kind: 'conflicts' }>, records: PersonalImportRecord[], now: Date): string {
   const date = typeof intent.day === 'string' ? intent.day : addDays(classDate(now), intent.day);
   const from = Date.parse(date + 'T00:00:00+08:00');
   const to = from + DAY_MS;
@@ -173,7 +174,7 @@ export function answerLocalSchedule(
         local.timetable.classExceptions ?? [], scope.schoolId,
       );
       if (intent.kind === 'conflicts') {
-        const { content, overlaps } = formatTodayClassCalendarOverlapAnswer(records, scope.schoolId, now, '這個瀏覽器');
+        const { content, overlaps } = formatClassCalendarOverlapAnswer(records, scope.schoolId, now, '這個瀏覽器', intent.window);
         const calendarEvents = [...new Map(overlaps.slice(0, 3)
           .filter(item => item.eventId.length > 0 && item.eventId.length <= PERSONAL_IMPORT_MAX_ID_LENGTH)
           .map(item => [item.eventId, { id: item.eventId, title: safeText(item.eventTitle) }])).values()];

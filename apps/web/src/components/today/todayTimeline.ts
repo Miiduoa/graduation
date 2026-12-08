@@ -1,0 +1,104 @@
+import {
+  isDueWithinHours,
+  isSameTaipeiDay,
+  isTodoOverdue,
+  pickNextAction,
+  TODAY_COPY,
+  type TodayClass,
+  type TodayTodo,
+} from '@campus/shared/src/pickNextAction';
+import { taipeiParts } from '@campus/shared/src/taipeiTime';
+
+/** Where a to-do was read from. Classes always come from the personal timetable. */
+export type TodayWorkSource = 'nuni' | 'school';
+export type TodayWorkItem = TodayTodo & { source?: TodayWorkSource };
+
+export const TODAY_SOURCE_LABELS = {
+  timetable: '課表',
+  nuni: 'nuni 課程',
+  school: '校園課程',
+} as const;
+
+/** Labels shown next to a class. Web-only copy; TODAY_COPY is shared with the app. */
+export const CLASS_STATE_LABELS = {
+  ongoing: '上課中',
+  ended: '已結束',
+  next: TODAY_COPY.nextClass,
+  conflict: '時段重疊',
+} as const;
+
+export type ClassState = keyof typeof CLASS_STATE_LABELS;
+
+/** Greeting by Taipei wall-clock hour. */
+export function todayGreeting(now: Date): string {
+  const parts = taipeiParts(now);
+  if (!parts) return '';
+  const hour = parts.hour24;
+  if (hour >= 5 && hour < 11) return '早安';
+  if (hour >= 11 && hour < 18) return '午安';
+  return '晚安';
+}
+
+// A course can contain an assignment and a quiz with the same upstream ID.
+// Use their original destination for view identity; keep the legacy ID for
+// submission/reminder contracts that still validate it.
+export function todoViewKey(todo: TodayTodo): string {
+  return JSON.stringify([todo.schoolId ?? null, todo.id, todo.href ?? null]);
+}
+
+export function classViewKey(item: TodayClass): string {
+  return 'class:' + item.id;
+}
+
+export type TodayFocus =
+  | { kind: 'class'; key: string; item: TodayClass; label: string; state: ClassState }
+  | {
+      kind: 'todo';
+      key: string;
+      item: TodayWorkItem;
+      label: string;
+      overdue: boolean;
+      soon: boolean;
+    }
+  | { kind: 'none'; finished: boolean };
+
+/**
+ * The single "next thing" for the hero card: the next class (with room and
+ * time) or the nearest due work. Guests never see work.
+ */
+export function pickTodayFocus(
+  classes: readonly TodayClass[],
+  todos: readonly TodayWorkItem[],
+  now: Date,
+  { includeWork }: { includeWork: boolean },
+): TodayFocus {
+  const action = pickNextAction(classes, includeWork ? todos : [], now);
+  if (action.type === 'class') {
+    const ongoing = action.class.startAt <= now.getTime();
+    return {
+      kind: 'class',
+      key: classViewKey(action.class),
+      item: action.class,
+      state: ongoing ? 'ongoing' : 'next',
+      label: ongoing ? CLASS_STATE_LABELS.ongoing : TODAY_COPY.nextClass,
+    };
+  }
+  const todo = 'todo' in action ? action.todo : null;
+  if (!todo) return { kind: 'none', finished: action.type === 'allDone' };
+  const label =
+    action.type === 'overdue'
+      ? TODAY_COPY.overdue
+      : action.type === 'assignment'
+        ? todo.dueAt !== null && isSameTaipeiDay(todo.dueAt, now.getTime())
+          ? TODAY_COPY.dueToday
+          : '明天截止'
+        : TODAY_COPY.nextAssignment;
+  return {
+    kind: 'todo',
+    key: todoViewKey(todo),
+    item: todo,
+    label,
+    overdue: isTodoOverdue(todo, now),
+    soon: isDueWithinHours(todo, now, 6),
+  };
+}

@@ -1,0 +1,7 @@
+# Compatible rollback: the nuni-api image that was serving before this candidate, plus 286 SQL only.
+# Needed only once migration 286 has been applied: an image without this file refuses to
+# start in verify mode ("unexpected migration records"). The database is not rolled back.
+# Supply NUNI_API_PRODUCTION_DIGEST at build time (64 hex, no sha256: prefix).
+ARG NUNI_API_PRODUCTION_DIGEST
+FROM registry.fly.io/nuni-api@sha256:${NUNI_API_PRODUCTION_DIGEST}
+COPY deploy/nuni-api/admin-operations/286_platform_school_invites.sql /app/apps/api/dist/migrations/286_platform_school_invites.sql

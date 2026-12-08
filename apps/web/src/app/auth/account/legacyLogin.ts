@@ -77,6 +77,7 @@ const ALLOWED_RETURN_PATHS = new Set([
   '/search',
   '/school-info',
   '/school/account',
+  '/school/admin',
   '/settings',
   '/shops',
   '/social',

@@ -1,0 +1,64 @@
+{
+  "schema": "campus.nuni-api-admin-operations/v1",
+  "description": "平台管理與校方管理頁需要的 nuni-api 擴充：重新開通學校、讀單一學校與其店家、開放店家申請、代店家送件、公開合作意向進審核清單、替還沒登入過的人保留校方身分。",
+  "baseCommit": "9de47b4b3492325e430562c37bcad552867162db",
+  "verifiedBase": {
+    "tree": "b0a10ac814cd03fbfb45132566035acce8339f17",
+    "patch": "security/patches/0000-production-tree-b0a10ac.patch",
+    "patchSha256": "5d85e8300896b04acf1c7fcad065510ce1f7a28f723da857bed4727d30924812",
+    "note": "補丁是在這棵 tree 上開發與測試的。它是本 repo 唯一能從封存的 nuni-prod 重建的 API 來源。"
+  },
+  "currentProduction": {
+    "tree": "6d4a898131e24530c7dac9eb70fb36243e825b14",
+    "image": "registry.fly.io/nuni-api@sha256:a0b2bd6c5e28919438c4e8d954b671ecbe5585228333351d33314299af172b9a",
+    "latestMigration": "285_platform_agent_awareness",
+    "boundToThisTree": false,
+    "note": "現行正式來源不在本 repo，無法在這裡重建或測試。prepare.py --production-source 只確認補丁套得上並印出未釘選的結果 tree；建映像前必須在那份來源上重跑測試並把 tree 釘進來。"
+  },
+  "patches": [
+    {
+      "file": "0001-admin-operations.patch",
+      "sha256": "1baf2413da9b281db02a4094b24487329e7bda62d4c299b70d8660c554809a19",
+      "resultTree": "09585e0e08e29541e95492474d124c0189160ec6",
+      "capabilities": [
+        "school-reopen",
+        "school-detail",
+        "school-merchants",
+        "merchant-onboarding",
+        "merchant-application-on-behalf",
+        "merchant-interest-leads"
+      ],
+      "migrations": []
+    },
+    {
+      "file": "0002-school-invites.patch",
+      "sha256": "b9b0c8d5609c9a23359a35386f1a407b3847b832d89965e4dbabf7f56aeeaa2d",
+      "resultTree": "d2bad117f31963dfe7f45ff3754346ee30793942",
+      "capabilities": ["school-invites"],
+      "migrations": ["286_platform_school_invites"]
+    }
+  ],
+  "candidateTree": "d2bad117f31963dfe7f45ff3754346ee30793942",
+  "capabilities": [
+    "school-reopen",
+    "school-detail",
+    "school-merchants",
+    "merchant-onboarding",
+    "merchant-application-on-behalf",
+    "merchant-interest-leads",
+    "school-invites"
+  ],
+  "migrations": [
+    {
+      "id": "286_platform_school_invites",
+      "path": "apps/api/src/migrations/286_platform_school_invites.sql",
+      "sha256": "0ac17d80fa6564b0b51030965593ea4a674517f0fbc3da3966f06877dfb8d2e9",
+      "copy": "286_platform_school_invites.sql",
+      "reviewOnlyGrants": "286_runtime_grants.review-only.sql"
+    }
+  ],
+  "deploys": false,
+  "runsMigrations": false,
+  "pushesRegistry": false,
+  "buildsImage": false
+}

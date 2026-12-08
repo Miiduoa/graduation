@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import RootLayout from './layout';
+import RootLayout, { viewport } from './layout';
 
 vi.mock('@/components/CampusProviders', () => ({
   CampusProviders: ({ children }: { children: ReactNode }) => (
@@ -30,6 +30,22 @@ vi.mock('@/features/nuni/NuniApp', () => ({
 
 afterEach(() => vi.unstubAllEnvs());
 
+it('matches the browser chrome color to the page background in both themes', () => {
+  const html = renderToStaticMarkup(
+    <RootLayout>
+      <main>內容</main>
+    </RootLayout>,
+  );
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  expect(
+    document.querySelector('meta[name="msapplication-TileColor"]')?.getAttribute('content'),
+  ).toBe('#ffffff');
+  expect(viewport.themeColor).toEqual([
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+  ]);
+});
+
 it('publishes nuni apple web app title without Campus One', () => {
   vi.stubEnv('NUNI_CLASSROOM_ENABLED', 'true');
   const html = renderToStaticMarkup(
@@ -57,6 +73,6 @@ it.each(['nuni', 'firebase', ''])(
     expect(child?.closest('[data-provider="toast"]')).toBeTruthy();
     expect(child?.closest('[data-provider="campus-platform"]')).toBeTruthy();
     expect(child?.closest('[data-provider="campus-auth"]')).toBeTruthy();
-    expect(document.documentElement.lang).toBe('zh-Hant');
+    expect(document.documentElement.lang).toBe('zh-Hant-TW');
   },
 );

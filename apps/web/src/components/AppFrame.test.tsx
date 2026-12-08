@@ -42,6 +42,23 @@ it('keeps the current task and the skip destination when connectivity changes', 
   expect(screen.getByRole('textbox')).toBe(field);
 });
 
+it('keeps the header and the page content as direct children of the shell', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  const { container } = render(
+    <AppFrame contentId="explore-content">
+      <h1>探索</h1>
+    </AppFrame>,
+  );
+  const shell = container.querySelector('[data-workspace-shell="true"]');
+  // Route transitions name <main> only; the header stays outside it.
+  expect(shell?.querySelector(':scope > header')?.textContent).toBe('nuni');
+  const main = shell?.querySelector(':scope > main');
+  expect(main?.id).toBe('explore-content');
+  expect(main?.getAttribute('tabindex')).toBe('-1');
+  expect(main?.querySelector('h1')?.textContent).toBe('探索');
+  expect(main?.contains(shell?.querySelector(':scope > header') ?? null)).toBe(false);
+});
+
 it('keeps an empty live region mounted on initial online load and announces only transitions', () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
   render(<OfflineBanner />);

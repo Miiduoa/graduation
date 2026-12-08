@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { FieldValue } = require('firebase-admin/firestore');
 const { staffAudienceOf } = require('../campusAnnouncements/quality');
 const { isClosedAccount } = require('../campusStoryAccessBinding');
+const { announcementTopicsDocId, matchesAnnouncementTopics } = require('../generated/shared/announcementWatch');
 
 const CLAIM_COLLECTION = 'notificationClaims';
 const FANOUT_BATCH_SIZE = 1000;
@@ -285,6 +286,7 @@ async function fanoutToRecipients({
   schoolId,
   data,
   category,
+  getInboxOverrides,
   claimOpts = {},
   log = console,
 }) {
@@ -323,15 +325,17 @@ async function fanoutToRecipients({
       );
     };
 
+    const inboxOverrides = getInboxOverrides ? await getInboxOverrides(pending) : null;
     for (let i = 0; i < pending.length; i += 1) {
       const uid = pending[i];
+      const override = inboxOverrides?.get(uid);
       try {
         await writeInboxNotification(db, uid, inboxId, {
-          title,
+          title: override?.title || title,
           body,
           type,
           schoolId,
-          data: pushData,
+          data: override ? { ...pushData, ...override.data } : pushData,
         });
       } catch (error) {
         log.error('[coherenceNotify] inbox write failed', {
@@ -448,6 +452,27 @@ function buildSubmissionNotifyRecipients(teacherUid, assistantUids, studentUid) 
   return recipients;
 }
 
+function schoolAudienceIncludes(schoolId, role, profile, audience) {
+  if (!profile || isClosedAccount(profile) || profile.notificationDeliveryDisabled === true ||
+      !CAMPUS_AUDIENCE_ROLES.has(role)) return false;
+  // Only the current school's profile may specialize a generic membership role.
+  if (role === 'member' && (profile.primarySchoolId || profile.schoolId) === schoolId &&
+      (!profile.schoolId || profile.schoolId === schoolId)) {
+    role = String(profile.role || 'member').trim().toLowerCase();
+  }
+  return (audience === 'all' && CAMPUS_AUDIENCE_ROLES.has(role)) ||
+    (audience === 'student' && STUDENT_AUDIENCE_ROLES.has(role)) ||
+    (audience === 'staff' && STAFF_AUDIENCE_ROLES.has(role));
+}
+
+function schoolAnnouncementAudience(announcement) {
+  const audience = announcement.audience ?? 'all';
+  if (!['all', 'student', 'staff'].includes(audience)) return null;
+  if (staffAudienceOf(announcement.title) || announcement.studentFeed === false)
+    return audience === 'student' ? null : 'staff';
+  return audience;
+}
+
 async function listSchoolAudienceUids(db, schoolId, audience, actor) {
   const snap = await db
     .collection('schools')
@@ -467,20 +492,7 @@ async function listSchoolAudienceUids(db, schoolId, audience, actor) {
       fieldMask: ['schoolId', 'primarySchoolId', 'role', 'status', 'accountDeletionInProgress', 'notificationDeliveryDisabled'],
     });
     for (const profile of profiles) {
-      const data = profile.data();
-      if (!data || isClosedAccount(data) || data.notificationDeliveryDisabled === true) continue;
-      let role = memberRoles.get(profile.id);
-      // Only this school's current profile distinguishes students and teachers with the
-      // generic membership role. A different school's profile provides no local role.
-      if (role === 'member' && (data.primarySchoolId || data.schoolId) === schoolId
-        && (!data.schoolId || data.schoolId === schoolId)) {
-        role = String(data.role || 'member').trim().toLowerCase();
-      }
-      if (
-        (audience === 'all' && CAMPUS_AUDIENCE_ROLES.has(role)) ||
-        (audience === 'student' && STUDENT_AUDIENCE_ROLES.has(role)) ||
-        (audience === 'staff' && STAFF_AUDIENCE_ROLES.has(role))
-      ) {
+      if (schoolAudienceIncludes(schoolId, memberRoles.get(profile.id), profile.data(), audience)) {
         recipients.push(profile.id);
       }
     }
@@ -668,6 +680,29 @@ function createSubmissionNotifyHandler({
   };
 }
 
+// Topics personalize the recipient's existing receipt only. Reading them after the audience and
+// claim checks preserves the normal broadcast when a recipient has no preference or it is unavailable.
+async function announcementInboxOverrides(db, recipients, settingsId, announcement, log) {
+  const overrides = new Map();
+  if (!settingsId) return overrides;
+  for (let offset = 0; offset < recipients.length; offset += 100) {
+    const uids = recipients.slice(offset, offset + 100);
+    const refs = uids.map(uid => db.collection('users').doc(uid).collection('settings').doc(settingsId));
+    try {
+      // Firestore getAll returns snapshots in the same order as its document references.
+      const snapshots = await db.getAll(...refs, { fieldMask: ['topics'] });
+      snapshots.forEach((snapshot, index) => {
+        if (matchesAnnouncementTopics(snapshot.data()?.topics, announcement.title, announcement.body)) {
+          overrides.set(uids[index], { title: 'nuni 留意的校園公告', data: { assistantWatch: 'announcement-topic' } });
+        }
+      });
+    } catch {
+      log.warn?.('[coherenceNotify] announcement topics unavailable, preserving ordinary receipts');
+    }
+  }
+  return overrides;
+}
+
 function createSchoolAnnouncementNotifyHandler({
   db,
   sendPushToUser,
@@ -688,16 +723,8 @@ function createSchoolAnnouncementNotifyHandler({
       return { status: 'ignored' };
     }
     if (announcement.visible === false) return { status: 'skipped-hidden' };
-    let audience = announcement.audience ?? 'all';
-    if (!['all', 'student', 'staff'].includes(audience)) return { status: 'skipped-audience' };
-    if (staffAudienceOf(announcement.title)) {
-      if (audience === 'student') return { status: 'skipped-audience' };
-      audience = 'staff';
-    }
-    if (announcement.studentFeed === false) {
-      if (audience === 'student') return { status: 'skipped-audience' };
-      audience = 'staff';
-    }
+    const audience = schoolAnnouncementAudience(announcement);
+    if (!audience) return { status: 'skipped-audience' };
 
     const eventKey = `school_announcement__${schoolId}__${announcementId}`;
     const title = text(announcement.title, '校園公告');
@@ -726,6 +753,8 @@ function createSchoolAnnouncementNotifyHandler({
       schoolId,
       data,
       category: 'announcements',
+      getInboxOverrides: uids => announcementInboxOverrides(db, uids, announcementTopicsDocId(schoolId),
+        { title, body: typeof announcement.body === 'string' ? announcement.body : '' }, log),
       claimOpts: { nowMs: now(), leaseTtlMs },
       log,
     });
@@ -737,6 +766,8 @@ module.exports = {
   FANOUT_BATCH_SIZE,
   DEFAULT_LEASE_TTL_MS,
   CAMPUS_AUDIENCE_ROLES,
+  schoolAudienceIncludes,
+  schoolAnnouncementAudience,
   ASSISTANT_ROLES,
   hashEventKey,
   claimNotificationEvent,

@@ -21,10 +21,21 @@ tags: [smoke, events]
       text: 'Maestro 校園測試活動'
     direction: DOWN
     timeout: 20000
-- tapOn: 'Maestro 校園測試活動'
-- extendedWaitUntil:
-    visible: '活動詳情'
-    timeout: 15000
+# One tap can be a no-op while the list is still settling; retry only while
+# the detail title is gone so a successful open is not reversed.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible: '活動詳情'
+          commands:
+            - tapOn: 'Maestro 校園測試活動'
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible: '活動詳情'
+          timeout: 15000
 - assertVisible: '測試教室'
 - scrollUntilVisible:
     element:

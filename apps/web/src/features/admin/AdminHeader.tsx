@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useNuniSession } from '@/features/nuni/Session';
 import styles from './AdminHeader.module.css';
 
-export function AdminHeader() {
+export function AdminHeader({ label = '平台管理' }: { label?: string } = {}) {
   const auth = useNuniSession();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -28,7 +28,7 @@ export function AdminHeader() {
           <img src="/icons/mark.svg" alt="" width={28} height={28} />
         </span>
         <span>nuni</span>
-        <span className={styles.headerContext}>平台管理</span>
+        <span className={styles.headerContext}>{label}</span>
       </Link>
       <div className={styles.headerActions}>
         <Link className={styles.homeLink} href="/">

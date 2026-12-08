@@ -11,11 +11,35 @@
   background: var(--surface);
   color: var(--text);
 }
-.panel h2, .panel h3, .panel p, .panel dl, .panel dd { margin: 0; overflow-wrap: anywhere; }
-.panel h2 { font-size: 16px; line-height: 1.5; }
-.panel h3, .panel label { font-size: 14px; font-weight: 650; }
-.hint, .notice { font-size: 13px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
-.notice { padding: 10px 12px; border-radius: 12px; background: var(--panel); }
+.panel h2,
+.panel h3,
+.panel p,
+.panel dl,
+.panel dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.panel h2 {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.panel h3,
+.panel label {
+  font-size: 14px;
+  font-weight: 650;
+}
+.hint,
+.notice {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.notice {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+}
 .panel textarea {
   box-sizing: border-box;
   width: 100%;
@@ -31,8 +55,14 @@
   font-size: 16px;
   line-height: 1.5;
 }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.primary, .secondary {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.primary,
+.secondary {
   box-sizing: border-box;
   min-height: 44px;
   max-width: 100%;
@@ -44,15 +74,116 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.primary { border: 0; background: var(--brand); color: var(--on-brand); }
-.secondary { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); }
-.snapshot { min-width: 0; }
-.snapshot summary { min-height: 44px; box-sizing: border-box; padding: 12px 0; cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
-.events { display: grid; gap: 14px; margin: 8px 0; padding-left: 1.5em; min-width: 0; }
-.events li { min-width: 0; }
-.events dl { display: grid; gap: 4px; font-size: 13px; line-height: 1.6; }
-.events dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 8px; }
-.events dt { color: var(--muted); overflow-wrap: anywhere; }
-.events dd { font-variant-numeric: tabular-nums; }
-.panel :is(button, textarea, summary):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
-@media (max-width: 600px) { .panel { padding: 12px; } }
+.primary {
+  border: 0;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+.snapshot {
+  min-width: 0;
+}
+.snapshot summary {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.events {
+  display: grid;
+  gap: 14px;
+  margin: 8px 0;
+  padding-left: 1.5em;
+  min-width: 0;
+}
+.events li {
+  min-width: 0;
+}
+.events dl {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.events dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 8px;
+}
+.events dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.events dd {
+  font-variant-numeric: tabular-nums;
+}
+.panel :is(button, textarea, summary):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .panel {
+    padding: 12px;
+  }
+}
+
+/* The three kinds of saved drafts share one block: stacked panels join with a
+   single divider, and the group takes no space when nothing is saved. */
+.recoveryGroup {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(100%, 640px);
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.recoveryGroup:empty {
+  display: none;
+}
+.recoveryGroup > .panel {
+  width: 100%;
+  margin-bottom: 0;
+}
+.recoveryGroup > .panel:has(+ .panel) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.recoveryGroup > .panel + .panel {
+  margin-top: -9px;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.recoveryGroup > .notice {
+  margin: 0;
+}
+.primary,
+.secondary {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast, 150ms) var(--ease-standard, ease),
+    transform var(--duration-instant, 100ms) var(--ease-standard, ease);
+}
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover:not(:disabled) {
+    background: var(--bg-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary {
+    transform: none !important;
+  }
+}
+:global(:root[data-reduced-motion='true']) :is(.primary, .secondary) {
+  transform: none !important;
+}
