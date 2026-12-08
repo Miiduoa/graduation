@@ -142,7 +142,7 @@ it('opens the selected school, merchant, affiliation or report directly from rea
     reportId: 'report-one',
   });
   expect(
-    within(screen.getByRole('region', { name: '店家申請' })).getByLabelText('已載入 2 件'),
+    within(screen.getByRole('region', { name: '店家申請' })).getByLabelText('2 件待處理'),
   ).toBeTruthy();
   expect(fetcher.mock.calls).toHaveLength(5);
   for (const [, options] of fetcher.mock.calls) {
@@ -154,22 +154,39 @@ it('opens the selected school, merchant, affiliation or report directly from rea
   }
 });
 
-it('keeps school selection through the setup steps without claiming a manager exists from peopleCount', async () => {
+it('sends a school that is not open yet to its own page, where setup continues', async () => {
   render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認管理員：青禾大學' }));
-  expect(onNavigate).toHaveBeenLastCalledWith('people', { schoolId: 'school-one' });
-  fireEvent.click(screen.getByRole('button', { name: '檢查服務與開通：青禾大學' }));
+  fireEvent.click(await screen.findByRole('button', { name: '繼續開通青禾大學' }));
   expect(onNavigate).toHaveBeenLastCalledWith('schools', {
     schoolId: 'school-one',
     schoolLifecycle: 'all',
     schoolQuery: '',
   });
-  fireEvent.click(screen.getByRole('button', { name: '查看待開通學校' }));
+  // A head count is not proof of an administrator, so the overview never claims one.
+  expect(screen.queryByText(/已指派|已有管理員/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '所有學校' }));
   expect(onNavigate).toHaveBeenLastCalledWith('schools', {
     schoolId: null,
-    schoolLifecycle: 'provisioned',
+    schoolLifecycle: 'all',
     schoolQuery: '',
   });
+});
+
+it('offers to add a school straight from the overview', async () => {
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  fireEvent.click(await screen.findByRole('button', { name: '新增學校' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('schools', { schoolId: null, schoolsCreate: true });
+});
+
+it('says plainly when every school is already open', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(
+      url.endsWith('/schools') ? { schools: [] } : payload(url.replace('/api/platform-admin/', '')),
+    ),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  await screen.findByText('沒有等待開通的學校。');
+  expect(screen.queryByRole('button', { name: /繼續開通/ })).toBeNull();
 });
 
 it.each(['under-review', 'needs-information'])(

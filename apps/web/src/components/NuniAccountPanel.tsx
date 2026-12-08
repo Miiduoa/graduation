@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useNuniSession } from '@/features/nuni/Session';
+import { schoolAdminHref, schoolRoleLabel } from '@/lib/schoolRoles';
 import { AccountIdentity } from './AccountIdentity';
 import { AccountMemberships } from './AccountMemberships';
 import styles from './NuniAccountPanel.module.css';
@@ -91,7 +92,11 @@ function ConfirmedAccountPanel({
       const operation = recoveryOperation.current;
       recoveryOperation.current = null;
       if (operation) {
-        settleRecovery(operation, 'reject', new Error('Account scope changed during membership recovery'));
+        settleRecovery(
+          operation,
+          'reject',
+          new Error('Account scope changed during membership recovery'),
+        );
       }
     };
   }, []);
@@ -212,6 +217,21 @@ function ConfirmedAccountPanel({
               refreshAccount={recoverMemberships}
             />
           )}
+          {!loading &&
+            session.schoolRoles?.map((school) => (
+              <div className={styles.permission} key={school.tenantId}>
+                <p>
+                  此帳號是{school.schoolName}的{schoolRoleLabel(school.role)}。
+                </p>
+                <Link
+                  href={schoolAdminHref(
+                    (session.schoolRoles?.length ?? 0) > 1 ? school.tenantId : null,
+                  )}
+                >
+                  前往學校管理 →
+                </Link>
+              </div>
+            ))}
           {!loading && session.isPlatformOperator && (
             <div className={styles.permission}>
               <p>此帳號另有平台管理權限。</p>

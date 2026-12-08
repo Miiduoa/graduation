@@ -58,6 +58,7 @@ import {
   isAssignmentFileQuery,
 } from './assignmentFileRoutes';
 import { assignmentFileSubmitEnabled } from './assignmentFileService';
+import { schoolRoleHints } from '@/lib/schoolRoles';
 import { isSchoolStudentIdLoginEnabled } from '@/lib/server/schoolStudentIdLoginEnabled';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isSchoolLoginOffered } from '@/lib/server/schoolLoginConfig';
@@ -251,12 +252,18 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
           context: sessionContext(session),
         });
       try {
-        const principal = parseNuniPrincipal(await platformRequest('sessions/current', session));
+        const current = await platformRequest('sessions/current', session);
+        const principal = parseNuniPrincipal(current);
+        // Shortcut to the school page only; that page re-checks the role itself.
+        const schoolRoles = schoolRoleHints(
+          (current as { schoolIssuedRoles?: unknown } | null)?.schoolIssuedRoles,
+        );
         return jsonResponse({
           authenticated: true,
           ...principal,
           context: sessionContext(session),
           ...(assignmentFileSubmitEnabled() ? { assignmentFileSubmit: true } : {}),
+          ...(schoolRoles.length ? { schoolRoles } : {}),
         });
       } catch (error) {
         if (error instanceof NuniError && error.status === 401)

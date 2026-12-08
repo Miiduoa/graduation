@@ -16,6 +16,7 @@ import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { isRetryableSchoolReadCode, loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { useClientHydrated } from '@/lib/useClientHydrated';
+import type { SchoolRole } from '@/lib/schoolRoles';
 import { useSchoolRole } from '@/lib/useSchoolRole';
 
 export type ActiveSource = 'nuni' | 'school';
@@ -39,6 +40,8 @@ export interface ActiveSession {
   pendingLogout: boolean;
   error: string | null;
   isPlatformOperator: boolean;
+  /** Schools this account works for; shows the way to the school page. */
+  schoolRoles?: SchoolRole[];
   rawSchoolRole: ReturnType<typeof useSchoolRole>;
   campusRole: string | null;
   activeSources: ActiveSource[];
@@ -124,6 +127,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       pendingLogout: nuni.pendingLogout,
       error: nuni.error ?? null,
       isPlatformOperator: nuni.session?.isPlatformOperator === true,
+      schoolRoles: nuni.session?.schoolRoles,
       rawSchoolRole,
       campusRole,
       activeSources,
@@ -140,6 +144,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       nuni.error,
       nuni.pendingLogout,
       nuni.session?.isPlatformOperator,
+      nuni.session?.schoolRoles,
       schoolId,
       schoolCourseworkCampusId,
       rawSchoolRole,

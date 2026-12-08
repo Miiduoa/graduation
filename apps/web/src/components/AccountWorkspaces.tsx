@@ -9,12 +9,15 @@ import {
   type TeachingIdentity,
 } from '@/lib/accountIdentity';
 import { merchantApplicationsHref } from '@/lib/merchantWorkspaceNavigation';
+import { schoolAdminHref, schoolRoleLabel, type SchoolRole } from '@/lib/schoolRoles';
 import styles from './AccountWorkspaces.module.css';
 
 type Props = {
   data: AccountIdentity | null;
   loading: boolean;
   isPlatformOperator: boolean;
+  /** Schools where this account was made an administrator or staff member. */
+  schools?: SchoolRole[];
   includeTeaching?: boolean;
   attempted?: boolean;
   onRetry: () => void;
@@ -25,6 +28,7 @@ export function AccountWorkspaces({
   data,
   loading,
   isPlatformOperator,
+  schools = [],
   includeTeaching = true,
   attempted = false,
   onRetry,
@@ -40,7 +44,8 @@ export function AccountWorkspaces({
     data?.stores.status === 'error' ||
     data?.applications.status === 'error';
   const hasMerchantWork = stores.length > 0 || applications.length > 0;
-  const hasWork = teaching.length > 0 || hasMerchantWork || isPlatformOperator;
+  const hasWork =
+    teaching.length > 0 || hasMerchantWork || isPlatformOperator || schools.length > 0;
   const teachingLink = (course: TeachingIdentity) => (
     <li key={course.id}>
       <Link href={course.href}>
@@ -137,6 +142,21 @@ export function AccountWorkspaces({
                 查看申請進度（{applications.length}）
               </Link>
             )}
+          </section>
+        )}
+        {schools.length > 0 && (
+          <section className={styles.group} aria-label="學校工作">
+            <h3>學校工作</h3>
+            <ul>
+              {schools.map((school) => (
+                <li key={school.tenantId}>
+                  <Link href={schoolAdminHref(schools.length > 1 ? school.tenantId : null)}>
+                    <span>{school.schoolName}</span>
+                    <span className={styles.meta}>{schoolRoleLabel(school.role)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
         {isPlatformOperator && (
