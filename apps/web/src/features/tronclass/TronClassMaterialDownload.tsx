@@ -94,7 +94,10 @@ export function TronClassMaterialDownload({
         const bytes = new Uint8Array(await blob.arrayBuffer());
         if (controller.signal.aborted) return;
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(text)) { setError(unsupported); return; }
+        if (Array.from(text).some(character => {
+        const code = character.charCodeAt(0);
+        return (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127 || code === 0xfffd;
+      })) { setError(unsupported); return; }
         setPreview({ text });
       } else if (isPdf) {
         const document = await readPersonalImportDocumentFile(new File([blob], filename, { type: blob.type }), controller.signal);
