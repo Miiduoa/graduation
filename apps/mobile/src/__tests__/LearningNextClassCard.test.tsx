@@ -243,3 +243,22 @@ test.each([
     view.unmount();
   } finally { jest.useRealTimers(); }
 });
+
+test('while the timetable re-reads, the room link is withheld without dropping the class or its actions', () => {
+  const scope = { owner: 'uid:a', schoolId: 'school-a' } as const;
+  const classes = [upcoming('A', 60, '主顧324')];
+  jest.mocked(useTodayTimetableData).mockReturnValue({
+    status: 'ready', scope, classes, termKey: '115|1', retry,
+  } as unknown as ReturnType<typeof useTodayTimetableData>);
+  const view = renderCard();
+  expect(view.getByRole('button', { name: '找教室：主顧324' })).toBeTruthy();
+  jest.mocked(useTodayTimetableData).mockReturnValue({
+    status: 'ready', scope, classes, termKey: '115|1', retry, refreshing: true,
+  } as unknown as ReturnType<typeof useTodayTimetableData>);
+  view.rerender(
+    <LearningNextClassCard onOpenTimetable={openTimetable} onImportTimetable={openImport} />,
+  );
+  expect(view.queryByRole('button', { name: /^找教室/ })).toBeNull();
+  expect(view.getByText('課程 A')).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟我的課表' })).toBeTruthy();
+});

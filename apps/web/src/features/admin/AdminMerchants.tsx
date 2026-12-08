@@ -2,19 +2,20 @@
 
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { useAdminResource } from './hooks';
+import { Input, Select } from '@/components/ui/Input';
+import { useAdminMutation, useAdminResource } from './hooks';
 import {
   applicationStateLabel,
   interestStateLabel,
   isMerchantApplicationReviewable,
   locationStatusLabel,
   merchantModeOrderableCopy,
+  parseOversightCatalogRow,
   parseOversightMerchants,
   type OversightMerchantApplication,
   type OversightMerchantCatalogRow,
   type OversightMerchantInterest,
-  type OversightMerchants,
+  type OversightMerchantMode,
 } from './oversightApi';
 import styles from './Admin.module.css';
 
@@ -27,54 +28,66 @@ function matchesNeedle(parts: string[], needle: string) {
   return parts.join(' ').toLowerCase().includes(needle);
 }
 
+const modeOptions: Array<{ value: OversightMerchantMode; label: string }> = [
+  { value: 'full', label: '完整服務（可線上點餐）' },
+  { value: 'showcase_link', label: '外連點餐（連到店家自己的頁面）' },
+  { value: 'info_only', label: '僅顯示資訊（不可點餐）' },
+];
+const ACTIONABLE_LOCATION = /^[A-Za-z0-9_-]{1,120}$/;
+const NO_OVERRIDES: Record<string, OversightMerchantCatalogRow> = {};
+
+/**
+ * Stores already listed under each school: how each one serves students and
+ * whether students can see it, plus the applications that have been decided.
+ */
 export function AdminMerchants({
   context,
   suspended,
-  data,
-  embedded = false,
-  hidePending = false,
-  onRefresh,
-  refreshDisabled = false,
+  onReview,
+  onSchool,
 }: {
   context: string;
   suspended: boolean;
-  data?: OversightMerchants;
-  embedded?: boolean;
-  hidePending?: boolean;
-  onRefresh?: () => void;
-  refreshDisabled?: boolean;
+  /** Jump to the applications still waiting for a decision. */
+  onReview?: () => void;
+  /** Open a school's page, where proxy editing is started. */
+  onSchool?: (tenantId: string) => void;
 }) {
-  const resource = useAdminResource(
-    'merchants',
-    context,
-    parseOversightMerchants,
-    !suspended && !data,
-  );
-  const value = data ?? resource.value;
-  const loading = data ? false : resource.loading;
-  const error = data ? undefined : resource.error;
-  const reload = onRefresh ?? resource.reload;
+  const resource = useAdminResource('merchants', context, parseOversightMerchants, !suspended);
+  const mutation = useAdminMutation(context, !suspended);
+  const value = resource.value;
   const [draft, setDraft] = useState('');
   const [filter, setFilter] = useState('');
+  const [notice, setNotice] = useState('');
+  const [failedSchool, setFailedSchool] = useState<{ tenantId: string; name: string } | null>(null);
+  // Rows this session has changed, newer than the list until its reload lands.
+  const [saved, setSaved] = useState<{
+    base: typeof value;
+    rows: Record<string, OversightMerchantCatalogRow>;
+  }>({ base: undefined, rows: {} });
+  const overrides = saved.base === value ? saved.rows : NO_OVERRIDES;
   const needle = filter.trim().toLowerCase();
 
+  const pendingCount =
+    (value?.interest.filter((row) => row.state === 'submitted').length ?? 0) +
+    (value?.applications.filter((row) => isMerchantApplicationReviewable(row.state)).length ?? 0);
   const interest = useMemo(
     () =>
       (value?.interest ?? []).filter(
         (row) =>
-          (!hidePending || row.state !== 'submitted') &&
+          row.state !== 'submitted' &&
           matchesNeedle(
             [row.brandName, row.schoolName, row.state, interestStateLabel(row.state)],
             needle,
           ),
       ),
-    [value, needle, hidePending],
+    [value, needle],
   );
   const applications = useMemo(
     () =>
       (value?.applications ?? []).filter(
         (row) =>
-          (!hidePending || !isMerchantApplicationReviewable(row.state)) &&
+          !isMerchantApplicationReviewable(row.state) &&
           matchesNeedle(
             [
               row.brandName,
@@ -86,68 +99,120 @@ export function AdminMerchants({
             needle,
           ),
       ),
-    [value, needle, hidePending],
+    [value, needle],
   );
   const catalog = useMemo(
     () =>
-      (value?.catalog ?? []).filter((row) =>
-        matchesNeedle(
-          [
-            row.tenantName,
-            row.locationName,
-            row.merchantModeLabel,
-            row.sourceLabel,
-            locationStatusLabel(row.locationStatus),
-            row.published ? '已公開' : '未公開',
-            row.publicAccess ? '可公開造訪' : '',
-          ],
-          needle,
+      (value?.catalog ?? [])
+        .map((row) => overrides[`${row.tenantId}:${row.locationId}`] ?? row)
+        .filter((row) =>
+          matchesNeedle(
+            [
+              row.tenantName,
+              row.locationName,
+              row.merchantModeLabel,
+              locationStatusLabel(row.locationStatus),
+              row.published ? '已公開' : '未公開',
+            ],
+            needle,
+          ),
         ),
-      ),
-    [value, needle, hidePending],
+    [value, needle, overrides],
   );
+
+  async function change(
+    row: OversightMerchantCatalogRow,
+    kind: 'mode' | 'publish',
+    input: Record<string, unknown>,
+  ) {
+    setNotice('');
+    setFailedSchool({ tenantId: row.tenantId, name: row.tenantName });
+    const result = await mutation.run(
+      `merchants/locations/${encodeURIComponent(row.tenantId)}/${encodeURIComponent(row.locationId)}/${kind}`,
+      input,
+      false,
+    );
+    if (result === undefined) return;
+    setFailedSchool(null);
+    try {
+      const updated = parseOversightCatalogRow(result);
+      if (updated.tenantId !== row.tenantId || updated.locationId !== row.locationId)
+        throw new Error('Unexpected store response');
+      setSaved({
+        base: value,
+        rows: { ...overrides, [`${row.tenantId}:${row.locationId}`]: updated },
+      });
+      setNotice(
+        kind === 'mode'
+          ? `已更新「${row.locationName}」的服務方式。`
+          : updated.published
+            ? `「${row.locationName}」已公開，學生現在看得到。`
+            : `「${row.locationName}」已下架，學生暫時看不到。`,
+      );
+    } catch {
+      setNotice('');
+      resource.reload();
+    }
+  }
 
   return (
     <div className={styles.stack}>
       <section className={styles.panel} aria-labelledby="merchants-oversight-heading">
         <div className={styles.stack}>
           <div className={styles.toolbar}>
-            <div>
-              <h2 id="merchants-oversight-heading">
-                {embedded ? '店家目錄與申請紀錄' : '跨校店家監督'}
-              </h2>
+            <div className={styles.sectionIntro}>
+              <h2 id="merchants-oversight-heading">已登錄的店家</h2>
               <p className={styles.muted}>
-                {embedded
-                  ? '查看店家公開與營運狀態，待審申請集中在上方處理。'
-                  : '查看各校店家、接入申請與營運狀態，從管理台進行審核與設定。'}
+                店家由店家自己申請加入；這裡可以調整每家店的服務方式，以及學生是否看得到。
               </p>
             </div>
             <div className={styles.actions}>
-              <Button disabled={loading || refreshDisabled} onClick={reload}>
+              <Button
+                size="sm"
+                disabled={resource.loading || mutation.busy}
+                onClick={resource.reload}
+              >
                 重新讀取店家
               </Button>
-              {!embedded && (
-                <a className={styles.link} href="/admin/ops?tab=merchants">
-                  前往完整管理台審核
-                </a>
-              )}
             </div>
           </div>
 
-          {loading && <p role="status">正在讀取店家資料…</p>}
-          {error && (
+          {pendingCount > 0 && onReview && (
+            <p className={styles.notice}>
+              有 {pendingCount} 筆店家申請等待審核。{' '}
+              <button type="button" className={styles.linkButton} onClick={onReview}>
+                前往店家申請
+              </button>
+            </p>
+          )}
+          {resource.loading && <p role="status">正在讀取店家資料…</p>}
+          {resource.error && (
             <p role="alert" className={styles.error}>
-              {error}
+              {resource.error}
+            </p>
+          )}
+          {mutation.error && (
+            <div className={styles.stack}>
+              <p role="alert" className={styles.error}>
+                {mutation.error}
+              </p>
+              {failedSchool && onSchool && mutation.error.includes('代操作') && (
+                <div className={styles.actions}>
+                  <Button size="sm" onClick={() => onSchool(failedSchool.tenantId)}>
+                    到{failedSchool.name}開始代操作
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {notice && (
+            <p role="status" className={styles.success}>
+              {notice}
             </p>
           )}
 
-          {value && !error && (
+          {value && !resource.error && (
             <>
-              <p className={styles.notice}>{value.honesty}</p>
-              <p className={styles.muted}>
-                目錄本次載入 {value.catalog.length} 筆（最多顯示 400 筆），意向{' '}
-                {value.interest.length} 筆、接入申請 {value.applications.length} 筆。
-              </p>
               <form
                 className={styles.filterRow}
                 onSubmit={(event) => {
@@ -156,30 +221,23 @@ export function AdminMerchants({
                 }}
               >
                 <Input
-                  label="在已載入結果中篩選"
+                  label="篩選店家"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   maxLength={80}
-                  placeholder="學校、品牌或狀態"
+                  placeholder="學校、店名或狀態"
                 />
                 <Button type="submit">套用篩選</Button>
               </form>
 
-              <CatalogSection rows={catalog} totalLoaded={value.catalog.length} />
-              <ApplicationsSection
-                rows={applications}
-                totalLoaded={
-                  value.applications.filter(
-                    (row) => !hidePending || !isMerchantApplicationReviewable(row.state),
-                  ).length
-                }
+              <CatalogSection
+                rows={catalog}
+                total={value.catalog.length}
+                busy={mutation.busy || suspended}
+                onChange={change}
               />
-              <InterestSection
-                rows={interest}
-                totalLoaded={
-                  value.interest.filter((row) => !hidePending || row.state !== 'submitted').length
-                }
-              />
+              <ApplicationsSection rows={applications} filtered={!!needle} />
+              <InterestSection rows={interest} filtered={!!needle} />
             </>
           )}
         </div>
@@ -188,47 +246,92 @@ export function AdminMerchants({
   );
 }
 
-function CatalogSection({
+/** The stores themselves: how each serves students and whether students can see it. */
+export function CatalogSection({
   rows,
-  totalLoaded,
+  total,
+  busy,
+  onChange,
+  heading = '店家目錄',
+  showSchool = true,
 }: {
   rows: OversightMerchantCatalogRow[];
-  totalLoaded: number;
+  total: number;
+  busy: boolean;
+  /** The list's own title; one school's page calls it something else. */
+  heading?: string;
+  /** Off on a single school's page, where every store is that school's. */
+  showSchool?: boolean;
+  onChange: (
+    row: OversightMerchantCatalogRow,
+    kind: 'mode' | 'publish',
+    input: Record<string, unknown>,
+  ) => Promise<void>;
 }) {
   return (
     <section className={styles.stack} aria-labelledby="merchant-catalog-heading">
-      <h3 id="merchant-catalog-heading">已登錄店家目錄</h3>
-      {totalLoaded === 0 ? (
-        <p className={styles.muted}>本次載入沒有目錄列。</p>
+      <h3 id="merchant-catalog-heading">{heading}</h3>
+      {total === 0 ? (
+        <p className={styles.muted}>
+          目前還沒有任何店家。店家申請核准並完成門市設定後，會出現在這裡。
+        </p>
       ) : rows.length === 0 ? (
-        <p className={styles.muted}>已載入 {totalLoaded} 筆目錄，沒有符合目前篩選的項目。</p>
+        <p className={styles.muted}>沒有符合篩選條件的店家。</p>
       ) : (
         <ul className={styles.resultList}>
-          {rows.map((row) => (
-            <li key={`${row.tenantId}:${row.locationId}`}>
-              <div className={styles.toolbar}>
-                <div>
-                  <strong>
-                    {row.locationName} · {row.tenantName}
-                  </strong>
-                  <p className={styles.muted}>
-                    {row.merchantModeLabel} — {merchantModeOrderableCopy(row.merchantMode)}
-                  </p>
-                  <p className={styles.muted}>
-                    來源：{row.sourceLabel}
-                    {row.sourceUpdatedAt ? ` · 更新於 ${date(row.sourceUpdatedAt)}` : ''}
-                  </p>
+          {rows.map((row) => {
+            const actionable = ACTIONABLE_LOCATION.test(row.locationId);
+            const suspendedStore = row.locationStatus === 'suspended';
+            return (
+              <li key={`${row.tenantId}:${row.locationId}`}>
+                <div className={styles.storeRow}>
+                  <div>
+                    <strong>
+                      {showSchool ? `${row.locationName} · ${row.tenantName}` : row.locationName}
+                    </strong>
+                    <p className={styles.muted}>{merchantModeOrderableCopy(row.merchantMode)}</p>
+                    {row.sourceUpdatedAt && (
+                      <p className={styles.muted}>最後更新：{date(row.sourceUpdatedAt)}</p>
+                    )}
+                  </div>
+                  <div className={styles.actions}>
+                    <span className={styles.badge} data-state={row.published ? 'open' : 'closed'}>
+                      {suspendedStore ? '已停用' : row.published ? '已公開' : '未公開'}
+                    </span>
+                    {!suspendedStore && (
+                      <span className={styles.badge}>
+                        {locationStatusLabel(row.locationStatus)}
+                      </span>
+                    )}
+                  </div>
+                  {actionable && (
+                    <div className={styles.storeControls}>
+                      <Select
+                        label="服務方式"
+                        aria-label={`${row.locationName}的服務方式`}
+                        value={row.merchantMode}
+                        disabled={busy}
+                        options={modeOptions}
+                        onChange={(event) =>
+                          void onChange(row, 'mode', { merchantMode: event.target.value })
+                        }
+                      />
+                      <Button
+                        size="sm"
+                        variant={row.published ? 'default' : 'primary'}
+                        disabled={busy || suspendedStore}
+                        title={suspendedStore ? '已停用的店家不能公開' : undefined}
+                        aria-label={`${row.published ? '下架' : '公開'}${row.locationName}`}
+                        onClick={() => void onChange(row, 'publish', { published: !row.published })}
+                      >
+                        {row.published ? '下架' : '公開'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <div className={styles.actions}>
-                  <span className={styles.badge}>{locationStatusLabel(row.locationStatus)}</span>
-                  <span className={styles.badge}>
-                    {row.published ? '已公開' : '未公開'}
-                    {row.publicAccess ? ' · 可公開造訪' : ''}
-                  </span>
-                </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -237,19 +340,19 @@ function CatalogSection({
 
 function ApplicationsSection({
   rows,
-  totalLoaded,
+  filtered,
 }: {
   rows: OversightMerchantApplication[];
-  totalLoaded: number;
+  filtered: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   return (
     <section className={styles.stack} aria-labelledby="merchant-applications-heading">
-      <h3 id="merchant-applications-heading">店家進件</h3>
-      {totalLoaded === 0 ? (
-        <p className={styles.muted}>本次載入沒有進件。</p>
-      ) : rows.length === 0 ? (
-        <p className={styles.muted}>已載入 {totalLoaded} 筆進件，沒有符合目前篩選的項目。</p>
+      <h3 id="merchant-applications-heading">已處理的正式申請</h3>
+      {rows.length === 0 ? (
+        <p className={styles.muted}>
+          {filtered ? '沒有符合篩選條件的申請。' : '還沒有處理過的正式申請。'}
+        </p>
       ) : (
         <ul className={styles.resultList}>
           {rows.map((row) => {
@@ -263,12 +366,9 @@ function ApplicationsSection({
                       {row.brandName}／{row.locationName}
                     </strong>
                     <p className={styles.muted}>
-                      {row.tenantName} · 送出於 {date(row.submittedAt)} · 版本 {row.version}
+                      {row.tenantName} · 送出於 {date(row.submittedAt)}
                     </p>
-                    <p className={styles.muted}>
-                      {state.label}
-                      {state.unknown ? `（原始狀態：${row.state}）` : ''}
-                    </p>
+                    <p className={styles.muted}>{state.label}</p>
                   </div>
                   <Button
                     size="sm"
@@ -294,19 +394,19 @@ function ApplicationsSection({
 
 function InterestSection({
   rows,
-  totalLoaded,
+  filtered,
 }: {
   rows: OversightMerchantInterest[];
-  totalLoaded: number;
+  filtered: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   return (
     <section className={styles.stack} aria-labelledby="merchant-interest-heading">
-      <h3 id="merchant-interest-heading">公開意向</h3>
-      {totalLoaded === 0 ? (
-        <p className={styles.muted}>本次載入沒有意向。</p>
-      ) : rows.length === 0 ? (
-        <p className={styles.muted}>已載入 {totalLoaded} 筆意向，沒有符合目前篩選的項目。</p>
+      <h3 id="merchant-interest-heading">已處理的合作意向</h3>
+      {rows.length === 0 ? (
+        <p className={styles.muted}>
+          {filtered ? '沒有符合篩選條件的合作意向。' : '還沒有處理過的合作意向。'}
+        </p>
       ) : (
         <ul className={styles.resultList}>
           {rows.map((row) => {

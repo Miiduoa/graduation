@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { buildCampusClassroomMapHref } from '@campus/shared/src/campusClassroomLookup';
 import type { NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
-import { useId, useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import {
   formatClock,
   isSameTaipeiDay,
@@ -9,21 +9,19 @@ import {
   type TodayClass,
 } from '@campus/shared/src/pickNextAction';
 import { courseWeekHref, todayClassFromMeeting } from '@/lib/todayScreen';
+import { CLASS_STATE_LABELS } from './todayTimeline';
+import { useFirstAppearance } from './useFirstAppearance';
 import styles from './StudentToday.module.css';
 
 type TimetableLinks = { timetableHref: string; timetableSchoolId?: string | null };
 
-const stateLabels = {
-  ongoing: '上課中',
-  ended: '已結束',
-  next: TODAY_COPY.nextClass,
-  conflict: '時段重疊',
-};
+const stateLabels = CLASS_STATE_LABELS;
+const forward = ['nav-forward'];
 
 function ClassRow({
   item,
   state,
-  primary,
+  index,
   startsYesterday,
   weekLabel = TODAY_COPY.viewWeek,
   timetableHref,
@@ -32,7 +30,8 @@ function ClassRow({
   item: TodayClass;
   state?: keyof typeof stateLabels;
   weekLabel?: string;
-  primary?: boolean;
+  /** Position for the first-appearance stagger. */
+  index?: number;
   startsYesterday?: boolean;
 }) {
   const courseHref = courseWeekHref(item.courseId);
@@ -41,13 +40,16 @@ function ClassRow({
     location: item.location,
   });
   const overnight = !isSameTaipeiDay(item.startAt, item.endAt);
+  // Rows enter once per page session, never again on refresh or return.
+  const enter = useFirstAppearance('class:' + item.id) && index !== undefined;
   return (
     <li
-      className={styles.classRowWithMap + (primary ? ' ' + styles.priority : '')}
-      data-testid={primary ? 'next-action' : undefined}
+      className={styles.classRowWithMap + (enter ? ' ' + styles.enter : '')}
+      style={enter ? ({ '--i': index } as CSSProperties) : undefined}
     >
       <Link
         href={courseHref === '/timetable' ? timetableHref : courseHref}
+        transitionTypes={forward}
         className={
           styles.row +
           ' ' +
@@ -123,23 +125,25 @@ export function NextDayClasses({ day, ...links }: TimetableLinks & { day: NextTi
 
 export function TodayClassRows({
   classes,
-  primaryId,
+  hiddenId,
   now,
   ...links
 }: TimetableLinks & {
   classes: TodayClass[];
-  primaryId?: string;
+  /** A class shown elsewhere (the 「下一件事」 card); states still count it. */
+  hiddenId?: string;
   now: Date;
 }) {
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
-  const visible = expanded ? classes : classes.slice(0, 4);
+  const rows = hiddenId ? classes.filter((item) => item.id !== hiddenId) : classes;
+  const visible = expanded ? rows : rows.slice(0, 4);
   const nextClass = classes.find((item) => item.endAt > now.getTime());
 
   return (
     <>
       <ul className={styles.list} id={listId}>
-        {visible.map((item) => {
+        {visible.map((item, index) => {
           const state =
             item.endAt <= now.getTime()
               ? 'ended'
@@ -153,14 +157,14 @@ export function TodayClassRows({
               key={item.id}
               item={item}
               state={state}
-              primary={item.id === primaryId}
+              index={index}
               startsYesterday={!isSameTaipeiDay(item.startAt, now.getTime())}
               {...links}
             />
           );
         })}
       </ul>
-      {classes.length > 4 && (
+      {rows.length > 4 && (
         <button
           type="button"
           className={styles.more}
@@ -168,7 +172,7 @@ export function TodayClassRows({
           aria-controls={listId}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? '收起課程' : `再看 ${classes.length - visible.length} 堂課`}
+          {expanded ? '收起課程' : `再看 ${rows.length - visible.length} 堂課`}
         </button>
       )}
     </>

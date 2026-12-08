@@ -145,6 +145,39 @@ it('offers the all-course gradebook from the classroom list', async () => {
   );
 });
 
+it('offers one compact way in on the signed-out course list and keeps the list address', async () => {
+  mocks.signedIn = false;
+  mocks.pathname = '/classroom';
+  mocks.search = 'q=design&courses=studying';
+  window.history.replaceState({}, '', '/classroom?q=design&courses=studying');
+  render(<NuniApp />);
+  const prompt = await screen.findByRole('region', { name: '登入後查看你的課程' });
+  expect(within(prompt).getByRole('heading', { level: 1 })).toBeTruthy();
+  const links = within(prompt).getAllByRole('link');
+  expect(links).toHaveLength(1);
+  const login = new URL(links[0].getAttribute('href')!, 'https://campus.local');
+  expect(links[0].textContent).toBe('登入');
+  expect(login.pathname).toBe('/login');
+  expect(login.searchParams.get('returnUrl')).toBe('/classroom?q=design&courses=studying');
+  // The course list never asks for data while signed out.
+  expect(mocks.request).not.toHaveBeenCalledWith('class-workspaces', expect.anything());
+});
+
+it('adds the TronClass entry at the end of the side column so it never moves the courses', async () => {
+  mocks.pathname = '/classroom';
+  window.history.replaceState({}, '', '/classroom');
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path === 'sign-in-options') return { google: true };
+    if (path === 'class-workspaces') return { workspaces: [] };
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  render(<NuniApp />);
+  const entry = await screen.findByRole('link', { name: '連接 TronClass' });
+  const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
+  expect(aside.contains(entry)).toBe(true);
+  expect(aside.lastElementChild?.contains(entry)).toBe(true);
+});
+
 it.each([
   { code: 'TRONCLASS_DISABLED', visible: false },
   { code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
@@ -766,4 +799,20 @@ it('合成發布經共用寫入與輪詢後約一分鐘內出現在學生畫面'
     expect(Date.now() - started).toBeLessThanOrEqual(61000);
     expect(Date.now() - started).toBe(60300);
   } finally { view.unmount(); vi.useRealTimers(); }
+});
+
+it('keeps the way back to the course list usable while a course loads', async () => {
+  mocks.request.mockImplementation((path: string) =>
+    path === `class-workspaces/${workspaceId}` ? new Promise(() => {}) : Promise.resolve({}),
+  );
+  render(<NuniApp />);
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole('status').some((node) => node.textContent?.includes('正在讀取課程內容…')),
+    ).toBe(true),
+  );
+  const back = screen.getByRole('link', { name: /我的課程/ });
+  expect(back.getAttribute('href')).toBe('/classroom');
+  // The skeleton already has the header's shape; there is no interim title.
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
 });

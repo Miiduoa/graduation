@@ -1,0 +1,142 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 40px 20px;
+  color: var(--text);
+  text-align: center;
+  /* Arrives with a short rise; never on reduced motion (see below). */
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    transform var(--duration-enter) var(--ease-enter);
+}
+
+@starting-style {
+  .root {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.compact {
+  padding: 20px 16px;
+  gap: 8px;
+}
+
+.inline {
+  align-items: flex-start;
+  padding: 16px 0;
+  text-align: start;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.root[data-kind='error'] .icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.root[data-kind='unavailable'] .icon {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid color-mix(in srgb, var(--brand) 22%, transparent);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: spin 900ms linear infinite;
+}
+
+.title {
+  max-inline-size: 32em;
+  margin: 0;
+  font-size: var(--font-h3-size);
+  font-weight: 650;
+  line-height: var(--font-h3-line-height);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.compact .title {
+  font-size: var(--font-body-size);
+}
+
+.description {
+  max-inline-size: 32em;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.inline .actions {
+  justify-content: flex-start;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    transition: none;
+  }
+
+  .spinner {
+    animation: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .root {
+  transition: none;
+}
+
+:global(:root[data-reduced-motion='true']) .spinner {
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .icon {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .spinner {
+    border-color: GrayText;
+    border-top-color: CanvasText;
+  }
+}

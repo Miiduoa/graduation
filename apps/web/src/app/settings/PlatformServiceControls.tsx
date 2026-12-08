@@ -23,9 +23,9 @@ export function PlatformServiceControls({ onManageAssistant }: { onManageAssista
             <p>維持開啟，無法關閉。模型資料分享與每項寫入動作仍需另外確認。</p>
           </div>
           {onManageAssistant ? (
-            <button type="button" className="btn" onClick={onManageAssistant}>設定 AI 代辦權限</button>
+            <button type="button" className="btn" onClick={onManageAssistant}>設定助理權限</button>
           ) : (
-            <Link className="btn" href="/settings?section=assistant">設定 AI 代辦權限</Link>
+            <Link className="btn" href="/settings?section=assistant">設定助理權限</Link>
           )}
         </div>
         <div className={styles.row}>

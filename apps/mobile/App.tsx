@@ -6,26 +6,21 @@ import { useOfflineSyncToasts } from './src/app/useOfflineSyncToasts';
 import { useSubmittedAssignmentReminders } from './src/app/useSubmittedAssignmentReminders';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CommonActions, NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
-import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { AppActionIcon } from './src/ui/AppActionIcon';
 import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-  Text,
-  AppState,
-  AppStateStatus,
-  Modal,
-  Pressable,
-} from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+  CommonActions,
+  NavigationContainer,
+  DefaultTheme,
+  DarkTheme,
+} from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { View, AppState, AppStateStatus } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 
 import { useThemeVersion } from './src/ui/useThemeStyleSheet';
-import { theme, softShadowStyle } from './src/ui/theme';
-import { TAB_BAR_SCROLL_BOTTOM_PADDING } from './src/ui/navigationTheme';
+import { theme } from './src/ui/theme';
+import { HapticsPreferenceSync } from './src/ui/haptics';
 import { SchoolProvider, useSchool } from './src/state/school';
 import { FavoritesProvider } from './src/state/favorites';
 import { DemoProvider } from './src/state/demo';
@@ -84,8 +79,6 @@ import { useProactiveAIReporter } from './src/app/useProactiveAIReporter';
 import { useProactiveAIAgentLoop } from './src/app/useProactiveAIAgentLoop';
 import { useWebLearningSync } from './src/app/useWebLearningSync';
 import { initializeRuntimeDataSource } from './src/config/runtime';
-import { usePermissions } from './src/hooks/usePermissions';
-import { useUnreadMessagingCount } from './src/hooks/useUnreadMessagingCount';
 import {
   markSchoolNavigationReady,
   markSchoolNavigationUnready,
@@ -110,7 +103,11 @@ import { initCrossModuleConnections } from './src/services/crossModuleConnector'
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
 import { resolveDeprecatedRouteRedirect } from './src/app/deprecatedRouteRedirect';
+import { CampusTabBar } from './src/app/CampusTabBar';
 import { tabsWithMessages } from './src/app/tabsWithMessages';
+import { getTabsForRole, type AppRole } from './src/services/permissions';
+import { AppErrorBoundary } from './src/app/AppErrorBoundary';
+import { TokenExpiredModal } from './src/app/TokenExpiredModal';
 
 /**
  * 主導覽：今天｜課務｜生活｜交流｜我的。
@@ -199,150 +196,6 @@ function SyncStatusHandler() {
   );
 }
 
-function TokenExpiredModal() {
-  const auth = useAuth();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleSignOut = async () => {
-    setIsLoggingOut(true);
-    try {
-      await auth.signOut();
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
-
-  const handleDismiss = () => {
-    auth.clearTokenError();
-  };
-
-  if (!auth.tokenExpired) return null;
-
-  return (
-    <Modal
-      visible={auth.tokenExpired}
-      transparent
-      animationType="fade"
-      onRequestClose={handleDismiss}
-    >
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: 'rgba(0,0,0,0.6)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: 24,
-        }}
-      >
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: theme.radius.xl,
-            padding: 28,
-            width: '100%',
-            maxWidth: 340,
-            alignItems: 'center',
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            ...softShadowStyle(theme.shadows.soft),
-          }}
-        >
-          <View
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: 20,
-              backgroundColor: theme.colors.dangerSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 16,
-            }}
-          >
-            <AppActionIcon name="ic_session_expired_clock" size={32} />
-          </View>
-
-          <Text
-            style={{
-              color: theme.colors.text,
-              fontSize: 18,
-              fontWeight: '700',
-              textAlign: 'center',
-              marginBottom: 8,
-            }}
-          >
-            登入狀態已過期
-          </Text>
-
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 14,
-              textAlign: 'center',
-              lineHeight: 22,
-              marginBottom: 24,
-            }}
-          >
-            您的登入已過期或在其他裝置登入。為了保護您的帳號安全，請重新登入。
-          </Text>
-
-          <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-            <Pressable
-              onPress={handleDismiss}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 13,
-                borderRadius: theme.radius.md,
-                backgroundColor: pressed ? theme.colors.surfaceInteractiveStrong : theme.colors.surface2,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                alignItems: 'center',
-                opacity: pressed ? 0.8 : 1,
-              })}
-            >
-              <Text style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}>
-                離線繼續
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleSignOut}
-              disabled={isLoggingOut}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 13,
-                borderRadius: theme.radius.md,
-                backgroundColor: theme.colors.accent,
-                alignItems: 'center',
-                opacity: isLoggingOut || pressed ? 0.8 : 1,
-              })}
-            >
-              {isLoggingOut ? (
-                <ActivityIndicator size="small" color={theme.colors.onAccent} />
-              ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 14 }}>
-                  重新登入
-                </Text>
-              )}
-            </Pressable>
-          </View>
-
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 11,
-              textAlign: 'center',
-              marginTop: 14,
-              lineHeight: 16,
-            }}
-          >
-            離線模式下仍可瀏覽已快取的資料
-          </Text>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function TokenErrorHandler() {
   const auth = useAuth();
   const toast = useToast();
@@ -378,7 +231,10 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
   }, []);
   const platform = useNuniSession();
   const guestIdentity = JSON.stringify([
-    auth.user?.uid, platform.session?.platformAccountId, platform.session?.context, platform.pendingLogout,
+    auth.user?.uid,
+    platform.session?.platformAccountId,
+    platform.session?.context,
+    platform.pendingLogout,
   ]);
   const userId = schoolSessionReady ? auth.user!.uid : null;
   const appState = useRef(AppState.currentState);
@@ -439,129 +295,6 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
   );
 }
 
-function CampusTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  useThemeVersion();
-  const insets = useSafeAreaInsets();
-  const permissions = usePermissions();
-  // 訊息 Tab 上的紅色未讀徽章：即時訂閱我自己 DM 未讀數
-  const unreadDms = useUnreadMessagingCount();
-  const tabs = tabsWithMessages(permissions.tabs);
-
-  const visibleTabKeys = tabs.map((t) => t.key);
-  const visibleRoutes = state.routes.filter((r) => visibleTabKeys.includes(r.name));
-
-  const renderTab = (route: (typeof visibleRoutes)[number]) => {
-    const originalIndex = state.routes.findIndex((r) => r.key === route.key);
-    const { options } = descriptors[route.key];
-    const focused = state.index === originalIndex;
-    const config = tabs.find((t) => t.key === route.name);
-    const iconName = config?.icon ?? 'ic_tab_today';
-    const showUnreadBadge = route.name === '訊息' && unreadDms > 0;
-    const badgeLabel = unreadDms > 99 ? '99+' : String(unreadDms);
-
-    return (
-      <Pressable
-        key={route.key}
-        testID={`tab-${String(route.name)}`}
-        accessibilityRole="tab"
-        accessibilityState={focused ? { selected: true } : {}}
-        accessibilityLabel={
-          options.tabBarAccessibilityLabel ??
-          `${config?.label ?? route.name}${showUnreadBadge ? `，${unreadDms} 則未讀訊息` : ''}`
-        }
-        onPress={() => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-        }}
-        onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-        style={({ pressed }) => [
-          tabStyles.item,
-          { backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent' },
-        ]}
-      >
-        <View style={tabStyles.content}>
-          <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
-          <View>
-            <AppActionIcon
-              name={iconName}
-              size={21}
-              fallback="ionicon"
-              color={focused ? theme.colors.accent : theme.colors.textSecondary}
-            />
-            {showUnreadBadge ? (
-              <View
-                accessibilityLabel={`未讀訊息 ${unreadDms} 則`}
-                style={{
-                  position: 'absolute',
-                  top: -4,
-                  right: -10,
-                  minWidth: 16,
-                  height: 16,
-                  paddingHorizontal: 4,
-                  borderRadius: 8,
-                  backgroundColor: theme.colors.danger,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 1.5,
-                  borderColor: theme.colors.surface,
-                }}
-              >
-                <Text style={{ color: theme.colors.onDanger, fontSize: 9, fontWeight: '700' }}>{badgeLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text
-            style={{
-              fontSize: 11,
-              lineHeight: 15,
-              fontWeight: focused ? '700' : '500',
-              color: focused ? theme.colors.accent : theme.colors.textSecondary,
-              letterSpacing: 0,
-            }}
-          >
-            {config?.label ?? route.name}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  };
-
-  return (
-    <View
-      style={[
-        tabStyles.bar,
-        {
-          paddingBottom: Math.max(insets.bottom, 4),
-          paddingLeft: Math.max(insets.left, 6),
-          paddingRight: Math.max(insets.right, 6),
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
-        },
-      ]}
-    >
-      {visibleRoutes.map(renderTab)}
-    </View>
-  );
-}
-
-const tabStyles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  item: { flex: 1, minHeight: 56 },
-  content: { alignItems: 'center', gap: 3, paddingBottom: 4, paddingHorizontal: 2 },
-  indicator: { width: 20, height: 2, marginBottom: 4 },
-});
-
 /**
  * 主導覽：今天｜探索｜課務｜交流｜我的（沿用所有既有 route key）。
  */
@@ -573,12 +306,9 @@ function AppTabNavigator() {
       tabBar={(props) => <CampusTabBar {...props} />}
       screenOptions={() => ({
         headerShown: false,
-        sceneStyle: {
-          backgroundColor: theme.colors.bg,
-          // Custom tab bar is overlaid; keep tab scenes above it so bottom
-          // rows like「使用設定」receive the tap instead of the 課務 tab.
-          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
-        },
+        // The tab bar is laid out below the scenes (not overlaid), so every scene
+        // already ends above it, however tall large text makes the bar.
+        sceneStyle: { backgroundColor: theme.colors.bg },
       })}
     >
       <Tab.Screen name="Today" component={HomeStack} />
@@ -839,7 +569,12 @@ function SchoolNavigation() {
               { text: '取消', style: 'cancel' },
               hint
                 ? {
-                    text: `前往${hint === 'Today' ? '首頁' : hint}`,
+                    // Name the tab the way the tab bar shows it (今天／探索／課務／交流).
+                    text: `前往${
+                      tabsWithMessages(
+                        getTabsForRole((authRoleRef.current ?? 'student') as AppRole),
+                      ).find((tab) => tab.key === hint)?.label ?? '今天'
+                    }`,
                     onPress: () => {
                       try {
                         rootNavigateNested(hint as any, targetName);
@@ -909,7 +644,6 @@ function AppInner() {
     AsyncStorage.setItem('campus.demoMode.v1', 'normal').catch(() => void 0);
   }, []);
 
-
   return (
     <SchoolProvider>
       <NuniSessionProvider>
@@ -938,92 +672,6 @@ function AppInner() {
   );
 }
 
-class AppErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error: Error | null }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('[AppErrorBoundary] Caught error:', error, errorInfo);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: theme.colors.bg,
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: 32,
-          }}
-        >
-          <View
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 24,
-              backgroundColor: theme.colors.dangerSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 20,
-            }}
-          >
-            <AppActionIcon name="ic_warning_triangle" size={36} />
-          </View>
-          <Text
-            style={{
-              color: theme.colors.text,
-              fontSize: 20,
-              fontWeight: '700',
-              textAlign: 'center',
-              marginBottom: 10,
-            }}
-          >
-            應用程式發生錯誤
-          </Text>
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 14,
-              textAlign: 'center',
-              lineHeight: 22,
-              marginBottom: 28,
-            }}
-          >
-            {this.state.error?.message ?? '未知錯誤'}
-          </Text>
-          <Pressable
-            onPress={() => this.setState({ hasError: false, error: null })}
-            style={({ pressed }) => ({
-              paddingHorizontal: 24,
-              paddingVertical: 13,
-              borderRadius: theme.radius.md,
-              backgroundColor: theme.colors.accent,
-              opacity: pressed ? 0.85 : 1,
-            })}
-          >
-            <Text style={{ color: theme.colors.onAccent, fontSize: 15, fontWeight: '700' }}>
-              重新嘗試
-            </Text>
-          </Pressable>
-        </View>
-      );
-    }
-
-    return this.props.children;
-  }
-}
-
 function AppStatusBar() {
   const { mode } = useThemeMode();
   return <StatusBar style={mode === 'dark' ? 'light' : 'dark'} translucent />;
@@ -1036,6 +684,7 @@ export default function App() {
         <ThemeProvider>
           <AppStatusBar />
           <AccessibilityProvider>
+            <HapticsPreferenceSync />
             <PreferencesProvider>
               <I18nProvider>
                 <AppInner />

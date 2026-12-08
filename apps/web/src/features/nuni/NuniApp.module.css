@@ -54,7 +54,7 @@
   font-size: var(--page-title-size);
   font-weight: 650;
   line-height: 1.25;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
   margin: 0 0 8px;
 }
 .eyebrow {
@@ -118,8 +118,14 @@
   margin-bottom: 24px;
   min-width: 0;
 }
+/* Clears the sticky course tabs; phones already pad the scroller for the top bar. */
 .courseWorkTarget {
-  scroll-margin-top: 48px;
+  scroll-margin-top: 72px;
+}
+@media (max-width: 760px) {
+  .courseWorkTarget {
+    scroll-margin-top: 16px;
+  }
 }
 .courseWorkTarget:target,
 .courseWorkTarget[data-course-work-landed='true'] {
@@ -131,7 +137,7 @@
   margin: 0 0 16px;
   font-size: var(--font-h2-size);
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 .panel h3 {
   margin: 0 0 10px;
@@ -261,7 +267,11 @@
   gap: 10px;
   transition:
     background-color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease;
+    border-color var(--motion-fast) ease,
+    transform var(--duration-instant) var(--ease-standard);
+}
+.button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .button:hover:not(:disabled) {
   background: var(--brand2);
@@ -342,7 +352,7 @@
   margin: 0 0 6px;
   font-size: clamp(20px, 2.4vw, 24px);
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 .filters {
   display: flex;
@@ -444,4 +454,10 @@
   .assignmentIndex a {
     transition: none;
   }
+  .button:active:not(:disabled) {
+    transform: none;
+  }
+}
+:global(:root[data-reduced-motion='true']) .button:active:not(:disabled) {
+  transform: none;
 }
