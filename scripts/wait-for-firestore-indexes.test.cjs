@@ -598,13 +598,11 @@ test('invalid checked-in overrides fail before network access', async () => {
 
 test('the deployed activity deletion override is loaded and validated rather than documentary only', () => {
   const actual = loadDeployment(path.resolve(__dirname, '../firebase.json'));
-  assert.deepEqual(
-    actual.fieldOverrides.find(
-      (field) => field.collectionGroup === 'registrations' && field.fieldPath === 'userId',
-    ),
-    override,
+  const registration = actual.fieldOverrides.filter(
+    (field) => field.collectionGroup === 'registrations' && field.fieldPath === 'userId',
   );
-  assert.equal(fieldRequirements(actual.fieldOverrides)[0].keys.length, 4);
+  assert.deepEqual(registration, [override]);
+  assert.equal(fieldRequirements(registration)[0].keys.length, 4);
 });
 
 test('directory display-name group queries use a single-field override without losing collection defaults', () => {

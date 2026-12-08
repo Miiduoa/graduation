@@ -52,7 +52,11 @@ import {
 } from '@/lib/accountDemoAssistant';
 import { AccountDemoAssistantCard } from './AccountDemoAssistantCard';
 import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/AssistantServiceLinks';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { localScheduleFollowup } from '@/lib/assistantLocalActions';
+import {
+  TODAY_CONFLICT_QUESTION,
+  UPCOMING_CONFLICT_QUESTION,
+} from '@campus/shared/src/classCalendarOverlapQuestion';
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
@@ -510,7 +514,10 @@ export function AssistantThread({
   const profile = getAssistantRoleProfile(taskProfile)!;
   const foodPickup =
     !tronClass && taskProfile === 'student' && parseAssistantFoodPickupIntent(question) !== null;
-  const readRoute = assistantQuestionReadRoute(taskProfile, question);
+  const readRoute = assistantQuestionReadRoute(
+    taskProfile,
+    localScheduleFollowup(question, turns.at(-1)?.reply.local),
+  );
   const useProfileExamples =
     taskProfile !== 'student' && workContext === assistantWorkContextForTaskProfile(taskProfile);
   const studentWork = taskProfile === 'student' && workContext === 'student';
@@ -519,7 +526,7 @@ export function AssistantThread({
     : [
         ...(studentWork ? [PRIORITY_SUGGESTION] : []),
         ...workflow.suggestions,
-        ...(studentWork ? [TODAY_CONFLICT_QUESTION] : []),
+        ...(studentWork ? [TODAY_CONFLICT_QUESTION, UPCOMING_CONFLICT_QUESTION] : []),
         ...(foodPickupEnabled && taskProfile === 'student' ? [PICKUP_SUGGESTION] : []),
       ];
   const suggestionsLocked =
@@ -751,6 +758,7 @@ export function AssistantThread({
           '下一堂課在哪裡？',
           '這週有哪些作業要交？',
           TODAY_CONFLICT_QUESTION,
+          UPCOMING_CONFLICT_QUESTION,
           ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : []),
         ]
       : suggestions;

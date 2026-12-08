@@ -17,7 +17,10 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
 import {
   defaultNotificationPreferences,
+  libraryDueWatchLabel,
+  libraryDueWatchDescription,
   confirmsNotificationPreferences,
+  notificationPreferencePatch,
   pickNotificationPreferences,
   quietHoursTimeKeys,
   prepareNotificationPreferencesForSave,
@@ -75,6 +78,9 @@ import {
   PlatformAssistantPermissions,
   usePlatformAssistantDraftPending,
 } from './PlatformAssistantPermissions';
+import { AssignmentWatchEditor } from './AssignmentWatchEditor';
+import { LectureWatchEditor } from './LectureWatchEditor';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
 import { SaveBar, saveStateOf } from './SaveBar';
 import styles from './settings.module.css';
@@ -92,7 +98,8 @@ type NotificationToggleKey =
   | 'groups'
   | 'assignments'
   | 'grades'
-  | 'messages';
+  | 'messages'
+  | 'libraryDueWatch';
 
 const QUIET_HOURS_FIELDS: Record<QuietHoursTimeKey, { label: string; error: string }> = {
   quietHoursStart: { label: '開始時間', error: '請輸入完整的勿擾開始時間，例如 22:30。' },
@@ -593,7 +600,10 @@ function SettingsContent({
       return;
     }
     notificationLock.current = true;
-    const expected = prepared.preferences;
+    const expected = notificationPreferencePatch(
+      prepared.preferences,
+      prepared.preferences.libraryDueWatch !== notificationBaseline.current?.libraryDueWatch,
+    );
     setInvalidTimes([]);
     setSavingNotifications(true);
 
@@ -607,9 +617,10 @@ function SettingsContent({
       const receipt = saved.exists() ? saved.data() : null;
       if (!confirmsNotificationPreferences(receipt, expected))
         throw new Error('Notification settings were not confirmed');
-      notificationBaseline.current = expected;
-      setBaselines((current) => ({ ...current, notifications: expected }));
-      setNotificationPrefs(expected);
+      const confirmed = pickNotificationPreferences(receipt);
+      notificationBaseline.current = confirmed;
+      setBaselines((current) => ({ ...current, notifications: confirmed }));
+      setNotificationPrefs(confirmed);
       markSaved('notifications');
     } catch (saveError) {
       console.error('Failed to save notification settings:', saveError);
@@ -837,6 +848,7 @@ function SettingsContent({
     const notificationRows: Array<{
       key: NotificationToggleKey;
       title: string;
+      description?: string;
     }> = [
       { key: 'announcements', title: '公告' },
       { key: 'events', title: '活動' },
@@ -844,6 +856,7 @@ function SettingsContent({
       { key: 'assignments', title: '作業' },
       { key: 'grades', title: '成績' },
       { key: 'messages', title: '訊息' },
+      { key: 'libraryDueWatch', title: libraryDueWatchLabel, description: libraryDueWatchDescription },
     ];
     return (
       <div className={styles.stack}>
@@ -889,7 +902,7 @@ function SettingsContent({
               </h3>
               <div className={styles.group}>
                 {notificationRows.map((row) => (
-                  <SettingRow key={row.key} title={row.title}>
+                  <SettingRow key={row.key} title={row.title} subtitle={row.description}>
                     <Toggle
                       label={row.title}
                       disabled={!cloudEnabled || savingNotifications}
@@ -976,6 +989,25 @@ function SettingsContent({
             {savingNotifications ? '儲存中…' : '儲存通知設定'}
           </button>
         </SaveBar>
+        {cloudEnabled && (
+          <div id="announcement-topics">
+            <AnnouncementTopicEditor uid={user.uid} schoolId={selection?.selectedSchoolId ?? ''} />
+          </div>
+        )}
+        {cloudEnabled && (
+          <section id="watch-rules" className={styles.stack} aria-labelledby="watch-rules-title">
+            <div className={styles.sectionHeading}>
+              <h2 id="watch-rules-title">我的提醒條件</h2>
+              <p>講座與未交作業可分開設定，修改只作用在選定規則。</p>
+            </div>
+            <div id="lecture-watch">
+              <LectureWatchEditor schoolId={selection?.selectedSchoolId ?? ''} />
+            </div>
+            <div id="assignment-due-watch">
+              <AssignmentWatchEditor schoolId={selection?.selectedSchoolId ?? ''} />
+            </div>
+          </section>
+        )}
       </div>
     );
   }
