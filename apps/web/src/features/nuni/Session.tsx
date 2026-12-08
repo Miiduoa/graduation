@@ -18,9 +18,15 @@ import {
   type NuniPrincipal,
 } from '@campus/shared/src/nuni';
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
+import { schoolRoleHints, type SchoolRole } from '@/lib/schoolRoles';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
 
-type Session = NuniPrincipal & { context: string; assignmentFileSubmit?: boolean };
+type Session = NuniPrincipal & {
+  context: string;
+  assignmentFileSubmit?: boolean;
+  /** Schools this account works for. Only used to show the way to the school page. */
+  schoolRoles?: SchoolRole[];
+};
 type SessionState = {
   session: Session | null;
   loading: boolean;
@@ -213,11 +219,13 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
         if (verifiedIdentity.current !== null && verifiedIdentity.current !== nextIdentity)
           clearTronClassSnapshotContinuity();
         verifiedIdentity.current = nextIdentity;
+        const schoolRoles = schoolRoleHints(result.schoolRoles);
         setState({
           session: {
             ...principal,
             context: result.context,
             assignmentFileSubmit: result.assignmentFileSubmit === true,
+            ...(schoolRoles.length ? { schoolRoles } : {}),
           },
           loading: false,
           error: '',

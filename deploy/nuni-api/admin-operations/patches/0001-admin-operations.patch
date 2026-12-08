@@ -1,0 +1,2237 @@
+diff --git a/apps/api/src/accounts/platform-ops-admin-operations.test.ts b/apps/api/src/accounts/platform-ops-admin-operations.test.ts
+new file mode 100644
+index 0000000..1bd34cf
+--- /dev/null
++++ b/apps/api/src/accounts/platform-ops-admin-operations.test.ts
+@@ -0,0 +1,1070 @@
++import { SignJWT, exportJWK, generateKeyPair } from "jose";
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++import { platformOpsCapabilities, schoolProvisionedOpenCopy, schoolReopenedCopy } from "@campus/contracts";
++import { createApp } from "../app";
++import { createDatabase, type CampusDatabase } from "../database";
++
++const attendanceCodeSecret = "ops-admin-operations-test-secret-over-thirty-two";
++
++type Session = { headers: { authorization: string }; platformAccountId: string; email: string };
++
++describe("platform ops admin operations", () => {
++  let db: CampusDatabase;
++  let app: Awaited<ReturnType<typeof createApp>>;
++  let privateKey: CryptoKey;
++  let operator: Session;
++  let secondOperator: Session;
++  let plain: Session;
++  let alphaAdmin: Session;
++  let alphaStaff: Session;
++  let betaAdmin: Session;
++  let storeOwner: Session;
++  let callCount = 0;
++
++  /**
++   * 這個檔案共用一個資料庫與一個 app，而每條路徑各自有「同一個來源每分鐘十次」的限制。
++   * 每次呼叫換一個來源位址，測的才是被測的行為，不是節流。
++   */
++  function nextRemoteAddress(): string {
++    callCount += 1;
++    return `198.51.${Math.floor(callCount / 250) % 250}.${(callCount % 250) + 1}`;
++  }
++
++  async function call(
++    method: "GET" | "POST",
++    url: string,
++    session?: Session | null,
++    payload?: Record<string, unknown>,
++  ) {
++    return app.inject({
++      method,
++      url,
++      remoteAddress: nextRemoteAddress(),
++      ...(session ? { headers: session.headers } : {}),
++      ...(payload === undefined ? {} : { payload }),
++    });
++  }
++
++  async function login(subject: string, email: string, displayName: string): Promise<Session> {
++    const start = await call("POST", "/v1/auth/platform/login-transactions", null, { kind: "google-consumer" });
++    expect(start.statusCode).toBe(200);
++    const transaction = start.json() as { transactionId: string; nonce: string };
++    const idToken = await new SignJWT({ nonce: transaction.nonce, email, email_verified: true })
++      .setProtectedHeader({ alg: "RS256", kid: "ops-admin-operations-key", typ: "JWT" })
++      .setIssuer("https://accounts.google.com")
++      .setAudience("google-platform-client")
++      .setSubject(subject)
++      .setIssuedAt()
++      .setExpirationTime("10m")
++      .sign(privateKey);
++    const completed = await call("POST", "/v1/auth/platform/sessions", null, {
++      kind: "google-consumer",
++      transactionId: transaction.transactionId,
++      nonce: transaction.nonce,
++      idToken,
++      displayName,
++    });
++    expect(completed.statusCode).toBe(201);
++    const session = completed.json() as { sessionHandle: string; platformAccountId: string };
++    return {
++      headers: { authorization: `Platform ${session.sessionHandle}` },
++      platformAccountId: session.platformAccountId,
++      email,
++    };
++  }
++
++  async function makeOperator(session: Session): Promise<void> {
++    await db.query(
++      `INSERT INTO platform_operator_assignments (platform_account_id, role_key, state)
++       VALUES ($1,'platform-operator','active')`,
++      [session.platformAccountId],
++    );
++  }
++
++  async function createSchool(tenantId: string, displayName: string, state: "provisioned" | "open" | "suspended") {
++    await db.query(
++      `INSERT INTO tenants (id, display_name, state, directory_source) VALUES ($1,$2,$3,'manual')`,
++      [tenantId, displayName, state],
++    );
++  }
++
++  /** 走真的加人路徑：營運用對方的 Google 登入信箱，把他綁成這所學校的人。 */
++  async function bindSchoolPerson(tenantId: string, session: Session, role: "school_admin" | "school_staff") {
++    const bound = await call("POST", "/v1/auth/platform/ops/people/bind", operator, {
++      tenantId,
++      email: session.email,
++      role,
++      idempotencyKey: `bind-${tenantId}-${session.platformAccountId}`.slice(0, 100),
++    });
++    expect(bound.statusCode, bound.body).toBe(200);
++  }
++
++  function errorCode(response: { json: () => unknown }): string | undefined {
++    return (response.json() as { error?: { code?: string } }).error?.code;
++  }
++
++  /**
++   * 只給平台營運的路徑：沒登入進不來；一般帳號、阿爾法大學自己的管理員與職員、別校的管理員都被擋在同一個理由上。
++   * 傳進來的網址都指向阿爾法大學，所以「本校管理員也不行」是真的有測到。
++   */
++  async function expectOperatorOnly(method: "GET" | "POST", url: string, payload?: Record<string, unknown>) {
++    expect((await call(method, url, null, payload)).statusCode).toBe(401);
++    for (const session of [plain, alphaAdmin, alphaStaff, betaAdmin]) {
++      const denied = await call(method, url, session, payload);
++      expect(denied.statusCode, denied.body).toBe(403);
++      expect(errorCode(denied)).toBe("PLATFORM_OPERATOR_REQUIRED");
++    }
++  }
++
++  async function tenantState(tenantId: string): Promise<string | undefined> {
++    const row = await db.query<{ state: string }>(`SELECT state FROM tenants WHERE id = $1`, [tenantId]);
++    return row.rows[0]?.state;
++  }
++
++  async function auditRecords(): Promise<Array<Record<string, unknown>>> {
++    const audit = await call("GET", "/v1/auth/platform/ops/audit", operator);
++    expect(audit.statusCode).toBe(200);
++    return (audit.json() as { records: Array<Record<string, unknown>> }).records;
++  }
++
++  /** 店家（一般帳號）在申請頁看得到哪些學校。 */
++  async function openPrograms(session: Session) {
++    const response = await call("GET", "/v1/auth/platform/merchant-onboarding-programs", session);
++    expect(response.statusCode).toBe(200);
++    return (response.json() as {
++      programs: Array<{ tenantId: string; name: string; note: string; campuses: Array<{ id: string; name: string }> }>;
++    }).programs;
++  }
++
++  /** 店家自己送件用的內容；營運代送時多帶一個 applicantEmail。 */
++  function storeApplication(tenantId: string, campusId: string, idempotencyKey: string) {
++    return {
++      tenantId,
++      idempotencyKey,
++      businessKind: "sole-proprietor",
++      legalName: "巷口小吃店",
++      brandName: "巷口小吃",
++      contactName: "王老闆",
++      contactEmail: "owner@example.test",
++      contactPhone: "0912345678",
++      locationName: "巷口小吃 校門店",
++      operatingAddress: "台北市文山區指南路二段 64 號",
++      campusId,
++      serviceModes: ["pickup"],
++    };
++  }
++
++  beforeAll(async () => {
++    const pair = await generateKeyPair("RS256", { extractable: true });
++    privateKey = pair.privateKey;
++    const publicJwk = { ...(await exportJWK(pair.publicKey)), kid: "ops-admin-operations-key", alg: "RS256", use: "sig" };
++    db = await createDatabase({ attendanceCodeSecret, seedDemo: false });
++    await db.query(
++      `INSERT INTO platform_identity_providers
++         (kind, issuer, client_id, jwks_uri, authorization_endpoint, token_endpoint, state)
++       VALUES ('google-consumer','https://accounts.google.com','google-platform-client',
++               'https://www.googleapis.com/oauth2/v3/certs',
++               'https://accounts.google.com/o/oauth2/v2/auth',
++               'https://oauth2.googleapis.com/token','enabled')`,
++    );
++    app = await createApp(db, {
++      auth: { mode: "campus-account" },
++      campusAccountSessionSecret: "ops-admin-operations-session-secret-over-thirty-two",
++      attendanceCodeSecret,
++      enableDemoAuth: false,
++      externalIdpJwksFetch: async () => new Response(JSON.stringify({ keys: [publicJwk] }), {
++        status: 200,
++        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
++      }),
++    });
++    operator = await login("ops-admin-operator", "ops.operator@gmail.com", "平台營運");
++    await makeOperator(operator);
++    secondOperator = await login("ops-admin-operator-two", "ops.operator.two@gmail.com", "平台營運二");
++    await makeOperator(secondOperator);
++    plain = await login("ops-admin-plain", "plain.account@gmail.com", "一般帳號");
++    alphaAdmin = await login("ops-admin-alpha-admin", "alpha.admin@gmail.com", "阿爾法管理員");
++    alphaStaff = await login("ops-admin-alpha-staff", "alpha.staff@gmail.com", "阿爾法職員");
++    betaAdmin = await login("ops-admin-beta-admin", "beta.admin@gmail.com", "貝塔管理員");
++    storeOwner = await login("ops-admin-store-owner", "store.owner@gmail.com", "店家負責人");
++
++    // 阿爾法大學：已建檔、有一個自己的校區、一位管理員和一位職員。貝塔學院：已建檔、沒有校區、一位管理員。
++    await createSchool("ops-alpha", "阿爾法大學", "provisioned");
++    await createSchool("ops-beta", "貝塔學院", "provisioned");
++    await db.query(`INSERT INTO campuses (tenant_id, id, display_name) VALUES ('ops-alpha','north','北校區')`);
++    await bindSchoolPerson("ops-alpha", alphaAdmin, "school_admin");
++    await bindSchoolPerson("ops-alpha", alphaStaff, "school_staff");
++    await bindSchoolPerson("ops-beta", betaAdmin, "school_admin");
++  }, 120_000);
++
++  afterAll(async () => {
++    await app?.close();
++    await db?.close();
++  });
++
++  describe("public store leads reach the operator queue", () => {
++    it("lists a lead from the public form and lets an operator decide it once", async () => {
++      const submitted = await call("POST", "/v1/auth/merchant-interest", null, {
++        schoolName: "國立政治大學",
++        storeName: "巷口麵包店",
++        contact: "baker@example.edu.tw",
++        note: "想在商院一樓合作早餐",
++      });
++      expect(submitted.statusCode).toBe(200);
++      expect(submitted.json()).toEqual({ recorded: true });
++
++      const listed = await call("GET", "/v1/auth/platform/ops/merchants", operator);
++      expect(listed.statusCode).toBe(200);
++      const interest = (listed.json() as { interest: Array<Record<string, unknown>> }).interest;
++      const lead = interest.find((row) => row.brandName === "巷口麵包店");
++      expect(lead).toBeDefined();
++      expect(Object.keys(lead!).sort()).toEqual([
++        "brandName", "contactEmail", "contactName", "createdAt", "decidedAt", "id", "note", "schoolName", "state",
++      ]);
++      expect(lead).toMatchObject({
++        brandName: "巷口麵包店",
++        schoolName: "國立政治大學",
++        contactName: "",
++        contactEmail: "baker@example.edu.tw",
++        note: "想在商院一樓合作早餐",
++        state: "submitted",
++        decidedAt: null,
++      });
++      expect(lead!.id).toMatch(/^mpi_[0-9a-f-]{36}$/u);
++
++      const url = `/v1/auth/platform/ops/merchants/interest/${String(lead!.id)}/decision`;
++      const body = { decision: "approve", reason: "已經電話確認過合作意願。", idempotencyKey: "lead-decide-0001" };
++      expect((await call("POST", url, null, body)).statusCode).toBe(401);
++      const denied = await call("POST", url, plain, body);
++      expect(denied.statusCode).toBe(403);
++      expect(errorCode(denied)).toBe("PLATFORM_OPERATOR_REQUIRED");
++
++      const decided = await call("POST", url, operator, body);
++      expect(decided.statusCode, decided.body).toBe(200);
++      expect(decided.json()).toMatchObject({
++        id: lead!.id,
++        brandName: "巷口麵包店",
++        contactEmail: "baker@example.edu.tw",
++        state: "approved",
++      });
++      expect((decided.json() as { decidedAt: string | null }).decidedAt).not.toBeNull();
++
++      const again = await call("POST", url, secondOperator, { ...body, decision: "reject", idempotencyKey: "lead-decide-0002" });
++      expect(again.statusCode).toBe(409);
++      expect(errorCode(again)).toBe("MERCHANT_INTEREST_ALREADY_DECIDED");
++
++      const after = await call("GET", "/v1/auth/platform/ops/merchants", operator);
++      const afterLead = (after.json() as { interest: Array<Record<string, unknown>> }).interest
++        .find((row) => row.id === lead!.id);
++      expect(afterLead).toMatchObject({ state: "approved" });
++      expect(afterLead!.decidedAt).not.toBeNull();
++
++      // 留資本身沒有被搬走或刪掉，也沒有因為核准就長出店家。
++      const stored = await db.query<{ count: number }>(
++        `SELECT count(*)::int AS count FROM merchant_partner_interest WHERE store_name = '巷口麵包店'`,
++      );
++      expect(stored.rows[0]?.count).toBe(1);
++      const merchants = await db.query<{ count: number }>(
++        `SELECT count(*)::int AS count FROM food_merchants WHERE name = '巷口麵包店'`,
++      );
++      expect(merchants.rows[0]?.count).toBe(0);
++      const audit = await call("GET", "/v1/auth/platform/ops/audit", operator);
++      expect((audit.json() as { records: Array<{ action: string; subjectId: string }> }).records
++        .some((row) => row.action === "merchant-interest-approve" && row.subjectId === lead!.id)).toBe(true);
++    });
++
++    it("keeps a phone-only lead honest and still shows rows already in the operator table", async () => {
++      await call("POST", "/v1/auth/merchant-interest", null, {
++        schoolName: "靜宜大學",
++        storeName: "校門口便當",
++        contact: "0912-345-678",
++        note: "中午想送便當進校園",
++      });
++      const existingId = "mpi_bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
++      await db.query(
++        `INSERT INTO merchant_public_interest
++           (id, brand_name, school_name, contact_name, contact_email, note)
++         VALUES ($1,'既有意向飯堂','國立政治大學','店長','stall@example.test','想進駐')`,
++        [existingId],
++      );
++
++      const listed = await call("GET", "/v1/auth/platform/ops/merchants", operator);
++      const interest = (listed.json() as { interest: Array<Record<string, unknown>> }).interest;
++      const phoneLead = interest.find((row) => row.brandName === "校門口便當");
++      expect(phoneLead).toMatchObject({ contactName: "0912-345-678", contactEmail: "", state: "submitted" });
++      expect(interest.find((row) => row.id === existingId)).toMatchObject({
++        brandName: "既有意向飯堂", contactName: "店長", contactEmail: "stall@example.test", state: "submitted",
++      });
++      // 還沒審的排在審過的前面，和原本的排序一致。
++      const states = interest.map((row) => row.state);
++      expect(states.lastIndexOf("submitted")).toBeLessThan(
++        states.includes("approved") ? states.indexOf("approved") : states.length,
++      );
++
++      const rejected = await call(
++        "POST",
++        `/v1/auth/platform/ops/merchants/interest/${String(phoneLead!.id)}/decision`,
++        operator,
++        { decision: "reject", reason: "聯絡不上，先不往下。", idempotencyKey: "lead-decide-0003" },
++      );
++      expect(rejected.statusCode, rejected.body).toBe(200);
++      expect(rejected.json()).toMatchObject({ state: "rejected", contactName: "0912-345-678", contactEmail: "" });
++
++      const existing = await call(
++        "POST",
++        `/v1/auth/platform/ops/merchants/interest/${existingId}/decision`,
++        operator,
++        { decision: "approve", reason: "資料齊全，先記意向。", idempotencyKey: "lead-decide-0004" },
++      );
++      expect(existing.statusCode).toBe(200);
++      expect(existing.json()).toMatchObject({ id: existingId, state: "approved" });
++      const row = await db.query<{ state: string }>(
++        `SELECT state FROM merchant_public_interest WHERE id = $1`,
++        [existingId],
++      );
++      expect(row.rows[0]?.state).toBe("approved");
++
++      const missing = await call(
++        "POST",
++        "/v1/auth/platform/ops/merchants/interest/mpi_cccccccc-cccc-4ccc-8ccc-cccccccccccc/decision",
++        operator,
++        { decision: "approve", reason: "這筆其實不存在。", idempotencyKey: "lead-decide-0005" },
++      );
++      expect(missing.statusCode).toBe(404);
++      expect(errorCode(missing)).toBe("MERCHANT_INTEREST_NOT_FOUND");
++    });
++  });
++
++  it("reports exactly the admin operations this build implements", async () => {
++    expect((await call("GET", "/v1/auth/platform/ops/capabilities")).statusCode).toBe(401);
++    for (const session of [operator, plain]) {
++      const response = await call("GET", "/v1/auth/platform/ops/capabilities", session);
++      expect(response.statusCode).toBe(200);
++      expect(response.json()).toEqual({ capabilities: [...platformOpsCapabilities] });
++    }
++    expect([...platformOpsCapabilities]).toEqual([
++      "school-reopen",
++      "school-detail",
++      "school-merchants",
++      "merchant-onboarding",
++      "merchant-application-on-behalf",
++      "merchant-interest-leads",
++    ]);
++  });
++  describe("reopening a closed school", () => {
++    const lifecycleUrl = (tenantId: string, action: "open" | "suspend" | "reopen") =>
++      `/v1/auth/platform/ops/schools/${tenantId}/${action}`;
++
++    /** 這所學校的開通／關閉紀錄，新的在前。加人之類的其他紀錄不算在內。 */
++    async function lifecycleRecords(tenantId: string) {
++      return (await auditRecords()).filter((row) =>
++        row.subjectType === "tenant"
++        && row.subjectId === tenantId
++        && (row.action === "school-open" || row.action === "school-suspend"));
++    }
++
++    it("leaves the existing open and suspend actions exactly as they were", async () => {
++      const tenantId = "ops-lifecycle";
++      await createSchool(tenantId, "開關測試大學", "provisioned");
++
++      const opened = await call("POST", lifecycleUrl(tenantId, "open"), operator, {
++        reason: "資料確認完成，開放找校。",
++        idempotencyKey: "lifecycle-0001",
++      });
++      expect(opened.statusCode, opened.body).toBe(200);
++      expect(opened.json()).toEqual({ tenantId, tenantState: "open", honestyNote: schoolProvisionedOpenCopy });
++
++      const openedTwice = await call("POST", lifecycleUrl(tenantId, "open"), operator, {
++        reason: "再開一次看看會怎樣。",
++        idempotencyKey: "lifecycle-0002",
++      });
++      expect(openedTwice.statusCode).toBe(409);
++      expect(errorCode(openedTwice)).toBe("SCHOOL_TENANT_OPEN_STATE_INVALID");
++
++      const suspendBody = { reason: "學校要求暫停服務。", idempotencyKey: "lifecycle-0003" };
++      const suspended = await call("POST", lifecycleUrl(tenantId, "suspend"), operator, suspendBody);
++      expect(suspended.statusCode, suspended.body).toBe(200);
++      expect(suspended.json()).toEqual({ tenantId, tenantState: "suspended" });
++      const suspendReplay = await call("POST", lifecycleUrl(tenantId, "suspend"), operator, suspendBody);
++      expect(suspendReplay.statusCode).toBe(200);
++      expect(suspendReplay.json()).toEqual({ tenantId, tenantState: "suspended" });
++
++      const suspendedTwice = await call("POST", lifecycleUrl(tenantId, "suspend"), operator, {
++        reason: "再關一次看看會怎樣。",
++        idempotencyKey: "lifecycle-0004",
++      });
++      expect(suspendedTwice.statusCode).toBe(409);
++      expect(errorCode(suspendedTwice)).toBe("SCHOOL_TENANT_SUSPEND_STATE_INVALID");
++
++      // 「開放」照舊只認已建檔的學校；關閉中的學校要走重新開通，不是這一條。
++      const openClosed = await call("POST", lifecycleUrl(tenantId, "open"), operator, {
++        reason: "想用開放把關閉的學校開回來。",
++        idempotencyKey: "lifecycle-0005",
++      });
++      expect(openClosed.statusCode).toBe(409);
++      expect(errorCode(openClosed)).toBe("SCHOOL_TENANT_OPEN_STATE_INVALID");
++      expect(await tenantState(tenantId)).toBe("suspended");
++
++      const kinds = (await lifecycleRecords(tenantId)).map((row) => row.action);
++      expect(kinds).toEqual(["school-suspend", "school-open"]);
++    });
++
++    it("reopens only a closed school, once per request, and leaves a record", async () => {
++      const tenantId = "ops-reopen";
++      await createSchool(tenantId, "重開測試大學", "provisioned");
++      const schoolAdmin = await login("ops-admin-reopen-admin", "reopen.admin@gmail.com", "重開校管理員");
++      await bindSchoolPerson(tenantId, schoolAdmin, "school_admin");
++      const body = { reason: "學校完成整改，恢復服務。", idempotencyKey: "lifecycle-0001" };
++
++      // 還沒開過、或正開著的學校，都不是「重新開通」的對象。
++      const fromProvisioned = await call("POST", lifecycleUrl(tenantId, "reopen"), operator, body);
++      expect(fromProvisioned.statusCode).toBe(409);
++      expect(errorCode(fromProvisioned)).toBe("SCHOOL_TENANT_REOPEN_STATE_INVALID");
++      // 第一次開放故意用同一個重試識別碼：它和重新開通各算各的，不會被當成重送。
++      expect((await call("POST", lifecycleUrl(tenantId, "open"), operator, body)).statusCode).toBe(200);
++      const fromOpen = await call("POST", lifecycleUrl(tenantId, "reopen"), operator, body);
++      expect(fromOpen.statusCode).toBe(409);
++      expect(errorCode(fromOpen)).toBe("SCHOOL_TENANT_REOPEN_STATE_INVALID");
++      expect((await call("POST", lifecycleUrl(tenantId, "suspend"), operator, {
++        reason: "學校要求暫停服務。",
++        idempotencyKey: "lifecycle-0002",
++      })).statusCode).toBe(200);
++
++      // 只有平台營運能重新開通：這所學校自己的管理員、職員、別校管理員、一般帳號都不行。
++      expect((await call("POST", lifecycleUrl(tenantId, "reopen"), null, body)).statusCode).toBe(401);
++      for (const session of [plain, schoolAdmin, alphaStaff, betaAdmin]) {
++        const denied = await call("POST", lifecycleUrl(tenantId, "reopen"), session, body);
++        expect(denied.statusCode, denied.body).toBe(403);
++        expect(errorCode(denied)).toBe("PLATFORM_OPERATOR_REQUIRED");
++      }
++      for (const invalid of [
++        { reason: "好", idempotencyKey: "lifecycle-0003" },
++        { reason: body.reason, idempotencyKey: "short" },
++        { idempotencyKey: "lifecycle-0003" },
++      ]) {
++        expect((await call("POST", lifecycleUrl(tenantId, "reopen"), operator, invalid)).statusCode).toBe(422);
++      }
++      expect(await tenantState(tenantId)).toBe("suspended");
++
++      const reopened = await call("POST", lifecycleUrl(tenantId, "reopen"), operator, body);
++      expect(reopened.statusCode, reopened.body).toBe(200);
++      expect(reopened.json()).toEqual({ tenantId, tenantState: "open", honestyNote: schoolReopenedCopy });
++      expect(await tenantState(tenantId)).toBe("open");
++      const detail = await call("GET", `/v1/auth/platform/ops/schools/${tenantId}`, operator);
++      expect(detail.json()).toMatchObject({ school: { tenantId, lifecycle: "open" } });
++
++      // 同一個請求重送：回一樣的結果，不多做一次、不多一筆紀錄。
++      const replay = await call("POST", lifecycleUrl(tenantId, "reopen"), operator, body);
++      expect(replay.statusCode).toBe(200);
++      expect(replay.json()).toEqual(reopened.json());
++      // 換一個識別碼就是新的請求；學校已經開著，照實說不能做。別的營運拿同一個識別碼也一樣。
++      const fresh = await call("POST", lifecycleUrl(tenantId, "reopen"), operator, { ...body, idempotencyKey: "lifecycle-0004" });
++      expect(fresh.statusCode).toBe(409);
++      expect(errorCode(fresh)).toBe("SCHOOL_TENANT_REOPEN_STATE_INVALID");
++      const otherOperator = await call("POST", lifecycleUrl(tenantId, "reopen"), secondOperator, body);
++      expect(otherOperator.statusCode).toBe(409);
++      expect(errorCode(otherOperator)).toBe("SCHOOL_TENANT_REOPEN_STATE_INVALID");
++
++      const records = await lifecycleRecords(tenantId);
++      expect(records.map((row) => row.action)).toEqual(["school-open", "school-suspend", "school-open"]);
++      expect(records[0]).toMatchObject({
++        action: "school-open",
++        detail: body.reason,
++        actorName: "平台營運",
++        before: { lifecycle: "suspended" },
++        after: { lifecycle: "open" },
++      });
++      // 第一次開放那一筆和以前一樣，沒有前後狀態；重新開通靠前後狀態分得出來。
++      expect(records[2]).toMatchObject({ action: "school-open", before: null, after: null });
++
++      // 之後可以再關、再重新開通，換一位營運也可以。
++      expect((await call("POST", lifecycleUrl(tenantId, "suspend"), operator, {
++        reason: "第二次暫停服務。",
++        idempotencyKey: "lifecycle-0005",
++      })).statusCode).toBe(200);
++      const secondReopen = await call("POST", lifecycleUrl(tenantId, "reopen"), secondOperator, {
++        reason: "第二次恢復服務。",
++        idempotencyKey: "lifecycle-0006",
++      });
++      expect(secondReopen.statusCode, secondReopen.body).toBe(200);
++      expect(await tenantState(tenantId)).toBe("open");
++      // 第一位營運最早那個請求現在再送一次，仍然只是重送：不會把狀態又改一次。
++      expect((await call("POST", lifecycleUrl(tenantId, "suspend"), secondOperator, {
++        reason: "第三次暫停服務。",
++        idempotencyKey: "lifecycle-0007",
++      })).statusCode).toBe(200);
++      const lateReplay = await call("POST", lifecycleUrl(tenantId, "reopen"), operator, body);
++      expect(lateReplay.statusCode).toBe(200);
++      expect(await tenantState(tenantId)).toBe("suspended");
++    });
++
++    it("answers clearly for a school that does not exist or is the demo campus", async () => {
++      const body = { reason: "這所學校其實不存在。", idempotencyKey: "lifecycle-0001" };
++      const missing = await call("POST", lifecycleUrl("ops-nowhere", "reopen"), operator, body);
++      expect(missing.statusCode).toBe(404);
++      expect(errorCode(missing)).toBe("SCHOOL_TENANT_NOT_FOUND");
++      const demo = await call("POST", lifecycleUrl("campus-demo", "reopen"), operator, body);
++      expect(demo.statusCode).toBe(409);
++      expect(errorCode(demo)).toBe("SCHOOL_TENANT_DEMO_FORBIDDEN");
++    });
++  });
++
++  describe("reading one school", () => {
++    it("shows a school to operators and to its own admin only", async () => {
++      const url = "/v1/auth/platform/ops/schools/ops-alpha";
++      expect((await call("GET", url)).statusCode).toBe(401);
++
++      const asOperator = await call("GET", url, operator);
++      expect(asOperator.statusCode, asOperator.body).toBe(200);
++      const school = (asOperator.json() as { school: Record<string, unknown> }).school;
++      expect(Object.keys(school).sort()).toEqual([
++        "applicationId", "contactEmail", "contactName", "createdAt", "decidedAt", "description", "displayName",
++        "emailDomain", "honestyNote", "justification", "kind", "lifecycle", "lifecycleLabel", "merchantCount",
++        "modules", "peopleCount", "tenantId",
++      ]);
++      expect(school).toMatchObject({
++        kind: "tenant",
++        applicationId: null,
++        tenantId: "ops-alpha",
++        displayName: "阿爾法大學",
++        lifecycle: "provisioned",
++        honestyNote: schoolProvisionedOpenCopy,
++        contactName: null,
++        contactEmail: null,
++        peopleCount: 2,
++      });
++
++      const asAdmin = await call("GET", url, alphaAdmin);
++      expect(asAdmin.statusCode, asAdmin.body).toBe(200);
++      expect(asAdmin.json()).toEqual(asOperator.json());
++
++      const otherSchool = await call("GET", url, betaAdmin);
++      expect(otherSchool.statusCode).toBe(403);
++      expect(errorCode(otherSchool)).toBe("SCHOOL_ADMIN_TENANT_LOCKED");
++      const staff = await call("GET", url, alphaStaff);
++      expect(staff.statusCode).toBe(403);
++      expect(errorCode(staff)).toBe("SCHOOL_ADMIN_REQUIRED");
++      const outsider = await call("GET", url, plain);
++      expect(outsider.statusCode).toBe(403);
++      expect(errorCode(outsider)).toBe("PLATFORM_OPERATOR_REQUIRED");
++
++      const missing = await call("GET", "/v1/auth/platform/ops/schools/ops-nowhere", operator);
++      expect(missing.statusCode).toBe(404);
++      expect(errorCode(missing)).toBe("SCHOOL_TENANT_NOT_FOUND");
++      // 不是營運的人問一所不存在的學校，得到的是「不能看」，不會因此知道有沒有這所學校。
++      expect((await call("GET", "/v1/auth/platform/ops/schools/ops-nowhere", alphaAdmin)).statusCode).toBe(403);
++      expect((await call("GET", "/v1/auth/platform/ops/schools/Not_A_School", operator)).statusCode).toBe(422);
++    });
++
++    it("lists one school's stores under the same access rule", async () => {
++      await db.query(
++        `INSERT INTO food_merchants (tenant_id,id,name,status) VALUES ('ops-alpha','merchant-alpha-one','阿爾法食堂','suspended')`,
++      );
++      await db.query(
++        `INSERT INTO food_locations
++           (tenant_id,id,merchant_id,campus,campus_id,name,currency,time_zone,status,description,zone_label,public_access)
++         VALUES ('ops-alpha','alpha-canteen','merchant-alpha-one','北校區','north','阿爾法食堂 一樓',
++                 'TWD','Asia/Taipei','suspended','測試用的據點','一樓',false)`,
++      );
++      const url = "/v1/auth/platform/ops/schools/ops-alpha/merchants";
++      expect((await call("GET", url)).statusCode).toBe(401);
++
++      const asOperator = await call("GET", url, operator);
++      expect(asOperator.statusCode, asOperator.body).toBe(200);
++      const catalog = (asOperator.json() as { catalog: Array<Record<string, unknown>> }).catalog;
++      const canteen = catalog.find((row) => row.locationId === "alpha-canteen");
++      expect(canteen).toBeDefined();
++      expect(Object.keys(canteen!).sort()).toEqual([
++        "locationId", "locationName", "locationStatus", "merchantMode", "merchantModeLabel", "publicAccess",
++        "published", "sourceLabel", "sourceUpdatedAt", "tenantId", "tenantName",
++      ]);
++      expect(canteen).toMatchObject({
++        tenantId: "ops-alpha",
++        tenantName: "阿爾法大學",
++        locationName: "阿爾法食堂 一樓",
++        locationStatus: "suspended",
++        published: false,
++        publicAccess: false,
++      });
++      expect(catalog.every((row) => row.tenantId === "ops-alpha")).toBe(true);
++
++      const asAdmin = await call("GET", url, alphaAdmin);
++      expect(asAdmin.statusCode, asAdmin.body).toBe(200);
++      expect(asAdmin.json()).toEqual(asOperator.json());
++
++      const otherSchool = await call("GET", url, betaAdmin);
++      expect(otherSchool.statusCode).toBe(403);
++      expect(errorCode(otherSchool)).toBe("SCHOOL_ADMIN_TENANT_LOCKED");
++      const staff = await call("GET", url, alphaStaff);
++      expect(staff.statusCode).toBe(403);
++      expect(errorCode(staff)).toBe("SCHOOL_ADMIN_REQUIRED");
++      const outsider = await call("GET", url, plain);
++      expect(outsider.statusCode).toBe(403);
++      expect(errorCode(outsider)).toBe("PLATFORM_OPERATOR_REQUIRED");
++
++      // 別的學校看不到這一家；貝塔學院自己的管理員看自己的學校是空的。
++      const beta = await call("GET", "/v1/auth/platform/ops/schools/ops-beta/merchants", betaAdmin);
++      expect(beta.statusCode).toBe(200);
++      expect(beta.json()).toEqual({ catalog: [] });
++      const missing = await call("GET", "/v1/auth/platform/ops/schools/ops-nowhere/merchants", operator);
++      expect(missing.statusCode).toBe(404);
++      expect(errorCode(missing)).toBe("SCHOOL_TENANT_NOT_FOUND");
++    });
++
++    it("lets an operator read an open school without entering proxy mode", async () => {
++      await createSchool("ops-open-read", "已開通唯讀大學", "open");
++      const school = await call("GET", "/v1/auth/platform/ops/schools/ops-open-read", operator);
++      expect(school.statusCode).toBe(200);
++      expect(school.json()).toMatchObject({ school: { lifecycle: "open", honestyNote: null } });
++      const stores = await call("GET", "/v1/auth/platform/ops/schools/ops-open-read/merchants", operator);
++      expect(stores.statusCode).toBe(200);
++      expect(stores.json()).toEqual({ catalog: [] });
++    });
++  });
++
++  describe("opening a school to store applications", () => {
++    const onboardingUrl = (tenantId: string) => `/v1/auth/platform/ops/schools/${tenantId}/merchant-onboarding`;
++
++    async function onboardingRecords(tenantId: string) {
++      return (await auditRecords())
++        .filter((row) => row.subjectType === "merchant-onboarding" && row.subjectId === tenantId);
++    }
++
++    it("is for operators only, to read and to change", async () => {
++      await expectOperatorOnly("GET", onboardingUrl("ops-alpha"));
++      await expectOperatorOnly("POST", onboardingUrl("ops-alpha"), { open: true, idempotencyKey: "onboarding-0001" });
++
++      const current = await call("GET", onboardingUrl("ops-alpha"), operator);
++      expect(current.statusCode, current.body).toBe(200);
++      expect(current.json()).toEqual({
++        tenantId: "ops-alpha",
++        open: false,
++        note: "",
++        campuses: [{ id: "north", name: "北校區" }],
++      });
++
++      const missing = await call("GET", onboardingUrl("ops-nowhere"), operator);
++      expect(missing.statusCode).toBe(404);
++      expect(errorCode(missing)).toBe("SCHOOL_TENANT_NOT_FOUND");
++      const missingChange = await call("POST", onboardingUrl("ops-nowhere"), operator, {
++        open: true,
++        idempotencyKey: "onboarding-0001",
++      });
++      expect(missingChange.statusCode).toBe(404);
++      expect(errorCode(missingChange)).toBe("SCHOOL_TENANT_NOT_FOUND");
++      const demo = await call("POST", onboardingUrl("campus-demo"), operator, { open: true, idempotencyKey: "onboarding-0001" });
++      expect(demo.statusCode).toBe(409);
++      expect(errorCode(demo)).toBe("SCHOOL_TENANT_DEMO_FORBIDDEN");
++
++      for (const invalid of [
++        { open: "yes", idempotencyKey: "onboarding-0001" },
++        { idempotencyKey: "onboarding-0001" },
++        { open: true, idempotencyKey: "short" },
++        { open: true, note: "字".repeat(401), idempotencyKey: "onboarding-0001" },
++      ]) {
++        expect((await call("POST", onboardingUrl("ops-alpha"), operator, invalid)).statusCode).toBe(422);
++      }
++      expect(await onboardingRecords("ops-alpha")).toEqual([]);
++    });
++
++    it("opens a school that has no campus yet by adding the main campus, so a store can apply", async () => {
++      const tenantId = "ops-onboard";
++      await createSchool(tenantId, "進駐測試大學", "provisioned");
++      expect((await call("GET", onboardingUrl(tenantId), operator)).json())
++        .toEqual({ tenantId, open: false, note: "", campuses: [] });
++      expect((await openPrograms(storeOwner)).map((row) => row.tenantId)).not.toContain(tenantId);
++      const tooEarly = await call(
++        "POST",
++        "/v1/auth/platform/merchant-applications",
++        storeOwner,
++        storeApplication(tenantId, "main-campus", "self-service-key-0001"),
++      );
++      expect(tooEarly.statusCode).toBe(404);
++      expect(errorCode(tooEarly)).toBe("FOOD_ONBOARDING_NOT_OPEN");
++
++      const body = { open: true, note: "歡迎校內外店家申請，審核約五個工作天。", idempotencyKey: "onboarding-0002" };
++      const opened = await call("POST", onboardingUrl(tenantId), operator, body);
++      expect(opened.statusCode, opened.body).toBe(200);
++      expect(opened.json()).toEqual({
++        tenantId,
++        open: true,
++        note: body.note,
++        campuses: [{ id: "main-campus", name: "主校區" }],
++      });
++      expect((await call("GET", onboardingUrl(tenantId), operator)).json()).toEqual(opened.json());
++
++      // 店家那一側：申請頁出現這所學校，而且真的送得出去。
++      expect((await openPrograms(storeOwner)).find((row) => row.tenantId === tenantId)).toEqual({
++        tenantId,
++        name: "進駐測試大學",
++        note: body.note,
++        campuses: [{ id: "main-campus", name: "主校區" }],
++      });
++      const submitted = await call(
++        "POST",
++        "/v1/auth/platform/merchant-applications",
++        storeOwner,
++        storeApplication(tenantId, "main-campus", "self-service-key-0001"),
++      );
++      expect(submitted.statusCode, submitted.body).toBe(201);
++      expect(submitted.json()).toMatchObject({ tenantId, state: "submitted" });
++
++      // 同樣的內容再送一次：結果一樣，不多一筆紀錄，也不會多一個校區。
++      const replay = await call("POST", onboardingUrl(tenantId), operator, body);
++      expect(replay.statusCode).toBe(200);
++      expect(replay.json()).toEqual(opened.json());
++      let records = await onboardingRecords(tenantId);
++      expect(records).toHaveLength(1);
++      expect(records[0]).toMatchObject({
++        action: "school-modules",
++        detail: "merchantOnboarding=on",
++        actorName: "平台營運",
++        targetTenantId: tenantId,
++        targetSchoolName: "進駐測試大學",
++        before: { merchantOnboarding: false, note: "" },
++        after: { merchantOnboarding: true, note: body.note, createdCampusId: "main-campus" },
++      });
++
++      // 不帶說明就沿用原本的說明；關掉之後店家那一側就看不到了。
++      const closed = await call("POST", onboardingUrl(tenantId), operator, { open: false, idempotencyKey: "onboarding-0003" });
++      expect(closed.statusCode, closed.body).toBe(200);
++      expect(closed.json()).toEqual({
++        tenantId,
++        open: false,
++        note: body.note,
++        campuses: [{ id: "main-campus", name: "主校區" }],
++      });
++      expect((await openPrograms(storeOwner)).map((row) => row.tenantId)).not.toContain(tenantId);
++      const afterClose = await call(
++        "POST",
++        "/v1/auth/platform/merchant-applications",
++        storeOwner,
++        storeApplication(tenantId, "main-campus", "self-service-key-0002"),
++      );
++      expect(afterClose.statusCode).toBe(404);
++      expect(errorCode(afterClose)).toBe("FOOD_ONBOARDING_NOT_OPEN");
++
++      // 再開一次：校區已經有了，不會再補；說明可以清空。
++      const again = await call("POST", onboardingUrl(tenantId), operator, { open: true, note: "", idempotencyKey: "onboarding-0004" });
++      expect(again.statusCode, again.body).toBe(200);
++      expect(again.json()).toEqual({
++        tenantId,
++        open: true,
++        note: "",
++        campuses: [{ id: "main-campus", name: "主校區" }],
++      });
++      records = await onboardingRecords(tenantId);
++      expect(records.map((row) => row.detail)).toEqual([
++        "merchantOnboarding=on", "merchantOnboarding=off", "merchantOnboarding=on",
++      ]);
++      expect(records[0]!.after).toEqual({ merchantOnboarding: true, note: "" });
++      const campuses = await db.query<{ count: number }>(
++        `SELECT count(*)::int AS count FROM campuses WHERE tenant_id = $1`,
++        [tenantId],
++      );
++      expect(campuses.rows[0]?.count).toBe(1);
++    });
++
++    it("needs proxy mode once the school is open, like the other operator changes", async () => {
++      const tenantId = "ops-onboard-open";
++      await createSchool(tenantId, "已開通進駐大學", "open");
++      const body = { open: true, idempotencyKey: "onboarding-0005" };
++
++      // 看不用代操作，改才要。
++      expect((await call("GET", onboardingUrl(tenantId), operator)).statusCode).toBe(200);
++      const blocked = await call("POST", onboardingUrl(tenantId), operator, body);
++      expect(blocked.statusCode).toBe(403);
++      expect(errorCode(blocked)).toBe("SCHOOL_OPS_PROXY_REQUIRED");
++      expect((await call("GET", onboardingUrl(tenantId), operator)).json())
++        .toEqual({ tenantId, open: false, note: "", campuses: [] });
++
++      const proxy = await call("POST", `/v1/auth/platform/ops/schools/${tenantId}/proxy/start`, operator);
++      expect(proxy.statusCode, proxy.body).toBe(200);
++      const opened = await call("POST", onboardingUrl(tenantId), operator, body);
++      expect(opened.statusCode, opened.body).toBe(200);
++      expect(opened.json()).toEqual({
++        tenantId,
++        open: true,
++        note: "",
++        campuses: [{ id: "main-campus", name: "主校區" }],
++      });
++      expect((await onboardingRecords(tenantId))[0]).toMatchObject({ via: "proxy", proxy: true });
++
++      // 另一位營運沒有進代操作，一樣不能改。
++      const otherOperator = await call("POST", onboardingUrl(tenantId), secondOperator, {
++        open: false,
++        idempotencyKey: "onboarding-0006",
++      });
++      expect(otherOperator.statusCode).toBe(403);
++      expect(errorCode(otherOperator)).toBe("SCHOOL_OPS_PROXY_REQUIRED");
++
++      // 代操作時間到了也不能改。
++      await db.query(
++        `UPDATE platform_ops_proxy_sessions SET expires_at = now() - interval '1 second'
++          WHERE platform_account_id = $1 AND ended_at IS NULL`,
++        [operator.platformAccountId],
++      );
++      const expired = await call("POST", onboardingUrl(tenantId), operator, { open: false, idempotencyKey: "onboarding-0007" });
++      expect(expired.statusCode).toBe(409);
++      expect(errorCode(expired)).toBe("SCHOOL_OPS_PROXY_EXPIRED");
++      expect((await call("GET", onboardingUrl(tenantId), operator)).json()).toMatchObject({ open: true });
++      expect(await onboardingRecords(tenantId)).toHaveLength(1);
++    });
++
++    it("says why it cannot open, and never reports open while stores cannot apply", async () => {
++      // 關閉中的學校：不能開放；本來就沒開，關掉等於沒事。
++      await createSchool("ops-onboard-closed", "關閉中大學", "suspended");
++      const closedSchool = await call("POST", onboardingUrl("ops-onboard-closed"), operator, {
++        open: true,
++        idempotencyKey: "onboarding-0008",
++      });
++      expect(closedSchool.statusCode).toBe(409);
++      expect(errorCode(closedSchool)).toBe("FOOD_ONBOARDING_SCHOOL_CLOSED");
++      const stillClosed = await call("POST", onboardingUrl("ops-onboard-closed"), operator, {
++        open: false,
++        idempotencyKey: "onboarding-0009",
++      });
++      expect(stillClosed.statusCode, stillClosed.body).toBe(200);
++      expect(stillClosed.json()).toEqual({ tenantId: "ops-onboard-closed", open: false, note: "", campuses: [] });
++      expect(await onboardingRecords("ops-onboard-closed")).toEqual([]);
++
++      // 有校區、但全部停用：不偷偷補一個新的，直接講缺什麼，什麼都不寫。
++      await createSchool("ops-onboard-retired", "停用校區大學", "provisioned");
++      await db.query(
++        `INSERT INTO campuses (tenant_id, id, display_name, status) VALUES ('ops-onboard-retired','old-campus','舊校區','retired')`,
++      );
++      const noCampus = await call("POST", onboardingUrl("ops-onboard-retired"), operator, {
++        open: true,
++        idempotencyKey: "onboarding-0010",
++      });
++      expect(noCampus.statusCode).toBe(409);
++      expect(errorCode(noCampus)).toBe("FOOD_ONBOARDING_CAMPUS_REQUIRED");
++      const untouched = await db.query<{ campuses: number; policies: number }>(
++        `SELECT (SELECT count(*)::int FROM campuses WHERE tenant_id = 'ops-onboard-retired') AS campuses,
++                (SELECT count(*)::int FROM food_merchant_onboarding_policies WHERE tenant_id = 'ops-onboard-retired') AS policies`,
++      );
++      expect(untouched.rows[0]).toEqual({ campuses: 1, policies: 0 });
++      expect(await onboardingRecords("ops-onboard-retired")).toEqual([]);
++
++      // 學校原本就有校區：用現成的，不另外補「主校區」。
++      const tenantId = "ops-onboard-north";
++      await createSchool(tenantId, "自有校區大學", "provisioned");
++      await db.query(`INSERT INTO campuses (tenant_id, id, display_name) VALUES ($1,'east','東校區')`, [tenantId]);
++      const opened = await call("POST", onboardingUrl(tenantId), operator, {
++        open: true,
++        note: "請選東校區。",
++        idempotencyKey: "onboarding-0011",
++      });
++      expect(opened.statusCode, opened.body).toBe(200);
++      expect(opened.json()).toEqual({
++        tenantId,
++        open: true,
++        note: "請選東校區。",
++        campuses: [{ id: "east", name: "東校區" }],
++      });
++      expect((await onboardingRecords(tenantId))[0]!.after).toEqual({ merchantOnboarding: true, note: "請選東校區。" });
++
++      // 開放之後學校被關閉：店家送不出申請，這裡也照實說是關的；重新開通後原本的設定還在。
++      const lifecycle = (action: string) => `/v1/auth/platform/ops/schools/${tenantId}/${action}`;
++      expect((await call("POST", lifecycle("open"), operator, {
++        reason: "資料確認完成，開放找校。",
++        idempotencyKey: "onboarding-life-0001",
++      })).statusCode).toBe(200);
++      expect((await call("POST", lifecycle("suspend"), operator, {
++        reason: "學校要求暫停服務。",
++        idempotencyKey: "onboarding-life-0002",
++      })).statusCode).toBe(200);
++      expect((await call("GET", onboardingUrl(tenantId), operator)).json()).toMatchObject({ open: false, note: "請選東校區。" });
++      expect((await openPrograms(storeOwner)).map((row) => row.tenantId)).not.toContain(tenantId);
++      expect((await call("POST", lifecycle("reopen"), operator, {
++        reason: "學校完成整改，恢復服務。",
++        idempotencyKey: "onboarding-life-0003",
++      })).statusCode).toBe(200);
++      expect((await call("GET", onboardingUrl(tenantId), operator)).json()).toMatchObject({ open: true, note: "請選東校區。" });
++      expect((await openPrograms(storeOwner)).map((row) => row.tenantId)).toContain(tenantId);
++    });
++  });
++
++  describe("filing a store application for a store owner", () => {
++    const url = "/v1/auth/platform/ops/merchants/applications/on-behalf";
++
++    function filing(overrides: Record<string, unknown> = {}) {
++      return {
++        ...storeApplication("ops-alpha", "north", "on-behalf-0001"),
++        applicantEmail: storeOwner.email,
++        businessRegistrationNumber: "24567813",
++        ...overrides,
++      };
++    }
++
++    async function applicationCount(tenantId: string): Promise<number> {
++      const rows = await db.query<{ count: number }>(
++        `SELECT count(*)::int AS count FROM food_merchant_applications WHERE tenant_id = $1`,
++        [tenantId],
++      );
++      return rows.rows[0]?.count ?? 0;
++    }
++
++    it("is for operators only", async () => {
++      await expectOperatorOnly("POST", url, filing());
++      expect(await applicationCount("ops-alpha")).toBe(0);
++    });
++
++    it("says clearly why a filing cannot go through, and files nothing", async () => {
++      const unknownOwner = await call("POST", url, operator, filing({ applicantEmail: "nobody.here@gmail.com" }));
++      expect(unknownOwner.statusCode).toBe(404);
++      expect(errorCode(unknownOwner)).toBe("MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND");
++
++      const unknownSchool = await call("POST", url, operator, filing({ tenantId: "ops-nowhere" }));
++      expect(unknownSchool.statusCode).toBe(404);
++      expect(errorCode(unknownSchool)).toBe("SCHOOL_TENANT_NOT_FOUND");
++
++      // 貝塔學院一個校區都沒有；阿爾法大學沒有「主校區」這個校區。
++      for (const overrides of [{ tenantId: "ops-beta", campusId: "main-campus" }, { campusId: "main-campus" }]) {
++        const noCampus = await call("POST", url, operator, filing(overrides));
++        expect(noCampus.statusCode).toBe(409);
++        expect(errorCode(noCampus)).toBe("FOOD_MERCHANT_CAMPUS_UNAVAILABLE");
++      }
++
++      await createSchool("ops-behalf-closed", "代送關閉大學", "suspended");
++      await db.query(`INSERT INTO campuses (tenant_id, id, display_name) VALUES ('ops-behalf-closed','north','北校區')`);
++      const closedSchool = await call("POST", url, operator, filing({ tenantId: "ops-behalf-closed" }));
++      expect(closedSchool.statusCode).toBe(404);
++      expect(errorCode(closedSchool)).toBe("FOOD_ONBOARDING_NOT_OPEN");
++
++      for (const invalid of [
++        filing({ applicantEmail: "not-an-email" }),
++        filing({ applicantEmail: undefined }),
++        filing({ idempotencyKey: "short" }),
++        filing({ serviceModes: [] }),
++      ]) {
++        expect((await call("POST", url, operator, invalid)).statusCode).toBe(422);
++      }
++      expect(await applicationCount("ops-alpha")).toBe(0);
++      expect(await applicationCount("ops-beta")).toBe(0);
++      expect(await applicationCount("ops-behalf-closed")).toBe(0);
++    });
++
++    it("files a normal application that belongs to the store owner, even while applications are closed", async () => {
++      // 阿爾法大學沒有開放店家申請：店家自己送不了，營運代送可以。
++      expect((await openPrograms(storeOwner)).map((row) => row.tenantId)).not.toContain("ops-alpha");
++      const selfService = await call(
++        "POST",
++        "/v1/auth/platform/merchant-applications",
++        storeOwner,
++        storeApplication("ops-alpha", "north", "self-service-key-0003"),
++      );
++      expect(selfService.statusCode).toBe(404);
++
++      const created = await call("POST", url, operator, filing());
++      expect(created.statusCode, created.body).toBe(201);
++      const application = created.json() as Record<string, unknown>;
++      expect(Object.keys(application).sort()).toEqual([
++        "applicationId", "brandName", "contactEmail", "contactName", "locationName", "state", "submittedAt",
++        "tenantId", "tenantName", "version",
++      ]);
++      expect(application).toMatchObject({
++        tenantId: "ops-alpha",
++        tenantName: "阿爾法大學",
++        brandName: "巷口小吃",
++        locationName: "巷口小吃 校門店",
++        contactName: "王老闆",
++        contactEmail: "owner@example.test",
++        state: "submitted",
++        version: 1,
++      });
++      const applicationId = String(application.applicationId);
++
++      // 和營運清單裡的那一筆一模一樣。
++      const listed = await call("GET", "/v1/auth/platform/ops/merchants", operator);
++      expect((listed.json() as { applications: Array<Record<string, unknown>> }).applications
++        .find((row) => row.applicationId === applicationId)).toEqual(application);
++
++      // 申請是店家的，不是營運的。
++      const own = await call("GET", "/v1/auth/platform/merchant-applications", storeOwner);
++      expect((own.json() as { applications: Array<{ applicationId: string }> }).applications
++        .map((row) => row.applicationId)).toContain(applicationId);
++      const operatorOwn = await call("GET", "/v1/auth/platform/merchant-applications", operator);
++      expect((operatorOwn.json() as { applications: unknown[] }).applications).toEqual([]);
++      const stored = await db.query<{ platform_account_id: string; state: string; campus_id: string }>(
++        `SELECT platform_account_id, state, campus_id FROM food_merchant_applications
++          WHERE tenant_id = 'ops-alpha' AND id = $1`,
++        [applicationId],
++      );
++      expect(stored.rows[0]).toEqual({
++        platform_account_id: storeOwner.platformAccountId,
++        state: "submitted",
++        campus_id: "north",
++      });
++
++      // 重送同一個請求：同一筆；同一個識別碼換了內容：照實說對不上。
++      const replay = await call("POST", url, operator, filing());
++      expect(replay.statusCode, replay.body).toBe(201);
++      expect(replay.json()).toEqual(application);
++      expect(await applicationCount("ops-alpha")).toBe(1);
++      const changed = await call("POST", url, operator, filing({ brandName: "換了名字的小吃" }));
++      expect(changed.statusCode).toBe(409);
++      expect(errorCode(changed)).toBe("IDEMPOTENCY_CONFLICT");
++      // 同一個統一編號已經有進行中的申請，另一位營運再送一次也不會變成兩筆。
++      const duplicate = await call("POST", url, secondOperator, filing({ idempotencyKey: "on-behalf-0002" }));
++      expect(duplicate.statusCode).toBe(409);
++      expect(errorCode(duplicate)).toBe("FOOD_MERCHANT_APPLICATION_DUPLICATE");
++      expect(await applicationCount("ops-alpha")).toBe(1);
++
++      // 紀錄：是哪一位營運、替哪個帳號送的。
++      const filings = (await auditRecords()).filter((row) => row.action === "merchant-application-on-behalf");
++      expect(filings).toHaveLength(1);
++      expect(filings[0]).toMatchObject({
++        actionLabel: "代店家送件",
++        actorName: "平台營運",
++        subjectType: "merchant-application",
++        subjectId: `ops-alpha:${applicationId}`,
++        via: "operator",
++        proxy: false,
++        targetTenantId: "ops-alpha",
++        targetSchoolName: "阿爾法大學",
++      });
++      expect(String(filings[0]!.detail)).toContain(storeOwner.email);
++      const history = await db.query<{ actor_kind: string; actor_ref: string; reason_code: string; to_state: string }>(
++        `SELECT actor_kind, actor_ref, reason_code, to_state FROM food_merchant_application_history
++          WHERE tenant_id = 'ops-alpha' AND application_id = $1`,
++        [applicationId],
++      );
++      expect(history.rows).toEqual([{
++        actor_kind: "platform-account",
++        actor_ref: operator.platformAccountId,
++        reason_code: "platform-operator-on-behalf",
++        to_state: "submitted",
++      }]);
++
++      // 照原本的核准流程走：拿到店家工作區和據點管理權的是店家本人。
++      const approved = await call(
++        "POST",
++        `/v1/auth/platform/ops/merchants/applications/ops-alpha/${applicationId}/decision`,
++        operator,
++        { decision: "approve", reason: "資料與現場查核相符。", expectedVersion: 1 },
++      );
++      expect(approved.statusCode, approved.body).toBe(200);
++      const decision = approved.json() as { state: string; locationId: string };
++      expect(decision.state).toBe("approved");
++      const workspaces = await call("GET", "/v1/auth/platform/merchant-workspaces", storeOwner);
++      expect(workspaces.statusCode, workspaces.body).toBe(200);
++      expect((workspaces.json() as { workspaces: unknown[] }).workspaces).toHaveLength(1);
++      const operatorWorkspaces = await call("GET", "/v1/auth/platform/merchant-workspaces", operator);
++      expect((operatorWorkspaces.json() as { workspaces: unknown[] }).workspaces).toEqual([]);
++      const managers = await db.query<{ platform_account_id: string }>(
++        `SELECT persona.platform_account_id
++           FROM food_staff_assignments assignment
++           JOIN platform_tenant_personas persona
++             ON persona.tenant_id = assignment.tenant_id AND persona.person_id = assignment.staff_id
++          WHERE assignment.tenant_id = 'ops-alpha' AND assignment.location_id = $1 AND assignment.role = 'manager'`,
++        [decision.locationId],
++      );
++      expect(managers.rows).toEqual([{ platform_account_id: storeOwner.platformAccountId }]);
++
++      // 學校自己的管理員在自己學校的店家清單裡看得到這個新據點。
++      const stores = await call("GET", "/v1/auth/platform/ops/schools/ops-alpha/merchants", alphaAdmin);
++      expect((stores.json() as { catalog: Array<{ locationId: string }> }).catalog
++        .map((row) => row.locationId)).toContain(decision.locationId);
++    });
++  });
++});
+diff --git a/apps/api/src/accounts/platform-ops-service.ts b/apps/api/src/accounts/platform-ops-service.ts
+index c863d17..e78fb9c 100644
+--- a/apps/api/src/accounts/platform-ops-service.ts
++++ b/apps/api/src/accounts/platform-ops-service.ts
+@@ -15,6 +15,7 @@ import {
+   type PlatformOpsMerchantApplication,
+   type PlatformOpsMerchantCatalogRow,
+   type PlatformOpsMerchantInterest,
++  type PlatformOpsMerchantOnboarding,
+   type PlatformOpsProxySession,
+   type PlatformOpsSchoolAdminStatus,
+   type PlatformOpsSchoolPerson,
+@@ -23,7 +24,11 @@ import {
+ import type { CampusDatabase, SqlExecutor } from "../database";
+ import { DomainError } from "../domain-error";
+ import type { AuthActor } from "../auth";
+-import { FoodMerchantOnboardingService } from "../food/food-merchant-onboarding-service";
++import {
++  FoodMerchantOnboardingService,
++  merchantApplicationOnBehalfReasonCode,
++  type MerchantApplicationInput,
++} from "../food/food-merchant-onboarding-service";
+ import type { PlatformActor } from "./platform-account-service";
+ import { grantSchoolIssuedStaff } from "./school-issued-identity";
+ import {
+@@ -606,6 +611,13 @@ export class PlatformOpsService {
+           CASE state WHEN 'submitted' THEN 0 ELSE 1 END,
+           created_at ASC, id ASC`,
+     );
++    const leads = await this.db.query<PartnerLeadRow>(
++      `${partnerLeadSelect}
++        ORDER BY
++          CASE WHEN decision.action IS NULL THEN 0 ELSE 1 END,
++          lead.created_at ASC, lead.id ASC
++        LIMIT 500`,
++    );
+     const applications = await this.merchants.listForPlatformOperator(actor);
+     const catalog = await this.db.query<{
+       tenant_id: string;
+@@ -630,17 +642,20 @@ export class PlatformOpsService {
+         LIMIT 400`,
+     );
+     return {
+-      interest: interest.rows.map((row) => ({
+-        id: row.id,
+-        brandName: row.brand_name,
+-        schoolName: row.school_name,
+-        contactName: row.contact_name,
+-        contactEmail: row.contact_email,
+-        note: row.note,
+-        state: row.state,
+-        createdAt: asIso(row.created_at)!,
+-        decidedAt: asIso(row.decided_at),
+-      })),
++      interest: mergeMerchantInterest(
++        interest.rows.map((row) => ({
++          id: row.id,
++          brandName: row.brand_name,
++          schoolName: row.school_name,
++          contactName: row.contact_name,
++          contactEmail: row.contact_email,
++          note: row.note,
++          state: row.state,
++          createdAt: asIso(row.created_at)!,
++          decidedAt: asIso(row.decided_at),
++        })),
++        leads.rows.map(projectPartnerLead),
++      ),
+       applications: applications.map((row) => ({
+         tenantId: row.tenantId,
+         tenantName: row.tenantName,
+@@ -689,7 +704,9 @@ export class PlatformOpsService {
+         [interestId],
+       );
+       const row = locked.rows[0];
+-      if (!row) throw new DomainError("MERCHANT_INTEREST_NOT_FOUND", "找不到這筆店家意向。", 404);
++      if (!row) {
++        return this.decidePartnerLead(tx, actor, interestId, { decision: input.decision, reason });
++      }
+       if (row.state !== "submitted") {
+         throw new DomainError("MERCHANT_INTEREST_ALREADY_DECIDED", "這筆店家意向已經審過了。", 409);
+       }
+@@ -736,6 +753,46 @@ export class PlatformOpsService {
+     });
+   }
+ 
++  /**
++   * 公開留資表單寫進的是 `merchant_partner_interest`，那張表只有聯絡資料、沒有審核欄位。
++   * 所以這條路不搬資料也不改那一列：審核結果就是那筆稽核紀錄本身，列表再從稽核紀錄讀回狀態。
++   * 兩位營運同時審同一筆時，用留資代號排隊，後到的人會看到「已經審過了」。
++   */
++  private async decidePartnerLead(
++    tx: SqlExecutor,
++    actor: PlatformActor,
++    interestId: string,
++    input: { decision: "approve" | "reject"; reason: string },
++  ): Promise<PlatformOpsMerchantInterest> {
++    await tx.query(
++      `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
++      [`merchant-interest:${interestId}`],
++    );
++    const found = await tx.query<PartnerLeadRow>(
++      `${partnerLeadSelect}
++        WHERE lead.id = $1 OR lead.id = $2`,
++      [interestId, partnerLeadStoredId(interestId)],
++    );
++    const lead = found.rows.find((row) => partnerLeadPublicId(row.id) === interestId);
++    if (!lead) throw new DomainError("MERCHANT_INTEREST_NOT_FOUND", "找不到這筆店家意向。", 404);
++    if (lead.decision_action) {
++      throw new DomainError("MERCHANT_INTEREST_ALREADY_DECIDED", "這筆店家意向已經審過了。", 409);
++    }
++    const action = input.decision === "approve" ? "merchant-interest-approve" : "merchant-interest-reject";
++    const recorded = await tx.query<{ created_at: string | Date }>(
++      `INSERT INTO platform_ops_audit
++         (id, actor_platform_account_id, action, subject_type, subject_id, detail)
++       VALUES ($1,$2,$3,'merchant-interest',$4,$5)
++       RETURNING created_at`,
++      [`poa_${randomUUID()}`, actor.platformAccountId, action, interestId, input.reason],
++    );
++    return projectPartnerLead({
++      ...lead,
++      decision_action: action,
++      decided_at: recorded.rows[0]!.created_at,
++    });
++  }
++
+   async decideMerchantApplication(
+     actor: PlatformActor,
+     tenantId: string,
+@@ -848,6 +905,158 @@ export class PlatformOpsService {
+     });
+   }
+ 
++  /**
++   * 單一學校的店家目錄。平台營運看任何學校，學校管理員只看自己的學校；只是讀，不需要代操作。
++   */
++  async listSchoolMerchants(
++    actor: PlatformActor,
++    tenantId: string,
++  ): Promise<{ catalog: PlatformOpsMerchantCatalogRow[] }> {
++    const access = await resolvePlatformSchoolOpsAccess(this.db, actor, tenantId);
++    assertCanReadSchool(access, tenantId);
++    await this.requireOpsTenant(tenantId);
++    return { catalog: await this.listSchoolMerchantCatalog(tenantId) };
++  }
++
++  async getMerchantOnboarding(
++    actor: PlatformActor,
++    tenantId: string,
++  ): Promise<PlatformOpsMerchantOnboarding> {
++    await this.requirePlatformOperator(actor.platformAccountId);
++    return this.loadMerchantOnboarding(tenantId);
++  }
++
++  /**
++   * `open` 說的是「店家現在送不送得出申請」，不是設定值本身：學校關閉期間一律是 false，
++   * 因為那段時間申請清單裡看不到這所學校、送件也會被擋。設定會留著，學校重新開通後照舊生效。
++   */
++  private async loadMerchantOnboarding(tenantId: string): Promise<PlatformOpsMerchantOnboarding> {
++    const tenant = await this.db.query<{ state: string }>(
++      `SELECT state FROM tenants WHERE id = $1 AND id <> 'campus-demo'`,
++      [tenantId],
++    );
++    if (!tenant.rows[0]) throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++    const program = await this.merchants.readProgram(this.db, tenantId);
++    return {
++      tenantId,
++      open: program.open && tenant.rows[0].state !== "suspended",
++      note: program.note,
++      campuses: program.campuses,
++    };
++  }
++
++  /**
++   * 開放或關閉一所學校的店家申請。只有平台營運能做；學校已開通時和其他代改一樣要先進代操作。
++   *
++   * 這是「設成某個樣子」而不是「做一次某件事」：同樣的內容重送一次不會再改任何東西，
++   * 也不會多一筆紀錄，所以和改校名、改功能開關一樣，重試識別碼只驗格式、不另外存。
++   */
++  async setMerchantOnboarding(
++    actor: PlatformActor,
++    tenantId: string,
++    input: { open: boolean; note?: string | undefined; idempotencyKey: string },
++  ): Promise<PlatformOpsMerchantOnboarding> {
++    await this.requirePlatformOperator(actor.platformAccountId);
++    const access: SchoolOpsAccess = {
++      kind: "operator",
++      platformAccountId: actor.platformAccountId,
++      actorKey: actor.platformAccountId,
++    };
++    const idempotencyKey = input.idempotencyKey.trim();
++    const requestedNote = input.note === undefined ? undefined : input.note.trim();
++    if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
++      throw new DomainError("SCHOOL_ONBOARDING_IDEMPOTENCY_INVALID", "重試識別碼格式不正確。", 422);
++    }
++    if (requestedNote !== undefined && requestedNote.length > 400) {
++      throw new DomainError("FOOD_ONBOARDING_NOTE_INVALID", "給店家的申請說明最多 400 字。", 422);
++    }
++    if (tenantId === "campus-demo") {
++      throw new DomainError("SCHOOL_TENANT_DEMO_FORBIDDEN", "示範校園不能用這台操作開通或關閉。", 409);
++    }
++    await assertOperatorOpenedSchoolProxy(this.db, access, tenantId);
++
++    await this.db.transaction(async (tx) => {
++      const tenant = await tx.query<{ state: string }>(
++        `SELECT state FROM tenants WHERE id = $1 FOR UPDATE`,
++        [tenantId],
++      );
++      if (!tenant.rows[0]) throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++      if (input.open && tenant.rows[0].state === "suspended") {
++        throw new DomainError(
++          "FOOD_ONBOARDING_SCHOOL_CLOSED",
++          "這所學校目前是關閉的，要先重新開通，才能開放店家申請。",
++          409,
++        );
++      }
++      const previous = await this.merchants.readProgram(tx, tenantId);
++      const note = requestedNote ?? previous.note;
++      if (previous.open === input.open && previous.note === note) return;
++      const saved = await this.merchants.saveProgram(tx, tenantId, { open: input.open, note });
++      await insertSchoolOpsAudit(tx, access, {
++        action: "school-modules",
++        subjectType: "merchant-onboarding",
++        subjectId: tenantId,
++        detail: `merchantOnboarding=${input.open ? "on" : "off"}`,
++        targetTenantId: tenantId,
++        before: { merchantOnboarding: previous.open, note: previous.note },
++        after: {
++          merchantOnboarding: input.open,
++          note,
++          ...(saved.createdCampusId ? { createdCampusId: saved.createdCampusId } : {}),
++        },
++      });
++    });
++    return this.loadMerchantOnboarding(tenantId);
++  }
++
++  /**
++   * 平台營運替店家送進駐申請。申請掛在店家自己的帳號底下，所以之後照原本的流程核准時，
++   * 拿到店家工作區的是店家本人，和他自己申請的結果一樣。
++   */
++  async submitMerchantApplicationOnBehalf(
++    actor: PlatformActor,
++    input: MerchantApplicationInput & { applicantEmail: string },
++  ): Promise<PlatformOpsMerchantApplication> {
++    await this.requirePlatformOperator(actor.platformAccountId);
++    const { applicantEmail, ...application } = input;
++    const email = applicantEmail.trim().toLowerCase();
++    const idempotencyKey = application.idempotencyKey.trim();
++    if (!email.includes("@") || email.length > 200) {
++      throw new DomainError("MERCHANT_APPLICANT_EMAIL_INVALID", "請填寫店家負責人的 Google 登入信箱。", 422);
++    }
++    if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
++      throw new DomainError("SCHOOL_ONBOARDING_IDEMPOTENCY_INVALID", "重試識別碼格式不正確。", 422);
++    }
++    const applicant = await findActivePlatformAccountByEmail(this.db, email);
++    if (!applicant) {
++      throw new DomainError(
++        "MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND",
++        "找不到這個信箱的一般帳號。請店家負責人先用 Google 登入一次，再替他送件。",
++        404,
++      );
++    }
++    const submitted = await this.merchants.submitOnBehalf(actor, applicant.id, {
++      ...application,
++      idempotencyKey,
++    }, `平台營運代為送件（店家帳號：${email}）`);
++    const tenant = await this.db.query<{ display_name: string }>(
++      `SELECT display_name FROM tenants WHERE id = $1`,
++      [submitted.tenantId],
++    );
++    return {
++      tenantId: submitted.tenantId,
++      tenantName: tenant.rows[0]?.display_name ?? "",
++      applicationId: submitted.applicationId,
++      brandName: submitted.brandName,
++      locationName: submitted.locationName,
++      contactName: submitted.contactName,
++      contactEmail: submitted.contactEmail,
++      state: submitted.state,
++      version: submitted.version,
++      submittedAt: submitted.submittedAt,
++    };
++  }
++
+   async listSchoolMerchantCatalog(tenantId: string): Promise<PlatformOpsMerchantCatalogRow[]> {
+     const catalog = await this.db.query<{
+       tenant_id: string;
+@@ -937,7 +1146,59 @@ export class PlatformOpsService {
+ 
+   async listAudit(actor: PlatformActor): Promise<{ records: PlatformOpsAuditRow[] }> {
+     await this.requirePlatformOperator(actor.platformAccountId);
+-    return { records: await this.loadAuditRecords() };
++    const [records, filings] = await Promise.all([
++      this.loadAuditRecords(),
++      this.loadOnBehalfFilings(),
++    ]);
++    return { records: mergeAuditRecords(records, filings) };
++  }
++
++  /**
++   * 營運代店家送件的紀錄。它記在那筆申請自己的歷程裡（誰送的、替哪個帳號送的），
++   * 這裡只是把它排進營運看的紀錄清單；沒有人代送過的時候，清單和原本一模一樣。
++   */
++  private async loadOnBehalfFilings(): Promise<PlatformOpsAuditRow[]> {
++    const rows = await this.db.query<{
++      id: string;
++      tenant_id: string;
++      application_id: string;
++      note: string;
++      occurred_at: string | Date;
++      display_name: string | null;
++      primary_email: string | null;
++      tenant_name: string;
++    }>(
++      `SELECT history.id, history.tenant_id, history.application_id, history.note, history.occurred_at,
++              account.display_name, account.primary_email, tenant.display_name AS tenant_name
++         FROM food_merchant_application_history history
++         JOIN tenants tenant ON tenant.id = history.tenant_id
++         LEFT JOIN platform_accounts account ON account.id = history.actor_ref
++        WHERE history.actor_kind = 'platform-account'
++          AND history.from_state IS NULL
++          AND history.to_state = 'submitted'
++          AND history.reason_code = $1
++        ORDER BY history.occurred_at DESC, history.id DESC
++        LIMIT 200`,
++      [merchantApplicationOnBehalfReasonCode],
++    );
++    const action = "merchant-application-on-behalf";
++    return rows.rows.map((row) => ({
++      id: `fmah_${row.id}`,
++      action,
++      actionLabel: platformOpsAuditActionLabels[action] ?? action,
++      actorName: row.display_name ?? "平台營運",
++      actorEmail: row.primary_email,
++      subjectType: "merchant-application",
++      subjectId: `${row.tenant_id}:${row.application_id}`,
++      detail: row.note,
++      createdAt: asIso(row.occurred_at)!,
++      proxy: false,
++      via: "operator",
++      before: null,
++      after: null,
++      targetTenantId: row.tenant_id,
++      targetSchoolName: row.tenant_name,
++    }));
+   }
+ 
+   private async loadAuditRecords(tenantId?: string): Promise<PlatformOpsAuditRow[]> {
+@@ -995,6 +1256,14 @@ export class PlatformOpsService {
+     }));
+   }
+ 
++  private async requireOpsTenant(tenantId: string): Promise<void> {
++    const tenant = await this.db.query(
++      `SELECT 1 FROM tenants WHERE id = $1 AND id <> 'campus-demo'`,
++      [tenantId],
++    );
++    if (!tenant.rows[0]) throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++  }
++
+   private async requireActivePlatformAccount(platformAccountId: string): Promise<void> {
+     const result = await this.db.query(
+       `SELECT 1 FROM platform_accounts WHERE id = $1 AND state = 'active'`,
+@@ -1023,6 +1292,22 @@ function asIso(value: string | Date | null): string | null {
+   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+ }
+ 
++/** 兩邊都已經是新的在前；合併後維持新的在前，筆數上限和原本一樣。 */
++function mergeAuditRecords(
++  records: PlatformOpsAuditRow[],
++  filings: PlatformOpsAuditRow[],
++): PlatformOpsAuditRow[] {
++  if (filings.length === 0) return records;
++  const merged: PlatformOpsAuditRow[] = [];
++  let recordIndex = 0;
++  let filingIndex = 0;
++  while (recordIndex < records.length && filingIndex < filings.length) {
++    if (records[recordIndex]!.createdAt >= filings[filingIndex]!.createdAt) merged.push(records[recordIndex++]!);
++    else merged.push(filings[filingIndex++]!);
++  }
++  return [...merged, ...records.slice(recordIndex), ...filings.slice(filingIndex)].slice(0, 200);
++}
++
+ function parseAuditVia(value: string | null, proxy: boolean): PlatformOpsAuditVia {
+   if (value && (platformOpsAuditViaValues as readonly string[]).includes(value)) {
+     return value as PlatformOpsAuditVia;
+@@ -1102,6 +1387,100 @@ function projectMerchantCatalog(row: MerchantLocationRow): PlatformOpsMerchantCa
+   };
+ }
+ 
++type PartnerLeadRow = {
++  id: string;
++  school_name: string;
++  store_name: string;
++  contact: string;
++  note: string;
++  created_at: string | Date;
++  decision_action: string | null;
++  decided_at: string | Date | null;
++};
++
++/**
++ * 公開留資加上它的審核結果。留資表沒有審核欄位，結果讀的是審核當下寫的那筆稽核紀錄；
++ * 稽核紀錄用對外代號記這筆留資，所以這裡把存的代號換成對外的寫法再對。
++ */
++const partnerLeadSelect = `SELECT lead.id, lead.school_name, lead.store_name, lead.contact, lead.note, lead.created_at,
++              decision.action AS decision_action, decision.created_at AS decided_at
++         FROM merchant_partner_interest lead
++         LEFT JOIN (
++           SELECT DISTINCT ON (audit.subject_id) audit.subject_id, audit.action, audit.created_at
++             FROM platform_ops_audit audit
++            WHERE audit.subject_type = 'merchant-interest'
++              AND audit.action IN ('merchant-interest-approve', 'merchant-interest-reject')
++            ORDER BY audit.subject_id, audit.created_at ASC, audit.id ASC
++         ) decision
++           ON decision.subject_id = CASE
++             WHEN lead.id ~ '^mpi_[0-9a-f]{32}$'
++             THEN 'mpi_' || substr(lead.id, 5, 8) || '-' || substr(lead.id, 13, 4) || '-'
++               || substr(lead.id, 17, 4) || '-' || substr(lead.id, 21, 4) || '-' || substr(lead.id, 25, 12)
++             ELSE lead.id
++           END`;
++
++/**
++ * 同一筆留資有兩種代號寫法：公開表單存的是 `mpi_` 加 32 個十六進位字元，
++ * 審核網址認的是 `mpi_` 加 36 個字元。對外一律用後者（同樣的字元切成 8-4-4-4-12），
++ * 既有的網址格式不用改，也能原樣換回存的那一個。
++ */
++function partnerLeadPublicId(storedId: string): string {
++  const match = /^mpi_([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/u.exec(storedId);
++  return match ? `mpi_${match.slice(1).join("-")}` : storedId;
++}
++
++function partnerLeadStoredId(publicId: string): string {
++  const match = /^mpi_([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/u.exec(publicId);
++  return match ? `mpi_${match.slice(1).join("")}` : publicId;
++}
++
++/**
++ * 留資表單只有一格「信箱或電話」。看起來是信箱就放信箱欄，不是就放聯絡人欄；
++ * 另一欄留空，不把同一段字抄兩次，也不把電話說成信箱。
++ */
++function projectPartnerLead(row: PartnerLeadRow): PlatformOpsMerchantInterest {
++  const contact = row.contact.trim();
++  const isEmail = /^[^\s@]+@[^\s@]+$/u.test(contact);
++  const state = row.decision_action === "merchant-interest-approve"
++    ? "approved"
++    : row.decision_action === "merchant-interest-reject" ? "rejected" : "submitted";
++  return {
++    id: partnerLeadPublicId(row.id),
++    brandName: row.store_name,
++    schoolName: row.school_name,
++    contactName: isEmail ? "" : contact,
++    contactEmail: isEmail ? contact : "",
++    note: row.note,
++    state,
++    createdAt: asIso(row.created_at)!,
++    decidedAt: state === "submitted" ? null : asIso(row.decided_at),
++  };
++}
++
++/**
++ * 兩個來源各自已經照「還沒審的在前、先來的在前」排好，這裡只做合併，
++ * 所以原本那張表裡的列彼此的先後不會因為多了公開留資而改變。
++ */
++function mergeMerchantInterest(
++  stored: PlatformOpsMerchantInterest[],
++  leads: PlatformOpsMerchantInterest[],
++): PlatformOpsMerchantInterest[] {
++  const rank = (row: PlatformOpsMerchantInterest) => (row.state === "submitted" ? 0 : 1);
++  const comesFirst = (left: PlatformOpsMerchantInterest, right: PlatformOpsMerchantInterest) => {
++    if (rank(left) !== rank(right)) return rank(left) < rank(right);
++    if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt;
++    return left.id <= right.id;
++  };
++  const merged: PlatformOpsMerchantInterest[] = [];
++  let storedIndex = 0;
++  let leadIndex = 0;
++  while (storedIndex < stored.length && leadIndex < leads.length) {
++    if (comesFirst(stored[storedIndex]!, leads[leadIndex]!)) merged.push(stored[storedIndex++]!);
++    else merged.push(leads[leadIndex++]!);
++  }
++  return [...merged, ...stored.slice(storedIndex), ...leads.slice(leadIndex)];
++}
++
+ function projectSchoolPerson(input: {
+   personId: string;
+   displayName: string;
+@@ -1159,25 +1538,7 @@ async function resolveSchoolPerson(
+     };
+   }
+ 
+-  const account = await tx.query<{ id: string; display_name: string; primary_email: string | null }>(
+-    `SELECT account.id, account.display_name, account.primary_email
+-       FROM platform_accounts account
+-      WHERE account.state = 'active'
+-        AND (
+-          lower(account.primary_email) = $1
+-          OR EXISTS (
+-            SELECT 1 FROM platform_account_credentials credential
+-             WHERE credential.platform_account_id = account.id
+-               AND credential.state = 'active'
+-               AND credential.email_verified = true
+-               AND lower(credential.email_at_registration) = $1
+-          )
+-        )
+-      ORDER BY account.created_at ASC, account.id ASC
+-      LIMIT 1`,
+-    [input.email],
+-  );
+-  const platformAccount = account.rows[0];
++  const platformAccount = await findActivePlatformAccountByEmail(tx, input.email);
+   if (!platformAccount) {
+     throw new DomainError(
+       "SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND",
+@@ -1223,6 +1584,35 @@ async function resolveSchoolPerson(
+   };
+ }
+ 
++/**
++ * 用登入信箱找一般帳號：帳號的主要信箱，或任一個還有效、信箱驗證過的登入方式。
++ * 加人和代店家送件都靠這一個查法，所以「對方要先用 Google 登入一次」在兩邊是同一件事。
++ */
++async function findActivePlatformAccountByEmail(
++  executor: { query: CampusDatabase["query"] },
++  email: string,
++): Promise<{ id: string; display_name: string; primary_email: string | null } | null> {
++  const account = await executor.query<{ id: string; display_name: string; primary_email: string | null }>(
++    `SELECT account.id, account.display_name, account.primary_email
++       FROM platform_accounts account
++      WHERE account.state = 'active'
++        AND (
++          lower(account.primary_email) = $1
++          OR EXISTS (
++            SELECT 1 FROM platform_account_credentials credential
++             WHERE credential.platform_account_id = account.id
++               AND credential.state = 'active'
++               AND credential.email_verified = true
++               AND lower(credential.email_at_registration) = $1
++          )
++        )
++      ORDER BY account.created_at ASC, account.id ASC
++      LIMIT 1`,
++    [email],
++  );
++  return account.rows[0] ?? null;
++}
++
+ async function ensureLegacySchoolPerson(
+   tx: SqlExecutor,
+   tenantId: string,
+diff --git a/apps/api/src/accounts/school-onboarding-service.ts b/apps/api/src/accounts/school-onboarding-service.ts
+index afa7ada..8cd7937 100644
+--- a/apps/api/src/accounts/school-onboarding-service.ts
++++ b/apps/api/src/accounts/school-onboarding-service.ts
+@@ -1,4 +1,4 @@
+-import { randomUUID } from "node:crypto";
++import { createHash, randomUUID } from "node:crypto";
+ import {
+   defaultSchoolOpsModules,
+   isSchoolEmailDomainShape,
+@@ -10,6 +10,7 @@ import {
+   schoolOnboardingOperatorHonesty,
+   schoolOpsLifecycleLabels,
+   schoolProvisionedOpenCopy,
++  schoolReopenedCopy,
+   type DecideSchoolOnboardingApplicationInput,
+   type PlatformOpsSchoolRow,
+   type SchoolOnboardingApplicationProjection,
+@@ -22,6 +23,7 @@ import { DomainError } from "../domain-error";
+ import type { AuthActor } from "../auth";
+ import type { PlatformActor } from "./platform-account-service";
+ import {
++  assertCanReadSchool,
+   assertCanWriteSchool,
+   assertOperatorOpenedSchoolProxy,
+   insertSchoolOpsAudit,
+@@ -486,6 +488,90 @@ export class SchoolOnboardingService {
+     return { tenantId: result.tenantId, tenantState: "suspended" };
+   }
+ 
++  /**
++   * 把關閉中的學校重新開通。第一次開放（已建檔 → 開通）和關閉都照舊走 `changeTenantLifecycle`，
++   * 這裡只處理「關閉 → 開通」這一條路，不改原本兩個動作的任何判斷。
++   *
++   * 不另開資料表欄位：重送紀錄沿用開放那一類，識別碼前面加上 `reopen:` 再雜湊，
++   * 所以和第一次開放用過的識別碼不會互相當成重送；操作紀錄也沿用「開放學校」，
++   * 靠前後狀態（關閉 → 開通）分得出這一筆是重新開通。
++   */
++  async reopenTenant(
++    actor: PlatformActor,
++    tenantId: string,
++    input: { reason: string; idempotencyKey: string },
++  ): Promise<{ tenantId: string; tenantState: "open"; honestyNote: string }> {
++    await this.requirePlatformOperator(actor.platformAccountId);
++    const reason = input.reason.trim();
++    const idempotencyKey = input.idempotencyKey.trim();
++    if (reason.length < 5 || reason.length > 1000) {
++      throw new DomainError("SCHOOL_ONBOARDING_DECISION_REASON_INVALID", "請寫下至少 5 字的審核理由。", 422);
++    }
++    if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
++      throw new DomainError("SCHOOL_ONBOARDING_IDEMPOTENCY_INVALID", "重試識別碼格式不正確。", 422);
++    }
++    if (tenantId === "campus-demo") {
++      throw new DomainError("SCHOOL_TENANT_DEMO_FORBIDDEN", "示範校園不能用這台操作開通或關閉。", 409);
++    }
++    const storedKey = `reopen:${createHash("sha256").update(idempotencyKey).digest("hex")}`;
++    const reopened = { tenantId, tenantState: "open" as const, honestyNote: schoolReopenedCopy };
++
++    return this.db.transaction(async (tx) => {
++      // 先鎖住學校再看是不是重送：兩個一樣的請求同時到，後到的那個會看到前一個留下的紀錄。
++      const locked = await tx.query<{ id: string; state: string }>(
++        `SELECT id, state FROM tenants WHERE id = $1 FOR UPDATE`,
++        [tenantId],
++      );
++      const row = locked.rows[0];
++      if (!row) {
++        throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++      }
++      const replay = await tx.query(
++        `SELECT 1 FROM school_tenant_lifecycle_idempotency
++          WHERE platform_account_id = $1 AND tenant_id = $2 AND action = 'open' AND idempotency_key = $3`,
++        [actor.platformAccountId, tenantId, storedKey],
++      );
++      if (replay.rows[0]) return reopened;
++      if (row.state !== "suspended") {
++        throw new DomainError(
++          "SCHOOL_TENANT_REOPEN_STATE_INVALID",
++          "只有已關閉的學校可以重新開通。",
++          409,
++        );
++      }
++
++      await tx.query(`UPDATE tenants SET state = 'open' WHERE id = $1`, [tenantId]);
++      await tx.query(
++        `INSERT INTO school_tenant_lifecycle_idempotency
++           (platform_account_id, tenant_id, action, idempotency_key)
++         VALUES ($1,$2,'open',$3)`,
++        [actor.platformAccountId, tenantId, storedKey],
++      );
++      await tx.query(
++        `INSERT INTO platform_ops_audit
++           (id, actor_platform_account_id, action, subject_type, subject_id, detail,
++            before_state, after_state)
++         VALUES ($1,$2,'school-open','tenant',$3,$4,$5::jsonb,$6::jsonb)`,
++        [
++          `poa_${randomUUID()}`,
++          actor.platformAccountId,
++          tenantId,
++          reason,
++          JSON.stringify({ lifecycle: "suspended" }),
++          JSON.stringify({ lifecycle: "open" }),
++        ],
++      );
++      return reopened;
++    });
++  }
++
++  /** 單一所學校現在的樣子。平台營運可以看任何一所；學校管理員只看得到自己那一所。 */
++  async getOpsSchool(actor: PlatformActor, tenantId: string): Promise<{ school: PlatformOpsSchoolRow }> {
++    const access = await resolvePlatformSchoolOpsAccess(this.db, actor, tenantId);
++    assertCanReadSchool(access, tenantId);
++    return { school: await this.loadOpsSchool(tenantId) };
++  }
++
+   async updateSchoolProfile(
+     actor: PlatformActor,
+     tenantId: string,
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index 210cfa5..e276400 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -5,6 +5,7 @@ import { StaffRoleAdministrationService } from "./accounts/staff-role-administra
+ import {
+   StaffRoleGrantRequestSchema,
+   StaffRoleRevokeRequestSchema,
++  platformOpsCapabilities,
+   staffRoleFamilies,
+ } from "@campus/contracts";
+ import cors from "@fastify/cors";
+@@ -2404,6 +2405,13 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+     idempotencyKey: z.string().trim().min(8).max(100),
+   });
+ 
++  // 這一版後端實際做好的營運操作。前端照這份清單決定要不要顯示對應的按鈕，
++  // 不用對每一條路徑試一次；每一項真正能不能做，仍然由那一條路徑自己的權限決定。
++  app.get("/v1/auth/platform/ops/capabilities", async (request) => {
++    await platformAccounts.resolveSession(request.headers.authorization);
++    return { capabilities: [...platformOpsCapabilities] };
++  });
++
+   app.get("/v1/auth/platform/ops/schools", async (request) => {
+     const actor = await platformAccounts.resolveSession(request.headers.authorization);
+     const query = z.object({
+@@ -2412,6 +2420,35 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+     return schoolOnboarding.listOpsSchools(actor, query.q);
+   });
+ 
++  app.get("/v1/auth/platform/ops/schools/:tenantId", async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ tenantId: opsTenantId }).parse(request.params);
++    return schoolOnboarding.getOpsSchool(actor, params.tenantId);
++  });
++
++  app.get("/v1/auth/platform/ops/schools/:tenantId/merchants", async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ tenantId: opsTenantId }).parse(request.params);
++    return platformOps.listSchoolMerchants(actor, params.tenantId);
++  });
++
++  app.get("/v1/auth/platform/ops/schools/:tenantId/merchant-onboarding", async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ tenantId: opsTenantId }).parse(request.params);
++    return platformOps.getMerchantOnboarding(actor, params.tenantId);
++  });
++
++  app.post("/v1/auth/platform/ops/schools/:tenantId/merchant-onboarding", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ tenantId: opsTenantId }).parse(request.params);
++    const body = z.object({
++      open: z.boolean(),
++      note: z.string().trim().max(400).optional(),
++      idempotencyKey: z.string().trim().min(8).max(100),
++    }).parse(request.body);
++    return platformOps.setMerchantOnboarding(actor, params.tenantId, body);
++  });
++
+   app.post("/v1/auth/platform/ops/schools/:tenantId/open", publicAuthRateLimit, async (request) => {
+     const actor = await platformAccounts.resolveSession(request.headers.authorization);
+     const params = z.object({ tenantId: opsTenantId }).parse(request.params);
+@@ -2424,6 +2461,12 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+     return schoolOnboarding.suspendTenant(actor, params.tenantId, opsReasonBody.parse(request.body));
+   });
+ 
++  app.post("/v1/auth/platform/ops/schools/:tenantId/reopen", publicAuthRateLimit, async (request) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const params = z.object({ tenantId: opsTenantId }).parse(request.params);
++    return schoolOnboarding.reopenTenant(actor, params.tenantId, opsReasonBody.parse(request.body));
++  });
++
+   app.post("/v1/auth/platform/ops/schools/:tenantId/profile", publicAuthRateLimit, async (request) => {
+     const actor = await platformAccounts.resolveSession(request.headers.authorization);
+     const params = z.object({ tenantId: opsTenantId }).parse(request.params);
+@@ -2563,6 +2606,47 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+     return platformOps.decideMerchantInterest(actor, params.interestId, body);
+   });
+ 
++  // 欄位和店家自己送件（/v1/auth/platform/merchant-applications）相同，
++  // 多一個 applicantEmail：這筆申請要掛在哪一個店家帳號底下。
++  app.post("/v1/auth/platform/ops/merchants/applications/on-behalf", publicAuthRateLimit, async (request, reply) => {
++    const actor = await platformAccounts.resolveSession(request.headers.authorization);
++    const body = z.object({
++      tenantId: opsTenantId,
++      applicantEmail: z.string().trim().email().max(200),
++      idempotencyKey: z.string().trim().min(8).max(100),
++      businessKind: z.enum(["company", "sole-proprietor", "campus-stall", "other"]),
++      legalName: z.string().trim().min(1).max(200),
++      brandName: z.string().trim().min(1).max(200),
++      businessRegistrationNumber: z.string().trim().min(3).max(40).optional(),
++      foodBusinessRegistrationNumber: z.string().trim().min(3).max(60).optional(),
++      contactName: z.string().trim().min(1).max(120),
++      contactEmail: z.string().trim().email().max(254),
++      contactPhone: z.string().trim().min(6).max(30),
++      locationName: z.string().trim().min(1).max(200),
++      operatingAddress: z.string().trim().min(3).max(300),
++      campusId: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/u),
++      serviceModes: z.array(z.enum(["pickup", "dine-in", "delivery"])).min(1).max(3)
++        .refine((items) => new Set(items).size === items.length, "服務方式不可重複"),
++    }).parse(request.body);
++    return reply.status(201).send(await platformOps.submitMerchantApplicationOnBehalf(actor, {
++      tenantId: body.tenantId,
++      applicantEmail: body.applicantEmail,
++      idempotencyKey: body.idempotencyKey,
++      businessKind: body.businessKind,
++      legalName: body.legalName,
++      brandName: body.brandName,
++      ...(body.businessRegistrationNumber ? { businessRegistrationNumber: body.businessRegistrationNumber } : {}),
++      ...(body.foodBusinessRegistrationNumber ? { foodBusinessRegistrationNumber: body.foodBusinessRegistrationNumber } : {}),
++      contactName: body.contactName,
++      contactEmail: body.contactEmail,
++      contactPhone: body.contactPhone,
++      locationName: body.locationName,
++      operatingAddress: body.operatingAddress,
++      campusId: body.campusId,
++      serviceModes: body.serviceModes,
++    }));
++  });
++
+   app.post("/v1/auth/platform/ops/merchants/applications/:tenantId/:applicationId/decision", publicAuthRateLimit, async (request) => {
+     const actor = await platformAccounts.resolveSession(request.headers.authorization);
+     const params = z.object({
+diff --git a/apps/api/src/food/food-merchant-onboarding-service.ts b/apps/api/src/food/food-merchant-onboarding-service.ts
+index f0b005b..75640ec 100644
+--- a/apps/api/src/food/food-merchant-onboarding-service.ts
++++ b/apps/api/src/food/food-merchant-onboarding-service.ts
+@@ -24,6 +24,12 @@ export interface MerchantApplicationInput {
+   serviceModes: Array<"pickup" | "dine-in" | "delivery">;
+ }
+ 
++/** 申請歷程裡，標記「這筆是平台營運替店家送的」的原因代碼。 */
++export const merchantApplicationOnBehalfReasonCode = "platform-operator-on-behalf";
++
++/** 學校還沒有任何校區時，開放店家申請會先補上的那一個；代號與名稱沿用其他地方的慣例。 */
++const defaultCampus = { id: "main-campus", displayName: "主校區" } as const;
++
+ export interface MerchantReviewInput {
+   action: "start-review" | "request-information" | "approve" | "reject";
+   reasonCode: string;
+@@ -96,28 +102,129 @@ export class FoodMerchantOnboardingService {
+     return [...programs.values()];
+   }
+ 
++  /**
++   * 一所學校的店家進駐設定：有沒有開放、給申請人的說明，以及申請人可以選的校區。
++   * 校區的範圍和排序與 `listOpenPrograms` 相同，營運在這裡看到的就是申請人會看到的。
++   */
++  async readProgram(executor: SqlExecutor, tenantId: string): Promise<{
++    open: boolean;
++    note: string;
++    campuses: Array<{ id: string; name: string }>;
++  }> {
++    const policy = await executor.query<{ state: string; applicant_note: string }>(
++      `SELECT state, applicant_note FROM food_merchant_onboarding_policies WHERE tenant_id=$1`,
++      [tenantId],
++    );
++    const campuses = await executor.query<{ id: string; display_name: string }>(
++      `SELECT id, display_name FROM campuses
++        WHERE tenant_id=$1
++        ORDER BY display_name, id`,
++      [tenantId],
++    );
++    return {
++      open: policy.rows[0]?.state === "open",
++      note: policy.rows[0]?.applicant_note ?? "",
++      campuses: campuses.rows.map((row) => ({ id: row.id, name: row.display_name })),
++    };
++  }
++
++  /**
++   * 寫入進駐設定。要開放時，申請人一定得有校區可選、之後核准也只認使用中的校區：
++   * 學校一個校區都沒有就先補上「主校區」；有校區但全部停用，就明講缺什麼，不假裝開好了。
++   * 呼叫端負責權限、鎖住學校那一列與留下紀錄。
++   */
++  async saveProgram(
++    executor: SqlExecutor,
++    tenantId: string,
++    next: { open: boolean; note: string },
++  ): Promise<{ createdCampusId: string | null }> {
++    let createdCampusId: string | null = null;
++    if (next.open) {
++      const campuses = await executor.query<{ status: string }>(
++        `SELECT status FROM campuses WHERE tenant_id=$1`,
++        [tenantId],
++      );
++      if (campuses.rows.length === 0) {
++        await executor.query(
++          `INSERT INTO campuses (tenant_id, id, display_name)
++           VALUES ($1, $2, $3)
++           ON CONFLICT (tenant_id, id) DO NOTHING`,
++          [tenantId, defaultCampus.id, defaultCampus.displayName],
++        );
++        createdCampusId = defaultCampus.id;
++      } else if (!campuses.rows.some((row) => row.status === "active")) {
++        throw new DomainError(
++          "FOOD_ONBOARDING_CAMPUS_REQUIRED",
++          "這所學校目前沒有使用中的校區，店家沒有校區可以選，還不能開放申請。",
++          409,
++        );
++      }
++    }
++    await executor.query(
++      `INSERT INTO food_merchant_onboarding_policies (tenant_id, state, applicant_note)
++       VALUES ($1, $2, $3)
++       ON CONFLICT (tenant_id) DO UPDATE
++         SET state=EXCLUDED.state, applicant_note=EXCLUDED.applicant_note, updated_at=now()`,
++      [tenantId, next.open ? "open" : "closed", next.note],
++    );
++    return { createdCampusId };
++  }
++
+   async submit(actor: PlatformActor, input: MerchantApplicationInput) {
+     await this.requirePlatformAccount(actor.platformAccountId);
++    return this.createApplication(actor.platformAccountId, input, null);
++  }
++
++  /**
++   * 平台營運替店家送件。申請屬於店家的帳號，歷程記下實際送件的是哪一位營運。
++   *
++   * 學校有沒有開放店家申請擋的是「店家自己從外面申請」，不擋營運代辦；
++   * 但學校本身要還在服務中，選的校區也要是使用中的，否則之後根本核准不了。
++   * 重送用的識別碼算進營運自己的名下，不會和店家自己送件時用的撞在一起。
++   */
++  async submitOnBehalf(
++    operator: PlatformActor,
++    applicantPlatformAccountId: string,
++    input: MerchantApplicationInput,
++    note: string,
++  ) {
++    await this.requirePlatformOperator(operator.platformAccountId);
++    const idempotencyKey = `onbehalf:${createHash("sha256")
++      .update(`${operator.platformAccountId}\u0000${input.idempotencyKey}`)
++      .digest("hex")}`;
++    return this.createApplication(applicantPlatformAccountId, { ...input, idempotencyKey }, {
++      operatorPlatformAccountId: operator.platformAccountId,
++      note,
++    });
++  }
++
++  private async createApplication(
++    ownerPlatformAccountId: string,
++    input: MerchantApplicationInput,
++    onBehalf: { operatorPlatformAccountId: string; note: string } | null,
++  ) {
+     const requestSha256 = applicationRequestHash(input);
+     try {
+       return await this.db.transaction(async (tx) => {
+-        const campus = await tx.query<{ id: string; display_name: string }>(
+-          `SELECT campus.id, campus.display_name
+-             FROM food_merchant_onboarding_policies policy
+-             JOIN tenants tenant ON tenant.id=policy.tenant_id
+-             JOIN campuses campus ON campus.tenant_id=tenant.id AND campus.id=$2
+-            WHERE policy.tenant_id=$1 AND policy.state='open'
+-              AND tenant.state IN ('provisioned','open')
+-            FOR UPDATE OF policy`,
+-          [input.tenantId, input.campusId],
+-        );
++        const campus = onBehalf
++          ? await this.campusForOperatorFiling(tx, input.tenantId, input.campusId)
++          : await tx.query<{ id: string; display_name: string }>(
++            `SELECT campus.id, campus.display_name
++               FROM food_merchant_onboarding_policies policy
++               JOIN tenants tenant ON tenant.id=policy.tenant_id
++               JOIN campuses campus ON campus.tenant_id=tenant.id AND campus.id=$2
++              WHERE policy.tenant_id=$1 AND policy.state='open'
++                AND tenant.state IN ('provisioned','open')
++              FOR UPDATE OF policy`,
++            [input.tenantId, input.campusId],
++          );
+         if (!campus.rows[0]) throw new DomainError("FOOD_ONBOARDING_NOT_OPEN", "這個場域目前沒有開放店家進駐申請。", 404);
+ 
+         const existing = await tx.query<ApplicationRow>(
+           `SELECT * FROM food_merchant_applications
+             WHERE tenant_id=$1 AND platform_account_id=$2 AND idempotency_key=$3
+             FOR UPDATE`,
+-          [input.tenantId, actor.platformAccountId, input.idempotencyKey],
++          [input.tenantId, ownerPlatformAccountId, input.idempotencyKey],
+         );
+         if (existing.rows[0]) {
+           await this.assertIdempotentReplay(tx, existing.rows[0], requestSha256);
+@@ -133,7 +240,7 @@ export class FoodMerchantOnboardingService {
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'submitted')
+            ON CONFLICT (tenant_id,platform_account_id,idempotency_key) DO NOTHING
+            RETURNING *`,
+-          [input.tenantId, id, actor.platformAccountId, input.idempotencyKey, input.businessKind,
++          [input.tenantId, id, ownerPlatformAccountId, input.idempotencyKey, input.businessKind,
+             input.legalName, input.brandName, input.businessRegistrationNumber ?? null,
+             input.foodBusinessRegistrationNumber ?? null, input.contactName, input.contactEmail,
+             input.contactPhone, input.locationName, input.operatingAddress, campus.rows[0].display_name,
+@@ -143,13 +250,24 @@ export class FoodMerchantOnboardingService {
+           const replay = await tx.query<ApplicationRow>(
+             `SELECT * FROM food_merchant_applications
+               WHERE tenant_id=$1 AND platform_account_id=$2 AND idempotency_key=$3`,
+-            [input.tenantId, actor.platformAccountId, input.idempotencyKey],
++            [input.tenantId, ownerPlatformAccountId, input.idempotencyKey],
+           );
+           if (!replay.rows[0]) throw new DomainError("FOOD_MERCHANT_APPLICATION_RETRY", "申請正在處理中，請稍後再試。", 409);
+           await this.assertIdempotentReplay(tx, replay.rows[0], requestSha256);
+           return applicationProjection(replay.rows[0]);
+         }
+-        await this.recordHistory(tx, input.tenantId, id, "platform-account", actor.platformAccountId, null, "submitted", 1, null);
++        await this.recordHistory(
++          tx,
++          input.tenantId,
++          id,
++          "platform-account",
++          onBehalf?.operatorPlatformAccountId ?? ownerPlatformAccountId,
++          null,
++          "submitted",
++          1,
++          onBehalf ? merchantApplicationOnBehalfReasonCode : null,
++          onBehalf?.note ?? "",
++        );
+         return applicationProjection(inserted.rows[0]!);
+       });
+     } catch (error) {
+@@ -160,6 +278,28 @@ export class FoodMerchantOnboardingService {
+     }
+   }
+ 
++  private async campusForOperatorFiling(
++    executor: SqlExecutor,
++    tenantId: string,
++    campusId: string,
++  ): Promise<{ rows: Array<{ id: string; display_name: string }> }> {
++    const tenant = await executor.query<{ state: string }>(
++      `SELECT state FROM tenants WHERE id=$1`,
++      [tenantId],
++    );
++    if (!tenant.rows[0]) throw new DomainError("SCHOOL_TENANT_NOT_FOUND", "找不到這所學校。", 404);
++    if (tenant.rows[0].state !== "provisioned" && tenant.rows[0].state !== "open") return { rows: [] };
++    const campus = await executor.query<{ id: string; display_name: string }>(
++      `SELECT id, display_name FROM campuses
++        WHERE tenant_id=$1 AND id=$2 AND status='active'`,
++      [tenantId, campusId],
++    );
++    if (!campus.rows[0]) {
++      throw new DomainError("FOOD_MERCHANT_CAMPUS_UNAVAILABLE", "申請的校區目前無法使用，請重新確認後再處理。", 409);
++    }
++    return campus;
++  }
++
+   async listOwn(actor: PlatformActor) {
+     await this.requirePlatformAccount(actor.platformAccountId);
+     const rows = await this.db.query<ApplicationRow>(
+diff --git a/packages/contracts/src/platform-ops.test.ts b/packages/contracts/src/platform-ops.test.ts
+index 148d2d7..5ba776f 100644
+--- a/packages/contracts/src/platform-ops.test.ts
++++ b/packages/contracts/src/platform-ops.test.ts
+@@ -3,8 +3,10 @@ import { platformOperatorDeskEntrances } from "./platform-home-persona";
+ import {
+   isPlatformOpsNavId,
+   platformOpsAffiliationHref,
++  platformOpsAuditActionLabels,
+   platformOpsAuditDiffCopy,
+   platformOpsAuditViaLabels,
++  platformOpsCapabilities,
+   platformOpsGuestLoginHref,
+   platformOpsHubLinks,
+   platformOpsLoginPath,
+@@ -22,6 +24,7 @@ import {
+   schoolOpsModuleLabels,
+   schoolOpsPersonRoleLabels,
+   schoolProvisionedOpenCopy,
++  schoolReopenedCopy,
+ } from "./platform-ops";
+ 
+ describe("platform ops shell contracts", () => {
+@@ -133,6 +136,23 @@ describe("platform ops shell contracts", () => {
+     );
+   });
+ 
++  it("names the admin operations a console may offer, and how they read in the record", () => {
++    expect([...platformOpsCapabilities]).toEqual([
++      "school-reopen",
++      "school-detail",
++      "school-merchants",
++      "merchant-onboarding",
++      "merchant-application-on-behalf",
++      "merchant-interest-leads",
++    ]);
++    expect(new Set(platformOpsCapabilities).size).toBe(platformOpsCapabilities.length);
++    expect(platformOpsAuditActionLabels["merchant-application-on-behalf"]).toBe("代店家送件");
++    // 重新開通講得出兩件事：學生又找得到學校，以及關閉時收回的東西不會自己回來。
++    expect(schoolReopenedCopy).toContain("找校");
++    expect(schoolReopenedCopy).toContain("不會自動恢復");
++    expect(schoolReopenedCopy).not.toBe(schoolProvisionedOpenCopy);
++  });
++
+   it("lands operators on the ops shell instead of the merchant kitchen", () => {
+     expect(resolvePlatformOperatorPostLoginPath({
+       returnPath: "/",
+diff --git a/packages/contracts/src/platform-ops.ts b/packages/contracts/src/platform-ops.ts
+index 0822660..8ee7ace 100644
+--- a/packages/contracts/src/platform-ops.ts
++++ b/packages/contracts/src/platform-ops.ts
+@@ -128,6 +128,24 @@ export const schoolProvisionedOpenCopy =
+ 
+ export const schoolOpsEmptyCopy = "目前沒有待處理的學校。";
+ 
++/**
++ * 平台管理這一版真的做得到的擴充操作。管理畫面拿這份清單決定要不要顯示對應的按鈕；
++ * 沒列在這裡的，就當作這一版還不能做。
++ */
++export const platformOpsCapabilities = [
++  "school-reopen",
++  "school-detail",
++  "school-merchants",
++  "merchant-onboarding",
++  "merchant-application-on-behalf",
++  "merchant-interest-leads",
++] as const;
++
++export type PlatformOpsCapability = (typeof platformOpsCapabilities)[number];
++
++export const schoolReopenedCopy =
++  "重新開通後，學生在找校又看得到這所學校。關閉時收回的課班授權不會自動恢復。";
++
+ export const platformOpsPeopleHonesty =
+   "可以隨時再加一位老師或職員。還沒有管理員時，第一位要先設成學校管理員。已經有管理員後，才可以再加學校職員。不會蓋掉現有的人。核准學校時仍然不會自動把申請人設成管理員。";
+ 
+@@ -175,6 +193,7 @@ export const platformOpsAuditActionLabels: Record<string, string> = {
+   "merchant-interest-reject": "拒絕店家意向",
+   "merchant-application-approve": "核准店家進件",
+   "merchant-application-reject": "拒絕店家進件",
++  "merchant-application-on-behalf": "代店家送件",
+ };
+ 
+ export type PlatformOpsSchoolRow = {
+@@ -256,6 +275,16 @@ export type PlatformOpsMerchantApplication = {
+   submittedAt: string;
+ };
+ 
++/** 一所學校現在開不開放店家申請，以及申請時可以選的校區。 */
++export type PlatformOpsMerchantOnboarding = {
++  tenantId: string;
++  /** 店家現在送不送得出申請。學校關閉期間一律是 false；設定會留著，重新開通後照舊生效。 */
++  open: boolean;
++  /** 給申請人看的說明。 */
++  note: string;
++  campuses: Array<{ id: string; name: string }>;
++};
++
+ export const platformOpsAuditViaValues = ["proxy", "school_admin", "operator"] as const;
+ 
+ export type PlatformOpsAuditVia = (typeof platformOpsAuditViaValues)[number];
+diff --git a/packages/contracts/src/user-facing-api-error.test.ts b/packages/contracts/src/user-facing-api-error.test.ts
+index f18b5f1..ee06759 100644
+--- a/packages/contracts/src/user-facing-api-error.test.ts
++++ b/packages/contracts/src/user-facing-api-error.test.ts
+@@ -58,6 +58,10 @@ describe("user-facing service errors", () => {
+     [{ status: 404, code: "FOOD_ONBOARDING_NOT_OPEN", message: "policy" }, "這個場域目前沒有開放店家進駐申請。"],
+     [{ status: 409, code: "FOOD_MERCHANT_APPLICATION_DUPLICATE", message: "unique" }, "這個營業主體已有進行中的申請，請先查看原申請。"],
+     [{ status: 409, code: "FOOD_MERCHANT_CAMPUS_UNAVAILABLE", message: "campus_id" }, "申請的校區目前無法使用，請重新確認後再處理。"],
++    [{ status: 409, code: "FOOD_ONBOARDING_SCHOOL_CLOSED", message: "tenant state" }, "這所學校目前是關閉的，要先重新開通，才能開放店家申請。"],
++    [{ status: 409, code: "FOOD_ONBOARDING_CAMPUS_REQUIRED", message: "campus status" }, "這所學校目前沒有使用中的校區，店家沒有校區可以選，還不能開放申請。"],
++    [{ status: 409, code: "SCHOOL_TENANT_REOPEN_STATE_INVALID", message: "tenant state" }, "只有已關閉的學校可以重新開通。"],
++    [{ status: 404, code: "MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND", message: "platform_accounts" }, "找不到這個信箱的一般帳號。請店家負責人先用 Google 登入一次，再替他送件。"],
+     [{ status: 404, code: "PERSON_NOT_FOUND", message: "person_id" }, "找不到這位使用者。"],
+     [{ status: 409, code: "SECTION_FULL", message: "seat_count" }, "這門課名額已滿。"],
+     [{ status: 409, code: "SCHEDULE_CONFLICT", message: "meeting_times" }, "課程時間與既有課表衝突。"],
+diff --git a/packages/contracts/src/user-facing-api-error.ts b/packages/contracts/src/user-facing-api-error.ts
+index 49e921a..3e63887 100644
+--- a/packages/contracts/src/user-facing-api-error.ts
++++ b/packages/contracts/src/user-facing-api-error.ts
+@@ -489,6 +489,9 @@ const codeMessages: Readonly<Record<string, string>> = {
+   ROSTER_PERSON_NOT_FOUND: "這個學生不在這場點名的課程名單裡。",
+   FOOD_NOT_IN_SCHOOL: identityInSchoolServiceDeniedCopy,
+   FOOD_ONBOARDING_NOT_OPEN: "這個場域目前沒有開放店家進駐申請。",
++  FOOD_ONBOARDING_SCHOOL_CLOSED: "這所學校目前是關閉的，要先重新開通，才能開放店家申請。",
++  FOOD_ONBOARDING_CAMPUS_REQUIRED: "這所學校目前沒有使用中的校區，店家沒有校區可以選，還不能開放申請。",
++  FOOD_ONBOARDING_NOTE_INVALID: "給店家的申請說明最多 400 字。",
+   FOOD_ONBOARDING_REVIEWER_REQUIRED: "你目前沒有這個場域的店家進駐審核權限。",
+   FOOD_MERCHANT_APPLICATION_RETRY: "申請正在處理中，請稍後查看，先不要重複送出。",
+   FOOD_MERCHANT_APPLICATION_DUPLICATE: "這個營業主體已有進行中的申請，請先查看原申請。",
+@@ -614,6 +617,7 @@ const codeMessages: Readonly<Record<string, string>> = {
+   SCHOOL_TENANT_NOT_FOUND: "找不到這所學校。",
+   SCHOOL_TENANT_OPEN_STATE_INVALID: "只有已建檔的學校可以開放，讓學生在找校看得到。",
+   SCHOOL_TENANT_SUSPEND_STATE_INVALID: "只有已開通的學校可以關閉。",
++  SCHOOL_TENANT_REOPEN_STATE_INVALID: "只有已關閉的學校可以重新開通。",
+   SCHOOL_TENANT_DEMO_FORBIDDEN: "示範校園不能用這台操作開通或關閉。",
+   SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND: "找不到這個一般帳號。請對方先用 Google 登入一次。",
+   SCHOOL_FIRST_TEACHER_EMAIL_INVALID: "請填寫正確的信箱。",
+@@ -634,6 +638,8 @@ const codeMessages: Readonly<Record<string, string>> = {
+   MERCHANT_INTEREST_NOT_FOUND: "找不到這筆店家意向。",
+   MERCHANT_INTEREST_ALREADY_DECIDED: "這筆店家意向已經審過了。",
+   MERCHANT_INTEREST_DECISION_INVALID: "店家意向只能核准或拒絕。",
++  MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND: "找不到這個信箱的一般帳號。請店家負責人先用 Google 登入一次，再替他送件。",
++  MERCHANT_APPLICANT_EMAIL_INVALID: "請填寫店家負責人的 Google 登入信箱。",
+   FOOD_MERCHANT_REVIEW_ACTION_INVALID: "平台審核只能核准或拒絕店家進件。",
+ 
+   // 選課端點進來的人根本沒有候補列，對他們講「從候補選上」是假的——而他們
