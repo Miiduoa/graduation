@@ -57,6 +57,9 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   const value = activeRead?.value ?? null;
   const error = activeRead?.error ?? '';
   const loading = activeRead?.loading ?? visible;
+  // A failed refresh can leave a useful read-only snapshot, but cannot
+  // confirm that its school action links are still current.
+  const schoolLinksDisabled = loading || Boolean(error);
   const canShowPersonalResults = !courseRole || courseRole === 'student';
   const [attempt, setAttempt] = useState(0);
   const [schoolPage, setVisit] = useState<{ scope: typeof scope; id: number; exam: TronClassExamItem } | null>(null);
@@ -185,6 +188,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
       {exams && value ? (
         <>
           <Text style={hint}>測驗更新時間：{time(value.fetchedAt)}</Text>
+          {error ? <Text style={body}>目前顯示上次讀取的測驗資料，重新讀取成功後才能開啟校方測驗。</Text> : null}
           {canShowPersonalResults && value.partial ? <Text style={body}>部分成績這次沒有讀到，請重新讀取或到玩課雲查看。</Text> : null}
           {exams.length === 0 && !loading ? <Text style={body}>這門課目前沒有測驗。</Text> : null}
           {exams.map((item) => (
@@ -198,11 +202,11 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
                 label={`${courseRole === 'student' && item.window === 'open' && item.attempted !== true
                   ? '到玩課雲作答' : '在玩課雲查看'}：${item.title}`}
                 variant="ghost"
-                disabled={loading}
+                disabled={schoolLinksDisabled}
                 onPress={() => {
                   // Cached rows may remain visible during a refresh, but their
                   // school links are not usable until the new scope is verified.
-                  if (!loading && canOpen()) setVisit({ scope, id: ++schoolVisit.current, exam: item });
+                  if (!schoolLinksDisabled && canOpen()) setVisit({ scope, id: ++schoolVisit.current, exam: item });
                 }}
               />
             </View>
