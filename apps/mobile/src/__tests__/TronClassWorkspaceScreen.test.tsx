@@ -2297,13 +2297,15 @@ it('reads the chosen course exams and own published score in the native workspac
       fetchedAt: '2026-11-18T00:00:00.000Z', partial: false, exams: [{
         id: 44, courseId: 10, courseName: '程式設計', title: '站內期末測驗', kind: 'exam',
         opensAt: null, closesAt: null, window: 'closed', attempted: true, attempts: 1,
-        score: '88', scoreStatus: 'available', href: 'https://tronclass.pu.edu.tw/course/10/content',
+        score: '88', scoreStatus: 'available', href: 'https://tronclass.pu.edu.tw/course/10/content', receipts: [{ id: 101, submittedAt: '2026-11-18T00:00:00.000Z', method: 'time-limit' }],
       }] }) : defaultRequest(path, context, input));
   const view = render(<TronClassWorkspaceScreen />);
   await chooseCourse(view);
   fireEvent.press(await view.findByRole('button', { name: '測驗' }));
   expect(await view.findByText('站內期末測驗')).toBeTruthy();
   expect(view.getByText(/TronClass 成績 88/)).toBeTruthy();
+  expect(view.getByText('校方交卷紀錄（1 筆）')).toBeTruthy();
+  expect(view.getByText(/時間到自動交卷.*101/)).toBeTruthy();
   expect(actions('exams')).toEqual([{ action: 'exams', courseId: 10, revision }]);
   fireEvent.press(view.getByRole('button', { name: '教材' }));
   expect(view.queryByText('站內期末測驗')).toBeNull();

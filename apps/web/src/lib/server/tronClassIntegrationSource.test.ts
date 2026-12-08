@@ -1,3 +1,4 @@
+import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
@@ -670,4 +671,19 @@ describe('standalone course exam read', () => {
     s.fetchExams.mockResolvedValueOnce({ ok: true, value: [{ ...exam, course_id: 999 }] });
     await expect(s.read('owner', { courseId: 101, revision: binding.revision })).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_SOURCE' });
   });
+});
+
+it('rejects forged receipt fields and duplicate IDs at the shared Web/native decoder', () => {
+  const receipt = { id: 7, submittedAt: '2026-11-18T00:00:00.000Z', method: 'time-limit' };
+  const exam = { id: 55, courseId: 101, courseName: '資料庫', title: '測驗', kind: 'exam',
+    opensAt: null, closesAt: null, window: 'closed', attempted: true, attempts: 1,
+    score: null, scoreStatus: 'unpublished', href: 'https://tronclass.pu.edu.tw/course/101/content' };
+  const payload = (receipts: unknown, attempted: boolean = true) => ({
+    kind: 'course-exams', courseId: 101, revision: 'a'.repeat(32), fetchedAt: '2026-11-18T00:00:00.000Z',
+    exams: [{ ...exam, attempted, receipts }], partial: false,
+  });
+  expect(decodeTronClassCourseExams(payload([receipt]), 101)?.exams[0].receipts).toEqual([receipt]);
+  expect(decodeTronClassCourseExams(payload([receipt, receipt]), 101)).toBeNull();
+  expect(decodeTronClassCourseExams(payload([{ ...receipt, score: 99 }]), 101)).toBeNull();
+  expect(decodeTronClassCourseExams(payload([receipt], false), 101)).toBeNull();
 });
