@@ -885,6 +885,46 @@ it('rejects a queued native exam retry after switching binding and deduplicates 
   expect(props.onAccessError).not.toHaveBeenCalled();
 });
 
+it.each(['client', 'binding'] as const)('does not refresh a retired native exam form on late close (%s)', async retired => {
+  let current = true;
+  let bindingCurrent = true;
+  const request = jest.fn(async () => courseExams as unknown);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => current, request, upload: jest.fn() });
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => bindingCurrent} onAccessError={onAccessError} />);
+  fireEvent.press(await view.findByRole('button', { name: '在玩課雲查看：期中測驗' }));
+  const close = view.UNSAFE_getByType(TronClassSchoolForm).props.onClose;
+  if (retired === 'client') current = false;
+  else bindingCurrent = false;
+  await act(async () => { close(); close(); });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+});
+
+it('revokes a native school visit immediately on refresh before queued callbacks run', async () => {
+  let finishRefresh!: (value: unknown) => void;
+  const request = jest.fn(async () => courseExams as unknown)
+    .mockResolvedValueOnce(courseExams)
+    .mockReturnValueOnce(new Promise<unknown>(resolve => { finishRefresh = resolve; }));
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => true} onAccessError={jest.fn()} />);
+  fireEvent.press(await view.findByRole('button', { name: '在玩課雲查看：期中測驗' }));
+  const { onClose, isCurrent } = view.UNSAFE_getByType(TronClassSchoolForm).props;
+  const retry = view.UNSAFE_getAllByType(AIButton).find(button => button.props.label === '重新讀取測驗')!.props.onPress;
+  expect(isCurrent()).toBe(true);
+  await act(async () => {
+    retry();
+    expect(isCurrent()).toBe(false);
+    onClose();
+  });
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await act(async () => { finishRefresh(courseExams); });
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 it('revokes a native exam school-page callback when the platform client is retired before rerender', async () => {
   let current = true;
   const request = jest.fn(async () => courseExams as unknown);

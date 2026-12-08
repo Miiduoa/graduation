@@ -234,6 +234,8 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
           if (!activeRead || liveRetryRead.current !== activeRead || !canOpen()) return;
           liveRetryRead.current = null;
           liveExamRead.current = null;
+          ++schoolVisit.current;
+          setVisit(null);
           setAttempt((count) => count + 1);
         }} />
       {visit ? (
@@ -247,8 +249,13 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
             if (schoolVisit.current !== visit.id) return;
             ++schoolVisit.current;
             setVisit(null);
+            // A late close may dismiss the form, but cannot read under a retired binding.
+            if (courseRole !== 'student' || !scope.client.isCurrent() || !bindingLive.current()) return;
+            // Retire the old actions synchronously, before the refresh commits.
+            liveRetryRead.current = null;
+            liveExamRead.current = null;
             // A finished attempt is read back from the school list, never assumed.
-            if (courseRole === 'student') setAttempt((count) => count + 1);
+            setAttempt((count) => count + 1);
           }} />
       ) : null}
     </AICard>
