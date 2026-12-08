@@ -32,7 +32,7 @@ class SchoolSessionFixtureContract(unittest.IsolatedAsyncioTestCase):
         request = route(body={'expectedRevision': checks.REVISION})
         await fixture.handle(request)
         request.fulfill.assert_awaited_once_with(status=403,
-            json={'error': 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED'})
+            json={'error': 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'schoolVerified': True})
         self.assertEqual(fixture.school_session_reads, [dict(tab=None,
             revision=checks.REVISION, status=403, error='TRONCLASS_CAMPUS_ROLE_UNVERIFIED')])
         self.assertFalse(fixture.actions)

@@ -178,7 +178,10 @@ class Fixture:
                 status, code = 409, 'TRONCLASS_BINDING_CHANGED'
             self.school_session_reads.append(dict(tab=tab.get('name'),
                 revision=body['expectedRevision'], status=status, error=code))
-            await route.fulfill(status=status, json=dict(error=code))
+            payload = dict(error=code)
+            if status == 403 and code == 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED':
+                payload['schoolVerified'] = True
+            await route.fulfill(status=status, json=payload)
         elif url.path == '/api/tronclass/agent-permissions':
             await route.fulfill(json=dict(revision=self.connection['revision'], version=None, updatedAt=None,
                 permissions=dict(readCourseData=False, downloadMaterials=False, prepareHomework=False)))

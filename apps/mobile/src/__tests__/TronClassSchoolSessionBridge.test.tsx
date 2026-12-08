@@ -3,6 +3,7 @@ import { sha256 } from 'js-sha256';
 import Constants from 'expo-constants';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { TronClassSchoolSessionBridge } from '../components/TronClassSchoolSessionBridge';
+import { readVerifiedTronClassSchoolAccount, TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 
 let mockAccount: string | null = 'a';
 let mockCurrentUser: null | { uid: string; getIdTokenResult: () => Promise<{ claims: Record<string, unknown> }> } = null;
@@ -99,14 +100,35 @@ test('a role verification failure offers a manual retry without re-binding', asy
   let failed = false;
   mockRequest.mockImplementation(async (path: string) => {
     if (path === 'tronclass') return connection;
-    if (!failed) { failed = true; throw Object.assign(new Error(), { code: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }); }
+    if (!failed) { failed = true; throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); }
     return receipt();
   });
   const view = render(<TronClassSchoolSessionBridge />);
   await view.findByText('學校帳號已連結，目前尚未取得學生或教師身分。');
   expect(mockSignIn).not.toHaveBeenCalled();
+  expect(readVerifiedTronClassSchoolAccount()).toMatchObject({
+    scopeKey: JSON.stringify(['a', 'context-a']), ownerKey: 'platform:a', bindingRevision: revision,
+  });
   fireEvent.press(view.getByRole('button', { name: '重新確認校園身分' }));
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+});
+
+test.each([
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined],
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false],
+  [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true],
+  [403, 'TRONCLASS_RECONNECT_REQUIRED', true],
+])('does not claim a linked school from incomplete proof (%s, %s, %s)', async (status, code, proof) => {
+  mockRequest.mockImplementation(async (path: string) => {
+    if (path === 'tronclass') return connection;
+    throw new TronClassSchoolSessionError(status, code, proof);
+  });
+  const view = render(<TronClassSchoolSessionBridge />);
+  await view.findByText('暫時無法確認校園身分，請重新確認。');
+  expect(view.queryByText(/學校帳號已連結/)).toBeNull();
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+  expect(mockSignIn).not.toHaveBeenCalled();
 });
 
 test.each([false, undefined])('does not call TronClass or show an alert when both App feature flags are %s', async enabled => {

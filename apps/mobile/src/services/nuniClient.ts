@@ -1,4 +1,5 @@
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import { TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
 import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
@@ -136,17 +137,17 @@ export async function nuniPublicRequest(path: string, signal?: AbortSignal): Pro
   );
 }
 
-function nuniBffFailure(value: unknown, status: number): never {
+function nuniBffFailure(value: unknown, status: number, schoolSession: boolean): never {
   const record = nuniRecord(value);
   const failure = typeof record.error === 'object' && record.error ? record.error : record;
   const code = typeof record.error === 'string' ? record.error : nuniRecord(failure).code;
-  throw new NuniError(
-    status,
-    typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code) ? code : 'REQUEST_FAILED',
-  );
+  const safeCode = typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code) ? code : 'REQUEST_FAILED';
+  throw schoolSession
+    ? new TronClassSchoolSessionError(status, safeCode, record.schoolVerified)
+    : new NuniError(status, safeCode);
 }
 
-async function parseNuniBffJson(response: Response): Promise<unknown> {
+async function parseNuniBffJson(response: Response, schoolSession = false): Promise<unknown> {
   const text = await response.text();
   if (text.length > 2_000_000) throw new NuniError(502, 'INVALID_RESPONSE');
   let value: unknown;
@@ -155,7 +156,7 @@ async function parseNuniBffJson(response: Response): Promise<unknown> {
   } catch {
     throw new NuniError(response.ok ? 502 : response.status, 'INVALID_RESPONSE');
   }
-  if (!response.ok) nuniBffFailure(value, response.status);
+  if (!response.ok) nuniBffFailure(value, response.status, schoolSession);
   return value;
 }
 
@@ -214,7 +215,7 @@ export async function nuniBffRequest(
           },
           ...(input ? { body: JSON.stringify(input) } : {}),
         });
-        return await parseNuniBffJson(response);
+        return await parseNuniBffJson(response, schoolSession);
       } catch (error) {
         if (error instanceof NuniError) throw error;
         throw new NuniError(0, signal?.aborted ? 'REQUEST_CANCELLED' : 'NETWORK_ERROR');

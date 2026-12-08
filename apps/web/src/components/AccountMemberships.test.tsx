@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sha256 } from 'js-sha256';
 import { NuniError } from '@campus/shared/src/nuni';
-import { prepareSchoolSessionUser, TronClassSchoolSessionController, type SchoolSessionUser } from '@campus/shared/src/tronClassSchoolSession';
+import { hasAdmittedTronClassSchoolSession, prepareSchoolSessionUser, TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionUser } from '@campus/shared/src/tronClassSchoolSession';
 import { AccountMemberships } from './AccountMemberships';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 
@@ -74,6 +74,86 @@ async function admittedSchool() {
   return scope;
 }
 
+async function verifiedSchoolAccount(proof: unknown = true) {
+  const scope = JSON.stringify(['account-a', 'context-a']);
+  const signIn = vi.fn(async (): Promise<SchoolSessionUser> => { throw new Error('An unknown role cannot sign in'); });
+  const controller = new TronClassSchoolSessionController({
+    currentUser: () => mocks.school.user, signIn,
+    signOut: async () => { mocks.school.user = null; },
+    verifyExisting: async () => false, refresh: async () => {}, changed: () => {},
+  });
+  controllers.push(controller);
+  controller.setScope({
+    key: scope, ownerKey: 'platform:account-a', isCurrent: () => true,
+    status: async () => ({ connected: true, revision: 'a'.repeat(32), account: 'private-school-account', expiresAt: new Date(Date.now() + 60_000).toISOString() }),
+    exchange: async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', proof); },
+  });
+  await controller.refresh(true);
+  return { scope, controller, signIn };
+}
+
+it('shows a verified school account with qualification pending without a Firebase identity or membership write', async () => {
+  const { scope, controller, signIn } = await verifiedSchoolAccount();
+  render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <AccountMemberships context="context-a" refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  await screen.findByRole('form', { name: '申請其他學校資格' });
+  expect(screen.getByText('靜宜大學')).toBeTruthy();
+  expect(screen.getByText('學校帳號已連結・已驗證')).toBeTruthy();
+  expect(screen.getByText('學生／教師資格待確認')).toBeTruthy();
+  expect(screen.queryByText(/沒有學校資格紀錄|private-school-account/)).toBeNull();
+  expect(hasAdmittedTronClassSchoolSession(mocks.school.user, scope)).toBe(false);
+  expect(signIn).not.toHaveBeenCalled();
+  expect(mocks.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
+  act(() => { controller.setScope(undefined); });
+  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
+  expect(screen.getByText('這個帳號目前沒有學校資格紀錄。')).toBeTruthy();
+});
+
+it.each(['owner', 'context'])('does not display the previous verified account in a new %s', async kind => {
+  const { scope } = await verifiedSchoolAccount();
+  const content = (key: string, context = 'context-a') => (
+    <SchoolSessionOwnerContext.Provider value={key}>
+      <AccountMemberships context={context} refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>
+  );
+  const view = render(content(scope));
+  await screen.findByText('學校帳號已連結・已驗證');
+  view.rerender(content(JSON.stringify([kind === 'owner' ? 'account-b' : 'account-a',
+    kind === 'context' ? 'context-b' : 'context-a']), kind === 'context' ? 'context-b' : 'context-a'));
+  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
+  await screen.findByRole('form', { name: '申請學校資格' });
+});
+
+it.each(['paused', 'expired'])('hides account-only verification when the platform reader is %s', async state => {
+  const { scope } = await verifiedSchoolAccount();
+  if (state === 'expired') mocks.request.mockRejectedValueOnce(new NuniError(401, 'SESSION_EXPIRED'));
+  render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <AccountMemberships context="context-a" paused={state === 'paused'} refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  if (state === 'expired') await screen.findByText('登入已失效或帳號已變更，學校資格已隱藏。');
+  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
+});
+
+it.each([false, undefined])('does not show an account verification badge without positive proof (%s)', async proof => {
+  const { scope } = await verifiedSchoolAccount(proof === undefined ? null : proof);
+  render(
+    <SchoolSessionOwnerContext.Provider value={scope}>
+      <AccountMemberships context="context-a" refreshAccount={refresh} />
+    </SchoolSessionOwnerContext.Provider>,
+  );
+  await screen.findByRole('form', { name: '申請學校資格' });
+  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
+});
+
 it('shows an admitted school identity even when the separate membership list is empty', async () => {
   const scope = await admittedSchool();
   render(
@@ -84,6 +164,7 @@ it('shows an admitted school identity even when the separate membership list is 
   await screen.findByRole('form', { name: '申請其他學校資格' });
   expect(screen.getByText('靜宜大學')).toBeTruthy();
   expect(screen.getByText('已連結・已驗證')).toBeTruthy();
+  expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
   expect(screen.queryByText(/沒有學校資格紀錄/)).toBeNull();
   expect(mocks.request).toHaveBeenCalledWith('memberships', 'context-a');
   expect(mocks.request.mock.calls.every((call) => call[2] === undefined)).toBe(true);

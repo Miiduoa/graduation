@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from 'js-sha256';
 import {
   canReadSchoolSession, hasAdmittedTronClassSchoolSession, parseTronClassSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending,
-  TronClassSchoolSessionController, type SchoolSessionScope, type SchoolSessionUser,
+  readVerifiedTronClassSchoolAccount, subscribeVerifiedTronClassSchoolAccount,
+  TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionScope, type SchoolSessionUser,
 } from '@campus/shared/src/tronClassSchoolSession';
 
 const revision = 'a'.repeat(32);
@@ -30,6 +31,7 @@ afterEach(async () => {
     await controller.refresh(true);
     controller.dispose();
   }
+  vi.useRealTimers();
 });
 function fixture(initial: SchoolSessionUser | null = null) {
   let current = initial;
@@ -163,13 +165,211 @@ describe('TronClass school session bridge', () => {
   it('treats an unknown campus role as connected but unverified, without retrying automatically', async () => {
     const f = fixture(user());
     const scope = f.scope('a');
-    scope.exchange = vi.fn(async () => { throw Object.assign(new Error(), { code: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }); });
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
     f.controller.setScope(scope);
     await f.controller.refresh(true);
     await f.controller.refresh();
     expect(scope.exchange).toHaveBeenCalledTimes(1);
     expect(f.current()).toBeNull();
     expect(f.changes.mock.lastCall?.[0].status).toBe('unverified');
+    expect(readVerifiedTronClassSchoolAccount()).toEqual({
+      schoolId: 'pu', scopeKey: 'a:context', ownerKey: 'platform:a', bindingRevision: revision,
+      qualification: 'unconfirmed', expiresAt: expect.any(Number),
+    });
+    expect(f.signIn).not.toHaveBeenCalled();
+    expect(hasAdmittedTronClassSchoolSession(f.current(), 'a:context')).toBe(false);
+  });
+
+  it.each([
+    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined],
+    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false],
+    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'true'],
+    [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true],
+    [403, 'TRONCLASS_RECONNECT_REQUIRED', true],
+  ])('does not claim a verified school account from incomplete proof (%s, %s, %s)', async (status, code, verified) => {
+    const f = fixture(user());
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(status, code, verified); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    expect(f.current()).toBeNull();
+    expect(f.signIn).not.toHaveBeenCalled();
+  });
+
+  it('does not accept a generic error carrying an unverified role as a verified account', async () => {
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw Object.assign(new Error(), {
+      status: 403, code: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true,
+    }); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    expect(f.changes.mock.lastCall?.[0].status).toBe('error');
+  });
+
+  it.each([null, 'not-a-date', new Date(0).toISOString()])('requires a reliable future binding expiry (%s)', async expiry => {
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.status = vi.fn(async () => ({ connected: true, revision, account: 'account-a', expiresAt: expiry }));
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    expect(f.changes.mock.lastCall?.[0].status).not.toBe('unverified');
+  });
+
+  it.each(['pause', 'logout', 'connection', 'refresh', 'dispose'])('synchronously clears verified account display and notice on %s', async event => {
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(readVerifiedTronClassSchoolAccount()).not.toBeNull();
+    scope.status = vi.fn(async () => ({ connected: false, revision: null, account: null, expiresAt: null }));
+    if (event === 'pause') f.controller.setScope(undefined);
+    if (event === 'logout') f.controller.setScope(null);
+    if (event === 'connection') f.controller.connectionChanged();
+    if (event === 'refresh') void f.controller.refresh(true);
+    if (event === 'dispose') f.controller.dispose();
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'idle', message: '' });
+    await f.controller.refresh();
+  });
+
+  it('does not republish a late role proof after the binding revision changes', async () => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => {
+      await late.promise;
+      throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true);
+    });
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    scope.status = vi.fn(async () => ({ connected: false, revision: 'b'.repeat(32), account: null, expiresAt: null }));
+    f.controller.connectionChanged();
+    await f.controller.refresh(true);
+    late.resolve(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    expect(f.changes.mock.lastCall?.[0].status).toBe('idle');
+    expect(f.signIn).not.toHaveBeenCalled();
+  });
+
+  it.each(['owner', 'context'])('ignores late proof after its %s is replaced', async kind => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const a = f.scope('a');
+    a.exchange = vi.fn(async () => {
+      await late.promise;
+      throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true);
+    });
+    f.controller.setScope(a);
+    await vi.waitFor(() => expect(a.exchange).toHaveBeenCalled());
+    const replacement = f.scope(kind === 'owner' ? 'b' : 'a');
+    if (kind === 'owner') f.setOwner('b');
+    else replacement.key = 'a:replacement';
+    replacement.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
+    f.controller.setScope(replacement);
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    await f.controller.refresh(true);
+    const snapshot = readVerifiedTronClassSchoolAccount();
+    expect(snapshot?.scopeKey).toBe(replacement.key);
+    late.resolve(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readVerifiedTronClassSchoolAccount()).toBe(snapshot);
+  });
+
+  it('does not let an older controller cleanup remove a replacement controller display', async () => {
+    const first = fixture();
+    const firstScope = first.scope('a');
+    firstScope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
+    first.controller.setScope(firstScope);
+    await first.controller.refresh(true);
+    const second = fixture();
+    const secondScope = second.scope('a');
+    secondScope.exchange = firstScope.exchange;
+    second.controller.setScope(secondScope);
+    await second.controller.refresh(true);
+    const snapshot = readVerifiedTronClassSchoolAccount();
+    first.controller.dispose();
+    expect(readVerifiedTronClassSchoolAccount()).toBe(snapshot);
+    expect(snapshot).not.toBeNull();
+  });
+
+  it.each(['pause', 'logout', 'connection', 'dispose'])('cannot publish a stale notice when a snapshot listener triggers %s', async event => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
+    const unsubscribe = subscribeVerifiedTronClassSchoolAccount(() => {
+      if (!readVerifiedTronClassSchoolAccount()) return;
+      scope.status = vi.fn(async () => ({ connected: false, revision: null, account: null, expiresAt: null }));
+      if (event === 'pause') f.controller.setScope(undefined);
+      if (event === 'logout') f.controller.setScope(null);
+      if (event === 'connection') f.controller.connectionChanged();
+      if (event === 'dispose') f.controller.dispose();
+    });
+    try {
+      f.controller.setScope(scope);
+      await f.controller.refresh(true);
+      await f.controller.refresh();
+      expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+      expect(f.changes.mock.calls.some(([state]) => state.status === 'unverified')).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(f.signIn).not.toHaveBeenCalled();
+    } finally { unsubscribe(); }
+  });
+
+  it('rejects account display proof that arrives after its binding expires', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    const pending = deferred<unknown>();
+    const started = deferred<void>();
+    scope.exchange = vi.fn(async () => {
+      started.resolve();
+      await pending.promise;
+      throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true);
+    });
+    f.controller.setScope(scope);
+    await started.promise;
+    await vi.advanceTimersByTimeAsync(10_001);
+    pending.resolve(null);
+    await f.controller.refresh(true);
+    expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([5_000, 100 * 365 * 86_400_000])('expires account display and notice without retrying (%s ms binding)', async bindingLifetime => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    const start = Date.now();
+    scope.status = vi.fn(async () => ({ connected: true, revision, account: 'account-a', expiresAt: new Date(start + bindingLifetime).toISOString() }));
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true); });
+    const notify = vi.fn();
+    const unsubscribe = subscribeVerifiedTronClassSchoolAccount(notify);
+    try {
+      f.controller.setScope(scope);
+      await f.controller.refresh(true);
+      const lifetime = Math.min(bindingLifetime, 600_000);
+      expect(readVerifiedTronClassSchoolAccount()?.expiresAt).toBe(start + lifetime);
+      await vi.advanceTimersByTimeAsync(lifetime - 1);
+      expect(readVerifiedTronClassSchoolAccount()).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+      expect(f.changes).toHaveBeenLastCalledWith({ status: 'idle', message: '' });
+      expect(scope.exchange).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(f.signIn).not.toHaveBeenCalled();
+    } finally { unsubscribe(); }
   });
 
   it('offers a manual retry after a transient failure and does not loop', async () => {

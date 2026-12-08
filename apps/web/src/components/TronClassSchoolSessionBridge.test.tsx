@@ -4,6 +4,7 @@ import { sha256 } from 'js-sha256';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
 import { TronClassIntegrationProvider } from './SchoolLmsReadonlyProvider';
 import { SchoolSessionNotice, SchoolSessionNoticeProvider } from './SchoolSessionNotice';
+import { readVerifiedTronClassSchoolAccount } from '@campus/shared/src/tronClassSchoolSession';
 
 const fixture = vi.hoisted(() => ({
   account: 'a' as string | null, context: null as string | null, loading: false, pendingLogout: false, error: '',
@@ -104,15 +105,33 @@ it('rejects an A response that arrives after the provider has switched to B', as
 });
 
 it('keeps role-unverified separate from disconnected and provides one manual retry', async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }, { status: 403 }))
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }, { status: 403 }))
     .mockResolvedValueOnce(Response.json(receipt()));
   render(<Bridge />);
   await screen.findByText('學校帳號已連結，目前尚未取得學生或教師身分。');
   expect(fixture.signIn).not.toHaveBeenCalled();
+  expect(readVerifiedTronClassSchoolAccount()).toMatchObject({
+    scopeKey: JSON.stringify(['a', 'context-a']), ownerKey: 'platform:a', bindingRevision: revision,
+  });
   fireEvent.click(screen.getByRole('button', { name: '重新確認校園身分' }));
   await waitFor(() => expect(fixture.refresh).toHaveBeenCalledTimes(1));
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+});
+
+it.each([
+  [403, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }],
+  [403, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: false }],
+  [502, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }],
+  [403, { error: 'TRONCLASS_RECONNECT_REQUIRED', schoolVerified: true }],
+])('does not claim a linked account for an incomplete endpoint proof (%s, %j)', async (status, body) => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
+  render(<Bridge />);
+  await screen.findByText('暫時無法確認校園身分，請重新確認。');
+  expect(screen.queryByText(/學校帳號已連結/)).toBeNull();
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+  expect(fixture.signIn).not.toHaveBeenCalled();
 });
 
 it.each([false, undefined])('does not call TronClass or show a retry alert when integration is %s', async enabled => {
@@ -126,7 +145,7 @@ it.each([false, undefined])('does not call TronClass or show a retry alert when 
 });
 
 it.each(['owner', 'context'])('clears the previous %s notice before the next status request resolves', async kind => {
-  vi.mocked(fetch).mockResolvedValue(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }, { status: 403 }));
+  vi.mocked(fetch).mockResolvedValue(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }, { status: 403 }));
   const view = render(<Bridge />);
   await screen.findByRole('alert', { name: '校園身分同步' });
   let release!: (value: unknown) => void;
@@ -135,6 +154,7 @@ it.each(['owner', 'context'])('clears the previous %s notice before the next sta
   else fixture.context = 'renewed-context-a';
   view.rerender(<Bridge />);
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
   await waitFor(() => expect(fixture.status).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole('alert')).toBeNull();
   await act(async () => { release({ connected: false, revision: null, account: null, expiresAt: null }); });
@@ -143,7 +163,7 @@ it.each(['owner', 'context'])('clears the previous %s notice before the next sta
 });
 
 it.each(['disabled', 'loading', 'error', 'logout'])('clears the published notice immediately when %s', async kind => {
-  vi.mocked(fetch).mockResolvedValue(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }, { status: 403 }));
+  vi.mocked(fetch).mockResolvedValue(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }, { status: 403 }));
   const view = render(<Bridge />);
   await screen.findByRole('alert', { name: '校園身分同步' });
   if (kind === 'loading') fixture.loading = true;
@@ -151,12 +171,13 @@ it.each(['disabled', 'loading', 'error', 'logout'])('clears the published notice
   if (kind === 'logout') fixture.pendingLogout = true;
   view.rerender(<Bridge enabled={kind !== 'disabled'} />);
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
   expect(fixture.status).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it('remounts the page notice without restarting the global controller or its listeners', async () => {
-  vi.mocked(fetch).mockResolvedValue(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }, { status: 403 }));
+  vi.mocked(fetch).mockResolvedValue(Response.json({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }, { status: 403 }));
   const listener = vi.spyOn(document, 'addEventListener');
   try {
     const view = render(<Bridge />);

@@ -20,7 +20,7 @@ import {
   type NuniMembershipRequest,
 } from '@campus/shared/src/nuniAccount';
 import { NuniError } from '@campus/shared/src/nuni';
-import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
+import { hasAdmittedTronClassSchoolSession, readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount, subscribeVerifiedTronClassSchoolAccount } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from '../state/auth';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { useNuniSession } from '../state/nuniSession';
@@ -193,6 +193,8 @@ function Account({ onLogout }: { onLogout: () => void }) {
   const auth = useNuniSession();
   const school = useAuth();
   const schoolScope = React.useContext(SchoolSessionOwnerContext);
+  const verifiedAccount = React.useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
   const context = auth.session!.context;
   const request = auth.request;
   const s = useThemeStyleSheet(createStyles);
@@ -203,6 +205,9 @@ function Account({ onLogout }: { onLogout: () => void }) {
   const [membershipSessionExpired, setMembershipSessionExpired] = useState(false);
   const hasVerifiedSchool = !membershipSessionExpired && !auth.loading && !auth.error &&
     !auth.pendingLogout && !school.loading && hasAdmittedTronClassSchoolSession(school.user, schoolScope);
+  const hasUnconfirmedSchool = !membershipSessionExpired && !auth.loading && !auth.error &&
+    !auth.pendingLogout && !school.loading && !!schoolScope && verifiedAccount?.scopeKey === schoolScope;
+  const hasLinkedSchool = hasVerifiedSchool || hasUnconfirmedSchool;
 
   useEffect(() => {
     let current = true;
@@ -247,10 +252,11 @@ function Account({ onLogout }: { onLogout: () => void }) {
         <Text accessibilityRole="header" style={s.title}>
           學校資格
         </Text>
-        {hasVerifiedSchool && (
+        {hasLinkedSchool && (
           <View style={s.membership} accessibilityLabel="已連結的學校帳號">
             <Text style={s.title}>靜宜大學</Text>
-            <Text style={s.body}>已連結・已驗證</Text>
+            <Text style={s.body}>{hasVerifiedSchool ? '已連結・已驗證' : '學校帳號已連結・已驗證'}</Text>
+            {!hasVerifiedSchool && <Text style={s.body}>學生／教師資格待確認</Text>}
           </View>
         )}
         {error ? (
@@ -266,7 +272,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
             <Text style={s.body}>正在讀取學校資格…</Text>
           </View>
         ) : memberships.length === 0 ? (
-          hasVerifiedSchool ? null : <Text style={s.body}>目前沒有學校資格紀錄。</Text>
+          hasLinkedSchool ? null : <Text style={s.body}>目前沒有學校資格紀錄。</Text>
         ) : (
           memberships.map((membership) => (
             <View key={membership.membershipId} style={s.membership}>
@@ -279,7 +285,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
       </View>
       <MembershipRequest
         disabled={!!error || memberships === null}
-        otherSchool={hasVerifiedSchool}
+        otherSchool={hasLinkedSchool}
         onConfirmed={() => setRevision((value) => value + 1)}
       />
       {auth.session!.isPlatformOperator ? (

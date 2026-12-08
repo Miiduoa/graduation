@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { signInWithCustomToken, signOut, type User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
-import { NuniError } from '@campus/shared/src/nuni';
-import { TronClassSchoolSessionController, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
+import { TronClassSchoolSessionController, TronClassSchoolSessionError, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from './AuthGuard';
 import { useTronClassIntegrationEnabled } from './SchoolLmsReadonlyProvider';
 import { useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
@@ -87,7 +86,8 @@ export function TronClassSchoolSessionBridge() {
         const value: unknown = await response.json();
         if (!response.ok) {
           const code = value && typeof value === 'object' && 'error' in value ? value.error : null;
-          throw new NuniError(response.status, typeof code === 'string' ? code : 'REQUEST_FAILED');
+          const verified = value && typeof value === 'object' && 'schoolVerified' in value ? value.schoolVerified : null;
+          throw new TronClassSchoolSessionError(response.status, typeof code === 'string' ? code : 'REQUEST_FAILED', verified);
         }
         return value;
       },

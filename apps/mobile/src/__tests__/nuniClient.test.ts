@@ -1,4 +1,5 @@
 import { createNuniClassroom } from '@campus/shared/src/nuniClassroom';
+import { TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 import {
   nuniBffFilePut,
   nuniBffRequest,
@@ -9,6 +10,32 @@ import {
 
 const handle = `ps_${'a'.repeat(43)}`;
 const originalFetch = global.fetch;
+it.each([
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true, true],
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined, false],
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false, false],
+  [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'true', false],
+  [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true, false],
+  [403, 'TRONCLASS_RECONNECT_REQUIRED', true, false],
+])('preserves only positive school-session account proof (%s, %s, %s)', async (status, error, schoolVerified, verified) => {
+  const fetchMock = jest.fn(async () => ({ ok: false, status, text: async () => JSON.stringify({ error, schoolVerified }) }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const failure = await nuniBffRequest('tronclass/school-session', handle, { expectedRevision: 'a'.repeat(32) }).catch(value => value);
+  expect(failure).toBeInstanceOf(TronClassSchoolSessionError);
+  expect(failure).toMatchObject({ status, code: error, schoolVerified: verified });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('does not accept school verification metadata from another BFF endpoint', async () => {
+  global.fetch = jest.fn(async () => ({ ok: false, status: 403, text: async () => JSON.stringify({
+    error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true,
+  }) })) as unknown as typeof fetch;
+  const failure = await nuniBffRequest('memberships', handle).catch(value => value);
+  expect(failure).not.toBeInstanceOf(TronClassSchoolSessionError);
+  expect(failure).toMatchObject({ status: 403, code: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' });
+  expect(failure.schoolVerified).toBeUndefined();
+});
+
 it('exchanges a campus school session only at the fixed endpoint without mutation retries', async () => {
   const fetchMock = jest.fn(async () => ({ ok: false, status: 503, text: async () => '{"error":"TEMPORARILY_UNAVAILABLE"}' }));
   global.fetch = fetchMock as unknown as typeof fetch;

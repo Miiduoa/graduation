@@ -1,4 +1,5 @@
 import { isProfileRole, type ProfileRole } from './roles';
+import { NuniError } from './nuni';
 import { sha256 } from 'js-sha256';
 import { hasTronClassSchoolSessionClaims as hasBridgeMetadata, isTronClassSchoolGrantMirrorValid } from './tronClassSchoolSessionGrant';
 
@@ -29,6 +30,24 @@ export type SchoolSessionBridgeState = {
   status: 'idle' | 'syncing' | 'ready' | 'error' | 'unverified';
   message: string;
 };
+/** A transport may preserve this fact only from the school-session endpoint. */
+export class TronClassSchoolSessionError extends NuniError {
+  readonly schoolVerified: boolean;
+  constructor(status: number, code: string, schoolVerified: unknown) {
+    super(status, code);
+    this.schoolVerified = status === 403 && code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' && schoolVerified === true;
+  }
+}
+
+/** Display only. This is neither a school membership nor an admitted Firebase identity. */
+export type VerifiedTronClassSchoolAccount = Readonly<{
+  schoolId: 'pu';
+  scopeKey: string;
+  ownerKey: string;
+  bindingRevision: string;
+  qualification: 'unconfirmed';
+  expiresAt: number;
+}>;
 type Port<U extends SchoolSessionUser> = {
   currentUser(): U | null;
   signIn(token: string): Promise<U>;
@@ -41,12 +60,29 @@ type Port<U extends SchoolSessionUser> = {
 const REVISION = /^[a-f0-9]{32}$/;
 const AUTO_RECHECK_MS = 60_000;
 const SESSION_RENEW_MS = 10 * 60_000;
+// A display receipt stays in memory for at most ten minutes and never outlives
+// its binding. Expiration clears the notice too; it does not trigger a retry.
+const ACCOUNT_VERIFICATION_LIFETIME_MS = 10 * 60_000;
 let mutations = Promise.resolve();
 let hiddenUsers: readonly string[] = [];
 const visibilityListeners = new Set<() => void>();
 const admittedUsers = new WeakMap<SchoolSessionUser, string>();
 const classifiedUsers = new WeakMap<SchoolSessionUser, boolean>();
 const pendingControllers = new Set<object>();
+let verifiedAccount: { controller: object; value: VerifiedTronClassSchoolAccount } | null = null;
+const verifiedAccountListeners = new Set<() => void>();
+export const readVerifiedTronClassSchoolAccount = () =>
+  verifiedAccount && verifiedAccount.value.expiresAt > Date.now() ? verifiedAccount.value : null;
+export const readServerVerifiedTronClassSchoolAccount = () => null;
+export function subscribeVerifiedTronClassSchoolAccount(listener: () => void) {
+  verifiedAccountListeners.add(listener);
+  return () => { verifiedAccountListeners.delete(listener); };
+}
+function setVerifiedAccount(controller: object, value: VerifiedTronClassSchoolAccount | null) {
+  if (!value && verifiedAccount?.controller !== controller) return;
+  verifiedAccount = value ? { controller, value } : null;
+  for (const listener of [...verifiedAccountListeners]) listener();
+}
 export const readHiddenSchoolSessionUsers = () => hiddenUsers;
 export const readServerHiddenSchoolSessionUsers = (): readonly string[] => EMPTY;
 export const readSchoolSessionPending = () => pendingControllers.size > 0;
@@ -138,6 +174,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   private lastCheck = 0;
   private pending: Promise<void> | null = null;
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  private accountVerificationTimer: ReturnType<typeof setTimeout> | undefined;
   private accepted: { key: string; revision: string; at: number; expiresAt: number; user: U } | null = null;
   constructor(private readonly port: Port<U>) {}
 
@@ -145,6 +182,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     if (this.scope?.key === scope?.key && (this.scope === undefined) === (scope === undefined)) {
       return;
     }
+    this.clearAccountVerification();
     this.scope = scope;
     ++this.generation;
     this.request?.abort();
@@ -159,6 +197,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   }
 
   connectionChanged() {
+    this.clearAccountVerification();
     ++this.generation;
     this.request?.abort();
     this.pending = null;
@@ -175,6 +214,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     if (scope === undefined) return;
     if (this.pending) return this.pending;
     if (!manual && Date.now() - this.lastCheck < AUTO_RECHECK_MS) return;
+    this.clearAccountVerification();
     setBridgePending(this, !!scope);
     this.lastCheck = Date.now();
     const run = ++this.generation;
@@ -184,6 +224,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     const current = () => run === this.generation && !controller.signal.aborted && this.scope === scope &&
       (!scope || scope.isCurrent());
     const execute = async () => {
+      let accountVerification: VerifiedTronClassSchoolAccount | null = null;
       try {
         // Clear only sessions created by this bridge. Independent school sign-in is untouched.
         await serialize(async () => {
@@ -229,6 +270,13 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           this.scheduleExpiry(this.accepted.expiresAt);
           this.port.changed({ status: 'ready', message: '' });
           return;
+        }
+        const bindingExpiresAt = Date.parse(connection.expiresAt ?? '');
+        if (Number.isSafeInteger(bindingExpiresAt) && bindingExpiresAt > Date.now()) {
+          accountVerification = {
+            schoolId: 'pu', scopeKey: scope.key, ownerKey: scope.ownerKey, bindingRevision: revision,
+            qualification: 'unconfirmed', expiresAt: Math.min(bindingExpiresAt, Date.now() + ACCOUNT_VERIFICATION_LIFETIME_MS),
+          };
         }
         const receipt = parseTronClassSchoolSession(await scope.exchange(revision, controller.signal), revision);
         if (!current()) return;
@@ -286,15 +334,25 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
       } catch (failure) {
         if (!current()) return;
         const code = record(failure)?.code;
-        const unverified = code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED';
-        if (unverified || ['TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED', 'SIGN_IN_REQUIRED', 'SESSION_CHANGED'].includes(String(code))) {
+        const roleUnverified = code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED';
+        if (roleUnverified || ['TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED', 'SIGN_IN_REQUIRED', 'SESSION_CHANGED'].includes(String(code))) {
           try { await this.clearDerived(current); } catch {
             if (current()) this.port.changed({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
             return;
           }
         }
-        if (unverified) {
-          if (current()) this.port.changed({ status: 'unverified', message: '學校帳號已連結，目前尚未取得學生或教師身分。' });
+        if (failure instanceof TronClassSchoolSessionError && failure.schoolVerified && accountVerification &&
+          accountVerification.expiresAt > Date.now()) {
+          if (current()) {
+            const expiryTimer = setTimeout(() => {
+              if (this.accountVerificationTimer !== expiryTimer) return;
+              this.clearAccountVerification();
+            }, Math.max(0, accountVerification.expiresAt - Date.now()));
+            this.accountVerificationTimer = expiryTimer;
+            setVerifiedAccount(this, accountVerification);
+            // Subscribers may synchronously invalidate the owner or binding.
+            if (current()) this.port.changed({ status: 'unverified', message: '學校帳號已連結，目前尚未取得學生或教師身分。' });
+          }
         } else {
           if (!current()) return;
           this.port.changed({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
@@ -323,6 +381,14 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     });
   }
 
+  private clearAccountVerification() {
+    const hadVerification = this.accountVerificationTimer !== undefined;
+    clearTimeout(this.accountVerificationTimer);
+    this.accountVerificationTimer = undefined;
+    if (hadVerification) this.port.changed({ status: 'idle', message: '' });
+    setVerifiedAccount(this, null);
+  }
+
   private async retainExisting(scope: SchoolSessionScope, revision: string | null, current: () => boolean) {
     const user = this.port.currentUser();
     if (!user) return false;
@@ -347,6 +413,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   }
 
   dispose() {
+    this.clearAccountVerification();
     ++this.generation;
     this.request?.abort();
     clearTimeout(this.expiryTimer);

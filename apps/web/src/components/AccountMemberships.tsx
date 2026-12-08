@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { browserRequest } from '@/features/nuni/Session';
 import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 import {
@@ -12,7 +12,7 @@ import {
   type NuniMembership,
 } from '@campus/shared/src/nuniAccount';
 import styles from './NuniAccountPanel.module.css';
-import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
+import { hasAdmittedTronClassSchoolSession, readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount, subscribeVerifiedTronClassSchoolAccount } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from './AuthGuard';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 
@@ -48,9 +48,14 @@ function MembershipScope({
 }) {
   const school = useAuth();
   const schoolScope = useContext(SchoolSessionOwnerContext);
+  const verifiedAccount = useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
   const [result, setResult] = useState<Result>({ status: 'loading' });
   const hasVerifiedSchool = result.status !== 'expired' && !paused && !school.loading &&
     hasAdmittedTronClassSchoolSession(school.user, schoolScope);
+  const hasUnconfirmedSchool = result.status !== 'expired' && !paused && !school.loading &&
+    !!schoolScope && verifiedAccount?.scopeKey === schoolScope;
+  const hasLinkedSchool = hasVerifiedSchool || hasUnconfirmedSchool;
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   const [submissionPending, setSubmissionPending] = useState(false);
@@ -123,11 +128,12 @@ function MembershipScope({
           </button>
         )}
       </div>
-      {hasVerifiedSchool && (
+      {hasLinkedSchool && (
         <ul className={styles.membershipList} aria-label="已連結的學校帳號">
           <li>
             <strong>靜宜大學</strong>
-            <span>已連結・已驗證</span>
+            <span>{hasVerifiedSchool ? '已連結・已驗證' : '學校帳號已連結・已驗證'}</span>
+            {!hasVerifiedSchool && <span>學生／教師資格待確認</span>}
           </li>
         </ul>
       )}
@@ -148,13 +154,13 @@ function MembershipScope({
         </div>
       ) : result.status === 'error' ? (
         <div role="alert">
-          <p>{hasVerifiedSchool ? '目前無法讀取其他學校資格，請稍後再試。' : '目前無法讀取學校資格，請稍後再試。'}</p>
+          <p>{hasLinkedSchool ? '目前無法讀取其他學校資格，請稍後再試。' : '目前無法讀取學校資格，請稍後再試。'}</p>
           <button className="btn" onClick={reload} disabled={paused}>
             重新讀取學校資格
           </button>
         </div>
       ) : result.memberships.length === 0 ? (
-        hasVerifiedSchool ? null : <p>這個帳號目前沒有學校資格紀錄。</p>
+        hasLinkedSchool ? null : <p>這個帳號目前沒有學校資格紀錄。</p>
       ) : (
         <ul className={styles.membershipList}>
           {result.memberships.map((membership) => (
@@ -170,7 +176,7 @@ function MembershipScope({
           key={context}
           context={context}
           paused={paused}
-          otherSchool={hasVerifiedSchool}
+          otherSchool={hasLinkedSchool}
           onStarted={() => {
             markSubmissionPending(true);
             setNotice('');
