@@ -429,6 +429,36 @@ function parseExam(raw: unknown, course: TronClassCourseSummary): { item: TronCl
   };
 }
 
+/** Only the current session's exam-specific, confirmed submitted records.
+ * Reject malformed envelopes and any explicit conflicting exam/student identity.
+ * A list entry or created_at alone never proves that a test was handed in.
+ */
+function ownExamReceipts(raw: unknown, examId: number, studentId: number): NonNullable<TronClassExamItem['receipts']> | null {
+  const row = record(raw);
+  if (!Array.isArray(row.submissions) || row.submissions.length > 100 ||
+    'error' in row || 'errors' in row || row.success === false ||
+    (typeof row.status === 'number' && row.status >= 400) ||
+    (row.has_next !== undefined && row.has_next !== false) ||
+    (row.has_more !== undefined && row.has_more !== false) ||
+    row.next_page != null || row.next_cursor != null ||
+    (row.total != null && row.total !== row.submissions.length && row.total !== String(row.submissions.length))) return null;
+  const receipts: NonNullable<TronClassExamItem['receipts']> = [];
+  const seen = new Set<number>();
+  for (const rawSubmission of row.submissions) {
+    const item = record(rawSubmission);
+    const id = positiveId(item.id);
+    if (!id || seen.has(id) || positiveId(item.exam_id) !== examId ||
+      (item.student_id !== undefined && positiveId(item.student_id) !== studentId) ||
+      (item.user_id !== undefined && positiveId(item.user_id) !== studentId)) return null;
+    seen.add(id);
+    if (item.submitted_at == null || item.submitted_at === '') continue;
+    const submittedAt = time(item.submitted_at);
+    if (!submittedAt) return null;
+    receipts.push({ id, submittedAt, method: item.submit_method === 'submitted_by_time_limit' ? 'time-limit' : 'unknown' });
+  }
+  return receipts.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || b.id - a.id);
+}
+
 function ownExamScore(raw: unknown): string | null | undefined {
   const row = record(raw);
   if (!Array.isArray(row.submissions)) return undefined;
@@ -495,7 +525,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
       // `partial` marks a role that could not be checked, not one that was refused.
       const withheld = (partial: boolean) => {
         for (const exam of parsed) {
-          Object.assign(exam.item, { attempted: null, attempts: null, score: null, scoreStatus: 'unread' });
+          Object.assign(exam.item, { attempted: null, attempts: null, score: null, scoreStatus: 'unread', receipts: null });
         }
         return finish(partial);
       };
@@ -508,7 +538,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
       // Scores are a bounded extra. A failed or skipped score read leaves that
       // exam as "unread"; it never hides the exam or invents a result.
       const fetchScore = source.fetchExamSubmissions;
-      const wanted = parsed.filter((exam) => exam.readScore);
+      const wanted = parsed.filter((exam) => exam.item.attempted === true);
       // Attempt counts in the list are personal too: confirm the student role
       // from the course HTML before returning them or reading any score.
       // An incomplete course directory cannot rule out a conflicting role.
@@ -518,6 +548,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
         const role = await studentRole(false);
         if (role !== true) return withheld(role === null);
       }
+      for (const exam of wanted) exam.item.receipts = null;
       const queue = fetchScore ? wanted.slice(0, MAX_EXAM_SCORE_READS) : [];
       let partial = wanted.length > queue.length;
       let cursor = 0;
@@ -528,10 +559,16 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
           await check();
           try {
             const result = await read(options => fetchScore!(binding.cookies, exam.item.id, options));
-            const score = result.ok ? ownExamScore(result.value) : undefined;
-            if (score === undefined) partial = true;
-            else if (score === null) exam.item.scoreStatus = 'unpublished';
-            else { exam.item.score = score; exam.item.scoreStatus = 'available'; }
+            const receipts = result.ok ? ownExamReceipts(result.value, exam.item.id, binding.userId) : null;
+            exam.item.receipts = receipts;
+            if (receipts === null) { partial = true; continue; }
+            // Receipt metadata does not grant access to a withheld score.
+            if (exam.readScore) {
+              const score = ownExamScore(result.value);
+              if (score === undefined) partial = true;
+              else if (score === null) exam.item.scoreStatus = 'unpublished';
+              else { exam.item.score = score; exam.item.scoreStatus = 'available'; }
+            }
           } catch (error) {
             rethrowSession(error);
             partial = true;

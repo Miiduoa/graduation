@@ -154,6 +154,11 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
                 <h3>{item.title}</h3>
                 <p className={styles.muted}>{period(item)}</p>
                 {canShowPersonalResults && <p className={styles.muted}>{tronClassExamResultLabel(item)}</p>}
+                {canShowPersonalResults && item.attempted === true && item.receipts !== undefined && (
+                  item.receipts?.length ? <details><summary>校方交卷紀錄（{item.receipts.length} 筆）</summary>
+                    <ul>{item.receipts.map(receipt => <li key={receipt.id}>{tronClassTime(receipt.submittedAt)} · {receipt.method === 'time-limit' ? '時間到自動交卷' : '校方已確認交卷'}（編號 {receipt.id}）</li>)}</ul>
+                  </details> : <p className={styles.muted}>{item.receipts === null ? '交卷回條尚未核對' : '尚無已確認交卷回條'}</p>
+                )}
               </div>
               <div className={styles.rowActions}>
                 <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>

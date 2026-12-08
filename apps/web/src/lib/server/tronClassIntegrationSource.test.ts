@@ -614,7 +614,7 @@ describe('standalone course exam read', () => {
   function examsSetup() {
     const { bindings, source } = setup();
     const fetchExams = vi.fn().mockResolvedValue({ ok: true, value: [exam] });
-    const fetchExamSubmissions = vi.fn().mockResolvedValue({ ok: true, value: { submissions: [{}], exam_final_score: 88 } });
+    const fetchExamSubmissions = vi.fn().mockResolvedValue({ ok: true, value: { submissions: [{ id: 101, exam_id: 55, submitted_at: '2026-11-18T00:00:00Z', submit_method: 'submitted_by_time_limit' }], exam_final_score: 88 } });
     const fetchCoursePage = vi.fn().mockResolvedValue({ ok: true, value: '<input type="hidden" id="courseId" value="101"><input type="hidden" id="enrollment-is-student" value="True">' });
     Object.assign(source, { fetchExams, fetchExamSubmissions, fetchCoursePage });
     return { bindings, source, fetchExams, fetchExamSubmissions, fetchCoursePage, read: createTronClassExamReader({ bindings, source }) };
@@ -623,6 +623,7 @@ describe('standalone course exam read', () => {
     const s = examsSetup();
     const result = await s.read('owner', { courseId: 101, revision: binding.revision });
     expect(result.exams).toEqual([expect.objectContaining({ id: 55, attempted: true, score: '88', scoreStatus: 'available' })]);
+    expect(result.exams[0].receipts).toEqual([{ id: 101, submittedAt: '2026-11-18T00:00:00.000Z', method: 'time-limit' }]);
     expect(s.fetchCoursePage).toHaveBeenCalledTimes(2);
     expect(s.source.fetchHomeworkPage).not.toHaveBeenCalled();
   });
@@ -641,6 +642,28 @@ describe('standalone course exam read', () => {
     const s = examsSetup();
     s.fetchCoursePage.mockResolvedValueOnce({ ok: true, value: '<input type="hidden" id="courseId" value="101"><input type="hidden" id="enrollment-is-student" value="True">' }).mockResolvedValueOnce({ ok: true, value: '<input type="hidden" id="courseId" value="101"><input type="hidden" id="enrollment-is-student" value="False">' });
     expect((await s.read('owner', { courseId: 101, revision: binding.revision })).exams[0]).toMatchObject({ attempted: null, score: null });
+  });
+  it('does not publish a withheld score when confirming a real receipt', async () => {
+    const s = examsSetup();
+    s.fetchExams.mockResolvedValueOnce({ ok: true, value: [{ ...exam, announce_score_status: 'no_announce' }] });
+    const result = await s.read('owner', { courseId: 101, revision: binding.revision });
+    expect(result.exams[0]).toMatchObject({ score: null, scoreStatus: 'unpublished', receipts: [{ id: 101, method: 'time-limit' }] });
+  });
+  it.each([
+    { id: 101, exam_id: 999, submitted_at: '2026-11-18T00:00:00Z' },
+    { id: 101, exam_id: 55, student_id: 999, submitted_at: '2026-11-18T00:00:00Z' },
+    { id: 101, exam_id: 55, submitted_at: 'invalid' },
+  ])('rejects a conflicting or invalid receipt and its score', async submission => {
+    const s = examsSetup();
+    s.fetchExamSubmissions.mockResolvedValueOnce({ ok: true, value: { submissions: [submission], exam_final_score: 88 } });
+    const result = await s.read('owner', { courseId: 101, revision: binding.revision });
+    expect(result.partial).toBe(true);
+    expect(result.exams[0]).toMatchObject({ receipts: null, score: null });
+  });
+  it('never labels a created but unsubmitted attempt as a confirmed receipt', async () => {
+    const s = examsSetup();
+    s.fetchExamSubmissions.mockResolvedValueOnce({ ok: true, value: { submissions: [{ id: 101, exam_id: 55, created_at: '2026-11-18T00:00:00Z' }] } });
+    expect((await s.read('owner', { courseId: 101, revision: binding.revision })).exams[0].receipts).toEqual([]);
   });
   it('rejects an exam from a different course instead of exposing it', async () => {
     const s = examsSetup();

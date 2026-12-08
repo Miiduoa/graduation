@@ -53,6 +53,10 @@ export function TronClassExamList({ client, courseId, revision, expiresAt, onAcc
       {item.opensAt ? <Text style={copy}>開始：{tronClassNativeTime(item.opensAt)}</Text> : null}
       {item.closesAt ? <Text style={copy}>截止：{tronClassNativeTime(item.closesAt)}</Text> : null}
       <Text style={copy}>{tronClassExamResultLabel(item)}</Text>
+      {item.attempted === true && item.receipts !== undefined ? (item.receipts?.length ? <View accessibilityLabel="校方交卷紀錄">
+        <Text style={{ ...copy, fontWeight: '600' }}>校方交卷紀錄（{item.receipts.length} 筆）</Text>
+        {item.receipts.map(receipt => <Text key={receipt.id} style={copy}>{tronClassNativeTime(receipt.submittedAt)} · {receipt.method === 'time-limit' ? '時間到自動交卷' : '校方已確認交卷'}（編號 {receipt.id}）</Text>)}
+      </View> : <Text style={copy}>{item.receipts === null ? '交卷回條尚未核對' : '尚無已確認交卷回條'}</Text>) : null}
     </View>) : null}
     <AIButton label="重新讀取測驗" variant="ghost" disabled={loading} onPress={() => setRequest(value => value + 1)} />
   </AICard>;
