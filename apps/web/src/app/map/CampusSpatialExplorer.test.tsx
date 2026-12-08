@@ -108,6 +108,41 @@ async function open() {
   return screen.getByRole('dialog', { name: '校園空間導覽' });
 }
 
+it('keeps keyboard focus on the progress control when a focused step reaches either boundary', async () => {
+  render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const slider = dialog.getByRole('slider', { name: /導覽進度/ }) as HTMLInputElement;
+  const next = dialog.getByRole('button', { name: '下一個地點' }) as HTMLButtonElement;
+  const previous = dialog.getByRole('button', { name: '上一個地點' }) as HTMLButtonElement;
+  act(() => next.focus());
+  fireEvent.click(next);
+  expect(next.disabled).toBe(true);
+  expect(document.activeElement).toBe(slider);
+  expect(slider.getAttribute('aria-valuetext')).toContain('本校宿舍');
+  act(() => previous.focus());
+  fireEvent.click(previous);
+  expect(previous.disabled).toBe(true);
+  expect(document.activeElement).toBe(slider);
+  expect(slider.getAttribute('aria-valuetext')).toContain('本校圖書館');
+});
+
+it('preserves focus for an intermediate step and does not steal unrelated focus at a boundary', async () => {
+  const third = { ...places[1], id: 'third', name: '第三個地點', lat: 24.229 };
+  render(<CampusSpatialExplorer school="other-school" locations={[...places, third]} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const next = dialog.getByRole('button', { name: '下一個地點' }) as HTMLButtonElement;
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  act(() => next.focus());
+  fireEvent.click(next);
+  expect(next.disabled).toBe(false);
+  expect(document.activeElement).toBe(next);
+  act(() => picker.focus());
+  fireEvent.click(next);
+  expect(next.disabled).toBe(true);
+  expect(picker.value).toBe('third');
+  expect(document.activeElement).toBe(picker);
+});
+
 it('arms dated Providence clocks only in Providence dialogs and disposes them on school change', async () => {
   const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
   const timeoutSpy = vi.spyOn(window, 'setTimeout');

@@ -1428,6 +1428,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const destinationSearchRef = useRef<HTMLInputElement>(null);
   const confirmSearchRef = useRef<HTMLButtonElement>(null);
   const destinationPickerRef = useRef<HTMLSelectElement>(null);
+  const progressControlRef = useRef<HTMLInputElement>(null);
   const unavailableReturnRef = useRef<HTMLButtonElement>(null);
   const removedSearchFocus = useRef<HTMLElement | null>(null);
   const recoveredSearchFocus = useRef<HTMLElement | null>(null);
@@ -2529,6 +2530,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
               <div className={styles.progress}>
                 <label htmlFor={progressId}>導覽進度 <span>{index + 1} / {model.points.length}</span></label>
                 <input
+                  ref={progressControlRef}
                   id={progressId}
                   type="range"
                   min={0}
@@ -2545,11 +2547,25 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   <button className="btn" type="button" disabled={index <= 0}
                     aria-label={previousPoint && repeatedNames.has(previousPoint.name)
                       ? `上一個地點：${optionLabels.get(previousPoint.id) ?? previousPoint.name}` : undefined}
-                    onClick={() => { if (previousPoint) selectPlace(previousPoint.id); }}>上一個地點</button>
+                    onClick={(event) => {
+                      if (!previousPoint) return;
+                      // Move focus before this native button becomes disabled.
+                      // The slider remains enabled and announces the new stop.
+                      if (index === 1 && document.activeElement === event.currentTarget) {
+                        progressControlRef.current?.focus({ preventScroll: true });
+                      }
+                      selectPlace(previousPoint.id);
+                    }}>上一個地點</button>
                   <button className="btn" type="button" disabled={index >= model.points.length - 1}
                     aria-label={nextPoint && repeatedNames.has(nextPoint.name)
                       ? `下一個地點：${optionLabels.get(nextPoint.id) ?? nextPoint.name}` : undefined}
-                    onClick={() => { if (nextPoint) selectPlace(nextPoint.id); }}>下一個地點</button>
+                    onClick={(event) => {
+                      if (!nextPoint) return;
+                      if (index === model.points.length - 2 && document.activeElement === event.currentTarget) {
+                        progressControlRef.current?.focus({ preventScroll: true });
+                      }
+                      selectPlace(nextPoint.id);
+                    }}>下一個地點</button>
                 </div>
               </div>
               <section className={styles.place} aria-label="導覽地點資訊">
