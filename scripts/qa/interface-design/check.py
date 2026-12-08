@@ -15,6 +15,7 @@ from course_editing import check_course_editing
 from record_editing import check_record_editing
 from navigation import check_deadline_reminder, check_navigation_geometry, check_service_navigation, check_today_reading_width
 from search_continuity import check_search_continuity
+from settle import settle_entrance_motion
 from workspace import (
     assert_workspace_passed, block_pending_workspace_reports,
     pending_workspace_reports, run_workspace_scenarios, write_workspace_reports,
@@ -509,6 +510,10 @@ async def scenario(browser, origin, config, report):
         report['screenshots'].append(filename)
 
     async def layout(name):
+        # Header menus scale in from their trigger (interface v2); measure the
+        # settled targets, not an entrance frame.
+        settled = await settle_entrance_motion(page)
+        report.setdefault('settledBeforeLayout', []).append({'stage': name, 'animations': settled})
         result = await page.evaluate('''() => {
           const targets = [...document.querySelectorAll('button, header[data-campus-navigation] summary, nav[aria-label="主要導覽"] > a')]
             .filter(node => node.checkVisibility());
@@ -664,9 +669,17 @@ async def scenario(browser, origin, config, report):
             assert await trigger.evaluate("node => getComputedStyle(node).transform === 'none'"), 'Reduced motion did not suppress press displacement'
             assert await trigger.evaluate("node => getComputedStyle(node).transitionDuration.split(',').every(value => parseFloat(value) <= .001)"), 'Reduced motion transition remained active'
         else:
-            await expect(trigger).to_have_css('transform', 'none')
+            # Interface v2 press feedback (spec 動態「按壓」): buttons scale to
+            # 0.97 in place, a uniform scale with no displacement.
+            await expect(trigger).to_have_css('transform', 'matrix(0.97, 0, 0, 0.97, 0, 0)')
+            # A scale about any point but the centre would still move the button.
+            assert await trigger.evaluate('''node => {
+              const [x, y] = getComputedStyle(node).transformOrigin.split(' ').map(parseFloat);
+              return Math.abs(x - node.offsetWidth / 2) <= .5 && Math.abs(y - node.offsetHeight / 2) <= .5;
+            }'''), 'Press feedback scales about a point other than the button centre'
         await page.mouse.up()
         await expect(trigger).to_have_css('opacity', '1')
+        await expect(trigger).to_have_css('transform', 'none')
         notification = page.get_by_role('status').filter(has_text='已儲存安排')
         close = page.get_by_role('button', name='關閉通知：已儲存安排', exact=True)
         await expect(notification).to_be_visible()

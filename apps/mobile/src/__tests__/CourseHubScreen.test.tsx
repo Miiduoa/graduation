@@ -20,6 +20,10 @@ jest.mock('../services/tronClassWebUiGate', () => ({
 jest.mock('../screens/nuni/scrollAssignment', () => ({
   revealAssignmentSubmitArea: jest.fn(),
 }));
+// Assignment and material rows are single buttons: the accessible name starts with the
+// action and title, then reads the deadline, receipt and notes shown beneath.
+const action = (name: string) =>
+  new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(，|$)`);
 const data: CourseHubData = {
   name: '資訊倫理',
   description: '課程說明',
@@ -116,7 +120,7 @@ test('partial read failures stay distinct and published files open in the existi
   await view.findByText('課堂閱讀');
   expect(view.getByText('作業讀取失敗，請更新課程資料後重試。')).toBeTruthy();
   expect(view.queryByRole('button', { name: /上傳/ })).toBeNull();
-  fireEvent.press(view.getByText('開啟教材：課堂閱讀'));
+  fireEvent.press(view.getByRole('button', { name: action('開啟教材：課堂閱讀') }));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'CourseMaterialViewer', {
     url: 'https://school.test/reading',
     title: '課堂閱讀',
@@ -137,7 +141,7 @@ test('a partial material list keeps its working links and can be reloaded', asyn
     .mockResolvedValueOnce({ ...data, materials: { status: 'ready', items: [material, recovered] } });
   const view = render(<CourseHub route={route} navigation={navigation} />);
   expect(await view.findByText('部分教材未能載入。')).toBeTruthy();
-  fireEvent.press(view.getByText('開啟教材：第一章'));
+  fireEvent.press(view.getByRole('button', { name: action('開啟教材：第一章') }));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'CourseMaterialViewer', {
     url: material.url, title: '第一章', kind: 'material', courseName: data.name,
   });
@@ -159,7 +163,7 @@ test.each<[string, CourseHubData['materials'], string]>([
   expect(view.getByText('重新載入教材')).toBeTruthy();
   expect(view.queryByText('尚未發布教材或單元。')).toBeNull();
   expect(view.queryByText('這個單元未附教材連結。')).toBeNull();
-  expect(view.queryByText(/^開啟教材：/)).toBeNull();
+  expect(view.queryByRole('button', { name: /^開啟教材：/ })).toBeNull();
 });
 
 test('TronClass route opens exactly the selected official course and never Firestore quiz', async () => {
@@ -224,7 +228,7 @@ test('a published assignment opens its real submission detail with the scoped co
   });
 
   const view = render(<CourseHub route={route} navigation={navigation} />);
-  fireEvent.press(await view.findByText('查看作業：閱讀回應'));
+  fireEvent.press(await view.findByRole('button', { name: action('查看作業：閱讀回應') }));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'HomeworkSubmit', {
     courseId: 'course-a',
     hwId: 'work-23',
@@ -248,8 +252,8 @@ test('closed assignments remain viewable but never appear among actionable weekl
     },
   });
   const view = render(<CourseHub route={route} />);
-  expect(await view.findByText('查看已關閉作業：已結束測驗回顧')).toBeTruthy();
-  expect(view.queryByText('查看本週作業：已結束測驗回顧')).toBeNull();
+  expect(await view.findByRole('button', { name: action('查看已關閉作業：已結束測驗回顧') })).toBeTruthy();
+  expect(view.queryByRole('button', { name: action('查看本週作業：已結束測驗回顧') })).toBeNull();
 });
 
 test('confirmed submission and published feedback never remain a pending weekly task', async () => {
@@ -283,9 +287,9 @@ test('confirmed submission and published feedback never remain a pending weekly 
   const view = render(<CourseHub route={route} navigation={navigation} />);
   expect(await view.findByText('已繳交 · 已發布評分 92 分')).toBeTruthy();
   expect(view.getByText('教師回饋：引用寫得很好')).toBeTruthy();
-  expect(view.queryByText('查看本週作業：已完成閱讀心得')).toBeNull();
-  expect(view.getByText('查看本週作業：還未交的作業')).toBeTruthy();
-  fireEvent.press(view.getByText('查看繳交紀錄：已完成閱讀心得'));
+  expect(view.queryByRole('button', { name: action('查看本週作業：已完成閱讀心得') })).toBeNull();
+  expect(view.getByRole('button', { name: action('查看本週作業：還未交的作業') })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: action('查看繳交紀錄：已完成閱讀心得') }));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'HomeworkSubmit', {
     courseId: 'course-a',
     hwId: 'done-1',
@@ -311,7 +315,7 @@ test('unknown personal receipt status cannot be mistaken for pending coursework'
   });
   const view = render(<CourseHub route={route} />);
   expect(await view.findByText('繳交狀態暫時讀不到，請重新整理')).toBeTruthy();
-  expect(view.queryByText('查看本週作業：無法確認繳交的作業')).toBeNull();
+  expect(view.queryByRole('button', { name: action('查看本週作業：無法確認繳交的作業') })).toBeNull();
   expect(view.getByText(/部分繳交狀態暫時無法確認/)).toBeTruthy();
 });
 
@@ -348,7 +352,7 @@ test('returning to the course refreshes receipts instead of keeping a stale pend
   expect(listeners).toHaveLength(1);
   await act(async () => listeners[0]());
   expect(await view.findByText(/已繳交 ·/)).toBeTruthy();
-  expect(view.queryByText('查看本週作業：期中作業')).toBeNull();
+  expect(view.queryByRole('button', { name: action('查看本週作業：期中作業') })).toBeNull();
   expect(loadCourseHub).toHaveBeenCalledTimes(2);
 });
 
@@ -382,14 +386,14 @@ test('student filters distinguish confirmed submissions, unfinished work and unk
   const view = render(<CourseHub route={route} />);
   expect(await view.findByText(/已繳交 1 · 已發布評分 0 · 未繳交 1 · 待確認 1/)).toBeTruthy();
   fireEvent.press(view.getByText('已繳交'));
-  expect(view.getByText('查看繳交紀錄：已送出的報告')).toBeTruthy();
-  expect(view.queryByText('查看作業：待繳作業')).toBeNull();
+  expect(view.getByRole('button', { name: action('查看繳交紀錄：已送出的報告') })).toBeTruthy();
+  expect(view.queryByRole('button', { name: action('查看作業：待繳作業') })).toBeNull();
   fireEvent.press(view.getByText('未繳交'));
-  expect(view.getByText('查看作業：待繳作業')).toBeTruthy();
-  expect(view.queryByText('查看繳交紀錄：已送出的報告')).toBeNull();
-  expect(view.queryByText('查看作業：未確認的作業')).toBeNull();
+  expect(view.getByRole('button', { name: action('查看作業：待繳作業') })).toBeTruthy();
+  expect(view.queryByRole('button', { name: action('查看繳交紀錄：已送出的報告') })).toBeNull();
+  expect(view.queryByRole('button', { name: action('查看作業：未確認的作業') })).toBeNull();
   fireEvent.press(view.getByText('全部'));
-  expect(view.getByText('查看作業：未確認的作業')).toBeTruthy();
+  expect(view.getByRole('button', { name: action('查看作業：未確認的作業') })).toBeTruthy();
 });
 
 test('weekly actionable work still surfaces receipt warnings and never claims empty success for unknown receipts', async () => {
@@ -417,7 +421,7 @@ test('weekly actionable work still surfaces receipt warnings and never claims em
   });
 
   const mixed = render(<CourseHub route={route} />);
-  expect(await mixed.findByText('查看本週作業：本週待繳報告')).toBeTruthy();
+  expect(await mixed.findByRole('button', { name: action('查看本週作業：本週待繳報告') })).toBeTruthy();
   expect(mixed.getByText(/部分繳交狀態暫時無法確認/)).toBeTruthy();
   expect(mixed.queryByText('本週沒有待繳交的作業。')).toBeNull();
 
@@ -438,7 +442,7 @@ test('weekly actionable work still surfaces receipt warnings and never claims em
   const unknownOnly = render(<CourseHub route={{ params: { groupId: 'course-b' } }} />);
   expect(await unknownOnly.findByText(/部分繳交狀態暫時無法確認/)).toBeTruthy();
   expect(unknownOnly.queryByText('本週沒有待繳交的作業。')).toBeNull();
-  expect(unknownOnly.queryByText('查看本週作業：僅有未確認收據')).toBeNull();
+  expect(unknownOnly.queryByRole('button', { name: action('查看本週作業：僅有未確認收據') })).toBeNull();
 });
 
 test('closed overdue work with late flag does not tell students the teacher still accepts submissions', async () => {
@@ -475,12 +479,12 @@ test('closed overdue work with late flag does not tell students the teacher stil
   });
 
   const view = render(<CourseHub route={route} />);
-  expect(await view.findByText('查看已關閉作業：已關閉但仍標補交')).toBeTruthy();
+  expect(await view.findByRole('button', { name: action('查看已關閉作業：已關閉但仍標補交') })).toBeTruthy();
   expect(view.getByText('已過截止時間 · 請洽授課教師')).toBeTruthy();
   expect(view.getByText('已過截止時間 · 教師允許補交')).toBeTruthy();
   expect(view.getByText('截止時間無法確認')).toBeTruthy();
-  expect(view.queryByText('查看本週作業：已關閉但仍標補交')).toBeNull();
-  expect(view.queryByText('查看本週作業：截止無法判讀')).toBeNull();
+  expect(view.queryByRole('button', { name: action('查看本週作業：已關閉但仍標補交') })).toBeNull();
+  expect(view.queryByRole('button', { name: action('查看本週作業：截止無法判讀') })).toBeNull();
 });
 
 
@@ -495,8 +499,108 @@ test('teachers open the scoped web grading workflow instead of student submissio
   const navigation = { navigate: jest.fn() };
   const view = render(<CourseHub route={route} navigation={navigation} />);
   await view.findByText('開啟網頁批改');
-  await act(async () => fireEvent.press(view.getByText('開啟網頁批改：閱讀報告')));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: action('開啟網頁批改：閱讀報告') })));
   expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://nuni.tw/teacher/course/course-a?school=pu');
   expect(safeNavigate).not.toHaveBeenCalledWith(navigation, 'HomeworkSubmit', expect.anything());
   expect(view.queryByText('未繳交')).toBeNull();
+});
+
+test('the first read shows the course skeleton, never an empty course', async () => {
+  let finish!: (value: CourseHubData) => void;
+  jest.mocked(loadCourseHub).mockImplementationOnce(
+    () => new Promise((resolve) => { finish = resolve; }),
+  );
+  const view = render(<CourseHub route={route} />);
+  expect(view.getByTestId('course-skeleton')).toBeTruthy();
+  expect(view.getByLabelText('讀取課程資料')).toBeTruthy();
+  expect(view.queryByText('尚未發布作業。')).toBeNull();
+  expect(view.queryByText('本週沒有待繳交的作業。')).toBeNull();
+  await act(async () => finish(data));
+  expect(view.queryByTestId('course-skeleton')).toBeNull();
+  expect(view.getByText('尚未發布作業。')).toBeTruthy();
+});
+
+test('a refresh keeps the course on screen and a failed refresh says which read is shown', async () => {
+  const listeners: Array<() => void> = [];
+  const navigation = {
+    navigate: jest.fn(),
+    addListener: jest.fn((_event: string, callback: () => void) => {
+      listeners.push(callback);
+      return jest.fn();
+    }),
+  };
+  jest.mocked(loadCourseHub).mockResolvedValueOnce({
+    ...data,
+    assignments: { status: 'ready', items: [{
+      id: 'r1', title: '期中作業', description: '', dueAt: '2026-10-29T15:59:00Z', closed: false,
+      submission: { kind: 'not_submitted' },
+    }] },
+  });
+  const view = render(
+    <CourseHub
+      route={{ params: { ...route.params, section: 'week' } }}
+      navigation={navigation}
+    />,
+  );
+  expect(await view.findByRole('button', { name: action('查看本週作業：期中作業') })).toBeTruthy();
+  await waitFor(() => expect(revealAssignmentSubmitArea).toHaveBeenCalledTimes(1));
+  let fail!: (reason: Error) => void;
+  jest.mocked(loadCourseHub).mockImplementationOnce(
+    () => new Promise((_resolve, reject) => { fail = reject; }),
+  );
+  await act(async () => listeners[0]());
+  // While refreshing, the loaded course stays and says it is updating.
+  expect(view.getByRole('button', { name: action('查看本週作業：期中作業') })).toBeTruthy();
+  // 本週, the receipts card (what a submission changes) and the update button all say so.
+  expect(view.getAllByText('正在更新…')).toHaveLength(3);
+  expect(view.queryByTestId('course-skeleton')).toBeNull();
+  await act(async () => fail(new Error('無法連線')));
+  expect(view.getByText(/^暫時無法更新課程資料，以下是 \d{2}:\d{2} 讀取的內容。$/)).toBeTruthy();
+  expect(view.getByRole('button', { name: action('查看本週作業：期中作業') })).toBeTruthy();
+  expect(view.queryByText('目前無法讀取課程')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新讀取課程' }));
+  await waitFor(() => expect(view.queryByText(/^暫時無法更新課程資料/)).toBeNull());
+  expect(loadCourseHub).toHaveBeenCalledTimes(3);
+  // Returning to the course does not jump the reader back to this week's block.
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(revealAssignmentSubmitArea).toHaveBeenCalledTimes(1);
+});
+
+test('student work filters switch in place as a segmented control', async () => {
+  jest.mocked(loadCourseHub).mockResolvedValue({
+    ...data,
+    assignments: { status: 'ready', items: [{
+      id: 'a', title: '待繳作業', description: '', dueAt: null, closed: false,
+      submission: { kind: 'not_submitted' },
+    }] },
+  });
+  const view = render(<CourseHub route={route} />);
+  const all = await view.findByRole('tab', { name: '全部' });
+  expect(all.props.accessibilityState).toMatchObject({ selected: true });
+  fireEvent.press(view.getByRole('tab', { name: '已繳交' }));
+  expect(view.getByRole('tab', { name: '已繳交' }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(view.getByText('這個分類目前沒有作業。')).toBeTruthy();
+});
+
+test('the first focus during the opening read does not start a second read', async () => {
+  const listeners: Array<() => void> = [];
+  const navigation = {
+    navigate: jest.fn(),
+    addListener: jest.fn((_event: string, callback: () => void) => {
+      listeners.push(callback);
+      return jest.fn();
+    }),
+  };
+  let finish!: (value: CourseHubData) => void;
+  jest.mocked(loadCourseHub).mockImplementationOnce(
+    () => new Promise((resolve) => { finish = resolve; }),
+  );
+  const view = render(<CourseHub route={route} navigation={navigation} />);
+  act(() => listeners[0]());
+  expect(loadCourseHub).toHaveBeenCalledTimes(1);
+  await act(async () => finish(data));
+  expect(view.getByText('尚未發布作業。')).toBeTruthy();
+  // Coming back later always re-reads.
+  await act(async () => listeners[0]());
+  expect(loadCourseHub).toHaveBeenCalledTimes(2);
 });

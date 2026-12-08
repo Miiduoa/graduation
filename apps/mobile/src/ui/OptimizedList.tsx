@@ -11,6 +11,8 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import { getCurrentTheme, type Theme } from './theme';
+import { useThemeVersion } from './useThemeStyleSheet';
+import { SkeletonPulse } from './motion/SkeletonPulse';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -152,15 +154,20 @@ export type SkeletonListProps = {
   style?: ViewStyle;
 };
 
+/**
+ * Decorative loading rows. Re-renders on theme changes and pulses as one group
+ * (static with reduced motion). Pair it with a visible or announced loading status.
+ */
 export function SkeletonList({ count = 5, itemHeight = 80, gap = 12, style }: SkeletonListProps) {
+  useThemeVersion();
   const theme = getCurrentTheme();
 
   return (
-    <View style={[{ gap }, style]}>
+    <SkeletonPulse style={[{ gap }, style]}>
       {Array.from({ length: count }).map((_, i) => (
         <SkeletonItem key={i} height={itemHeight} theme={theme} />
       ))}
-    </View>
+    </SkeletonPulse>
   );
 }
 
@@ -178,7 +185,7 @@ const SkeletonItem = memo(function SkeletonItem({
         {
           height,
           backgroundColor: theme.colors.surface2,
-          borderRadius: 12,
+          borderRadius: theme.radius.md,
         },
       ]}
     >

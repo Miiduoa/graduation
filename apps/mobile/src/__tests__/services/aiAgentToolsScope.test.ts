@@ -48,6 +48,55 @@ const schoolTools = [
   'query_exams', 'query_score_items', 'query_discussions', 'query_materials',
   'query_course_members', 'query_homework_detail', 'query_course_announcements',
 ];
+const courseCacheQueries = [
+  {
+    tool: 'query_exams', reader: 'getAnyCachedTCExams',
+    first: { title: '期中考', start_time: null, end_time: null },
+    second: { title: '期末考', start_time: '09:00', end_time: '10:00', is_closed: true },
+    summary: '考試列表:\n1. 期中考（未定 ~ 未定）\n2. 期末考（09:00 ~ 10:00）[已結束]',
+    selectedSummary: '考試列表:\n1. 期中考（未定 ~ 未定）',
+    uncachedSummary: '暫無考試資料。', emptySummary: '目前沒有考試。',
+  },
+  {
+    tool: 'query_score_items', reader: 'getAnyCachedTCScoreItems',
+    first: { name: '平時成績', percentage: null }, second: { name: '期末成績', percentage: 60 },
+    summary: '評分項目:\n• 平時成績（0%）\n• 期末成績（60%）',
+    selectedSummary: '評分項目:\n• 平時成績（0%）',
+    uncachedSummary: '暫無評分項目資料。', emptySummary: '目前沒有評分項目。',
+  },
+  {
+    tool: 'query_discussions', reader: 'getAnyCachedTCDiscussions',
+    first: { title: '課程問答', post_count: null },
+    second: { title: '小組討論', post_count: 3, is_locked: true },
+    summary: '討論區:\n• 課程問答（0 篇貼文）\n• 小組討論（3 篇貼文）[已鎖定]',
+    selectedSummary: '討論區:\n• 課程問答（0 篇貼文）',
+    uncachedSummary: '暫無討論區資料。', emptySummary: '目前沒有討論區。',
+  },
+  {
+    tool: 'query_materials', reader: 'getAnyCachedTCMaterials',
+    first: { title: null, file_name: '講義.pdf', type: null },
+    second: { title: null, file_name: null, type: 'video' },
+    summary: '教材列表:\n• 講義.pdf（file）\n• 未命名（video）',
+    selectedSummary: '教材列表:\n• 講義.pdf（file）',
+    uncachedSummary: '暫無教材資料。', emptySummary: '目前沒有教材。',
+  },
+  {
+    tool: 'query_homework_detail', reader: 'getAnyCachedTCHomeworkActivities',
+    first: { title: '期中作業', homework_submissions: [{}], is_closed: true, end_time: '2026-12-08T12:30:00Z' },
+    second: { title: '期末作業', homework_submissions: [], is_closed: true, end_time: null },
+    summary: '作業詳情:\n✓已繳 期中作業（截止: 2026-12-08 12:30）\n✗已截止 期末作業',
+    selectedSummary: '作業詳情:\n✓已繳 期中作業（截止: 2026-12-08 12:30）',
+    uncachedSummary: '暫無作業活動資料。', emptySummary: '目前沒有作業。',
+  },
+  {
+    tool: 'query_course_announcements', reader: 'getAnyCachedTCCourseAnnouncements',
+    first: { title: '上課通知', created_at: '2026-12-07T09:00:00Z' },
+    second: { title: '補課通知', created_at: null },
+    summary: '課程公告:\n• 上課通知（2026-12-07）\n• 補課通知',
+    selectedSummary: '課程公告:\n• 上課通知（2026-12-07）',
+    uncachedSummary: '暫無課程公告。', emptySummary: '目前沒有課程公告。',
+  },
+];
 let currentSession: object;
 
 function bindLogin(userId = identity.userId) {
@@ -103,6 +152,48 @@ test('returns the verified owner course data', async () => {
   const result = await executeTool('query_courses', {}, identity);
   expect(result.success).toBe(true);
   expect(result.summary).toContain('本人的正式課程');
+});
+
+test.each(courseCacheQueries)('$tool preserves cached rows, course filtering and its response summary', async (query) => {
+  const first = Object.freeze({ ...query.first, id: 1, courseId: 999, details: { source: 'cache' } });
+  const second = Object.freeze({ ...query.second, id: 2 });
+  const rows = Object.freeze({ 9: [second], 7: [first] });
+  cache[query.reader].mockResolvedValue(rows);
+
+  const all = { success: true, data: [{ ...first, courseId: 7 }, { ...second, courseId: 9 }], summary: query.summary };
+  expect(await executeTool(query.tool, {}, identity)).toEqual(all);
+  expect(await executeTool(query.tool, { courseId: '' }, identity)).toEqual(all);
+  expect(await executeTool(query.tool, { courseId: '7' }, identity)).toEqual({
+    success: true, data: [{ ...first, courseId: 7 }], summary: query.selectedSummary,
+  });
+  // Cache lookup uses the original key; only the returned courseId becomes a number.
+  expect(await executeTool(query.tool, { courseId: '07' }, identity)).toEqual({
+    success: true, data: [], summary: query.emptySummary,
+  });
+  expect(rows[7][0].courseId).toBe(999);
+});
+
+test.each(courseCacheQueries)('$tool distinguishes an unavailable cache from an empty course list', async (query) => {
+  cache[query.reader].mockResolvedValue(null);
+  expect(await executeTool(query.tool, {}, identity)).toEqual({
+    success: true, data: null, summary: query.uncachedSummary,
+  });
+  for (const rows of [{}, { 7: [] }]) {
+    cache[query.reader].mockResolvedValue(rows);
+    expect(await executeTool(query.tool, {}, identity)).toEqual({
+      success: true, data: [], summary: query.emptySummary,
+    });
+  }
+});
+
+test('course announcements keep every row but summarize at most ten', async () => {
+  const announcements = Array.from({ length: 12 }, (_, id) => ({ id, title: `公告 ${id + 1}` }));
+  cache.getAnyCachedTCCourseAnnouncements.mockResolvedValue({ 7: announcements });
+  expect(await executeTool('query_course_announcements', { courseId: '7' }, identity)).toEqual({
+    success: true,
+    data: announcements.map((row) => ({ ...row, courseId: 7 })),
+    summary: '課程公告:\n• 公告 1\n• 公告 2\n• 公告 3\n• 公告 4\n• 公告 5\n• 公告 6\n• 公告 7\n• 公告 8\n• 公告 9\n• 公告 10',
+  });
 });
 
 test('keeps non-PU scoped DataSource courses, grades and assignments available', async () => {

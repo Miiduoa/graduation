@@ -774,6 +774,40 @@ it('keeps a guest Today assistant login in the selected campus and returns to th
   expect(login.searchParams.get('schoolId')).toBe('nthu');
 });
 
+it('answers a guest question from public campus data before asking them to sign in', () => {
+  state.context = null;
+  render(
+    <AssistantEnabledProvider enabled>
+      <TodayCampusEntry inlineDraft={{ text: '主顧樓405在哪', setText: vi.fn() }} />
+    </AssistantEnabledProvider>,
+  );
+  const answer = screen.getByRole('region', { name: '主顧樓' });
+  expect(within(answer).getByRole('link', { name: '在地圖上看' }).getAttribute('href')).toBe(
+    `/map?schoolId=pu&query=${encodeURIComponent('主顧樓405')}`,
+  );
+  const login = screen.getByRole('link', { name: '登入後，接著詢問校園助理' });
+  expect(
+    answer.compareDocumentPosition(login) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    screen.getByText('你的問題：主顧樓405在哪').compareDocumentPosition(answer) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('shows a guest only the sign-in prompt and shortcuts when public data has no answer', () => {
+  state.context = null;
+  render(
+    <AssistantEnabledProvider enabled>
+      <TodayCampusEntry inlineDraft={{ text: '這週有哪些作業？', setText: vi.fn() }} />
+    </AssistantEnabledProvider>,
+  );
+  expect(screen.getByText('你的問題：這週有哪些作業？')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入後，接著詢問校園助理' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '在地圖上看' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '下一班公車' })).toBeNull();
+});
+
 it('reopens the Today assistant from a login anchor without sending a question or starting the microphone', async () => {
   const start = vi.fn();
   const ask = vi.fn(() => reply('不應自動送出'));

@@ -44,18 +44,12 @@ function instant(value) {
   return value?.toMillis?.();
 }
 
-function pendingDeadline(row, courseId, schoolId, time) {
-  if (
+function assignmentVisible(row, courseId, schoolId, time) {
+  return !(
     !row ||
-    row.dueReminderSent === true ||
     row.published === false ||
     unavailableStatuses.has(
       String(row.status ?? '')
-        .trim()
-        .toLowerCase(),
-    ) ||
-    ['quiz', 'exam'].includes(
-      String(row.type ?? '')
         .trim()
         .toLowerCase(),
     ) ||
@@ -67,7 +61,19 @@ function pendingDeadline(row, courseId, schoolId, time) {
       (field) => row[field] != null && !(instant(row[field]) <= time),
     ) ||
     (row.groupId != null && row.groupId !== courseId) ||
-    (row.schoolId != null && row.schoolId !== schoolId)
+    (schoolId != null && row.schoolId != null && row.schoolId !== schoolId)
+  );
+}
+
+function pendingDeadline(row, courseId, schoolId, time) {
+  if (
+    !assignmentVisible(row, courseId, schoolId, time) ||
+    row.dueReminderSent === true ||
+    ['quiz', 'exam'].includes(
+      String(row.type ?? '')
+        .trim()
+        .toLowerCase(),
+    )
   )
     return null;
   const due = instant(row.dueAt);
@@ -81,6 +87,8 @@ function isStudent(member) {
 function createAssignmentDueReminder({
   db,
   sendPushToUser,
+  // A person's own "due tomorrow" rule sends that reminder instead of this general one.
+  isPersonallyWatched = async () => false,
   now = Date.now,
   pageSize = 100,
   log = console,
@@ -137,6 +145,7 @@ function createAssignmentDueReminder({
       ) {
         return null;
       }
+      if (await isPersonallyWatched(tx, assignmentRef, uid, row.dueAt)) return null;
       const legacy = assignmentRef
         .collection('submissions')
         .where(
@@ -272,4 +281,4 @@ function createAssignmentDueReminder({
   };
 }
 
-module.exports = { createAssignmentDueReminder };
+module.exports = { createAssignmentDueReminder, assignmentVisible };

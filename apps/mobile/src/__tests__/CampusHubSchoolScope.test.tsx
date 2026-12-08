@@ -276,7 +276,7 @@ test('站內點餐的訂單和 App 校園餐廳的訂單有各自的入口', () 
   );
 });
 
-test('生活先顯示常用任務，交流與課務仍能經搜尋直達', () => {
+test('全部校園服務先顯示常用任務，交流與課務仍能經搜尋直達', () => {
   const navigation = { navigate: jest.fn() };
   const view = render(<CampusHubScreen navigation={navigation} />);
   expect(view.queryByText('校園社群')).toBeNull();
@@ -293,7 +293,7 @@ test('生活先顯示常用任務，交流與課務仍能經搜尋直達', () =>
   );
 });
 
-test('更多生活服務可展開或搜尋，清空搜尋不改變原本的展開狀態', () => {
+test('更多校園服務可展開或搜尋，清空搜尋不改變原本的展開狀態', () => {
   const view = render(<CampusHubScreen />);
   expect(view.queryByText('列印')).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '列印');
@@ -368,4 +368,18 @@ test('an Explore search opens matching directory entries and clears when the sch
   mockSchool = { id: 'nthu', name: '國立清華大學' };
   view.rerender(<CampusHubScreen route={route} />);
   expect(view.getByLabelText('搜尋校園服務').props.value).toBe('');
+});
+
+test('the directory is named for what it lists and offers a way back when opened from 探索', () => {
+  const root = render(<CampusHubScreen navigation={{ navigate: jest.fn(), canGoBack: () => false }} />);
+  expect(root.getByRole('header', { name: '全部校園服務' })).toBeTruthy();
+  expect(root.queryByRole('header', { name: '生活' })).toBeNull();
+  expect(root.queryByRole('button', { name: '返回' })).toBeNull();
+  root.unmount();
+  const goBack = jest.fn();
+  const pushed = render(
+    <CampusHubScreen navigation={{ navigate: jest.fn(), canGoBack: () => true, goBack }} />,
+  );
+  fireEvent.press(pushed.getByRole('button', { name: '返回' }));
+  expect(goBack).toHaveBeenCalledTimes(1);
 });

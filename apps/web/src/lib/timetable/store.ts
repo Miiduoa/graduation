@@ -38,6 +38,7 @@ import { isPermissionDeniedError } from '@campus/shared/src/signedInSocialReads'
 import { areFunctionsConfigured, FunctionsUnconfiguredError } from '@/lib/functionsUrl';
 
 const LOCAL_KEY = 'campus-one-personal-timetable';
+export const PERSONAL_TIMETABLE_CHANGE = 'campus-personal-timetable-change';
 
 export type StoredTimetable = {
   classExceptions?: import('@campus/shared').ClassException[];
@@ -338,6 +339,7 @@ export async function savePersonalTimetable(
   if (next.classExceptions !== undefined) next.classExceptions = classExceptionsForStorage(next.classExceptions);
   assertTimetableStorageSize(next);
   writeLocal(ownerKey, next);
+  window.dispatchEvent(new CustomEvent(PERSONAL_TIMETABLE_CHANGE, { detail: { owner: ownerKey, schoolId: next.schoolId } }));
   // 課表匯入與本機整理目前只留在這台裝置，不送到雲端。
   return { stored: 'local' };
 }

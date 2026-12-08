@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { browserRequest } from '@/features/nuni/Session';
 import SettingsPage from './page';
+import { clearPlatformAssistantDrafts } from './PlatformAssistantPermissions';
 import { defaultNotificationPreferences } from '@campus/shared/src/notifications';
 import {
   AGENT_DELETE_MODEL_ACTION,
@@ -94,6 +95,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  clearPlatformAssistantDrafts();
   window.history.replaceState({}, '', '/settings');
   localStorage.clear();
   agentRuntime.deleteTodaySenseModelCache.mockResolvedValue({
@@ -132,6 +134,15 @@ beforeEach(() => {
   state.saveProfile.mockResolvedValue({ success: true });
 });
 afterEach(cleanup);
+// Every explicit save reports inline: 已儲存 only after a matching read-back.
+const saveStatus = (id: string) => document.getElementById(id)?.textContent ?? '';
+async function expectSaved(id: string) {
+  await waitFor(() => expect(saveStatus(id)).toBe('已儲存'));
+}
+async function expectUnconfirmed(id: string) {
+  await waitFor(() => expect(saveStatus(id)).toContain('未確認'));
+  expect(saveStatus(id)).toContain('不會自動重送');
+}
 async function openProfile() {
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
   await waitFor(() =>
@@ -229,10 +240,10 @@ it('does not report saved when the server readback differs from the draft', asyn
   await openProfile();
   fireEvent.change(screen.getByLabelText('姓名'), { target: { value: 'Changed name' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存資料' }));
-  await waitFor(() =>
-    expect(state.error).toHaveBeenCalledWith('個人資料尚未確認', expect.any(String)),
-  );
-  expect(state.success).not.toHaveBeenCalled();
+  await expectUnconfirmed('profile-save-status');
+  expect(saveStatus('profile-save-status')).not.toContain('已儲存');
+  expect((screen.getByRole('button', { name: '儲存資料' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getAllByRole('button', { name: '重新讀取帳號設定' })).toHaveLength(1);
 });
 it('reports a profile update only after matching server readback', async () => {
   state.saveProfile.mockImplementation(async (uid: string, values: Record<string, string>) => {
@@ -242,8 +253,9 @@ it('reports a profile update only after matching server readback', async () => {
   render(<SettingsPage />);
   await openProfile();
   fireEvent.change(screen.getByLabelText('自我介紹'), { target: { value: '' } });
+  expect(saveStatus('profile-save-status')).toBe('有未儲存的變更');
   fireEvent.click(screen.getByRole('button', { name: '儲存資料' }));
-  await waitFor(() => expect(state.success).toHaveBeenCalledWith('個人資料已更新'));
+  await expectSaved('profile-save-status');
   expect(state.profiles.a.bio).toBe('');
 });
 it('disables account writes when the initial server read fails', async () => {
@@ -272,6 +284,8 @@ it('does not show an old save result after switching accounts', async () => {
   await act(async () => finish({ success: true }));
   expect(state.success).not.toHaveBeenCalled();
   expect(state.error).not.toHaveBeenCalled();
+  expect(screen.queryByText('已儲存')).toBeNull();
+  expect(screen.queryByText('未確認')).toBeNull();
 });
 it('requires reloading after an unconfirmed notification save and then verifies the saved values', async () => {
   render(<SettingsPage />);
@@ -279,11 +293,9 @@ it('requires reloading after an unconfirmed notification save and then verifies 
   const save = screen.getByRole('button', { name: '儲存通知設定' }) as HTMLButtonElement;
   await waitFor(() => expect(save.disabled).toBe(false));
   fireEvent.click(save);
-  await waitFor(() =>
-    expect(state.error).toHaveBeenCalledWith('通知設定尚未確認', expect.any(String)),
-  );
+  await expectUnconfirmed('notification-save-status');
   expect(save.disabled).toBe(true);
-  expect(state.success).not.toHaveBeenCalled();
+  expect(saveStatus('notification-save-status')).not.toContain('已儲存');
   fireEvent.click(screen.getByRole('button', { name: '重新讀取帳號設定' }));
   await waitFor(() => expect(save.disabled).toBe(false));
   let preferences: unknown;
@@ -295,7 +307,7 @@ it('requires reloading after an unconfirmed notification save and then verifies 
     data: () => (path.endsWith('/notifications') ? preferences : state.profiles.a),
   }));
   fireEvent.click(save);
-  await waitFor(() => expect(state.success).toHaveBeenCalledWith('通知設定已同步'));
+  await expectSaved('notification-save-status');
 });
 function serveNotificationDoc(read: () => Record<string, unknown> | undefined) {
   state.read.mockImplementation(async (path: string) => {
@@ -312,6 +324,44 @@ async function openNotifications() {
   await waitFor(() => expect(save.disabled).toBe(false));
   return save;
 }
+
+it('requires explicit consent for the library watch and stores a confirmed pause on the same account', async () => {
+  let stored: Record<string, unknown> = { libraryDueWatch: 'true' };
+  serveNotificationDoc(() => stored);
+  state.saveNotifications.mockImplementation(async (_uid: string, values: Record<string, unknown>) => {
+    stored = { ...values };
+  });
+  window.history.replaceState({}, '', '/settings?campus=pu&schoolId=pu&section=notifications');
+  render(<SettingsPage />);
+  const save = screen.getByRole('button', { name: '儲存通知設定' }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(false));
+  const toggle = screen.getByRole('switch', { name: '讓 nuni 留意站內借閱到期日' });
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  for (const value of [true, false]) {
+    fireEvent.click(toggle);
+    fireEvent.click(save);
+    await waitFor(() => expect(state.saveNotifications).toHaveBeenCalledWith('a', expect.objectContaining({ libraryDueWatch: value })));
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(stored.libraryDueWatch).toBe(value);
+  }
+});
+
+it.each([true, false])('preserves a newer watch choice from a second device when the loaded watch was %s', async (original) => {
+  let stored = { ...defaultNotificationPreferences, libraryDueWatch: original };
+  serveNotificationDoc(() => stored);
+  state.saveNotifications.mockImplementation(async (_uid: string, updates: Record<string, unknown>) => {
+    stored = { ...stored, ...updates };
+  });
+  const save = await openNotifications();
+  const watch = screen.getByRole('switch', { name: '讓 nuni 留意站內借閱到期日' });
+  expect(watch.getAttribute('aria-checked')).toBe(String(original));
+  stored.libraryDueWatch = !original;
+  fireEvent.click(screen.getByRole('switch', { name: '公告' }));
+  fireEvent.click(save);
+  await expectSaved('notification-save-status');
+  expect(state.saveNotifications.mock.calls[0][1]).not.toHaveProperty('libraryDueWatch');
+  expect(watch.getAttribute('aria-checked')).toBe(String(!original));
+});
 
 const timeInput = (label: '開始時間' | '結束時間') =>
   screen.getByLabelText(label) as HTMLInputElement;
@@ -344,7 +394,7 @@ it('blocks an enabled quiet-hours save with an incomplete time, focuses it, and 
   fireEvent.change(timeInput('結束時間'), { target: { value: '07:15' } });
   expect(screen.queryByText(/勿擾結束時間/)).toBeNull();
   fireEvent.click(save);
-  await waitFor(() => expect(state.success).toHaveBeenCalledWith('通知設定已同步'));
+  await expectSaved('notification-save-status');
   expect(state.saveNotifications).toHaveBeenCalledTimes(1);
   expect(state.saveNotifications.mock.calls[0][1]).toMatchObject({
     quietHoursEnabled: true,
@@ -373,7 +423,7 @@ it.each(['勿擾時段', '推播通知'])(
     fireEvent.change(timeInput('結束時間'), { target: { value: '07:30' } });
     fireEvent.click(screen.getByRole('switch', { name }));
     fireEvent.click(save);
-    await waitFor(() => expect(state.success).toHaveBeenCalledWith('通知設定已同步'));
+    await expectSaved('notification-save-status');
     expect(state.saveNotifications.mock.calls[0][1]).toMatchObject({
       enabled: name !== '推播通知',
       quietHoursEnabled: name !== '勿擾時段',
@@ -399,7 +449,7 @@ it('falls back to default hours only when the stored hours were invalid', async 
   const save = await openNotifications();
   fireEvent.click(screen.getByRole('switch', { name: '推播通知' }));
   fireEvent.click(save);
-  await waitFor(() => expect(state.success).toHaveBeenCalledWith('通知設定已同步'));
+  await expectSaved('notification-save-status');
   expect(state.saveNotifications.mock.calls[0][1]).toMatchObject({
     enabled: false,
     quietHoursStart: '22:00',
@@ -433,19 +483,18 @@ it('confirms a notification save by known values, ignoring server timestamps and
   const save = await openNotifications();
   fireEvent.click(screen.getByRole('switch', { name: '公告' }));
   fireEvent.click(save);
-  await waitFor(() => expect(state.success).toHaveBeenCalledTimes(1));
+  await expectSaved('notification-save-status');
   fireEvent.click(screen.getByRole('switch', { name: '公告' }));
+  expect(saveStatus('notification-save-status')).toBe('有未儲存的變更');
   fireEvent.click(save);
-  await waitFor(() => expect(state.success).toHaveBeenCalledTimes(2));
-  expect(state.error).not.toHaveBeenCalled();
+  await expectSaved('notification-save-status');
+  expect(state.saveNotifications).toHaveBeenCalledTimes(2);
 
   mismatch = true;
   fireEvent.click(screen.getByRole('switch', { name: '活動' }));
   fireEvent.click(save);
-  await waitFor(() =>
-    expect(state.error).toHaveBeenCalledWith('通知設定尚未確認', expect.any(String)),
-  );
-  expect(state.success).toHaveBeenCalledTimes(2);
+  await expectUnconfirmed('notification-save-status');
+  expect(state.saveNotifications).toHaveBeenCalledTimes(3);
 });
 
 it('does not confirm a partial receipt whose omitted preference would have its default value', async () => {
@@ -457,17 +506,16 @@ it('does not confirm a partial receipt whose omitted preference would have its d
   });
   const save = await openNotifications();
   fireEvent.click(save);
-  await waitFor(() =>
-    expect(state.error).toHaveBeenCalledWith('通知設定尚未確認', expect.any(String)),
-  );
-  expect(state.success).not.toHaveBeenCalled();
+  await expectUnconfirmed('notification-save-status');
+  expect(saveStatus('notification-save-status')).not.toContain('已儲存');
 });
 
 it('shows assistant write permissions defaulting off and can save an enabled toggle', async () => {
   render(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
   expect(screen.getByRole('heading', { name: '助理權限' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: '預設關閉' })).toBeTruthy();
+  expect(screen.getByText(/^預設關閉：尚未設定或讀取失敗時，一律不允許寫入/)).toBeTruthy();
+  expect(screen.getByText('了解更多').closest('details')?.textContent).toContain('直接呼叫也會被擋下');
   expect(screen.getByText(/涵蓋拆作業待辦、設定提醒/)).toBeTruthy();
   expect(screen.getByRole('switch', { name: '建立個人待辦與提醒' })).toBeTruthy();
   expect(screen.getByRole('switch', { name: '存成宿舍報修備忘' })).toBeTruthy();
@@ -492,8 +540,9 @@ it('shows assistant write permissions defaulting off and can save an enabled tog
           ? undefined
           : state.profiles.a,
   }));
+  expect(saveStatus('assistant-save-status')).toBe('有未儲存的變更');
   fireEvent.click(screen.getByRole('button', { name: '儲存助理權限' }));
-  await waitFor(() => expect(state.success).toHaveBeenCalledWith('助理權限已同步'));
+  await expectSaved('assistant-save-status');
   expect(state.saveAssistantPermissions).toHaveBeenCalled();
   expect((preferences as { submitLeaveRequest: boolean }).submitLeaveRequest).toBe(true);
 });
@@ -623,8 +672,7 @@ it('offers useful account and notification next steps for a course-only account'
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<SettingsPage />);
-  expect(screen.getByRole('heading', { name: '校園服務資料來源' })).toBeTruthy();
-  expect(screen.getByText(/目前提供的是校園服務資料，不代表你的帳號學籍或所屬學校/)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '一般設定' })).toBeTruthy();
   expect(screen.queryByText(/靜宜/)).toBeNull();
   expect(screen.queryByText('目前校園')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
@@ -792,7 +840,7 @@ it('shows usable Google write permissions directly instead of disabled school sw
   expect(state.read).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '平台權限' }));
   expect(screen.getByRole('heading', { name: '平台服務權限' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '設定 AI 代辦權限' }));
+  fireEvent.click(screen.getByRole('button', { name: '設定助理權限' }));
   expect(new URL(window.location.href).searchParams.get('section')).toBe('assistant');
   await waitFor(() => expect((screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement).disabled).toBe(false));
 });
@@ -804,7 +852,7 @@ it('separates Google actions from school permissions when both identities are si
   await waitFor(() => expect((screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement).disabled).toBe(false));
   expect(screen.getByRole('heading', { name: '校內助理寫入動作' })).toBeTruthy();
   expect(screen.getByRole('switch', { name: '送出請假申請' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '儲存 AI 代辦權限' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '儲存 Google 帳號的助理權限' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '儲存助理權限' })).toBeTruthy();
 });
 
@@ -818,4 +866,64 @@ it('keeps a voluntary home-screen entry in general settings after an install sug
   expect(screen.getByRole('button', { name: '收起加入方式' }).getAttribute('aria-expanded')).toBe('true');
   expect(localStorage.getItem('pwa-install-dismissed')).toBe('true');
   expect(state.saveProfile).not.toHaveBeenCalled();
+});
+
+it('keeps an unsaved assistant permission draft visible across sections and warns before leaving', async () => {
+  render(<SettingsPage />);
+  fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
+  const leave = (await screen.findByRole('switch', { name: '送出請假申請' })) as HTMLButtonElement;
+  await waitFor(() => expect(leave.disabled).toBe(false));
+  expect(saveStatus('assistant-save-status')).toBe('儲存到目前的學校帳號。');
+  fireEvent.click(leave);
+  expect(saveStatus('assistant-save-status')).toBe('有未儲存的變更');
+  const nav = screen.getByRole('button', { name: '助理權限' });
+  expect(nav.querySelector('[title="有未儲存的變更"]')).toBeTruthy();
+  // The dot is decorative; assistive technology reads the same fact.
+  expect(document.getElementById(nav.getAttribute('aria-describedby')!)?.textContent).toBe(
+    '有未儲存的變更',
+  );
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '外觀' }));
+  fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
+  expect(screen.getByRole('switch', { name: '送出請假申請' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(screen.getByRole('switch', { name: '送出請假申請' }));
+  expect(saveStatus('assistant-save-status')).toBe('儲存到目前的學校帳號。');
+  expect(screen.getByRole('button', { name: '助理權限' }).getAttribute('aria-describedby')).toBeNull();
+  const after = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(after);
+  expect(after.defaultPrevented).toBe(false);
+  expect(state.saveAssistantPermissions).not.toHaveBeenCalled();
+});
+
+it('pauses writes in other sections after an unconfirmed save and explains why there', async () => {
+  const save = await openNotifications();
+  fireEvent.click(save);
+  await expectUnconfirmed('notification-save-status');
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '帳號' }));
+  expect(screen.getByRole('alert').textContent).toContain('通知設定的儲存結果尚未確認');
+  expect((screen.getByRole('button', { name: '儲存資料' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getAllByRole('button', { name: '重新讀取帳號設定' })).toHaveLength(1);
+});
+
+it('keeps an unsaved Google permission draft when another section opens, and marks it', async () => {
+  state.user = null;
+  state.nuni.session = { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', context: 'a', isPlatformOperator: false };
+  render(<SettingsPage />);
+  fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
+  const food = () => screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement;
+  await waitFor(() => expect(food().disabled).toBe(false));
+  fireEvent.click(food());
+  fireEvent.click(screen.getByRole('button', { name: '外觀' }));
+  const nav = screen.getByRole('button', { name: '助理權限' });
+  expect(nav.querySelector('[title="有未儲存的變更"]')).toBeTruthy();
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  fireEvent.click(nav);
+  await waitFor(() => expect(food().disabled).toBe(false));
+  expect(food().getAttribute('aria-checked')).toBe('true');
+  expect(saveStatus('platform-assistant-save-status')).toBe('有未儲存的變更');
 });

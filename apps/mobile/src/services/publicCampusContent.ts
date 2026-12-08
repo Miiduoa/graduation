@@ -25,6 +25,7 @@ import {
 } from '@campus/shared/src/campusAnnouncements';
 import { parseCampusAnnouncementSource, type CampusAnnouncementSource } from './campusAnnouncementSource';
 import { getRawAppEnv } from './release';
+import { lectureOccurrence } from '@campus/shared/src/lectureOccurrence';
 import { campusEventInstant, type CampusEventTime } from '@campus/shared/src/campusEventTime';
 
 type SourceDocument = { id: string; data: () => Record<string, unknown> };
@@ -72,6 +73,7 @@ export function isPublicWebUrl(value: unknown): value is string {
 
 function announcement(document: SourceDocument, schoolId: string): Announcement {
   const data = sourceData(document, schoolId);
+  const lecture = lectureOccurrence(data);
   const categories: AnnouncementCategory[] = [
     'general',
     'academic',
@@ -115,6 +117,7 @@ function announcement(document: SourceDocument, schoolId: string): Announcement 
     origin: typeof data.origin === 'string' ? data.origin : undefined,
     office: typeof data.office === 'string' ? data.office : undefined,
     publishedAt: dateString(data.publishedAt),
+    ...(lecture ? { startsAt: new Date(lecture.startAt).toISOString(), endsAt: new Date(lecture.endAt).toISOString() } : {}),
     source: typeof data.source === 'string' ? data.source : undefined,
     category: categories.includes(data.category as AnnouncementCategory)
       ? (data.category as AnnouncementCategory)

@@ -6,10 +6,14 @@ export type NotificationPreferences = {
   assignments: boolean;
   grades: boolean;
   messages: boolean;
+  libraryDueWatch: boolean;
   quietHoursEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
 };
+
+export const libraryDueWatchLabel = '讓 nuni 留意站內借閱到期日';
+export const libraryDueWatchDescription = '到期前 24 小時內，nuni 會把提醒送到此帳號的通知匣。';
 
 export const defaultNotificationPreferences: NotificationPreferences = {
   enabled: true,
@@ -19,6 +23,7 @@ export const defaultNotificationPreferences: NotificationPreferences = {
   assignments: true,
   grades: true,
   messages: true,
+  libraryDueWatch: false,
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',
@@ -30,6 +35,7 @@ export function normalizeNotificationPreferences(
   return {
     ...defaultNotificationPreferences,
     ...(value ?? {}),
+    libraryDueWatch: value?.libraryDueWatch === true,
   };
 }
 
@@ -56,19 +62,33 @@ export function pickNotificationPreferences(
     assignments: normalized.assignments,
     grades: normalized.grades,
     messages: normalized.messages,
+    libraryDueWatch: normalized.libraryDueWatch,
     quietHoursEnabled: normalized.quietHoursEnabled,
     quietHoursStart: normalized.quietHoursStart,
     quietHoursEnd: normalized.quietHoursEnd,
   };
 }
 
-/** A write sends every preference, so a partial receipt cannot confirm even a default value. */
+export type NotificationPreferencePatch = Omit<NotificationPreferences, 'libraryDueWatch'> & { libraryDueWatch?: boolean };
+
+/** Other notification edits must preserve the last explicit watch choice across devices. */
+export function notificationPreferencePatch(
+  preferences: NotificationPreferences,
+  watchEdited: boolean,
+): NotificationPreferencePatch {
+  const { libraryDueWatch, ...other } = preferences;
+  return watchEdited ? { ...other, libraryDueWatch } : other;
+}
+
+/** Confirm every submitted field, including explicitly written default values. */
 export function confirmsNotificationPreferences(
   receipt: Partial<NotificationPreferences> | null | undefined,
-  expected: NotificationPreferences,
+  expected: NotificationPreferencePatch,
 ): boolean {
   const keys = Object.keys(defaultNotificationPreferences) as Array<keyof NotificationPreferences>;
-  return !!receipt && keys.every((key) => receipt[key] === expected[key]);
+  return !!receipt && keys.every((key) =>
+    (key === 'libraryDueWatch' && expected.libraryDueWatch === undefined) || receipt[key] === expected[key],
+  );
 }
 
 export type PreparedNotificationPreferences =

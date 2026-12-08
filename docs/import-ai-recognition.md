@@ -25,17 +25,17 @@ Web 的課表、成績、學分規劃、行事曆及匯入頁共用課務導覽�
 
 | 項目     | 實作                                                                                           |
 | -------- | ---------------------------------------------------------------------------------------------- |
-| 模型     | `onnx-community/Qwen3-VL-2B-Instruct-ONNX`                                                     |
-| 固定版本 | `5dc9194ba42fa62c2f1440d98a71f7cd5280afe2`                                                     |
+| 模型     | 預設 `HuggingFaceTB/SmolVLM-256M-Instruct`（Apache-2.0）；`NEXT_PUBLIC_ON_DEVICE_IMPORT_AI=qwen3-vl` 可改用 Qwen3-VL |
+| 固定版本 | SmolVLM `d039ab0d4b9311b617e8ffec1d06c8464364aeb3`                                              |
 | 執行環境 | Transformers.js 4.3.1、瀏覽器 WebGPU、背景 Worker                                              |
-| 量化     | `embed_tokens`／`decoder_model_merged` 為 q4f16；`vision_encoder` 為 fp16                      |
-| 下載     | 約 1.9 GB；僅在使用者明確選擇 AI 辨識後下載，沒有 API key 或按次付費 API                       |
+| 量化     | 預設 fp32（與官方 WebGPU 示範相同）；Qwen 覆寫仍為 q4f16／fp16                                 |
+| 下載     | 約 1.0 GB；僅在使用者明確選擇 AI 辨識後下載，沒有 API key 或按次付費 API                       |
 | 圖片限制 | PNG、JPEG、WebP；10 MB、2,400 萬像素內。處理時保留完整比例，縮至最長邊 1,600 px、約 100 萬像素 |
 | 工作限制 | 最多 8,192 輸入 tokens、4,096 新生成 tokens；文字來源最多 8,000 字元、回傳最多 80 筆           |
 | 取消     | 終止該次獨立 Worker，停止其下載與推論，拒絕晚到結果                                            |
 | 快取     | 專屬 `campus-personal-import-ai-v1`；「移除下載模型」只刪除此功能快取                          |
 
-這個入口不呼叫 Tesseract。圖片解碼成像素後直接送給 Qwen3-VL，讓模型讀取表格、星期欄、節次列、課名與跨格資訊；純文字也能交給同一模型整理。
+這個入口不呼叫 Tesseract。圖片解碼成像素後直接送給瀏覽器端視覺模型，讓模型讀取表格、星期欄、節次列、課名與跨格資訊；純文字也能交給同一模型整理。預設使用 Hugging Face SmolVLM；需要時可以環境變數改回 Qwen3-VL。
 
 權重、tokenizer、processor 固定同一版本。Worker 的資源請求只允許指定模型檔與本站 runtime 的 GET，沒有圖片或文字上傳端點。截圖預覽只保留於本次畫面；模型權重快取不包含個人課表。
 
@@ -93,7 +93,8 @@ Web 的課表、成績、學分規劃、行事曆及匯入頁共用課務導覽�
 
 ## 技術來源
 
-- [Qwen3-VL-2B 官方模型說明](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct)
-- [固定 ONNX 模型快照](https://huggingface.co/onnx-community/Qwen3-VL-2B-Instruct-ONNX/tree/5dc9194ba42fa62c2f1440d98a71f7cd5280afe2)
-- [Transformers.js 4.3.1 的 Qwen3VL 實作](https://github.com/huggingface/transformers.js/blob/4.3.1/packages/transformers/src/models/qwen3_vl/modeling_qwen3_vl.js)
+- [SmolVLM-256M-Instruct 官方模型說明](https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct)
+- [固定 SmolVLM 快照](https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/tree/d039ab0d4b9311b617e8ffec1d06c8464364aeb3)
+- [Transformers.js 官方 SmolVLM WebGPU 示範](https://github.com/huggingface/transformers.js-examples/blob/main/smolvlm-webgpu/src/worker.js)
+- [Qwen3-VL 覆寫用 ONNX 快照](https://huggingface.co/onnx-community/Qwen3-VL-2B-Instruct-ONNX/tree/5dc9194ba42fa62c2f1440d98a71f7cd5280afe2)
 - [既有學校連線範圍](school-connection.md)
