@@ -1231,6 +1231,9 @@ function spatialSearchTerms(value: string): string[] {
   // Split only after a Han character and before a complete explicit floor;
   // keep punctuation in room codes and incomplete labels untouched.
   const separated = normalizeSpatialSearch(value).replace(
+    /([\u3400-\u9fff\uf900-\ufaff])\s*\(\s*(地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))\s*\)(?=\s|$)/gu,
+    '$1 $2',
+  ).replace(
     /([\u3400-\u9fff\uf900-\ufaff])\s*[,、]\s*(?=(?:地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?:\s|$))/gu,
     '$1 ',
   );
