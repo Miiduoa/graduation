@@ -39,7 +39,10 @@ export function createNativeTronClassMaterialPreview(
     if (type === 'text/plain') {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes);
       // Some native decoders may substitute invalid bytes despite the fatal option.
-      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(text)) return null;
+      if (Array.from(text).some(character => {
+        const code = character.charCodeAt(0);
+        return (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127 || code === 0xfffd;
+      })) return null;
       return { kind: 'text', text };
     }
     return { kind: 'image', uri: `data:${type};base64,${base64(file.bytes)}` };

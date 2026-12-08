@@ -246,10 +246,20 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     value: NativeTronClassMaterialPreview;
   } | null>(null);
   const previewEpoch = useRef(0);
-  function clearMaterialPreview() {
+  const clearMaterialPreview = React.useCallback(() => {
     ++previewEpoch.current;
     setMaterialPreview(null);
-  }
+  }, []);
+  useEffect(() => {
+    if (!materialPreview) return;
+    const expiry = Date.parse(connection?.expiresAt ?? '');
+    if (!connection?.connected || connection.revision !== materialPreview.revision || !Number.isFinite(expiry) || expiry <= Date.now()) {
+      clearMaterialPreview();
+      return;
+    }
+    const timeout = setTimeout(clearMaterialPreview, Math.min(expiry - Date.now(), 2_147_483_647));
+    return () => clearTimeout(timeout);
+  }, [connection, materialPreview, clearMaterialPreview]);
   const reviewedSchoolBinding = useRef<string | null>(null);
   const reviewScope = connection?.connected && connection.studentKey && connection.revision
     ? JSON.stringify([owner, connection.studentKey, connection.revision]) : null;
