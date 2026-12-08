@@ -18,6 +18,7 @@ const sdk = vi.hoisted(() => {
     processor: Object.assign(vi.fn(), { apply_chat_template: vi.fn(), batch_decode: vi.fn() }),
     model: { generate: vi.fn(), dispose: vi.fn(), generation_config: { eos_token_id: [151645] } },
     AutoProcessor: { from_pretrained: vi.fn() },
+    AutoModelForVision2Seq: { from_pretrained: vi.fn() },
     Qwen3VLForConditionalGeneration: { from_pretrained: vi.fn() },
     RawImage: { fromCanvas: vi.fn() },
   };
@@ -41,7 +42,7 @@ beforeEach(async () => {
   sdk.processor.apply_chat_template.mockReturnValue('local prompt');
   sdk.processor.batch_decode.mockReturnValue(['{"complete":true,"rows":[]}']);
   sdk.AutoProcessor.from_pretrained.mockResolvedValue(sdk.processor);
-  sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockResolvedValue(sdk.model);
+  sdk.AutoModelForVision2Seq.from_pretrained.mockResolvedValue(sdk.model);
   sdk.model.generate.mockImplementation(async () => new sdk.Tensor([...input.data, BigInt(99), BigInt(151645)]));
   sdk.model.dispose.mockResolvedValue(undefined);
   worker = {};
@@ -99,7 +100,7 @@ it.each([NaN, Infinity, -1, 0.5, '11', null, Number.MAX_SAFE_INTEGER + 1, BigInt
       type: 'error', message: expect.stringContaining('輸入格式不完整'),
     });
     expect(sdk.processor).toHaveBeenCalledOnce();
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).not.toHaveBeenCalled();
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).not.toHaveBeenCalled();
     expect(sdk.model.generate).not.toHaveBeenCalled();
   },
 );
