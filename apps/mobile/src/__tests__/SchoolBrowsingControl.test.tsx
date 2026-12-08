@@ -12,6 +12,18 @@ jest.mock('../state/school', () => ({
   useSchool: () => ({ school: mockSchool, setSelection: mockSetSelection }),
 }));
 jest.mock('../services/schoolDirectory', () => ({ fetchSchoolDirectory: jest.fn() }));
+const mockHaptics = {
+  enabled: true,
+  selection: jest.fn(),
+  commit: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  destructive: jest.fn(),
+};
+jest.mock('../ui/haptics', () => ({
+  ...jest.requireActual('../ui/haptics'),
+  useHaptics: () => mockHaptics,
+}));
 
 const directory = [
   { id: 'puli', name: '埔里學院', code: 'PULI' },
@@ -55,6 +67,24 @@ test('搜尋正規化代號、中文名與簡稱，完全相符優先且不自�
   fireEvent.press(view.getByLabelText('選擇靜宜大學'));
   expect(mockSetSelection).toHaveBeenCalledWith(expect.objectContaining({ schoolId: 'pu' }));
   expect(directory[1].integrationStatus?.enabled).toBe(false);
+});
+
+test('the masthead pill names the campus, opens the same picker, and ticks only for a real change', async () => {
+  const view = render(<SchoolBrowsingControl variant="masthead" />);
+  const pill = view.getByTestId('school-picker-open');
+  expect(pill.props.accessibilityLabel).toBe('目前瀏覽埔里學院，選擇其他學校');
+  expect(view.getByText('埔里學院')).toBeTruthy();
+  fireEvent.press(pill);
+  await view.findByText('5 所學校 · 點選後切換公開資訊');
+  // The switching note the inline control shows moves into the sheet.
+  expect(view.getByText('切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。')).toBeTruthy();
+  fireEvent.press(view.getByTestId('school-picker-option-puli'));
+  expect(mockHaptics.selection).not.toHaveBeenCalled();
+  fireEvent.press(view.getByTestId('school-picker-open'));
+  await view.findByText('5 所學校 · 點選後切換公開資訊');
+  fireEvent.press(view.getByTestId('school-picker-option-ntu'));
+  expect(mockHaptics.selection).toHaveBeenCalledTimes(1);
+  expect(mockSetSelection).toHaveBeenLastCalledWith(expect.objectContaining({ schoolId: 'ntu' }));
 });
 
 test('first-time picker does not preselect a campus; tapping a search match is an explicit choice', async () => {

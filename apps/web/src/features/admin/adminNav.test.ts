@@ -6,6 +6,9 @@ import {
   isAdminWorkbenchHash,
   tryParseAdminHash,
   resolveAdminLocation,
+  navGroups,
+  sectionMeta,
+  sectionGroupLabel,
 } from './adminNav';
 
 it('round-trips section, selection and loaded-scope filters in the hash', () => {
@@ -30,8 +33,9 @@ it('round-trips section, selection and loaded-scope filters in the hash', () => 
 it.each(['school', 'tenantId'])(
   'preserves the school in a legacy operations link using %s',
   (key) => {
+    // People used to be a separate tab; they now live on the school's own page.
     expect(resolveAdminLocation('/admin/ops', `?tab=people&${key}=school-one`, '')).toMatchObject({
-      section: 'people',
+      section: 'schools',
       schoolId: 'school-one',
       reviewId: null,
     });
@@ -64,7 +68,7 @@ it('keeps a valid legacy query tab and selected school ahead of a stacked fragme
       '?tab=people&tenantId=school-one',
       '#affiliation#affiliation',
     ),
-  ).toMatchObject({ section: 'people', schoolId: 'school-one', reviewId: null });
+  ).toMatchObject({ section: 'schools', schoolId: 'school-one', reviewId: null });
   expect(resolveAdminLocation('/admin/ops', '?tab=merchants', '#people#people').section).toBe(
     'merchants',
   );
@@ -99,22 +103,31 @@ it('ignores ordinary content anchors used by skip links', () => {
   });
 });
 
-it('round-trips the campus announcements section in the hash', () => {
-  expect(serializeAdminHash({ ...defaultAdminLocation(), section: 'announcements' })).toBe(
-    '#announcements',
-  );
-  expect(
-    serializeAdminHash({
-      ...defaultAdminLocation(),
-      section: 'announcements',
-      schoolId: 'pu',
-    }),
-  ).toBe('#announcements/pu');
-  expect(parseAdminHash('#announcements/pu')).toMatchObject({
-    section: 'announcements',
-    schoolId: 'pu',
-  });
-  expect(isAdminWorkbenchHash('#announcements')).toBe(true);
+it.each(['people', 'announcements'])(
+  'opens the school page for a saved link to the retired %s section',
+  (retired) => {
+    expect(isAdminWorkbenchHash(`#${retired}`)).toBe(true);
+    expect(parseAdminHash(`#${retired}/pu`)).toMatchObject({ section: 'schools', schoolId: 'pu' });
+    expect(parseAdminHash(`#${retired}`)).toMatchObject({ section: 'schools', schoolId: null });
+    expect(serializeAdminHash(parseAdminHash(`#${retired}/pu`))).toBe('#schools/pu');
+  },
+);
+
+it('round-trips the add-a-school form and drops it once a school is selected', () => {
+  const creating = { ...defaultAdminLocation(), section: 'schools' as const, schoolsCreate: true };
+  expect(serializeAdminHash(creating)).toBe('#schools?create=1');
+  expect(parseAdminHash('#schools?create=1')).toEqual(creating);
+  expect(serializeAdminHash({ ...creating, schoolId: 'school-one' })).toBe('#schools/school-one');
+  expect(parseAdminHash('#schools/school-one?create=1').schoolsCreate).toBe(false);
+  expect(parseAdminHash('#boards?create=1').schoolsCreate).toBe(false);
+});
+
+it('lists every section exactly once in the sidebar groups', () => {
+  const listed = navGroups.flatMap((group) => group.sections);
+  expect([...listed].sort()).toEqual(Object.keys(sectionMeta).sort());
+  expect(new Set(listed).size).toBe(listed.length);
+  expect(sectionGroupLabel('school-review')).toBe('待審核');
+  expect(sectionGroupLabel('schools')).toBe('管理');
 });
 
 it('round-trips the audit school scope separately from free-text search', () => {

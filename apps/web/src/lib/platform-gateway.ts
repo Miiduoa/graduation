@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import { validateMerchantApplicationInput } from '@campus/shared/src/nuniMerchant';
+import { readOpsCapabilities } from './opsCapabilitiesServer';
 import {
   HANDLE,
   SESSION_COOKIE,
@@ -20,6 +22,20 @@ import {
 
 const tenant = '[a-z0-9][a-z0-9-]{0,78}[a-z0-9]';
 const identifier = '[A-Za-z0-9_-]{1,120}';
+const person = '[A-Za-z0-9_-]{1,80}';
+function boundedText(value: unknown, min: number, max: number): value is string {
+  return typeof value === 'string' && value.trim().length >= min && value.length <= max;
+}
+function retryKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 8 && value.length <= 100;
+}
+function emailAddress(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 200 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+  );
+}
 function adminUpstream(path: string, method: 'GET' | 'POST'): string {
   if (path === 'reports') return 'ops/social/reports';
   if (path === 'boards') return method === 'GET' ? 'social/boards' : 'ops/social/boards';
@@ -116,10 +132,14 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     const principal = parseNuniPrincipal(await platformRequest('sessions/current', session));
     if (!principal.isPlatformOperator) throw new NuniError(403, 'OPERATOR_REQUIRED');
     if (request.method === 'GET') {
+      if (path === 'capabilities') {
+        query(request, {});
+        return jsonResponse({ capabilities: await readOpsCapabilities(session) });
+      }
       const fields: Record<string, number> =
         path === 'schools'
           ? { q: 80 }
-          : path === 'people'
+          : path === 'people' || path === 'school-invites'
             ? { tenantId: 80 }
             : path === 'reports'
               ? { state: 20, limit: 3 }
@@ -131,12 +151,14 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
           'schools',
           'audit',
           'people',
+          'school-invites',
           'merchants',
           'reports',
           'boards',
           'school-applications',
           'class-workspace-affiliation-applications',
-        ].includes(path) || new RegExp(`^schools/${tenant}/proxy$`).test(path);
+        ].includes(path) ||
+        new RegExp(`^schools/${tenant}/(?:proxy|merchant-onboarding)$`).test(path);
       if (!valid) throw new NuniError(404, 'NOT_FOUND');
       return jsonResponse(
         await platformRequest(
@@ -151,8 +173,10 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     const input = await body(request);
     let keys: string[];
     if (path === 'boards') keys = ['tenantId', 'name', 'description', 'idempotencyKey'];
-    else if (new RegExp(`^schools/${tenant}/(?:open|suspend)$`).test(path))
+    else if (new RegExp(`^schools/${tenant}/(?:open|suspend|reopen)$`).test(path))
       keys = ['reason', 'idempotencyKey'];
+    else if (new RegExp(`^schools/${tenant}/merchant-onboarding$`).test(path))
+      keys = ['open', 'note', 'idempotencyKey'];
     else if (new RegExp(`^schools/${tenant}/profile$`).test(path))
       keys = ['displayName', 'description', 'idempotencyKey'];
     else if (new RegExp(`^schools/${tenant}/modules$`).test(path))
@@ -162,18 +186,90 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
       keys = ['decision', 'reason', 'expectedVersion', 'idempotencyKey'];
     else if (new RegExp(`^school-applications/${identifier}/decision$`).test(path))
       keys = ['decision', 'reason', 'idempotencyKey'];
+    else if (path === 'school-applications')
+      keys = [
+        'displayName',
+        'proposedTenantId',
+        'proposedEmailDomain',
+        'contactName',
+        'contactEmail',
+        'justification',
+        'idempotencyKey',
+      ];
     else if (path === 'people/bind')
       keys = ['tenantId', 'role', 'email', 'personId', 'idempotencyKey'];
+    else if (new RegExp(`^people/${tenant}/${person}/role$`).test(path))
+      keys = ['role', 'idempotencyKey'];
+    else if (new RegExp(`^people/${tenant}/${person}/(?:suspend|revoke|restore)$`).test(path))
+      keys = ['idempotencyKey'];
+    else if (path === 'school-invites') keys = ['tenantId', 'email', 'role', 'idempotencyKey'];
+    else if (new RegExp(`^school-invites/${tenant}/${identifier}/revoke$`).test(path))
+      keys = ['idempotencyKey'];
+    else if (new RegExp(`^merchants/locations/${tenant}/${identifier}/mode$`).test(path))
+      keys = ['merchantMode'];
+    else if (new RegExp(`^merchants/locations/${tenant}/${identifier}/publish$`).test(path))
+      keys = ['published'];
     else if (new RegExp(`^merchants/interest/${identifier}/decision$`).test(path))
       keys = ['decision', 'reason', 'idempotencyKey'];
     else if (new RegExp(`^merchants/applications/${tenant}/${identifier}/decision$`).test(path))
       keys = ['decision', 'reason', 'expectedVersion'];
+    else if (path === 'merchants/applications/on-behalf')
+      keys = [
+        'applicantEmail',
+        'tenantId',
+        'campusId',
+        'businessKind',
+        'legalName',
+        'brandName',
+        'businessRegistrationNumber',
+        'foodBusinessRegistrationNumber',
+        'contactName',
+        'contactEmail',
+        'contactPhone',
+        'locationName',
+        'operatingAddress',
+        'serviceModes',
+        'idempotencyKey',
+      ];
     else if (
       new RegExp(`^class-workspace-affiliation-applications/${identifier}/decision$`).test(path)
     )
       keys = ['decision', 'reason', 'idempotencyKey'];
     else throw new NuniError(404, 'NOT_FOUND');
     onlyKeys(input, keys);
+    if (path === 'school-applications') {
+      // An operator adds a school by filing the application and approving it.
+      if (
+        !boundedText(input.displayName, 2, 100) ||
+        typeof input.proposedTenantId !== 'string' ||
+        !/^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/.test(input.proposedTenantId) ||
+        typeof input.proposedEmailDomain !== 'string' ||
+        input.proposedEmailDomain.length > 200 ||
+        !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(
+          input.proposedEmailDomain,
+        ) ||
+        !boundedText(input.contactName, 1, 100) ||
+        typeof input.contactEmail !== 'string' ||
+        input.contactEmail.length > 200 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.contactEmail) ||
+        !boundedText(input.justification, 8, 1000) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path.startsWith('people/') && path !== 'people/bind') {
+      if (
+        !retryKey(input.idempotencyKey) ||
+        (path.endsWith('/role') && input.role !== 'school_admin' && input.role !== 'school_staff')
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path.startsWith('merchants/locations/')) {
+      const valid = path.endsWith('/mode')
+        ? ['full', 'showcase_link', 'info_only'].includes(input.merchantMode as string)
+        : typeof input.published === 'boolean';
+      if (!valid) throw new NuniError(400, 'INVALID_INPUT');
+    }
     if (path === 'people/bind') {
       const hasIdentity = ['email', 'personId'].some(
         (key) =>
@@ -191,6 +287,44 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
         input.idempotencyKey.length > 100
       )
         throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path === 'school-invites') {
+      // Holds a school role for a Google account that has not signed in yet.
+      if (
+        typeof input.tenantId !== 'string' ||
+        !new RegExp(`^${tenant}$`).test(input.tenantId) ||
+        (input.role !== 'school_admin' && input.role !== 'school_staff') ||
+        !emailAddress(input.email) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest(adminUpstream(path, 'POST'), session, {
+          ...input,
+          email: input.email.trim(),
+        }),
+      );
+    }
+    if (path.startsWith('school-invites/') && !retryKey(input.idempotencyKey))
+      throw new NuniError(400, 'INVALID_INPUT');
+    if (path.endsWith('/merchant-onboarding')) {
+      if (
+        typeof input.open !== 'boolean' ||
+        (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 400)) ||
+        !retryKey(input.idempotencyKey)
+      )
+        throw new NuniError(400, 'INVALID_INPUT');
+    }
+    if (path === 'merchants/applications/on-behalf') {
+      // The operator files it for a store; the store's own Google account owns it.
+      const { applicantEmail, ...application } = input;
+      if (!emailAddress(applicantEmail)) throw new NuniError(400, 'INVALID_INPUT');
+      return jsonResponse(
+        await platformRequest(adminUpstream(path, 'POST'), session, {
+          ...validateMerchantApplicationInput(application),
+          applicantEmail: applicantEmail.trim(),
+        }),
+      );
     }
     if (
       path.startsWith('merchants/applications/') &&

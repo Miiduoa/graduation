@@ -3,6 +3,8 @@ from urllib.parse import urlencode, urlsplit
 
 from playwright.async_api import expect
 
+from settle import settle_entrance_motion
+
 
 async def _checkpoint(page, report, stage):
     ledger = await page.evaluate('window.__interfaceQA.snapshot()')
@@ -46,6 +48,8 @@ async def check_record_editing(page, config, report, capture):
         assert await editor.evaluate('dialog => dialog.contains(document.activeElement)'), 'Background search stole focus through the modal'
         await expect(name).to_have_value('尚未儲存的課名')
 
+        # The dialog scales in (interface v2); measure its settled controls.
+        await settle_entrance_motion(page)
         geometry = await editor.evaluate('''dialog => {
           const form=dialog.querySelector('form');
           const input=form.querySelector('input');

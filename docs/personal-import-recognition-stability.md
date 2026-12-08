@@ -33,7 +33,7 @@
 
 - 使用現有平台 session 檢查，再向既有 `sessions/current` 驗證；網頁沿用 Cookie／`X-Campus-Session`，手機沿用 `Authorization: Platform …`。沒有修改登入或 session 實作。
 - 僅伺服器從環境變數讀取 `CF_AI_ACCOUNT_ID`、`CF_AI_API_TOKEN`。未設定回 `503 disabled`，前端自動備援。本次沒有讀取、設定或列印實際值，也沒有改 `.env`。
-- 目前模型為 `@cf/qwen/qwen3-30b-a3b-fp8`，使用 Workers AI REST JSON schema。支援方式依 [Cloudflare 模型文件](https://developers.cloudflare.com/workers-ai/models/qwen3-30b-a3b-fp8/)與 [JSON Mode 文件](https://developers.cloudflare.com/workers-ai/features/json-mode/)核對。
+- 目前模型為 `@cf/google/gemma-4-26b-a4b-it`（文字與圖片共用），使用 Workers AI REST JSON schema。原本的 `@cf/qwen/qwen3-30b-a3b-fp8` 已於 2026-11-20 下架；見 [Gemma 4 模型文件](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/)與 [JSON Mode 文件](https://developers.cloudflare.com/workers-ai/features/json-mode/)。
 - 每位已驗證的平台帳號、每個台灣日曆日最多 60 次模型請求；全站預設每日最多 2,000 次，同帳號任意連續 60 秒預設最多 10 次。每段算一次，自動縮小重試也計次；已預留後的失敗請求不退回額度。單次文字加欄位參考最多 8,000 字元。
 - `PERSONAL_IMPORT_CLOUD_GLOBAL_DAILY_LIMIT` 調整全站每日上限；`PERSONAL_IMPORT_CLOUD_ACCOUNT_MINUTE_LIMIT` 調整每帳號 60 秒上限（最多仍受每日 60 次限制）。接受非負整數；`0` 停止雲端呼叫；空值或無效值採預設值。上限於每次請求讀取，變更配置後依平台要求重啟或重新部署即可生效。
 - 使用現有 Firebase Admin 的單一 Firestore transaction，同時讀取並預留帳號與 `_personalImportAiUsage/_global` 全站額度；帳號文件另存最近請求時間。任何限制不通過都不更新計數、不呼叫 Cloudflare，回 `429 quota` 與 `Retry-After: 60`，前端立即退本機。跨午夜不清空短時間限流；延遲的前一天請求不能重設新一天計數。計數損壞或儲存不可用時停止雲端呼叫，不依賴單一伺服器記憶體。

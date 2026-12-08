@@ -18,8 +18,11 @@ import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { usePersonalTodayRecords } from '@/lib/usePersonalTodayRecords';
 import { TEACHER_TODAY_DUE_TITLE, TODAY_FLOW_CLASS_TITLE } from '@/lib/todayCourseWork';
 import { assignmentHref, courseWeekHref, todayClassesFromSchedule } from '@/lib/todayScreen';
+import { todayGreeting } from './todayTimeline';
+import { TodayGreeting } from './TodayHero';
 import styles from './StudentToday.module.css';
 
+const forward = ['nav-forward'];
 const TEACHING_ROLES = new Set(['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher']);
 
 export function isTeachingCourse(course: Pick<HomeCourse, 'role'>): boolean {
@@ -71,10 +74,15 @@ export function TeacherToday({
   return (
     <div className={styles.screen} data-testid="teacher-today">
       <header className={styles.header}>
-        <h1 className={styles.title}>今天</h1>
-        <p className={styles.date}>{formatTodayHeaderDate(now)}</p>
+        <div className={styles.titleRow}>
+          <h1 className={styles.title}>今天</h1>
+          <p className={styles.date}>{formatTodayHeaderDate(now)}</p>
+        </div>
+        <p className={styles.greeting}>
+          <TodayGreeting key={todayGreeting(now)} text={todayGreeting(now)} />
+        </p>
       </header>
-      {assistant}
+      {assistant ? <div className={styles.taskEntry}>{assistant}</div> : null}
       {workspaces}
       {unsigned ? (
         <>
@@ -96,14 +104,14 @@ export function TeacherToday({
               </Link>
             </div>
             {timetableStatus === 'error' && (
-              <>
+              <div className={styles.stateRow}>
                 <p className={styles.empty} role="alert">
                   {TODAY_COPY.timetableUnavailable}
                 </p>
                 <button type="button" className={styles.retry} onClick={onRetryTimetable}>
                   重新讀取課表
                 </button>
-              </>
+              </div>
             )}
             {timetableStatus === 'loading' && (
               <p className={styles.empty} role="status">
@@ -111,19 +119,19 @@ export function TeacherToday({
               </p>
             )}
             {timetableStatus === 'unsigned-scope' ? (
-              <>
+              <div className={styles.stateRow}>
                 <p className={styles.empty}>先選擇校園，就能查看或建立這所學校的課表。</p>
                 <Link className={styles.import} href={timetableHref}>
                   選校園、整理課表
                 </Link>
-              </>
+              </div>
             ) : timetableStatus === 'empty' ? (
-              <>
+              <div className={styles.stateRow}>
                 <p className={styles.empty}>還沒有課表，加入上課時間後就能查看每天的安排。</p>
                 <Link className={styles.import} href={importHref}>
                   匯入我的課表
                 </Link>
-              </>
+              </div>
             ) : sortedClasses.length > 0 ? (
               <TodayClassRows
                 key={timetableScopeKey ?? timetableSchoolId}
@@ -155,7 +163,7 @@ export function TeacherToday({
               </p>
             )}
             {coursesError && (
-              <>
+              <div className={styles.stateRow}>
                 <p className={styles.empty} role="alert">
                   {coursesError}
                 </p>
@@ -167,7 +175,7 @@ export function TeacherToday({
                 >
                   {coursesLoading ? '重新讀取中…' : '重新讀取授課課程'}
                 </button>
-              </>
+              </div>
             )}
             {!coursesLoading && !coursesError && courses.length === 0 && (
               <p className={styles.empty}>目前沒有已確認的授課課程，請確認登入帳號與課程權限。</p>
@@ -185,10 +193,12 @@ export function TeacherToday({
                         href={href}
                         className={styles.row}
                         aria-label={`${course.name}，開啟課程`}
+                        transitionTypes={forward}
                       >
                         <span className={styles.rowBody}>
                           <span className={styles.rowTitle}>{course.name}</span>
                         </span>
+                        <span className={styles.rowChevron} aria-hidden="true" />
                       </Link>
                     </li>
                   );
@@ -205,13 +215,18 @@ export function TeacherToday({
               <ul className={styles.list}>
                 {todos.map((item) => (
                   <li key={item.id}>
-                    <Link href={assignmentHref(item)} className={styles.row}>
+                    <Link
+                      href={assignmentHref(item)}
+                      className={styles.row}
+                      transitionTypes={forward}
+                    >
                       <span className={styles.rowBody}>
                         <span className={styles.rowTitle}>{item.title}</span>
                         <span className={styles.rowMeta}>
                           {item.courseName} · {formatTodoDueLine(item, now)}
                         </span>
                       </span>
+                      <span className={styles.rowChevron} aria-hidden="true" />
                     </Link>
                   </li>
                 ))}

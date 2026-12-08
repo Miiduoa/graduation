@@ -1,11 +1,10 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PersonalImportRecord } from '@campus/shared';
-import {
-  currentTermClassCalendarMeetings,
-  findClassCalendarOverlaps,
-} from '@campus/shared/src/classCalendarOverlap';
+import { nextClassCalendarOverlap } from '@campus/shared/src/classCalendarOverlap';
 import { formatClock } from '@campus/shared/src/pickNextAction';
+import { classDate } from '@campus/shared/src/timetable/classExceptions';
+import { isCurrentPriorityTerm } from '@campus/shared/src/todayPriority';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 
@@ -19,22 +18,19 @@ type Props = {
 
 export function TodayClassCalendarOverlap({ records, schoolId, selectedTerm, now, onOpenEvent }: Props) {
   const styles = useThemeStyleSheet(createStyles);
-  const next = useMemo(() => {
-    if (selectedTerm) {
-      const selected = records.find((row) => row.kind === 'timetable' && row.schoolId === schoolId &&
-        [row.academicYear, row.semester].join('|') === selectedTerm);
-      if (!selected || !currentTermClassCalendarMeetings([selected], schoolId, now).hasCurrentTerm) return undefined;
-    }
-    const { classes } = currentTermClassCalendarMeetings(records, schoolId, now);
-    return findClassCalendarOverlaps(classes, records, schoolId, now.getTime())[0];
-  }, [records, schoolId, selectedTerm, now]);
+  const next = useMemo(() => nextClassCalendarOverlap(records, records, schoolId, now), [records, schoolId, now]);
   if (!next) return null;
+  const start = new Date(next.startAt);
+  if (selectedTerm && (!isCurrentPriorityTerm(selectedTerm, now) || !isCurrentPriorityTerm(selectedTerm, start))) return null;
+  const date = classDate(start);
+  const heading = date === classDate(now) ? 'nuni 發現今天有行程重疊' : `nuni 發現 ${date} 有行程重疊`;
+  const endDay = classDate(new Date(next.endAt)) === date ? '' : '隔日 ';
 
   return (
     <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>nuni 發現今天有行程重疊</Text>
+      <Text accessibilityRole="header" style={styles.title}>{heading}</Text>
       <Text style={styles.body}>
-        {formatClock(next.startAt)}–{formatClock(next.endAt)}，你的「{next.eventTitle}」和「{next.classTitle}」上課時間重疊。
+        {formatClock(next.startAt)}–{endDay}{formatClock(next.endAt)}，你的「{next.eventTitle}」和「{next.classTitle}」上課時間重疊。
       </Text>
       <Text style={styles.source}>依據你的個人課表與本機行事曆</Text>
       <Pressable

@@ -1,0 +1,87 @@
+/* Placeholders keep the final layout's shape. They pulse 0.55 ↔ 1 and stay
+   still when motion is reduced. Decorative only: the surrounding region owns
+   the loading announcement. */
+.skeleton {
+  display: block;
+  flex-shrink: 0;
+  /* Fixed rem bones double with 200% text; never wider than their slot. */
+  max-inline-size: 100%;
+  background: var(--panel);
+  border-radius: var(--radius-xs);
+  animation: pulse 1200ms var(--ease-move) infinite alternate;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.cardHeadText {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.list {
+  display: grid;
+  gap: 16px;
+}
+
+.table {
+  display: grid;
+  gap: 8px;
+}
+
+.tableRow {
+  display: grid;
+  grid-template-columns: repeat(var(--skeleton-columns), minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tableHead {
+  border-bottom: 0;
+  border-radius: var(--radius-xs);
+  background: var(--panel2);
+}
+
+@keyframes pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .skeleton {
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .skeleton {
+    background: GrayText;
+  }
+}

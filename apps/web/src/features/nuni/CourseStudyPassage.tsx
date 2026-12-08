@@ -8,6 +8,7 @@ import {
   type StudyMode,
   type StudyPassage,
 } from '@/lib/studyTutor';
+import { IMPORT_AI_DOWNLOAD_LABEL } from '@/lib/personalImportAiConfig';
 import { getStudyTutorAvailability, runStudyTutor, type StudyTutorTiming } from '@/lib/studyTutorRuntime';
 import {
   appendStudyLesson,
@@ -211,7 +212,7 @@ export function CourseStudyPassage({ passage, mode, memory, onChange }: Props) {
       <div className={styles.coach}>
         <div className={styles.coachHeading}><h4>把這一段弄懂</h4><span>選用 AI 講解</span></div>
         <p id={downloadId} className={styles.note}>
-          首次啟用會下載模型（{availability?.downloadLabel ?? '約 1.9 GB，建議使用 Wi-Fi'}）。
+          首次啟用會下載模型（{availability?.downloadLabel ?? IMPORT_AI_DOWNLOAD_LABEL}）。
           講解在裝置上產生，使用目前原文及同一讀法的近期追問；內容可能有誤，請對照教材。
         </p>
         {availability && !availability.available && <p className={styles.note} role="status">{availability.reason}</p>}

@@ -355,6 +355,11 @@ const guardedOperationPaths = [
   'merchants/applications/school-one/fma_22222222-2222-4222-8222-222222222222/decision',
   'school-applications/soa_33333333-3333-4333-8333-333333333333/decision',
   'class-workspace-affiliation-applications/cwa_44444444-4444-4444-8444-444444444444/decision',
+  'school-applications',
+  'people/school-one/sp_55555555-5555-4555-8555-555555555555/role',
+  'people/school-one/sp_55555555-5555-4555-8555-555555555555/suspend',
+  'merchants/locations/school-one/loc-1/mode',
+  'merchants/locations/school-one/loc-1/publish',
 ];
 
 it.each(guardedOperationPaths)(
@@ -487,4 +492,360 @@ it('does not forward operator writes when the nuni session is missing', async ()
     ).status,
   ).toBe(401);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+const newSchool = {
+  displayName: '山川大學',
+  proposedTenantId: 'mountain',
+  proposedEmailDomain: 'mountain.edu.tw',
+  contactName: '校方窗口',
+  contactEmail: 'contact@mountain.edu.tw',
+  justification: '平台營運人員手動新增學校：山川大學。',
+  idempotencyKey: 'web-school-create-1',
+};
+
+it('lets an operator add a school, manage its staff and change how a store is listed', async () => {
+  const person = 'sp_55555555-5555-4555-8555-555555555555';
+  const writes: Array<[string, string, Record<string, unknown>]> = [
+    // Filing is open to any platform account upstream, so it keeps its unprefixed path.
+    ['school-applications', 'school-applications', newSchool],
+    [
+      `people/school-one/${person}/role`,
+      `ops/people/school-one/${person}/role`,
+      { role: 'school_staff', idempotencyKey: 'web-people-role-1' },
+    ],
+    ...(['suspend', 'revoke', 'restore'] as const).map(
+      (action): [string, string, Record<string, unknown>] => [
+        `people/school-one/${person}/${action}`,
+        `ops/people/school-one/${person}/${action}`,
+        { idempotencyKey: `web-people-${action}-1` },
+      ],
+    ),
+    [
+      'merchants/locations/school-one/loc-1/mode',
+      'ops/merchants/locations/school-one/loc-1/mode',
+      { merchantMode: 'showcase_link' },
+    ],
+    [
+      'merchants/locations/school-one/loc-1/publish',
+      'ops/merchants/locations/school-one/loc-1/publish',
+      { published: false },
+    ],
+  ];
+  for (const [path, upstream, body] of writes) {
+    operatorThen({});
+    const response = await handlePlatformAdmin(
+      req(`platform-admin/${path}`, { auth: true, body }),
+      path.split('/'),
+    );
+    expect(response.status, path).toBe(200);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe(`https://api.nuni.tw/v1/auth/platform/${upstream}`);
+    expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+});
+
+it.each([
+  ['an uppercase school code', { proposedTenantId: 'Mountain' }],
+  ['a one-letter school code', { proposedTenantId: 'm' }],
+  ['a link instead of a domain', { proposedEmailDomain: 'https://mountain.edu.tw' }],
+  ['a domain without a dot', { proposedEmailDomain: 'mountain' }],
+  ['a contact address without a domain', { contactEmail: 'contact@' }],
+  ['a one-letter name', { displayName: '山' }],
+  ['a blank contact', { contactName: '   ' }],
+  ['a missing explanation', { justification: '手動' }],
+  ['a missing retry key', { idempotencyKey: undefined }],
+  ['a field the form never sends', { tenantState: 'open' }],
+])('does not file a school with %s', async (_label, patch) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req('platform-admin/school-applications', { auth: true, body: { ...newSchool, ...patch } }),
+    ['school-applications'],
+  );
+  expect(response.status).toBe(400);
+  // Only the operator check reached the API.
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['people/school-one/person-1/role', { role: 'owner', idempotencyKey: 'web-people-1' }],
+  ['people/school-one/person-1/role', { role: 'school_admin' }],
+  ['people/school-one/person-1/suspend', { role: 'school_staff', idempotencyKey: 'web-people-1' }],
+  ['people/school-one/person-1/restore', { idempotencyKey: 'short' }],
+  ['merchants/locations/school-one/loc-1/mode', { merchantMode: 'hidden' }],
+  ['merchants/locations/school-one/loc-1/mode', { merchantMode: 'full', published: true }],
+  ['merchants/locations/school-one/loc-1/publish', { published: 'yes' }],
+  ['merchants/locations/school-one/loc-1/publish', {}],
+])('refuses a malformed change to %s', async (path, body) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  'people/School-One/person-1/role',
+  'people/school-one/person 1/suspend',
+  'people/school-one/person-1/delete',
+  'merchants/locations/school-one/loc-1/delete',
+  'merchants/locations/school-one/mode',
+])('does not recognise %s as a management action', async (path) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${encodeURI(path)}`, {
+      auth: true,
+      body: { idempotencyKey: 'web-test-1' },
+    }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('reports which extra operations the deployed API has, and none for an older API', async () => {
+  operatorThen({ capabilities: ['school-reopen', 'made-up', 'merchant-onboarding'] });
+  const current = await handlePlatformAdmin(req('platform-admin/capabilities', { auth: true }), [
+    'capabilities',
+  ]);
+  expect(current.status).toBe(200);
+  expect(await current.json()).toEqual({ capabilities: ['school-reopen', 'merchant-onboarding'] });
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/capabilities',
+  );
+
+  fetcher
+    .mockResolvedValueOnce(
+      json({ authenticated: true, platformAccountId: account, isPlatformOperator: true }),
+    )
+    .mockResolvedValueOnce(json({ error: { code: 'NOT_FOUND' } }, 404));
+  const older = await handlePlatformAdmin(req('platform-admin/capabilities', { auth: true }), [
+    'capabilities',
+  ]);
+  expect(older.status).toBe(200);
+  expect(await older.json()).toEqual({ capabilities: [] });
+});
+
+it('does not hide a real failure behind an empty list of extra operations', async () => {
+  fetcher
+    .mockResolvedValueOnce(
+      json({ authenticated: true, platformAccountId: account, isPlatformOperator: true }),
+    )
+    .mockResolvedValueOnce(json({ error: { code: 'FORBIDDEN' } }, 403));
+  const response = await handlePlatformAdmin(req('platform-admin/capabilities', { auth: true }), [
+    'capabilities',
+  ]);
+  expect(response.status).toBe(403);
+
+  operatorThen({ capabilities: [] });
+  const filtered = await handlePlatformAdmin(
+    req('platform-admin/capabilities?all=1', { auth: true }),
+    ['capabilities'],
+  );
+  expect(filtered.status).toBe(400);
+});
+
+it('lets an operator hold a school role for someone who has not signed in, list and cancel it', async () => {
+  operatorThen({ tenantId: 'school-one', invites: [] });
+  const read = await handlePlatformAdmin(
+    req('platform-admin/school-invites?tenantId=school-one', { auth: true }),
+    ['school-invites'],
+  );
+  expect(read.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites?tenantId=school-one',
+  );
+
+  operatorThen({ tenantId: 'school-one', invites: [] });
+  const held = await handlePlatformAdmin(
+    req('platform-admin/school-invites', {
+      auth: true,
+      body: {
+        tenantId: 'school-one',
+        email: ' dean@school.example ',
+        role: 'school_admin',
+        idempotencyKey: 'web-invite-1',
+      },
+    }),
+    ['school-invites'],
+  );
+  expect(held.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites',
+  );
+  expect(JSON.parse(fetcher.mock.calls.at(-1)?.[1].body)).toEqual({
+    tenantId: 'school-one',
+    email: 'dean@school.example',
+    role: 'school_admin',
+    idempotencyKey: 'web-invite-1',
+  });
+
+  operatorThen({ tenantId: 'school-one', invites: [] });
+  const cancelled = await handlePlatformAdmin(
+    req('platform-admin/school-invites/school-one/inv_1/revoke', {
+      auth: true,
+      body: { idempotencyKey: 'web-invite-2' },
+    }),
+    ['school-invites', 'school-one', 'inv_1', 'revoke'],
+  );
+  expect(cancelled.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/school-invites/school-one/inv_1/revoke',
+  );
+  expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
+    method: 'POST',
+    body: JSON.stringify({ idempotencyKey: 'web-invite-2' }),
+  });
+});
+
+const invite = {
+  tenantId: 'school-one',
+  email: 'dean@school.example',
+  role: 'school_admin',
+  idempotencyKey: 'web-invite-1',
+};
+it.each([
+  ['school-invites', { ...invite, tenantId: 'School One' }],
+  ['school-invites', { ...invite, email: 'dean' }],
+  ['school-invites', { ...invite, email: `${'x'.repeat(196)}@a.tw` }],
+  ['school-invites', { ...invite, role: 'owner' }],
+  ['school-invites', { ...invite, idempotencyKey: 'short' }],
+  ['school-invites', { ...invite, personId: 'person-1' }],
+  ['school-invites/school-one/inv_1/revoke', {}],
+  ['school-invites/school-one/inv_1/revoke', { idempotencyKey: 'web-invite-2', reason: 'x' }],
+])('refuses a malformed held-role request to %s', async (path, body) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each(['school-invites/School-One/inv_1/revoke', 'school-invites/school-one/inv_1/delete'])(
+  'does not recognise %s as a held-role action',
+  async (path) => {
+    operatorThen({});
+    const response = await handlePlatformAdmin(
+      req(`platform-admin/${path}`, { auth: true, body: { idempotencyKey: 'web-invite-2' } }),
+      path.split('/'),
+    );
+    expect(response.status).toBe(404);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
+
+const onBehalf = {
+  applicantEmail: 'owner@shop.example',
+  tenantId: 'school-one',
+  campusId: 'main',
+  businessKind: 'company',
+  legalName: '青禾餐飲有限公司',
+  brandName: '青禾便當',
+  contactName: '王小明',
+  contactEmail: 'owner@shop.example',
+  contactPhone: '0912345678',
+  locationName: '青禾便當一店',
+  operatingAddress: '學生餐廳 1 樓',
+  serviceModes: ['pickup'],
+  idempotencyKey: '11111111-1111-4111-8111-111111111111',
+};
+
+it('lets an operator reopen a school, open it for stores and file a store application', async () => {
+  operatorThen({ tenantId: 'school-one', open: true, note: '', campuses: [] });
+  const read = await handlePlatformAdmin(
+    req('platform-admin/schools/school-one/merchant-onboarding', { auth: true }),
+    ['schools', 'school-one', 'merchant-onboarding'],
+  );
+  expect(read.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/schools/school-one/merchant-onboarding',
+  );
+
+  const writes: Array<[string, Record<string, unknown>]> = [
+    [
+      'schools/school-one/reopen',
+      { reason: '校方已補齊資料，恢復服務。', idempotencyKey: 'web-school-reopen-1' },
+    ],
+    [
+      'schools/school-one/merchant-onboarding',
+      { open: true, note: '歡迎校內攤商', idempotencyKey: 'web-school-stores-1' },
+    ],
+    ['schools/school-one/merchant-onboarding', { open: false, idempotencyKey: 'web-stores-2' }],
+  ];
+  for (const [path, body] of writes) {
+    operatorThen({});
+    const response = await handlePlatformAdmin(
+      req(`platform-admin/${path}`, { auth: true, body }),
+      path.split('/'),
+    );
+    expect(response.status, path).toBe(200);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe(`https://api.nuni.tw/v1/auth/platform/ops/${path}`);
+    expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  operatorThen({});
+  const filed = await handlePlatformAdmin(
+    req('platform-admin/merchants/applications/on-behalf', {
+      auth: true,
+      body: { ...onBehalf, applicantEmail: ' owner@shop.example ', brandName: ' 青禾便當 ' },
+    }),
+    ['merchants', 'applications', 'on-behalf'],
+  );
+  expect(filed.status).toBe(200);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    'https://api.nuni.tw/v1/auth/platform/ops/merchants/applications/on-behalf',
+  );
+  // Trimmed the same way a store's own application is, with the store's account attached.
+  expect(JSON.parse(fetcher.mock.calls.at(-1)?.[1].body)).toEqual(onBehalf);
+});
+
+it.each([
+  ['schools/school-one/merchant-onboarding', { open: 'yes', idempotencyKey: 'web-stores-1' }],
+  ['schools/school-one/merchant-onboarding', { open: true }],
+  [
+    'schools/school-one/merchant-onboarding',
+    { open: true, note: 'x'.repeat(401), idempotencyKey: 'web-stores-1' },
+  ],
+  [
+    'schools/school-one/merchant-onboarding',
+    { open: true, idempotencyKey: 'web-stores-1', campuses: [] },
+  ],
+  ['schools/school-one/reopen', { reason: '恢復服務', idempotencyKey: 'web-1', lifecycle: 'open' }],
+])('refuses a malformed change to %s', async (path, body) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req(`platform-admin/${path}`, { auth: true, body }),
+    path.split('/'),
+  );
+  expect(response.status).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['an account address that is not an email', { applicantEmail: 'owner' }, 400],
+  ['no account address', { applicantEmail: undefined }, 400],
+  ['a campus code the API would never issue', { campusId: 'Main Campus' }, 422],
+  ['no way to serve', { serviceModes: [] }, 422],
+  ['a short retry key', { idempotencyKey: 'short' }, 422],
+  ['a field the form never sends', { state: 'approved' }, 400],
+])('does not file a store application with %s', async (_label, patch, status) => {
+  operatorThen({});
+  const response = await handlePlatformAdmin(
+    req('platform-admin/merchants/applications/on-behalf', {
+      auth: true,
+      body: { ...onBehalf, ...patch },
+    }),
+    ['merchants', 'applications', 'on-behalf'],
+  );
+  expect(response.status).toBe(status);
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

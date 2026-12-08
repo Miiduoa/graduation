@@ -158,17 +158,18 @@ LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "groq")
 
 # Ollama (local development)
 OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-MODEL_NAME: str = os.getenv("OLLAMA_MODEL", "qwen3:8b")
+# 預設只用非中國大陸開發的模型（競賽規範）；需要其他模型請以環境變數明確指定。
+MODEL_NAME: str = os.getenv("OLLAMA_MODEL", "gpt-oss:20b")
 
 # OpenAI-compatible cloud providers (Together.ai / Groq / OpenRouter)
 _PROVIDER_DEFAULTS: dict[str, dict[str, str]] = {
     "together": {
         "base_url": "https://api.together.xyz/v1",
-        "model": "Qwen/Qwen3-8B",
+        "model": "openai/gpt-oss-120b",
     },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
-        "model": "qwen/qwen3-32b",
+        "model": "openai/gpt-oss-120b",
     },
 }
 
@@ -181,7 +182,7 @@ OPENAI_COMPAT_MODEL: str = os.getenv("OPENAI_COMPAT_MODEL", _defaults.get("model
 if not OPENAI_COMPAT_API_KEY:
     OPENAI_COMPAT_API_KEY = os.getenv("TOGETHER_API_KEY", "") or os.getenv("GROQ_API_KEY", "")
 
-EMBEDDING_MODEL = "BAAI/bge-m3"
+EMBEDDING_MODEL = "google/embeddinggemma-300m"
 
 # ─── RAG ─────────────────────────────────────────────────────────────
 
