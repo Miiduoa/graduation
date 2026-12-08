@@ -1629,6 +1629,18 @@ test('answers a school account from its saved calendar in campus mode and omits 
       classCalendarEvent: { owner: 'firebase:A', schoolId: 'nchu', eventId: 'exact-id', title: '私人討論' } });
     expect(mockCallable).not.toHaveBeenCalled();
     expect(localLLM.generate).not.toHaveBeenCalled();
+    jest.setSystemTime(new Date('2026-11-23T22:00:00+08:00'));
+    const upcoming = await askCampusAssistant({ ...input(), scope: school,
+      messages: [{ role: 'user', content: '接下來七天的課表和行程有衝突嗎？' }] });
+    expect(upcoming.classCalendarEvent?.eventId).toBe('exact-id');
+    expect(upcoming.content).toContain('2026-11-24 10:00–11:00');
+    await AsyncStorage.removeItem(key);
+    const narrowed = await askCampusAssistant({ ...input(), scope: school, messages: [
+      query, { ...upcoming, role: 'assistant' }, { role: 'user', content: '那明天呢？' },
+    ] });
+    expect(narrowed.tool).toBe('class-calendar');
+    expect(narrowed.content).toContain('還沒有可核對的個人行程');
+    expect(narrowed.content).not.toContain('私人討論');
     const next = { role: 'user' as const, content: '學校的公告在哪裡查' };
     await askCampusAssistant({ ...input(), scope: school, messages: [query, { ...reply, role: 'assistant' }, next] });
     expect(mockCallable.mock.calls[0][0].messages).toEqual([next]);

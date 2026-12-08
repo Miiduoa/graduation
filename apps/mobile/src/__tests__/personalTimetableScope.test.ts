@@ -1,4 +1,5 @@
 import { classMeetingKey, manualClassRecords, classExceptionsForStorage, buildPersonalToday } from '@campus/shared';
+import { subscribeTimetableChanges } from '../widgets/timetableChanges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDoc, setDoc, runTransaction } from 'firebase/firestore';
 import {
@@ -555,4 +556,57 @@ test.each([false, true])('saving another arrangement retains an unrestored excep
   await savePersonalTimetable(uid, restored, undefined, true);
   expect((await loadPersonalTimetable(uid, 'pu')).classExceptions).toEqual(classExceptionsForStorage([stop]));
   expect(await loadPersonalTimetableDraft(uid, 'pu')).toBeNull();
+});
+
+
+test('new and changed authoritative timetable copies trigger observers once without reload loops', async () => {
+  const changed = jest.fn();
+  const unsubscribe = subscribeTimetableChanges(changed);
+  try {
+    const path = scopedPath('provider', 'pu');
+    const timetable = make('pu');
+    mockCloudStore.set(path, { ...timetable });
+    await loadPersonalTimetable('provider', 'pu');
+    await loadPersonalTimetable('provider', 'pu');
+    expect(changed).toHaveBeenCalledTimes(1);
+    mockCloudStore.set(path, { ...timetable, courses: [] });
+    await loadPersonalTimetable('provider', 'pu');
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally { unsubscribe(); }
+});
+
+test('in-flight cloud loads share one read so observers cannot stack emulator traffic', async () => {
+  const path = scopedPath('provider', 'pu');
+  mockCloudStore.set(path, { ...make('pu') });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const previous = jest.mocked(getDoc).getMockImplementation();
+  jest.mocked(getDoc).mockImplementation(async (ref: DocRef) => {
+    await wait(20);
+    if (mockFailingPaths.has(ref.path)) throw new Error(`read-failed:${ref.path}`);
+    const data = mockCloudStore.get(ref.path);
+    return {
+      exists: () => data !== undefined,
+      data: () => data,
+    };
+  });
+  const changed = jest.fn(() => {
+    void loadPersonalTimetable('provider', 'pu');
+  });
+  const unsubscribe = subscribeTimetableChanges(changed);
+  try {
+    await Promise.all([
+      loadPersonalTimetable('provider', 'pu'),
+      loadPersonalTimetable('provider', 'pu'),
+      loadPersonalTimetable('provider', 'pu'),
+    ]);
+    await wait(40);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(getDoc).mock.calls.map((call) => (call[0] as DocRef).path)).toEqual([
+      exceptionsPath('provider'),
+      path,
+    ]);
+  } finally {
+    unsubscribe();
+    if (previous) jest.mocked(getDoc).mockImplementation(previous);
+  }
 });

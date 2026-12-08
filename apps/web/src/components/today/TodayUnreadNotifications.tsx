@@ -126,7 +126,13 @@ function UnreadFeed({
     };
   }, [canWatch, uid, schoolId, retryKey]);
 
-  const visible = feed.status === 'ready' ? feed.items.slice(0, 3) : [];
+  const unread = feed.status === 'ready' ? feed.items : [];
+  const visible = unread.slice(0, 3);
+  // Keep a requested reminder visible among the three previews.
+  const watched = unread.find(item =>
+    (item.type === 'announcement' && (item.data?.assistantWatch === 'announcement-topic' || item.data?.assistantWatch === 'free-lecture')) ||
+    (item.type === 'assignment' && item.data?.assistantWatch === 'assignment-due-tomorrow'));
+  if (watched && !visible.includes(watched)) visible[visible.length - 1] = watched;
   const extra = feed.status === 'ready' ? Math.max(0, feed.items.length - visible.length) : 0;
 
   return (

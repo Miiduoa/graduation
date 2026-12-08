@@ -639,6 +639,25 @@
       ]
     },
     {
+      "collectionGroup": "assignmentWatchReceipts",
+      "fieldPath": "nextPushAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
+    {
+      "collectionGroup": "lectureWatchReceipts",
+      "fieldPath": "nextPushAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
+    {
+      "collectionGroup": "libraryLoans",
+      "fieldPath": "dueAt",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "collectionGroup": "directory",
       "fieldPath": "displayName",
       "indexes": [
