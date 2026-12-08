@@ -1,9 +1,13 @@
+import { useMemo } from 'react';
 import { BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native';
 
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { motionDuration } from './motion/tokens';
 import { theme } from './theme';
+import { useThemeVersion } from './useThemeStyleSheet';
 
 // ── 所有與 tab bar 底部留白相關的計算 100% inline ──────────────
 // 之前從 theme.ts 命名匯入 tabBarExtraScrollPadding 在 runtime 因 circular-import 取得 undefined，
@@ -28,7 +32,20 @@ export function useTabBarContentBottomPadding(): number {
   return TAB_BAR_SCROLL_BOTTOM_PADDING + calcExtraScrollPadding(bottom);
 }
 
-export function createStackScreenOptions(): NativeStackNavigationOptions {
+export type StackScreenOptionsInput = {
+  /** Replace the platform push with a short cross-fade. */
+  reducedMotion?: boolean;
+};
+
+/**
+ * Shared native-stack options. Pushes use the platform transition (`default`: the
+ * iOS push with its edge-swipe back, Android's system transition, which also
+ * supports predictive back). Reduced motion swaps it for a fade. Tabs never slide.
+ * The zero-argument call stays valid for existing callers and test mocks.
+ */
+export function createStackScreenOptions({
+  reducedMotion = false,
+}: StackScreenOptionsInput = {}): NativeStackNavigationOptions {
   return {
     headerStyle: {
       backgroundColor: theme.mode === 'dark' ? theme.colors.surface : theme.colors.bg,
@@ -43,8 +60,23 @@ export function createStackScreenOptions(): NativeStackNavigationOptions {
     headerBackVisible: true,
     headerBackButtonDisplayMode: 'minimal',
     contentStyle: { backgroundColor: theme.colors.bg },
-    animation: 'slide_from_right',
+    animation: reducedMotion ? 'fade' : 'default',
+    // iOS only; ignored by `default`. Keeps the reduced-motion fade brief.
+    ...(reducedMotion ? { animationDuration: motionDuration.normal } : null),
+    gestureEnabled: true,
   };
+}
+
+/** Stack options that follow the theme and the reduced-motion preference. */
+export function useStackScreenOptions(): NativeStackNavigationOptions {
+  const version = useThemeVersion();
+  const reducedMotion = useReducedMotion();
+  return useMemo(
+    () => createStackScreenOptions({ reducedMotion }),
+    // `version` re-reads the theme proxy after a theme change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reducedMotion, version],
+  );
 }
 
 export function createTabScreenOptions(_routeName: string): BottomTabNavigationOptions {

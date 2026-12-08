@@ -18,9 +18,9 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
-  Dimensions,
   StyleSheet,
   Image,
+  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -30,6 +30,8 @@ import { useTabBarContentBottomPadding } from './navigationTheme';
 import { pageTitleFont } from './styles';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { ActionPressable } from './interactive/ActionPressable';
+import { SkeletonPulse, useEntrance } from './motion';
+import { motionPressScale } from './motion/tokens';
 
 function useSafeInsetsOrDefault() {
   const value = React.useContext(SafeAreaInsetsContext);
@@ -48,8 +50,6 @@ export { LoadingOverlay } from './feedback/LoadingOverlay';
 export { PuWebView, type PuWebViewProps } from './PuWebView';
 export { ToggleSwitch } from './interactive/ToggleSwitch';
 export { SegmentedControl } from './interactive/SegmentedControl';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 type SpinnerSize = number | 'small' | 'large';
 
@@ -357,6 +357,7 @@ export function Card(props: {
         onPress={props.onPress}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
+        pressScale={motionPressScale.card}
         style={{ minHeight: 44 }}
       >
         {content}
@@ -604,10 +605,16 @@ function ButtonActivity({ color, reducedMotion }: { color: string; reducedMotion
     const animation = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
-          toValue: 1, duration: 650, useNativeDriver: true, isInteraction: false,
+          toValue: 1,
+          duration: 650,
+          useNativeDriver: true,
+          isInteraction: false,
         }),
         Animated.timing(opacity, {
-          toValue: 0.4, duration: 650, useNativeDriver: true, isInteraction: false,
+          toValue: 0.4,
+          duration: 650,
+          useNativeDriver: true,
+          isInteraction: false,
         }),
       ]),
     );
@@ -621,14 +628,20 @@ function ButtonActivity({ color, reducedMotion }: { color: string; reducedMotion
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{
-        position: 'absolute', left: 12, right: 12, bottom: 4,
-        height: 2, borderRadius: 1, backgroundColor: color, opacity,
+        position: 'absolute',
+        left: 12,
+        right: 12,
+        bottom: 4,
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: color,
+        opacity,
       }}
     />
   );
 }
 
-/** Static list-shaped hint: avatar block plus two text lines, no motion and no contrast spike. */
+/** List-shaped hint: avatar block plus two text lines. The group pulses gently (static with reduced motion); no shimmer sweep. */
 const LOADING_ROW_LINES = [
   { title: '68%', detail: '44%' },
   { title: '54%', detail: '72%' },
@@ -667,7 +680,7 @@ export function LoadingState(props: {
   const requestedRows = props.rows ?? 3;
   const rows = Number.isFinite(requestedRows) ? Math.max(0, Math.floor(requestedRows)) : 3;
   const title = props.title ?? '載入中';
-  const subtitle = props.subtitle ?? '正在取得資料...';
+  const subtitle = props.subtitle ?? '正在取得資料…';
   return (
     <BusyStatus
       title={title}
@@ -685,15 +698,26 @@ export function LoadingState(props: {
         </View>
       </View>
       {rows > 0 ? (
-        <View {...DECORATIVE_A11Y} pointerEvents="none" style={{ gap: theme.space.sm }}>
+        <SkeletonPulse style={{ gap: theme.space.sm }}>
           {Array.from({ length: rows }, (_, i) => (
             <LoadingRowPlaceholder key={i} index={i} />
           ))}
-        </View>
+        </SkeletonPulse>
       ) : null}
     </BusyStatus>
   );
 }
+
+/**
+ * Default explanations per variant. An empty result is a fact, not a failure: only
+ * the explicit `error` variant mentions trying again.
+ */
+const EMPTY_STATE_SUBTITLES = {
+  default: '有新的內容時會顯示在這裡。',
+  search: '換個關鍵字再找找看。',
+  filter: '調整篩選條件後再看看。',
+  error: '目前無法讀取，請稍後重試。',
+} as const;
 
 export function EmptyState(props: {
   title?: string;
@@ -707,6 +731,7 @@ export function EmptyState(props: {
   showCalmHero?: boolean;
 }) {
   useVisualTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const getIconAndColor = () => {
     switch (props.variant) {
       case 'search':
@@ -726,7 +751,10 @@ export function EmptyState(props: {
     props.variant !== 'search' &&
     props.variant !== 'filter' &&
     props.variant !== 'error';
-  const heroMaxW = Math.min(300, SCREEN_WIDTH - theme.layout.screenHorizontalPadding * 2);
+  const heroMaxW = Math.max(
+    0,
+    Math.min(300, windowWidth - theme.layout.screenHorizontalPadding * 2),
+  );
   const heroH = Math.round((heroMaxW * 576) / 1024);
 
   return (
@@ -740,9 +768,8 @@ export function EmptyState(props: {
     >
       {useHero ? (
         <Image
+          {...DECORATIVE_A11Y}
           source={CALM_WHITESPACE_HERO}
-          accessibilityRole="image"
-          accessibilityLabel="插畫：寧靜留白氛圍"
           accessibilityIgnoresInvertColors
           resizeMode="cover"
           style={{
@@ -754,7 +781,7 @@ export function EmptyState(props: {
           }}
         />
       ) : (
-        <View style={{ marginBottom: theme.space.xs }}>
+        <View {...DECORATIVE_A11Y} style={{ marginBottom: theme.space.xs }}>
           <Ionicons name={icon as any} size={30} color={color} />
         </View>
       )}
@@ -779,7 +806,7 @@ export function EmptyState(props: {
           maxWidth: 300,
         }}
       >
-        {props.subtitle ?? '你可以稍後再試，或重新整理頁面。'}
+        {props.subtitle ?? EMPTY_STATE_SUBTITLES[props.variant ?? 'default']}
       </Text>
       {props.hint && (
         <Text
@@ -804,50 +831,55 @@ export function EmptyState(props: {
 
 export type ErrorType = 'network' | 'server' | 'auth' | 'notFound' | 'permission' | 'unknown';
 
+/**
+ * Shared error copy in plain language: what happened, then what the person can do.
+ * Each default action describes exactly what the button does; callers that send
+ * the person somewhere else pass their own `actionText`.
+ */
 const ERROR_CONFIGS: Record<
   ErrorType,
   { icon: string; title: string; subtitle: string; hint: string; actionText: string }
 > = {
   network: {
     icon: 'cloud-offline-outline',
-    title: '網路連線問題',
-    subtitle: '無法連接到伺服器',
-    hint: '請檢查您的網路連線後重試。',
-    actionText: '重新連線',
+    title: '無法連線',
+    subtitle: '目前沒有網路，或服務暫時沒有回應。',
+    hint: '連上網路後再重試一次。',
+    actionText: '重試',
   },
   server: {
     icon: 'server-outline',
-    title: '伺服器錯誤',
-    subtitle: '伺服器暫時無法處理請求',
-    hint: '這可能是暫時性問題，請稍後再試。',
+    title: '服務暫時無法使用',
+    subtitle: '這次沒有取得資料。',
+    hint: '通常稍後就會恢復，可以再重試一次。',
     actionText: '重試',
   },
   auth: {
     icon: 'lock-closed-outline',
     title: '需要登入',
-    subtitle: '此功能需要登入才能使用',
-    hint: '請登入您的帳號以繼續。',
+    subtitle: '登入後才能使用這項功能。',
+    hint: '',
     actionText: '前往登入',
   },
   notFound: {
     icon: 'search-outline',
-    title: '找不到資料',
-    subtitle: '您要找的內容不存在或已被移除',
-    hint: '請檢查網址是否正確。',
+    title: '找不到內容',
+    subtitle: '這項內容不存在，或已經移除。',
+    hint: '',
     actionText: '返回',
   },
   permission: {
     icon: 'shield-outline',
-    title: '權限不足',
-    subtitle: '您沒有權限存取此內容',
-    hint: '如果您認為這是錯誤，請聯繫管理員。',
-    actionText: '了解更多',
+    title: '沒有查看權限',
+    subtitle: '你的帳號目前無法查看這項內容。',
+    hint: '需要存取時，請聯絡負責的學校單位。',
+    actionText: '返回',
   },
   unknown: {
     icon: 'alert-circle-outline',
     title: '發生錯誤',
     subtitle: '讀取資料失敗',
-    hint: '發生未知錯誤，請重試。',
+    hint: '請稍後重試。',
     actionText: '重試',
   },
 };
@@ -917,16 +949,18 @@ export function ErrorState(props: {
           </View>
         </View>
 
-        <Text
-          style={{
-            color: theme.colors.muted,
-            lineHeight: theme.typography.bodySmall.lineHeight,
-            fontSize: theme.typography.bodySmall.fontSize,
-            paddingLeft: 32,
-          }}
-        >
-          {hint}
-        </Text>
+        {hint ? (
+          <Text
+            style={{
+              color: theme.colors.muted,
+              lineHeight: theme.typography.bodySmall.lineHeight,
+              fontSize: theme.typography.bodySmall.fontSize,
+              paddingLeft: 32,
+            }}
+          >
+            {hint}
+          </Text>
+        ) : null}
 
         {props.showDetails && props.errorCode && (
           <View
@@ -947,7 +981,7 @@ export function ErrorState(props: {
                 fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
               }}
             >
-              錯誤代碼: {props.errorCode}
+              錯誤代碼：{props.errorCode}
             </Text>
           </View>
         )}
@@ -1315,52 +1349,14 @@ export function AnimatedCard(props: {
   variant?: 'default' | 'elevated';
 }) {
   useVisualTheme();
-  const reducedMotion = useReducedMotion();
-  const fadeAnim = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
-  const translateY = useRef(new Animated.Value(reducedMotion ? 0 : 8)).current;
-  const revealed = useRef(reducedMotion);
-  const initialDelay = useRef(Math.min(150, Math.max(0, props.delay ?? 0))).current;
-
-  useEffect(() => {
-    if (reducedMotion || revealed.current) {
-      revealed.current = true;
-      fadeAnim.setValue(1);
-      translateY.setValue(0);
-      return;
-    }
-    const animation = Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 220,
-        delay: initialDelay,
-        useNativeDriver: true,
-        isInteraction: false,
-        easing: Easing.out(Easing.cubic),
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 220,
-        delay: initialDelay,
-        useNativeDriver: true,
-        isInteraction: false,
-        easing: Easing.out(Easing.cubic),
-      }),
-    ]);
-    let active = true;
-    animation.start(({ finished }) => {
-      if (active && finished) revealed.current = true;
-    });
-    return () => {
-      active = false;
-      animation.stop();
-    };
-  }, [fadeAnim, initialDelay, reducedMotion, translateY]);
+  // First appearance only: never replays on re-render or refocus; immediate with reduced motion.
+  const entrance = useEntrance({ delay: props.delay });
 
   return (
     <Animated.View
       style={{
-        opacity: fadeAnim,
-        transform: [{ translateY }],
+        opacity: entrance.opacity,
+        transform: entrance.transform,
         padding: theme.layout.cardPadding,
         borderRadius: theme.radius.lg,
         backgroundColor: theme.colors.surface,
@@ -1412,7 +1408,7 @@ export function QuickAction(props: {
   const color = props.color ?? theme.colors.accent;
 
   return (
-    <Pressable
+    <ActionPressable
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityRole="button"
@@ -1461,12 +1457,15 @@ export function QuickAction(props: {
             paddingHorizontal: 4,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: '700', color: theme.colors.onDanger }}>
+          <Text
+            maxFontSizeMultiplier={1.3}
+            style={{ fontSize: 10, fontWeight: '700', color: theme.colors.onDanger }}
+          >
             {badgeText}
           </Text>
         </View>
       ) : null}
-    </Pressable>
+    </ActionPressable>
   );
 }
 
@@ -1536,13 +1535,21 @@ export function Divider(props: { text?: string; spacing?: number }) {
         }}
       >
         <View
-          style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.colors.separator }}
+          style={{
+            flex: 1,
+            height: StyleSheet.hairlineWidth,
+            backgroundColor: theme.colors.separator,
+          }}
         />
         <Text style={{ color: theme.colors.muted, fontSize: 12, fontWeight: '500' }}>
           {props.text}
         </Text>
         <View
-          style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.colors.separator }}
+          style={{
+            flex: 1,
+            height: StyleSheet.hairlineWidth,
+            backgroundColor: theme.colors.separator,
+          }}
         />
       </View>
     );
@@ -1631,6 +1638,7 @@ export function FilterChips(props: {
             key={optionId}
             label={String(optionLabel)}
             selected={selected.includes(optionId)}
+            toggles={!!isMulti}
             onPress={() => handleSelect(optionId)}
           />
         );
@@ -1639,15 +1647,24 @@ export function FilterChips(props: {
   );
 }
 
-export function FilterChip(props: { label: string; selected?: boolean; onPress?: () => void }) {
+export function FilterChip(props: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  /** Pressing a selected chip clears it (multi-select). Otherwise re-pressing it changes nothing. */
+  toggles?: boolean;
+}) {
   useVisualTheme();
+  // One selection tick only when the press changes the choice.
+  const changesChoice = !props.selected || props.toggles === true;
   return (
-    <Pressable
+    <ActionPressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityState={{ selected: !!props.selected, disabled: !props.onPress }}
       disabled={!props.onPress}
       onPress={props.onPress}
+      haptic={changesChoice ? 'selection' : undefined}
       style={({ pressed }) => ({
         minHeight: 44,
         justifyContent: 'center',
@@ -1672,7 +1689,7 @@ export function FilterChip(props: { label: string; selected?: boolean; onPress?:
       >
         {props.label}
       </Text>
-    </Pressable>
+    </ActionPressable>
   );
 }
 
@@ -1804,7 +1821,12 @@ export function StatCard(props: {
       }}
     >
       <View
-        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+        }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
           {props.icon && <Ionicons name={props.icon as any} size={15} color={color} />}
@@ -1993,7 +2015,8 @@ export function ListItem(props: {
     : props.disabled
       ? theme.colors.muted
       : theme.colors.text;
-  const iconColor = props.iconColor ?? (props.danger ? theme.colors.danger : theme.colors.textSecondary);
+  const iconColor =
+    props.iconColor ?? (props.danger ? theme.colors.danger : theme.colors.textSecondary);
 
   const accessibilityLabel = props.subtitle
     ? `${props.title}, ${props.subtitle}${props.rightText ? `, ${props.rightText}` : ''}`

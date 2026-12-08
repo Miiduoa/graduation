@@ -48,6 +48,26 @@ beforeEach(() => {
   save.mockResolvedValue({ status: 'server' });
   push.mockResolvedValue({ status: 'enabled', token: 'private-token' });
 });
+test('saves the library watch to the current school account only after opting in', async () => {
+  const view = await screen();
+  const toggle = view.getByLabelText('讓 nuni 留意站內借閱到期日');
+  expect(toggle.props.value).toBe(false);
+  fireEvent(toggle, 'valueChange', true);
+  await act(async () => fireEvent.press(view.getByText('儲存設定')));
+  expect(save).toHaveBeenCalledWith('u1', expect.objectContaining({ libraryDueWatch: true }),
+    expect.objectContaining({ schoolId: 's1' }), true);
+});
+test('an offline opt-in remains local until a second, acknowledged save', async () => {
+  save.mockResolvedValueOnce({ status: 'local' });
+  const view = await screen();
+  fireEvent(view.getByLabelText('讓 nuni 留意站內借閱到期日'), 'valueChange', true);
+  await act(async () => fireEvent.press(view.getByText('儲存設定')));
+  expect(view.getByText(/設定已保留在這台裝置/)).toBeTruthy();
+  expect(view.queryByText('設定已儲存至帳號。')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('重試儲存')));
+  expect(save.mock.calls[1][3]).toBe(true);
+  expect(view.getByText('設定已儲存至帳號。')).toBeTruthy();
+});
 test('a failed save retains edits and only server acknowledgment shows saved', async () => {
   save.mockRejectedValueOnce(new Error('permission-denied'));
   const view = await screen();

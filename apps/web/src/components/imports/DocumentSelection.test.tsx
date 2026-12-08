@@ -45,7 +45,7 @@ it('offers AI for manually chosen ranges without requiring recognizable column h
   const confirm = vi.fn(), ai = vi.fn();
   render(<DocumentSelection document={document} options={options}
     initialSelection={{ selected: ['one'], headers: { one: 1, two: 2 } }}
-    onConfirm={confirm} onCancel={noop} onAi={ai} aiNote="免費在裝置上整理，首次下載約 1.9 GB。" />);
+    onConfirm={confirm} onCancel={noop} onAi={ai} aiNote="免費在裝置上整理，首次下載約 1.0 GB。" />);
   expect(screen.getByRole('button', { name: '整理選取內容' }).hasAttribute('disabled')).toBe(true);
   expect(ai).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('checkbox', { name: '第二學期 · 2 列' }));

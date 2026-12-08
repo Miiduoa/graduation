@@ -197,7 +197,7 @@ const ALIASES = {
 
 ## 六、檔案位置
 
-- 測試套件 Excel：`AI助理對話測試與訓練套件.xlsx`（本資料夾根目錄）
+- 測試套件 Excel：`AI助理對話測試與訓練套件.xlsx`（同資料夾）
 - 本報告：`AI助理測試訓練報告.md`（同上）
 - 對應 code（修法位置）：
   - `apps/mobile/src/services/aiToolRegistry.ts`

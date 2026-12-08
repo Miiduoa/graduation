@@ -2,6 +2,8 @@ from urllib.parse import urlencode, urlsplit
 
 from playwright.async_api import expect
 
+from settle import settle_entrance_motion
+
 
 async def checkpoint_ledger(page, report, stage):
     ledger = await page.evaluate('window.__interfaceQA.snapshot()')
@@ -44,6 +46,8 @@ async def check_course_editing(page, config, report, capture):
     await expect(name).to_be_focused()
     await name.fill('資料結構・尚未儲存的修改')
 
+    # The dialog scales in (interface v2); measure its settled controls.
+    report.setdefault('courseEditing', {})['settledBeforeGeometry'] = await settle_entrance_motion(page)
     geometry = await editor.evaluate('''dialog => {
       const box=dialog.getBoundingClientRect();
       const form=dialog.querySelector('form');

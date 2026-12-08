@@ -1,15 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useAnimatedValue } from '../../hooks/useAnimatedValue';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useHaptics } from '../haptics';
+import { motionDuration, motionEasing } from '../motion/tokens';
 import { theme } from '../theme';
 import { useThemeVersion } from '../useThemeStyleSheet';
 
@@ -32,6 +26,7 @@ export function SegmentedControl<const Id extends SegmentId>(props: {
 }) {
   useThemeVersion();
   const reducedMotion = useReducedMotion();
+  const haptics = useHaptics();
   const { fontScale } = useWindowDimensions();
   const selected =
     props.selected ?? (props.options.length ? optionId(props.options[0]) : undefined);
@@ -59,7 +54,10 @@ export function SegmentedControl<const Id extends SegmentId>(props: {
           <Pressable
             key={id}
             onPress={() => {
-              if (!disabled) handleChange?.(id);
+              if (disabled) return;
+              // One selection tick for a changed choice; re-pressing the current segment is silent.
+              if (!isSelected && handleChange) haptics.selection();
+              handleChange?.(id);
             }}
             disabled={disabled}
             accessibilityRole="tab"
@@ -73,7 +71,8 @@ export function SegmentedControl<const Id extends SegmentId>(props: {
               paddingVertical: theme.space.sm,
               paddingHorizontal: theme.space.sm,
               borderRadius: theme.radius.sm,
-              backgroundColor: pressed && !isSelected ? theme.colors.surfaceInteractiveStrong : 'transparent',
+              backgroundColor:
+                pressed && !isSelected ? theme.colors.surfaceInteractiveStrong : 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
               opacity: disabled ? 0.5 : 1,
@@ -115,8 +114,8 @@ function SegmentHighlight({
     }
     const transition = Animated.timing(opacity, {
       toValue: selected ? 1 : 0,
-      duration: theme.animation.fast,
-      easing: Easing.out(Easing.quad),
+      duration: motionDuration.fast,
+      easing: motionEasing.standard,
       useNativeDriver: true,
       isInteraction: false,
     });

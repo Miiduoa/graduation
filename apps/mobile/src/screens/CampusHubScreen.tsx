@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Keyboard,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -13,6 +12,10 @@ import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
+import { DisclosureChevron } from '../components/DisclosureChevron';
 import { useSchool } from '../state/school';
 import { supportsLegacyTransportHub } from '../features/campusTransportScope';
 import { isFeatureEnabled } from '../services/release';
@@ -225,7 +228,10 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
   },
 ];
 
-type Navigation = Parameters<typeof safeNavigate>[0];
+type Navigation = Parameters<typeof safeNavigate>[0] & {
+  canGoBack?: () => boolean;
+  goBack?: () => void;
+};
 type DirectoryProps = { navigation?: Navigation; route?: { params?: { query?: string; schoolId?: string } } };
 
 export function CampusHubScreen({ navigation, route }: DirectoryProps) {
@@ -238,8 +244,14 @@ export function CampusHubScreen({ navigation, route }: DirectoryProps) {
 
 function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: string; initialQuery: string; navigation?: Navigation }) {
   const s = useThemeStyleSheet(createStyles);
+  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const animateNext = useAnimateNextLayout();
+  // The directory settles in once when it first appears; searching and expanding never replay it.
+  const stagger = useStagger();
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale >= 1.2 || width < 320;
+  // Pushed from 探索 without a native header, so the way back lives in the page itself.
+  const canGoBack = navigation?.canGoBack?.() === true;
   const [query, setQuery] = useState(initialQuery);
   const [searchFocused, setSearchFocused] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
@@ -281,21 +293,23 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
     });
   };
 
-  const toggleSection = (title: string) =>
+  const toggleSection = (title: string) => {
+    animateNext();
     setExpandedSections((previous) => {
       const next = new Set(previous);
       if (next.has(title)) next.delete(title);
       else next.add(title);
       return next;
     });
+  };
   const renderService = (item: ServiceItem, nested: boolean, divider: 'inset' | 'full') => (
     <React.Fragment key={item.screen}>
-      <Pressable
+      <ActionPressable
         accessibilityRole="button"
         accessibilityLabel={`${item.label}，${item.description}`}
         testID={serviceTestId(item)}
         onPress={() => openService(item)}
-        android_ripple={{ color: theme.colors.surfaceInteractiveStrong }}
+        pressScale={1}
         style={({ pressed }) => [s.serviceRow, nested && s.childRow, pressed && s.pressed]}
       >
         <View style={s.rowIcon} accessibilityElementsHidden>
@@ -305,8 +319,8 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
           <Text style={nested ? s.childTitle : s.serviceTitle}>{item.label}</Text>
           {item.scopeNote ? <Text style={s.serviceDetail}>{item.scopeNote}</Text> : null}
         </View>
-        <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-      </Pressable>
+        <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessible={false} />
+      </ActionPressable>
       <View
         style={[s.divider, divider === 'inset' && (nested ? s.dividerNested : s.dividerInset)]}
       />
@@ -323,14 +337,27 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentContainerStyle={s.content}
+      bottomPadding={bottomPadding}
     >
       <View style={s.header}>
-        <SchoolBrowsingControl compact />
+        {canGoBack ? (
+          <ActionPressable
+            accessibilityRole="button"
+            accessibilityLabel="返回"
+            onPress={() => navigation?.goBack?.()}
+            style={({ pressed }) => [s.back, pressed && s.backPressed]}
+          >
+            <Ionicons name="chevron-back" size={24} color={theme.colors.accent} accessible={false} />
+          </ActionPressable>
+        ) : null}
+        <View style={s.headerControl}>
+          <SchoolBrowsingControl compact />
+        </View>
         <HeaderAvatarButton />
       </View>
       <View style={s.intro}>
         <Text accessibilityRole="header" style={s.heading}>
-          生活
+          全部校園服務
         </Text>
       </View>
       <View style={[s.searchBox, searchFocused && s.searchFocused]}>
@@ -353,14 +380,14 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
           style={s.searchInput}
         />
         {query ? (
-          <Pressable
+          <ActionPressable
             accessibilityRole="button"
             accessibilityLabel="清除搜尋"
             onPress={() => setQuery('')}
-            style={s.clearSearch}
+            style={({ pressed }) => [s.clearSearch, pressed && s.clearPressed]}
           >
-            <Ionicons name="close-circle" size={19} color={theme.colors.muted} />
-          </Pressable>
+            <Ionicons name="close-circle" size={18} color={theme.colors.muted} accessible={false} />
+          </ActionPressable>
         ) : null}
       </View>
       {keyword ? (
@@ -373,26 +400,26 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       )}
 
       {frequentSection && !keyword && !stacked ? (
-        <View style={s.band}>
+        <FadeIn {...stagger(0)} style={s.band}>
           {frequentSection.items.map((item, index) => (
-            <Pressable
+            <ActionPressable
               key={item.screen}
               accessibilityRole="button"
               accessibilityLabel={`${item.label}，${item.description}`}
               testID={serviceTestId(item)}
               onPress={() => openService(item)}
-              android_ripple={{ color: theme.colors.surfaceInteractiveStrong }}
+              pressScale={1}
               style={({ pressed }) => [
                 s.bandButton,
                 index > 0 && s.bandDivider,
-                pressed && s.pressed,
+                pressed && s.bandPressed,
               ]}
             >
               <Ionicons name={item.icon} size={26} color={theme.colors.accent} accessible={false} />
               <Text style={s.bandLabel}>{item.label}</Text>
-            </Pressable>
+            </ActionPressable>
           ))}
-        </View>
+        </FadeIn>
       ) : null}
       {frequentSection && (keyword || stacked) ? (
         <View style={s.section}>
@@ -413,7 +440,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
             </View>
           ))
         : browseSections.length > 0 && (
-            <View style={s.section}>
+            <FadeIn {...stagger(1)} style={s.section}>
               <Text accessibilityRole="header" style={s.sectionTitle}>
                 更多服務
               </Text>
@@ -422,23 +449,20 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                   const expanded = expandedSections.has(section.title);
                   return (
                     <React.Fragment key={section.title}>
-                      <Pressable
+                      <ActionPressable
                         accessibilityRole="button"
                         accessibilityLabel={`${expanded ? '收合' : '展開'}${section.title}，共 ${section.items.length} 項服務`}
                         accessibilityState={{ expanded }}
                         onPress={() => toggleSection(section.title)}
-                        android_ripple={{ color: theme.colors.surfaceInteractiveStrong }}
+                        pressScale={1}
                         style={({ pressed }) => [s.categoryRow, pressed && s.pressed]}
                       >
                         <Text style={s.categoryTitle}>{section.title}</Text>
                         <Text style={s.categoryCount}>{section.items.length}</Text>
-                        <Ionicons
-                          name={expanded ? 'chevron-up' : 'chevron-down'}
-                          size={18}
-                          color={theme.colors.muted}
-                        />
-                      </Pressable>
-                      <View style={[s.divider, expanded && s.dividerInset]} />
+                        <DisclosureChevron expanded={expanded} color={theme.colors.muted} size={18} />
+                      </ActionPressable>
+                      {/* Expanded, the line starts where the nested service names start. */}
+                      <View style={[s.divider, expanded && s.dividerNested]} />
                       {expanded
                         ? section.items.map((item, index) =>
                             renderService(
@@ -452,7 +476,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                   );
                 })}
               </View>
-            </View>
+            </FadeIn>
           )}
 
       {quickActions.length > 0 ? (
@@ -463,7 +487,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
           <View style={s.list}>
             {quickActions.map((action) => (
               <React.Fragment key={action.destination}>
-                <Pressable
+                <ActionPressable
                   accessibilityRole="button"
                   accessibilityLabel={action.accessNote ? `依需求前往${action.label}，${action.accessNote}` : '依需求前往' + action.label}
                   onPress={() => {
@@ -472,7 +496,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                       fallbackMessage: '目前無法開啟對應服務，請稍後重試。',
                     });
                   }}
-                  android_ripple={{ color: theme.colors.surfaceInteractiveStrong }}
+                  pressScale={1}
                   style={({ pressed }) => [s.serviceRow, pressed && s.pressed]}
                 >
                   <View style={s.serviceCopy}>
@@ -481,8 +505,8 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                       <Text style={s.serviceDetail}>{action.accessNote}</Text>
                     ) : null}
                   </View>
-                  <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} />
-                </Pressable>
+                  <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} accessible={false} />
+                </ActionPressable>
                 <View style={s.divider} />
               </React.Fragment>
             ))}
@@ -494,13 +518,13 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
           <Ionicons name="search-outline" size={28} color={theme.colors.muted} accessible={false} />
           <Text style={s.emptyTitle}>找不到「{query.trim()}」相關的服務</Text>
           <Text style={s.subtitle}>試試「圖書館」、「公車」或「公告」。</Text>
-          <Pressable
+          <ActionPressable
             accessibilityRole="button"
             onPress={() => setQuery('')}
             style={({ pressed }) => [s.resetSearch, pressed && s.pressed]}
           >
             <Text style={s.link}>查看所有服務</Text>
-          </Pressable>
+          </ActionPressable>
         </View>
       ) : null}
     </AIScreen>
@@ -525,15 +549,24 @@ const createStyles = () =>
       width: '100%',
       maxWidth: 680,
       alignSelf: 'center',
-      paddingHorizontal: 22,
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 12,
+      gap: 8,
       paddingTop: 12,
     },
+    headerControl: { flex: 1, minWidth: 0 },
+    back: {
+      width: 44,
+      height: 44,
+      marginLeft: -10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: theme.radius.full,
+    },
+    backPressed: { backgroundColor: theme.colors.surfaceInteractive },
     intro: { paddingTop: 16, paddingBottom: 12 },
     heading: {
       fontFamily: pageTitleFont,
@@ -541,11 +574,11 @@ const createStyles = () =>
       fontSize: 32,
       lineHeight: 40,
       fontWeight: '700',
-      letterSpacing: -0.6,
+      letterSpacing: 0,
     },
     subtitle: { color: theme.colors.muted, fontSize: 14, lineHeight: 23 },
     searchBox: {
-      minHeight: 44,
+      minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
@@ -553,7 +586,7 @@ const createStyles = () =>
       paddingRight: 4,
       borderWidth: 1.5,
       borderColor: 'transparent',
-      borderRadius: 12,
+      borderRadius: theme.radius.md,
       backgroundColor: theme.colors.surfaceInteractive,
     },
     searchFocused: { borderColor: theme.colors.accent },
@@ -562,10 +595,17 @@ const createStyles = () =>
       minWidth: 0,
       minHeight: 44,
       color: theme.colors.text,
-      fontSize: 17,
+      fontSize: 16,
       paddingVertical: 10,
     },
-    clearSearch: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+    clearSearch: {
+      minHeight: 44,
+      minWidth: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: theme.radius.sm,
+    },
+    clearPressed: { backgroundColor: theme.colors.surfaceInteractiveStrong },
     searchCaption: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, paddingTop: 12 },
     section: { marginTop: 28 },
     sectionTitle: {
@@ -578,10 +618,13 @@ const createStyles = () =>
     band: {
       flexDirection: 'row',
       marginTop: 20,
-      borderRadius: 14,
+      borderRadius: theme.radius.lg,
       overflow: 'hidden',
-      backgroundColor: theme.colors.surface,
+      // The same filled surface as the search field and 探索's service tiles, so the four
+      // shortcuts read as one group on the white light-mode page too.
+      backgroundColor: theme.colors.surfaceInteractive,
     },
+    bandPressed: { backgroundColor: theme.colors.surfaceInteractiveStrong },
     bandButton: {
       flex: 1,
       minWidth: 0,
@@ -610,6 +653,10 @@ const createStyles = () =>
       alignItems: 'center',
       gap: 12,
       paddingVertical: 12,
+      // The pressed tint reaches a little past the text, like the Today rows.
+      marginHorizontal: -8,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
     },
     categoryTitle: {
       flex: 1,
@@ -630,8 +677,11 @@ const createStyles = () =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: ROW_GAP,
+      marginHorizontal: -8,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
     },
-    childRow: { paddingLeft: CHILD_INDENT },
+    childRow: { paddingLeft: 8 + CHILD_INDENT },
     rowIcon: { width: ICON_COLUMN, alignItems: 'center' },
     serviceCopy: { flex: 1, minWidth: 0, gap: 2 },
     serviceTitle: { color: theme.colors.text, fontSize: 16, lineHeight: 22, fontWeight: '500' },

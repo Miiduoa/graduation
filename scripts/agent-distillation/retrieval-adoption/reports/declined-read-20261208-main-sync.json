@@ -1,0 +1,148 @@
+{
+  "startedAt": "2026-12-08T06:48:20.367091+00:00",
+  "completedAt": "2026-12-08T06:48:30.041366+00:00",
+  "mergeParents": [
+    "b1664667d4be4930a6cb6a945bfa852ab50296b9",
+    "1eaad6759cee1e61fcb69625610b3db2b750178c"
+  ],
+  "mergedTree": "21df882e7aa9347c80c4a7e3b5172b6cc7442d6d",
+  "prFiles": [
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts",
+    "scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-ad4af4de.json",
+    "scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-verification.json",
+    "scripts/agent-distillation/retrieval-adoption/run.test.mjs"
+  ],
+  "prFilesUnchangedFromSource": true,
+  "versions": {
+    "node": "v22.23.5",
+    "pnpm": "10.28.2",
+    "vitest": "4.1.12",
+    "vite": "8.3.5",
+    "typescript": "5.9.3"
+  },
+  "sourceSha256Before": {
+    "apps/web/package.json": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.test.ts": "68ad6561f215be85c9aeb50d067c64fbff648fed14161728af9a86d199fb5020",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts": "9a9f5321ab22be911b72e32e6dcdc2cbe81a604118c8300a935c3ed4dede9cc2",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts": "538828dfb8824d2919505b15ce93e0dc3bfa07847068767dc2af972424f116b3",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts": "27cc2ced14625b50e8ba1b924a8b65a34f2f7b6304b5d7c0cd9becf3c76d5cb2",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinementModel.json": "3f72f6e77ff5cacfe4a5b87f87d487224b07ab5315bd9ff3661703c13b59de07",
+    "apps/web/src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts": "fbdd13d68b33f28a77c7b3749edce9f40caf632cc47f3e5be84b097777bf1616",
+    "apps/web/src/lib/nuni/assistantV2/tools.ts": "593a6dd7b784d9b05a0b7ff854a79f8253efe00f2cb58c2ccb95a24363b36a71",
+    "package.json": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656",
+    "packages/shared/package.json": "26690803e97b89c168c9793b6857d27daa784182dd71de1cd700fd1073634e9f",
+    "pnpm-lock.yaml": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3",
+    "pnpm-workspace.yaml": "842a66630bbc4e45f7009b8d60b9c2db11d4cb44d934d57d88036005ead26745",
+    "scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-ad4af4de.json": "5efc759a0c7c6a26b3528e0152ba5992f6f4c225a0148b7f4111d959c7abadb2",
+    "scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-verification.json": "81be4909f1de53ce5b34a1e0a63cca449966a516786826dcb818246dba1a64c3",
+    "scripts/agent-distillation/retrieval-adoption/run.test.mjs": "5158d225a04c14b6c7ac0bb0b2abfc27e38c2c44246176295f929868c9c389cf",
+    "scripts/agent-distillation/reports/heldout.json": "b2d8c276316e18e4ea31bec003c9ea8bd276d462af7ac018dd17ab0347e50e78",
+    "scripts/agent-distillation/reports/training.json": "755f219f95040ddafed23c4fd5dbfe6929ae690c01b98c0284f81c10e5650b81",
+    "scripts/agent-distillation/retrieval-adoption/reports/main-6513ad2b.json": "04c3ea7253488d22150894332d81779796590b3c775a1e62bac2993f11311764",
+    "scripts/agent-distillation/scale-v2/reports/execution-events.json": "388e4db420eb4034ccddd7f9f689790e1757bd6205abec363727fc7d3317b5c1",
+    "scripts/agent-distillation/scale-v2/reports/web-contract.json": "fa1a181011fcdf23d1ae60546eb42d8b301d7a7a633839cae948e94bb0e66a53"
+  },
+  "sourceSha256After": {
+    "apps/web/package.json": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.test.ts": "68ad6561f215be85c9aeb50d067c64fbff648fed14161728af9a86d199fb5020",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts": "9a9f5321ab22be911b72e32e6dcdc2cbe81a604118c8300a935c3ed4dede9cc2",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts": "538828dfb8824d2919505b15ce93e0dc3bfa07847068767dc2af972424f116b3",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts": "27cc2ced14625b50e8ba1b924a8b65a34f2f7b6304b5d7c0cd9becf3c76d5cb2",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinementModel.json": "3f72f6e77ff5cacfe4a5b87f87d487224b07ab5315bd9ff3661703c13b59de07",
+    "apps/web/src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts": "fbdd13d68b33f28a77c7b3749edce9f40caf632cc47f3e5be84b097777bf1616",
+    "apps/web/src/lib/nuni/assistantV2/tools.ts": "593a6dd7b784d9b05a0b7ff854a79f8253efe00f2cb58c2ccb95a24363b36a71",
+    "package.json": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656",
+    "packages/shared/package.json": "26690803e97b89c168c9793b6857d27daa784182dd71de1cd700fd1073634e9f",
+    "pnpm-lock.yaml": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3",
+    "pnpm-workspace.yaml": "842a66630bbc4e45f7009b8d60b9c2db11d4cb44d934d57d88036005ead26745",
+    "scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-ad4af4de.json": "5efc759a0c7c6a26b3528e0152ba5992f6f4c225a0148b7f4111d959c7abadb2",
+    "scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-verification.json": "81be4909f1de53ce5b34a1e0a63cca449966a516786826dcb818246dba1a64c3",
+    "scripts/agent-distillation/retrieval-adoption/run.test.mjs": "5158d225a04c14b6c7ac0bb0b2abfc27e38c2c44246176295f929868c9c389cf",
+    "scripts/agent-distillation/reports/heldout.json": "b2d8c276316e18e4ea31bec003c9ea8bd276d462af7ac018dd17ab0347e50e78",
+    "scripts/agent-distillation/reports/training.json": "755f219f95040ddafed23c4fd5dbfe6929ae690c01b98c0284f81c10e5650b81",
+    "scripts/agent-distillation/retrieval-adoption/reports/main-6513ad2b.json": "04c3ea7253488d22150894332d81779796590b3c775a1e62bac2993f11311764",
+    "scripts/agent-distillation/scale-v2/reports/execution-events.json": "388e4db420eb4034ccddd7f9f689790e1757bd6205abec363727fc7d3317b5c1",
+    "scripts/agent-distillation/scale-v2/reports/web-contract.json": "fa1a181011fcdf23d1ae60546eb42d8b301d7a7a633839cae948e94bb0e66a53"
+  },
+  "sourceAndReportsUnchangedDuringVerification": true,
+  "focusedResult": {
+    "success": true,
+    "numTotalTests": 113,
+    "numPassedTests": 113,
+    "numFailedTests": 0,
+    "numPendingTests": 0,
+    "testFiles": 4
+  },
+  "historicalResult": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "allExistingDistillationReportsPreservedFromSource": true,
+  "existingDistillationReportCount": 7,
+  "remoteMainVerifiedAfterTests": {
+    "ref": "refs/heads/main",
+    "sha": "1eaad6759cee1e61fcb69625610b3db2b750178c",
+    "argv": [
+      "git",
+      "ls-remote",
+      "origin",
+      "refs/heads/main"
+    ],
+    "checkedAt": "2026-12-08T06:49:33.547229+00:00"
+  },
+  "phases": [
+    {
+      "phase": "shared-build",
+      "argv": [
+        "/workspace/scratch/7e1da1849b51/agent-runtime-20261208/node-v22.23.5-linux-x64/bin/node",
+        "scripts/build-functions-shared.cjs"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 4.243
+    },
+    {
+      "phase": "focused-vitest",
+      "argv": [
+        "/workspace/scratch/7e1da1849b51/agent-runtime-20261208/node-v22.23.5-linux-x64/bin/node",
+        "/workspace/scratch/7e1da1849b51/agent-runtime-20261208/package-manager/node_modules/pnpm/bin/pnpm.cjs",
+        "--filter",
+        "web",
+        "exec",
+        "vitest",
+        "run",
+        "src/lib/nuni/assistantV2/toolRetrieval.test.ts",
+        "src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts",
+        "src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts",
+        "src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts",
+        "--maxWorkers=2",
+        "--reporter=default",
+        "--reporter=json",
+        "--outputFile=/workspace/scratch/7e1da1849b51/agent-runtime-20261208/pr1087-main-sync/focused-vitest.json"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 4.885
+    },
+    {
+      "phase": "historical-adoption",
+      "argv": [
+        "/workspace/scratch/7e1da1849b51/agent-runtime-20261208/node-v22.23.5-linux-x64/bin/node",
+        "--test",
+        "scripts/agent-distillation/retrieval-adoption/run.test.mjs"
+      ],
+      "exitCode": 0,
+      "elapsedSeconds": 2.737
+    }
+  ],
+  "scope": "Existing PR source/report bytes preserved while normally merging main; offline fixture verification, not a new independent model acceptance or production deployment.",
+  "candidateCommit": "4da8f52fc8466d9824b4b2bd469568d08b12964a",
+  "testedTree": "21df882e7aa9347c80c4a7e3b5172b6cc7442d6d",
+  "publicationNote": "The following commit only adds this evidence; CI must run on the final published head."
+}

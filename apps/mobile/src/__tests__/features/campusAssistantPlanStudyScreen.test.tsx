@@ -24,26 +24,36 @@ const mockCallable = jest.fn();
 const mockCollect = jest.fn();
 const mockTimetable = jest.fn();
 const mockPlatform = {
-  get session() { return { platformAccountId: mockAccountId, context: mockContext }; },
-  isSessionCurrent: (id: string, context: string) => id === mockAccountId && context === mockContext,
+  get session() {
+    return { platformAccountId: mockAccountId, context: mockContext };
+  },
+  isSessionCurrent: (id: string, context: string) =>
+    id === mockAccountId && context === mockContext,
   request: (...args: unknown[]) => mockRequest(...args),
   bffRequest: (...args: unknown[]) => mockBff(...args),
 };
 jest.mock('firebase/functions', () => ({ httpsCallable: jest.fn(() => mockCallable) }));
 jest.mock('../../firebase', () => ({
   getAuthInstance: () => ({ currentUser: { uid: 'campus-a' } }),
-  getFunctionsInstance: () => ({}), isFirebaseMockMode: () => false,
+  getFunctionsInstance: () => ({}),
+  isFirebaseMockMode: () => false,
 }));
 jest.mock('../../state/auth', () => ({ useAuth: () => ({ user: { uid: 'campus-a' } }) }));
-jest.mock('../../state/school', () => ({ useSchool: () => ({
-  selection: { schoolId: mockSchool },
-  school: { id: mockSchool, name: '靜宜大學' }, selectionReady: true,
-}) }));
+jest.mock('../../state/school', () => ({
+  useSchool: () => ({
+    selection: { schoolId: mockSchool },
+    school: { id: mockSchool, name: '靜宜大學' },
+    selectionReady: true,
+  }),
+}));
 jest.mock('../../state/nuniSession', () => ({ useOptionalNuniSession: () => mockPlatform }));
 jest.mock('../../screens/AssistantClassNowHint', () => ({
-  AssistantClassNowHint: ({ children }: { children: (upcoming: boolean) => React.ReactNode }) => children(false),
+  AssistantClassNowHint: ({ children }: { children: (upcoming: boolean) => React.ReactNode }) =>
+    children(false),
 }));
-jest.mock('../../screens/LegacyAssignmentReminders', () => ({ LegacyAssignmentReminders: () => null }));
+jest.mock('../../screens/LegacyAssignmentReminders', () => ({
+  LegacyAssignmentReminders: () => null,
+}));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID() }));
 jest.mock('../../services/onDeviceSchoolContext', () => ({
@@ -55,27 +65,62 @@ jest.mock('../../services/assistantTimetableSource', () => ({
 }));
 jest.mock('../../services/localLLMInference', () => ({
   localLLM: {
-    getRuntimeAvailability: jest.fn(() => ({ available: false })), getSavedModelId: jest.fn(async () => null),
-    getDownloadedModels: jest.fn(async () => []), isModelDownloaded: jest.fn(async () => false),
-    getState: jest.fn(() => ({ status: 'idle' })), loadModel: jest.fn(), generate: jest.fn(),
-  }, getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+    getRuntimeAvailability: jest.fn(() => ({ available: false })),
+    getSavedModelId: jest.fn(async () => null),
+    getDownloadedModels: jest.fn(async () => []),
+    isModelDownloaded: jest.fn(async () => false),
+    getState: jest.fn(() => ({ status: 'idle' })),
+    loadModel: jest.fn(),
+    generate: jest.fn(),
+  },
+  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
 }));
 
 // The planner, exact-source bridge, slot reader, calendar executor and journal
 // are real. Only API/native boundaries and the clock are substituted.
-const workspace: NuniWorkspace = { id: workspaceId, title: '資料庫', state: 'active', memberRole: 'student' };
+const workspace: NuniWorkspace = {
+  id: workspaceId,
+  title: '資料庫',
+  state: 'active',
+  memberRole: 'student',
+};
 const record: PersonalImportRecord = {
-  id: 'imported-db', kind: 'timetable', schoolId: 'pu', title: '資料庫',
-  academicYear: '115', semester: '1', dayOfWeek: 1, startTime: '09:00', endTime: '10:00',
-  teacher: '張老師', courseCode: 'MIS302', className: '資管三甲', location: '305',
-  linkedCourseId: workspaceId, importedAt: '2026-11-01T05:00:00Z', batchId: 'fixture',
+  id: 'imported-db',
+  kind: 'timetable',
+  schoolId: 'pu',
+  title: '資料庫',
+  academicYear: '115',
+  semester: '1',
+  dayOfWeek: 1,
+  startTime: '09:00',
+  endTime: '10:00',
+  teacher: '張老師',
+  courseCode: 'MIS302',
+  className: '資管三甲',
+  location: '305',
+  linkedCourseId: workspaceId,
+  importedAt: '2026-11-01T05:00:00Z',
+  batchId: 'fixture',
   source: { type: 'paste', line: 1, rawText: '不應傳送的匯入原文' },
 };
 const reviewed = {
-  workspaceId, status: 'reviewed', membershipActive: true, memberRole: 'student',
-  course: { id: `ccd_${uuid(1)}`, version: 1, workspaceId, verification: 'administrator-reviewed',
-    title: '資料庫', schoolId: 'pu', academicYear: '115', semester: '1', teacher: '張老師',
-    courseCode: 'MIS302', className: '資管三甲' },
+  workspaceId,
+  status: 'reviewed',
+  membershipActive: true,
+  memberRole: 'student',
+  course: {
+    id: `ccd_${uuid(1)}`,
+    version: 1,
+    workspaceId,
+    verification: 'administrator-reviewed',
+    title: '資料庫',
+    schoolId: 'pu',
+    academicYear: '115',
+    semester: '1',
+    teacher: '張老師',
+    courseCode: 'MIS302',
+    className: '資管三甲',
+  },
 };
 const scope = { owner: `nuni:${accountId}`, schoolId: 'pu' };
 const route = { name: 'NuniTimetableAssistant' };
@@ -83,11 +128,15 @@ const studyLabel = '安排「期末資料模型」的準備時間';
 const slotLabel = '時段 1：2026-11-09 10:10–10:40（台灣時間）';
 const originalGet = jest.mocked(AsyncStorage.getItem).getMockImplementation()!;
 const originalSet = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
-const ledgerWrites = () => jest.mocked(AsyncStorage.setItem).mock.calls
-  .filter(([key]) => key.startsWith('campus.personal-imports.v1:'));
+const ledgerWrites = () =>
+  jest
+    .mocked(AsyncStorage.setItem)
+    .mock.calls.filter(([key]) => key.startsWith('campus.personal-imports.v1:'));
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
 function navigation() {
@@ -99,7 +148,9 @@ function navigation() {
     isFocused: () => focused,
     addListener: (event: 'focus' | 'blur', listener: () => void) => {
       listeners[event].add(listener);
-      return () => { listeners[event].delete(listener); };
+      return () => {
+        listeners[event].delete(listener);
+      };
     },
     emit: (event: 'focus' | 'blur') => {
       focused = event === 'focus';
@@ -109,9 +160,15 @@ function navigation() {
 }
 async function planned(view: ReturnType<typeof render>) {
   await waitFor(() => expect(view.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
+  // Planning sits behind 更多用法 in the empty conversation; open it when it is still folded.
+  const more = view.queryByRole('button', { name: '更多用法', expanded: false });
+  if (more) fireEvent.press(more);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '規劃未來七天' })));
   await view.findAllByRole('button', { name: studyLabel });
-  expect(mockBff).toHaveBeenCalledWith(`class-workspaces/${workspaceId}/assignments`, sessionContext);
+  expect(mockBff).toHaveBeenCalledWith(
+    `class-workspaces/${workspaceId}/assignments`,
+    sessionContext,
+  );
 }
 async function saveAndExpand(view: ReturnType<typeof render>) {
   await act(async () => fireEvent.press(view.getByRole('button', { name: '儲存這份計畫' })));
@@ -143,7 +200,9 @@ async function pendingLookup(view: ReturnType<typeof render>, doubleTap = false)
 }
 function expectNoModels() {
   expect(mockCallable).not.toHaveBeenCalled();
-  expect(jest.requireMock('../../services/localLLMInference').localLLM.generate).not.toHaveBeenCalled();
+  expect(
+    jest.requireMock('../../services/localLLMInference').localLLM.generate,
+  ).not.toHaveBeenCalled();
 }
 
 beforeEach(async () => {
@@ -151,22 +210,68 @@ beforeEach(async () => {
   jest.mocked(AsyncStorage.setItem).mockReset().mockImplementation(originalSet);
   await AsyncStorage.clear();
   jest.clearAllMocks();
-  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout',
-    'setInterval', 'clearInterval', 'performance', 'queueMicrotask'] });
+  jest.useFakeTimers({
+    doNotFake: [
+      'nextTick',
+      'setImmediate',
+      'clearImmediate',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'performance',
+      'queueMicrotask',
+    ],
+  });
   jest.setSystemTime(new Date('2026-11-09T07:00:00+08:00'));
-  mockAccountId = accountId; mockSchool = 'pu'; mockContext = sessionContext; mockQuizzes = []; mockExtraAssignments = [];
+  mockAccountId = accountId;
+  mockSchool = 'pu';
+  mockContext = sessionContext;
+  mockQuizzes = [];
+  mockExtraAssignments = [];
   mockAssignment = {
-    id: assignmentId, workspaceId, title: '期末資料模型', createdAt: '2026-11-04T05:00:00Z',
-    closedAt: null, dueAt: '2026-11-11T23:59:00+08:00', instructions: '不應送進模型的作業全文',
-    state: 'open', unitId: null, unitTitle: null, mySubmission: null, submissionCount: 0,
+    id: assignmentId,
+    workspaceId,
+    title: '期末資料模型',
+    createdAt: '2026-11-04T05:00:00Z',
+    closedAt: null,
+    dueAt: '2026-11-11T23:59:00+08:00',
+    instructions: '不應送進模型的作業全文',
+    state: 'open',
+    unitId: null,
+    unitTitle: null,
+    mySubmission: null,
+    submissionCount: 0,
   };
   mockCollect.mockReset().mockResolvedValue({
-    ownerUid: '', checkedAt: new Date().toISOString(), schoolId: 'pu', schoolName: '靜宜大學',
-    timetable: { source: 'saved-device-copy', updatedAt: record.importedAt, courses: [], currentClasses: [] },
+    ownerUid: '',
+    checkedAt: new Date().toISOString(),
+    schoolId: 'pu',
+    schoolName: '靜宜大學',
+    timetable: {
+      source: 'saved-device-copy',
+      updatedAt: record.importedAt,
+      courses: [],
+      currentClasses: [],
+    },
   });
-  mockTimetable.mockReset().mockResolvedValue({ timetable: null, schoolId: 'pu', updatedAt: record.importedAt,
-    records: [record, { ...record, id: 'imported-web', title: '網頁設計', startTime: '13:00', endTime: '14:00',
-      linkedCourseId: undefined, courseCode: 'MIS303' }] });
+  mockTimetable.mockReset().mockResolvedValue({
+    timetable: null,
+    schoolId: 'pu',
+    updatedAt: record.importedAt,
+    records: [
+      record,
+      {
+        ...record,
+        id: 'imported-web',
+        title: '網頁設計',
+        startTime: '13:00',
+        endTime: '14:00',
+        linkedCourseId: undefined,
+        courseCode: 'MIS303',
+      },
+    ],
+  });
   mockRequest.mockReset().mockImplementation(async (path: string) => {
     if (path === 'class-workspaces') return { workspaces: [workspace] };
     if (path === `class-workspaces/${workspaceId}`) return workspace;
@@ -175,11 +280,15 @@ beforeEach(async () => {
     throw new Error(`Unexpected course request: ${path}`);
   });
   mockBff.mockReset().mockImplementation(async (path: string) => {
-    if (path === `class-workspaces/${workspaceId}/assignments`) return { assignments: [mockAssignment, ...mockExtraAssignments] };
+    if (path === `class-workspaces/${workspaceId}/assignments`)
+      return { assignments: [mockAssignment, ...mockExtraAssignments] };
     throw new Error(`Unexpected coursework request: ${path}`);
   });
 });
-afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 async function askText(view: ReturnType<typeof render>, question: string) {
   await waitFor(() => expect(view.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
@@ -198,10 +307,18 @@ test('the ordinary assignment question follows the slide wording through exact-d
   expect(ledgerWrites()).toHaveLength(0);
   fireEvent.press(slot);
   const confirm = await view.findByRole('button', { name: '確認建立準備行程' });
-  await act(async () => { fireEvent.press(confirm); fireEvent.press(confirm); });
+  await act(async () => {
+    fireEvent.press(confirm);
+    fireEvent.press(confirm);
+  });
   await view.findByText('已在這台手機保存並核對行程。');
   expect((await loadPersonalImports(scope)).records).toEqual([
-    expect.objectContaining({ title: '準備：期末資料模型', date: '2026-11-09', startTime: '10:10', endTime: '10:40' }),
+    expect.objectContaining({
+      title: '準備：期末資料模型',
+      date: '2026-11-09',
+      startTime: '10:10',
+      endTime: '10:40',
+    }),
   ]);
   expect(ledgerWrites()).toHaveLength(1);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新核對行程' })));
@@ -233,9 +350,22 @@ test('a natural ordinal selects the displayed same-name assignment and rereads i
 });
 
 test('asking for today never opens a tomorrow proposal when only tomorrow has known gaps', async () => {
-  mockTimetable.mockResolvedValue({ timetable: null, schoolId: 'pu', updatedAt: record.importedAt,
-    records: [{ ...record, dayOfWeek: 2 }, { ...record, id: 'afternoon', dayOfWeek: 2,
-      startTime: '13:00', endTime: '14:00', linkedCourseId: undefined }] });
+  mockTimetable.mockResolvedValue({
+    timetable: null,
+    schoolId: 'pu',
+    updatedAt: record.importedAt,
+    records: [
+      { ...record, dayOfWeek: 2 },
+      {
+        ...record,
+        id: 'afternoon',
+        dayOfWeek: 2,
+        startTime: '13:00',
+        endTime: '14:00',
+        linkedCourseId: undefined,
+      },
+    ],
+  });
   const view = render(<CampusAssistantScreen route={route} />);
   await askText(view, '我還有哪些作業待交？');
   await askText(view, '明天要交，今天哪 30 分鐘能準備？');
@@ -263,10 +393,16 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
   const heldWrite = deferred<void>();
   let dispatched = false;
   jest.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
-    if (key === personalImportStorageKey(scope)) { dispatched = true; await heldWrite.promise; }
+    if (key === personalImportStorageKey(scope)) {
+      dispatched = true;
+      await heldWrite.promise;
+    }
     return originalSet(key, value);
   });
-  await act(async () => { fireEvent.press(confirm); fireEvent.press(confirm); });
+  await act(async () => {
+    fireEvent.press(confirm);
+    fireEvent.press(confirm);
+  });
   await waitFor(() => expect(dispatched).toBe(true));
   const sourceReads = mockBff.mock.calls.length;
   const lockedActions = [
@@ -289,16 +425,27 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
   await view.findByText('已在這台手機保存並核對行程。');
   const ledger = await loadPersonalImports(scope);
   expect(ledger.records).toHaveLength(1);
-  expect(ledger.records[0]).toMatchObject({ title: '準備：期末資料模型（修訂）', date: '2026-11-09',
-    startTime: '10:10', endTime: '10:40', source: { rawText: '' } });
+  expect(ledger.records[0]).toMatchObject({
+    title: '準備：期末資料模型（修訂）',
+    date: '2026-11-09',
+    startTime: '10:10',
+    endTime: '10:40',
+    source: { rawText: '' },
+  });
   expect(ledgerWrites()).toHaveLength(1);
   expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(1);
   expect(mockBff).toHaveBeenCalledTimes(plannedReads + 3);
-  expect(mockBff.mock.calls).toEqual(Array.from({ length: plannedReads + 3 }, () =>
-    [`class-workspaces/${workspaceId}/assignments`, sessionContext]));
+  expect(mockBff.mock.calls).toEqual(
+    Array.from({ length: plannedReads + 3 }, () => [
+      `class-workspaces/${workspaceId}/assignments`,
+      sessionContext,
+    ]),
+  );
   expectNoModels();
   fireEvent.press(view.getByRole('button', { name: '查看已建立的行程' }));
-  expect(nav.navigate).toHaveBeenLastCalledWith('PersonalCalendar', { eventId: ledger.records[0]!.id });
+  expect(nav.navigate).toHaveBeenLastCalledWith('PersonalCalendar', {
+    eventId: ledger.records[0]!.id,
+  });
   view.unmount();
   const reopened = render(<CampusAssistantScreen route={route} navigation={nav} />);
   await reopened.findByText('已在這台手機保存並核對行程。');
@@ -328,30 +475,41 @@ test('double tapping a live plan starts one lookup and cancellation discards its
   expectNoModels();
 });
 
-test.each(['account', 'school'] as const)('changing %s while a plan lookup waits cannot create an action in the new scope', async (change) => {
-  const view = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
-  await planned(view);
-  const { held, before } = await pendingLookup(view);
-  if (change === 'account') mockAccountId = `pa_${uuid(2)}`;
-  else mockSchool = 'ncku';
-  view.rerender(<CampusAssistantScreen route={route} navigation={navigation()} />);
-  await act(async () => held.resolve({ assignments: [mockAssignment] }));
-  await waitFor(() => expect(view.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
-  expect(mockBff).toHaveBeenCalledTimes(before + 1);
-  expect(view.queryByRole('button', { name: slotLabel })).toBeNull();
-  expect(view.queryByRole('button', { name: '確認建立準備行程' })).toBeNull();
-  expect(view.queryByText('已在這台手機保存並核對行程。')).toBeNull();
-  expect(ledgerWrites()).toHaveLength(0);
-  expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(0);
-  expect(await readAssistantCalendarJournal({ owner: `nuni:${mockAccountId}`, schoolId: mockSchool }, () => true)).toHaveLength(0);
-});
+test.each(['account', 'school'] as const)(
+  'changing %s while a plan lookup waits cannot create an action in the new scope',
+  async (change) => {
+    const view = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
+    await planned(view);
+    const { held, before } = await pendingLookup(view);
+    if (change === 'account') mockAccountId = `pa_${uuid(2)}`;
+    else mockSchool = 'ncku';
+    view.rerender(<CampusAssistantScreen route={route} navigation={navigation()} />);
+    await act(async () => held.resolve({ assignments: [mockAssignment] }));
+    await waitFor(() => expect(view.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
+    expect(mockBff).toHaveBeenCalledTimes(before + 1);
+    expect(view.queryByRole('button', { name: slotLabel })).toBeNull();
+    expect(view.queryByRole('button', { name: '確認建立準備行程' })).toBeNull();
+    expect(view.queryByText('已在這台手機保存並核對行程。')).toBeNull();
+    expect(ledgerWrites()).toHaveLength(0);
+    expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(0);
+    expect(
+      await readAssistantCalendarJournal(
+        { owner: `nuni:${mockAccountId}`, schoolId: mockSchool },
+        () => true,
+      ),
+    ).toHaveLength(0);
+  },
+);
 
 test('leaving and returning to the screen does not revive a pending plan lookup', async () => {
   const nav = navigation();
   const view = render(<CampusAssistantScreen route={route} navigation={nav} />);
   await planned(view);
   const { held, before } = await pendingLookup(view);
-  await act(async () => { nav.emit('blur'); nav.emit('focus'); });
+  await act(async () => {
+    nav.emit('blur');
+    nav.emit('focus');
+  });
   await view.findByText('已停止這次準備時間查詢，尚未建立行程。');
   await act(async () => held.resolve({ assignments: [mockAssignment] }));
   expect(mockBff).toHaveBeenCalledTimes(before + 1);
@@ -373,7 +531,12 @@ test('restored historical plans show their checklist and replan action without a
   fireEvent.press(await reopened.findByRole('button', { name: /^查看.*已處理 /u }));
   await reopened.findByRole('button', { name: '依目前資料重新規劃' });
   expect(reopened.getByRole('checkbox', { name: '我已處理：期末資料模型' })).toBeTruthy();
-  expect(reopened.queryAllByRole('button', { name: /^安排「.*」的準備時間$/u, includeHiddenElements: true })).toHaveLength(0);
+  expect(
+    reopened.queryAllByRole('button', {
+      name: /^安排「.*」的準備時間$/u,
+      includeHiddenElements: true,
+    }),
+  ).toHaveLength(0);
   expect(reopened.queryByRole('button', { name: '確認建立準備行程' })).toBeNull();
   expect(mockBff).toHaveBeenCalledTimes(sourceReads);
   expect(ledgerWrites()).toHaveLength(0);
@@ -381,9 +544,22 @@ test('restored historical plans show their checklist and replan action without a
 });
 
 test('a live quiz retains its source-opening action without being treated as an assignment study action', async () => {
-  mockQuizzes = [{ id: `cwq_${uuid(1)}`, workspaceId, title: '資料庫小考',
-    createdAt: '2026-11-04T05:00:00Z', closedAt: null, dueAt: '2026-11-10T23:59:00+08:00',
-    prompt: '不應傳送的測驗題目', state: 'open', unitId: null, unitTitle: null, myResponse: null, responseCount: 0 }];
+  mockQuizzes = [
+    {
+      id: `cwq_${uuid(1)}`,
+      workspaceId,
+      title: '資料庫小考',
+      createdAt: '2026-11-04T05:00:00Z',
+      closedAt: null,
+      dueAt: '2026-11-10T23:59:00+08:00',
+      prompt: '不應傳送的測驗題目',
+      state: 'open',
+      unitId: null,
+      unitTitle: null,
+      myResponse: null,
+      responseCount: 0,
+    },
+  ];
   const view = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
   await planned(view);
   expect(view.getAllByRole('button', { name: '查看這份測驗' }).length).toBeGreaterThan(0);
@@ -393,8 +569,14 @@ test('a live quiz retains its source-opening action without being treated as an 
 });
 
 function addSecondAssignment() {
-  mockExtraAssignments = [{ ...mockAssignment, id: `cwa_${uuid(2)}`, title: '資料正規化',
-    dueAt: '2026-11-12T23:59:00+08:00' }];
+  mockExtraAssignments = [
+    {
+      ...mockAssignment,
+      id: `cwa_${uuid(2)}`,
+      title: '資料正規化',
+      dueAt: '2026-11-12T23:59:00+08:00',
+    },
+  ];
 }
 
 async function selectStudyBatch(view: ReturnType<typeof render>) {
@@ -403,7 +585,9 @@ async function selectStudyBatch(view: ReturnType<typeof render>) {
   fireEvent.press(view.getByRole('checkbox', { name: '選取作業：期末資料模型（資料庫）' }));
   expect(view.getByRole('button', { name: '預覽 1 份作業的準備安排' })).toBeDisabled();
   fireEvent.press(view.getByRole('checkbox', { name: '選取作業：資料正規化（資料庫）' }));
-  await act(async () => fireEvent.press(view.getByRole('button', { name: '預覽 2 份作業的準備安排' })));
+  await act(async () =>
+    fireEvent.press(view.getByRole('button', { name: '預覽 2 份作業的準備安排' })),
+  );
   return view.findByRole('button', { name: '確認加入 2 筆行程' });
 }
 
@@ -416,17 +600,36 @@ test('one live-plan confirmation schedules two real source-bound study events an
   expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(0);
   expect(view.getByText('1. 準備：期末資料模型')).toBeTruthy();
   expect(view.getByText('2. 準備：資料正規化')).toBeTruthy();
-  await act(async () => { fireEvent.press(confirm); fireEvent.press(confirm); });
+  await act(async () => {
+    fireEvent.press(confirm);
+    fireEvent.press(confirm);
+  });
   await view.findByText('已逐筆保存並核對 2 筆準備行程。');
   expect(ledgerWrites()).toHaveLength(2);
   const ledger = await loadPersonalImports(scope);
-  expect(ledger.records).toEqual(expect.arrayContaining([
-    expect.objectContaining({ title: '準備：期末資料模型', date: '2026-11-09', startTime: '10:10', endTime: '10:40' }),
-    expect.objectContaining({ title: '準備：資料正規化', date: '2026-11-09', startTime: '10:50', endTime: '11:20' }),
-  ]));
+  expect(ledger.records).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        title: '準備：期末資料模型',
+        date: '2026-11-09',
+        startTime: '10:10',
+        endTime: '10:40',
+      }),
+      expect.objectContaining({
+        title: '準備：資料正規化',
+        date: '2026-11-09',
+        startTime: '10:50',
+        endTime: '11:20',
+      }),
+    ]),
+  );
   const journal = await readAssistantCalendarJournal(scope, () => true);
   expect(journal).toHaveLength(2);
-  expect(journal[0].proposal.origin).toMatchObject({ kind: 'batch-step', batchId: expect.any(String), stepId: expect.any(String) });
+  expect(journal[0].proposal.origin).toMatchObject({
+    kind: 'batch-step',
+    batchId: expect.any(String),
+    stepId: expect.any(String),
+  });
   expect(journal[1].proposal.origin?.batchId).toBe(journal[0].proposal.origin?.batchId);
   expect(journal[1].proposal.origin?.stepId).not.toBe(journal[0].proposal.origin?.stepId);
   for (const event of ledger.records) {
@@ -445,7 +648,11 @@ test('the batch preflight rereads every selected source before the first write',
   addSecondAssignment();
   const view = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
   const confirm = await selectStudyBatch(view);
-  mockExtraAssignments[0] = { ...mockExtraAssignments[0], state: 'closed', closedAt: new Date().toISOString() };
+  mockExtraAssignments[0] = {
+    ...mockExtraAssignments[0],
+    state: 'closed',
+    closedAt: new Date().toISOString(),
+  };
   await act(async () => fireEvent.press(confirm));
   await waitFor(() => expect(view.queryByText('正在依序處理，完成一筆才會進入下一筆…')).toBeNull());
   expect(view.queryByText('已逐筆保存並核對 2 筆準備行程。')).toBeNull();
@@ -520,8 +727,11 @@ test.each(['post-commit readback', 'native write response'] as const)(
       expect(reopened.queryByText('已逐筆保存並核對 2 筆準備行程。')).toBeNull();
       expect((await loadPersonalImports(scope)).records).toEqual([]);
       expect(ledgerWrites()).toHaveLength(1);
-      expect((await readAssistantCalendarJournal(scope, () => true)).map(({ proposal }) => proposal.mutationId))
-        .toEqual([firstId]);
+      expect(
+        (await readAssistantCalendarJournal(scope, () => true)).map(
+          ({ proposal }) => proposal.mutationId,
+        ),
+      ).toEqual([firstId]);
       return;
     }
     expect((await loadPersonalImports(scope)).records.map(({ id }) => id)).toEqual([firstId]);
@@ -567,7 +777,10 @@ test('leaving during batch source preflight stops execution even when the reader
   mockBff.mockImplementationOnce(() => held.promise);
   act(() => fireEvent.press(confirm));
   await waitFor(() => expect(mockBff.mock.calls.length).toBeGreaterThan(reads));
-  await act(async () => { nav.emit('blur'); nav.emit('focus'); });
+  await act(async () => {
+    nav.emit('blur');
+    nav.emit('focus');
+  });
   await waitFor(() => expect(view.queryByRole('button', { name: '停止後續行程' })).toBeNull());
   await act(async () => held.resolve({ assignments: [mockAssignment, ...mockExtraAssignments] }));
   expect(ledgerWrites()).toHaveLength(0);
