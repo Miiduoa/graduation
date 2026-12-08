@@ -1074,23 +1074,25 @@ describe('firestore security rules', () => {
     });
   }
 
-  test('dorm notification recipients can mark read or delete while the server controls the tap receipt', async () => {
-    const id = 'dorm_' + 'a'.repeat(64);
-    const inbox = (uid) => `users/${uid}/notifications/${id}`;
-    await seedFirestore(async (db) => {
-      for (const uid of ['alice', 'bob']) {
-        await db.doc('users/' + uid).set({ status: 'active' });
-        await db.doc(inbox(uid)).set({ read: false, data: { deliveryKey: 'receipt-' + uid } });
-      }
+  for (const prefix of ['dorm', 'library_due']) {
+    test(prefix + ' notification recipients can mark read or delete while the server controls the receipt', async () => {
+      const id = prefix + '_' + 'a'.repeat(64);
+      const inbox = (uid) => `users/${uid}/notifications/${id}`;
+      await seedFirestore(async (db) => {
+        for (const uid of ['alice', 'bob']) {
+          await db.doc('users/' + uid).set({ status: 'active' });
+          await db.doc(inbox(uid)).set({ read: false, data: { deliveryKey: 'receipt-' + uid } });
+        }
+      });
+      const db = testEnv.authenticatedContext('bob').firestore();
+      await assertSucceeds(db.doc(inbox('bob')).get());
+      await assertFails(db.doc(inbox('alice')).get());
+      await assertFails(db.doc(inbox('bob')).update({ 'data.deliveryKey': 'receipt-alice' }));
+      await assertSucceeds(db.doc(inbox('bob')).update({ read: true, readAt: serverTimestamp() }));
+      await assertSucceeds(db.doc(inbox('bob')).delete());
+      await assertFails(db.doc(inbox('bob')).set({ read: true, data: { deliveryKey: 'receipt-alice' } }));
     });
-    const db = testEnv.authenticatedContext('bob').firestore();
-    await assertSucceeds(db.doc(inbox('bob')).get());
-    await assertFails(db.doc(inbox('alice')).get());
-    await assertFails(db.doc(inbox('bob')).update({ 'data.deliveryKey': 'receipt-alice' }));
-    await assertSucceeds(db.doc(inbox('bob')).update({ read: true, readAt: serverTimestamp() }));
-    await assertSucceeds(db.doc(inbox('bob')).delete());
-    await assertFails(db.doc(inbox('bob')).set({ read: true, data: { deliveryKey: 'receipt-alice' } }));
-  });
+  }
 
   test('feedback is private and can only be written by the server', async () => {
     await seedFirestore(async (db) => {
@@ -8558,4 +8560,88 @@ describe('legacy authorization matrix against the PR merge base', () => {
       }
     });
   }
+});
+
+test('lecture watches accept only owner and active campus with a server-confirmed bounded projection', async () => {
+  await seedFirestore(async db => {
+    await db.doc('users/alice').set(campusBoundProfile('tw-pu'));
+    await db.doc('schools/tw-pu/members/alice').set(campusBoundMembership('tw-pu'));
+    await db.doc('users/alice/notifications/marked').set({ read: false, data: { assistantWatch: 'free-lecture' } });
+    await db.doc('users/alice/notifications/ordinary').set({ read: false, data: {} });
+  });
+  const own = testEnv.authenticatedContext('alice').firestore();
+  const other = testEnv.authenticatedContext('bob').firestore();
+  const path = 'users/alice/lectureWatches/pu';
+  const input = { version: 1, enabled: true, schoolId: 'pu', sourceId: 'device-1', weekday: 7,
+    startMinute: 480, endMinute: 720, updatedAt: serverTimestamp(),
+    availability: { fromDate: '2026-12-05', throughDate: '2026-12-06', days: { '2026-12-06': [480,600] } } };
+  await assertSucceeds(own.doc(path).set(input));
+  await assertSucceeds(own.doc(path).get());
+  await assertFails(other.doc(path).get());
+  await assertFails(other.doc(path).set(input));
+  await assertFails(own.doc('users/alice/lectureWatches/fcu').set({ ...input, schoolId: 'fcu' }));
+  await assertFails(own.doc(path).set({ ...input, updatedAt: new Date(0) }));
+  await assertFails(own.doc(path).set({ ...input, weekday: 8 }));
+  await assertFails(own.doc(path).set({ ...input, sourceId: 'bad/path' }));
+  await assertFails(own.doc(path).set({ ...input, availability: { ...input.availability, courseTitles: ['private'] } }));
+  await assertFails(own.doc('users/alice/lectureWatchReceipts/job').set({ state: 'pending', nextPushAt: new Date() }));
+  await assertFails(own.doc('users/alice/lectureWatchProgress/pu').set({ last: null }));
+  await assertFails(own.doc('_lectureSources/pu/occurrences/fake').set({ startAt: new Date() }));
+  await assertFails(own.doc('users/alice/notifications/ordinary').update({ 'data.assistantWatch': 'free-lecture' }));
+  await assertSucceeds(own.doc('users/alice/notifications/marked').update({ read: true }));
+  await assertFails(own.doc('users/alice/notifications/marked').update({ 'data.announcementId': 'other' }));
+  await seedFirestore(db => db.doc('schools/tw-pu/members/alice').update({ status: 'inactive' }));
+  await assertFails(own.doc(path).set(input));
+  await assertSucceeds(own.doc(path).delete());
+});
+
+test('conditional rule IDs bind campus and private account across multiple courses and lecture rules', async () => {
+  await seedFirestore(async (db) => {
+    await db.doc('users/alice').set(campusBoundProfile('pu'));
+    await db.doc('schools/pu/members/alice').set(campusBoundMembership('pu'));
+  });
+  const own = testEnv.authenticatedContext('alice').firestore(),
+    other = testEnv.authenticatedContext('bob').firestore();
+  const lecture = {
+    version: 1,
+    enabled: true,
+    schoolId: 'pu',
+    sourceId: 'web',
+    weekday: 3,
+    startMinute: 720,
+    endMinute: 1080,
+    updatedAt: serverTimestamp(),
+    availability: {
+      fromDate: '2026-12-05',
+      throughDate: '2026-12-09',
+      days: { '2026-12-09': [720, 1080] },
+    },
+  };
+  for (const id of ['pu', 'pu~abcdefgh', 'pu~12345678'])
+    await assertSucceeds(own.doc('users/alice/lectureWatches/' + id).set(lecture));
+  for (const id of ['pu~abc', 'fcu~abcdefgh', 'pu~abcdefgh~again'])
+    await assertFails(own.doc('users/alice/lectureWatches/' + id).set(lecture));
+  const watch = {
+    version: 1,
+    enabled: true,
+    kind: 'unsubmitted-due-tomorrow',
+    schoolId: 'pu',
+    updatedAt: serverTimestamp(),
+  };
+  const path = 'users/alice/assignmentWatches/pu';
+  await assertSucceeds(own.doc(path).set(watch));
+  await assertFails(other.doc(path).get());
+  await assertFails(other.doc(path).set(watch));
+  await assertFails(own.doc(path).set({ ...watch, schoolId: 'fcu' }));
+  await assertFails(own.doc(path).set({ ...watch, kind: 'all' }));
+  await assertFails(own.doc(path).set({ ...watch, updatedAt: new Date(0) }));
+  await assertFails(
+    own.doc('users/alice/assignmentWatchReceipts/fake').set({ conditionalCreated: true }),
+  );
+  await assertFails(own.doc('users/alice/notifications/fake').set({ type: 'assignment' }));
+  await seedFirestore((db) => db.doc('schools/pu/members/alice').update({ status: 'inactive' }));
+  await assertFails(own.doc(path).set(watch));
+  await assertSucceeds(own.doc(path).delete());
+  await assertSucceeds(own.doc('users/alice/lectureWatches/pu~abcdefgh').delete());
+  await assertSucceeds(own.doc('users/alice/lectureWatches/pu').get());
 });

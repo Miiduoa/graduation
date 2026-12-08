@@ -17,10 +17,31 @@ const PREFERENCES = Object.freeze({
   assignments: true,
   grades: true,
   messages: true,
+  libraryDueWatch: false,
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',
 });
+
+class PushPreflightReadError extends Error {
+  constructor(cause) {
+    super(cause instanceof Error ? cause.message : 'Notification delivery read failed', { cause });
+    this.name = 'PushPreflightReadError';
+  }
+}
+
+function isPushPreflightFailure(error) {
+  return error instanceof PushPreflightReadError;
+}
+
+// Only wrap actual Firestore reads made before the first provider request.
+async function readBeforePush(ref) {
+  try {
+    return await ref.get();
+  } catch (error) {
+    throw new PushPreflightReadError(error);
+  }
+}
 
 function defaultNotificationPreferences() {
   return { ...PREFERENCES };
@@ -97,12 +118,11 @@ function createNotificationService({
     return database().collection('users').doc(uid);
   };
   const preferenceRef = (uid) => user(uid).collection('settings').doc('notifications');
+  const preferencesFrom = (doc) => normalizePreferences(doc.exists ? doc.data() : {});
   async function getPreferences(uid) {
-    const doc = await preferenceRef(uid).get();
-    return normalizePreferences(doc.exists ? doc.data() : {});
+    return preferencesFrom(await preferenceRef(uid).get());
   }
-  async function tokenRows(uid) {
-    const snapshot = await user(uid).collection('pushTokens').get();
+  function tokenRows(snapshot) {
     const rows = [];
     const seen = new Set();
     for (const doc of snapshot.docs) {
@@ -170,18 +190,18 @@ function createNotificationService({
     if (Buffer.byteLength(JSON.stringify({ notification, data: normalizedData })) > 3500) {
       throw new Error('Notification payload is too large');
     }
-    const profile = await user(uid).get();
+    const profile = await readBeforePush(user(uid));
     if (!profile.exists || isClosedAccount(profile.data()) || profile.data().notificationDeliveryDisabled === true) {
       return { status: 'skipped', accepted: 0, failed: 0, reason: 'account_unavailable' };
     }
-    const prefs = await getPreferences(uid);
+    const prefs = preferencesFrom(await readBeforePush(preferenceRef(uid)));
     const preferenceCategory = category || normalizedData.channel;
     let reason = !prefs.enabled ? 'disabled' : null;
     if (!reason && preferenceCategory && prefs[preferenceCategory] === false)
       reason = 'category_disabled';
     if (!reason && isInQuietHours(prefs, now(), 'Asia/Taipei')) reason = 'quiet_hours';
     if (reason) return { status: 'skipped', accepted: 0, failed: 0, reason };
-    const rows = await tokenRows(uid);
+    const rows = tokenRows(await readBeforePush(user(uid).collection('pushTokens')));
     if (!rows.length) return { status: 'skipped', accepted: 0, failed: 0, reason: 'no_tokens' };
     let accepted = 0;
     let failed = 0;
@@ -396,7 +416,7 @@ function createNotificationService({
       return { uid, prefs: normalized, written: true };
     },
     async getUserPushTokens(uid) {
-      return (await tokenRows(uid)).map((row) => row.token);
+      return tokenRows(await user(uid).collection('pushTokens').get()).map((row) => row.token);
     },
     sendPushToUser,
     sendPushToMultipleUsers,
@@ -404,4 +424,4 @@ function createNotificationService({
   };
 }
 
-module.exports = { defaultNotificationPreferences, isInQuietHours, createNotificationService };
+module.exports = { defaultNotificationPreferences, isInQuietHours, createNotificationService, isPushPreflightFailure };

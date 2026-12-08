@@ -1,3 +1,7 @@
+import { isAssignmentWatchRequest, isWatchListRequest, parseLectureAndAssignmentPair, parseLectureWatchEdit, type LectureWatchEdit } from './assistantWatchRules';
+import { parseLectureWatchRequest, type LectureWatchWindow } from './lectureWatchWindow';
+import { parseAnnouncementWatchRequest } from './announcementWatch';
+
 /**
  * Destinations shared by the assistant entry points. These describe where a
  * student can continue a task; they do not grant access or perform the task.
@@ -185,6 +189,26 @@ const services = [
     summary: '調整個人偏好與帳號設定。', mobileRoute: 'Settings',
   },
   {
+    id: 'watch-rules', label: '我的提醒條件', href: '/settings?section=notifications#watch-rules', category: 'account', access: 'school',
+    summary: '查看這個校園已啟用的講座與作業提醒，選擇要更改或停止的那一條。', mobileRoute: 'NotificationSettings',
+  },
+  {
+    id: 'assignment-due-watch', label: '未交作業到期提醒', href: '/settings?section=notifications#assignment-due-watch', category: 'study', access: 'school',
+    summary: '每天依台灣日期核對已加入的校園課程，有明天截止且本人尚未繳交的作業時通知。', mobileRoute: 'NotificationSettings',
+  },
+  {
+    id: 'lecture-watch', label: '空檔講座提醒', href: '/settings?section=notifications#lecture-watch', category: 'account', access: 'school',
+    summary: '確認每週時段及來源裝置後，nuni 會在關注主題的講座與課表、行程都吻合時通知你。', mobileRoute: 'NotificationSettings',
+  },
+  {
+    id: 'announcement-watch', label: '公告關鍵字追蹤', href: '/settings?section=notifications#announcement-topics', category: 'account', access: 'school',
+    summary: '在學校帳號的通知設定儲存關鍵字後，nuni 會在通知中心標出符合主題的新校園公告。', mobileRoute: 'NotificationSettings',
+  },
+  {
+    id: 'library-due-watch', label: '借閱到期提醒設定', href: '/settings?section=notifications', category: 'account', access: 'school',
+    summary: '用學校帳號在通知設定開啟「讓 nuni 留意站內借閱到期日」並儲存。進入到期前 24 小時後，nuni 會把提醒放進通知中心。要停止追蹤，也可以在這裡關閉。', mobileRoute: 'NotificationSettings',
+  },
+  {
     id: 'assistant-permissions', label: '助理權限', href: '/settings?section=assistant', category: 'account', access: 'personal',
     summary: '查看可授權給助理的操作，變更設定由你確認。', mobileRoute: 'AssistantPermissions',
   },
@@ -297,6 +321,11 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'school-account': ['學校資格', '我的學校資格', '學校資格申請', '學籍驗證', 'school qualification', 'school account'],
   'account-deletion': ['刪除帳號', '刪帳', '帳號刪除', '刪除帳號說明', '刪帳說明', '帳號刪除說明', 'account deletion', 'account deletion guide'],
   settings: ['設定', '個人設定', '帳號設定', 'settings'],
+  'watch-rules': ['我的提醒條件', '我的提醒規則', '背景提醒設定'],
+  'assignment-due-watch': ['未交作業到期提醒', '未交作業提醒設定'],
+  'lecture-watch': ['空檔講座提醒', '講座條件提醒', '講座提醒設定'],
+  'announcement-watch': ['公告關鍵字追蹤', '公告追蹤設定', '公告關鍵字設定'],
+  'library-due-watch': ['借閱到期提醒設定', '借書提醒設定', '還書提醒設定'],
   'assistant-permissions': ['助理權限', 'AI 助理權限', '助理權限設定', 'assistant permissions'],
   assistant: ['校園助理', 'AI 助理', '人工智慧助理', 'assistant', 'AI assistant'],
   merchant: ['店家工作區', '店家後台', '門市工作區', '商家工作區', '店家合作', 'merchant'],
@@ -321,7 +350,7 @@ for (const service of ASSISTANT_SERVICES) {
 
 export type AssistantServiceIntent =
   | { readonly kind: 'catalog' }
-  | { readonly kind: 'open'; readonly service: AssistantService };
+  | { readonly kind: 'open'; readonly service: AssistantService; readonly announcementTopic?: string; readonly lectureWatch?: LectureWatchWindow; readonly lectureWatchEdit?: LectureWatchEdit; readonly assignmentWatchRequested?: true };
 
 const DISCOVERY = /^(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:你(?:能|會|可以)(?:幫我)?(?:做什麼|做哪些事))|(?:你(?:有|提供)(?:哪些|什麼)功能)|(?:(?:這裡|目前)?(?:有|提供)(?:哪些|什麼)(?:功能|服務))|(?:(?:列出|顯示|打開|開啟)(?:全部|所有|可用|目前可用)?(?:功能|服務)(?:清單|目錄)?))$/u;
 const ENGLISH_DISCOVERY = /^(?:help|what can you do|(?:please )?(?:list|show|open) (?:all |available )?(?:services|features)(?: list)?)$/i;
@@ -340,6 +369,22 @@ export function resolveAssistantServiceIntent(question: unknown): AssistantServi
   if (!text) return null;
   if (DISCOVERY.test(text) || ENGLISH_DISCOVERY.test(text)) return { kind: 'catalog' };
   const commandText = text.replace(/(?:,\s*)?(?:好嗎|可以嗎|嗎|吧|謝謝)$/u, '').trim();
+  const pairedLecture = parseLectureAndAssignmentPair(commandText);
+  if (pairedLecture) return { kind: 'open', service: servicesById.get('watch-rules')!, lectureWatch: pairedLecture, assignmentWatchRequested: true };
+  if (isWatchListRequest(commandText)) return { kind: 'open', service: servicesById.get('watch-rules')! };
+  if (isAssignmentWatchRequest(commandText)) return { kind: 'open', service: servicesById.get('assignment-due-watch')! };
+  const lectureWatchEdit = parseLectureWatchEdit(commandText);
+  if (lectureWatchEdit) return { kind: 'open', service: servicesById.get('lecture-watch')!, lectureWatchEdit };
+  const lectureWatch = parseLectureWatchRequest(commandText);
+  if (lectureWatch) return { kind: 'open', service: servicesById.get('lecture-watch')!, lectureWatch };
+  const announcementTopic = parseAnnouncementWatchRequest(commandText);
+  if (announcementTopic) return { kind: 'open', service: servicesById.get('announcement-watch')!, announcementTopic };
+  // A standing request leads to the opt-in setting, where the account holder can review and save it.
+  if (/^(?:(?:請|麻煩)你?)?(?:幫我|替我)?(?:持續)?(?:留意|留心|注意|追蹤)(?:我的?)?(?:站內)?(?:借書|借閱|還書)(?:的)?(?:到期日?|期限|時間)$/u.test(commandText) ||
+      /^(?:(?:請|麻煩)你?)?(?:在)?(?:借書|借閱|還書)(?:快|即將)?到期(?:前|時)?提醒我$/u.test(commandText) ||
+      /^(?:(?:請|麻煩)你?)?(?:停止|暫停|關閉|取消)(?:我的?)?(?:借閱|借書|還書)(?:到期)?提醒$/u.test(commandText)) {
+    return { kind: 'open', service: servicesById.get('library-due-watch')! };
+  }
   const command = OPEN_COMMAND.exec(commandText) || ENGLISH_OPEN_COMMAND.exec(commandText);
   if (!command) return null;
   const verb = command[1].toLowerCase();

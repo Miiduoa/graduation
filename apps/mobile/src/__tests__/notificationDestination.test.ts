@@ -199,6 +199,20 @@ describe('resolveNotificationDestination', () => {
     });
   });
 
+  test('opens the canonical loan from the same campus and keeps old notifications compatible', () => {
+    const row: Notification = {
+      id: 'reminder', type: 'library_due', schoolId: 'tw-pu', title: '站內借閱', body: '',
+      read: false, data: { loanId: 'loan-9', schoolId: 'tw-pu', url: '/forged' },
+    };
+    expect(resolveNotificationRow(row, { schoolId: 'pu' })).toMatchObject({
+      ok: true, tab: '校園', screen: 'Library', params: { loanId: 'loan-9', sourceSchoolId: 'tw-pu' },
+    });
+    expect(resolveNotificationRow(row, { schoolId: 'nthu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
+    expect(resolveNotificationRow({ ...row, data: { loanId: 'bad/id' } }, { schoolId: 'pu' })).toMatchObject({
+      ok: false, code: 'malformed_id',
+    });
+  });
+
   test('unknown type opens notification center; empty payload stays blocked', () => {
     expect(resolveNotificationDestination({ data: { type: 'library_due' } })).toMatchObject({
       ok: true,
@@ -354,4 +368,21 @@ test('dorm bulletin IDs stay within the resident dorm route', () => {
   expect(resolveNotificationDestination({ data: { ...data, dormAnnouncementId: 'bad/path' } }, { schoolId: 'pu' })).toMatchObject({
     ok: false, code: 'malformed_id',
   });
+});
+
+test('matched free lecture receipt opens only its original school announcement', () => {
+  const notice = { type: 'announcement', schoolId: 'tw-pu', data: { schoolId: 'tw-pu', announcementId: 'talk1', assistantWatch: 'free-lecture' } };
+  expect(resolveNotificationDestination(notice, { uid: 'me', schoolId: 'pu' })).toMatchObject({
+    ok: true, screen: '公告詳情', params: { id: 'talk1', schoolId: 'tw-pu', sourceKind: 'school-announcement' },
+  });
+  expect(resolveNotificationDestination(notice, { uid: 'me', schoolId: 'ntu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
+});
+
+test('the private unsubmitted-work receipt always opens its exact assignment in the original school', () => {
+  const data = { type: 'assignment', groupId: 'group-a', assignmentId: 'hw-a', schoolId: 'tw-pu', channel: 'assignments', assistantWatch: 'assignment-due-tomorrow' };
+  expect(resolveNotificationDestination({ data }, { uid: 'u', schoolId: 'pu', role: 'student' })).toMatchObject({
+    ok: true, screen: 'HomeworkSubmit', params: { groupId: 'group-a', assignmentId: 'hw-a', fromReminder: true, sourceUid: 'u', sourceSchoolId: 'tw-pu' },
+  });
+  expect(resolveNotificationDestination({ data }, { uid: 'u', schoolId: 'ntu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
+  expect(resolveNotificationDestination({ data: { ...data, assignmentId: '' } }, { uid: 'u', schoolId: 'pu' })).toMatchObject({ ok: false, code: 'missing_ids' });
 });
