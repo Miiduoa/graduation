@@ -1,8 +1,9 @@
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SiteShell } from '@/components/SiteShell';
-import { ACADEMIC_LMS_SECTIONS, ACADEMIC_SECTIONS } from '@/lib/academicSections';
+import { ACADEMIC_LMS_SECTIONS, ACADEMIC_SECTIONS, TRONCLASS_SECTION } from '@/lib/academicSections';
 
 const navigation = vi.hoisted(() => ({
   pathname: '/grades' as string | null,
@@ -33,12 +34,14 @@ beforeEach(() => {
   navigation.schoolId = 'pu';
 });
 
-function renderShell(enabled = true) {
+function renderShell(enabled = true, tronClassConnectEnabled = true) {
   return render(
     <SchoolLmsReadonlyProvider enabled={enabled}>
-      <SiteShell title="目前頁面">
-        <p>此頁內容</p>
-      </SiteShell>
+      <TronClassConnectProvider enabled={tronClassConnectEnabled}>
+        <SiteShell title="目前頁面">
+          <p>此頁內容</p>
+        </SiteShell>
+      </TronClassConnectProvider>
     </SchoolLmsReadonlyProvider>,
   );
 }
@@ -53,13 +56,16 @@ function destination(label: string) {
 
 const enabledLabels = [
   ...ACADEMIC_SECTIONS.map((section) => section.label),
-  ...ACADEMIC_LMS_SECTIONS.map((section) => section.label),
+  ACADEMIC_LMS_SECTIONS[0].label,
+  TRONCLASS_SECTION.label,
+  ACADEMIC_LMS_SECTIONS[1].label,
   '匯入資料',
 ];
 
 const defaultLabels = [
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
+  TRONCLASS_SECTION.label,
   '匯入資料',
 ];
 
@@ -69,6 +75,7 @@ it.each([
   ['/classroom/course/cs101', '課程與作業', 'timetable'],
   ['/classroom/material-bookmarks', '課程與作業', 'timetable'],
   ['/school-courses', '校方課程', 'timetable'],
+  ['/tronclass', '連接 TronClass', 'timetable'],
   ['/school-lms', '校方作業與教材', 'timetable'],
   ['/school-lms/homework/10001/20001', '校方作業與教材', 'timetable'],
   ['/grades', '成績', 'grades'],
@@ -193,7 +200,19 @@ it('hides readonly homework navigation by default and keeps shared labels', () =
   ).toEqual(defaultLabels);
   expect(destination('課表').pathname).toBe('/timetable');
   expect(destination('課程與作業').pathname).toBe('/classroom');
+  expect(destination('連接 TronClass').pathname).toBe('/tronclass');
   expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('hides the TronClass connect entry from guests and when the workspace is off', () => {
+  renderShell(true, false);
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(destination('課表').pathname).toBe('/timetable');
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  renderShell(true, true);
+  expect(destination('連接 TronClass').pathname).toBe('/tronclass');
 });
 
 describe('academic strip visibility', () => {
@@ -204,7 +223,7 @@ describe('academic strip visibility', () => {
     observed: Element[];
     disconnect: ReturnType<typeof vi.fn>;
   }> = [];
-  const linkWidths = [60, 110, 60, 96, 82, 96, 138];
+  const linkWidths = [60, 110, 60, 96, 82, 96, 110, 138];
 
   function bounds(left: number, width: number): DOMRect {
     return {
@@ -326,7 +345,7 @@ describe('academic strip visibility', () => {
     const view = renderShell();
     const observer = observers[0];
     expect(observer.observed).toContain(strip());
-    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(7);
+    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(8);
     textScale = 2;
     act(() => observer.update());
     expectVisible(screen.getByRole('link', { name: '行事曆' }));
