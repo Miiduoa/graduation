@@ -8,6 +8,10 @@ import {
   type AssistantServiceSelection,
   type MobileAssistantAudience,
 } from '../services/assistantServiceNavigation';
+import { useAuth } from '../state/auth';
+import { AssignmentWatchEditor } from './AssignmentWatchEditor';
+import { LectureWatchEditor } from './LectureWatchEditor';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { aiTokens } from '../ui/aiFirst';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
@@ -21,6 +25,19 @@ const categories: Array<{ id: AssistantService['category']; label: string }> = [
   { id: 'community', label: '交流' },
   { id: 'account', label: '帳號' },
 ];
+
+function SchoolTopicDraft({ topic, schoolId }: { topic: string; schoolId: string }) {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <AnnouncementTopicEditor
+      key={JSON.stringify([user.uid, schoolId, topic])}
+      uid={user.uid}
+      schoolId={schoolId}
+      initialTopic={topic}
+    />
+  );
+}
 
 export function AssistantServiceReply({
   selection,
@@ -50,6 +67,11 @@ export function AssistantServiceReply({
     selection.kind === 'catalog'
       ? services.filter((service) => service.category === category)
       : services;
+  const manageRules = selection.kind === 'open' && selection.serviceIds.includes('watch-rules');
+  const assignment =
+    selection.kind === 'open' &&
+    (selection.assignmentWatchRequested || selection.serviceIds.includes('assignment-due-watch'));
+  const lecture = !!(selection.lectureWatch || selection.lectureWatchEdit);
   const rows = shown.map((service) => ({
     service,
     destination: mobileAssistantServiceDestination(
@@ -101,6 +123,16 @@ export function AssistantServiceReply({
   };
   return (
     <View style={{ gap: 12 }}>
+      {audience === 'campus' && !disabled && schoolId && (lecture || manageRules) && (
+        <View style={{ gap: 12 }}>
+          {selection.lectureWatch && <SchoolTopicDraft topic="" schoolId={schoolId} />}
+          <LectureWatchEditor schoolId={schoolId} initial={selection.lectureWatch} edit={selection.lectureWatchEdit} />
+        </View>
+      )}
+      {audience === 'campus' && !disabled && schoolId && (assignment || manageRules) && <AssignmentWatchEditor schoolId={schoolId} />}
+      {audience === 'campus' && !disabled && schoolId && selection.announcementTopic && (
+        <SchoolTopicDraft topic={selection.announcementTopic} schoolId={schoolId} />
+      )}
       {selection.kind === 'catalog' ? (
         <View
           accessibilityRole="tablist"
@@ -157,13 +189,19 @@ export function AssistantServiceReply({
       <View>
         {rows.map(({ service, destination }, index) => {
           const web = destination?.kind === 'web';
+          const watchSettings =
+            (lecture || assignment || manageRules) && destination?.kind === 'native';
           const unavailable = disabled || busy || !destination;
           return (
             // Full-width rows only change background; ↗ marks a page that opens in the browser.
             <ActionPressable
               key={service.id}
               accessibilityRole="button"
-              accessibilityLabel={`${web ? '在網頁開啟' : '開啟'}${service.label}`}
+              accessibilityLabel={
+                watchSettings
+                  ? '開啟通知設定'
+                  : `${web ? '在網頁開啟' : '開啟'}${service.label}`
+              }
               accessibilityHint={web ? '會開啟瀏覽器' : undefined}
               accessibilityState={{ disabled: unavailable }}
               disabled={unavailable}
@@ -184,7 +222,7 @@ export function AssistantServiceReply({
             >
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600' }}>
-                  {service.label}
+                  {watchSettings ? '開啟通知設定' : service.label}
                 </Text>
                 <Text style={{ color: aiTokens.textSecondary, fontSize: 14, lineHeight: 21 }}>
                   {service.summary}

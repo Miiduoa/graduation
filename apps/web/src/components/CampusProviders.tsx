@@ -14,6 +14,7 @@ import {
   type BrowseSchool,
 } from './SelectedSchoolProvider';
 import { DirectoryVisitProvider } from './DirectoryVisit';
+import { LectureWatchBridge } from './LectureWatchBridge';
 import { PersonalImportSyncBridge } from './imports/PersonalImportSync';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import { TronClassConnectProvider } from './TronClassConnectProvider';
@@ -174,6 +175,7 @@ function SchoolPreferences({ children }: { children: ReactNode }) {
     >
       <CampusDraftMount>
         <PersonalImportSyncBridge />
+        {uid && !nuni.session && !auth.loading && !nuni.loading && <LectureWatchBridge />}
         <AssistantWorkspaceProvider>
           <TronClassConnectProvider>{children}</TronClassConnectProvider>
         </AssistantWorkspaceProvider>

@@ -114,7 +114,7 @@ import {
   accountDemoAssistantIntent,
   prepareAccountDemoAssistant,
 } from '@/lib/accountDemoAssistant';
-import { answerAssistantLocally } from '@/lib/assistantLocalActions';
+import { answerAssistantLocally, localScheduleFollowup } from '@/lib/assistantLocalActions';
 import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
 import {
   assistantCourseworkSourcePath,
@@ -1495,7 +1495,8 @@ function V2Conversation({
     }
     // Only the shared, complete pickup request can use the model-free server
     // planner. Its account/session still comes from the authenticated route.
-    const localQuestion = navigationQuestion ?? current;
+    const localQuestion =
+      navigationQuestion ?? localScheduleFollowup(current, turns.at(-1)?.reply.local);
     const readRoute =
       !tronClass && !publicCompound && !studySelection
         ? assistantQuestionReadRoute(taskProfile, localQuestion)

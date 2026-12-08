@@ -18,6 +18,8 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 async def geometry(page):
+    # Press feedback briefly scales a control (120 ms). Measure the settled layout, not the animation frame.
+    await page.wait_for_timeout(300)
     return await page.evaluate('''() => {
       const nodes = [...document.querySelectorAll('*')];
       const visible = node => { const rect = node.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
