@@ -1,0 +1,769 @@
+{
+  "version": 1,
+  "recordedAt": "2026-12-08T07:06:57Z",
+  "timezone": "Asia/Taipei",
+  "codeCandidate": {
+    "commit": "a4d96876812b03408eaae771c4eff7d19f43f7ea",
+    "tree": "06bbfc7d4306f7b2b22d9d1db7f061f824a1925e",
+    "base": "48a9b43dbf74ba29187fe549e6538083f6168302",
+    "parents": [
+      "41d1bd1ea97da8f2fff4b1816da245b57be0a000",
+      "48a9b43dbf74ba29187fe549e6538083f6168302"
+    ]
+  },
+  "versions": {
+    "node": "22.23.5",
+    "pnpm": "10.28.2",
+    "vitest": "4.1.12",
+    "typescript": "5.9.3"
+  },
+  "sourceSha256": {
+    "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryAdapter.test.ts": "968c56d18b53e52c9a0e41d611a8250e3e532cc75b8bc7fd85ee702e40db6f9a",
+    "apps/web/src/lib/nuni/assistantV2/crossServiceRequest.ts": "ae4c4e826203291bd838d4f104bbb877723e835e2dae4cfeb265b6bce61abb69",
+    "apps/web/src/lib/nuni/assistantV2/handler.ts": "9f7b5e957e3de77efeea196d3027a98e497ebdc889ea6d7f304de0381766be0d",
+    "apps/web/src/lib/nuni/assistantV2/information.ts": "7b2237ea7058b878d53b3d289281a36b35fd9aff1b74fc7bcd6068715e69f71c",
+    "apps/web/src/lib/nuni/assistantV2/publicLibraryRequest.test.ts": "488104ca3d4b0f7213fac5b755ecabf24bc607591327e729bf6983e39b2bf78b",
+    "apps/web/src/lib/nuni/assistantV2/publicLibraryRequest.ts": "ea0e88c47499b1867e79d0bfbc5e2d2f2687e24166a9e2ab38d0cca8c0ca9176",
+    "apps/web/src/lib/nuni/assistantV2/publicReadScopeHandler.test.ts": "4801be6aa87d96647247ef73e1e8a0e4304b2460939a0ced1726e0eea3bb6bc9",
+    "apps/web/src/lib/nuni/assistantV2/publicReadScopeRunner.test.ts": "27dd7ed5578757cbe8d2e4da68273f451c7126164b0fc0067de24d038b37e4b2",
+    "apps/web/src/lib/nuni/assistantV2/readScope.test.ts": "1c90e91f749cc5bd4d65e15362bcaa450799a26903e87b208817fbb9fbf9e022",
+    "apps/web/src/lib/nuni/assistantV2/readScope.ts": "a0dc41a3334b8c90e461b90aef9ca9a2448d17ea423d8fd2956a35fa95eda5b0",
+    "apps/web/src/lib/nuni/assistantV2/runner.ts": "a009033fe1c9ef2db916ccc4201ec841fc05112e35ea7df265a0222cf8fe757e",
+    "apps/web/src/lib/nuni/assistantV2/savedMemoryContext.test.ts": "9b499de2b29e374e13cae7ade361ce1be659e53b1a4df7ecabbf75414fbfb50e",
+    "apps/web/src/lib/nuni/assistantV2/savedMemoryContext.ts": "e4dea5b013e4a0e6e724904573edb79033a8a49ed602a0acd04fad8e97a63916",
+    "apps/web/src/lib/nuni/assistantV2/tools.ts": "64c61f69a51137e8bd3fd561ea483355776ee4f7e3361b14e5930ac2d6d9bae4"
+  },
+  "sourceUnchangedAcrossFinalVerification": true,
+  "verification": {
+    "sharedBuild": {
+      "exitCode": 0,
+      "command": "node scripts/build-functions-shared.cjs",
+      "rerunAfterCurrentMainMerge": true
+    },
+    "fullAssistantV2": {
+      "exitCode": 0,
+      "success": true,
+      "files": 111,
+      "total": 5578,
+      "passed": 5578,
+      "failed": 0,
+      "skipped": 0,
+      "sha256": "38c4e71a256fe9d51ff0def8c4693cf3a94eff4657ec997d20e99e02c2f6eb7b",
+      "command": "pnpm --filter web exec vitest run src/lib/nuni/assistantV2 --maxWorkers=2 --reporter=default --reporter=json"
+    },
+    "typecheck": {
+      "exitCode": 0,
+      "command": "node --max-old-space-size=6144 node_modules/typescript/bin/tsc -p apps/web/tsconfig.json --noEmit",
+      "cwd": "repository root",
+      "note": "Initial default 2GB heap exhausted; the complete check succeeded with 6GB. No compiler options or source checks were relaxed.",
+      "rerunAfterCurrentMainMerge": true
+    },
+    "eslint": {
+      "exitCode": 0,
+      "errors": 0,
+      "warnings": 0,
+      "scope": "All 14 changed TypeScript files"
+    },
+    "whitespace": {
+      "exitCode": 0
+    },
+    "targetedSuites": {
+      "publicLibraryRequest": 45,
+      "publicReadScopeRunner": 40,
+      "publicReadScopeHandler": 6,
+      "readScope": 43,
+      "savedMemoryContext": 19
+    },
+    "testFiles": [
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/calendarExecution.test.ts",
+        "tests": 16,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusEventDiscovery.test.ts",
+        "tests": 38,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusEventFlow.test.ts",
+        "tests": 19,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusEventHandler.test.ts",
+        "tests": 28,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusEventTask.test.ts",
+        "tests": 4,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMap.test.ts",
+        "tests": 23,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapAdapter.test.ts",
+        "tests": 36,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapHandler.test.ts",
+        "tests": 23,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapRequest.test.ts",
+        "tests": 40,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapRuntimeAdapter.test.ts",
+        "tests": 5,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapTools.test.ts",
+        "tests": 6,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/careerCapabilityHandler.test.ts",
+        "tests": 7,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/connectedServiceFallback.test.ts",
+        "tests": 7,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/connectedServiceFlow.test.ts",
+        "tests": 33,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/core.test.ts",
+        "tests": 44,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkFollowup.test.ts",
+        "tests": 28,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkFollowupHandler.test.ts",
+        "tests": 18,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryAdapter.test.ts",
+        "tests": 3,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryHandler.test.ts",
+        "tests": 33,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkStudy.test.ts",
+        "tests": 20,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkStudyAdapter.test.ts",
+        "tests": 7,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkStudyHandler.test.ts",
+        "tests": 2,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/crossService.test.ts",
+        "tests": 24,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/crossServiceMap.test.ts",
+        "tests": 27,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/crossServiceRequest.test.ts",
+        "tests": 17,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/diningSelection.test.ts",
+        "tests": 13,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/directPlanRevision.test.ts",
+        "tests": 21,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/directRead.test.ts",
+        "tests": 57,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/eveningSlotIntent.test.ts",
+        "tests": 26,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/eveningToolDomains.test.ts",
+        "tests": 27,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/eventMapRetry.test.ts",
+        "tests": 17,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/expiredPreviewCancellation.test.ts",
+        "tests": 8,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/explicitAppointment.test.ts",
+        "tests": 6,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/explicitEventRequest.test.ts",
+        "tests": 19,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupAdapter.test.ts",
+        "tests": 4,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupGuard.test.ts",
+        "tests": 44,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupHandler.test.ts",
+        "tests": 2,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupIntent.test.ts",
+        "tests": 3045,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupRequest.test.ts",
+        "tests": 14,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupRevision.test.ts",
+        "tests": 3,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupSelected.test.ts",
+        "tests": 33,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/foodPickupSelectedHandler.test.ts",
+        "tests": 4,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/handler.test.ts",
+        "tests": 15,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/informationRequests.test.ts",
+        "tests": 57,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/libraryCatalog.test.ts",
+        "tests": 17,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/lostFound.test.ts",
+        "tests": 79,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/lostFoundAdapter.test.ts",
+        "tests": 28,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/merchantWorkspace.test.ts",
+        "tests": 48,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/merchantWorkspaceAdapter.test.ts",
+        "tests": 38,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/merchantWorkspaceFlow.test.ts",
+        "tests": 20,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/permissions.test.ts",
+        "tests": 29,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/personalSlotIntent.test.ts",
+        "tests": 35,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/planRevision.test.ts",
+        "tests": 1,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/planRevisionStudyGuard.test.ts",
+        "tests": 24,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/planningHandler.test.ts",
+        "tests": 17,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/protectedPlan.test.ts",
+        "tests": 15,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/protectedPlanRunner.test.ts",
+        "tests": 18,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/protectedPlanServiceFlow.test.ts",
+        "tests": 5,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicCampus.test.ts",
+        "tests": 34,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicCampusAdapter.test.ts",
+        "tests": 10,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicCampusSelection.test.ts",
+        "tests": 49,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicCourseAdapter.test.ts",
+        "tests": 32,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicCourseRetry.test.ts",
+        "tests": 10,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicCourses.test.ts",
+        "tests": 33,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicEvent.test.ts",
+        "tests": 21,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicEventAdapter.test.ts",
+        "tests": 27,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicLibraryRequest.test.ts",
+        "tests": 45,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicReadScopeHandler.test.ts",
+        "tests": 6,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicReadScopeRunner.test.ts",
+        "tests": 40,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicSocial.test.ts",
+        "tests": 100,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicSocialAdapter.test.ts",
+        "tests": 17,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/publicSocialRuntimeAdapter.test.ts",
+        "tests": 12,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/readIntentRegression.test.ts",
+        "tests": 33,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/readScope.test.ts",
+        "tests": 43,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/replay.test.ts",
+        "tests": 3,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleBriefing.integration.test.ts",
+        "tests": 33,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleConsentBoundary.test.ts",
+        "tests": 16,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleContext.integration.test.ts",
+        "tests": 84,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleOrchestration.integration.test.ts",
+        "tests": 44,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleOverviewProfiles.integration.test.ts",
+        "tests": 4,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleTaskRetry.test.ts",
+        "tests": 13,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleWorkspaceFlow.test.ts",
+        "tests": 31,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/roleWorkspaceRuntimeAdapter.test.ts",
+        "tests": 28,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round10.test.ts",
+        "tests": 11,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round11.test.ts",
+        "tests": 9,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round2.test.ts",
+        "tests": 10,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round3.test.ts",
+        "tests": 6,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round4.test.ts",
+        "tests": 7,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round5.test.ts",
+        "tests": 3,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round6.test.ts",
+        "tests": 9,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round7.test.ts",
+        "tests": 12,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round8.test.ts",
+        "tests": 14,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/round9.test.ts",
+        "tests": 5,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/runnerServiceFallback.test.ts",
+        "tests": 23,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/savedMemoryContext.test.ts",
+        "tests": 19,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/schoolInfo.test.ts",
+        "tests": 73,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/selectPlanRevision.test.ts",
+        "tests": 18,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/serviceConnections.test.ts",
+        "tests": 10,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/shiftPlanRevision.test.ts",
+        "tests": 31,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/studyAvailability.test.ts",
+        "tests": 12,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/taskRetry.test.ts",
+        "tests": 23,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/taskRetryHandler.test.ts",
+        "tests": 18,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/taskRetryRecovery.test.ts",
+        "tests": 4,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/teacherWorkspace.test.ts",
+        "tests": 43,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/teacherWorkspaceAdapter.test.ts",
+        "tests": 30,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/toolRetrieval.test.ts",
+        "tests": 22,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts",
+        "tests": 9,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts",
+        "tests": 16,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts",
+        "tests": 24,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/trainingArtifacts.test.ts",
+        "tests": 22,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/workSession.test.ts",
+        "tests": 30,
+        "status": "passed"
+      }
+    ]
+  },
+  "timeoutInvestigation": {
+    "priorCandidateAttempt": {
+      "total": 5578,
+      "passed": 5577,
+      "failed": 1,
+      "reason": "courseworkRecoveryAdapter first test timed out at the unchanged 5000ms deadline"
+    },
+    "unchangedMain": {
+      "exitCode": 1,
+      "success": false,
+      "files": 1,
+      "total": 3,
+      "passed": 2,
+      "failed": 1,
+      "skipped": 0,
+      "sha256": "11825b823f5d5c610091d90f06865ae8a322e8de5e02ae9e6506df83de2b9d4c"
+    },
+    "baselineCommit": "1eaad6759cee1e61fcb69625610b3db2b750178c",
+    "testSourceBeforeSetupChangeSha256": "d760a8f278c049a1b0e7d037e96e68501a85dfcd97430d0862992c6fee97e96b",
+    "observedBoundary": "handleNuni -> handleAssistant lazily imports assistantV2/handler during the first test body; both unchanged main and the candidate reproduced the same timeout.",
+    "change": "Preload the same real handler at the end of existing async beforeEach, after environment, permissions and synthetic fetch mocks. Preserve provider initialization order, real handleNuni, all assertions, the 5000ms body deadline, 8 preview calls, 10 confirmation calls and the 12-call budget.",
+    "afterSetupChange": {
+      "exitCode": 0,
+      "success": true,
+      "files": 1,
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "sha256": "95c1425333f2ab6d66dddf94303cad2c47c149c9d7f3cdb0e43058704e527418"
+    },
+    "finalFullSuite": "All 111 files / 5578 cases passed at the codeCandidate tree."
+  },
+  "liveSmoke": {
+    "observedDate": "2026-12-08",
+    "timezone": "Asia/Taipei",
+    "pageUrl": "https://nuni.tw/?schoolId=pu&campus=pu&school=PU#campus-assistant-entry",
+    "consent": "The user approved the disclosed conversation cloud consent; the existing 同意並送出 action was used once.",
+    "question": "請查靜宜大學圖書館的位置與公開服務連結。這次只讀取公開校園資料，不讀取個人課表、訂單或帳號記憶。",
+    "observedAnswer": "部分結果（僅列本題已取得資料）： ・校園位置請開啟校園地圖確認：開啟校園地圖 ・校園位置請參考官方地圖：https://gnl.pu.edu.tw/p/426-1007-8.php?Lang=zh-tw 其餘資料未查到，請至頁面確認：開啟校園地圖\n\n本輪尚未查詢：訂單進度、課表／行程、服務入口。請下一輪分別詢問這些領域。",
+    "visibleReadLabels": [
+      "校園資訊：已查詢",
+      "交通資訊：已查詢"
+    ],
+    "functionalAcceptance": false,
+    "writesObserved": false,
+    "productionRevision": "Not captured atomically with the browser request. Separate health observations changed from bd8becc to 1eaad675 during this work; the relevant pre-fix runner/selection paths were unchanged.",
+    "limitations": [
+      "UI labels do not prove the exact provider, tool arguments, source freshness or absence of hidden private reads.",
+      "No actual private payload or server trace was inspected; synthetic offline reproduction is not evidence of which real account records were read.",
+      "No second live query was sent after the scope bug was identified."
+    ]
+  },
+  "offlineFindings": {
+    "method": "Real runner and fixture adapter with synthetic pu data; model and network replaced with explicit test doubles.",
+    "beforeFix": {
+      "steps": [
+        "get_campus_info",
+        "get_transit"
+      ],
+      "privatePrefetch": {
+        "ledger": 1,
+        "courses": 1,
+        "work": 1,
+        "realms": 1
+      },
+      "fakeProviderCalls": 1,
+      "proactivelyRequestedOrderReaderExecuted": true,
+      "savedMemoryOptOutMissing": true
+    },
+    "afterFix": {
+      "normalSteps": [
+        "get_library_catalog",
+        "get_campus_map"
+      ],
+      "mapQuery": "Verified library.name from the bound catalog, not the school-name phrase.",
+      "privateAdapters": 0,
+      "modelWrapper": 0,
+      "savedMemoryContext": 0,
+      "savedMemoryStore": 0,
+      "cards": 0,
+      "writes": 0
+    },
+    "coverage": [
+      "pu and tw-pu; both query orders; all six task profiles",
+      "Unknown/cross-school/control-character public-only requests stop before reads",
+      "Model-requested prohibited tools fail before argument repair, tenancy, permissions or cache",
+      "Memory denial is evaluated before store read and cached-context reuse",
+      "Private-only constraints retain still-authorized positive timetable reads",
+      "Structured plans and pickup shortcuts cannot bypass declined sources",
+      "Missing/partial/forged public sources remain blocked or partial",
+      "Signed retry preserves original scope and revalidates catalog before map"
+    ],
+    "publicScopeNote": "Bounded explicit Chinese restriction grammar, not a universal natural-language refusal parser. Public-social is excluded from the strict public-only list because its upstream feed uses viewer account personalization."
+  },
+  "training": {
+    "newTrainingSteps": 0,
+    "modelWeightsChanged": false,
+    "newIndependentModelAcceptance": false,
+    "relationshipToPR1087": "Separate change: this guards actual routing/context/memory; #1087 guards learned retrieval augmentation."
+  },
+  "deployment": {
+    "deployed": false,
+    "requiredNextSteps": [
+      "Current-head CI",
+      "App 5504170 審查通過 under the existing ruleset",
+      "Normal merge and existing protected Web release",
+      "Repeat the same approved public query on the deployed revision"
+    ]
+  },
+  "rawLogSha256": {
+    "public-read-scope-typecheck-verified-20261208.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "public-read-scope-timeout-rerun-20261208.log": "8a8fde8abe97ae7e2a24b3a69fbb694f090cec4ea02348984801eb9b24f158c0",
+    "public-read-scope-typecheck-20261208.log": "ca18db736112a9c7aeb5ae148a5c7db01053eafe2bb4a82ebaf26fda7301d3e7",
+    "public-read-scope-eslint-verified-20261208.log": "ce857e22f973aa0b0569faa9a7ba84d33715ce65db74c7d0487678c338cf86f8",
+    "public-read-scope-suite-verified-20261208.log": "2c179a5827671619d9b7ff232db88f36b235c1be7531312cc4029b928c57fbc5",
+    "public-read-scope-eslint-20261208.log": "3ef1b05de40513bb78e82f81d03b10d2651aba56910a40414b614f9cd09f32cb",
+    "public-read-scope-baseline-timeout-20261208.log": "36e534397528762b6e4aae4664ba0217c265b73e9fa480912e6e7ccb4df81ff4",
+    "public-read-scope-preload-rerun-20261208.log": "2bb63806d768bffd0541ab223047a5e5bd4197dec87ad8077219c9ae73f74754",
+    "public-read-scope-suite-20261208.log": "1083eb7d3fa93ede53c33d4483d0a7df1cc70145f33c09dc502b8dbbfdc4325c",
+    "public-read-scope-suite-current-main-20261208.log": "4dcbf512057fad906c9d1193b252332a85e55a5c5dd1dd2164c7a55d6420bf32",
+    "public-read-scope-typecheck-current-main-20261208.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "public-read-scope-shared-current-main-20261208.log": "6f3d6b3061d0d55bd409776efb279b9534ac93205a07a8d82bd4955dfa5a36a8"
+  },
+  "previousValidatedCandidate": {
+    "commit": "41d1bd1ea97da8f2fff4b1816da245b57be0a000",
+    "tree": "344918e98ea691bedd3c52de21935b109c034385",
+    "base": "1eaad6759cee1e61fcb69625610b3db2b750178c"
+  },
+  "mainSync": {
+    "reason": "Normal merge of PR #1091 / main 48a9b43 while preserving all 14 fix/test files byte-for-byte.",
+    "allFixFilesUnchanged": true,
+    "fullSuiteRerun": true
+  }
+}
