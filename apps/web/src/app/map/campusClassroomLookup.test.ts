@@ -496,3 +496,32 @@ it('does not override a conflicting public name or a displaced Boduo marker', ()
   expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
   expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
 });
+
+// Procurement notices identify BK-203 in Wenxing; only the existing outdoor POI is returned.
+// https://pur.pu.edu.tw/p/406-1008-76874%2Cr63.php?Lang=zh-tw
+it.each([
+  'BK-203', 'BK203', 'ＢＫ－２０３', 'bk - 203',
+  '文興樓二樓第二會議室', '文興樓二樓 第二會議室',
+  'BK-203 文興樓二樓 (第二會議室)(大)',
+])('resolves the published Wenxing meeting venue %s', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['BK-204', 'BK-203入口', '第二會議室'])('does not infer unverified Wenxing rooms or entrances: %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('rejects a conflicting public name or a relocated Wenxing marker for BK-203', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const query = 'BK-203';
+  const stop = { ...point, id: 'test-wenxing-stop', name: 'BK - 203', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});
