@@ -339,7 +339,7 @@ test('library watch pages canonical loans, checks owner consent and membership, 
 test('a library watch provider failure cannot erase the inbox or repeat an uncertain push', async () => {
   const seed = db.batch();
   seed.set(db.doc('users/alice/settings/notifications'), { libraryDueWatch: true });
-  seed.set(db.doc('schools/pu/members/alice'), { role: 'student' });
+  seed.set(db.doc('schools/pu/members/alice'), { role: 'student', status: 'active' });
   seed.set(db.doc('schools/pu/libraryLoans/loan'), { userId: 'alice', status: 'active',
     dueAt: Timestamp.fromMillis(now.getTime() + 86400000) });
   await seed.commit();
