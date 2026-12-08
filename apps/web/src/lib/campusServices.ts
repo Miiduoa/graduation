@@ -140,6 +140,15 @@ export const CAMPUS_SERVICES = [
     category: 'study',
   },
   {
+    name: '連接 TronClass',
+    text: '在 nuni 連接靜宜玩課雲，查看課程、作業、公告與教材',
+    href: '/tronclass',
+    access: 'platform',
+    keywords: '連接 TronClass 玩課雲 WOW Class 綁定 靜宜 LMS',
+    category: 'study',
+    parentHref: '/classroom',
+  },
+  {
     name: '教材收藏',
     text: '開啟這台裝置上以目前帳號收藏的課程教材',
     href: '/classroom/material-bookmarks',
@@ -429,11 +438,18 @@ export function campusLmsServicePath(href: string, mode: CampusLmsMode) {
 }
 
 /** 含主入口與次級選項（供路由判斷、快捷意圖查找）。 */
-export function flattenCampusServices(lmsMode: CampusLmsMode = false) {
+export function flattenCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
   return CAMPUS_SERVICES.flatMap<CampusService>((service) => {
     if (service.href === '/school-lms') {
       if (lmsMode === 'tronclass') return [TRONCLASS_WORKSPACE_SERVICE];
       if (!lmsMode) return [];
+    }
+    // The connect entry and the integrated workspace both open /tronclass: list it once.
+    if (service.href === '/tronclass' && (!tronClassConnectEnabled || lmsMode === 'tronclass')) {
+      return [];
     }
     if (service.href === '/orders' && !isWebOnlineOrderingEnabled()) return [];
     if (lmsMode === 'tronclass' && service.href === '/school-courses') {
@@ -453,18 +469,30 @@ export function presentCampusService<T extends { href: string; text: string; nam
   return service;
 }
 
-export function visibleCampusServices(lmsMode: CampusLmsMode = false) {
-  return flattenCampusServices(lmsMode);
+export function visibleCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(lmsMode, tronClassConnectEnabled);
 }
 
 /** 目錄預設只列主入口；有搜尋詞時才展開命中的次級選項。 */
-export function directoryCampusServices(lmsMode: CampusLmsMode = false) {
-  return flattenCampusServices(lmsMode).filter((service) => !isSecondary(service));
+export function directoryCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(lmsMode, tronClassConnectEnabled).filter(
+    (service) => !isSecondary(service),
+  );
 }
 
 /** 主入口底下的次級服務（瀏覽目錄時展開用）。 */
-export function secondaryCampusServices(parentHref: string, lmsMode: CampusLmsMode = false) {
-  return flattenCampusServices(lmsMode)
+export function secondaryCampusServices(
+  parentHref: string,
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(lmsMode, tronClassConnectEnabled)
     .filter((service) => isSecondary(service) && service.parentHref === parentHref)
     .map(presentCampusService);
 }
@@ -494,10 +522,12 @@ export function countCampusSearchResults(
   matches: readonly CampusService[],
   browsing: boolean,
   lmsMode: CampusLmsMode,
+  tronClassConnectEnabled = false,
 ) {
   if (!browsing) return matches.length;
   return matches.reduce(
-    (count, service) => count + 1 + secondaryCampusServices(service.href, lmsMode).length,
+    (count, service) =>
+      count + 1 + secondaryCampusServices(service.href, lmsMode, tronClassConnectEnabled).length,
     0,
   );
 }
@@ -506,6 +536,7 @@ export function searchCampusServices(
   query: string,
   category: ServiceCategory | 'all' = 'all',
   lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
 ) {
   const terms = query
     .normalize('NFKC')
@@ -513,8 +544,8 @@ export function searchCampusServices(
     .toLocaleLowerCase('zh-TW')
     .split(/\s+/)
     .filter(Boolean);
-  const all = flattenCampusServices(lmsMode);
-  const pool = terms.length ? all : directoryCampusServices(lmsMode);
+  const all = flattenCampusServices(lmsMode, tronClassConnectEnabled);
+  const pool = terms.length ? all : directoryCampusServices(lmsMode, tronClassConnectEnabled);
   return pool.map(presentCampusService).filter((service) => {
     const childText = terms.length
       ? ''

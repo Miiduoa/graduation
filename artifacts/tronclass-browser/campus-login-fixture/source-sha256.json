@@ -1,0 +1,136 @@
+{
+  "gitHead": "d5ebb0bd0755427db40242db79971d58aa44ca98",
+  "nodeVersion": "v22.23.5",
+  "kind": "actual-components-synthetic-http",
+  "realSchoolRequests": false,
+  "substitutedProductImports": [
+    "next/link"
+  ],
+  "files": [
+    {
+      "path": "apps/web/package.json",
+      "digest": "sha256:ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.module.css",
+      "digest": "sha256:b24fa2d4c3ed4305ac137aebb05428d9ed5066108198a22d8ab9ea71120d0806"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx",
+      "digest": "sha256:10b5934f8a431dc435530765a7e13ddad6408bc6dfda5cc0bd8adc737d4645d0"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "digest": "sha256:6de63ebacdd98f833c6b9fe81baa2658738d5e09c2d155057ee5ca733c02072a"
+    },
+    {
+      "path": "apps/web/src/app/home.module.css",
+      "digest": "sha256:ee2468350d4afa3c10eddbeb670eef4fd488a708160f3183d1f1955c2f872443"
+    },
+    {
+      "path": "apps/web/src/app/servicePages.module.css",
+      "digest": "sha256:061b9bab9234005f1461e12e2c497fc4ed0b51ca12e9d8687fe3db6b6ace406f"
+    },
+    {
+      "path": "apps/web/src/features/nuni/Session.tsx",
+      "digest": "sha256:0cc1141f4d4974946031db1d172bc292e849879f0b3cc4d13a78c17acfc53784"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/tronClassBrowserCredential.ts",
+      "digest": "sha256:be9e594164a9225fda1d437b3d221657a62a2d5393c00b84b4cba22c81771a65"
+    },
+    {
+      "path": "apps/web/src/lib/accountDestination.ts",
+      "digest": "sha256:f5e153cb47683932fdd89ecdda640596b190b54b8f285a483d39213a124df69a"
+    },
+    {
+      "path": "apps/web/src/lib/assistantConsentPreference.ts",
+      "digest": "sha256:c9e25465575548301674636b6b81690b8fe5a9949c806ddd54e6fdf4e491fa6d"
+    },
+    {
+      "path": "apps/web/src/lib/assistantRecentQuestions.ts",
+      "digest": "sha256:b686bd34ad71e5add7324cc98bab7689ec15885845f2241b9e212e3d06f9e866"
+    },
+    {
+      "path": "apps/web/src/lib/navigation.ts",
+      "digest": "sha256:b12ab18c7ddc7826c162cb6dd0905843117082e4f0637d075ea607847c87dd6e"
+    },
+    {
+      "path": "apps/web/src/lib/publicCampusServices.ts",
+      "digest": "sha256:b80cdb9038da216ac0133be0d05ba3cb8413f80e1b2c3ca1a353249400535ee5"
+    },
+    {
+      "path": "apps/web/src/lib/schoolRoles.ts",
+      "digest": "sha256:d28c165165d88074b230550c93b92ad00946f8fbfbb0da3fd7da6a7d41ec21d2"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassSnapshotContinuity.ts",
+      "digest": "sha256:b804fc47d60bd3e82b3ae7c0d3e1c2616719706db4a4c23cc1f85ca2e0eae9f6"
+    },
+    {
+      "path": "apps/web/tsconfig.json",
+      "digest": "sha256:345f97187f469dc7a9b127956f772d652f21e2558ae107d03f326b2cca87d2fe"
+    },
+    {
+      "path": "package.json",
+      "digest": "sha256:45fcc6c0459b972e1db69fef50db1855f040bff40d7cdf2a12e401420923347e"
+    },
+    {
+      "path": "packages/shared/src/loadFailureCopy.ts",
+      "digest": "sha256:e1af67573f206f7b383fcbe81a2073419de16ac84f17ca0ede84a07e46a47267"
+    },
+    {
+      "path": "packages/shared/src/nuni.ts",
+      "digest": "sha256:2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224"
+    },
+    {
+      "path": "packages/shared/src/schoolEnglishNames.ts",
+      "digest": "sha256:3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb"
+    },
+    {
+      "path": "packages/shared/src/schools.ts",
+      "digest": "sha256:994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9"
+    },
+    {
+      "path": "packages/shared/src/signedInSocialReads.ts",
+      "digest": "sha256:2684b7cd2d9d228ba3457a8f50110cf0e35699ab2aef49d078fd1cfd1ba5ed19"
+    },
+    {
+      "path": "packages/shared/src/taipeiTime.ts",
+      "digest": "sha256:40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569"
+    },
+    {
+      "path": "packages/shared/src/wakeAwareRequest.ts",
+      "digest": "sha256:9b3d3a6ee81bfa65cdc5d77fdfef280885bde9e3ba54bdeb354c2fb94e800291"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "digest": "sha256:01af586589885a3d281bc5480b99dbaffbe99cef2ead575f69f3d29c74266869"
+    },
+    {
+      "path": "scripts/tronclass/campus-login-browser/README.md",
+      "digest": "sha256:0f293cbec9adba0e38b4d8e606ee26a35618a7bfa1ac36f37e9f6ada29fef586"
+    },
+    {
+      "path": "scripts/tronclass/campus-login-browser/build.mjs",
+      "digest": "sha256:30fbfe6cee8b33fa5ad7db5257cc87cdb504a79f98c9c7580386e13f01d11f11"
+    },
+    {
+      "path": "scripts/tronclass/campus-login-browser/check.py",
+      "digest": "sha256:6a7b28dee1d30c69098404aadbc98bb1ae2964185448cd4b463341d2ae79f074"
+    },
+    {
+      "path": "scripts/tronclass/campus-login-browser/fixture.tsx",
+      "digest": "sha256:ff4b0ca045dd3163ede0116e5affd1e365c1412d77a6a98de62974918252b18d"
+    },
+    {
+      "path": "scripts/tronclass/campus-login-browser/link.tsx",
+      "digest": "sha256:06dd22cbd7ad2c0074fea1a7207bf560fc2a663588ae49df5b1dd325930ba175"
+    },
+    {
+      "path": "scripts/tronclass/campus-login-browser/test_check.py",
+      "digest": "sha256:29cb5b2774376735a7d746ec2c9dcd25ad5b09dc636ffa1fd83c780d01e67bd0"
+    }
+  ],
+  "scope": "Actual CampusAccountEntry, NuniSessionProvider, destination validation and product CSS. Loopback synthetic session/start/complete HTTP only; no real BFF, school authentication, production feature enablement or official student-card validation. One named late-response case deliberately delays fetch resolution and ignores its AbortSignal at the fixture boundary."
+}

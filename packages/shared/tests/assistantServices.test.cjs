@@ -77,6 +77,7 @@ describe('assistant service destinations', () => {
     assert.equal(getAssistantService('messages').href, '/dms');
     assert.equal(getAssistantService('notifications').href, '/messages');
     assert.equal(getAssistantService('classroom').href, '/classroom');
+    assert.equal(getAssistantService('tronclass').href, '/tronclass');
     assert.equal(getAssistantService('material-bookmarks').href, '/classroom/material-bookmarks');
     assert.equal(getAssistantService('school-courses').href, '/school-courses');
     assert.equal(getAssistantService('account').href, '/profile');
@@ -175,7 +176,7 @@ describe('assistant service destinations', () => {
     for (const id of [
       'leave', 'clubs', 'school-courses', 'merchant', 'admin', 'attendance',
       'grade-feedback', 'leave-review', 'appeals', 'teacher', 'school-lms',
-      'food', 'assistant', 'account-deletion', 'school-account', 'material-bookmarks',
+      'food', 'assistant', 'account-deletion', 'school-account', 'material-bookmarks', 'tronclass',
     ]) {
       assert.equal(getAssistantService(id).mobileRoute, undefined);
     }
@@ -330,6 +331,7 @@ describe('assistant service command routing', () => {
     ['幫我開啟資料匯入入口！', 'import'],
     ['打開首頁', 'today'],
     ['打開我的帳號', 'account'],
+    ['打開連接 TronClass', 'tronclass'],
     ['打開TronClass', 'school-courses'],
     ['打開ＷＯＷ Ｃｌａｓｓ', 'school-courses'],
     ['打開玩課雲課程', 'school-courses'],

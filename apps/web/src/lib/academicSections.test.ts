@@ -6,6 +6,7 @@ import {
 import {
   ACADEMIC_LMS_SECTIONS,
   ACADEMIC_SECTIONS,
+  ACADEMIC_TRONCLASS_SECTION,
   academicLmsSections,
   academicNavigationPath,
 } from './academicSections';
@@ -22,6 +23,7 @@ it('keeps a stable academic secondary-nav vocabulary', () => {
     '校方課程',
     '校方作業與教材',
   ]);
+  expect(ACADEMIC_TRONCLASS_SECTION).toEqual({ path: '/tronclass', label: '玩課雲課務' });
 });
 
 it('derives student section labels and order from shared academicSections', () => {
@@ -41,9 +43,10 @@ it.each([
   ['/credit-planner/review', '/credit-planner'],
   ['/calendar', '/calendar'],
   ['/school-courses', '/school-courses'],
+  ['/tronclass', '/tronclass'],
+  ['/tronclass/homework', '/tronclass'],
   ['/school-lms', '/school-lms'],
   ['/school-lms/homework/1/2', '/school-lms'],
-  ['/tronclass', '/tronclass'],
   ['/import', '/import'],
 ] as const)('maps %s onto academic navigation path %s', (pathname, expected) => {
   expect(academicNavigationPath(pathname)).toBe(expected);

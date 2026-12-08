@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { TodayWelcome } from './TodayWelcome';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 
 const importHref = '/import?kind=timetable&campus=ntu';
 const timetableHref = '/timetable?campus=ntu';
@@ -147,8 +148,29 @@ it('gives a signed-in account a course entry without asking it to sign in again'
   expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom?campus=ntu',
   );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+});
+
+it('hides the TronClass connect entry when the workspace is off', () => {
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <TodayWelcome unsigned={false} needsCourse importHref={importHref} timetableHref={timetableHref} />
+    </TronClassConnectProvider>,
+  );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <TodayWelcome unsigned={false} needsCourse importHref={importHref} timetableHref={timetableHref} />
+    </TronClassConnectProvider>,
+  );
+  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+    '/tronclass?campus=ntu',
+  );
 });
 
 it('keeps timetable destinations separate from the browsing campus used by public services', () => {

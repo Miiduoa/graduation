@@ -4,6 +4,7 @@ import {
   useSchoolLmsReadonlyEnabled,
   useTronClassIntegrationEnabled,
 } from '@/components/SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -136,7 +137,10 @@ function AcademicLinks({
 export function AcademicNavigation() {
   const currentPath = usePathname();
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
-  const tronClassEnabled = useTronClassIntegrationEnabled();
+  // The connect entry and the integrated workspace share /tronclass; the strip lists it once.
+  const integrationEnabled = useTronClassIntegrationEnabled();
+  const connectEnabled = useTronClassConnectEnabled();
+  const tronClassEnabled = integrationEnabled || connectEnabled;
   const pathname = academicNavigationPath(currentPath);
   if (!pathname) return null;
   return (

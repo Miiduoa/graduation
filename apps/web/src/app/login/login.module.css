@@ -241,6 +241,17 @@
   color: var(--muted);
 }
 
+/* TronClass / official LMS stay visible without opening school sign-in. */
+.courseEntry {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px clamp(16px, 4vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
 /* ── Browse without signing in ── */
 .browse {
   display: grid;

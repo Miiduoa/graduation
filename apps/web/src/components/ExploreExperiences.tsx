@@ -16,6 +16,7 @@ import {
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from './TronClassConnectProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
   EVERYDAY_SERVICE_HREFS,
@@ -132,6 +133,7 @@ export function ExploreExperiences() {
   const workspace = useOptionalAssistantWorkspace();
   const visit = useDirectoryVisit();
   const content = useRef<HTMLDivElement>(null);
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const id = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   // Text an input method is still composing; filtering waits for the final characters.
@@ -229,9 +231,9 @@ export function ExploreExperiences() {
   }
 
   const experiences = filterAssistantExperiences(filters);
-  const services = flattenCampusServices(lmsMode).map(presentCampusService);
+  const services = flattenCampusServices(lmsMode, tronClassConnectEnabled).map(presentCampusService);
   const term = filters.query.trim();
-  const matches = term ? searchCampusServices(term, 'all', lmsMode) : [];
+  const matches = term ? searchCampusServices(term, 'all', lmsMode, tronClassConnectEnabled) : [];
   const directoryHref = campusServiceHref(
     term ? `/search?${new URLSearchParams({ q: term })}` : '/search',
     campusSearch,

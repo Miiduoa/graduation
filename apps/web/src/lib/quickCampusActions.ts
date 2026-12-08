@@ -11,8 +11,9 @@ type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'
 export function resolveCampusActions(
   destinations: readonly CampusQuickDestination[],
   lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
-  const services = visibleCampusServices(lmsMode);
+  const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
   const actions: QuickCampusAction[] = [];
   for (const destination of destinations) {
     const href = destination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(destination, lmsMode);
@@ -29,13 +30,16 @@ export function getQuickCampusActions(
   input: string,
   lmsMode: CampusLmsMode = false,
   audience: AssistantServiceAudience = 'school',
+  tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
   const intent = resolveAssistantServiceIntent(input);
   if (intent?.kind === 'open') {
     const requested = assistantServiceHref(intent.service.id, undefined, audience);
     if (!requested) return [];
     const href = campusLmsServicePath(requested, lmsMode);
-    const directoryService = visibleCampusServices(lmsMode).find((item) => item.href === href);
+    const directoryService = visibleCampusServices(lmsMode, tronClassConnectEnabled).find(
+      (item) => item.href === href,
+    );
     if (!directoryService && CAMPUS_SERVICES.some((item) => item.href === requested)) return [];
     // Generic orders retain their account-aware name and the destination's access condition.
     const genericOrders = intent.service.id === 'orders';
@@ -52,7 +56,7 @@ export function getQuickCampusActions(
       serviceId: intent.service.id,
     }];
   }
-  return resolveCampusActions(suggestCampusDestinations(input), lmsMode);
+  return resolveCampusActions(suggestCampusDestinations(input), lmsMode, tronClassConnectEnabled);
 }
 
 export const QUICK_CAMPUS_EXAMPLES = [
