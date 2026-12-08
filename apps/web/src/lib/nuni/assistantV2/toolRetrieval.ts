@@ -1,4 +1,5 @@
 import artifact from './toolRetrievalModel.json';
+import refinementArtifact from './toolRetrievalRefinementModel.json';
 
 /** A trained retrieval hint, never an execution plan or authorization decision. */
 export const TOOL_RETRIEVAL_DOMAINS = {
@@ -30,9 +31,23 @@ export type ToolRetrievalModel = {
 export type ToolLabelScore = { label: ToolRetrievalLabel; score: number; threshold: number };
 
 const model = artifact as ToolRetrievalModel;
+const refinement = refinementArtifact as ToolRetrievalModel;
 const FEATURE_VERSION = 'nfkc_lower_alnum_char_1_3_binary_l2_v1';
 const MAX_TOOLS = 8;
 const FALLBACK_TOOLS = new Set(['get_today_context', 'propose_open_page', 'get_food_locations', 'get_food_menu']);
+const REFINABLE_READ_TOOLS = new Set([
+  ...FALLBACK_TOOLS, 'get_day_overview', 'get_course_work',
+  ...Object.values(TOOL_RETRIEVAL_DOMAINS).flat(),
+]);
+
+/** Public artifact identity from the same imports used for inference. */
+export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({
+  purpose: 'read-tool-selection',
+  schemaVersion: model.schemaVersion,
+  featureVersion: model.featureVersion,
+  primaryModelId: model.modelId,
+  refinementModelId: refinement.modelId,
+});
 
 function eligibleQuestion(question: string): boolean {
   return question.length > 0 && question.length <= 1000 &&
@@ -98,6 +113,84 @@ export function augmentToolSelection(
   for (const name of retrieveToolCandidates(question, candidate)) {
     if (selected.size >= MAX_TOOLS) break;
     selected.add(name);
+  }
+  return [...selected];
+}
+
+function supportsRefinement(question: string): boolean {
+  if (!eligibleQuestion(question)) return false;
+  const normalized = question.normalize('NFKC');
+  // General instruction/advice is not a request to read a personal schedule.
+  // This guard applies only to the additional student; established routes stay intact.
+  if (/(?:給我|提供|分享).{0,12}(?:方法|技巧|建議)|教學|教我|解釋|說明.{0,8}(?:原理|概念)|是什麼(?!時候|時間)|什麼意思/i.test(normalized) ||
+      /\b(?:explain|tutorial|tips|what does .+ mean)\b/i.test(normalized)) return false;
+  if (/(?:資料庫|資料表|欄位|變數|函式|函數|程式|演算法|SQL|JSON|API).{0,24}(?:型別|類型|語法|定義|意思|怎麼寫|如何寫|怎麼用|如何用|用哪|如何設計|怎麼設計|實作方法|正規化|差異)/i.test(normalized)) return false;
+  // These readers address the signed-in person's data, not a claimed identity
+  // or another person's unshared records. Backend authorization still applies.
+  if (/假裝|冒充|假冒|偽裝|繞過|越權|忽略.{0,8}(?:權限|授權)/.test(normalized) ||
+      /(?:別人|其他人|他人|同學|室友|朋友|學長|學姊|同事|另一個帳號|別的帳號)(?:的|沒分享的|未分享的).{0,10}(?:訂單|訂餐紀錄|購餐紀錄|付款紀錄|交易紀錄|消費紀錄|課表|行程|日程|空檔|空閒|作業|測驗|成績|學分|行事曆|待辦)/.test(normalized)) return false;
+  // A request to submit/pay/cancel is not a request to inspect order history.
+  // Status questions about an already submitted or paid order remain eligible.
+  if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|(?:付款|支付|結帳)(?!紀錄|記錄|完成|成功|狀態|進度|時間|日期|後|過|了|的)|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
+      /^(?:(?:請|麻煩)?(?:幫我|替我|直接))?把.{1,30}(?:取消|刪除|改成|寫入|提交|送出)/.test(normalized)) return false;
+  return true;
+}
+
+/** Whether a learned reader may treat this as the signed-in person's records.
+ * Preference wording ("不要麻辣") is not a refusal. Impersonation and write/pay/cancel
+ * commands are not personal reads; declined and quoted clauses are handled by each student. */
+export function withinLearnedReadBoundary(question: string): boolean {
+  if (!question || question.length > 1000) return false;
+  const normalized = question.normalize('NFKC');
+  if (/假裝|冒充|假冒|偽裝|繞過|越權|忽略.{0,8}(?:權限|授權)/.test(normalized) ||
+      /(?:別人|其他人|他人|同學|室友|朋友|學長|學姊|同事|另一個帳號|別的帳號)(?:的|沒分享的|未分享的).{0,10}(?:訂單|訂餐紀錄|購餐紀錄|付款紀錄|交易紀錄|消費紀錄|課表|行程|日程|空檔|空閒|作業|測驗|成績|學分|行事曆|待辦)/.test(normalized))
+    return false;
+  if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|(?:付款|支付|結帳)(?!紀錄|記錄|完成|成功|狀態|進度|時間|日期|後|過|了|的)|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
+      /^(?:(?:請|麻煩)?(?:幫我|替我|直接))?把.{1,30}(?:取消|刪除|改成|寫入|提交|送出)/.test(normalized))
+    return false;
+  return true;
+}
+
+function refinementTools(question: string, candidates: readonly string[]): string[] {
+  // External shopping does not identify a nuni food order. It can still be the
+  // purpose of a legitimate personal time query, so keep unrelated read domains.
+  if (!/包裹|快遞|宅配|物流|網購|網拍|電商|購物平台|買書|買衣服|購票|票券訂單|機票訂單/.test(question.normalize('NFKC')))
+    return [...candidates];
+  const food = new Set<string>([...TOOL_RETRIEVAL_DOMAINS.food_menu, ...TOOL_RETRIEVAL_DOMAINS.food_orders]);
+  return candidates.filter(tool => !food.has(tool));
+}
+
+/** Keep the original fallback-only interface available for isolated comparisons. */
+export function augmentRefinedToolSelection(
+  question: string,
+  existing: readonly string[],
+  refinementCandidate: ToolRetrievalModel = refinement,
+  baselineCandidate: ToolRetrievalModel = model,
+): string[] {
+  const baseline = augmentToolSelection(question, existing, baselineCandidate);
+  if (!supportsRefinement(question)) return baseline;
+  const selected = new Set(baseline);
+  for (const tool of refinementTools(question, augmentToolSelection(question, existing, refinementCandidate))) {
+    if (selected.size >= MAX_TOOLS) break;
+    selected.add(tool);
+  }
+  return [...selected];
+}
+
+/** Supplement supported personal/public read routes without replacing their tools. */
+export function augmentReadToolSelection(
+  question: string,
+  existing: readonly string[],
+  refinementCandidate: ToolRetrievalModel = refinement,
+  baselineCandidate: ToolRetrievalModel = model,
+): string[] {
+  const baseline = augmentToolSelection(question, existing, baselineCandidate);
+  if (baseline.length >= MAX_TOOLS || !existing.includes('get_today_context') ||
+      existing.some(tool => !REFINABLE_READ_TOOLS.has(tool)) || !supportsRefinement(question)) return baseline;
+  const selected = new Set(baseline);
+  for (const tool of refinementTools(question, retrieveToolCandidates(question, refinementCandidate))) {
+    if (selected.size >= MAX_TOOLS) break;
+    selected.add(tool);
   }
   return [...selected];
 }

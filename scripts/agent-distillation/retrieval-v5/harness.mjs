@@ -39,7 +39,10 @@ const STUBS = {
   },
   [previousStudentPath]: {
     identity: 'export const TOOL_RETRIEVAL_DOMAINS = {};\n' +
-      'export const augmentToolSelection = (_question, existing) => [...existing];\n',
+      'export const TOOL_RETRIEVAL_RUNTIME = {};\n' +
+      'export const augmentToolSelection = (_question, existing) => [...existing];\n' +
+      'export const augmentReadToolSelection = (_question, existing) => [...existing];\n' +
+      'export const withinLearnedReadBoundary = () => true;\n',
   },
 };
 

@@ -90,7 +90,43 @@ const RECHECK_DRIFT = 'reports/merged-main/drift.json';
 // of `evaluate.mjs drift` that shows what the edit does on the training and calibration rows: a file
 // under reports/rule-layer-changes/, committed with the edit (README, 規則層再改動時). The record of the
 // re-check and the list above stay as they are.
-const MOVED_SINCE_THE_RECHECK: Record<string, { selection: string[]; drift: string }> = {};
+const MOVED_SINCE_THE_RECHECK: Record<string, { selection: string[]; drift: string }> = {
+  // origin/main's learned-read retriever (augmentReadToolSelection) is now the first student
+  // the v5 router reviews. These sample rows keep the same rule list; the extra readers are
+  // refinement suggestions the router keeps.
+  'kd5-05858': {
+    selection: ['get_today_context', 'propose_open_page', 'list_food_orders', 'get_food_order', 'get_calendar'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-08271': {
+    selection: ['get_today_context', 'propose_open_page', 'get_schedule'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-09729': {
+    selection: ['get_today_context', 'propose_open_page', 'find_free_time'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-09739': {
+    selection: ['get_today_context', 'propose_open_page', 'get_due_work', 'find_free_time'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-09769': {
+    selection: ['get_today_context', 'propose_open_page', 'get_transit'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-10776': {
+    selection: ['get_today_context', 'propose_open_page', 'get_schedule'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-10856': {
+    selection: ['get_today_context', 'propose_open_page', 'get_schedule', 'get_calendar', 'find_free_time', 'get_due_work'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+  'kd5-11843': {
+    selection: ['get_today_context', 'propose_open_page', 'get_schedule'],
+    drift: 'reports/rule-layer-changes/drift-2026-12-08.json',
+  },
+};
 const RULE_LAYER_MOVED_A_ROW = 'selectTools() no longer gives the recorded selection for the rows of the sample ' +
   'listed here, each with what it gives now. If the rule layer was edited, run `node evaluate.mjs drift` ' +
   '(scripts/agent-distillation/retrieval-v5/README.md, 規則層再改動時) to see what the edit does to the accepted ' +
