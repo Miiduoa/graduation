@@ -1632,7 +1632,7 @@ function ConnectedWorkspace({
           {course === 'all' && !snapshot && (
             <p className={styles.muted}>
               {courseIndex || snapshot
-                ? `${courses.length} 門課程 · 清單更新於 ${tronClassTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}`
+                ? `清單更新於 ${tronClassTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}`
                 : indexLoading
                   ? '正在讀取課程清單…'
                   : '尚未取得課程清單。'}
@@ -1869,9 +1869,11 @@ function ConnectedWorkspace({
                   </label>
                 )}
               </div>
-              <p className={styles.resultCount} aria-live="polite">
-                {directoryCourses.length} 門符合條件的課程
-              </p>
+              {(courseQuery.trim() !== '' || semester !== 'all') && (
+                <p className={styles.resultCount} aria-live="polite">
+                  {directoryCourses.length} 門符合條件的課程
+                </p>
+              )}
               {directoryCourses.length === 0 && (
                 <div className={styles.empty}>
                   <p>沒有符合條件的課程。</p>

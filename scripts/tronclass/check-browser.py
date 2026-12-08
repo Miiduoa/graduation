@@ -1093,6 +1093,24 @@ async def expect_course_tasks_first(page, prefix, report):
     await check_course_layout(page, prefix, report, first_task, primary_action, navigation)
 
 
+async def check_directory_layout(page, prefix, report, first_course, navigation):
+    layout = dict(name=prefix, firstCourse=first_course, navigation=navigation,
+        viewport=page.viewport_size, scrollY=await page.evaluate('window.scrollY'))
+    report.setdefault('directoryLayouts', []).append(layout)
+    try:
+        if page.viewport_size['width'] == 390:
+            assert layout['scrollY'] == 0, layout
+            assert first_course and navigation
+            assert first_course['y'] + first_course['height'] <= navigation['y'], \
+                'The first course card must fit above the fixed mobile navigation without scrolling'
+    except AssertionError:
+        layout['failureScreenshot'] = f'{prefix}-directory-layout-failure.png'
+        layout['failureHtml'] = f'{prefix}-directory-layout-failure.html'
+        await page.screenshot(path=str(OUT / layout['failureScreenshot']), full_page=True)
+        (OUT / layout['failureHtml']).write_text(await page.content())
+        raise
+
+
 async def check_course_layout(page, prefix, report, first_task, primary_action, navigation):
     layout = dict(name=prefix,
         firstTask=first_task, primaryAction=primary_action, navigation=navigation,
@@ -1398,14 +1416,11 @@ async def run_browser(origin):
                         assert await first_course.evaluate('''node => Boolean(node.compareDocumentPosition(
                             document.getElementById('tronclass-course')) & Node.DOCUMENT_POSITION_FOLLOWING)'''), \
                             'Course cards must precede the optional quick course selector'
+                        await page.evaluate('document.fonts.ready')
+                        await page.evaluate('window.scrollTo({top:0,left:0,behavior:"instant"})')
                         first_course_box = await first_course.bounding_box()
                         navigation_box = await page.get_by_role('navigation', name='主要導覽', exact=True).bounding_box()
-                        report.setdefault('directoryLayouts', []).append(dict(name=prefix,
-                            firstCourse=first_course_box, navigation=navigation_box, viewport=page.viewport_size))
-                        if width == 390:
-                            assert first_course_box and navigation_box
-                            assert first_course_box['y'] + first_course_box['height'] <= navigation_box['y'], \
-                                'The first course card must fit above the fixed mobile navigation without scrolling'
+                        await check_directory_layout(page, prefix, report, first_course_box, navigation_box)
                         assert not any(item['action'] == 'sync' for item in fixture.actions), fixture.actions
                         await capture(page, prefix+'-workspace', report, theme)
                         if mode == 'blocked':

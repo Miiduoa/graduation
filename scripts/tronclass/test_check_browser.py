@@ -100,6 +100,20 @@ class SchoolSessionFixtureContract(unittest.IsolatedAsyncioTestCase):
 
 
 class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):
+    async def test_directory_still_fails_for_an_obscured_card_or_a_scrolled_measurement_and_preserves_evidence(self):
+        for scroll_y, first_course in [(0, dict(y=620.90625, height=168.5625)), (219, dict(y=401.90625, height=168.5625))]:
+            with self.subTest(scroll_y=scroll_y), tempfile.TemporaryDirectory() as output:
+                page = SimpleNamespace(viewport_size=dict(width=390, height=844), evaluate=AsyncMock(return_value=scroll_y),
+                    screenshot=AsyncMock(), content=AsyncMock(return_value='<main>directory layout failure</main>'))
+                report = {}
+                with patch.object(checks, 'OUT', Path(output)), self.assertRaises(AssertionError):
+                    await checks.check_directory_layout(page, '390-light-blocked', report, first_course, dict(y=780, height=64))
+                layout = report['directoryLayouts'][0]
+                self.assertEqual(layout['firstCourse'], first_course)
+                self.assertEqual(layout['scrollY'], scroll_y)
+                page.screenshot.assert_awaited_once_with(path=str(Path(output) / layout['failureScreenshot']), full_page=True)
+                self.assertEqual((Path(output) / layout['failureHtml']).read_text(), '<main>directory layout failure</main>')
+
     async def test_preserves_both_geometry_measurements_and_failure_capture_before_rethrowing(self):
         navigation = dict(y=780, height=64)
         for task, action in [
