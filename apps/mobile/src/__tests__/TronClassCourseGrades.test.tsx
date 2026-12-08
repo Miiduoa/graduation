@@ -177,3 +177,40 @@ it.each([
   expect(test.request.mock.calls.map(([input]) => input.action)).toEqual(['course-grades', 'course-grades']);
   expect(test.props.onOpenSchoolGrades).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['replacement revision', { revision: 'b'.repeat(32) }, true],
+  ['replacement revision and course', { revision: 'b'.repeat(32), courseId: 11 }, true],
+  ['different course only', { courseId: 11 }, false],
+  ['missing revision', { revision: undefined }, false],
+  ['malformed revision', { revision: 'invalid' }, false],
+] as const)('rejects a successful grade response with %s without replaying credentials', async (_label, change, bindingChanged) => {
+  const test = fixture();
+  await test.view.findByText('原始成績：88.25');
+  test.request.mockResolvedValueOnce({
+    ...grades, ...change, rawScore: { state: 'published', score: 98.5 },
+  });
+  fireEvent.press(test.view.getByRole('button', { name: '重新讀取本人成績' }));
+  const message = bindingChanged ? 'TronClass 連接已變更，請重新讀取狀態。' : '尚未收到可確認的回覆，請重新查詢。';
+  expect(await test.view.findByText(message)).toBeTruthy();
+  expect(test.view.queryByText('原始成績：88.25')).toBeNull();
+  expect(test.view.queryByText('原始成績：98.5')).toBeNull();
+  expect(test.view.queryByText('課程總成績：0')).toBeNull();
+  expect(test.request.mock.calls.map(([input]) => input)).toEqual([
+    { action: 'course-grades', courseId: 10, revision },
+    { action: 'course-grades', courseId: 10, revision },
+  ]);
+  if (bindingChanged) {
+    expect(test.props.onConnectionChanged).toHaveBeenCalledTimes(1);
+    expect(test.props.onConnectionChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'TRONCLASS_BINDING_CHANGED' }));
+  } else {
+    expect(test.props.onConnectionChanged).not.toHaveBeenCalled();
+    test.request.mockResolvedValueOnce({ ...grades, rawScore: { state: 'published', score: 72 } });
+    fireEvent.press(test.view.getByRole('button', { name: '重新讀取本人成績' }));
+    expect(await test.view.findByText('原始成績：72')).toBeTruthy();
+    expect(test.request).toHaveBeenCalledTimes(3);
+    expect(test.props.onConnectionChanged).not.toHaveBeenCalled();
+  }
+  expect(test.props.onOpenSchoolGrades).not.toHaveBeenCalled();
+});
