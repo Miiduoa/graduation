@@ -211,12 +211,12 @@ test('maps navigator routes to shell tabs for the public shell (own testID prefi
     insets: { top: 0, bottom: 0, left: 0, right: 0 },
   } as unknown as BottomTabBarProps;
   const shellTabOf = (name: string) =>
-    ({ PublicToday: '今天', PublicConnect: '訊息' } as Record<string, string>)[name] ?? null;
+    ({ PublicToday: 'Today', PublicConnect: '訊息' } as Record<string, string>)[name] ?? null;
   const view = render(
     <CampusTabBarView {...props} tabs={TABS} shellTabOf={shellTabOf} testIDPrefix="public-tab-" />,
   );
   expect(view.getAllByRole('tab')).toHaveLength(2);
-  expect(view.getByTestId('public-tab-今天')).toHaveAccessibilityState({ selected: true });
+  expect(view.getByTestId('public-tab-Today')).toHaveAccessibilityState({ selected: true });
   expect(view.queryByTestId('tab-unread-badge')).toBeNull();
   fireEvent.press(view.getByTestId('public-tab-訊息'));
   expect(navigation.navigate).toHaveBeenCalledWith('PublicConnect');

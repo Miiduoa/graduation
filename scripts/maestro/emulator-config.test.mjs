@@ -111,7 +111,10 @@ test('profile load retries Firestore offline and Maestro never holds the launch 
   assert.match(auth, /retryTransientFirestoreRead\(\(\) => loadCoreProfile/);
   assert.match(boundary, /EXPO_PUBLIC_MAESTRO === '1'/);
   assert.match(boundary, /!isMaestroHarnessBuild\(\)/);
-  assert.match(bar, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
+  // School shell: default prefix tab- and identity route→tab key, so route "Today" is tab-Today.
+  assert.match(bar, /testIDPrefix = 'tab-'/);
+  assert.match(bar, /shellTabOf = \(name\) => name/);
+  assert.match(bar, /testID=\{`\$\{testIDPrefix\}\$\{shellKey\}`\}/);
 });
 
 test('shared student sign-in asserts the fixture password before submit', () => {
