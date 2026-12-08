@@ -1213,6 +1213,18 @@ async def run_public_classroom_scenario(browser, origin, report):
     report.pop('activeScenario', None)
 
 
+async def expect_classroom_navigation(page, *, selection_ready):
+    # campusNavigationLinks preserves the current URL while school selection is
+    # loading; only a ready selection adds the canonical school ID and code.
+    search = 'schoolId=pu&campus=pu&school=PU' if selection_ready else 'campus=pu'
+    study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+    await expect(study).to_have_attribute('href', '/classroom?' + search)
+    await expect(study).to_have_attribute('aria-current', 'page')
+    await expect(page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='課表', exact=True)).to_have_attribute(
+        'href', '/timetable?' + search)
+    return study
+
+
 async def run_classroom_entry_scenario(browser, origin, report):
     name = '390-classroom-school-first'
     theme = 'light'
@@ -1255,11 +1267,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
         await page.goto(origin + '/classroom?campus=pu', wait_until='domcontentloaded')
         await fixture.wait_for_read('classroom-school-status')
         await expect(page.get_by_role('heading', name='我的課程', level=1, exact=True)).to_be_visible()
-        study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
-        await expect(study).to_have_attribute('href', '/classroom?schoolId=pu&campus=pu&school=PU')
-        await expect(study).to_have_attribute('aria-current', 'page')
-        await expect(page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='課表', exact=True)).to_have_attribute(
-            'href', '/timetable?schoolId=pu&campus=pu&school=PU')
+        study = await expect_classroom_navigation(page, selection_ready=False)
         await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_be_visible()
         native_summary = page.get_by_text('加入或建立 nuni 課程', exact=True)
         native_details = native_summary.locator('..')
@@ -1270,6 +1278,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
 
         await fixture.release_read('classroom-school-status')
         await expect_unverified_school_identity(page, fixture)
+        await expect_classroom_navigation(page, selection_ready=True)
         school = page.get_by_role('link', name='開啟玩課雲課務', exact=True)
         await expect(school).to_have_attribute('href', '/tronclass?campus=pu')
         await expect(page.get_by_role('heading', level=1)).to_have_count(1)
@@ -1335,6 +1344,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
         report['scenarios'].append(dict(name=name, actions=fixture.actions,
             schoolSessionReads=fixture.school_session_reads, nativeRequests=native_requests,
             assertions=['school entry stays primary while school status resolves',
+                'pending navigation preserves the explicit campus, then ready navigation includes the canonical school ID and code',
                 'one page title; no false first-course invitation',
                 'native join/create defaults closed and works from the keyboard',
                 'native invitation draft survives explicit disclosure toggles',

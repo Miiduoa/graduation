@@ -99,6 +99,56 @@ class SchoolSessionFixtureContract(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(fixture.read_plans.values()))
 
 
+class ClassroomNavigationContract(unittest.IsolatedAsyncioTestCase):
+    async def check_navigation(self, study_href, timetable_href, *, selection_ready):
+        links = {
+            '課務': {'href': study_href, 'aria-current': 'page'},
+            '課表': {'href': timetable_href},
+        }
+
+        def navigation(role, *, name):
+            self.assertEqual(role, 'navigation')
+            label = {'主要導覽': '課務', '課務導覽': '課表'}[name]
+
+            def link(role, *, name, exact):
+                self.assertEqual((role, name, exact), ('link', label, True))
+                return links[label]
+
+            return SimpleNamespace(get_by_role=link)
+
+        def expect_link(link):
+            async def attribute(name, expected):
+                self.assertEqual(link[name], expected)
+            return SimpleNamespace(to_have_attribute=attribute)
+
+        with patch.object(checks, 'expect', expect_link):
+            await checks.expect_classroom_navigation(
+                SimpleNamespace(get_by_role=navigation), selection_ready=selection_ready)
+
+    async def test_loading_preserves_explicit_campus_and_ready_requires_the_full_school_context(self):
+        await self.check_navigation('/classroom?campus=pu', '/timetable?campus=pu', selection_ready=False)
+        await self.check_navigation('/classroom?schoolId=pu&campus=pu&school=PU',
+            '/timetable?schoolId=pu&campus=pu&school=PU', selection_ready=True)
+        # Neither phase may silently accept the other phase's context.
+        for ready in (False, True):
+            expected = 'schoolId=pu&campus=pu&school=PU' if ready else 'campus=pu'
+            stale = 'campus=pu' if ready else 'schoolId=pu&campus=pu&school=PU'
+            for changed in ('study', 'timetable'):
+                with self.subTest(ready=ready, changed=changed), self.assertRaises(AssertionError):
+                    await self.check_navigation('/classroom?' + (stale if changed == 'study' else expected),
+                        '/timetable?' + (stale if changed == 'timetable' else expected), selection_ready=ready)
+
+    async def test_rejects_wrong_campus_paths_and_extra_context_in_both_phases(self):
+        for ready in (False, True):
+            search = 'schoolId=pu&campus=pu&school=PU' if ready else 'campus=pu'
+            for changed, path in [('study', '/classroom'), ('timetable', '/timetable')]:
+                for invalid in [path + '?' + search.replace('campus=pu', 'campus=nthu'),
+                    '/other?' + search, path + '?' + search + '&token=private', path + '?' + search + '#other']:
+                    with self.subTest(ready=ready, changed=changed, invalid=invalid), self.assertRaises(AssertionError):
+                        await self.check_navigation(invalid if changed == 'study' else '/classroom?' + search,
+                            invalid if changed == 'timetable' else '/timetable?' + search, selection_ready=ready)
+
+
 class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):
     async def test_directory_still_fails_for_an_obscured_card_or_a_scrolled_measurement_and_preserves_evidence(self):
         for scroll_y, first_course in [(0, dict(y=620.90625, height=168.5625)), (219, dict(y=401.90625, height=168.5625))]:
