@@ -61,12 +61,17 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   // confirm that its school action links are still current.
   const schoolLinksDisabled = loading || Boolean(error);
   const liveExamRead = useRef<typeof activeRead>(null);
+  const liveRetryRead = useRef<typeof activeRead>(null);
   // Native touch callbacks may be delivered after a refresh or scope change.
   // Authorize only the exact snapshot committed to the visible, usable list.
   useLayoutEffect(() => {
     liveExamRead.current = visible && !schoolLinksDisabled ? activeRead : null;
-    return () => { liveExamRead.current = null; };
-  }, [activeRead, visible, schoolLinksDisabled]);
+    liveRetryRead.current = visible && !loading ? activeRead : null;
+    return () => {
+      liveExamRead.current = null;
+      liveRetryRead.current = null;
+    };
+  }, [activeRead, visible, schoolLinksDisabled, loading]);
   const canShowPersonalResults = !courseRole || courseRole === 'student';
   const [attempt, setAttempt] = useState(0);
   const [schoolPage, setVisit] = useState<{ scope: typeof scope; id: number; exam: TronClassExamItem } | null>(null);
@@ -170,7 +175,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
 
   function canOpen() {
     if (!client.isCurrent()) return false;
-    if (isBindingCurrent()) return true;
+    if (bindingLive.current()) return true;
     onError.current(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
     return false;
   }
@@ -223,7 +228,14 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
         </>
       ) : null}
       <AIButton label="重新讀取測驗" variant="ghost" disabled={loading}
-        onPress={() => setAttempt((count) => count + 1)} />
+        onPress={() => {
+          // A queued or duplicate tap must not refresh a different account or
+          // race a school action before the loading state is committed.
+          if (!activeRead || liveRetryRead.current !== activeRead || !canOpen()) return;
+          liveRetryRead.current = null;
+          liveExamRead.current = null;
+          setAttempt((count) => count + 1);
+        }} />
       {visit ? (
         <TronClassSchoolForm key={visit.id} title={visit.exam.title}
           kind={courseRole === 'student' ? 'exam' : 'course'}

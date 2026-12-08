@@ -846,6 +846,45 @@ it('rejects a queued native exam press from a retired snapshot during and after 
   expect(onAccessError).not.toHaveBeenCalled();
 });
 
+it('rejects a queued native exam retry after switching binding and deduplicates a current retry', async () => {
+  const nextRevision = 'b'.repeat(32);
+  const oldClient = {
+    isCurrent: () => true,
+    exams: jest.fn(async () => courseExams),
+  } as unknown as NativeTronClassClient;
+  const nextClient = {
+    isCurrent: () => true,
+    exams: jest.fn(async () => ({ ...courseExams, revision: nextRevision })),
+  } as unknown as NativeTronClassClient;
+  const props = { visible: true, courseId: 10, courseRole: 'student' as const,
+    isBindingCurrent: () => true, onAccessError: jest.fn() };
+  const view = render(<TronClassCourseExams {...props} client={oldClient} revision={revision} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  const retry = () => view.UNSAFE_getAllByType(AIButton).find(
+    button => button.props.label === '重新讀取測驗',
+  )!.props.onPress;
+  const oldRetry = retry();
+  view.rerender(<TronClassCourseExams {...props} client={nextClient} revision={nextRevision} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  await act(async () => { oldRetry(); });
+  expect(oldClient.exams).toHaveBeenCalledTimes(1);
+  expect(nextClient.exams).toHaveBeenCalledTimes(1);
+  const currentRetry = retry();
+  const currentExam = view.UNSAFE_getAllByType(AIButton).find(
+    button => button.props.label === '在玩課雲查看：期中測驗',
+  )!.props.onPress;
+  await act(async () => {
+    currentRetry();
+    currentRetry();
+    currentExam();
+  });
+  await waitFor(() => expect(nextClient.exams).toHaveBeenCalledTimes(2));
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  await act(async () => { currentRetry(); });
+  expect(nextClient.exams).toHaveBeenCalledTimes(2);
+  expect(props.onAccessError).not.toHaveBeenCalled();
+});
+
 it('revokes a native exam school-page callback when the platform client is retired before rerender', async () => {
   let current = true;
   const request = jest.fn(async () => courseExams as unknown);
