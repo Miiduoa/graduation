@@ -1,0 +1,62 @@
+{
+  "format": "nuni-retrieval-v5-corpus-v1",
+  "provenance": "assistant-teacher-synthetic",
+  "softTargets": "mean vote of the authoring teacher (1 per intended source) and up to two independent labelling teachers (definite = 1, maybe = 0.5)",
+  "trainRows": 10100,
+  "validationRows": 2938,
+  "trainSha256": "sha256:a735fc9dc5a27df7e1ae4e36c6cb970a56d5dcf795283fa3d7df51bc6a4b27c4",
+  "validationSha256": "sha256:344c8e9db40255a27ba67c7d378ca950c75743771a7ff23d467268bd452d2b56",
+  "dropped": {
+    "equalsHeldoutText": 10
+  },
+  "independentTeacherAgreement": {
+    "definiteSetsEqual": 12596,
+    "definiteSetsDiffer": 442
+  },
+  "rowsWithOneIndependentTeacher": 0,
+  "sourceMass": {
+    "train": {
+      "coursework": 823.7,
+      "materials": 350.8,
+      "timetable": 831.5,
+      "calendar": 735.2,
+      "availability": 790.2,
+      "overview": 227.5,
+      "food_menu": 785.3,
+      "food_orders": 692.7,
+      "dining": 518.7,
+      "campus_map": 798.2,
+      "transit": 655.5,
+      "announcements": 449.2,
+      "events": 446.3,
+      "lost_found": 347.2,
+      "clubs": 411.5,
+      "academics": 375.5,
+      "library": 298.3,
+      "notifications": 23.5,
+      "services": 556.0
+    },
+    "validation": {
+      "coursework": 241.2,
+      "materials": 167.8,
+      "timetable": 195.0,
+      "calendar": 127.0,
+      "availability": 120.0,
+      "overview": 110.7,
+      "food_menu": 118.2,
+      "food_orders": 122.3,
+      "dining": 116.5,
+      "campus_map": 131.0,
+      "transit": 115.8,
+      "announcements": 122.8,
+      "events": 114.3,
+      "lost_found": 104.0,
+      "clubs": 116.5,
+      "academics": 112.7,
+      "library": 122.8,
+      "notifications": 7.3,
+      "services": 177.3
+    }
+  },
+  "heldoutSha256": "sha256:126844c82ea501997e24a7e1c3b70ce359228f1947d51e829c22a7b290ad5e8c"
+}
