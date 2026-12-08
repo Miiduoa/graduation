@@ -129,7 +129,7 @@
 ```bash
 node scripts/build-functions-shared.cjs
 cd apps/web
-node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts \
+node ../../node_modules/vitest/vitest.mjs run --config vitest.config.mts \
   src/components/AssistantWorkspaceProvider.test.tsx \
   src/components/AssistantWorkspace.integration.test.tsx \
   src/components/TodayCampusEntry.test.tsx \
@@ -139,7 +139,7 @@ node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts \
   src/components/QuickCampusPublicCourse.test.tsx \
   src/app/ai-assistant/LegacyAssistant.workspaceDraft.test.tsx \
   --maxWorkers=2
-node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts \
+node ../../node_modules/vitest/vitest.mjs run --config vitest.config.mts \
   src/features/nuni/assistant/AssistantThread.inlineWorkspace.test.tsx \
   src/features/nuni/assistant/AssistantThread.test.tsx \
   src/features/nuni/assistant/AssistantThread.draftSafety.test.tsx \

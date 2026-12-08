@@ -1,5 +1,6 @@
 import type { PersonalCourse } from './timetable/course';
 import { periodProfileForSchool, periodSlots } from './timetable/schoolPeriods';
+import { createCareerCallableRequest, type CareerCallableOptions } from './careerCallableRequest';
 
 export const APPLICATION_STATES = [
   'submitted',
@@ -211,76 +212,32 @@ export function emptyOpportunity(): CareerOpportunity {
 }
 
 /** Standard callable envelope; endpoint and existing auth-header provider are supplied by the approved host. */
-export function createCareerCallableTransport({
-  endpoint,
-  authHeaders,
-  fetcher = fetch,
-  timeoutMs = 15000,
-}: {
-  endpoint: string;
-  authHeaders: () => Promise<Record<string, string>>;
-  fetcher?: typeof fetch;
-  timeoutMs?: number;
-}): CareerTransport {
-  return async (schoolId, command, options) => {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    const signal = options?.signal;
-    const timeout = setTimeout(
-      abort,
-      Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 15000,
-    );
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-    let rejectAbort = () => {};
-    const cancelled = new Promise<never>((_resolve, reject) => {
-      rejectAbort = () => reject(new Error('職涯操作已取消或等候逾時，請重新整理後重試。'));
-      controller.signal.addEventListener('abort', rejectAbort, { once: true });
-      if (controller.signal.aborted) rejectAbort();
-    });
-    try {
-      return await Promise.race([
-        cancelled,
-        (async () => {
-          const headers = await authHeaders();
-          if (controller.signal.aborted) return await cancelled;
-          const response = await fetcher(endpoint, {
-            method: 'POST',
-            signal: controller.signal,
-            headers: { 'Content-Type': 'application/json', ...headers },
-            body: JSON.stringify({ data: { ...command, schoolId } }),
-          });
-          const body = (await response.json()) as {
-            result?: CareerReply;
-            error?: { message?: string };
-          };
-          if (!response.ok || body.error)
-            throw new Error(body.error?.message || '暫時無法完成職涯操作，請稍後重試。');
-          if (!body.result) throw new Error('職涯服務回覆不完整，請重新整理。');
-          return body.result;
-        })(),
-      ]);
-    } finally {
-      clearTimeout(timeout);
-      signal?.removeEventListener('abort', abort);
-      controller.signal.removeEventListener('abort', rejectAbort);
-    }
-  };
+export function createCareerCallableTransport(options: CareerCallableOptions): CareerTransport {
+  return createCareerCallableRequest(options, readCareerResponse);
 }
+
+async function readCareerResponse(response: Response): Promise<CareerReply> {
+  const body = (await response.json()) as {
+    result?: CareerReply;
+    error?: { message?: string };
+  };
+  if (!response.ok || body.error)
+    throw new Error(body.error?.message || '暫時無法完成職涯操作，請稍後重試。');
+  if (!body.result) throw new Error('職涯服務回覆不完整，請重新整理。');
+  return body.result;
+}
+
+const CAREER_AUDIT_LABELS: Readonly<Partial<Record<string, string>>> = {
+  career_publish: '上架機會',
+  career_unpublish: '儲存下架機會',
+  career_apply: '送出申請',
+  career_sources: '調整資料來源',
+};
 
 export function careerAuditLabel(action: string) {
   if (action.startsWith('career_review_')) {
     const state = action.slice('career_review_'.length) as ApplicationState;
     return APPLICATION_LABELS[state] ? `申請改為${APPLICATION_LABELS[state]}` : '更新申請';
   }
-  return (
-    (
-      {
-        career_publish: '上架機會',
-        career_unpublish: '儲存下架機會',
-        career_apply: '送出申請',
-        career_sources: '調整資料來源',
-      } as Record<string, string>
-    )[action] || '職涯操作'
-  );
+  return CAREER_AUDIT_LABELS[action] || '職涯操作';
 }
