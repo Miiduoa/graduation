@@ -4,8 +4,9 @@ import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
-import { Input } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { StatusView } from '@/components/ui/StatusView';
 import { useSearchParams } from 'next/navigation';
 import {
   getSchoolLearningEntry,
@@ -23,9 +24,8 @@ import {
   readLoginReturnParam,
   sanitizeInternalPath,
 } from '@/lib/navigation';
-import styles from '../servicePages.module.css';
 import loginStyles from './login.module.css';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { GoogleSignInFacts, NuniSignIn, SignInPolicyLinks } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath, publicCampusServices } from '@/lib/publicCampusServices';
@@ -57,6 +57,57 @@ function loginDestination(value: string | null): string {
     return '/';
   }
 }
+
+function DisclosureChevron() {
+  return (
+    <svg
+      className={loginStyles.disclosureChevron}
+      viewBox="0 0 20 20"
+      width="18"
+      height="18"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="m5.5 7.75 4.5 4.5 4.5-4.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function RowChevron() {
+  return (
+    <svg
+      className={loginStyles.rowChevron}
+      viewBox="0 0 20 20"
+      width="18"
+      height="18"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="m7.75 5.5 4.5 4.5-4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+// The shared copy leads with the fact; show it as the state's title and the
+// rest (what still works) as its description.
+const notOpenBreak = STUDENT_ID_PREPARING_COPY.indexOf('。');
+const notOpenTitle =
+  notOpenBreak > 0 ? STUDENT_ID_PREPARING_COPY.slice(0, notOpenBreak) : STUDENT_ID_PREPARING_COPY;
+const notOpenDetail = notOpenBreak > 0 ? STUDENT_ID_PREPARING_COPY.slice(notOpenBreak + 1) : '';
 
 function goAfterLogin(destination: string) {
   // App Router 的 router.replace 在登入後帳號／校園狀態更新時可能被取消，
@@ -130,11 +181,9 @@ function LoginForm({
     : null;
   const workspaceAvailable = generalEntry && !!officialLms && isProvidenceSchoolId(confirmedSchool?.id) &&
     options.tronClassWorkspace && !options.loading && !options.error;
-  let schoolHeading = '需要校務資料時再連線';
+  let schoolHeading = '用學校帳號登入';
   if (puStudentPaused) schoolHeading = '靜宜教師登入';
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
-  else if (schoolFirst) schoolHeading = '使用學校帳號開始';
-  else if (officialLms && !guestEntry) schoolHeading = '前往學校課程平台';
   const continueSchoolSession = schoolRequired || (
     taskPath === '/tronclass' && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.pendingLogout && !platformAuth.error
@@ -228,6 +277,12 @@ function LoginForm({
       }
     }
   }
+  // Auto-expand school sign-in only when it is the task or the chosen campus
+  // supports it; once the person toggles it, their choice wins so the panel
+  // never collapses under them while they change the school inside it.
+  const autoOpenSchool = schoolTask || schoolFirst;
+  const [schoolToggled, setSchoolToggled] = useState<boolean | null>(null);
+  const schoolOpen = schoolToggled ?? autoOpenSchool;
   if (merchantTask) {
     return (
       <SiteShell
@@ -235,22 +290,23 @@ function LoginForm({
         subtitle="第一次使用可透過 Google 建立帳號。已申請店家請用原帳號登入。"
       >
         <div className={loginStyles.flow}>
-          <div className={`${styles.loginLayout} ${loginStyles.methods}`}>
-            <NuniSignIn returnUrl={destination} issue={issue} />
-          </div>
-          <Link href={href('/login')} className={styles.backLink}>
-            查看其他身分入口
-          </Link>
+          <NuniSignIn returnUrl={destination} issue={issue} />
+          <nav className={loginStyles.footerLinks} aria-label="其他登入方式">
+            <Link href={href('/login')} transitionTypes={['nav-back']}>
+              查看其他身分入口
+            </Link>
+          </nav>
         </div>
       </SiteShell>
     );
   }
+  const locked = busy || platformBusy || schoolLoading;
   const platformSignIn = !hideGoogle ? (
     <NuniSignIn
-      key="platform-sign-in"
       returnUrl={destination}
       issue={issue}
       disabled={busy}
+      showFacts={false}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -260,202 +316,200 @@ function LoginForm({
     />
   ) : null;
   const schoolPicker = (selection?.schools?.length ?? 0) > 0 && (
-    <label className={styles.schoolPicker} htmlFor="login-school">
-      <span>選擇學校</span>
-      <select
-        id="login-school"
-        value={selectedSchoolId ?? ''}
-        onChange={(event) => selection?.selectSchool(event.target.value || null)}
-        disabled={busy || platformBusy || schoolLoading || !schoolDirectoryReady}
-      >
-        <option value="">全部校園／未指定</option>
-        {selection?.schools.map((school) => (
-          <option key={school.id} value={school.id}>
-            {school.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      id="login-school"
+      label="選擇學校"
+      value={selectedSchoolId ?? ''}
+      onChange={(event) => selection?.selectSchool(event.target.value || null)}
+      disabled={locked || !schoolDirectoryReady}
+      options={[
+        { value: '', label: '全部校園／未指定' },
+        ...(selection?.schools ?? []).map((school) => ({ value: school.id, label: school.name })),
+      ]}
+    />
   );
-  const workspaceLink = workspaceAvailable && (
-    <Link className="btn primary" href="/tronclass">在 nuni 連接靜宜玩課雲</Link>
-  );
-  const officialLink = officialLms && (
+  const externalLink = (url: string, label: string, primary = false) => (
     <a
-      className={guestEntry && !workspaceAvailable ? 'btn primary' : styles.backLink}
-      href={officialLms.url}
+      key={url}
+      className={primary ? 'btn primary' : 'btn'}
+      href={url}
       target="_blank"
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      前往 {officialLms.label} <span aria-hidden="true">↗</span>
+      {label} <span aria-hidden="true">↗</span>
     </a>
   );
-  const directoryLink = (
-    <p className={loginStyles.continuation}>
-      <a
-        className={styles.backLink}
-        href={TRONCLASS_LOGIN_DIRECTORY.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        referrerPolicy="no-referrer"
-      >
-        {TRONCLASS_LOGIN_DIRECTORY.label} <span aria-hidden="true">↗</span>
-      </a>
-      {TRONCLASS_LOGIN_DIRECTORY.description}
-    </p>
-  );
+  const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
+  const schoolPortals = officialLms ? (
+    <div className={loginStyles.portal}>
+      <p className={loginStyles.note}>
+        {workspaceAvailable
+          ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
+          : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
+      </p>
+      <div className={loginStyles.actions}>
+        {workspaceAvailable && (
+          <Link className="btn" href="/tronclass" transitionTypes={['nav-forward']}>
+            在 nuni 連接靜宜玩課雲
+          </Link>
+        )}
+        {externalLink(officialLms.url, `前往 ${officialLms.label}`)}
+      </div>
+    </div>
+  ) : otherSchoolEntry || directoryEntry ? (
+    <div className={loginStyles.portal}>
+      {directoryEntry && <p className={loginStyles.note}>{TRONCLASS_LOGIN_DIRECTORY.description}</p>}
+      <div className={loginStyles.actions}>
+        {otherSchoolEntry?.links.map((link) => externalLink(link.url, `前往 ${link.label}`))}
+        {directoryEntry &&
+          externalLink(TRONCLASS_LOGIN_DIRECTORY.url, TRONCLASS_LOGIN_DIRECTORY.label)}
+      </div>
+    </div>
+  ) : null;
+  let schoolState;
+  if (options.loading) {
+    schoolState = <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
+  } else if (options.error) {
+    schoolState = (
+      <StatusView
+        kind="error"
+        size="inline"
+        headingLevel={3}
+        title="暫時無法確認登入方式"
+        description="請重新連線後再試。"
+        retryLabel="重新確認登入方式"
+        onRetry={options.retry}
+      />
+    );
+  } else if (schoolAvailable) {
+    schoolState = (
+      <form className={loginStyles.form} onSubmit={login} aria-busy={busy}>
+        <p className={loginStyles.note}>
+          {puStudentPaused
+            ? '靜宜學生的 E 校園登入已暫停。你仍可匯入自己的課表與成績。教師可用校方教師帳號，透過玩課雲驗證身分。'
+            : '輸入學號與密碼，完成後返回原本的頁面。'}
+        </p>
+        <Input
+          id="student-id"
+          name="studentId"
+          label={puStudentPaused ? '教師帳號' : '學號'}
+          value={studentId}
+          onChange={(e) => {
+            setStudentId(e.target.value);
+            if (puStudentPaused && !isPuTeacherAccount(e.target.value.trim())) setPassword('');
+            setError('');
+          }}
+          maxLength={64}
+          required
+          autoComplete="username"
+          autoCapitalize="characters"
+          spellCheck={false}
+          disabled={locked}
+        />
+        <Input
+          id="password"
+          name="password"
+          label="密碼"
+          type="password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setError('');
+          }}
+          required
+          autoComplete="current-password"
+          disabled={locked || !acceptsAccount}
+        />
+        {busy && (
+          <p role="status" className={loginStyles.progress}>
+            {puStudentPaused ? '正在驗證教師帳號…' : '正在驗證帳號與建立校務資料連線…'}
+          </p>
+        )}
+        {error && !localEmulator && (
+          <p role="alert" className={loginStyles.error}>
+            {error}
+          </p>
+        )}
+        <Button
+          variant={hideGoogle ? 'primary' : 'default'}
+          type="submit"
+          fullWidth
+          loading={busy}
+          disabled={locked || !acceptsAccount || !studentId.trim() || !password}
+        >
+          {schoolLoading
+            ? '正在確認學校帳號…'
+            : busy
+              ? '連線中…'
+              : puStudentPaused
+                ? '使用教師帳號登入'
+                : '連線學校帳號'}
+        </Button>
+      </form>
+    );
+  } else if (schoolUnavailable) {
+    schoolState = (
+      <div role="status">
+        <StatusView
+          kind="unavailable"
+          size="inline"
+          headingLevel={3}
+          title="學校帳號登入目前未開放"
+          description="暫時無法連線這項服務。你原本要開啟的頁面已保留。"
+        />
+      </div>
+    );
+  } else {
+    schoolState = (
+      <div role="status">
+        <StatusView
+          kind="unavailable"
+          size="inline"
+          headingLevel={3}
+          title={notOpenTitle}
+          description={notOpenDetail || undefined}
+        />
+      </div>
+    );
+  }
+  const schoolMeta = puStudentPaused
+    ? '學生校務登入暫停'
+    : confirmedSchool
+      ? confirmedSchool.name
+      : '選擇你的學校';
   const schoolSignIn = (
     <details
-      key="school-sign-in"
-      className={`${styles.loginHelp} ${styles.schoolConnection}`}
+      className={loginStyles.school}
       aria-label="學校帳號登入"
-      open={schoolTask || schoolFirst}
+      open={schoolOpen}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== schoolOpen) setSchoolToggled(next);
+      }}
     >
-      <summary>
-        <div className={styles.methodHeading}>
-          <div>
-            <span className={styles.methodEyebrow}>學校帳號 · 本人授權</span>
-            <h2>{schoolHeading}</h2>
-          </div>
-          <span className={styles.methodStatus}>{puStudentPaused ? '學生校務登入暫停' : '依服務開放'}</span>
-        </div>
+      <summary className={loginStyles.schoolSummary}>
+        <h2>{schoolHeading}</h2>
+        <span className={loginStyles.schoolMeta}>{schoolMeta}</span>
+        <DisclosureChevron />
       </summary>
-      {!guestEntry && schoolPicker}
-      {!guestEntry && selection?.selectedSchool && (
-        <p className={styles.selectedCampus}>目前選擇：{selection.selectedSchool.name}</p>
-      )}
-      {!guestEntry && workspaceLink}
-      {!guestEntry && officialLink}
-      {options.loading ? (
-        <p role="status">正在確認登入方式…</p>
-      ) : options.error ? (
-        <div role="alert">
-          <p>暫時無法確認登入方式，請重新連線後再試。</p>
-          <button type="button" className="btn" onClick={options.retry}>
-            重新確認登入方式
-          </button>
-        </div>
-      ) : schoolAvailable ? (
-        <>
-          <p>
-            {puStudentPaused
-              ? '靜宜學生的 E 校園登入已暫停。你仍可匯入自己的課表與成績。教師可用校方教師帳號，透過玩課雲驗證身分。'
-              : '使用所選學校的帳號驗證身分。課程平台與其他校務資料會依各來源的授權及連線狀態取得。'}
+      <div className={loginStyles.schoolBody}>
+        {schoolPicker}
+        {schoolPortals}
+        <div className={loginStyles.schoolState}>{schoolState}</div>
+        <div className={loginStyles.importRoute}>
+          <Link href={importHref} className={loginStyles.rowLink} transitionTypes={['nav-forward']}>
+            <span className={loginStyles.rowText}>
+              <strong>前往資料匯入</strong>
+              <span>可自行匯入課表、成績與活動</span>
+            </span>
+            <RowChevron />
+          </Link>
+          <p className={loginStyles.hint}>
+            直接複製網頁表格貼上，或匯入從學校下載的 HTML、PDF、CSV 與截圖，不必提供學校密碼。
           </p>
-          {schoolRequired && (
-            <p>
-              {publicDestination
-                ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
-                : '你要開啟的頁面要用學校帳號登入，Google 帳號不會自動取得校務權限。'}
-            </p>
-          )}
-          <form className={styles.loginForm} onSubmit={login} aria-busy={busy}>
-            <p className={styles.formIntro}>
-              {puStudentPaused
-                ? '輸入校方教師帳號後，再輸入密碼。'
-                : '輸入學號與密碼，完成後返回原本的頁面。'}
-            </p>
-            <Input
-              id="student-id"
-              name="studentId"
-              label={puStudentPaused ? '教師帳號' : '學號'}
-              value={studentId}
-              onChange={(e) => {
-                setStudentId(e.target.value);
-                if (puStudentPaused && !isPuTeacherAccount(e.target.value.trim())) setPassword('');
-                setError('');
-              }}
-              maxLength={64}
-              required
-              autoComplete="username"
-              autoCapitalize="characters"
-              spellCheck={false}
-              disabled={busy || platformBusy || schoolLoading}
-            />
-            <Input
-              id="password"
-              name="password"
-              label="密碼"
-              type="password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setError('');
-              }}
-              required
-              autoComplete="current-password"
-              disabled={busy || platformBusy || schoolLoading || !acceptsAccount}
-            />
-            {busy && (
-              <p role="status" className={styles.loginProgress}>
-                {puStudentPaused ? '正在驗證教師帳號…' : '正在驗證帳號與建立校務資料連線…'}
-              </p>
-            )}
-            {error && !localEmulator && (
-              <p role="alert" className={styles.errorNotice}>
-                {error}
-              </p>
-            )}
-            <Button
-              variant="primary"
-              type="submit"
-              fullWidth
-              loading={busy}
-              disabled={
-                busy || platformBusy || schoolLoading || !acceptsAccount || !studentId.trim() || !password
-              }
-            >
-              {schoolLoading ? '正在確認學校帳號…' : busy ? '連線中…' : puStudentPaused ? '使用教師帳號登入' : '連線學校帳號'}
-            </Button>
-          </form>
-          <details className={styles.connectionDetails}>
-            <summary>連線後能看到哪些資料？</summary>
-            <p>
-              {puStudentPaused
-                ? '教學課程依校方提供的授課紀錄顯示。學生課表、歷年成績與學分紀錄目前暫停讀取。'
-                : '依學校當次提供的資料查看個人紀錄。課程成員、教師與平台管理權限會分別確認。'}
-            </p>
-            <p>
-              密碼會透過加密連線送至驗證服務使用；不會存成個人匯入草稿。忘記密碼請前往學校原本的帳號服務處理。
-            </p>
-          </details>
-        </>
-      ) : schoolUnavailable ? (
-        <p role="status">
-          學校帳號登入目前未開放，暫時無法連線這項服務。你原本要開啟的頁面已保留。
-        </p>
-      ) : (
-        <p role="status">{STUDENT_ID_PREPARING_COPY}</p>
-      )}
-      <div className={styles.importRoute}>
-        <span className={styles.methodEyebrow}>另一種方式 · 各校適用</span>
-        <h3>不使用學號，也能匯入課表</h3>
-        <p>可自行匯入課表、成績與活動</p>
-        <p>
-          在校務系統開啟課表或成績列表後，直接複製網頁表格貼上，或匯入從學校下載的
-          HTML、PDF、CSV 與截圖。先核對預覽再儲存，不必提供學校密碼。
-        </p>
-        <Link href={importHref} className="btn">
-          前往資料匯入 <span aria-hidden="true">↗</span>
-        </Link>
+        </div>
       </div>
-      <div className={styles.helpLinks}>
-        <Link href={href('/privacy')}>
-          了解資料使用方式 <span aria-hidden="true">↗</span>
-        </Link>
-        <Link href={href('/terms')}>
-          閱讀使用條款 <span aria-hidden="true">↗</span>
-        </Link>
-      </div>
-      {schoolTask && (
-        <Link href={href('/login')} className={styles.backLink}>
-          改用一般登入
-        </Link>
-      )}
-      <Link href={href('/')} className={styles.backLink}>
-        ← 返回首頁
-      </Link>
     </details>
   );
   return (
@@ -469,74 +523,57 @@ function LoginForm({
       }
       subtitle={
         schoolRequired
-          ? '驗證學校帳號後，返回你原本的頁面。'
+          ? publicDestination
+            ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
+            : '驗證學校帳號後，返回你原本的頁面。'
           : schoolTask
             ? '這個頁面要用學校帳號，Google 帳號無法代替。'
-            : guestEntry
-              ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
-              : '不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 帳號登入。'
+            : destination !== '/'
+              ? '登入後會返回原本的頁面。'
+              : '選一種方式繼續；不登入也能先逛逛。'
       }
     >
       <div className={loginStyles.flow}>
-        {localEmulator && <section className={styles.stateCard} aria-label="本機測試登入">
-          <h2>本機測試環境</h2>
-          <p>使用隔離的測試學生帳號登入 nuni。下一頁連接 TronClass 時，再另外輸入你本人的學校帳密。</p>
-          <Button type="button" variant="primary" loading={busy}
-            disabled={busy || platformBusy || schoolLoading || !schoolAvailable || options.loading || options.error}
-            onClick={() => {
-              if (!localEmulator) return;
-              // gitleaks:allow Public Auth emulator fixture; never a school credential.
-              void runSchoolLogin('S0000001', 'campus-test-1234', 'pu');
-            }}>
-            使用本機測試學生甲
-          </Button>
-          {error && <p role="alert" className={styles.errorNotice}>{error}</p>}
-        </section>}
-        {!schoolTask && destination !== '/' && (
-          <p className={loginStyles.continuation}>登入後會返回原本的頁面。</p>
-        )}
-        {guestEntry && (
-          <section className={`${styles.stateCard} ${loginStyles.schoolEntry}`} aria-labelledby="school-course-title">
-            <h2 id="school-course-title">我的學校課程</h2>
-            {schoolPicker}
-            {officialLms && (
-              <>
-                <p>{workspaceAvailable
-                  ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
-                  : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}</p>
-                <div className={styles.actions}>
-                  {workspaceLink}
-                  {officialLink}
-                </div>
-              </>
+        {localEmulator && (
+          <section className={loginStyles.emulator} aria-label="本機測試登入">
+            <h2>本機測試環境</h2>
+            <p>使用隔離的測試學生帳號登入 nuni。下一頁連接 TronClass 時，再另外輸入你本人的學校帳密。</p>
+            <Button
+              type="button"
+              variant="primary"
+              loading={busy}
+              disabled={locked || !schoolAvailable || options.loading || options.error}
+              onClick={() => {
+                if (!localEmulator) return;
+                // gitleaks:allow Public Auth emulator fixture; never a school credential.
+                void runSchoolLogin('S0000001', 'campus-test-1234', 'pu');
+              }}
+            >
+              使用本機測試學生甲
+            </Button>
+            {error && (
+              <p role="alert" className={loginStyles.error}>
+                {error}
+              </p>
             )}
-            {otherSchoolEntry && (
-              <div className={styles.actions}>
-                {otherSchoolEntry.links.map((link) => (
-                  <a key={link.url} className="btn" href={link.url} target="_blank"
-                    rel="noopener noreferrer" referrerPolicy="no-referrer">
-                    前往 {link.label} <span aria-hidden="true">↗</span>
-                  </a>
-                ))}
-              </div>
-            )}
-            {!officialLms && otherSchoolEntry?.kind !== 'platform' && directoryLink}
           </section>
         )}
-        <div className={`${styles.loginLayout} ${loginStyles.methods}`}>
-          {schoolFirst ? [schoolSignIn, platformSignIn] : [platformSignIn, schoolSignIn]}
+        <div className={loginStyles.methods}>
+          {platformSignIn}
+          {schoolSignIn}
         </div>
-        {!schoolTask && !guestEntry && directoryLink}
-        {!schoolTask && <AccountRoleLinks showSchool />}
-        <section className={styles.guestAccess} aria-labelledby="guest-access-title">
-          <div>
-            <h2 id="guest-access-title">先瀏覽校園資訊</h2>
-            <p>地圖、公車、公開公告、餐廳與圖書館入口不需登入。資料是否提供，依各校來源為準。</p>
+        <section className={loginStyles.browse} aria-labelledby="guest-access-title">
+          <div className={loginStyles.browseHead}>
+            <h2 id="guest-access-title">先逛逛</h2>
+            <p>地圖、公車、公告、餐廳與圖書館不需登入，資料依各校來源提供。</p>
           </div>
-          <Link href={guestDestination} className="btn">
-            不登入，繼續瀏覽
+          <Link href={guestDestination} className={loginStyles.rowLink}>
+            <span className={loginStyles.rowText}>
+              <strong>不登入，繼續瀏覽</strong>
+            </span>
+            <RowChevron />
           </Link>
-          <nav aria-label="不需登入的校園服務">
+          <nav className={loginStyles.services} aria-label="不需登入的校園服務">
             {publicCampusServices.map((service) => (
               <Link key={service.href} href={href(service.href)}>
                 {service.title}
@@ -544,6 +581,46 @@ function LoginForm({
             ))}
           </nav>
         </section>
+        <div className={loginStyles.more}>
+          <details className={loginStyles.disclosure}>
+            <summary>
+              <strong>登入會分享什麼？</strong>
+              <DisclosureChevron />
+            </summary>
+            <div className={loginStyles.disclosureBody}>
+              {!hideGoogle && (
+                <>
+                  <h3>Google 帳號</h3>
+                  <GoogleSignInFacts />
+                </>
+              )}
+              <h3>學校帳號</h3>
+              <ul className={loginStyles.facts}>
+                <li>
+                  {puStudentPaused
+                    ? '教學課程依校方提供的授課紀錄顯示。學生課表、歷年成績與學分紀錄目前暫停讀取。'
+                    : '使用所選學校的帳號驗證身分，依學校當次提供的資料查看個人紀錄。課程成員、教師與平台管理權限會分別確認。'}
+                </li>
+                <li>
+                  密碼會透過加密連線送至驗證服務使用；不會存成個人匯入草稿。忘記密碼請前往學校原本的帳號服務處理。
+                </li>
+                <li>Google 帳號不會自動取得校務權限，兩個帳號分別管理。</li>
+              </ul>
+              <SignInPolicyLinks privacyHref={href('/privacy')} termsHref={href('/terms')} />
+            </div>
+          </details>
+          {!schoolTask && <AccountRoleLinks showSchool />}
+        </div>
+        <nav className={loginStyles.footerLinks} aria-label="離開登入">
+          {schoolTask && (
+            <Link href={href('/login')} transitionTypes={['nav-back']}>
+              改用一般登入
+            </Link>
+          )}
+          <Link href={href('/')} transitionTypes={['nav-back']}>
+            <span aria-hidden="true">←</span> 返回首頁
+          </Link>
+        </nav>
       </div>
     </SiteShell>
   );
@@ -566,9 +643,9 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <SiteShell title="登入">
-          <p role="status" className={styles.loading}>
-            正在載入登入表單…
-          </p>
+          <div className={loginStyles.flow}>
+            <StatusView kind="loading" size="inline" title="正在載入登入表單…" />
+          </div>
         </SiteShell>
       }
     >

@@ -3,7 +3,9 @@
   width: min(var(--dialog-width, 480px), calc(100vw - 32px));
   max-width: none;
   max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(
+    100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
   margin: auto;
   padding: 0;
   /* A single scroll area keeps long headings and action groups reachable when
@@ -17,9 +19,31 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg, 20px);
   box-shadow: 0 24px 72px rgb(0 0 0 / 24%);
+  /* Dialogs open from the center: a short fade and scale from 0.96. Closing
+     is immediate because Modal unmounts the dialog, so there is no exit state
+     (and no display/overlay transition that could keep a closed dialog on
+     screen). */
+  transform-origin: center;
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    transform var(--duration-enter) var(--ease-enter);
 }
-.dialog[open] { display: block; animation: appear var(--motion-normal, 200ms) var(--ease-out, ease-out); }
-.dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.dialog[open] {
+  display: block;
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+  transition: opacity var(--duration-enter) var(--ease-enter);
+}
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
 .header {
   display: flex;
   align-items: flex-start;
@@ -28,9 +52,23 @@
   padding: 20px 24px;
   border-bottom: 1px solid var(--border);
 }
-.heading { min-width: 0; }
-.title { margin: 0; font-size: var(--font-h2-size, 1.25rem); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
-.description { margin: 8px 0 0; color: var(--muted); font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; overflow-wrap: anywhere; }
+.heading {
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  font-size: var(--font-h2-size, 1.25rem);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.description {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--font-body-size, 0.9375rem);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
 .close {
   display: inline-flex;
   flex: 0 0 44px;
@@ -46,14 +84,19 @@
   cursor: pointer;
   touch-action: manipulation;
   transition:
-    background-color var(--motion-fast, 140ms) ease,
-    border-color var(--motion-fast, 140ms) ease;
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
-.close:focus-visible, .dialog button:focus-visible {
+.close:focus-visible,
+.dialog button:focus-visible {
   outline: 3px solid var(--focus-ring, var(--brand));
   outline-offset: 3px;
 }
-.body { min-width: 0; padding: 24px; overflow-wrap: anywhere; }
+.body {
+  min-width: 0;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -62,31 +105,96 @@
   padding: 16px 24px;
   border-top: 1px solid var(--border);
 }
-.footer > * { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.message { margin: 0; color: var(--text); font-size: var(--font-body-size, 0.9375rem); line-height: 1.8; white-space: pre-line; }
-.notice { margin: 16px 0 0; color: var(--muted); font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; }
-.error { margin: 16px 0 0; padding: 12px; background: var(--danger-soft); color: var(--danger); border: 1px solid transparent; border-radius: 10px; font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; }
-@media (hover: hover) and (pointer: fine) {
-  .close:hover { background: var(--accent-soft); border-color: var(--border-strong); }
+.footer > * {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.close:active { background: var(--accent-soft); border-color: var(--border-strong); }
-@keyframes appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.message {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-body-size, 0.9375rem);
+  line-height: 1.8;
+  white-space: pre-line;
+}
+.notice {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: var(--font-body-size, 0.9375rem);
+  line-height: 1.7;
+}
+.error {
+  margin: 16px 0 0;
+  padding: 12px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: var(--font-body-size, 0.9375rem);
+  line-height: 1.7;
+}
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    background: var(--accent-soft);
+    border-color: var(--border-strong);
+  }
+}
+.close:active {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+}
 @media (max-width: 420px) {
-  .header { padding: 18px 20px; }
-  .body { padding: 20px; }
-  .footer { padding: 16px 20px; }
-  .footer > * { flex: 1 1 100%; }
+  .header {
+    padding: 18px 20px;
+  }
+  .body {
+    padding: 20px;
+  }
+  .footer {
+    padding: 16px 20px;
+  }
+  .footer > * {
+    flex: 1 1 100%;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dialog[open] { animation: none; }
-  .close { transition: none; }
+  .dialog,
+  .dialog::backdrop,
+  .close {
+    transition: none;
+  }
 }
-:global(:root[data-reduced-motion='true']) .dialog[open] { animation: none; }
-:global(:root[data-reduced-motion='true']) .close { transition: none; }
+:global(:root[data-reduced-motion='true']) .dialog,
+:global(:root[data-reduced-motion='true']) .dialog::backdrop,
+:global(:root[data-reduced-motion='true']) .close {
+  transition: none;
+}
 @media (forced-colors: active) {
-  .dialog { background: Canvas; color: CanvasText; border-color: CanvasText; box-shadow: none; }
-  .header, .footer { border-color: CanvasText; }
-  .close, .close:hover, .close:active { color: ButtonText; background: ButtonFace; border-color: ButtonText; }
-  .close:focus-visible, .dialog button:focus-visible { outline-color: Highlight; }
-  .error { color: CanvasText; background: Canvas; border-color: CanvasText; }
+  .dialog {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .header,
+  .footer {
+    border-color: CanvasText;
+  }
+  .close,
+  .close:hover,
+  .close:active {
+    color: ButtonText;
+    background: ButtonFace;
+    border-color: ButtonText;
+  }
+  .close:focus-visible,
+  .dialog button:focus-visible {
+    outline-color: Highlight;
+  }
+  .error {
+    color: CanvasText;
+    background: Canvas;
+    border-color: CanvasText;
+  }
 }

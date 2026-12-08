@@ -3,49 +3,25 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  margin-bottom: 12px;
+  margin-bottom: 4px;
   color: var(--muted);
   font-size: 0.875rem;
   text-decoration: none;
 }
 
-.backLink:hover {
+.backLink:hover,
+.backLink:active {
   color: var(--text);
 }
 
-.courseHeading {
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.courseHeading > div {
-  min-width: 0;
-  flex: 1 1 280px;
-}
-
-.courseHeading p {
-  margin: 8px 0 0;
-}
-
-.context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.role,
 .archived {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
-.role {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
 }
 
 .overview {
@@ -163,9 +139,15 @@
   line-height: 1.7;
 }
 
+/* The panel tabs are this course's jump navigation; they stay at the top
+   (the page header scrolls away) so switching panels never needs a scroll back. */
 .tabs {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
   gap: 18px;
   margin-bottom: 24px;
+  background: var(--bg);
   scrollbar-width: thin;
 }
 
