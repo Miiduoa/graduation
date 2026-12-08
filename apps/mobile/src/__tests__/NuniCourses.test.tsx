@@ -9,6 +9,10 @@ import { NuniDraftProvider } from '../state/nuniDrafts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { materialBookmarkStorageKey } from '@campus/shared/src/materialBookmarks';
 
+jest.mock('../state/auth', () => ({
+  useAuth: () => ({ user: null, loading: false }),
+}));
+
 const courseId = 'cw_11111111-1111-4111-8111-111111111111';
 const assignmentId = 'cwa_22222222-2222-4222-8222-222222222222';
 const quizId = 'cwq_33333333-3333-4333-8333-333333333333';
