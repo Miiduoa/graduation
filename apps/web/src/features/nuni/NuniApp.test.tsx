@@ -10,6 +10,7 @@ import {
   SelectedSchoolProvider,
   schoolPreferenceKey,
 } from '@/components/SelectedSchoolProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { NuniApp } from './NuniApp';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 
@@ -131,6 +132,29 @@ beforeEach(() => {
   });
 });
 
+/** Academic nav TronClass link is gated; eligible 靜宜 + workspace tests wrap the provider. */
+function renderEligiblePuStudentApp() {
+  mocks.signedIn = true;
+  mocks.search = mocks.search.includes('campus=') ? mocks.search : 'campus=pu';
+  window.history.replaceState(
+    {},
+    '',
+    `${mocks.pathname}${mocks.search ? `?${mocks.search}` : ''}`,
+  );
+  return render(
+    <SelectedSchoolProvider
+      ownerKey={principalId}
+      loading={false}
+      catalogStatus="ready"
+      schools={[{ id: 'pu', name: '靜宜大學', code: 'PU' }]}
+    >
+      <TronClassConnectProvider enabled={true}>
+        <NuniApp />
+      </TronClassConnectProvider>
+    </SelectedSchoolProvider>,
+  );
+}
+
 it('offers the all-course gradebook from the classroom list', async () => {
   mocks.pathname = '/classroom';
   window.history.replaceState({}, '', '/classroom');
@@ -161,25 +185,29 @@ it('offers one compact way in on the signed-out course list and keeps the list a
   expect(login.searchParams.get('returnUrl')).toBe('/classroom?q=design&courses=studying');
   // The course list never asks for data while signed out.
   expect(mocks.request).not.toHaveBeenCalledWith('class-workspaces', expect.anything());
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
 it('adds the TronClass entry at the end of the side column so it never moves the courses', async () => {
   mocks.pathname = '/classroom';
   window.history.replaceState({}, '', '/classroom');
   mocks.request.mockImplementation(async (path: string) => {
-    if (path === 'sign-in-options') return { google: true };
+    if (path === 'sign-in-options') return { google: true, studentId: true, tronClassWorkspace: true };
     if (path === 'class-workspaces') return { workspaces: [] };
     throw new Error(`Unexpected request: ${path}`);
   });
-  render(<NuniApp />);
+  renderEligiblePuStudentApp();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
   const entry = await within(aside).findByRole('link', { name: '連接 TronClass' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
   expect(
-    within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
-      name: '連接 TronClass',
-    }).getAttribute('href'),
+    new URL(
+      within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
+        name: '連接 TronClass',
+      }).getAttribute('href')!,
+      'https://campus.local',
+    ).pathname,
   ).toBe('/tronclass');
 });
 
@@ -188,9 +216,13 @@ it.each([
   { code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
 ])('shows the TronClass entry according to status error $code', async ({ code, visible }) => {
   mocks.pathname = '/classroom';
-  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path === 'sign-in-options') return { google: true, studentId: true, tronClassWorkspace: true };
+    if (path === 'class-workspaces') return { workspaces: [] };
+    throw new Error(`Unexpected request: ${path}`);
+  });
   mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
-  await act(async () => { render(<NuniApp />); });
+  await act(async () => { renderEligiblePuStudentApp(); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
   expect(Boolean(within(aside).queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
