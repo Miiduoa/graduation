@@ -18,47 +18,20 @@ tags:
     id: tab-Today
 
 # Choose this flow's campus independently of onboarding or prior signed-in runs.
-# Do not scroll a picker that is already on screen; that hides it on iOS.
-# A failed scrollUntilVisible aborts before the opposite direction can run, and
-# centering can move the row under the sticky header or into the home-indicator
-# band. Probe both directions with bounded swipes, matching select-pu.
+# The campus pill is in the landing's sticky masthead; no probing swipes.
 - hideKeyboard
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-picker-open
-          commands:
-            - swipe:
-                direction: UP
-            - waitForAnimationToEnd:
-                timeout: 2500
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-picker-open
-          commands:
-            - swipe:
-                direction: DOWN
-            - waitForAnimationToEnd:
-                timeout: 2500
 - extendedWaitUntil:
     visible:
       id: school-picker-open
     timeout: 15000
 - runFlow: ../helpers/select-nthu.yaml
 
-# The selected-school control is below the guest map shortcut on the landing page.
+# The guest map shortcut follows the account zone, under 免登入可用.
 # A cold iOS accessibility swipe can exceed 20s; allow subsequent swipes to run.
 - scrollUntilVisible:
     element:
       id: public-Map
-    direction: UP
+    direction: DOWN
     centerElement: true
     timeout: 60000
 - assertVisible:

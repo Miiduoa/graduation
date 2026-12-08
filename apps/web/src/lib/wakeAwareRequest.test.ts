@@ -142,3 +142,23 @@ it.each(['code', 'status', 'cause', 'message'])(
     expect(isWakeRetryableFailure(original)).toBe(false);
   },
 );
+
+it.each([402, 405, 406, 407, 410, 412, 415, 418, 423, 425, 451, 499])(
+  'does not retry HTTP %i even when its message or cause resembles a network failure',
+  async (status) => {
+    const error = { status, message: 'network request failed', cause: new Error('timeout') };
+    const run = vi.fn().mockRejectedValue(error);
+    expect(isWakeRetryableFailure(error)).toBe(false);
+    await expect(withWakeRetry(run)).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('preserves wake retries for HTTP 408 with timeout evidence and HTTP 503', async () => {
+  for (const error of [{ status: 408, message: 'request timeout' }, { status: 503 }]) {
+    const run = vi.fn().mockRejectedValueOnce(error).mockResolvedValueOnce('ready');
+    expect(isWakeRetryableFailure(error)).toBe(true);
+    await expect(withWakeRetry(run)).resolves.toBe('ready');
+    expect(run).toHaveBeenCalledTimes(2);
+  }
+});

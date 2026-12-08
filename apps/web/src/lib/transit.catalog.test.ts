@@ -25,6 +25,57 @@ it('keeps catalog metadata through API parsing and favorites while discarding UR
   ]);
 });
 
+it('normalizes signed-zero API coordinates while preserving the original distance and saved coordinates', async () => {
+  const rawStop = '{"id":"ZERO","name":"零座標站牌","city":"Taichung","lat":-0,"lon":-0,"distance":-0}';
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(
+    `{"status":"ready","kind":"stops","fetchedAt":"2026-10-18T08:00:00.000Z","stops":[${rawStop}]}`,
+  )));
+
+  const result = await queryTransit({ action: 'campus', schoolId: 'pu' }, new AbortController().signal);
+  expect(result).toMatchObject({ kind: 'stops', stops: [{ id: 'ZERO', lat: 0, lon: 0, distance: -0 }] });
+  expect(readSavedStops(`[${rawStop}]`)).toEqual([
+    { id: 'ZERO', name: '零座標站牌', city: 'Taichung', lat: -0, lon: -0, distance: null },
+  ]);
+});
+
+it('keeps the first valid stop per city and limits both API results and favorites to 16 distinct stops', async () => {
+  const distinctStops: TransitStop[] = Array.from({ length: 18 }, (_, index) => ({
+    id: index < 2 ? 'SHARED_ID' : `STOP_${index}`,
+    city: index === 1 ? 'Taipei' : 'Taichung',
+    name: `站牌 ${index}`, lat: 24.22, lon: 120.58, distance: index * 10,
+  }));
+  const rows = [
+    null, { id: 'incomplete' }, distinctStops[0],
+    { ...distinctStops[0], name: '重複站牌', distance: 999 },
+    ...distinctStops.slice(1),
+  ];
+  const expected = distinctStops.slice(0, 16);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    status: 'ready', kind: 'stops', fetchedAt: '2026-10-18T08:00:00.000Z', stops: rows,
+  })));
+
+  const result = await queryTransit({ action: 'campus', schoolId: 'pu' }, new AbortController().signal);
+  expect(result).toMatchObject({ status: 'ready', kind: 'stops', stops: expected });
+  expect(readSavedStops(JSON.stringify(rows))).toEqual(expected.map((row) => ({ ...row, distance: null })));
+});
+
+it.each([
+  { distance: 12, expected: 12 },
+  { distance: 0, expected: 0 },
+  { distance: -1, expected: null },
+  { distance: '12', expected: null },
+  { distance: null, expected: null },
+])('uses the first source distance ($distance) when a later duplicate supplies a valid stop', async ({ distance, expected }) => {
+  const rows = [{ ...stop, name: '', distance }, stop, { ...stop, name: '重複站牌', distance: 500 }];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    status: 'ready', kind: 'stops', fetchedAt: '2026-10-18T08:00:00.000Z', stops: rows,
+  })));
+
+  const result = await queryTransit({ action: 'campus', schoolId: 'pu' }, new AbortController().signal);
+  expect(result).toMatchObject({ status: 'ready', kind: 'stops', stops: [{ ...stop, distance: expected }] });
+  expect(readSavedStops(JSON.stringify(rows))).toEqual([{ ...stop, distance: null }]);
+});
+
 it('distinguishes old campus-group favorites from physical catalog and TDX stops', () => {
   for (const name of ['校門口・往沙鹿', '校門口・往市區', '英才路側', '專用道', '校門口・往校內', '校內', '校門口']) {
     const [favorite] = readSavedStops(JSON.stringify([{ ...stop, name }]));

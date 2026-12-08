@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { classMeetingKey } from '@campus/shared/src/timetable/classExceptions';
 import {
-  currentTermClassCalendarMeetings, findClassCalendarOverlaps, formatTodayClassCalendarOverlapAnswer,
+  currentTermClassCalendarMeetings, findClassCalendarOverlaps, formatClassCalendarOverlapAnswer, nextClassCalendarOverlap,
 } from '@campus/shared/src/classCalendarOverlap';
 
 const today = '2026-11-24'; // Tuesday in Taipei
@@ -61,10 +61,34 @@ it('uses the current Taiwan term and applied cancellation even for a noncanonica
 
 it('distinguishes missing inputs, incomplete times, and the absence of a known timed overlap', () => {
   const answer = (records: PersonalImportRecord[]) =>
-    formatTodayClassCalendarOverlapAnswer(records, 'nchu', new Date(at('08:00')), '這台手機').content;
+    formatClassCalendarOverlapAnswer(records, 'nchu', new Date(at('08:00')), '這台手機', 'today').content;
   expect(answer([event])).toContain('還沒有可核對的本學期課表');
   expect(answer([course])).toContain('還沒有可核對的個人行程');
   expect(answer([])).not.toContain('沒有重疊');
   expect(answer([event, { ...course, dayOfWeek: undefined }])).toContain('1 筆本學期課程缺少');
   expect(answer([course, { ...event, startTime: '17:00', endTime: '18:00' }])).toContain('沒有重疊');
+});
+
+it('checks the next six whole Taipei dates, including early morning and excluding day eight', () => {
+  const now = new Date(at('23:50'));
+  const tomorrow = { ...course, dayOfWeek: 3, startTime: '08:00', endTime: '09:00' };
+  const early = { ...event, id: 'early', date: '2026-11-25', startTime: '08:00', endTime: '08:30' };
+  const lastDay = { ...event, id: 'last', date: '2026-11-30' };
+  const after = { ...event, id: 'outside', date: '2026-12-01' };
+  const schedule = [course, tomorrow, { ...course, dayOfWeek: 1 }];
+  const events = [event, after, lastDay, early];
+  expect(nextClassCalendarOverlap(schedule, events, 'nchu', now)?.eventId).toBe('early');
+  const answer = formatClassCalendarOverlapAnswer([...schedule, ...events], 'nchu', now, '這台手機', 'nextSevenDays');
+  expect(answer.overlaps.map(row => row.eventId)).toEqual(['early', 'last']);
+  expect(answer.content).toContain('2026-11-25 08:00–08:30');
+  const cancel = { ...tomorrow, classExceptions: [{ id: 'cancel', courseKey: classMeetingKey(tomorrow),
+    original: tomorrow, originalDate: '2026-11-25', createdAt: course.importedAt, kind: 'cancel' as const }] };
+  expect(nextClassCalendarOverlap([course, cancel], events, 'nchu', now)).toBeUndefined();
+});
+
+it('keeps missing new-semester data visible when a seven-day check spans the semester boundary', () => {
+  const now = new Date('2027-01-29T16:05:00Z');
+  const result = formatClassCalendarOverlapAnswer([course, event], 'nchu', now, '這個瀏覽器', 'nextSevenDays');
+  expect(result.content).toContain('缺少對應學期的課表');
+  expect(result.content).not.toContain('沒有重疊');
 });

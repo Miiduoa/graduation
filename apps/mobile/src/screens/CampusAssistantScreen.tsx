@@ -1,13 +1,32 @@
 import { AssignmentReplyActions } from './AssignmentReplyActions';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import { LegacyAssignmentReminders } from './LegacyAssignmentReminders';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import {
+  TODAY_CONFLICT_QUESTION,
+  UPCOMING_CONFLICT_QUESTION,
+} from '@campus/shared/src/classCalendarOverlapQuestion';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  Linking, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
   type LayoutChangeEvent,
 } from 'react-native';
-import { getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
+import { Ionicons } from '@expo/vector-icons';
+import { DisclosureChevron } from '../components/DisclosureChevron';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useHaptics } from '../ui/haptics';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { FadeIn, useAnimateNextLayout, useEntrance } from '../ui/motion';
+import { AssistantPendingDots } from './AssistantReplyPending';
+import {
+  getAssistantRoleProfile,
+  type AssistantRoleProfileId,
+} from '@campus/shared/src/assistantRoleProfiles';
 import { AssistantWorkContextPicker } from './AssistantWorkContextPicker';
 import { OfficialLibraryReply } from './OfficialLibraryReply';
 import { AssistantConversationLayout, type AssistantPanel } from './AssistantConversationLayout';
@@ -18,11 +37,21 @@ import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { NuniCourseworkReply, courseworkReplyTitle } from './NuniCourseworkReply';
 import { NuniCourseworkStudyAction } from './NuniCourseworkStudyAction';
 import { readNuniPlanCourseworkStudy } from '../features/nuniPlanCourseworkStudy';
-import { createNuniCourseworkStudyBatchChecks, prepareNuniCourseworkStudyBatch } from '../features/nuniCourseworkStudyBatch';
+import {
+  createNuniCourseworkStudyBatchChecks,
+  prepareNuniCourseworkStudyBatch,
+} from '../features/nuniCourseworkStudyBatch';
 import { NuniPlanStudyBatchPicker } from './NuniPlanStudyBatchPicker';
 import { teacherReviewRequest } from '../features/nuniWorkContextReply';
-import { createNativeAgentAwarenessClient, type NativeAgentAwarenessClient } from '../services/agentAwareness';
-import { classCourseworkQuestion, type CourseworkChoice, type CourseworkRequests } from '../features/nuniCourseworkFollowUp';
+import {
+  createNativeAgentAwarenessClient,
+  type NativeAgentAwarenessClient,
+} from '../services/agentAwareness';
+import {
+  classCourseworkQuestion,
+  type CourseworkChoice,
+  type CourseworkRequests,
+} from '../features/nuniCourseworkFollowUp';
 import { SavedClassReplyCard, savedClassReplyTitle } from './SavedClassReplyCard';
 import { ClassGapReplyCard } from './ClassGapReplyCard';
 import { resumeOpenedCoursework } from '../features/nuniCourseworkSnapshot';
@@ -34,10 +63,20 @@ import { AssistantCalendarAction } from './AssistantCalendarAction';
 import { AssistantCalendarRecovery } from './AssistantCalendarRecovery';
 import { AssistantCalendarBatchAction } from './AssistantCalendarBatchAction';
 import { AssistantCalendarBatchRecovery } from './AssistantCalendarBatchRecovery';
-import { sameAssistantCalendarEvent, type AssistantCalendarTask } from '../services/assistantCalendarExecution';
+import {
+  sameAssistantCalendarEvent,
+  type AssistantCalendarTask,
+} from '../services/assistantCalendarExecution';
 import { sameAssistantCalendarOrigin } from '../services/assistantCalendarJournal';
-import { updateAssistantCalendarBatchTask, type AssistantCalendarBatchView } from '../services/assistantCalendarBatchExecution';
-import { calendarTaskFromBatch, mergeCalendarBatchEvidence, useAssistantCalendarRecovery } from '../state/useAssistantCalendarRecovery';
+import {
+  updateAssistantCalendarBatchTask,
+  type AssistantCalendarBatchView,
+} from '../services/assistantCalendarBatchExecution';
+import {
+  calendarTaskFromBatch,
+  mergeCalendarBatchEvidence,
+  useAssistantCalendarRecovery,
+} from '../state/useAssistantCalendarRecovery';
 import { useAssistantSessionExpiry } from '../state/useAssistantSessionExpiry';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useAuth } from '../state/auth';
@@ -53,18 +92,30 @@ import {
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import { safeNavigate } from '../utils/safeNavigate';
 import { getMobileQuickActions } from '../services/quickCampusActions';
-import type { CampusAgentWriteProposal, CampusAgentWriteTool } from '../features/campusAssistantActions';
+import type {
+  CampusAgentWriteProposal,
+  CampusAgentWriteTool,
+} from '../features/campusAssistantActions';
 import { CampusAgentActionReview } from './CampusAgentActionReview';
 import { CampusAnnouncementRows } from './CampusAnnouncementRows';
 import { CampusSenseDashboard } from './CampusSenseDashboard';
 import { CampusEvidencePlanCard } from './CampusEvidencePlanCard';
 import { CampusPlanComparisonCard } from './CampusPlanComparisonCard';
-import { NuniStudyPlanActions } from './NuniStudyPlanActions';
-import { NuniPlanAssignmentOpenButton, type NuniPlanAssignmentNavigation } from './NuniPlanAssignmentOpenButton';
-import { readNuniPlanAssignmentTarget, readNuniPlanQuizTarget, type NuniPlanAssignmentSource } from '../services/nuniPlanAssignmentTarget';
+import {
+  NuniPlanAssignmentOpenButton,
+  type NuniPlanAssignmentNavigation,
+} from './NuniPlanAssignmentOpenButton';
+import {
+  readNuniPlanAssignmentTarget,
+  readNuniPlanQuizTarget,
+  type NuniPlanAssignmentSource,
+} from '../services/nuniPlanAssignmentTarget';
 import { SavedCampusPlansPanel } from './SavedCampusPlansPanel';
 import { useSavedCampusPlans } from '../state/useSavedCampusPlans';
-import { createSavedCampusPlanSession, subscribeSavedCampusPlanInvalidation } from '../services/savedCampusPlans';
+import {
+  createSavedCampusPlanSession,
+  subscribeSavedCampusPlanInvalidation,
+} from '../services/savedCampusPlans';
 import { CampusLocalReadResults } from './CampusLocalReadResults';
 import { PublicCourseAssistantReply } from './PublicCourseAssistantReply';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
@@ -87,6 +138,10 @@ const TODAY_GAPS = '今天有哪些空堂？';
 const TODAY_ANNOUNCEMENTS = '今天發布了哪些校園公告？';
 const TODAY_BRIEF = '今天要先處理什麼？';
 const WEEK_BRIEF = '依手機課表與授權作業安排接下來七天的學習計畫';
+/** After this long a pending reply says it is still working (spec §4). */
+const LONG_WAIT_MS = 10_000;
+/** How long an automatic scroll to the newest entry may take before scroll reports count again. */
+const AUTO_SCROLL_MS = 600;
 
 const SERVICE_AFTER_WRITE: Record<CampusAgentWriteTool, string> = {
   submitLeaveRequest: 'CoursesHome',
@@ -114,34 +169,66 @@ const VERIFIED_SERVICE_ROUTES: Record<string, { route: string; label: string }> 
 };
 
 function isTransientCampusSyncError(error: unknown): boolean {
-  const candidate = error && typeof error === 'object'
-    ? error as { code?: unknown; message?: unknown } : {};
+  const candidate =
+    error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown }) : {};
   const code = typeof candidate.code === 'string' ? candidate.code.toLowerCase() : '';
   const message = typeof candidate.message === 'string' ? candidate.message.toLowerCase() : '';
-  if (/permission-denied|unauthenticated|failed-precondition|invalid-argument|session-changed/.test(code + ' ' + message)) {
+  if (
+    /permission-denied|unauthenticated|failed-precondition|invalid-argument|session-changed/.test(
+      code + ' ' + message,
+    )
+  ) {
     return false;
   }
   // Only a clearly transient failure may reuse a still-valid in-memory snapshot.
-  return /network|offline|unavailable|deadline-exceeded|timeout|timed out|connection/.test(code + ' ' + message);
+  return /network|offline|unavailable|deadline-exceeded|timeout|timed out|connection/.test(
+    code + ' ' + message,
+  );
 }
 
-/** Flat reply/section: a hairline rule and a quiet heading instead of a boxed card. */
-function AssistantBlock({ title, badge, badgeTone = 'muted', children }: {
+/**
+ * Flat reply/section. Sections in the tools panel keep a hairline rule; replies
+ * drop it and keep only a quiet label, so the conversation does not read as a form.
+ */
+function AssistantBlock({
+  title,
+  badge,
+  badgeTone = 'muted',
+  divider = true,
+  children,
+}: {
   title?: string;
   badge?: string;
   badgeTone?: 'ai' | 'success' | 'warning' | 'danger' | 'muted';
+  divider?: boolean;
   children: React.ReactNode;
 }) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   return (
-    <View style={{
-      marginHorizontal: 16, marginBottom: 8, paddingTop: 12, gap: 8,
-      borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border,
-    }}>
+    <View
+      style={{
+        marginHorizontal: 16,
+        marginBottom: 8,
+        paddingTop: divider ? 12 : 4,
+        gap: 8,
+        ...(divider
+          ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border }
+          : null),
+      }}
+    >
       {title || badge ? (
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}>
+        <View
+          style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}
+        >
           {title ? (
-            <Text style={{ flexShrink: 1, color: aiTokens.textSecondary, fontSize: 13, fontWeight: '600' }}>
+            <Text
+              style={{
+                flexShrink: 1,
+                color: aiTokens.textSecondary,
+                fontSize: 13,
+                fontWeight: '600',
+              }}
+            >
               {title}
             </Text>
           ) : null}
@@ -153,44 +240,296 @@ function AssistantBlock({ title, badge, badgeTone = 'muted', children }: {
   );
 }
 
+/** The user's turn. The caption 你的問題 is spoken, not shown. */
+function UserBubble({ content, entrance = false }: { content: string; entrance?: boolean }) {
+  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  return (
+    <FadeIn
+      disabled={!entrance}
+      accessible
+      accessibilityLabel={`你的問題：${content}`}
+      style={{
+        alignSelf: 'flex-end',
+        maxWidth: '85%',
+        marginRight: 16,
+        marginTop: 16,
+        marginBottom: 8,
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        borderRadius: theme.radius.lg,
+        borderBottomRightRadius: theme.radius.xs,
+        backgroundColor: aiTokens.panel,
+      }}
+    >
+      <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>
+        {content}
+      </Text>
+    </FadeIn>
+  );
+}
+
+/**
+ * Plays the shared entrance (fade + 8dp rise) once, when a reply first mounts.
+ * Earlier replies never replay it: re-renders and refocus keep them in place.
+ */
+function ReplyEntrance({
+  onLayout,
+  children,
+}: {
+  onLayout?: (event: LayoutChangeEvent) => void;
+  children: React.ReactNode;
+}) {
+  const entrance = useEntrance();
+  return (
+    <Animated.View onLayout={onLayout} style={entrance}>
+      {children}
+    </Animated.View>
+  );
+}
+
+type Starter = {
+  label: string;
+  group: 'timetable' | 'plan' | 'calendar' | 'ask';
+  onPress: () => void;
+  disabled?: boolean;
+};
+
+const STARTER_GROUPS: ReadonlyArray<{ id: Starter['group']; title: string }> = [
+  { id: 'timetable', title: '課表' },
+  { id: 'plan', title: '規劃' },
+  { id: 'calendar', title: '個人行程' },
+  { id: 'ask', title: '其他問法' },
+];
+
+/** A suggestion: the visible words are also its accessible name. */
+function StarterChip({
+  label,
+  onPress,
+  disabled,
+  prominent = false,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  prominent?: boolean;
+}) {
+  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  return (
+    <ActionPressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        maxWidth: '100%',
+        flexShrink: 1,
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: theme.radius.full,
+        borderWidth: 1,
+        borderColor: prominent ? aiTokens.ai : aiTokens.border,
+        backgroundColor: prominent ? aiTokens.aiSoft : pressed ? aiTokens.panel : aiTokens.surface,
+        opacity: disabled ? 0.5 : 1,
+      })}
+    >
+      <Text
+        style={{
+          color: prominent ? aiTokens.ai : aiTokens.text,
+          fontSize: 15,
+          lineHeight: 21,
+          fontWeight: prominent ? '600' : '400',
+        }}
+      >
+        {label}
+      </Text>
+    </ActionPressable>
+  );
+}
+
+/**
+ * Empty conversation: the one or two most relevant suggestions first, the rest
+ * folded behind 更多用法 and grouped by what they do.
+ */
+function StarterSuggestions({
+  starters,
+  more,
+  onToggleMore,
+  planNote,
+  highlightFirst = true,
+}: {
+  starters: readonly Starter[];
+  more: boolean;
+  onToggleMore: () => void;
+  planNote?: string;
+  /** Off while an error is shown, so a suggestion does not outrank the retry. */
+  highlightFirst?: boolean;
+}) {
+  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  if (!starters.length) return null;
+  const lead = starters.slice(0, 2);
+  const rest = starters.slice(2);
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {lead.map((item, index) => (
+          <StarterChip
+            key={item.label}
+            label={item.label}
+            onPress={item.onPress}
+            disabled={item.disabled}
+            prominent={highlightFirst && index === 0}
+          />
+        ))}
+        {rest.length ? (
+          <ActionPressable
+            accessibilityRole="button"
+            accessibilityLabel="更多用法"
+            accessibilityState={{ expanded: more }}
+            onPress={onToggleMore}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 14,
+              borderRadius: theme.radius.full,
+              backgroundColor: pressed ? aiTokens.panel : 'transparent',
+            })}
+          >
+            <Text style={{ color: aiTokens.textSecondary, fontSize: 15, fontWeight: '600' }}>
+              更多用法
+            </Text>
+            <DisclosureChevron expanded={more} color={aiTokens.textSecondary} />
+          </ActionPressable>
+        ) : null}
+      </View>
+      {more
+        ? STARTER_GROUPS.map((group) => {
+            const items = rest.filter((item) => item.group === group.id);
+            if (!items.length) return null;
+            return (
+              <View key={group.id} style={{ gap: 8 }}>
+                <Text
+                  accessibilityRole="header"
+                  style={{ color: aiTokens.textSecondary, fontSize: 13, fontWeight: '600' }}
+                >
+                  {group.title}
+                </Text>
+                {group.id === 'plan' && planNote ? (
+                  <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 20 }}>
+                    {planNote}
+                  </Text>
+                ) : null}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {items.map((item) => (
+                    <StarterChip
+                      key={item.label}
+                      label={item.label}
+                      onPress={item.onPress}
+                      disabled={item.disabled}
+                    />
+                  ))}
+                </View>
+              </View>
+            );
+          })
+        : null}
+    </View>
+  );
+}
+
 export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user, loading } = useAuth();
   const platform = useOptionalNuniSession();
   const platformRoute = route?.name === 'NuniTimetableAssistant';
   useAssistantSessionExpiry(platformRoute ? platform : null);
-  const uid = loading || platformRoute || platform?.loading || platform?.pendingLogout || platform?.error || platform?.session
-    ? '' : user?.uid ?? '';
+  const uid =
+    loading ||
+    platformRoute ||
+    platform?.loading ||
+    platform?.pendingLogout ||
+    platform?.error ||
+    platform?.session
+      ? ''
+      : (user?.uid ?? '');
   const { school, selection, selectionReady } = useSchool();
   // Older callers expose only school; an explicit empty selection still wins.
-  const schoolId = selectionReady === false ? '' : selection ? selection.schoolId ?? '' : school.id;
+  const schoolId =
+    selectionReady === false ? '' : selection ? (selection.schoolId ?? '') : school.id;
   const schoolName = schoolId ? school.name : '尚未選校';
-  const resolved = !(selectionReady === false || loading || platform?.loading || platform?.pendingLogout || platform?.error);
-  const session = platform?.loading || platform?.error || platform?.pendingLogout ? null : platform?.session;
+  const resolved = !(
+    selectionReady === false ||
+    loading ||
+    platform?.loading ||
+    platform?.pendingLogout ||
+    platform?.error
+  );
+  const session =
+    platform?.loading || platform?.error || platform?.pendingLogout ? null : platform?.session;
   const accountId = session?.platformAccountId;
   const context = session?.context;
   const verifyPlatform = platform?.isSessionCurrent;
-  const scope = JSON.stringify([uid, accountId, context, schoolId, schoolName, platformRoute, resolved]);
+  const scope = JSON.stringify([
+    uid,
+    accountId,
+    context,
+    schoolId,
+    schoolName,
+    platformRoute,
+    resolved,
+  ]);
   const active = useRef(scope);
   active.current = scope;
-  const platformTimetable = useMemo<PlatformTimetableAccess | undefined>(() =>
-    resolved && platformRoute && accountId && context && verifyPlatform ? {
-      accountId, isCurrent: () => active.current === scope && verifyPlatform(accountId, context),
-    } : undefined, [resolved, platformRoute, accountId, context, verifyPlatform, scope]);
+  const platformTimetable = useMemo<PlatformTimetableAccess | undefined>(
+    () =>
+      resolved && platformRoute && accountId && context && verifyPlatform
+        ? {
+            accountId,
+            isCurrent: () => active.current === scope && verifyPlatform(accountId, context),
+          }
+        : undefined,
+    [resolved, platformRoute, accountId, context, verifyPlatform, scope],
+  );
   const awarenessBffRequest = platform?.bffRequest;
-  const awareness = useMemo(() => platformTimetable && context && awarenessBffRequest && schoolId
-    ? createNativeAgentAwarenessClient({ accountId: platformTimetable.accountId, schoolId, context,
-      bffRequest: awarenessBffRequest, isCurrent: platformTimetable.isCurrent }) : undefined,
-  [platformTimetable, context, awarenessBffRequest, schoolId]);
+  const awareness = useMemo(
+    () =>
+      platformTimetable && context && awarenessBffRequest && schoolId
+        ? createNativeAgentAwarenessClient({
+            accountId: platformTimetable.accountId,
+            schoolId,
+            context,
+            bffRequest: awarenessBffRequest,
+            isCurrent: platformTimetable.isCurrent,
+          })
+        : undefined,
+    [platformTimetable, context, awarenessBffRequest, schoolId],
+  );
   const prompt = typeof route?.params?.prompt === 'string' ? route.params.prompt : '';
-  const profile = platformTimetable ? getAssistantRoleProfile(route?.params?.taskProfile)?.id ?? 'student' : 'student';
-  const entryId = typeof route?.params?.draftEntryId === 'string' ? route.params.draftEntryId.slice(0, 100) : '';
+  const profile = platformTimetable
+    ? (getAssistantRoleProfile(route?.params?.taskProfile)?.id ?? 'student')
+    : 'student';
+  const entryId =
+    typeof route?.params?.draftEntryId === 'string' ? route.params.draftEntryId.slice(0, 100) : '';
   // A mounted stack can receive a fresh entry after an account/campus change.
   // Bind each ID once; old route params stay invalid even if that scope returns.
-  const draftIdentity = JSON.stringify([user?.uid, platform?.session?.platformAccountId,
-    platform?.session?.context, selection ? selection.schoolId ?? '' : school.id, platformRoute]);
-  const handoffs = useRef({ scope, identity: draftIdentity, seenEntryIds: new Set<string>(),
-    pendingEntryId: null as string | null, acceptedEntryId: null as string | null });
+  const draftIdentity = JSON.stringify([
+    user?.uid,
+    platform?.session?.platformAccountId,
+    platform?.session?.context,
+    selection ? (selection.schoolId ?? '') : school.id,
+    platformRoute,
+  ]);
+  const handoffs = useRef({
+    scope,
+    identity: draftIdentity,
+    seenEntryIds: new Set<string>(),
+    pendingEntryId: null as string | null,
+    acceptedEntryId: null as string | null,
+  });
   if (handoffs.current.scope !== scope) {
     handoffs.current.scope = scope;
     handoffs.current.acceptedEntryId = null;
@@ -213,15 +552,24 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
   const acceptsDraft = resolved && handoffs.current.acceptedEntryId === entryId;
   return (
     <ScopedAssistantConversation
-      key={JSON.stringify([scope, acceptsDraft ? prompt : '', acceptsDraft ? profile : 'student', acceptsDraft ? entryId : ''])}
+      key={JSON.stringify([
+        scope,
+        acceptsDraft ? prompt : '',
+        acceptsDraft ? profile : 'student',
+        acceptsDraft ? entryId : '',
+      ])}
       uid={uid}
       platformTimetable={platformTimetable}
       platformContext={context}
       awareness={awareness}
-      courseworkRequests={platformTimetable && context && platform ? {
-        request: (path, input) => platform.request(path, context, input),
-        bffRequest: (path) => platform.bffRequest(path, context),
-      } : undefined}
+      courseworkRequests={
+        platformTimetable && context && platform
+          ? {
+              request: (path, input) => platform.request(path, context, input),
+              bffRequest: (path) => platform.bffRequest(path, context),
+            }
+          : undefined
+      }
       schoolId={schoolId}
       schoolName={schoolName}
       initialPrompt={acceptsDraft ? prompt : ''}
@@ -238,7 +586,10 @@ type AssistantShortcut =
   | { kind: 'plan-study-batch'; question: string; sources: readonly NuniPlanAssignmentSource[] }
   | { kind: 'services'; question: string }
   | { kind: 'coursework'; question: string; choice?: CourseworkChoice }
-  | { kind: 'class'; question: typeof CURRENT_CLASS | typeof NEXT_CLASS | typeof CLASS_ROOM | typeof CLASS_END }
+  | {
+      kind: 'class';
+      question: typeof CURRENT_CLASS | typeof NEXT_CLASS | typeof CLASS_ROOM | typeof CLASS_END;
+    }
   | { kind: 'gap'; question: string }
   | { kind: 'selection'; question: string; checkedAt: string };
 
@@ -258,19 +609,38 @@ type ConversationProps = {
 };
 
 function ScopedAssistantConversation(props: ConversationProps) {
-  const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(props.initialTaskProfile ?? 'student');
+  const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(
+    props.initialTaskProfile ?? 'student',
+  );
   const generation = useRef(0);
   const version = generation.current;
-  const drafts = useRef(new Map<AssistantRoleProfileId, string>([[props.initialTaskProfile ?? 'student', props.initialPrompt]]));
+  const drafts = useRef(
+    new Map<AssistantRoleProfileId, string>([
+      [props.initialTaskProfile ?? 'student', props.initialPrompt],
+    ]),
+  );
   const current = () => generation.current === version && props.isScopeCurrent();
-  return <AssistantConversation {...props} key={taskProfile} taskProfile={taskProfile}
-    initialPrompt={drafts.current.get(taskProfile) ?? ''} isScopeCurrent={current}
-    onSelectProfile={(next, draft) => {
-      if (!props.platformTimetable || !current() || !props.platformTimetable.isCurrent() || next === taskProfile) return;
-      drafts.current.set(taskProfile, draft);
-      generation.current += 1;
-      setTaskProfile(next);
-    }} />;
+  return (
+    <AssistantConversation
+      {...props}
+      key={taskProfile}
+      taskProfile={taskProfile}
+      initialPrompt={drafts.current.get(taskProfile) ?? ''}
+      isScopeCurrent={current}
+      onSelectProfile={(next, draft) => {
+        if (
+          !props.platformTimetable ||
+          !current() ||
+          !props.platformTimetable.isCurrent() ||
+          next === taskProfile
+        )
+          return;
+        drafts.current.set(taskProfile, draft);
+        generation.current += 1;
+        setTaskProfile(next);
+      }}
+    />
+  );
 }
 
 function AssistantConversation({
@@ -293,15 +663,17 @@ function AssistantConversation({
 }) {
   const workContext = !!platformTimetable && taskProfile !== 'student';
   const [messages, setMessages] = useState<
-    Array<CampusAssistantMessage & {
-      requiresService?: boolean;
-      source?: CampusAssistantMode;
-      plan?: CampusEvidencePlan;
-      planComparison?: CampusPlanComparison;
-      originalPlanId?: string;
-      localReads?: LocalCampusReadResult[];
-      proposals?: CampusAgentWriteProposal[];
-    }>
+    Array<
+      CampusAssistantMessage & {
+        requiresService?: boolean;
+        source?: CampusAssistantMode;
+        plan?: CampusEvidencePlan;
+        planComparison?: CampusPlanComparison;
+        originalPlanId?: string;
+        localReads?: LocalCampusReadResult[];
+        proposals?: CampusAgentWriteProposal[];
+      }
+    >
   >([]);
   const [draft, setDraft] = useState(initialPrompt.slice(0, 1600));
   const draftRef = useRef(draft);
@@ -317,11 +689,16 @@ function AssistantConversation({
   const [senseError, setSenseError] = useState('');
   const syncLock = useRef(false);
   const [panel, setPanel] = useState<AssistantPanel>('chat');
-  const [openedSavedPlan, setOpenedSavedPlan] = useState<{ id: string; request: number } | null>(null);
+  const [openedSavedPlan, setOpenedSavedPlan] = useState<{ id: string; request: number } | null>(
+    null,
+  );
   const chatScroll = useRef<ScrollView>(null);
   const nearLatest = useRef(true);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const lastRevealed = useRef(-1);
+  // Top of the newest entry in the conversation, and when an automatic scroll settles.
+  const latestTop = useRef<number | null>(null);
+  const autoScrollUntil = useRef(0);
   const [deviceCheck, setDeviceCheck] = useState(0);
   const [error, setError] = useState('');
   const [activeShortcut, setActiveShortcut] = useState<AssistantShortcut | null>(null);
@@ -329,6 +706,11 @@ function AssistantConversation({
   const [studyBusy, setStudyBusy] = useState(false);
   const studyLock = useRef(false);
   const [linkError, setLinkError] = useState('');
+  const [moreStarters, setMoreStarters] = useState(false);
+  const [longWait, setLongWait] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const haptics = useHaptics();
+  const animateNext = useAnimateNextLayout();
   const mounted = useRef(true);
   const lock = useRef(false);
   const inFlight = useRef<AbortController | null>(null);
@@ -337,16 +719,33 @@ function AssistantConversation({
   const campusSessionId = useRef<string | null>(null);
   const publicServices = resolveSchoolPublicServices(schoolId);
   const canAsk = mode === 'device' || Boolean(uid);
-  const timetableOwner = platformTimetable ? `nuni:${platformTimetable.accountId}` : `firebase:${uid}`;
+  const timetableOwner = platformTimetable
+    ? `nuni:${platformTimetable.accountId}`
+    : `firebase:${uid}`;
   const lastReply = messages.at(-1);
-  const hasClass = !!(lastReply?.savedClassRead ?? lastReply?.courseworkRead?.anchor)?.classes.length;
-  const reminderChoice = activeShortcut?.kind === 'coursework' && activeShortcut.choice && 'reminder' in activeShortcut.choice
-    ? activeShortcut.choice.reminder : undefined;
+  const hasClass = !!(lastReply?.savedClassRead ?? lastReply?.courseworkRead?.anchor)?.classes
+    .length;
+  const reminderChoice =
+    activeShortcut?.kind === 'coursework' &&
+    activeShortcut.choice &&
+    'reminder' in activeShortcut.choice
+      ? activeShortcut.choice.reminder
+      : undefined;
   const queryingGaps = activeShortcut?.kind === 'gap';
   const updatingReminder = reminderChoice === 'confirm' || reminderChoice === 'remove';
-  const queryingQueue = !!platformTimetable && taskProfile === 'teacher' && busy && !!teacherReviewRequest(pendingQuestion);
-  const queryingWork = !!platformTimetable && !workContext && (activeShortcut?.kind === 'coursework' || (!activeShortcut && !!classCourseworkQuestion(busy ? pendingQuestion : draft, hasClass)));
-  const queryingPublicCourses = !platformTimetable && mode === 'device' &&
+  const queryingQueue =
+    !!platformTimetable &&
+    taskProfile === 'teacher' &&
+    busy &&
+    !!teacherReviewRequest(pendingQuestion);
+  const queryingWork =
+    !!platformTimetable &&
+    !workContext &&
+    (activeShortcut?.kind === 'coursework' ||
+      (!activeShortcut && !!classCourseworkQuestion(busy ? pendingQuestion : draft, hasClass)));
+  const queryingPublicCourses =
+    !platformTimetable &&
+    mode === 'device' &&
     resolvePublicCourseAssistantIntent(busy ? pendingQuestion : draft, schoolId)?.kind === 'search';
   const quickActions = platformTimetable ? [] : getMobileQuickActions(draft);
   const currentSense = validCampusSenseSnapshot(sense, { uid, schoolId });
@@ -368,120 +767,225 @@ function AssistantConversation({
       inFlight.current = null;
     };
   }, []);
+  // Say so when a reply is slow; the client cannot see a real stage beyond this.
+  useEffect(() => {
+    if (!busy) {
+      setLongWait(false);
+      return;
+    }
+    const timer = setTimeout(() => setLongWait(true), LONG_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [busy]);
   const changesDuringRead = useRef<Map<string, string> | null>(null);
   useEffect(() => {
     if (!platformTimetable || workContext) return;
     return subscribeNuniAssignmentChanges(({ accountId, context, workspaceId, assignmentId }) => {
-      if (accountId !== platformTimetable.accountId || context !== platformContext || !platformTimetable.isCurrent()) return;
+      if (
+        accountId !== platformTimetable.accountId ||
+        context !== platformContext ||
+        !platformTimetable.isCurrent()
+      )
+        return;
       changesDuringRead.current?.set(workspaceId, assignmentId);
-      setMessages((previous) => previous.map((message) => {
-        const read = message.courseworkRead;
-        return read?.result.kind === 'assignments' && read.result.workspace.id === workspaceId
-          ? { ...message, courseworkRead: { ...read, changedAssignmentId: assignmentId } } : message;
-      }));
+      setMessages((previous) =>
+        previous.map((message) => {
+          const read = message.courseworkRead;
+          return read?.result.kind === 'assignments' && read.result.workspace.id === workspaceId
+            ? { ...message, courseworkRead: { ...read, changedAssignmentId: assignmentId } }
+            : message;
+        }),
+      );
     });
   }, [platformContext, platformTimetable, workContext]);
-  const current = () => mounted.current && isScopeCurrent() && (!platformTimetable || platformTimetable.isCurrent());
+  const current = () =>
+    mounted.current && isScopeCurrent() && (!platformTimetable || platformTimetable.isCurrent());
   const openWithContinuation = useAssistantContinuation(navigation, current);
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
     openWithContinuation(() => safeNavigate(navigation, route, params));
   const calendarContext = { uid, schoolId, platformTimetable, isCurrent: current };
-  const courseworkBatchChecks = useMemo(() => courseworkRequests && !workContext
-    ? createNuniCourseworkStudyBatchChecks(courseworkRequests) : undefined, [courseworkRequests, workContext]);
+  const courseworkBatchChecks = useMemo(
+    () =>
+      courseworkRequests && !workContext
+        ? createNuniCourseworkStudyBatchChecks(courseworkRequests)
+        : undefined,
+    [courseworkRequests, workContext],
+  );
   const calendarRecovery = useAssistantCalendarRecovery(calendarContext, (restored) => {
     if (!current()) return;
-    setMessages((previous) => previous.map((message) => {
-      let calendarTask = message.calendarTask;
-      let calendarBatch = message.calendarBatch;
-      if (calendarTask) {
-        calendarTask = restored.tasks.find((task) => task.proposal.mutationId === calendarTask!.proposal.mutationId) ?? calendarTask;
-        for (const batch of restored.batches) calendarTask = calendarTaskFromBatch(calendarTask, batch);
-        if (restored.error && calendarTask.state === 'verified') calendarTask = { ...calendarTask, checking: false,
-          warning: '這次重新載入未能核對行程，目前顯示先前回執與核對時間。' };
-      }
-      if (calendarBatch) {
-        calendarBatch = restored.batches.find((batch) => batch.plan.id === calendarBatch!.plan.id) ??
-          restored.tasks.reduce((batch, task) => updateAssistantCalendarBatchTask(batch, task), calendarBatch);
-        if (restored.error || restored.batchError) calendarBatch = { ...calendarBatch, state: 'paused', checking: false,
-          stop: { reason: 'unavailable', message: '重新載入時未能完整核對這份安排。請重新核對整份行程後再接續。' } };
-      }
-      return calendarTask === message.calendarTask && calendarBatch === message.calendarBatch
-        ? message : { ...message, calendarTask, calendarBatch };
-    }));
+    setMessages((previous) =>
+      previous.map((message) => {
+        let calendarTask = message.calendarTask;
+        let calendarBatch = message.calendarBatch;
+        if (calendarTask) {
+          calendarTask =
+            restored.tasks.find(
+              (task) => task.proposal.mutationId === calendarTask!.proposal.mutationId,
+            ) ?? calendarTask;
+          for (const batch of restored.batches)
+            calendarTask = calendarTaskFromBatch(calendarTask, batch);
+          if (restored.error && calendarTask.state === 'verified')
+            calendarTask = {
+              ...calendarTask,
+              checking: false,
+              warning: '這次重新載入未能核對行程，目前顯示先前回執與核對時間。',
+            };
+        }
+        if (calendarBatch) {
+          calendarBatch =
+            restored.batches.find((batch) => batch.plan.id === calendarBatch!.plan.id) ??
+            restored.tasks.reduce(
+              (batch, task) => updateAssistantCalendarBatchTask(batch, task),
+              calendarBatch,
+            );
+          if (restored.error || restored.batchError)
+            calendarBatch = {
+              ...calendarBatch,
+              state: 'paused',
+              checking: false,
+              stop: {
+                reason: 'unavailable',
+                message: '重新載入時未能完整核對這份安排。請重新核對整份行程後再接續。',
+              },
+            };
+        }
+        return calendarTask === message.calendarTask && calendarBatch === message.calendarBatch
+          ? message
+          : { ...message, calendarTask, calendarBatch };
+      }),
+    );
   });
-  const taskIsBusy = (task?: AssistantCalendarTask) => task?.state === 'saving' || task?.state === 'checking' ||
+  const taskIsBusy = (task?: AssistantCalendarTask) =>
+    task?.state === 'saving' ||
+    task?.state === 'checking' ||
     (task?.state === 'verified' && task.checking);
-  const batchIsBusy = (batch?: AssistantCalendarBatchView) => batch?.state === 'running' || batch?.checking;
-  const calendarBusy = studyBusy || calendarRecovery.loading || messages.some(({ calendarTask }) => taskIsBusy(calendarTask)) ||
-    calendarRecovery.tasks.some(taskIsBusy) || messages.some(({ calendarBatch }) => batchIsBusy(calendarBatch)) ||
+  const batchIsBusy = (batch?: AssistantCalendarBatchView) =>
+    batch?.state === 'running' || batch?.checking;
+  const calendarBusy =
+    studyBusy ||
+    calendarRecovery.loading ||
+    messages.some(({ calendarTask }) => taskIsBusy(calendarTask)) ||
+    calendarRecovery.tasks.some(taskIsBusy) ||
+    messages.some(({ calendarBatch }) => batchIsBusy(calendarBatch)) ||
     calendarRecovery.batches.some(batchIsBusy);
-  const changeCalendarTask = (task: AssistantCalendarTask, originalId = task.proposal.mutationId) => {
-    if (!current() || task.proposal.owner !== timetableOwner || task.proposal.schoolId !== schoolId) return;
+  const changeCalendarTask = (
+    task: AssistantCalendarTask,
+    originalId = task.proposal.mutationId,
+  ) => {
+    if (!current() || task.proposal.owner !== timetableOwner || task.proposal.schoolId !== schoolId)
+      return;
     calendarRecovery.updateTask(task, originalId);
-    setMessages((previous) => previous.map((entry) => ({ ...entry,
-      ...(entry.calendarTask && [originalId, task.proposal.mutationId].includes(entry.calendarTask.proposal.mutationId)
-        && sameAssistantCalendarOrigin(entry.calendarTask.proposal.origin, task.proposal.origin)
-        && (!task.proposal.origin || (entry.calendarTask.proposal.mutationId === task.proposal.mutationId &&
-          sameAssistantCalendarEvent(entry.calendarTask.proposal.event, task.proposal.event)))
-        ? { calendarTask: task } : {}),
-      ...(entry.calendarBatch ? { calendarBatch: updateAssistantCalendarBatchTask(entry.calendarBatch, task) } : {}),
-    })));
+    setMessages((previous) =>
+      previous.map((entry) => ({
+        ...entry,
+        ...(entry.calendarTask &&
+        [originalId, task.proposal.mutationId].includes(entry.calendarTask.proposal.mutationId) &&
+        sameAssistantCalendarOrigin(entry.calendarTask.proposal.origin, task.proposal.origin) &&
+        (!task.proposal.origin ||
+          (entry.calendarTask.proposal.mutationId === task.proposal.mutationId &&
+            sameAssistantCalendarEvent(entry.calendarTask.proposal.event, task.proposal.event)))
+          ? { calendarTask: task }
+          : {}),
+        ...(entry.calendarBatch
+          ? { calendarBatch: updateAssistantCalendarBatchTask(entry.calendarBatch, task) }
+          : {}),
+      })),
+    );
   };
   const changeCalendarBatch = (batch: AssistantCalendarBatchView, originalId = batch.plan.id) => {
-    if (!current() || batch.plan.owner !== timetableOwner || batch.plan.schoolId !== schoolId) return;
+    if (!current() || batch.plan.owner !== timetableOwner || batch.plan.schoolId !== schoolId)
+      return;
     calendarRecovery.updateBatch(batch, originalId);
-    setMessages((previous) => previous.map((entry) => ({ ...entry,
-      ...(entry.calendarTask ? { calendarTask: calendarTaskFromBatch(entry.calendarTask, batch) } : {}),
-      ...(entry.calendarBatch ? { calendarBatch: entry.calendarBatch.plan.id === originalId
-        ? (entry.calendarBatch.plan.kind || batch.plan.kind ? mergeCalendarBatchEvidence(entry.calendarBatch, batch) : batch)
-        : mergeCalendarBatchEvidence(entry.calendarBatch, batch) } : {}),
-    })));
+    setMessages((previous) =>
+      previous.map((entry) => ({
+        ...entry,
+        ...(entry.calendarTask
+          ? { calendarTask: calendarTaskFromBatch(entry.calendarTask, batch) }
+          : {}),
+        ...(entry.calendarBatch
+          ? {
+              calendarBatch:
+                entry.calendarBatch.plan.id === originalId
+                  ? entry.calendarBatch.plan.kind || batch.plan.kind
+                    ? mergeCalendarBatchEvidence(entry.calendarBatch, batch)
+                    : batch
+                  : mergeCalendarBatchEvidence(entry.calendarBatch, batch),
+            }
+          : {}),
+      })),
+    );
   };
-  const batchOperationIds = new Set([...calendarRecovery.batches, ...messages.flatMap((message) =>
-    message.calendarBatch ? [message.calendarBatch] : [])].flatMap((batch) => batch.steps.flatMap((step) =>
-    step.state === 'recorded' && sameAssistantCalendarEvent(step.event, step.task.proposal.event)
-      ? [step.task.proposal.mutationId] : [])));
+  const batchOperationIds = new Set(
+    [
+      ...calendarRecovery.batches,
+      ...messages.flatMap((message) => (message.calendarBatch ? [message.calendarBatch] : [])),
+    ].flatMap((batch) =>
+      batch.steps.flatMap((step) =>
+        step.state === 'recorded' &&
+        sameAssistantCalendarEvent(step.event, step.task.proposal.event)
+          ? [step.task.proposal.mutationId]
+          : [],
+      ),
+    ),
+  );
   const canSavePlans = !workContext && Boolean(uid || platformTimetable);
-  const savedPlanScope = useMemo(() => canSavePlans ? { owner: timetableOwner, schoolId } : null,
-    [canSavePlans, timetableOwner, schoolId]);
+  const savedPlanScope = useMemo(
+    () => (canSavePlans ? { owner: timetableOwner, schoolId } : null),
+    [canSavePlans, timetableOwner, schoolId],
+  );
   const savedPlans = useSavedCampusPlans(savedPlanScope, current);
-  const canStartPlanAction = () => current() && !lock.current && !syncLock.current &&
-    !studyLock.current && !calendarBusy;
+  const canStartPlanAction = () =>
+    current() && !lock.current && !syncLock.current && !studyLock.current && !calendarBusy;
   // Unsent reviews exist only in this thread. In-flight or uncertain writes must
   // keep their original confirmation/recheck controls until they are reconciled.
-  const pendingProfileAction = messages.some(({ calendarTask, calendarBatch }) =>
-    calendarTask?.state === 'review' || (calendarTask?.state === 'unknown' && calendarTask.reason === 'unavailable') ||
-    calendarBatch?.state === 'review' || calendarBatch?.state === 'paused');
+  const pendingProfileAction = messages.some(
+    ({ calendarTask, calendarBatch }) =>
+      calendarTask?.state === 'review' ||
+      (calendarTask?.state === 'unknown' && calendarTask.reason === 'unavailable') ||
+      calendarBatch?.state === 'review' ||
+      calendarBatch?.state === 'paused',
+  );
   const profileLocked = busy || syncBusy || calendarBusy || savedPlans.busy || pendingProfileAction;
   const selectProfile = (next: AssistantRoleProfileId) => {
     if (profileLocked || !canStartPlanAction()) return;
     onSelectProfile(next, draftRef.current);
   };
   const selectPanel = (next: AssistantPanel) => {
-    if (canStartPlanAction() && !savedPlans.busy) setPanel(next);
+    if (!canStartPlanAction() || savedPlans.busy) return false;
+    setPanel(next);
+    return true;
   };
-  useEffect(() => subscribeSavedCampusPlanInvalidation(() => {
-    if (!mounted.current || !isScopeCurrent()) return;
-    replanInFlight.current?.abort();
-    planStudyInFlight.current?.abort();
-    setOpenedSavedPlan(null);
-    setMessages((previous) => previous.map((message) => {
-      if (!message.planComparison) return message;
-      const reply = { ...message };
-      delete reply.planComparison;
-      delete reply.originalPlanId;
-      return reply;
-    }));
-  }), [isScopeCurrent]);
+  useEffect(
+    () =>
+      subscribeSavedCampusPlanInvalidation(() => {
+        if (!mounted.current || !isScopeCurrent()) return;
+        replanInFlight.current?.abort();
+        planStudyInFlight.current?.abort();
+        setOpenedSavedPlan(null);
+        setMessages((previous) =>
+          previous.map((message) => {
+            if (!message.planComparison) return message;
+            const reply = { ...message };
+            delete reply.planComparison;
+            delete reply.originalPlanId;
+            return reply;
+          }),
+        );
+      }),
+    [isScopeCurrent],
+  );
   useEffect(() => {
     if (platformTimetable) return;
     let active = true;
-    void getOnDeviceAssistantReadiness().then((state) => {
-      if (active && current()) setDeviceStatus(state);
-    }).catch(() => {
-      if (active && current()) setDeviceStatus(null);
-    });
-    return () => { active = false; };
+    void getOnDeviceAssistantReadiness()
+      .then((state) => {
+        if (active && current()) setDeviceStatus(state);
+      })
+      .catch(() => {
+        if (active && current()) setDeviceStatus(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [deviceCheck, platformTimetable]);
   const editDraft = (text: string) => {
     if (studyLock.current || calendarBusy) return;
@@ -494,8 +998,15 @@ function AssistantConversation({
     }
   };
   const recoverQuestion = () => {
-    if (!recoverableQuestion || !current() || lock.current || syncLock.current ||
-        studyLock.current || calendarBusy) return;
+    if (
+      !recoverableQuestion ||
+      !current() ||
+      lock.current ||
+      syncLock.current ||
+      studyLock.current ||
+      calendarBusy
+    )
+      return;
     const previousDraft = draftRef.current;
     draftRef.current = recoverableQuestion;
     setDraft(recoverableQuestion);
@@ -505,19 +1016,29 @@ function AssistantConversation({
     composerInput.current?.focus();
   };
   const changeMode = (next: CampusAssistantMode) => {
-    if (lock.current || syncLock.current || studyLock.current || calendarBusy || next === mode) return;
+    if (lock.current || syncLock.current || studyLock.current || calendarBusy || next === mode)
+      return;
     lastRevealed.current = -1;
+    latestTop.current = null;
     setMode(next);
     setPanel('chat');
     // Keep local task receipts and unknown operations when changing answer
     // modes. They are excluded from model history by askCampusAssistant.
-    setMessages((previous) => previous.filter((message, index) => message.calendarTask || message.calendarBatch ||
-      (message.role === 'user' && (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch))));
+    setMessages((previous) =>
+      previous.filter(
+        (message, index) =>
+          message.calendarTask ||
+          message.calendarBatch ||
+          (message.role === 'user' &&
+            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch)),
+      ),
+    );
     setError('');
     setActiveShortcut(null);
   };
   const progressFor = (controller: AbortController) => (progress: CampusSenseProgress) => {
-    if (current() && !controller.signal.aborted && inFlight.current === controller) setSyncProgress(progress);
+    if (current() && !controller.signal.aborted && inFlight.current === controller)
+      setSyncProgress(progress);
   };
   const cancelledSync = () => {
     setSenseError('已取消這次同步，未套用部分資料。先前摘要仍依原同步時間判定有效性。');
@@ -545,7 +1066,9 @@ function AssistantConversation({
         if (controller.signal.aborted) cancelledSync();
         else {
           setSense(null);
-          setSenseError('資料同步失敗。請確認帳號、學校權限與網路，再試一次；沒有使用舊資料冒充最新結果。');
+          setSenseError(
+            '資料同步失敗。請確認帳號、學校權限與網路，再試一次；沒有使用舊資料冒充最新結果。',
+          );
         }
       }
     } finally {
@@ -559,7 +1082,9 @@ function AssistantConversation({
   };
   const briefPlan = async (question: string, savedPlanId?: string) => {
     if (workContext || (!uid && !platformTimetable) || !canStartPlanAction()) return;
-    const original = savedPlanId ? savedPlans.plans.find((saved) => saved.id === savedPlanId) : undefined;
+    const original = savedPlanId
+      ? savedPlans.plans.find((saved) => saved.id === savedPlanId)
+      : undefined;
     if (savedPlanId && !original) {
       setError('原計畫已不在清單中，請重新開啟已儲存計畫。');
       return;
@@ -567,6 +1092,7 @@ function AssistantConversation({
     // Sign-out can revoke saved data before the account itself changes.
     const savedSession = original ? createSavedCampusPlanSession(current) : null;
     const planCurrent = () => current() && (!savedSession || savedSession());
+    haptics.commit();
     lock.current = true;
     syncLock.current = true;
     setBusy(true);
@@ -593,29 +1119,34 @@ function AssistantConversation({
           setSense(snapshot);
         } catch (syncError) {
           if (!planCurrent()) return;
-          if (controller.signal.aborted) { cancelledSync(); return; }
+          if (controller.signal.aborted) {
+            cancelledSync();
+            return;
+          }
           // A permission or contract failure revokes reliance on any prior summary.
           const transient = isTransientCampusSyncError(syncError);
           snapshot = transient ? validCampusSenseSnapshot(sense, { uid, schoolId }) : null;
           if (!snapshot) setSense(null);
-          setSenseError(snapshot
-            ? '校園連線失敗，改用先前已授權且未過期的摘要；這不是即時學校狀態。'
-            : transient
-              ? '校園連線失敗，改用手機已保存的個人課表；作業與公告沒有即時查證。'
-              : '校園權限或資料無法驗證，已捨棄校園摘要；僅能使用手機內已保存的個人課表。');
+          setSenseError(
+            snapshot
+              ? '校園連線失敗，改用先前已授權且未過期的摘要；這不是即時學校狀態。'
+              : transient
+                ? '校園連線失敗，改用手機已保存的個人課表；作業與公告沒有即時查證。'
+                : '校園權限或資料無法驗證，已捨棄校園摘要；僅能使用手機內已保存的個人課表。',
+          );
         }
       }
       if (!planCurrent() || controller.signal.aborted) return;
       setSyncBusy(false);
       setSyncProgress(null);
-      const next: CampusAssistantMessage[] = [
-        ...messages, { role: 'user', content: question },
-      ];
+      const next: CampusAssistantMessage[] = [...messages, { role: 'user', content: question }];
       // Reuse the phone's deterministic read-only tools before asking its GGUF.
       const reply = await askCampusAssistant({
         scope: { uid, schoolId },
         schoolName,
-        ...(platformTimetable ? { platformTimetable, taskProfile, courseworkRequests, awareness } : { senseSnapshot: snapshot }),
+        ...(platformTimetable
+          ? { platformTimetable, taskProfile, courseworkRequests, awareness }
+          : { senseSnapshot: snapshot }),
         messages: next,
         mode: 'device',
         isCurrent: planCurrent,
@@ -641,10 +1172,12 @@ function AssistantConversation({
             calendarTask: reply.calendarTask,
             calendarBatch: reply.calendarBatch,
             plan: reply.plan,
-            ...(original && reply.plan ? {
-              planComparison: compareCampusPlans(original.plan, reply.plan),
-              originalPlanId: original.id,
-            } : {}),
+            ...(original && reply.plan
+              ? {
+                  planComparison: compareCampusPlans(original.plan, reply.plan),
+                  originalPlanId: original.id,
+                }
+              : {}),
             localReads: reply.localReads,
             assignmentRead: reply.assignmentRead,
             savedClassRead: reply.savedClassRead,
@@ -660,8 +1193,11 @@ function AssistantConversation({
     } catch {
       if (planCurrent()) {
         if (platformTimetable) {
-          setError(controller.signal.aborted ? '已取消這次規劃，原計畫與進度仍保留。'
-            : '暫時無法整理這次計畫。請核對個人課表與 nuni 課程後再試一次。');
+          setError(
+            controller.signal.aborted
+              ? '已取消這次規劃，原計畫與進度仍保留。'
+              : '暫時無法整理這次計畫。請核對個人課表與 nuni 課程後再試一次。',
+          );
         } else if (!controller.signal.aborted) {
           setError('本機無法完成這次整理。請檢查已儲存課表或免費手機模型。');
         }
@@ -672,7 +1208,10 @@ function AssistantConversation({
       lock.current = false;
       syncLock.current = false;
       if (current()) {
-        if (controller.signal.aborted) setError(platformTimetable ? '已取消這次規劃，原計畫與進度仍保留。' : '已停止這次本地整理。');
+        if (controller.signal.aborted)
+          setError(
+            platformTimetable ? '已取消這次規劃，原計畫與進度仍保留。' : '已停止這次本地整理。',
+          );
         setBusy(false);
         setSyncBusy(false);
         setSyncProgress(null);
@@ -682,11 +1221,18 @@ function AssistantConversation({
 
   const startPlanStudy = async (source: NuniPlanAssignmentSource, question: string) => {
     const focusedNavigation = navigation as NuniPlanAssignmentNavigation | undefined;
-    if (workContext || !platformTimetable || !courseworkRequests || !canStartPlanAction() ||
-        focusedNavigation?.isFocused?.() === false) return;
+    if (
+      workContext ||
+      !platformTimetable ||
+      !courseworkRequests ||
+      !canStartPlanAction() ||
+      focusedNavigation?.isFocused?.() === false
+    )
+      return;
     const selected = { ...source };
     const controller = new AbortController();
     const savedSession = createSavedCampusPlanSession(current);
+    haptics.commit();
     lock.current = true;
     inFlight.current = controller;
     planStudyInFlight.current = controller;
@@ -694,31 +1240,50 @@ function AssistantConversation({
     setError('');
     setActiveShortcut({ kind: 'plan-study', source: selected, question });
     setPanel('chat');
-    const active = () => inFlight.current === controller && !controller.signal.aborted &&
-      current() && savedSession() && focusedNavigation?.isFocused?.() !== false;
+    const active = () =>
+      inFlight.current === controller &&
+      !controller.signal.aborted &&
+      current() &&
+      savedSession() &&
+      focusedNavigation?.isFocused?.() !== false;
     const unsubscribeBlur = focusedNavigation?.addListener?.('blur', () => controller.abort());
     try {
-      const result = await readNuniPlanCourseworkStudy({ source: selected,
-        context: { ...calendarContext, isCurrent: active }, transport: courseworkRequests,
-        signal: controller.signal });
+      const result = await readNuniPlanCourseworkStudy({
+        source: selected,
+        context: { ...calendarContext, isCurrent: active },
+        transport: courseworkRequests,
+        signal: controller.signal,
+      });
       if (!active()) return;
       if (result.kind !== 'ready') {
         setError(result.message);
         return;
       }
       const read = result.read;
-      if (read.anchor.owner !== timetableOwner || read.anchor.schoolId !== schoolId ||
-          read.result.kind !== 'assignments' || read.result.workspace.id !== selected.workspaceId ||
-          result.assignmentId !== selected.assignmentId ||
-          !read.result.assignments.some((item) => item.id === result.assignmentId)) {
+      if (
+        read.anchor.owner !== timetableOwner ||
+        read.anchor.schoolId !== schoolId ||
+        read.result.kind !== 'assignments' ||
+        read.result.workspace.id !== selected.workspaceId ||
+        result.assignmentId !== selected.assignmentId ||
+        !read.result.assignments.some((item) => item.id === result.assignmentId)
+      ) {
         setError('無法核對計畫中選取的原作業，請重新整理計畫。');
         return;
       }
-      setMessages((previous) => [...previous, { role: 'user', content: question }, {
-        role: 'assistant', source: 'device', tool: 'calendar-action',
-        content: '已重新核對這份作業，接著依目前課表與個人行程尋找準備時間。選定並確認後才會建立行程。',
-        courseworkRead: read, courseworkStudy: { assignmentIds: [result.assignmentId], suggestTime: true },
-      }]);
+      setMessages((previous) => [
+        ...previous,
+        { role: 'user', content: question },
+        {
+          role: 'assistant',
+          source: 'device',
+          tool: 'calendar-action',
+          content:
+            '已重新核對這份作業，接著依目前課表與個人行程尋找準備時間。選定並確認後才會建立行程。',
+          courseworkRead: read,
+          courseworkStudy: { assignmentIds: [result.assignmentId], suggestTime: true },
+        },
+      ]);
       setActiveShortcut(null);
     } catch {
       if (active()) setError('暫時無法核對這份作業，請重試，或先查看原作業。');
@@ -734,14 +1299,23 @@ function AssistantConversation({
     }
   };
 
-  const startPlanStudyBatch = async (sources: readonly NuniPlanAssignmentSource[],
-    question = `替選取的 ${sources.length} 份作業各安排 30 分鐘準備時間`) => {
+  const startPlanStudyBatch = async (
+    sources: readonly NuniPlanAssignmentSource[],
+    question = `替選取的 ${sources.length} 份作業各安排 30 分鐘準備時間`,
+  ) => {
     const focusedNavigation = navigation as NuniPlanAssignmentNavigation | undefined;
-    if (workContext || !platformTimetable || !courseworkRequests || !canStartPlanAction() ||
-        focusedNavigation?.isFocused?.() === false) return;
+    if (
+      workContext ||
+      !platformTimetable ||
+      !courseworkRequests ||
+      !canStartPlanAction() ||
+      focusedNavigation?.isFocused?.() === false
+    )
+      return;
     const selected = sources.map((source) => ({ ...source }));
     const controller = new AbortController();
     const savedSession = createSavedCampusPlanSession(current);
+    haptics.commit();
     lock.current = true;
     inFlight.current = controller;
     planStudyInFlight.current = controller;
@@ -749,25 +1323,45 @@ function AssistantConversation({
     setError('');
     setActiveShortcut({ kind: 'plan-study-batch', sources: selected, question });
     setPanel('chat');
-    const active = () => inFlight.current === controller && !controller.signal.aborted &&
-      current() && savedSession() && focusedNavigation?.isFocused?.() !== false;
+    const active = () =>
+      inFlight.current === controller &&
+      !controller.signal.aborted &&
+      current() &&
+      savedSession() &&
+      focusedNavigation?.isFocused?.() !== false;
     const unsubscribeBlur = focusedNavigation?.addListener?.('blur', () => controller.abort());
     try {
-      const result = await prepareNuniCourseworkStudyBatch({ sources: selected,
-        context: { ...calendarContext, isCurrent: active }, transport: courseworkRequests,
-        signal: controller.signal });
+      const result = await prepareNuniCourseworkStudyBatch({
+        sources: selected,
+        context: { ...calendarContext, isCurrent: active },
+        transport: courseworkRequests,
+        signal: controller.signal,
+      });
       if (!active()) return;
-      if (result.kind !== 'ready') { setError(result.message); return; }
-      if (result.batch.plan.owner !== timetableOwner || result.batch.plan.schoolId !== schoolId ||
-          result.batch.plan.kind !== 'coursework-study') {
+      if (result.kind !== 'ready') {
+        setError(result.message);
+        return;
+      }
+      if (
+        result.batch.plan.owner !== timetableOwner ||
+        result.batch.plan.schoolId !== schoolId ||
+        result.batch.plan.kind !== 'coursework-study'
+      ) {
         setError('無法核對這份準備安排的來源，請重新選取作業。');
         return;
       }
-      setMessages((previous) => [...previous, { role: 'user', content: question }, {
-        role: 'assistant', source: 'device', tool: 'calendar-action',
-        content: '已依作業期限、目前課表與個人行程整理整份準備安排。請核對下方各筆時間，確認後會逐筆建立並讀回結果。',
-        calendarBatch: result.batch,
-      }]);
+      setMessages((previous) => [
+        ...previous,
+        { role: 'user', content: question },
+        {
+          role: 'assistant',
+          source: 'device',
+          tool: 'calendar-action',
+          content:
+            '已依作業期限、目前課表與個人行程整理整份準備安排。請核對下方各筆時間，確認後會逐筆建立並讀回結果。',
+          calendarBatch: result.batch,
+        },
+      ]);
       setActiveShortcut(null);
     } catch {
       if (active()) setError('目前無法完整核對這組作業與準備時段，請稍後重新預覽。');
@@ -783,10 +1377,26 @@ function AssistantConversation({
     }
   };
 
-  const send = async (shortcut?: Exclude<AssistantShortcut, { kind: 'brief' | 'plan-study' | 'plan-study-batch' }>) => {
+  const send = async (
+    shortcut?: Exclude<AssistantShortcut, { kind: 'brief' | 'plan-study' | 'plan-study-batch' }>,
+  ) => {
     const question = shortcut?.question ?? draft.trim();
-    if ((!uid && mode === 'campus') || !question || lock.current || syncLock.current || studyLock.current || calendarBusy || !current()) return;
-    if (shortcut?.kind === 'selection' && shortcut.checkedAt !== validCampusSenseSnapshot(sense, { uid, schoolId })?.checkedAt) return;
+    if (
+      (!uid && mode === 'campus') ||
+      !question ||
+      lock.current ||
+      syncLock.current ||
+      studyLock.current ||
+      calendarBusy ||
+      !current()
+    )
+      return;
+    if (
+      shortcut?.kind === 'selection' &&
+      shortcut.checkedAt !== validCampusSenseSnapshot(sense, { uid, schoolId })?.checkedAt
+    )
+      return;
+    haptics.commit();
     lock.current = true;
     nearLatest.current = true;
     setShowJumpToLatest(false);
@@ -799,7 +1409,7 @@ function AssistantConversation({
     if (!shortcut) {
       draftRef.current = '';
       setDraft('');
-      setRecoverableQuestion((previous) => previous === question ? '' : previous);
+      setRecoverableQuestion((previous) => (previous === question ? '' : previous));
     }
     let answered = false;
     const controller = new AbortController();
@@ -809,16 +1419,24 @@ function AssistantConversation({
     const asked: CampusAssistantMessage = { role: 'user', content: question };
     const next = [...messages, asked];
     if (mode === 'campus') {
-      campusSessionId.current ??= typeof globalThis.crypto?.randomUUID === 'function'
-        ? globalThis.crypto.randomUUID()
-        : `campus-${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
+      campusSessionId.current ??=
+        typeof globalThis.crypto?.randomUUID === 'function'
+          ? globalThis.crypto.randomUUID()
+          : `campus-${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
     }
     try {
       const reply = await askCampusAssistant({
         scope: { uid, schoolId },
         schoolName,
-        ...(platformTimetable ? { platformTimetable, taskProfile, courseworkRequests, awareness,
-          ...(shortcut?.kind === 'coursework' && { courseworkChoice: shortcut.choice }) } : { senseSnapshot: currentSense }),
+        ...(platformTimetable
+          ? {
+              platformTimetable,
+              taskProfile,
+              courseworkRequests,
+              awareness,
+              ...(shortcut?.kind === 'coursework' && { courseworkChoice: shortcut.choice }),
+            }
+          : { senseSnapshot: currentSense }),
         messages: next,
         isCurrent: current,
         mode,
@@ -827,7 +1445,10 @@ function AssistantConversation({
           ? { sessionId: campusSessionId.current }
           : {}),
       });
-      const anchor = reply.classCalendarEvent ?? reply.classGapRead ?? (platformTimetable ? reply.savedClassRead ?? reply.courseworkRead?.anchor : undefined);
+      const anchor =
+        reply.classCalendarEvent ??
+        reply.classGapRead ??
+        (platformTimetable ? (reply.savedClassRead ?? reply.courseworkRead?.anchor) : undefined);
       if (anchor && (anchor.owner !== timetableOwner || anchor.schoolId !== schoolId)) {
         if (current()) setError('無法核對這筆課表，請再查一次。');
         return;
@@ -836,45 +1457,97 @@ function AssistantConversation({
         if (current()) setError('校園已變更，請重新查詢圖書館服務。');
         return;
       }
-      if (reply.academicRead && (reply.academicRead.owner !== timetableOwner || reply.academicRead.schoolId !== schoolId)) {
+      if (
+        reply.academicRead &&
+        (reply.academicRead.owner !== timetableOwner || reply.academicRead.schoolId !== schoolId)
+      ) {
         if (current()) setError('無法核對這筆成績的帳號與學校，請再查一次。');
         return;
       }
-      if (reply.courseworkList && (reply.courseworkList.owner !== timetableOwner || reply.courseworkList.schoolId !== schoolId)) {
+      if (
+        reply.courseworkList &&
+        (reply.courseworkList.owner !== timetableOwner ||
+          reply.courseworkList.schoolId !== schoolId)
+      ) {
         if (current()) setError('無法核對這份作業清單的帳號與學校，請重新查詢。');
         return;
       }
-      if (reply.calendarTask && (reply.calendarTask.proposal.owner !== timetableOwner || reply.calendarTask.proposal.schoolId !== schoolId)) {
+      if (
+        reply.calendarTask &&
+        (reply.calendarTask.proposal.owner !== timetableOwner ||
+          reply.calendarTask.proposal.schoolId !== schoolId)
+      ) {
         if (current()) setError('無法核對這份行程的帳號與學校，請再提供一次。');
         return;
       }
-      if (reply.calendarBatch && (reply.calendarBatch.plan.owner !== timetableOwner || reply.calendarBatch.plan.schoolId !== schoolId)) {
+      if (
+        reply.calendarBatch &&
+        (reply.calendarBatch.plan.owner !== timetableOwner ||
+          reply.calendarBatch.plan.schoolId !== schoolId)
+      ) {
         if (current()) setError('無法核對這份多筆行程的帳號與學校，請再提供一次。');
         return;
       }
       if (controller.signal.aborted && current()) {
-        setError(shortcut?.kind === 'gap' ? '已取消空堂查詢。' : platformTimetable ? '已取消查詢。' : queryingPublicCourses ? '已取消公開課程查詢。' : '已停止本機回答。');
+        setError(
+          shortcut?.kind === 'gap'
+            ? '已取消空堂查詢。'
+            : platformTimetable
+              ? '已取消查詢。'
+              : queryingPublicCourses
+                ? '已取消公開課程查詢。'
+                : '已停止本機回答。',
+        );
         return;
       }
       if (current()) {
         if (reply.calendarTask) calendarRecovery.updateTask(reply.calendarTask);
         if (reply.calendarBatch) calendarRecovery.updateBatch(reply.calendarBatch);
         const read = reply.courseworkRead;
-        const changed = read?.result.kind === 'assignments' && duringRead?.get(read.result.workspace.id);
+        const changed =
+          read?.result.kind === 'assignments' && duringRead?.get(read.result.workspace.id);
         setMessages((previous) => [
           ...previous.map((message) => {
             let nextMessage = message;
-            if (reply.calendarTask) nextMessage = { ...nextMessage,
-              ...(message.calendarTask?.proposal.mutationId === reply.calendarTask.proposal.mutationId
-                ? { calendarTask: reply.calendarTask } : {}),
-              ...(message.calendarBatch ? { calendarBatch: updateAssistantCalendarBatchTask(message.calendarBatch, reply.calendarTask) } : {}),
-            };
-            if (reply.calendarBatch) nextMessage = { ...nextMessage,
-              ...(message.calendarTask ? { calendarTask: calendarTaskFromBatch(message.calendarTask, reply.calendarBatch) } : {}),
-              ...(nextMessage.calendarBatch ? { calendarBatch: mergeCalendarBatchEvidence(nextMessage.calendarBatch, reply.calendarBatch) } : {}),
-            };
+            if (reply.calendarTask)
+              nextMessage = {
+                ...nextMessage,
+                ...(message.calendarTask?.proposal.mutationId ===
+                reply.calendarTask.proposal.mutationId
+                  ? { calendarTask: reply.calendarTask }
+                  : {}),
+                ...(message.calendarBatch
+                  ? {
+                      calendarBatch: updateAssistantCalendarBatchTask(
+                        message.calendarBatch,
+                        reply.calendarTask,
+                      ),
+                    }
+                  : {}),
+              };
+            if (reply.calendarBatch)
+              nextMessage = {
+                ...nextMessage,
+                ...(message.calendarTask
+                  ? {
+                      calendarTask: calendarTaskFromBatch(
+                        message.calendarTask,
+                        reply.calendarBatch,
+                      ),
+                    }
+                  : {}),
+                ...(nextMessage.calendarBatch
+                  ? {
+                      calendarBatch: mergeCalendarBatchEvidence(
+                        nextMessage.calendarBatch,
+                        reply.calendarBatch,
+                      ),
+                    }
+                  : {}),
+              };
             return nextMessage;
-          }), asked,
+          }),
+          asked,
           {
             role: 'assistant',
             content: reply.content,
@@ -907,14 +1580,20 @@ function AssistantConversation({
     } catch (failure) {
       if (current()) {
         if (shortcut?.kind === 'gap') {
-          setError(controller.signal.aborted ? '已取消空堂查詢。' : '暫時無法讀取手機課表，請再試一次。');
+          setError(
+            controller.signal.aborted ? '已取消空堂查詢。' : '暫時無法讀取手機課表，請再試一次。',
+          );
         } else if (platformTimetable) {
-          setError(controller.signal.aborted ? '已取消查詢。' : '暫時無法取得這次查詢，可以再試一次。');
+          setError(
+            controller.signal.aborted ? '已取消查詢。' : '暫時無法取得這次查詢，可以再試一次。',
+          );
         } else if (failure instanceof OnDeviceAssistantError) {
           if (failure.code === 'model-required') {
             setError('手機尚未下載 AI 模型，請先安裝免費模型。訊息已保留，不會自動改用雲端。');
           } else if (failure.code === 'native-unavailable') {
-            setError('目前 App 沒有本地推論引擎。請使用包含 llama.rn 的 iOS／Android 原生版本，Expo Go 不支援。');
+            setError(
+              '目前 App 沒有本地推論引擎。請使用包含 llama.rn 的 iOS／Android 原生版本，Expo Go 不支援。',
+            );
           } else if (failure.code === 'model-busy') {
             setError('手機 AI 正在執行其他任務或安裝模型；這次問題已保留，請稍後再送出。');
           } else if (failure.code === 'cancelled') {
@@ -925,9 +1604,13 @@ function AssistantConversation({
             setError('手機模型無法產生回答，請到模型管理頁確認模型是否已啟用。');
           }
         } else {
-          setError(queryingPublicCourses ? '公開課程暫時無法查詢，請確認網路後重試。問題已保留。' : mode === 'device'
-            ? '手機 AI 暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
-            : '校園即時查詢失敗，問題已保留。請確認登入與網路狀態。');
+          setError(
+            queryingPublicCourses
+              ? '公開課程暫時無法查詢，請確認網路後重試。問題已保留。'
+              : mode === 'device'
+                ? '手機 AI 暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
+                : '校園即時查詢失敗，問題已保留。請確認登入與網路狀態。',
+          );
         }
       }
     } finally {
@@ -948,22 +1631,49 @@ function AssistantConversation({
       }
     }
   };
-  const openAnnouncement = (item: CampusSenseSnapshot['announcements']['items'][number], checkedAt: string) => {
+  const openAnnouncement = (
+    item: CampusSenseSnapshot['announcements']['items'][number],
+    checkedAt: string,
+  ) => {
     if (!current() || lock.current || syncLock.current || !item.source) return;
     const verified = validCampusSenseSnapshot(latestSense.current, { uid, schoolId });
     if (verified?.checkedAt !== checkedAt || verified.announcements.status !== 'available') return;
-    const source = verified.announcements.items.find((row) => row.source?.kind === item.source?.kind &&
-      row.source?.id === item.source?.id && row.title === item.title)?.source;
+    const source = verified.announcements.items.find(
+      (row) =>
+        row.source?.kind === item.source?.kind &&
+        row.source?.id === item.source?.id &&
+        row.title === item.title,
+    )?.source;
     if (source) openServiceRoute('公告詳情', { id: source.id, sourceKind: source.kind, schoolId });
   };
   const scrollToEntry = (event: LayoutChangeEvent) => {
+    latestTop.current = event.nativeEvent.layout.y;
     if (!nearLatest.current) {
       setShowJumpToLatest(true);
       return;
     }
-    chatScroll.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 8), animated: false });
+    // The scroll animates past older content; that is not the reader leaving the latest reply.
+    autoScrollUntil.current = Date.now() + (reducedMotion ? 0 : AUTO_SCROLL_MS);
+    chatScroll.current?.scrollTo({
+      y: Math.max(0, event.nativeEvent.layout.y - 8),
+      animated: !reducedMotion,
+    });
   };
-  const onChatScrollPosition = (atLatest: boolean) => {
+  const jumpToLatest = () => {
+    nearLatest.current = true;
+    setShowJumpToLatest(false);
+    autoScrollUntil.current = Date.now() + (reducedMotion ? 0 : AUTO_SCROLL_MS);
+    chatScroll.current?.scrollToEnd({ animated: !reducedMotion });
+  };
+  const onChatScrollPosition = (atBottom: boolean, position?: { offsetY: number }) => {
+    // Reading the newest entry from its start is being at the latest reply, even when a long
+    // reply continues below the screen; only scrolling back above it offers the way back.
+    const atLatest =
+      atBottom ||
+      (latestTop.current !== null &&
+        position !== undefined &&
+        position.offsetY >= latestTop.current - 24);
+    if (!atLatest && Date.now() < autoScrollUntil.current) return;
     nearLatest.current = atLatest;
     setShowJumpToLatest(!atLatest);
   };
@@ -982,21 +1692,31 @@ function AssistantConversation({
     openServiceRoute(VERIFIED_SERVICE_ROUTES[route].route);
   };
   const savedPlanTools = canSavePlans ? (
-        <SavedCampusPlansPanel
-          key={openedSavedPlan?.request ?? 'saved-plans'}
-          initialExpandedId={openedSavedPlan?.id}
-          plans={savedPlans.plans}
-          loading={savedPlans.loading}
-          busy={busy || syncBusy || calendarBusy || savedPlans.busy}
-          error={savedPlans.error}
-          onRetry={() => { if (canStartPlanAction()) savedPlans.retry(); }}
-          onDelete={(id) => { if (canStartPlanAction()) void savedPlans.remove(id); }}
-          onToggleStep={(id, stepId, done) => { if (canStartPlanAction()) void savedPlans.toggle(id, stepId, done); }}
-          onReplan={(saved) => { if (current()) void briefPlan(saved.question, saved.id); }}
-          onOpenRoute={openPlanRoute}
-        />
-      ) : null;
-  const campusTools = platformTimetable ? savedPlanTools : (
+    <SavedCampusPlansPanel
+      key={openedSavedPlan?.request ?? 'saved-plans'}
+      initialExpandedId={openedSavedPlan?.id}
+      plans={savedPlans.plans}
+      loading={savedPlans.loading}
+      busy={busy || syncBusy || calendarBusy || savedPlans.busy}
+      error={savedPlans.error}
+      onRetry={() => {
+        if (canStartPlanAction()) savedPlans.retry();
+      }}
+      onDelete={(id) => {
+        if (canStartPlanAction()) void savedPlans.remove(id);
+      }}
+      onToggleStep={(id, stepId, done) => {
+        if (canStartPlanAction()) void savedPlans.toggle(id, stepId, done);
+      }}
+      onReplan={(saved) => {
+        if (current()) void briefPlan(saved.question, saved.id);
+      }}
+      onOpenRoute={openPlanRoute}
+    />
+  ) : null;
+  const campusTools = platformTimetable ? (
+    savedPlanTools
+  ) : (
     <>
       {savedPlanTools}
       <AssistantBlock
@@ -1034,7 +1754,8 @@ function AssistantConversation({
                 查課表、找已同步作業都能直接在手機上完成。可以先問「明天有哪些作業要交？」，再問「那下週呢？」。自由問答需下載免費模型。
               </Text>
               <Text style={{ color: aiTokens.muted, lineHeight: 21, fontSize: 12 }}>
-                也可以問「幫我查清大的資料庫課程」。公開開課資料會連網查詢，不需下載模型或使用付費 AI。
+                也可以問「幫我查清大的資料庫課程」。公開開課資料會連網查詢，不需下載模型或使用付費
+                AI。
               </Text>
               <AIButton
                 label={deviceStatus?.ready ? '管理手機 AI 模型' : '下載／管理免費 AI 模型'}
@@ -1051,12 +1772,19 @@ function AssistantConversation({
             </>
           ) : (
             <Text style={{ color: aiTokens.muted, lineHeight: 21, fontSize: 13 }}>
-              查詢官方校園資料需要網路及帳號權限，可能使用雲端 AI 資源。此模式不是純手機免費推論，也不會自動提交任何交易。
+              查詢官方校園資料需要網路及帳號權限，可能使用雲端 AI
+              資源。此模式不是純手機免費推論，也不會自動提交任何交易。
             </Text>
           )}
         </View>
       </AssistantBlock>
-      <LegacyAssignmentReminders key={`${uid}:${schoolId}`} uid={uid} schoolId={schoolId} snapshot={sense} isCurrent={current} />
+      <LegacyAssignmentReminders
+        key={`${uid}:${schoolId}`}
+        uid={uid}
+        schoolId={schoolId}
+        snapshot={sense}
+        isCurrent={current}
+      />
       {mode === 'device' ? (
         <CampusSenseDashboard
           snapshot={currentSense}
@@ -1072,15 +1800,27 @@ function AssistantConversation({
             cancelledSync();
           }}
           assignmentContext={{ userId: uid, schoolId, isCurrent: current, navigation }}
-          onOpenAnnouncement={navigation?.navigate && currentSense
-            ? (item) => openAnnouncement(item, currentSense.checkedAt) : undefined}
-          onOpenAnnouncements={navigation?.navigate ? () => {
-            if (current() && !lock.current && !syncLock.current) openServiceRoute('公告總覽');
-          } : undefined}
+          onOpenAnnouncement={
+            navigation?.navigate && currentSense
+              ? (item) => openAnnouncement(item, currentSense.checkedAt)
+              : undefined
+          }
+          onOpenAnnouncements={
+            navigation?.navigate
+              ? () => {
+                  if (current() && !lock.current && !syncLock.current) openServiceRoute('公告總覽');
+                }
+              : undefined
+          }
           onSync={() => void syncCampus()}
           onBrief={() => void briefPlan(TODAY_BRIEF)}
           onWeekBrief={() => void briefPlan(WEEK_BRIEF)}
-          onClear={() => { setSense(null); setSenseError(''); setActiveShortcut(null); setError(''); }}
+          onClear={() => {
+            setSense(null);
+            setSenseError('');
+            setActiveShortcut(null);
+            setError('');
+          }}
         />
       ) : null}
       <AssistantBlock>
@@ -1112,73 +1852,424 @@ function AssistantConversation({
       </AssistantBlock>
     </>
   );
+  // What the composer's action does right now. Only device answers can be stopped.
+  const stopLabel =
+    calendarBusy || (updatingReminder && busy) || !(busy && mode === 'device')
+      ? null
+      : syncBusy
+        ? '取消這次同步'
+        : platformTimetable && activeShortcut?.kind === 'brief'
+          ? '取消這次規劃'
+          : activeShortcut?.kind === 'plan-study-batch'
+            ? '取消整體準備安排'
+            : activeShortcut?.kind === 'plan-study'
+              ? '取消準備時間查詢'
+              : queryingQueue
+                ? '取消待批作業查詢'
+                : queryingWork
+                  ? '取消作業查詢'
+                  : queryingGaps
+                    ? '取消空堂查詢'
+                    : queryingPublicCourses
+                      ? '取消公開課程查詢'
+                      : '停止本機回答';
+  // The short verb shown on the composer control; the full label stays its spoken name.
+  const stopVerb = stopLabel?.startsWith('取消') ? '取消' : '停止';
+  const waitingLabel = calendarBusy
+    ? '核對行程中…'
+    : updatingReminder && busy
+      ? '處理提醒中…'
+      : busy && !stopLabel
+        ? '正在查詢…'
+        : null;
+  const retrying = !!error && !activeShortcut;
+  const canSend = !busy && !syncBusy && !!draft.trim();
+  const pendingTitle = updatingReminder
+    ? '正在處理作業提醒…'
+    : platformTimetable && activeShortcut?.kind === 'brief'
+      ? '正在整理學習計畫…'
+      : activeShortcut?.kind === 'plan-study-batch'
+        ? '正在核對作業並安排整體準備時間…'
+        : activeShortcut?.kind === 'plan-study'
+          ? '正在核對計畫中的作業…'
+          : queryingQueue
+            ? '正在核對授課權限與待批作業…'
+            : queryingWork
+              ? '正在核對課程與作業…'
+              : syncBusy
+                ? '正在同步校園資料…'
+                : queryingGaps
+                  ? '正在查手機課表的空堂…'
+                  : mode === 'device'
+                    ? '手機正在整理回答…'
+                    : '正在查詢校園資料…';
+  // Empty conversation. Each group keeps the conditions it had as a separate block.
+  const quietConversation = messages.length === 0 && !draft.trim() && !busy;
+  const offersCalendarExamples =
+    !workContext && !!(uid || platformTimetable) && quietConversation && !calendarBusy;
+  const offersClassChecks =
+    !workContext &&
+    panel === 'chat' &&
+    !!(uid || platformTimetable) &&
+    mode === 'device' &&
+    quietConversation &&
+    !calendarBusy &&
+    !error;
+  const offersTimetable = !!platformTimetable && !workContext && quietConversation && !error;
+  const offersQuestions = !platformTimetable && canAsk && quietConversation && !error;
+  const showsStarter =
+    offersCalendarExamples || offersClassChecks || offersTimetable || offersQuestions;
+  const starterList = (upcoming: boolean): Starter[] => {
+    const list: Starter[] = [];
+    if (offersClassChecks) {
+      for (const question of upcoming
+        ? ([NEXT_CLASS, CURRENT_CLASS] as const)
+        : ([CURRENT_CLASS, NEXT_CLASS] as const)) {
+        list.push({
+          label: question === CURRENT_CLASS ? '現在有課嗎？' : '查下一堂課',
+          group: 'timetable',
+          onPress: () => void send({ kind: 'class', question }),
+        });
+      }
+    }
+    if (offersQuestions && mode === 'campus') {
+      for (const question of ['這週有哪些校園活動？', '最近有哪些校園公告？']) {
+        list.push({ label: question, group: 'ask', onPress: () => editDraft(question) });
+      }
+    }
+    if (offersQuestions && mode === 'device') {
+      list.push({
+        label: '查看所有功能',
+        group: 'ask',
+        onPress: () => void send({ kind: 'services', question: '你能做什麼？' }),
+      });
+      for (const question of [
+        '請依手機儲存的課表整理學習安排',
+        ...(currentSense ? ['我還有哪些作業待交？'] : []),
+        '幫我把期末報告拆成可以完成的步驟',
+      ]) {
+        list.push({ label: question, group: 'ask', onPress: () => editDraft(question) });
+      }
+    }
+    if (offersClassChecks && schoolId) {
+      list.push({
+        label: '查今日空堂',
+        group: 'timetable',
+        disabled: syncBusy,
+        onPress: () => void send({ kind: 'gap', question: TODAY_GAPS }),
+      });
+    }
+    if (offersTimetable) {
+      list.push({
+        label: '查看完整課表',
+        group: 'timetable',
+        onPress: () => {
+          if (current()) openServiceRoute('PersonalTimetable');
+        },
+      });
+      list.push({
+        label: '匯入課表',
+        group: 'timetable',
+        onPress: () => {
+          if (current()) openServiceRoute('PersonalImport', { kind: 'timetable' });
+        },
+      });
+    }
+    if (offersClassChecks && (uid || platformTimetable)) {
+      list.push({
+        label: '整理今日重點',
+        group: 'plan',
+        disabled: busy || syncBusy || calendarBusy,
+        onPress: () => void briefPlan(TODAY_BRIEF),
+      });
+      list.push({
+        label: '規劃未來七天',
+        group: 'plan',
+        disabled: busy || syncBusy || calendarBusy,
+        onPress: () => void briefPlan(WEEK_BRIEF),
+      });
+    }
+    if (offersClassChecks && uid) {
+      const synced = currentSense?.announcements.status === 'available';
+      list.push({
+        label: synced ? '查今日公告' : '同步並查今日公告',
+        group: 'plan',
+        onPress: () =>
+          void (synced && currentSense
+            ? send({
+                kind: 'selection',
+                question: TODAY_ANNOUNCEMENTS,
+                checkedAt: currentSense.checkedAt,
+              })
+            : briefPlan(TODAY_ANNOUNCEMENTS)),
+      });
+    }
+    if (offersCalendarExamples) {
+      list.push({
+        label: '查今天有沒有行程撞課',
+        group: 'calendar',
+        onPress: () => editDraft(TODAY_CONFLICT_QUESTION),
+      });
+      list.push({
+        label: '查未來七天的行程撞課',
+        group: 'calendar',
+        onPress: () => editDraft(UPCOMING_CONFLICT_QUESTION),
+      });
+      list.push({
+        label: '填寫行程範例',
+        group: 'calendar',
+        onPress: () => editDraft('幫我明天 19:00 到 20:00 安排英文讀書'),
+      });
+      list.push({
+        label: '填寫多筆行程範例',
+        group: 'calendar',
+        onPress: () =>
+          editDraft(
+            '幫我安排以下行程：\n明天 19:00 到 20:00 英文讀書\n後天 18:00 到 19:00 資料庫複習',
+          ),
+      });
+    }
+    if (offersTimetable) {
+      list.push({
+        label: '查看所有功能',
+        group: 'ask',
+        onPress: () => void send({ kind: 'services', question: '你能做什麼？' }),
+      });
+    }
+    return list;
+  };
+  const starterGreeting =
+    mode === 'campus'
+      ? '想查哪些校園資訊？'
+      : uid || platformTimetable
+        ? '今天想先確認什麼？'
+        : '想先問什麼？';
+  const renderStarters = (upcoming: boolean) => (
+    <StarterSuggestions
+      starters={starterList(upcoming)}
+      more={moreStarters}
+      highlightFirst={!error}
+      planNote={
+        platformTimetable
+          ? '依這個帳號保存的課表安排時間，並連線核對已連結的 nuni 課堂作業。未連結或讀取不完整的部分會另外標示。'
+          : undefined
+      }
+      onToggleMore={() => {
+        animateNext();
+        setMoreStarters((value) => !value);
+      }}
+    />
+  );
   return (
     <AssistantConversationLayout
       title={workContext ? '工作助理' : platformTimetable ? '課業助理' : '校園助理'}
-      subtitle={schoolName + ' · ' + (workContext ? '個人工作安排' : platformTimetable ? 'nuni 個人課表' : mode === 'device' ? '手機本地' : '校園連線')}
-      panel={panel} onSelect={selectPanel} locked={busy || syncBusy || calendarBusy}
-      chatScroll={chatScroll} onChatScrollPosition={onChatScrollPosition}
+      subtitle={
+        schoolName +
+        ' · ' +
+        (workContext
+          ? '個人工作安排'
+          : platformTimetable
+            ? 'nuni 個人課表'
+            : mode === 'device'
+              ? '手機本地'
+              : '校園連線')
+      }
+      panel={panel}
+      onSelect={selectPanel}
+      locked={busy || syncBusy || calendarBusy}
+      chatScroll={chatScroll}
+      onChatScrollPosition={onChatScrollPosition}
       onBack={() => {
         inFlight.current?.abort();
         navigation?.goBack?.();
       }}
       tools={campusTools}
       toolsLabel={platformTimetable ? '已儲存計畫' : '校園工具'}
-      composer={canAsk ? (
-        <View style={{ backgroundColor: aiTokens.bg }}>
-          {showJumpToLatest ? (
-            <View style={{ alignItems: 'flex-end', paddingHorizontal: 12, paddingTop: 8 }}>
-              <AIButton label="回到最新回覆" variant="ghost" size="sm"
-                onPress={() => {
-                  nearLatest.current = true;
-                  setShowJumpToLatest(false);
-                  chatScroll.current?.scrollToEnd({ animated: true });
-                }} />
-            </View>
-          ) : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-            paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: aiTokens.border }}>
-          <TextInput
-            ref={composerInput}
-            accessibilityLabel="詢問校園助理"
-            value={draft} maxLength={1600} multiline editable={!studyBusy && !calendarBusy} onChangeText={editDraft}
-            placeholder={busy ? '可以先寫下一句，完成後再送出…' : workContext ? '想找哪天的工作空檔？' : platformTimetable ? '問課表、作業或安排這週…' : mode === 'device' ? '問課表、作業…' : '查校園資訊…'}
-            placeholderTextColor={aiTokens.muted}
-            style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 96, borderWidth: 1,
-              borderRadius: theme.radius.lg, borderColor: aiTokens.border, color: aiTokens.text,
-              backgroundColor: aiTokens.surface, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 }}
-          />
-          {calendarBusy ? <AIButton label="核對行程中…" size="sm" disabled /> : updatingReminder && busy ? <AIButton label="處理提醒中…" size="sm" disabled /> : busy && mode === 'device' ? (
-            <AIButton label={syncBusy ? '取消這次同步' : platformTimetable && activeShortcut?.kind === 'brief' ? '取消這次規劃'
-              : activeShortcut?.kind === 'plan-study-batch' ? '取消整體準備安排'
-              : activeShortcut?.kind === 'plan-study' ? '取消準備時間查詢'
-              : queryingQueue ? '取消待批作業查詢' : queryingWork ? '取消作業查詢' : queryingGaps ? '取消空堂查詢' : queryingPublicCourses ? '取消公開課程查詢' : '停止本機回答'} variant="ghost" size="sm"
-              onPress={() => inFlight.current?.abort()} />
-          ) : (
-            <AIButton label={busy ? '正在查詢…' : error && !activeShortcut ? '重試查詢' : '送出問題'}
-              size="sm" disabled={busy || syncBusy || !draft.trim()} onPress={() => void send()} />
-          )}
+      floating={
+        showJumpToLatest ? (
+          <FadeIn>
+            <ActionPressable
+              accessibilityRole="button"
+              accessibilityLabel="回到最新回覆"
+              onPress={jumpToLatest}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 16,
+                borderRadius: theme.radius.full,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: aiTokens.border,
+                backgroundColor: pressed ? aiTokens.panel : aiTokens.surface,
+                shadowColor: '#000000',
+                shadowOpacity: 0.12,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 2 },
+                elevation: 3,
+              })}
+            >
+              <Ionicons name="arrow-down" size={16} color={aiTokens.text} />
+              <Text style={{ color: aiTokens.text, fontSize: 14, fontWeight: '600' }}>
+                回到最新回覆
+              </Text>
+            </ActionPressable>
+          </FadeIn>
+        ) : null
+      }
+      composer={
+        canAsk ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-end',
+              gap: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              backgroundColor: aiTokens.bg,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderColor: aiTokens.border,
+            }}
+          >
+            <TextInput
+              ref={composerInput}
+              accessibilityLabel="詢問校園助理"
+              value={draft}
+              maxLength={1600}
+              multiline
+              editable={!studyBusy && !calendarBusy}
+              onChangeText={editDraft}
+              placeholder={
+                busy
+                  ? '可以先寫下一句，完成後再送出…'
+                  : workContext
+                    ? '想找哪天的工作空檔？'
+                    : platformTimetable
+                      ? '問課表、作業或安排這週…'
+                      : mode === 'device'
+                        ? '問課表、作業…'
+                        : '查校園資訊…'
+              }
+              placeholderTextColor={aiTokens.muted}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 44,
+                maxHeight: 120,
+                borderWidth: 1,
+                borderRadius: 22,
+                borderColor: aiTokens.border,
+                color: aiTokens.text,
+                backgroundColor: aiTokens.surface,
+                paddingHorizontal: 16,
+                paddingTop: 11,
+                paddingBottom: 11,
+                fontSize: 16,
+              }}
+            />
+            {stopLabel ? (
+              // While a device answer runs, the action becomes stop, named for what it stops.
+              <ActionPressable
+                accessibilityRole="button"
+                accessibilityLabel={stopLabel}
+                onPress={() => inFlight.current?.abort()}
+                style={({ pressed }) => ({
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 14,
+                  borderRadius: theme.radius.full,
+                  borderWidth: 1,
+                  borderColor: aiTokens.border,
+                  backgroundColor: pressed ? aiTokens.panel : aiTokens.surface,
+                })}
+              >
+                <Ionicons name="stop" size={12} color={aiTokens.text} />
+                {/* The short visible verb is part of the spoken name (label in name). */}
+                <Text style={{ color: aiTokens.text, fontSize: 15, fontWeight: '600' }}>
+                  {stopVerb}
+                </Text>
+              </ActionPressable>
+            ) : waitingLabel ? (
+              // Nothing to stop here. Stay still: the conversation or the card already
+              // shows the moving indicator, and two at once compete for attention.
+              <View
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={waitingLabel}
+                accessibilityState={{ disabled: true, busy: true }}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: aiTokens.panel,
+                }}
+              >
+                <Ionicons name="ellipsis-horizontal" size={20} color={aiTokens.textSecondary} />
+              </View>
+            ) : (
+              <ActionPressable
+                accessibilityRole="button"
+                accessibilityLabel={retrying ? '重試查詢' : '送出問題'}
+                accessibilityState={{ disabled: !canSend }}
+                disabled={!canSend}
+                onPress={() => void send()}
+                style={({ pressed }) => ({
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: !canSend
+                    ? aiTokens.panel
+                    : pressed
+                      ? theme.colors.accentHover
+                      : aiTokens.ai,
+                })}
+              >
+                <Ionicons
+                  name={retrying ? 'refresh' : 'arrow-up'}
+                  size={20}
+                  color={canSend ? theme.colors.onAccent : theme.colors.disabledText}
+                />
+              </ActionPressable>
+            )}
           </View>
-        </View>
-      ) : null}
+        ) : null
+      }
     >
       {initialDraftBlocked && !draft.trim() && !messages.length ? (
         <AssistantBlock title="請重新帶入問題">
           <Text style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 23 }}>
             帳號或學校已更新，請重新選擇用法，或直接輸入新問題。
           </Text>
-          <AIButton label="重新探索用法" variant="ghost" onPress={() => safeNavigate(navigation, 'Explore')} />
+          <AIButton
+            label="重新探索用法"
+            variant="ghost"
+            onPress={() => safeNavigate(navigation, 'Explore')}
+          />
         </AssistantBlock>
       ) : null}
       {platformTimetable ? (
-        <AssistantWorkContextPicker profileId={taskProfile} disabled={profileLocked}
-          onChange={selectProfile} onExample={editDraft}
-          showExamples={!messages.length && !draft.trim() && !profileLocked} />
+        <AssistantWorkContextPicker
+          profileId={taskProfile}
+          disabled={profileLocked}
+          onChange={selectProfile}
+          onExample={editDraft}
+          showExamples={!messages.length && !draft.trim() && !profileLocked}
+        />
       ) : null}
       {canSavePlans && savedPlans.plans.length > 0 ? (
         <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
-          <AIButton label={`繼續已儲存的計畫（${savedPlans.plans.length}）`} variant="ghost"
-            disabled={busy || syncBusy || calendarBusy || savedPlans.busy} onPress={() => selectPanel('tools')} />
+          <AIButton
+            label={`繼續已儲存的計畫（${savedPlans.plans.length}）`}
+            variant="ghost"
+            disabled={busy || syncBusy || calendarBusy || savedPlans.busy}
+            onPress={() => selectPanel('tools')}
+          />
         </View>
       ) : null}
       {!uid && mode === 'campus' && (
@@ -1187,453 +2278,773 @@ function AssistantConversation({
         </AssistantBlock>
       )}
       <AssistantCalendarRecovery
-        tasks={calendarRecovery.tasks.filter((task) => !batchOperationIds.has(task.proposal.mutationId) &&
-          !messages.some((message) => message.calendarTask?.proposal.mutationId === task.proposal.mutationId))}
-        loading={calendarRecovery.loading} error={calendarRecovery.error}
-        context={calendarContext} navigation={navigation} disabled={busy || syncBusy || calendarBusy}
-        onRetry={() => { if (!busy && !syncBusy && !calendarBusy && current()) void calendarRecovery.reload(); }}
-        onChange={changeCalendarTask} />
+        tasks={calendarRecovery.tasks.filter(
+          (task) =>
+            !batchOperationIds.has(task.proposal.mutationId) &&
+            !messages.some(
+              (message) => message.calendarTask?.proposal.mutationId === task.proposal.mutationId,
+            ),
+        )}
+        loading={calendarRecovery.loading}
+        error={calendarRecovery.error}
+        context={calendarContext}
+        navigation={navigation}
+        disabled={busy || syncBusy || calendarBusy}
+        onRetry={() => {
+          if (!busy && !syncBusy && !calendarBusy && current()) void calendarRecovery.reload();
+        }}
+        onChange={changeCalendarTask}
+      />
       <AssistantCalendarBatchRecovery
-        batches={calendarRecovery.batches.filter((batch) => !workContext && !messages.some((message) => message.calendarBatch?.plan.id === batch.plan.id))}
-        error={calendarRecovery.batchError} context={calendarContext} navigation={navigation}
+        batches={calendarRecovery.batches.filter(
+          (batch) =>
+            !workContext &&
+            !messages.some((message) => message.calendarBatch?.plan.id === batch.plan.id),
+        )}
+        error={calendarRecovery.batchError}
+        context={calendarContext}
+        navigation={navigation}
         disabled={busy || syncBusy || calendarBusy}
         sourceChecks={courseworkBatchChecks}
-        onRetry={() => { if (!busy && !syncBusy && !calendarBusy && current()) void calendarRecovery.reload(); }}
-        onChange={changeCalendarBatch} />
-      {!workContext && (uid || platformTimetable) && messages.length === 0 && !busy && !calendarBusy && !draft.trim() ? (
-        <AssistantBlock title="安排個人行程">
-          <AIButton label="查今天有沒有行程撞課" variant="ghost" onPress={() => editDraft(TODAY_CONFLICT_QUESTION)} />
-          <AIButton label="填寫行程範例" variant="ghost" onPress={() => editDraft('幫我明天 19:00 到 20:00 安排英文讀書')} />
-          <AIButton label="填寫多筆行程範例" variant="ghost" onPress={() => editDraft('幫我安排以下行程：\n明天 19:00 到 20:00 英文讀書\n後天 18:00 到 19:00 資料庫複習')} />
+        onRetry={() => {
+          if (!busy && !syncBusy && !calendarBusy && current()) void calendarRecovery.reload();
+        }}
+        onChange={changeCalendarBatch}
+      />
+      {showsStarter ? (
+        <AssistantBlock divider={false}>
+          <Text
+            accessibilityRole="header"
+            style={{ color: aiTokens.text, fontSize: 22, lineHeight: 30, fontWeight: '700' }}
+          >
+            {starterGreeting}
+          </Text>
+          {offersClassChecks ? (
+            <AssistantClassNowHint
+              uid={uid}
+              schoolId={schoolId}
+              platformTimetable={platformTimetable}
+            >
+              {(upcoming) => <View style={{ marginTop: 8 }}>{renderStarters(upcoming)}</View>}
+            </AssistantClassNowHint>
+          ) : (
+            renderStarters(false)
+          )}
         </AssistantBlock>
       ) : null}
-      {!workContext && panel === 'chat' && (uid || platformTimetable) && mode === 'device' && messages.length === 0 && !busy && !calendarBusy && !error && !draft.trim() ? (
-        <AssistantBlock title={platformTimetable ? '我的上課安排' : '我的課業安排'}>
-          <AssistantClassNowHint uid={uid} schoolId={schoolId} platformTimetable={platformTimetable}>
-            {(upcoming) => (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-                {(upcoming ? [NEXT_CLASS, CURRENT_CLASS] as const : [CURRENT_CLASS, NEXT_CLASS] as const).map((question, order) => (
-                  <AIButton key={question} label={question === CURRENT_CLASS ? '現在有課嗎？' : '查下一堂課'}
-                    variant={order === 0 ? 'primary' : 'ghost'} onPress={() => void send({ kind: 'class', question })} />
-                ))}
-                {!!schoolId && <AIButton label="查今日空堂" variant="ghost" disabled={syncBusy}
-                  onPress={() => void send({ kind: 'gap', question: TODAY_GAPS })} />}
-                {uid ? <>
-                  <AIButton label="整理今日重點" variant="ghost" onPress={() => void briefPlan(TODAY_BRIEF)} />
-                  <AIButton label="規劃未來七天" variant="ghost" onPress={() => void briefPlan(WEEK_BRIEF)} />
-                  <AIButton label={currentSense?.announcements.status === 'available' ? '查今日公告' : '同步並查今日公告'}
-                    variant="ghost" onPress={() => void (currentSense?.announcements.status === 'available'
-                      ? send({ kind: 'selection', question: TODAY_ANNOUNCEMENTS, checkedAt: currentSense.checkedAt })
-                      : briefPlan(TODAY_ANNOUNCEMENTS))} />
-                </> : null}
-              </View>
-            )}
-          </AssistantClassNowHint>
-          {platformTimetable ? (
-            <NuniStudyPlanActions disabled={busy || syncBusy || calendarBusy}
-              onToday={() => void briefPlan(TODAY_BRIEF)} onWeek={() => void briefPlan(WEEK_BRIEF)} />
-          ) : null}
-        </AssistantBlock>
-      ) : null}
-      {platformTimetable && !workContext && messages.length === 0 && !draft.trim() && !busy && !error ? (
-        <AssistantBlock title="我的課表">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <AIButton label="查看完整課表" variant="ghost" onPress={() => current() && openServiceRoute('PersonalTimetable')} />
-            <AIButton label="匯入課表" variant="ghost" onPress={() => current() && openServiceRoute('PersonalImport', { kind: 'timetable' })} />
-            <AIButton label="查看所有功能" variant="ghost" onPress={() => void send({ kind: 'services', question: '你能做什麼？' })} />
-          </View>
-        </AssistantBlock>
-      ) : null}
-      {!platformTimetable && canAsk && messages.length === 0 && !draft.trim() && !busy && !error ? (
-        <AssistantBlock>
-          <View style={{ gap: 6 }}>
-            <AIButton label="查看所有功能" variant="ghost" size="sm"
-              style={{ alignSelf: 'stretch' }} onPress={() => void send({ kind: 'services', question: '你能做什麼？' })} />
-            {(mode === 'device'
-              ? ['請依手機儲存的課表整理學習安排', ...(currentSense ? ['我還有哪些作業待交？'] : []),
-                '幫我把期末報告拆成可以完成的步驟']
-              : ['這週有哪些校園活動？', '最近有哪些校園公告？']
-            ).map((question) => (
-              <AIButton key={question} label={question} variant="ghost" size="sm"
-                style={{ alignSelf: 'stretch' }} onPress={() => editDraft(question)} />
-            ))}
-          </View>
-        </AssistantBlock>
-      ) : null}
-      {messages.map((message, index) => message.role === 'user' ? (
-        <View key={index} style={{ alignSelf: 'flex-end', maxWidth: '85%', marginRight: 16,
-          marginTop: 16, marginBottom: 8, paddingVertical: 8, paddingHorizontal: 12,
-          borderRadius: theme.radius.lg, backgroundColor: aiTokens.panel }}>
-          <Text style={{ color: aiTokens.textSecondary, fontSize: 12 }}>你的問題</Text>
-          <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>{message.content}</Text>
-        </View>
-      ) : message.classGapRead ? (
-        <View key={index} onLayout={(event) => revealReply(index, event)}>
-          <ClassGapReplyCard query={message.classGapRead} content={message.content}
-            latest={index === messages.length - 1} busy={busy || syncBusy || calendarBusy}
-            onAsk={(question) => void send({ kind: 'gap', question })}
-            onOpenTimetable={navigation?.navigate
-              ? () => { if (current()) openServiceRoute('PersonalTimetable'); } : undefined} />
-        </View>
-      ) : (
-        <View key={index} onLayout={(event) => revealReply(index, event)}>
-          <AssistantBlock title={message.courseworkStudy ? '作業準備行程' : message.calendarBatch ? '多筆個人行程' : message.tool === 'calendar-action' ? '個人行程'
-            : message.tool === 'teaching-review-queue' ? '授課作業待批概況'
-            : message.tool === 'class-calendar' ? '今天的課表與行程'
-            : message.tool === 'saved-academics' ? '成績與學分紀錄'
-            : message.serviceSelection ? '功能入口'
-            : message.courseworkRead ? courseworkReplyTitle(message.courseworkRead)
-            : message.courseworkList ? '待交作業'
-            : message.libraryDirectory ? '圖書館服務' : message.tool === 'public-course-catalog' ? '公開開課查詢'
-            : message.tool === 'school-directory' ? '學校聯絡資訊' : message.announcementRead ? '校園公告'
-            : message.savedClassRead ? savedClassReplyTitle(message.savedClassRead) : message.localReads?.length ? '手機工具查詢' : message.plan ? '校園行動計畫' : workContext ? '工作助理回覆' : message.tool ? '手機離線工具' : platformTimetable ? '課表助理' : message.source === 'device' ? '手機本地 AI' : '校園即時助理'}>
-            {message.libraryDirectory ? (
-              <View style={{ gap: 8 }}>
-                <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>{message.content}</Text>
-                <OfficialLibraryReply directory={message.libraryDirectory} disabled={busy || syncBusy} isCurrent={current} />
-              </View>
-            ) : message.publicCourseRead && !platformTimetable ? (
-              <PublicCourseAssistantReply read={message.publicCourseRead} content={message.content}
-                disabled={busy || syncBusy}
-                onOpenCatalog={typeof navigation?.navigate === 'function' ? () => {
-                  const read = message.publicCourseRead;
-                  if (!current() || lock.current || syncLock.current || !read) return;
-                  openServiceRoute('CourseCatalog', {
-                    publicSchoolId: read.schoolId, filter: { keyword: read.query, ...read.filters }, autoSearch: true,
-                  });
-                } : undefined} />
-            ) : platformTimetable && message.courseworkRead && message.courseworkStudy ? (
-              <View style={{ gap: 10 }}>
-                <Text style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>{message.content}</Text>
-                <NuniCourseworkStudyAction read={message.courseworkRead}
-                  assignmentIds={message.courseworkStudy.assignmentIds} initialTime={message.courseworkStudy.time}
-                  suggestTime={message.courseworkStudy.suggestTime}
-                  suggestDate={message.courseworkStudy.suggestDate}
-                  context={calendarContext} requests={courseworkRequests}
-                  task={message.calendarTask} sourceCheckedAt={message.courseworkStudyCheckedAt}
-                  latest={index === messages.length - 1} disabled={busy || syncBusy || calendarBusy}
-                  onBusyChange={(value) => {
-                    studyLock.current = value;
-                    if (current()) setStudyBusy(value);
-                  }}
-                  onRefresh={() => void send({ kind: 'coursework', question: '重新查詢這門課的作業' })}
-                  onOpenAssignment={(workspaceId, assignmentId) => {
-                    if (current()) openServiceRoute('NuniWorkspace', {
-                      tab: 'courses', workspaceId, assignmentId, assistantAccountId: platformTimetable.accountId,
+      {messages.map((message, index) =>
+        message.role === 'user' ? (
+          <UserBubble key={index} content={message.content} />
+        ) : message.classGapRead ? (
+          <ReplyEntrance key={index} onLayout={(event) => revealReply(index, event)}>
+            <ClassGapReplyCard
+              query={message.classGapRead}
+              content={message.content}
+              latest={index === messages.length - 1}
+              busy={busy || syncBusy || calendarBusy}
+              onAsk={(question) => void send({ kind: 'gap', question })}
+              onOpenTimetable={
+                navigation?.navigate
+                  ? () => {
+                      if (current()) openServiceRoute('PersonalTimetable');
+                    }
+                  : undefined
+              }
+            />
+          </ReplyEntrance>
+        ) : (
+          <ReplyEntrance key={index} onLayout={(event) => revealReply(index, event)}>
+            {/* Typed replies keep a quiet label naming what was read; a plain answer needs none. */}
+            <AssistantBlock
+              divider={false}
+              title={
+                message.courseworkStudy
+                  ? '作業準備行程'
+                  : message.calendarBatch
+                    ? '多筆個人行程'
+                    : message.tool === 'calendar-action'
+                      ? '個人行程'
+                      : message.tool === 'teaching-review-queue'
+                        ? '授課作業待批概況'
+                        : message.tool === 'class-calendar'
+                          ? '今天的課表與行程'
+                          : message.tool === 'saved-academics'
+                            ? '成績與學分紀錄'
+                            : message.serviceSelection
+                              ? '功能入口'
+                              : message.courseworkRead
+                                ? courseworkReplyTitle(message.courseworkRead)
+                                : message.courseworkList
+                                  ? '待交作業'
+                                  : message.libraryDirectory
+                                    ? '圖書館服務'
+                                    : message.tool === 'public-course-catalog'
+                                      ? '公開開課查詢'
+                                      : message.tool === 'school-directory'
+                                        ? '學校聯絡資訊'
+                                        : message.announcementRead
+                                          ? '校園公告'
+                                          : message.savedClassRead
+                                            ? savedClassReplyTitle(message.savedClassRead)
+                                            : message.localReads?.length
+                                              ? '手機工具查詢'
+                                              : message.plan
+                                                ? '校園行動計畫'
+                                                : !workContext && message.tool
+                                                  ? '手機離線工具'
+                                                  : undefined
+              }
+            >
+              {message.libraryDirectory ? (
+                <View style={{ gap: 8 }}>
+                  <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>
+                    {message.content}
+                  </Text>
+                  <OfficialLibraryReply
+                    directory={message.libraryDirectory}
+                    disabled={busy || syncBusy}
+                    isCurrent={current}
+                  />
+                </View>
+              ) : message.publicCourseRead && !platformTimetable ? (
+                <PublicCourseAssistantReply
+                  read={message.publicCourseRead}
+                  content={message.content}
+                  disabled={busy || syncBusy}
+                  onOpenCatalog={
+                    typeof navigation?.navigate === 'function'
+                      ? () => {
+                          const read = message.publicCourseRead;
+                          if (!current() || lock.current || syncLock.current || !read) return;
+                          openServiceRoute('CourseCatalog', {
+                            publicSchoolId: read.schoolId,
+                            filter: { keyword: read.query, ...read.filters },
+                            autoSearch: true,
+                          });
+                        }
+                      : undefined
+                  }
+                />
+              ) : platformTimetable && message.courseworkRead && message.courseworkStudy ? (
+                <View style={{ gap: 10 }}>
+                  <Text style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>
+                    {message.content}
+                  </Text>
+                  <NuniCourseworkStudyAction
+                    read={message.courseworkRead}
+                    assignmentIds={message.courseworkStudy.assignmentIds}
+                    initialTime={message.courseworkStudy.time}
+                    suggestTime={message.courseworkStudy.suggestTime}
+                    suggestDate={message.courseworkStudy.suggestDate}
+                    context={calendarContext}
+                    requests={courseworkRequests}
+                    task={message.calendarTask}
+                    sourceCheckedAt={message.courseworkStudyCheckedAt}
+                    latest={index === messages.length - 1}
+                    disabled={busy || syncBusy || calendarBusy}
+                    onBusyChange={(value) => {
+                      studyLock.current = value;
+                      if (current()) setStudyBusy(value);
+                    }}
+                    onRefresh={() =>
+                      void send({ kind: 'coursework', question: '重新查詢這門課的作業' })
+                    }
+                    onOpenAssignment={(workspaceId, assignmentId) => {
+                      if (current())
+                        openServiceRoute('NuniWorkspace', {
+                          tab: 'courses',
+                          workspaceId,
+                          assignmentId,
+                          assistantAccountId: platformTimetable.accountId,
+                        });
+                    }}
+                    onRecheckOperations={() => {
+                      if (!busy && !syncBusy && !studyLock.current && !calendarBusy && current())
+                        void calendarRecovery.reload();
+                    }}
+                    onTask={(task, sourceCheckedAt, assignmentId) => {
+                      if (
+                        !current() ||
+                        task.proposal.owner !== timetableOwner ||
+                        task.proposal.schoolId !== schoolId
+                      )
+                        return;
+                      changeCalendarTask(task);
+                      setMessages((previous) =>
+                        previous.map((entry, entryIndex) =>
+                          entryIndex === index
+                            ? {
+                                ...entry,
+                                calendarTask: task,
+                                courseworkStudyCheckedAt: sourceCheckedAt,
+                                ...(entry.courseworkStudy &&
+                                  assignmentId && {
+                                    courseworkStudy: {
+                                      ...entry.courseworkStudy,
+                                      assignmentIds: [assignmentId],
+                                    },
+                                  }),
+                              }
+                            : entry,
+                        ),
+                      );
+                    }}
+                  />
+                </View>
+              ) : platformTimetable && message.courseworkRead ? (
+                <NuniCourseworkReply
+                  read={message.courseworkRead}
+                  latest={index === messages.length - 1}
+                  busy={busy || syncBusy || calendarBusy}
+                  onSelect={(choice, label) =>
+                    void send({ kind: 'coursework', choice, question: label })
+                  }
+                  onAsk={(question) => void send({ kind: 'coursework', question })}
+                  onRetry={() => void send({ kind: 'coursework', question: CLASS_WORK })}
+                  onCheckClass={() =>
+                    void send({
+                      kind: 'class',
+                      question: message.courseworkRead?.anchor.currentAt
+                        ? CURRENT_CLASS
+                        : NEXT_CLASS,
+                    })
+                  }
+                  onLink={() =>
+                    current() && openServiceRoute('PersonalImport', { kind: 'timetable' })
+                  }
+                  onOpen={(workspaceId, assignmentId) => {
+                    if (
+                      !current() ||
+                      !openServiceRoute('NuniWorkspace', {
+                        tab: 'courses',
+                        workspaceId,
+                        assignmentId,
+                        assistantAccountId: platformTimetable.accountId,
+                      })
+                    )
+                      return;
+                    setMessages((previous) => {
+                      const entry = previous[index];
+                      const read = entry?.courseworkRead;
+                      if (read?.result.kind !== 'assignments') return previous;
+                      if (index === previous.length - 1)
+                        return [
+                          ...previous.slice(0, index),
+                          {
+                            ...entry,
+                            courseworkRead: { ...read, openedAssignmentId: assignmentId },
+                          },
+                        ];
+                      const resumed = resumeOpenedCoursework(previous, read, assignmentId);
+                      const item = read.result.assignments.find((row) => row.id === assignmentId);
+                      if (!item || !resumed) return previous;
+                      return [
+                        ...previous,
+                        { role: 'user', content: `查看作業：${item.title}` },
+                        {
+                          role: 'assistant',
+                          source: 'device',
+                          tool: 'saved-timetable',
+                          content: resumed.view?.message ?? '請重新核對這份作業。',
+                          courseworkRead: resumed,
+                        },
+                      ];
                     });
                   }}
-                  onRecheckOperations={() => {
-                    if (!busy && !syncBusy && !studyLock.current && !calendarBusy && current()) void calendarRecovery.reload();
+                />
+              ) : message.savedClassRead ? (
+                <SavedClassReplyCard
+                  classes={message.savedClassRead.classes}
+                  updatedAt={message.savedClassRead.updatedAt}
+                  focus={message.savedClassRead.focus}
+                  currentAt={message.savedClassRead.currentAt}
+                  disabled={busy || syncBusy || !navigation?.navigate}
+                  onOpen={(item) => {
+                    const read = message.savedClassRead;
+                    if (
+                      !current() ||
+                      !read ||
+                      read.uid !== uid ||
+                      read.schoolId !== schoolId ||
+                      (platformTimetable && read.owner !== timetableOwner)
+                    )
+                      return;
+                    openServiceRoute('PersonalTimetable', {
+                      schoolId,
+                      courseId: item.courseId,
+                      date: item.date,
+                      term: item.term,
+                      startAt: Date.parse(`${item.date}T${item.startTime}:00+08:00`),
+                      reminderScope: JSON.stringify({ owner: timetableOwner, schoolId }),
+                    });
                   }}
-                  onTask={(task, sourceCheckedAt, assignmentId) => {
-                    if (!current() || task.proposal.owner !== timetableOwner || task.proposal.schoolId !== schoolId) return;
-                    changeCalendarTask(task);
-                    setMessages((previous) => previous.map((entry, entryIndex) => entryIndex === index
-                      ? { ...entry, calendarTask: task, courseworkStudyCheckedAt: sourceCheckedAt,
-                        ...(entry.courseworkStudy && assignmentId && { courseworkStudy: {
-                          ...entry.courseworkStudy, assignmentIds: [assignmentId],
-                        } }) } : entry));
-                  }} />
-              </View>
-            ) : platformTimetable && message.courseworkRead ? (
-              <NuniCourseworkReply read={message.courseworkRead} latest={index === messages.length - 1}
-                busy={busy || syncBusy || calendarBusy}
-                onSelect={(choice, label) => void send({ kind: 'coursework', choice, question: label })}
-                onAsk={(question) => void send({ kind: 'coursework', question })}
-                onRetry={() => void send({ kind: 'coursework', question: CLASS_WORK })}
-                onCheckClass={() => void send({ kind: 'class', question: message.courseworkRead?.anchor.currentAt ? CURRENT_CLASS : NEXT_CLASS })}
-                onLink={() => current() && openServiceRoute('PersonalImport', { kind: 'timetable' })}
-                onOpen={(workspaceId, assignmentId) => {
-                  if (!current() || !openServiceRoute('NuniWorkspace', {
-                    tab: 'courses', workspaceId, assignmentId, assistantAccountId: platformTimetable.accountId,
-                  })) return;
-                  setMessages((previous) => {
-                    const entry = previous[index];
-                    const read = entry?.courseworkRead;
-                    if (read?.result.kind !== 'assignments') return previous;
-                    if (index === previous.length - 1) return [...previous.slice(0, index),
-                      { ...entry, courseworkRead: { ...read, openedAssignmentId: assignmentId } }];
-                    const resumed = resumeOpenedCoursework(previous, read, assignmentId);
-                    const item = read.result.assignments.find((row) => row.id === assignmentId);
-                    if (!item || !resumed) return previous;
-                    return [...previous, { role: 'user', content: `查看作業：${item.title}` },
-                      { role: 'assistant', source: 'device', tool: 'saved-timetable',
-                        content: resumed.view?.message ?? '請重新核對這份作業。', courseworkRead: resumed }];
-                  });
-                }} />
-            ) : message.savedClassRead ? (
-              <SavedClassReplyCard classes={message.savedClassRead.classes} updatedAt={message.savedClassRead.updatedAt} focus={message.savedClassRead.focus}
-                currentAt={message.savedClassRead.currentAt}
-                disabled={busy || syncBusy || !navigation?.navigate}
-                onOpen={(item) => {
-                  const read = message.savedClassRead;
-                  if (!current() || !read || read.uid !== uid || read.schoolId !== schoolId ||
-                      (platformTimetable && read.owner !== timetableOwner)) return;
-                  openServiceRoute('PersonalTimetable', {
-                    schoolId, courseId: item.courseId, date: item.date, term: item.term,
-                    startAt: Date.parse(`${item.date}T${item.startTime}:00+08:00`),
-                    reminderScope: JSON.stringify({ owner: timetableOwner, schoolId }),
-                  });
-                }} />
-            ) : message.announcementRead ? (
-              <View style={{ gap: 10 }}>
-                <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>{message.announcementRead.summary}</Text>
-                <CampusAnnouncementRows items={message.announcementRead.items} disabled={busy || syncBusy}
-                  onOpenAnnouncement={navigation?.navigate && currentSense &&
-                    message.announcementRead.userId === uid && message.announcementRead.schoolId === schoolId &&
-                    message.announcementRead.checkedAt === currentSense.checkedAt
-                    ? (item) => openAnnouncement(item, currentSense.checkedAt) : undefined} />
-              </View>
-            ) : message.localReads?.length ? (
-              <CampusLocalReadResults
-                results={message.localReads}
-                disabled={busy || syncBusy}
-                onOpenRoute={(route) => {
-                  if (!current()) return;
-                  const destination = VERIFIED_SERVICE_ROUTES[route];
-                  if (current() && destination) openServiceRoute(destination.route);
-                }}
-              />
-            ) : (
-              <Text selectable style={{ color: aiTokens.text, lineHeight: 25 }}>
-                {message.plan ? message.plan.overview : message.content}
-              </Text>
-            )}
-            {message.serviceSelection ? (
-              <AssistantServiceReply selection={message.serviceSelection}
-                audience={platformTimetable ? 'platform' : uid ? 'campus' : 'guest'}
-                schoolId={schoolId}
-                navigation={navigation} disabled={busy || syncBusy} isCurrent={current} />
-            ) : null}
-            {message.calendarTask ? (
-              <AssistantCalendarAction task={message.calendarTask}
-                context={calendarContext}
-                navigation={navigation} disabled={busy || syncBusy || calendarBusy}
-                onChange={(next) => changeCalendarTask(next, message.calendarTask!.proposal.mutationId)} />
-            ) : null}
-            {message.calendarBatch ? (
-              <AssistantCalendarBatchAction batch={message.calendarBatch} context={calendarContext}
-                sourceChecks={courseworkBatchChecks}
-                navigation={navigation} disabled={busy || syncBusy || calendarBusy}
-                onChange={(next) => changeCalendarBatch(next, message.calendarBatch!.plan.id)} />
-            ) : null}
-            {platformTimetable && index === messages.length - 1 && !!message.savedClassRead?.classes.length ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                <AIButton label="查這堂課的作業" variant="ghost" disabled={busy}
-                  onPress={() => void send({ kind: 'coursework', question: CLASS_WORK })} />
-                {message.savedClassRead.focus !== 'room' && <AIButton label="在哪間教室？" variant="ghost" disabled={busy}
-                  onPress={() => void send({ kind: 'class', question: CLASS_ROOM })} />}
-                {message.savedClassRead.focus !== 'time' && <AIButton label="幾點下課？" variant="ghost" disabled={busy}
-                  onPress={() => void send({ kind: 'class', question: CLASS_END })} />}
-              </View>
-            ) : null}
-            {platformTimetable && index === messages.length - 1 && !!message.savedClassRead?.classes.length &&
-              <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 6 }}>作業會連線讀取你在 nuni 修課的資料。</Text>}
-            {index === messages.length - 1 && message.assignmentRead && currentSense && (
-              <AssignmentReplyActions read={message.assignmentRead} snapshot={currentSense}
-                context={{ userId: uid, schoolId, isCurrent: current, navigation }} disabled={busy || syncBusy}
-                onAsk={(question) => void send({ kind: 'selection', question, checkedAt: currentSense.checkedAt })} />
-            )}
-            {message.plan ? (
-              <>
-                {message.planComparison ? (
-                  <CampusPlanComparisonCard
-                    comparison={message.planComparison}
-                    disabled={busy || syncBusy || calendarBusy || savedPlans.busy}
-                    onOpenOriginal={message.originalPlanId && savedPlans.plans.some((saved) => saved.id === message.originalPlanId)
-                      ? () => {
-                        if (!canStartPlanAction() || !message.originalPlanId) return;
-                        setOpenedSavedPlan((previous) => ({ id: message.originalPlanId!, request: (previous?.request ?? 0) + 1 }));
-                        setPanel('tools');
-                      } : undefined}
+                />
+              ) : message.announcementRead ? (
+                <View style={{ gap: 10 }}>
+                  <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>
+                    {message.announcementRead.summary}
+                  </Text>
+                  <CampusAnnouncementRows
+                    items={message.announcementRead.items}
+                    disabled={busy || syncBusy}
+                    onOpenAnnouncement={
+                      navigation?.navigate &&
+                      currentSense &&
+                      message.announcementRead.userId === uid &&
+                      message.announcementRead.schoolId === schoolId &&
+                      message.announcementRead.checkedAt === currentSense.checkedAt
+                        ? (item) => openAnnouncement(item, currentSense.checkedAt)
+                        : undefined
+                    }
                   />
-                ) : null}
-                <CampusEvidencePlanCard
-                plan={message.plan}
-                disabled={busy || syncBusy || calendarBusy}
-                navigation={navigation}
-                reminderContext={platformTimetable ? undefined : {
-                  userId: uid,
-                  schoolId,
-                  snapshot: currentSense,
-                  isCurrent: current,
-                }}
-                renderAssignmentAction={platformTimetable && courseworkRequests ? (assignment) => (
-                  <View style={{ gap: 8 }}>
-                    <NuniPlanAssignmentOpenButton
-                      assignment={assignment}
-                      context={{
-                        accountId: platformTimetable.accountId, schoolId,
-                        isCurrent: current, ...courseworkRequests, readTarget: readNuniPlanAssignmentTarget,
-                        readQuizTarget: readNuniPlanQuizTarget,
-                      }}
-                      navigation={navigation}
-                      disabled={busy || syncBusy || calendarBusy}
-                    />
-                    {assignment.kind !== 'quiz' && assignment.nuniSource &&
-                      assignment.nuniSource.accountId === platformTimetable.accountId && assignment.nuniSource.schoolId === schoolId ? (
-                      <AIButton label={`安排「${assignment.title}」的準備時間`} variant="ghost" size="sm"
-                        disabled={busy || syncBusy || calendarBusy}
-                        onPress={() => void startPlanStudy(assignment.nuniSource!, `為「${assignment.title}」找 30 分鐘準備時間`)} />
-                    ) : null}
-                  </View>
-                ) : undefined}
-                onOpenRoute={openPlanRoute}
-                />
-                {platformTimetable && courseworkRequests ? (
-                  <NuniPlanStudyBatchPicker plan={message.plan} accountId={platformTimetable.accountId}
-                    schoolId={schoolId} disabled={busy || syncBusy || calendarBusy}
-                    onPrepare={(sources) => void startPlanStudyBatch(sources)} />
-                ) : null}
-                {canSavePlans && messages[index - 1]?.role === 'user' ? (
-                  <View style={{ marginTop: 14, gap: 8 }}>
-                    {savedPlans.plans.some((saved) => saved.question === messages[index - 1].content.trim() &&
-                      saved.plan.checkedAt === message.plan?.checkedAt && saved.plan.content === message.plan.content) ? (
-                      <>
-                        <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.success, fontSize: 13 }}>計畫已儲存</Text>
-                        <AIButton label="查看已儲存計畫" variant="ghost" disabled={busy || syncBusy || calendarBusy || savedPlans.busy}
-                          onPress={() => selectPanel('tools')} />
-                      </>
-                    ) : (
-                      <AIButton label={savedPlans.busy ? '正在儲存計畫…' : '儲存這份計畫'} variant="ghost"
-                        disabled={busy || syncBusy || calendarBusy || savedPlans.loading || savedPlans.busy}
-                        onPress={() => {
-                          if (canStartPlanAction() && message.plan) void savedPlans.save(messages[index - 1].content, message.plan);
-                        }} />
-                    )}
-                    <Text style={{ color: aiTokens.muted, fontSize: 12, lineHeight: 19 }}>
-                      保留這次的安排，之後可回來記錄處理進度。只存於這台手機，登出時清除。
-                    </Text>
-                    {savedPlans.error ? (
-                      <View style={{ gap: 6 }}>
-                        <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{savedPlans.error}</Text>
-                        <AIButton label="重新載入計畫" variant="ghost" disabled={busy || syncBusy || calendarBusy || savedPlans.busy || savedPlans.loading}
-                          onPress={() => { if (canStartPlanAction()) savedPlans.retry(); }} />
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
-              </>
-            ) : null}
-            {message.source === 'campus' &&
-              index === messages.length - 1 && message.proposals?.map((proposal, proposalIndex) => (
-                <CampusAgentActionReview
-                  key={proposal.agentRunId + ':' + proposal.toolName + ':' + proposalIndex}
-                  proposal={proposal}
-                  userId={uid}
-                  schoolId={schoolId}
-                  isCurrent={current}
-                  onOpenService={typeof navigation?.navigate === 'function'
-                    ? () => openServiceRoute(SERVICE_AFTER_WRITE[proposal.toolName])
-                    : undefined}
-                  onOpenSettings={typeof navigation?.navigate === 'function'
-                    ? () => openServiceRoute('AssistantPermissions')
-                    : undefined}
-                />
-              ))}
-            {!platformTimetable && message.tool === 'public-course-catalog' && <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
-              公開開課查詢需連網，不需下載 AI 模型或使用付費 AI。
-            </Text>}
-            {message.classCalendarEvent && navigation?.navigate && (
-              <AIButton label={`查看行程「${message.classCalendarEvent.title}」`} disabled={busy || syncBusy}
-                onPress={() => {
-                  const event = message.classCalendarEvent;
-                  if (!current() || !event || event.owner !== timetableOwner || event.schoolId !== schoolId) return;
-                  safeNavigate(navigation, 'PersonalCalendar', {
-                    eventId: event.eventId, eventScope: JSON.stringify({ owner: event.owner, schoolId }),
-                  });
-                }} />
-            )}
-            {message.tool === 'saved-academics' && message.academicRead ? (
-              <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21, marginTop: 10 }}>
-                來源是這台手機的個人匯入紀錄，沒有重新查詢校方成績。
-              </Text>
-            ) : !platformTimetable && message.source === 'device' && message.tool !== 'school-directory' && message.tool !== 'public-course-catalog' && !message.savedClassRead && !message.serviceSelection && message.tool !== 'calendar-action' && message.tool !== 'class-calendar' && (
-              <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
-                {message.tool === 'local-agent'
-                  ? '手機模型理解需求 · 本機工具核對資料 · 僅執行唯讀查詢'
-                  : message.tool === 'campus-plan'
-                  ? '手機端多步驟規劃 · 資料來源與期限已標示 · 未執行任何寫入'
-                  : message.tool === 'campus-snapshot'
-                  ? '手機規則計算 · 先前主動同步的授權摘要（非即時結果）'
-                  : message.tool
-                    ? '本機規則／已保存資料 · 未進行雲端推論或即時校園查詢'
-                    : '手機模型生成 · 未進行校園網路查詢，重要資訊請到正式服務確認'}
-              </Text>
-            )}
-            {message.serviceSelection || message.tool === 'calendar-action' ? null : platformTimetable && message.route === '/timetable/import' ? (
-              <AIButton label="匯入課表" disabled={busy} onPress={() => current() && openServiceRoute('PersonalImport', { kind: 'timetable' })} />
-            ) : (!message.savedClassRead || !message.savedClassRead.classes.length) && !message.plan && !message.localReads?.length && message.route && (!platformTimetable || message.route === '/timetable') && VERIFIED_SERVICE_ROUTES[message.route] ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-                {message.savedClassRead?.currentAt && index === messages.length - 1 && (
-                  <AIButton label="查下一堂課" disabled={busy || syncBusy}
-                    onPress={() => void send({ kind: 'class', question: NEXT_CLASS })} />
-                )}
-                <AIButton
-                  label={'開啟' + VERIFIED_SERVICE_ROUTES[message.route].label}
-                  variant="ghost"
+                </View>
+              ) : message.localReads?.length ? (
+                <CampusLocalReadResults
+                  results={message.localReads}
                   disabled={busy || syncBusy}
-                  onPress={() => {
-                    const destination = message.route && VERIFIED_SERVICE_ROUTES[message.route];
+                  onOpenRoute={(route) => {
+                    if (!current()) return;
+                    const destination = VERIFIED_SERVICE_ROUTES[route];
                     if (current() && destination) openServiceRoute(destination.route);
                   }}
                 />
-              </View>
-            ) : !platformTimetable && message.tool !== 'public-course-catalog' && !message.savedClassRead && !message.plan && !message.localReads?.length && index > 0 ? (
-              <View style={{ marginTop: 12, gap: 8 }}>
-                {getMobileQuickActions(messages[index - 1]?.role === 'user' ? messages[index - 1].content : '')
-                  .slice(0, 3)
-                  .map((action) => (
+              ) : (
+                <Text selectable style={{ color: aiTokens.text, lineHeight: 25 }}>
+                  {message.plan ? message.plan.overview : message.content}
+                </Text>
+              )}
+              {message.serviceSelection ? (
+                <AssistantServiceReply
+                  selection={message.serviceSelection}
+                  audience={platformTimetable ? 'platform' : uid ? 'campus' : 'guest'}
+                  schoolId={schoolId}
+                  navigation={navigation}
+                  disabled={busy || syncBusy}
+                  isCurrent={current}
+                />
+              ) : null}
+              {message.calendarTask ? (
+                <AssistantCalendarAction
+                  task={message.calendarTask}
+                  context={calendarContext}
+                  navigation={navigation}
+                  disabled={busy || syncBusy || calendarBusy}
+                  onChange={(next) =>
+                    changeCalendarTask(next, message.calendarTask!.proposal.mutationId)
+                  }
+                />
+              ) : null}
+              {message.calendarBatch ? (
+                <AssistantCalendarBatchAction
+                  batch={message.calendarBatch}
+                  context={calendarContext}
+                  sourceChecks={courseworkBatchChecks}
+                  navigation={navigation}
+                  disabled={busy || syncBusy || calendarBusy}
+                  onChange={(next) => changeCalendarBatch(next, message.calendarBatch!.plan.id)}
+                />
+              ) : null}
+              {platformTimetable &&
+              index === messages.length - 1 &&
+              !!message.savedClassRead?.classes.length ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                  <AIButton
+                    label="查這堂課的作業"
+                    variant="ghost"
+                    disabled={busy}
+                    onPress={() => void send({ kind: 'coursework', question: CLASS_WORK })}
+                  />
+                  {message.savedClassRead.focus !== 'room' && (
                     <AIButton
-                      key={action.destination}
-                      label={'查看' + action.label}
+                      label="在哪間教室？"
                       variant="ghost"
-                      disabled={busy || syncBusy}
-                      onPress={() => openServiceRoute(action.route)}
+                      disabled={busy}
+                      onPress={() => void send({ kind: 'class', question: CLASS_ROOM })}
                     />
-                  ))}
-              </View>
-            ) : null}
-            {message.requiresService && !message.proposals?.length ? (
-              <Text style={{ color: aiTokens.muted, lineHeight: 24, marginTop: 12 }}>
-                尚未送出任何申請或交易。請到對應服務確認辦理。
-              </Text>
-            ) : message.proposals?.length && index < messages.length - 1 ? (
-              <Text style={{ color: aiTokens.muted, lineHeight: 22, marginTop: 12 }}>
-                這是先前的任務建議。若要確認執行狀態，請到對應服務頁面核對。
-              </Text>
-            ) : null}
-          </AssistantBlock>
-        </View>
-      ))}
+                  )}
+                  {message.savedClassRead.focus !== 'time' && (
+                    <AIButton
+                      label="幾點下課？"
+                      variant="ghost"
+                      disabled={busy}
+                      onPress={() => void send({ kind: 'class', question: CLASS_END })}
+                    />
+                  )}
+                </View>
+              ) : null}
+              {platformTimetable &&
+                index === messages.length - 1 &&
+                !!message.savedClassRead?.classes.length && (
+                  <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 6 }}>
+                    作業會連線讀取你在 nuni 修課的資料。
+                  </Text>
+                )}
+              {index === messages.length - 1 && message.assignmentRead && currentSense && (
+                <AssignmentReplyActions
+                  read={message.assignmentRead}
+                  snapshot={currentSense}
+                  context={{ userId: uid, schoolId, isCurrent: current, navigation }}
+                  disabled={busy || syncBusy}
+                  onAsk={(question) =>
+                    void send({ kind: 'selection', question, checkedAt: currentSense.checkedAt })
+                  }
+                />
+              )}
+              {message.plan ? (
+                <>
+                  {message.planComparison ? (
+                    <CampusPlanComparisonCard
+                      comparison={message.planComparison}
+                      disabled={busy || syncBusy || calendarBusy || savedPlans.busy}
+                      onOpenOriginal={
+                        message.originalPlanId &&
+                        savedPlans.plans.some((saved) => saved.id === message.originalPlanId)
+                          ? () => {
+                              if (!canStartPlanAction() || !message.originalPlanId) return;
+                              setOpenedSavedPlan((previous) => ({
+                                id: message.originalPlanId!,
+                                request: (previous?.request ?? 0) + 1,
+                              }));
+                              setPanel('tools');
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : null}
+                  <CampusEvidencePlanCard
+                    plan={message.plan}
+                    disabled={busy || syncBusy || calendarBusy}
+                    navigation={navigation}
+                    reminderContext={
+                      platformTimetable
+                        ? undefined
+                        : {
+                            userId: uid,
+                            schoolId,
+                            snapshot: currentSense,
+                            isCurrent: current,
+                          }
+                    }
+                    renderAssignmentAction={
+                      platformTimetable && courseworkRequests
+                        ? (assignment) => (
+                            <View style={{ gap: 8 }}>
+                              <NuniPlanAssignmentOpenButton
+                                assignment={assignment}
+                                context={{
+                                  accountId: platformTimetable.accountId,
+                                  schoolId,
+                                  isCurrent: current,
+                                  ...courseworkRequests,
+                                  readTarget: readNuniPlanAssignmentTarget,
+                                  readQuizTarget: readNuniPlanQuizTarget,
+                                }}
+                                navigation={navigation}
+                                disabled={busy || syncBusy || calendarBusy}
+                              />
+                              {assignment.kind !== 'quiz' &&
+                              assignment.nuniSource &&
+                              assignment.nuniSource.accountId === platformTimetable.accountId &&
+                              assignment.nuniSource.schoolId === schoolId ? (
+                                <AIButton
+                                  label={`安排「${assignment.title}」的準備時間`}
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={busy || syncBusy || calendarBusy}
+                                  onPress={() =>
+                                    void startPlanStudy(
+                                      assignment.nuniSource!,
+                                      `為「${assignment.title}」找 30 分鐘準備時間`,
+                                    )
+                                  }
+                                />
+                              ) : null}
+                            </View>
+                          )
+                        : undefined
+                    }
+                    onOpenRoute={openPlanRoute}
+                  />
+                  {platformTimetable && courseworkRequests ? (
+                    <NuniPlanStudyBatchPicker
+                      plan={message.plan}
+                      accountId={platformTimetable.accountId}
+                      schoolId={schoolId}
+                      disabled={busy || syncBusy || calendarBusy}
+                      onPrepare={(sources) => void startPlanStudyBatch(sources)}
+                    />
+                  ) : null}
+                  {canSavePlans && messages[index - 1]?.role === 'user' ? (
+                    <View style={{ marginTop: 14, gap: 8 }}>
+                      {savedPlans.plans.some(
+                        (saved) =>
+                          saved.question === messages[index - 1].content.trim() &&
+                          saved.plan.checkedAt === message.plan?.checkedAt &&
+                          saved.plan.content === message.plan.content,
+                      ) ? (
+                        <>
+                          <Text
+                            accessibilityLiveRegion="polite"
+                            style={{ color: aiTokens.success, fontSize: 13 }}
+                          >
+                            計畫已儲存
+                          </Text>
+                          <AIButton
+                            label="查看已儲存計畫"
+                            variant="ghost"
+                            disabled={busy || syncBusy || calendarBusy || savedPlans.busy}
+                            onPress={() => selectPanel('tools')}
+                          />
+                        </>
+                      ) : (
+                        <AIButton
+                          label={savedPlans.busy ? '正在儲存計畫…' : '儲存這份計畫'}
+                          variant="ghost"
+                          disabled={
+                            busy ||
+                            syncBusy ||
+                            calendarBusy ||
+                            savedPlans.loading ||
+                            savedPlans.busy
+                          }
+                          onPress={() => {
+                            if (canStartPlanAction() && message.plan)
+                              void savedPlans.save(messages[index - 1].content, message.plan);
+                          }}
+                        />
+                      )}
+                      <Text style={{ color: aiTokens.muted, fontSize: 12, lineHeight: 19 }}>
+                        保留這次的安排，之後可回來記錄處理進度。只存於這台手機，登出時清除。
+                      </Text>
+                      {savedPlans.error ? (
+                        <View style={{ gap: 6 }}>
+                          <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
+                            {savedPlans.error}
+                          </Text>
+                          <AIButton
+                            label="重新載入計畫"
+                            variant="ghost"
+                            disabled={
+                              busy ||
+                              syncBusy ||
+                              calendarBusy ||
+                              savedPlans.busy ||
+                              savedPlans.loading
+                            }
+                            onPress={() => {
+                              if (canStartPlanAction()) savedPlans.retry();
+                            }}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
+              ) : null}
+              {message.source === 'campus' &&
+                index === messages.length - 1 &&
+                message.proposals?.map((proposal, proposalIndex) => (
+                  <CampusAgentActionReview
+                    key={proposal.agentRunId + ':' + proposal.toolName + ':' + proposalIndex}
+                    proposal={proposal}
+                    userId={uid}
+                    schoolId={schoolId}
+                    isCurrent={current}
+                    onOpenService={
+                      typeof navigation?.navigate === 'function'
+                        ? () => openServiceRoute(SERVICE_AFTER_WRITE[proposal.toolName])
+                        : undefined
+                    }
+                    onOpenSettings={
+                      typeof navigation?.navigate === 'function'
+                        ? () => openServiceRoute('AssistantPermissions')
+                        : undefined
+                    }
+                  />
+                ))}
+              {!platformTimetable && message.tool === 'public-course-catalog' && (
+                <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
+                  公開開課查詢需連網，不需下載 AI 模型或使用付費 AI。
+                </Text>
+              )}
+              {message.classCalendarEvent && navigation?.navigate && (
+                <AIButton
+                  label={`查看行程「${message.classCalendarEvent.title}」`}
+                  disabled={busy || syncBusy}
+                  onPress={() => {
+                    const event = message.classCalendarEvent;
+                    if (
+                      !current() ||
+                      !event ||
+                      event.owner !== timetableOwner ||
+                      event.schoolId !== schoolId
+                    )
+                      return;
+                    safeNavigate(navigation, 'PersonalCalendar', {
+                      eventId: event.eventId,
+                      eventScope: JSON.stringify({ owner: event.owner, schoolId }),
+                    });
+                  }}
+                />
+              )}
+              {message.tool === 'saved-academics' && message.academicRead ? (
+                <Text
+                  style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21, marginTop: 10 }}
+                >
+                  來源是這台手機的個人匯入紀錄，沒有重新查詢校方成績。
+                </Text>
+              ) : (
+                !platformTimetable &&
+                message.source === 'device' &&
+                message.tool !== 'school-directory' &&
+                message.tool !== 'public-course-catalog' &&
+                !message.savedClassRead &&
+                !message.serviceSelection &&
+                message.tool !== 'calendar-action' &&
+                message.tool !== 'class-calendar' && (
+                  <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
+                    {message.tool === 'local-agent'
+                      ? '手機模型理解需求 · 本機工具核對資料 · 僅執行唯讀查詢'
+                      : message.tool === 'campus-plan'
+                        ? '手機端多步驟規劃 · 資料來源與期限已標示 · 未執行任何寫入'
+                        : message.tool === 'campus-snapshot'
+                          ? '手機規則計算 · 先前主動同步的授權摘要（非即時結果）'
+                          : message.tool
+                            ? '本機規則／已保存資料 · 未進行雲端推論或即時校園查詢'
+                            : '手機模型生成 · 未進行校園網路查詢，重要資訊請到正式服務確認'}
+                  </Text>
+                )
+              )}
+              {message.serviceSelection ||
+              message.tool === 'calendar-action' ? null : platformTimetable &&
+                message.route === '/timetable/import' ? (
+                <AIButton
+                  label="匯入課表"
+                  disabled={busy}
+                  onPress={() =>
+                    current() && openServiceRoute('PersonalImport', { kind: 'timetable' })
+                  }
+                />
+              ) : (!message.savedClassRead || !message.savedClassRead.classes.length) &&
+                !message.plan &&
+                !message.localReads?.length &&
+                message.route &&
+                (!platformTimetable || message.route === '/timetable') &&
+                VERIFIED_SERVICE_ROUTES[message.route] ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                  {message.savedClassRead?.currentAt && index === messages.length - 1 && (
+                    <AIButton
+                      label="查下一堂課"
+                      disabled={busy || syncBusy}
+                      onPress={() => void send({ kind: 'class', question: NEXT_CLASS })}
+                    />
+                  )}
+                  <AIButton
+                    label={'開啟' + VERIFIED_SERVICE_ROUTES[message.route].label}
+                    variant="ghost"
+                    disabled={busy || syncBusy}
+                    onPress={() => {
+                      const destination = message.route && VERIFIED_SERVICE_ROUTES[message.route];
+                      if (current() && destination) openServiceRoute(destination.route);
+                    }}
+                  />
+                </View>
+              ) : !platformTimetable &&
+                message.tool !== 'public-course-catalog' &&
+                !message.savedClassRead &&
+                !message.plan &&
+                !message.localReads?.length &&
+                index > 0 ? (
+                <View style={{ marginTop: 12, gap: 8 }}>
+                  {getMobileQuickActions(
+                    messages[index - 1]?.role === 'user' ? messages[index - 1].content : '',
+                  )
+                    .slice(0, 3)
+                    .map((action) => (
+                      <AIButton
+                        key={action.destination}
+                        label={'查看' + action.label}
+                        variant="ghost"
+                        disabled={busy || syncBusy}
+                        onPress={() => openServiceRoute(action.route)}
+                      />
+                    ))}
+                </View>
+              ) : null}
+              {message.requiresService && !message.proposals?.length ? (
+                <Text style={{ color: aiTokens.muted, lineHeight: 24, marginTop: 12 }}>
+                  尚未送出任何申請或交易。請到對應服務確認辦理。
+                </Text>
+              ) : message.proposals?.length && index < messages.length - 1 ? (
+                <Text style={{ color: aiTokens.muted, lineHeight: 22, marginTop: 12 }}>
+                  這是先前的任務建議。若要確認執行狀態，請到對應服務頁面核對。
+                </Text>
+              ) : null}
+            </AssistantBlock>
+          </ReplyEntrance>
+        ),
+      )}
       {busy && (
         <View onLayout={scrollToEntry}>
-          <AssistantBlock title={updatingReminder ? '正在處理作業提醒…' : platformTimetable && activeShortcut?.kind === 'brief' ? '正在整理學習計畫…'
-            : activeShortcut?.kind === 'plan-study-batch' ? '正在核對作業並安排整體準備時間…'
-            : activeShortcut?.kind === 'plan-study' ? '正在核對計畫中的作業…'
-            : queryingQueue ? '正在核對授課權限與待批作業…' : queryingWork ? '正在核對課程與作業…' : syncBusy ? '正在同步校園資料…' : queryingGaps ? '正在查手機課表的空堂…' : mode === 'device' ? '手機正在整理回答…' : '正在查詢校園資料…'}>
-            <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text, lineHeight: 22 }}>
-              {activeShortcut?.question ?? pendingQuestion}
-            </Text>
+          {(activeShortcut?.question ?? pendingQuestion) ? (
+            <UserBubble entrance content={activeShortcut?.question ?? pendingQuestion} />
+          ) : null}
+          <AssistantBlock divider={false}>
+            <FadeIn style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 }}>
+              <AssistantPendingDots color={aiTokens.ai} />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ flex: 1, color: aiTokens.textSecondary, fontSize: 15, lineHeight: 22 }}
+              >
+                {pendingTitle}
+              </Text>
+            </FadeIn>
             {syncBusy ? (
-              <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.textSecondary, lineHeight: 21 }}>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{
+                  color: aiTokens.textSecondary,
+                  lineHeight: 21,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
                 {syncProgress?.total != null
                   ? `已核對 ${syncProgress.loaded} / ${syncProgress.total} 筆作業`
                   : '正在核對校園資料的讀取權限…'}
+              </Text>
+            ) : null}
+            {/* After a long wait, say it is still working and how to leave. The control is in the
+                composer, so the line uses the same verb it shows (停止 or 取消). */}
+            {longWait ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 20 }}
+              >
+                {stopLabel ? `仍在整理，可${stopVerb}` : '仍在整理，請稍候'}
               </Text>
             ) : null}
           </AssistantBlock>
         </View>
       )}
       {mode === 'device' && senseError ? (
-        <Text accessibilityRole="alert" style={{ marginHorizontal: 16, color: aiTokens.textSecondary }}>{senseError}</Text>
+        <Text
+          accessibilityRole="alert"
+          style={{ marginHorizontal: 16, color: aiTokens.textSecondary }}
+        >
+          {senseError}
+        </Text>
       ) : null}
       {canAsk && quickActions.length > 0 && typeof navigation?.navigate === 'function' ? (
-        <View style={{ marginHorizontal: 16, gap: 10, paddingTop: 12,
-          borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border }}>
-          <Text style={{ color: aiTokens.text, fontWeight: '700' }}>
-            也可以直接使用對應服務
-          </Text>
+        <View
+          style={{
+            marginHorizontal: 16,
+            gap: 10,
+            paddingTop: 12,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: aiTokens.border,
+          }}
+        >
+          <Text style={{ color: aiTokens.text, fontWeight: '700' }}>也可以直接使用對應服務</Text>
           {quickActions.map((action) => (
             <AIButton
               key={action.destination}
@@ -1652,30 +3063,62 @@ function AssistantConversation({
         </View>
       ) : null}
       {recoverableQuestion && recoverableQuestion !== draft && !busy ? (
-        <View style={{ marginHorizontal: 16, paddingLeft: 12, borderLeftWidth: 2,
-          borderLeftColor: aiTokens.ai, gap: 8 }}>
+        <View
+          style={{
+            marginHorizontal: 16,
+            paddingLeft: 12,
+            borderLeftWidth: 2,
+            borderLeftColor: aiTokens.ai,
+            gap: 8,
+          }}
+        >
           <Text accessibilityRole="text" style={{ color: aiTokens.textSecondary, fontSize: 13 }}>
             另一個問題也已保留，切換時不會覆蓋目前草稿。
           </Text>
-          <Text selectable style={{ color: aiTokens.text, lineHeight: 21 }}>{recoverableQuestion}</Text>
-          <AIButton label="切換到保留的問題" variant="ghost" size="sm"
-            onPress={recoverQuestion} disabled={busy || syncBusy || calendarBusy || studyBusy} />
+          <Text selectable style={{ color: aiTokens.text, lineHeight: 21 }}>
+            {recoverableQuestion}
+          </Text>
+          <AIButton
+            label="切換到保留的問題"
+            variant="ghost"
+            size="sm"
+            onPress={recoverQuestion}
+            disabled={busy || syncBusy || calendarBusy || studyBusy}
+          />
         </View>
       ) : null}
       {error ? (
         <View onLayout={scrollToEntry} style={{ marginHorizontal: 16, paddingVertical: 8, gap: 8 }}>
-          <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{error}</Text>
-          {activeShortcut && (activeShortcut.kind !== 'selection' || activeShortcut.checkedAt === currentSense?.checkedAt) ? (
-            <AIButton label={activeShortcut.kind !== 'brief' ? `重試「${activeShortcut.question}」`
-                : activeShortcut.question === TODAY_ANNOUNCEMENTS ? '重新查今日公告'
-                : activeShortcut.question === TODAY_BRIEF ? '重新整理今日重點'
-                : activeShortcut.question === WEEK_BRIEF ? '重新規劃未來七天' : '重試這次規劃'} variant="ghost"
+          <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
+            {error}
+          </Text>
+          {activeShortcut &&
+          (activeShortcut.kind !== 'selection' ||
+            activeShortcut.checkedAt === currentSense?.checkedAt) ? (
+            <AIButton
+              label={
+                activeShortcut.kind !== 'brief'
+                  ? `重試「${activeShortcut.question}」`
+                  : activeShortcut.question === TODAY_ANNOUNCEMENTS
+                    ? '重新查今日公告'
+                    : activeShortcut.question === TODAY_BRIEF
+                      ? '重新整理今日重點'
+                      : activeShortcut.question === WEEK_BRIEF
+                        ? '重新規劃未來七天'
+                        : '重試這次規劃'
+              }
+              variant="ghost"
               disabled={busy || syncBusy || calendarBusy}
-              onPress={() => void (activeShortcut.kind === 'brief'
-                ? briefPlan(activeShortcut.question, activeShortcut.savedPlanId)
-                : activeShortcut.kind === 'plan-study' ? startPlanStudy(activeShortcut.source, activeShortcut.question)
-                : activeShortcut.kind === 'plan-study-batch' ? startPlanStudyBatch(activeShortcut.sources, activeShortcut.question)
-                : send(activeShortcut))} />
+              onPress={() =>
+                void (activeShortcut.kind === 'brief'
+                  ? briefPlan(activeShortcut.question, activeShortcut.savedPlanId)
+                  : activeShortcut.kind === 'plan-study'
+                    ? startPlanStudy(activeShortcut.source, activeShortcut.question)
+                    : activeShortcut.kind === 'plan-study-batch'
+                      ? startPlanStudyBatch(activeShortcut.sources, activeShortcut.question)
+                      : send(activeShortcut))
+              }
+            />
           ) : null}
         </View>
       ) : null}

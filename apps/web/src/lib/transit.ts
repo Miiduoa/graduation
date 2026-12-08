@@ -980,22 +980,24 @@ function readRouteStops(value: unknown): RouteStopSequence[] | undefined {
   }
   return sequences.length ? sequences : undefined;
 }
+function readStops(rows: unknown): TransitStop[] {
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set<string>();
+  const stops: TransitStop[] = [];
+  for (const row of rows) {
+    const stop = readStop(row);
+    if (!stop) continue;
+    const key = `${stop.city}:${stop.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    stops.push(stop);
+    if (stops.length === 16) break;
+  }
+  return stops;
+}
 export function readSavedStops(raw: string | null): TransitStop[] {
   try {
-    const rows: unknown = JSON.parse(raw ?? '[]');
-    if (!Array.isArray(rows)) return [];
-    const seen = new Set<string>();
-    const stops: TransitStop[] = [];
-    for (const row of rows) {
-      const stop = readStop(row);
-      if (!stop) continue;
-      const key = `${stop.city}:${stop.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      stops.push(stop);
-      if (stops.length === 16) break;
-    }
-    return stops;
+    return readStops(JSON.parse(raw ?? '[]'));
   } catch { return []; }
 }
 export async function queryTransit(query: TransitQuery, signal: AbortSignal): Promise<TransitResult> {
@@ -1010,23 +1012,25 @@ export async function queryTransit(query: TransitQuery, signal: AbortSignal): Pr
   if (!response.ok || result.status !== 'ready' || typeof result.fetchedAt !== 'string' || !Number.isFinite(Date.parse(result.fetchedAt)))
     throw new Error('invalid-response');
   if (result.kind === 'stops' && Array.isArray(result.stops)) {
-    const stops = readSavedStops(JSON.stringify(result.stops));
+    const rows = result.stops;
+    const stops = readStops(rows);
     // Preserve only verified distances; a saved stop never retains a user's distance.
     return { status: 'ready', kind: 'stops', fetchedAt: result.fetchedAt, limited: result.limited === true,
       ...(result.stale === true ? { stale: true as const } : {}),
       stops: stops.map((stop) => {
-        const raw = (result.stops as unknown[]).find((row) => isRecord(row) && row.id === stop.id && row.city === stop.city);
-        return { ...stop, distance: isRecord(raw) && typeof raw.distance === 'number' && Number.isFinite(raw.distance) && raw.distance >= 0 ? raw.distance : null };
+        // Keep the first source distance, even when a later duplicate supplies the valid stop.
+        const raw = rows.find((row) => isRecord(row) && row.id === stop.id && row.city === stop.city);
+        return {
+          ...stop,
+          // Preserve coordinate normalization previously provided by the JSON round trip.
+          lat: stop.lat === 0 ? 0 : stop.lat,
+          lon: stop.lon === 0 ? 0 : stop.lon,
+          distance: isRecord(raw) && typeof raw.distance === 'number' && Number.isFinite(raw.distance) && raw.distance >= 0 ? raw.distance : null,
+        };
       }) };
   }
   if (result.kind === 'arrivals' && Array.isArray(result.arrivals)) {
-    const arrivals = result.arrivals.filter((row): row is TransitArrival => isRecord(row) &&
-      typeof row.id === 'string' && typeof row.route === 'string' && typeof row.destination === 'string' &&
-      (row.direction === null || Number.isInteger(row.direction)) && (row.status === null || Number.isInteger(row.status)) &&
-      (row.seconds === null || (typeof row.seconds === 'number' && Number.isFinite(row.seconds))) &&
-      (row.updatedAt === null || typeof row.updatedAt === 'string') &&
-      (row.stopName === undefined || typeof row.stopName === 'string') &&
-      (row.scheduledAt === undefined || row.scheduledAt === null || typeof row.scheduledAt === 'string')).slice(0, 200);
+    const arrivals = result.arrivals.filter(isArrivalRow).slice(0, 200);
     const routeStops = readRouteStops(result.routeStops);
     return { status: 'ready', kind: 'arrivals', arrivals, fetchedAt: result.fetchedAt,
       ...(result.stale === true ? { stale: true as const } : {}),

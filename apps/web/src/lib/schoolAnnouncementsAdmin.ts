@@ -22,6 +22,8 @@ export type UpsertSchoolAnnouncementInput = {
   body?: string;
   source?: string;
   pinned?: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
 };
 
 export type UpsertSchoolAnnouncementResult = {
@@ -62,6 +64,7 @@ function normalizeAdminAnnouncement(
     body,
     summary: body,
     publishedAt: publishedDate(data.publishedAt),
+    ...(data.startsAt && data.endsAt ? { startsAt: publishedDate(data.startsAt), endsAt: publishedDate(data.endsAt) } : {}),
     source: typeof data.source === 'string' ? data.source : undefined,
     pinned: data.pinned === true,
     schoolId,
@@ -137,6 +140,7 @@ export async function upsertSchoolAnnouncement(
     body: validated.value.body,
     source: validated.value.source || undefined,
     pinned: validated.value.pinned,
+    ...(input.startsAt !== undefined || input.endsAt !== undefined ? { startsAt: input.startsAt, endsAt: input.endsAt } : {}),
   });
   if (!result.data?.success || !result.data.announcementId) {
     throw new Error('Announcement save not confirmed');

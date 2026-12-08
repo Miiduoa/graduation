@@ -868,6 +868,12 @@ export function notificationDestination(
     return { href: `/events${schoolSearch}`, label: '查看活動列表' };
   }
   if (notification.type === 'library_due') {
+    if (data.loanId != null) {
+      const loanId = safeNoticeId(data.loanId);
+      if (!schoolId || !loanId) return null;
+      schoolParams.set('loanId', loanId);
+      return { href: `/library?${schoolParams.toString()}`, label: '查看這筆站內借閱' };
+    }
     return { href: `/library${schoolSearch}`, label: '查看本校借閱服務' };
   }
   if (['friend_request', 'friend_invite', 'friend_accepted'].includes(notification.type)) {

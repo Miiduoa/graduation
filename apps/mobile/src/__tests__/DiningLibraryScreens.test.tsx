@@ -17,6 +17,12 @@ import {
 import type { DiningReceipt } from '../features/dining';
 import { UNVERIFIED_CAFETERIA_BADGE } from '@campus/shared/src/cafeteriaCatalog';
 
+const mockReadLoan = jest.fn();
+jest.mock('../firebase', () => ({ getDb: () => ({}) }));
+jest.mock('firebase/firestore', () => ({
+  doc: (_: unknown, ...parts: string[]) => parts.join('/'),
+  getDocFromServer: (...args: unknown[]) => mockReadLoan(...args),
+}));
 let mockUser: { uid: string } | null = { uid: 'student-a' };
 let mockSchool: { id: string; name?: string } = { id: 'pu' };
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => {}) }));
@@ -98,6 +104,20 @@ beforeEach(() => {
   jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 });
 afterEach(() => jest.restoreAllMocks());
+test('a library reminder opens the actual loan and fences a change of account', async () => {
+  mockReadLoan.mockResolvedValue({ data: () => ({
+    userId: 'student-a', schoolId: 'tw-pu', bookTitle: '校史', status: 'returned',
+  }) });
+  const route = { params: { sourceSchoolId: 'tw-pu', loanId: 'loan-9' } };
+  const view = render(<LibraryAiFirstScreen route={route} />);
+  await view.findByText('《校史》已歸還。');
+  expect(mockReadLoan).toHaveBeenCalledWith('schools/tw-pu/libraryLoans/loan-9');
+  mockUser = { uid: 'student-b' };
+  view.rerender(<LibraryAiFirstScreen route={route} />);
+  expect(view.queryByText(/校史/)).toBeNull();
+  await view.findByText(/無法核對這筆站內借閱/);
+});
+
 test('shows real menu prices, an explicit taxed quote, and only onsite ordering', async () => {
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
