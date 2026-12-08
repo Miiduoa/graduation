@@ -885,6 +885,34 @@ it('rejects a queued native exam retry after switching binding and deduplicates 
   expect(props.onAccessError).not.toHaveBeenCalled();
 });
 
+it.each(['student', 'teacher'] as const)('keeps one native school exam visit during duplicate presses (%s)', async courseRole => {
+  const client = {
+    isCurrent: () => true,
+    exams: jest.fn(async () => courseExams),
+  } as unknown as NativeTronClassClient;
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole={courseRole} isBindingCurrent={() => true} onAccessError={onAccessError} />);
+  const label = '在玩課雲查看：期中測驗';
+  await view.findByRole('button', { name: label });
+  const press = view.UNSAFE_getAllByType(AIButton).find(button => button.props.label === label)!.props.onPress;
+  await act(async () => { press(); press(); });
+  const first = view.UNSAFE_getByType(TronClassSchoolForm).props;
+  expect(first.isCurrent()).toBe(true);
+  expect(view.getByRole('button', { name: label })).toBeDisabled();
+  await act(async () => { press(); });
+  expect(first.isCurrent()).toBe(true);
+  expect(view.UNSAFE_getByType(TronClassSchoolForm).props.onClose).toBe(first.onClose);
+  await act(async () => { first.onClose(); first.onClose(); });
+  expect(first.isCurrent()).toBe(false);
+  await waitFor(() => expect(client.exams).toHaveBeenCalledTimes(courseRole === 'student' ? 2 : 1));
+  await waitFor(() => expect(view.getByRole('button', { name: label })).not.toBeDisabled());
+  fireEvent.press(view.getByRole('button', { name: label }));
+  expect(view.UNSAFE_getByType(TronClassSchoolForm).props.isCurrent()).toBe(true);
+  expect(first.isCurrent()).toBe(false);
+  expect(onAccessError).not.toHaveBeenCalled();
+});
+
 it.each(['client', 'binding'] as const)('does not refresh a retired native exam form on late close (%s)', async retired => {
   let current = true;
   let bindingCurrent = true;

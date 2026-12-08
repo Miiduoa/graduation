@@ -60,22 +60,22 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   // A failed refresh can leave a useful read-only snapshot, but cannot
   // confirm that its school action links are still current.
   const schoolLinksDisabled = loading || Boolean(error);
+  const [schoolPage, setVisit] = useState<{ scope: typeof scope; id: number; exam: TronClassExamItem } | null>(null);
+  const visit = connected && visible && schoolPage?.scope === scope ? schoolPage : null;
   const liveExamRead = useRef<typeof activeRead>(null);
   const liveRetryRead = useRef<typeof activeRead>(null);
   // Native touch callbacks may be delivered after a refresh or scope change.
   // Authorize only the exact snapshot committed to the visible, usable list.
   useLayoutEffect(() => {
-    liveExamRead.current = visible && !schoolLinksDisabled ? activeRead : null;
+    liveExamRead.current = visible && !visit && !schoolLinksDisabled ? activeRead : null;
+    return () => { liveExamRead.current = null; };
+  }, [activeRead, visible, schoolLinksDisabled, visit]);
+  useLayoutEffect(() => {
     liveRetryRead.current = visible && !loading ? activeRead : null;
-    return () => {
-      liveExamRead.current = null;
-      liveRetryRead.current = null;
-    };
-  }, [activeRead, visible, schoolLinksDisabled, loading]);
+    return () => { liveRetryRead.current = null; };
+  }, [activeRead, visible, loading]);
   const canShowPersonalResults = !courseRole || courseRole === 'student';
   const [attempt, setAttempt] = useState(0);
-  const [schoolPage, setVisit] = useState<{ scope: typeof scope; id: number; exam: TronClassExamItem } | null>(null);
-  const visit = connected && visible && schoolPage?.scope === scope ? schoolPage : null;
   const schoolVisit = useRef(0);
   const onError = useRef(onAccessError);
   onError.current = onAccessError;
@@ -214,11 +214,13 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
                 label={`${courseRole === 'student' && item.window === 'open' && item.attempted !== true
                   ? '到玩課雲作答' : '在玩課雲查看'}：${item.title}`}
                 variant="ghost"
-                disabled={schoolLinksDisabled}
+                disabled={schoolLinksDisabled || Boolean(visit)}
                 onPress={() => {
                   // Cached rows may remain visible during a refresh, but their
                   // school links are not usable until the new scope is verified.
                   if (activeRead && liveExamRead.current === activeRead && canOpen()) {
+                    // Consume the snapshot's open permission before React commits the modal.
+                    liveExamRead.current = null;
                     setVisit({ scope, id: ++schoolVisit.current, exam: item });
                   }
                 }}
