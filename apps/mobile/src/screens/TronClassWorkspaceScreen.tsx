@@ -281,10 +281,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     value: NativeTronClassMaterialPreview;
   } | null>(null);
   const previewEpoch = useRef(0);
-  const clearMaterialPreview = () => {
+  const clearMaterialPreview = React.useCallback(() => {
     ++previewEpoch.current;
     setMaterialPreview(null);
-  };
+  }, []);
   useEffect(() => {
     if (!materialPreview) return;
     const expiry = Date.parse(connection?.expiresAt ?? '');
@@ -294,7 +294,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     }
     const timeout = setTimeout(clearMaterialPreview, Math.min(expiry - Date.now(), 2_147_483_647));
     return () => clearTimeout(timeout);
-  }, [connection, materialPreview]);
+  }, [connection, materialPreview, clearMaterialPreview]);
   const courseRequest = useRef(0);
   const indexRequest = useRef(0);
   const directorySequence = useRef(0);
