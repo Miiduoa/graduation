@@ -978,6 +978,41 @@ async function tcFetchExams(cookies, courseId) {
   }
 }
 
+/** @param {TronClassReadOptions=} readOptions */
+async function tcFetchExamsStrict(cookies, courseId, readOptions) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies,
+    { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
+  const exams = data?.exams;
+  const total = data?.total;
+  // Never turn an error envelope or a page of a longer list into "these are all the exams".
+  if (!Array.isArray(exams) || exams.length > 1000 || 'error' in data || 'errors' in data ||
+    data.success === false || (typeof data.status === 'number' && data.status >= 400) ||
+    (data.has_next !== undefined && data.has_next !== false) ||
+    (data.has_more !== undefined && data.has_more !== false) || data.next_page != null || data.next_cursor != null ||
+    (total != null && total !== exams.length && total !== String(exams.length))) throw httpError(502);
+  return exams;
+}
+
+/**
+ * 目前登入學生本人在一份測驗的作答紀錄與分數。
+ * @param {TronClassReadOptions=} readOptions
+ */
+async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
+  requireHomeworkReadId(examId);
+  let data;
+  try {
+    data = await tcFetchJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies,
+      { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 1024 * 1024 });
+  } catch (error) {
+    // A parser error can quote the student's own answers; never echo it.
+    if (error instanceof SyntaxError) throw httpError(502);
+    throw error;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw httpError(200);
+  return data;
+}
+
 async function tcFetchScoreItems(cookies, courseId) {
   try {
     const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/score-items`, cookies);
@@ -1640,6 +1675,8 @@ module.exports = {
   tcFetchTodos,
   tcFetchCourseDetail,
   tcFetchExams,
+  tcFetchExamsStrict,
+  tcFetchExamSubmissionsStrict,
   tcFetchScoreItems,
   tcFetchSelfScore,
   tcFetchHomeworkStatus,

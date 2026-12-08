@@ -78,6 +78,18 @@ export type LmsReadonlySource = {
     readOptions?: LmsReadOptions,
   ) => Promise<LmsReadResult<unknown[]>>;
   fetchSiteAnnouncements: (cookies: Record<string, string>, readOptions?: LmsReadOptions) => Promise<LmsReadResult<unknown[]>>;
+  /** Course exam list. Read-only: never starts, saves or submits an attempt. */
+  fetchExams?: (
+    cookies: Record<string, string>,
+    courseId: number,
+    readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown[]>>;
+  /** The bound student's own attempts and score for one exam. */
+  fetchExamSubmissions?: (
+    cookies: Record<string, string>,
+    examId: number,
+    readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
 };
 
 async function wrapRead<T>(run: () => Promise<T>): Promise<LmsReadResult<T>> {
@@ -117,4 +129,8 @@ export const tronClassLmsReadonlySource: LmsReadonlySource = {
     wrapRead(() => tronClassScraper.tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions)),
   fetchSiteAnnouncements: (cookies, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchAnnouncementsStrict(cookies, readOptions)),
+  fetchExams: (cookies, courseId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchExamsStrict(cookies, courseId, readOptions)),
+  fetchExamSubmissions: (cookies, examId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchExamSubmissionsStrict(cookies, examId, readOptions)),
 };
