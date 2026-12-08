@@ -1169,6 +1169,7 @@ function spatialDestinationIdentity(place: MapLocation): string {
 // A changed, duplicate or missing marker must not silently supply an origin.
 function spatialRouteOrigin(
   locations: readonly MapLocation[],
+  sourceLocations: readonly MapLocation[],
   route: Props['mapRoute'],
   destination: MapLocation | undefined,
 ): MapLocation | undefined {
@@ -1177,12 +1178,21 @@ function spatialRouteOrigin(
       // zero-distance route to an external walking-directions provider.
       isSameWalkingPoint(route[0], route[1]) ||
       spatialDestinationIdentity(route[1]) !== spatialDestinationIdentity(destination)) return undefined;
-  const confirmed = (endpoint: MapLocation) => {
-    const matches = locations.filter((location) => location?.id === endpoint.id);
-    return matches.length === 1 && isUsableMapCoordinate(endpoint) &&
+  const confirmed = (catalogue: readonly MapLocation[], endpoint: MapLocation) => {
+    if (typeof endpoint.id !== 'string' || !endpoint.id.trim() ||
+        endpoint.id !== endpoint.id.trim() || !isUsableMapCoordinate(endpoint)) return false;
+    // A padded or malformed duplicate still reserves its canonical ID.
+    const matches = catalogue.filter((location) =>
+      typeof location?.id === 'string' && location.id.trim() === endpoint.id);
+    return matches.length === 1 &&
       spatialDestinationIdentity(matches[0]) === spatialDestinationIdentity(endpoint);
   };
-  return confirmed(route[0]) && confirmed(route[1]) ? route[0] : undefined;
+  // Filtering the 3D view must not hide a duplicate or a changed endpoint.
+  // Keep the existing visible-endpoint requirement as well.
+  const confirmedInBoth = (endpoint: MapLocation) =>
+    confirmed(locations, endpoint) &&
+    (sourceLocations === locations || confirmed(sourceLocations, endpoint));
+  return confirmedInBoth(route[0]) && confirmedInBoth(route[1]) ? route[0] : undefined;
 }
 
 // Existing map-record context is easier to recognize than raw coordinates,
@@ -1404,7 +1414,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   }
   const showOverview = overview || !selectedPoint;
   const place = selectedPoint?.location;
-  const routeOrigin = spatialRouteOrigin(locations, mapRoute, place);
+  const routeOrigin = spatialRouteOrigin(locations, sourceLocations, mapRoute, place);
   const index = model.points.findIndex((point) => point.id === selectedPoint?.id);
   const previousPoint = model.points[index - 1];
   const nextPoint = model.points[index + 1];
