@@ -42,7 +42,12 @@ def session_fixtures(authenticated, operator=False):
                 } if authenticated else {}),
             })
         elif url.path == '/api/nuni/sign-in-options':
-            await route.fulfill(json={'google': True, 'studentId': False})
+            query = parse_qs(url.query)
+            school_id = (query.get('schoolId') or [None])[0]
+            payload = {'google': True, 'studentId': False}
+            if school_id in ('pu', 'tw-pu'):
+                payload['tronClassWorkspace'] = True
+            await route.fulfill(json=payload)
         elif url.path == '/auth/platform/providers':
             await route.fulfill(json={'kinds': ['google-consumer']})
         elif url.path.startswith('/api/transit'):
@@ -716,7 +721,7 @@ async def open_login_role_links(page):
 
 
 async def check_unsigned_login_entry(page):
-    """Google stays first; the school panel holds the picker and the official course portal."""
+    """Google stays first; 我的學校課程 holds the in-nuni connect entry and official portal."""
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_enabled()
@@ -738,11 +743,13 @@ async def check_unsigned_login_entry(page):
                 && (visible === node || node.contains(visible));
         }'''), 'Keyboard focus must be visible and uncovered'
 
-    # Methods keep a stable order: Google first, then the school account panel,
-    # which holds the school picker and that school's official course portal.
+    # Methods keep a stable order: Google first, then the school account panel
+    # with the picker. Official course links stay in 我的學校課程 (v297), not
+    # collapsed inside school sign-in.
     school = page.locator('details[aria-label="學校帳號登入"]')
     school_summary = school.locator(':scope > summary')
     picker = school.get_by_role('combobox', name='選擇學校', exact=True)
+    course = page.get_by_role('region', name='我的學校課程')
     await expect(school).to_have_js_property('open', False)
     await expect(school_summary).to_contain_text('靜宜大學')
     await expect(page.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(1)
@@ -757,7 +764,7 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_be_enabled()
 
     async def official_course_link(label, destination):
-        link = school.get_by_role('link', name=label, exact=True)
+        link = course.get_by_role('link', name=label, exact=True)
         await expect(link).to_be_visible()
         await expect(link).to_have_attribute('href', destination)
         await expect(link).to_have_attribute('target', '_blank')
@@ -766,12 +773,19 @@ async def check_unsigned_login_entry(page):
         await expect(page.locator(f'a[href="{destination}"]')).to_have_count(1)
         return link
 
+    workspace = course.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)
+    await expect(workspace).to_be_visible()
+    await expect(workspace).to_have_attribute('href', '/tronclass')
+    assert 'primary' in (await workspace.get_attribute('class') or '').split()
     portal = await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
-    await expect(school).to_contain_text('此入口不會將資料同步到 nuni。')
-    # This fixture never enables in-app LMS access. A public official link must
-    # not manufacture an authenticated workspace or a school credential form.
+    assert 'primary' not in (await portal.get_attribute('class') or '').split()
+    await expect(course).to_contain_text(
+        '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
+    )
+    await expect(course).not_to_contain_text('此入口不會將資料同步到 nuni。')
     await expect(school.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_have_count(0)
-    await picker.focus()
+    await workspace.focus()
+    await keyboard_focus(workspace)
     await page.keyboard.press('Tab')
     await keyboard_focus(portal)
 
@@ -791,6 +805,7 @@ async def check_unsigned_login_entry(page):
     await keyboard_focus(picker)
     await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
     await official_course_link('前往 清大 eeclass', 'https://eeclass.nthu.edu.tw/')
+    await expect(page.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_have_count(0)
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
     await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
@@ -798,6 +813,7 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_have_value('pu')
     await keyboard_focus(picker)
     await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    await expect(course.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_be_visible()
     await expect(page.locator('a[href="https://elearn.nthu.edu.tw/"]')).to_have_count(0)
     await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
     await check_primary_navigation(page, None)
@@ -2138,7 +2154,7 @@ async def main():
                     full_page=True,
                     animations='disabled',
                 )
-                results.append(f'login keeps Google first, holds the official campus course entry in the school panel, preserves scoped navigation, and reveals credential and work entries by keyboard at {width}px')
+                results.append(f'login keeps Google first, shows the in-nuni Providence connect entry above the official portal, preserves scoped navigation, and reveals credential and work entries by keyboard at {width}px')
                 await check_merchant_entry_links(page)
                 results.append(f'merchant registration and returning sign-in preserve their destination at {width}px')
             await page.set_viewport_size({'width': 390, 'height': 844})
