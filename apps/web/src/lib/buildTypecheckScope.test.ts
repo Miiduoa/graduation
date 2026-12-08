@@ -19,7 +19,7 @@ function readConfiguration(root: string, name: string) {
 function isTestInput(filename: string) {
   return /\.(?:test|spec)\.[^/]+$/.test(filename) ||
     /\/__(?:tests|mocks|fixtures)__\//.test(filename) ||
-    /\/vitest\.(?:config|setup)\.m?ts$/.test(filename);
+    /\/vitest\.(?:config\.mts|setup\.ts)$/.test(filename);
 }
 
 afterEach(() => {

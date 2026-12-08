@@ -40,6 +40,7 @@ import {
 } from './supabaseLmsCache';
 import type { CampusActorRole } from '../data';
 import { getToolDeclarations, type GeminiToolDeclaration } from './aiToolDeclarations';
+import type { TCHomeworkDetail } from './tronClassClient';
 import {
   getPuDiningMenuItems,
   getPuDiningCafeterias,
@@ -609,6 +610,18 @@ function tcActivityNeedsSubmit(activity: { status?: unknown }): boolean {
   const s = String(activity.status ?? '').toLowerCase();
   return s !== 'graded' && s !== 'submitted';
 }
+
+function courseCacheRows<T>(cached: Readonly<Record<string, readonly T[]>>, courseId?: string) {
+  const entries = courseId ? { [courseId]: cached[courseId] ?? [] } : cached;
+  return Object.entries(entries).flatMap(([id, rows]) =>
+    rows.map((row) => ({ ...row, courseId: Number(id) }))
+  );
+}
+
+type CachedHomeworkActivity = Partial<Pick<TCHomeworkDetail, 'title' | 'end_time'>> & {
+  homework_submissions?: unknown;
+  is_closed?: unknown;
+};
 
 // ── 工具執行器映射 ──
 
@@ -3026,55 +3039,43 @@ const TOOL_EXECUTORS: Record<
 
   // ── 新增詳細查詢工具 ──
 
-  query_exams: async (args: any) => {
+  query_exams: async (args) => {
     const cached = await getCachedTCExams();
     if (!cached) return { success: true, data: null, summary: '暫無考試資料。' };
-    const entries = args.courseId ? { [args.courseId]: cached[args.courseId] ?? [] } : cached;
-    const allExams = Object.entries(entries).flatMap(([cid, exams]) =>
-      (exams as any[]).map((e: any) => ({ ...e, courseId: Number(cid) }))
-    );
+    const allExams = courseCacheRows(cached, args.courseId);
     if (allExams.length === 0) return { success: true, data: [], summary: '目前沒有考試。' };
-    const summary = allExams.map((e: any, i: number) =>
+    const summary = allExams.map((e, i) =>
       `${i + 1}. ${e.title}（${e.start_time ?? '未定'} ~ ${e.end_time ?? '未定'}）${e.is_closed ? '[已結束]' : ''}`
     ).join('\n');
     return { success: true, data: allExams, summary: `考試列表:\n${summary}` };
   },
 
-  query_score_items: async (args: any) => {
+  query_score_items: async (args) => {
     const cached = await getCachedTCScoreItems();
     if (!cached) return { success: true, data: null, summary: '暫無評分項目資料。' };
-    const entries = args.courseId ? { [args.courseId]: cached[args.courseId] ?? [] } : cached;
-    const items = Object.entries(entries).flatMap(([cid, arr]) =>
-      (arr as any[]).map((s: any) => ({ ...s, courseId: Number(cid) }))
-    );
+    const items = courseCacheRows(cached, args.courseId);
     if (items.length === 0) return { success: true, data: [], summary: '目前沒有評分項目。' };
-    const summary = items.map((s: any) => `• ${s.name}（${s.percentage ?? 0}%）`).join('\n');
+    const summary = items.map((s) => `• ${s.name}（${s.percentage ?? 0}%）`).join('\n');
     return { success: true, data: items, summary: `評分項目:\n${summary}` };
   },
 
-  query_discussions: async (args: any) => {
+  query_discussions: async (args) => {
     const cached = await getCachedTCDiscussions();
     if (!cached) return { success: true, data: null, summary: '暫無討論區資料。' };
-    const entries = args.courseId ? { [args.courseId]: cached[args.courseId] ?? [] } : cached;
-    const discussions = Object.entries(entries).flatMap(([cid, arr]) =>
-      (arr as any[]).map((d: any) => ({ ...d, courseId: Number(cid) }))
-    );
+    const discussions = courseCacheRows(cached, args.courseId);
     if (discussions.length === 0) return { success: true, data: [], summary: '目前沒有討論區。' };
-    const summary = discussions.map((d: any) =>
+    const summary = discussions.map((d) =>
       `• ${d.title}（${d.post_count ?? 0} 篇貼文）${d.is_locked ? '[已鎖定]' : ''}`
     ).join('\n');
     return { success: true, data: discussions, summary: `討論區:\n${summary}` };
   },
 
-  query_materials: async (args: any) => {
+  query_materials: async (args) => {
     const cached = await getCachedTCMaterials();
     if (!cached) return { success: true, data: null, summary: '暫無教材資料。' };
-    const entries = args.courseId ? { [args.courseId]: cached[args.courseId] ?? [] } : cached;
-    const materials = Object.entries(entries).flatMap(([cid, arr]) =>
-      (arr as any[]).map((m: any) => ({ ...m, courseId: Number(cid) }))
-    );
+    const materials = courseCacheRows(cached, args.courseId);
     if (materials.length === 0) return { success: true, data: [], summary: '目前沒有教材。' };
-    const summary = materials.map((m: any) =>
+    const summary = materials.map((m) =>
       `• ${m.title ?? m.file_name ?? '未命名'}（${m.type ?? 'file'}）`
     ).join('\n');
     return { success: true, data: materials, summary: `教材列表:\n${summary}` };
@@ -3091,15 +3092,14 @@ const TOOL_EXECUTORS: Record<
     return { success: true, data: members, summary };
   },
 
-  query_homework_detail: async (args: any) => {
+  query_homework_detail: async (args) => {
     const cached = await getCachedTCHomeworkActivities();
     if (!cached) return { success: true, data: null, summary: '暫無作業活動資料。' };
-    const entries = args.courseId ? { [args.courseId]: cached[args.courseId] ?? [] } : cached;
-    const homeworks = Object.entries(entries).flatMap(([cid, arr]) =>
-      (arr as any[]).map((h: any) => ({ ...h, courseId: Number(cid) }))
+    const homeworks = courseCacheRows(
+      cached as Record<number, CachedHomeworkActivity[]>, args.courseId,
     );
     if (homeworks.length === 0) return { success: true, data: [], summary: '目前沒有作業。' };
-    const summary = homeworks.map((h: any) => {
+    const summary = homeworks.map((h) => {
       const submitted = Array.isArray(h.homework_submissions) && h.homework_submissions.length > 0;
       const status = submitted ? '✓已繳' : h.is_closed ? '✗已截止' : '○待繳';
       return `${status} ${h.title}${h.end_time ? `（截止: ${h.end_time.slice(0, 16).replace('T', ' ')}）` : ''}`;
@@ -3107,15 +3107,12 @@ const TOOL_EXECUTORS: Record<
     return { success: true, data: homeworks, summary: `作業詳情:\n${summary}` };
   },
 
-  query_course_announcements: async (args: any) => {
+  query_course_announcements: async (args) => {
     const cached = await getCachedTCCourseAnnouncements();
     if (!cached) return { success: true, data: null, summary: '暫無課程公告。' };
-    const entries = args.courseId ? { [args.courseId]: cached[args.courseId] ?? [] } : cached;
-    const announcements = Object.entries(entries).flatMap(([cid, arr]) =>
-      (arr as any[]).map((a: any) => ({ ...a, courseId: Number(cid) }))
-    );
+    const announcements = courseCacheRows(cached, args.courseId);
     if (announcements.length === 0) return { success: true, data: [], summary: '目前沒有課程公告。' };
-    const summary = announcements.slice(0, 10).map((a: any) =>
+    const summary = announcements.slice(0, 10).map((a) =>
       `• ${a.title}${a.created_at ? `（${a.created_at.slice(0, 10)}）` : ''}`
     ).join('\n');
     return { success: true, data: announcements, summary: `課程公告:\n${summary}` };
