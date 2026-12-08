@@ -440,7 +440,15 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ]],
   ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
   ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
-  ['pu-wenxing', ['文興樓一樓會議廳']],
+  ['pu-wenxing', [
+    '文興樓一樓會議廳',
+    // Procurement notices explicitly identify BK-203 as Wenxing's second meeting room.
+    // https://pur.pu.edu.tw/p/406-1008-76874%2Cr63.php?Lang=zh-tw
+    // https://pur.pu.edu.tw/p/406-1008-77101%2Cr60.php?Lang=zh-tw (checked 2026-12-08).
+    // Exact venue only: do not generalize BK to unverified room numbers or grant access.
+    'BK-203', 'BK203', '文興樓二樓第二會議室', '文興樓二樓 第二會議室',
+    'BK-203 文興樓二樓 (第二會議室)(大)',
+  ]],
   ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
   // General Affairs venue directory (checked 2026-12-07):
   // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
