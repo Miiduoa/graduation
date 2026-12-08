@@ -4,7 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { toPublicSchoolId } from '../data/schoolIds';
-import { isStudentIdLoginAvailable } from '../services/schoolLoginAvailability';
 import { SchoolProfileUnavailable } from '../components/SchoolProfileUnavailable';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
@@ -77,7 +76,8 @@ export function hasReadySchoolSession(
   if (!accountSchoolId) return false;
   // Browsing another university never grants access to the signed-in school's private data.
   if (toPublicSchoolId(browsingSchoolId) !== accountSchoolId) return false;
-  return isStudentIdLoginAvailable(accountSchoolId);
+  // A valid existing session remains usable if its original sign-in entry is paused.
+  return !auth.user.isAnonymous;
 }
 
 /**

@@ -9,6 +9,21 @@ import {
 
 const handle = `ps_${'a'.repeat(43)}`;
 const originalFetch = global.fetch;
+it('exchanges a campus school session only at the fixed endpoint without mutation retries', async () => {
+  const fetchMock = jest.fn(async () => ({ ok: false, status: 503, text: async () => '{"error":"TEMPORARILY_UNAVAILABLE"}' }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const input = { expectedRevision: 'a'.repeat(32) };
+  await expect(nuniBffRequest('tronclass/school-session', handle, input)).rejects.toMatchObject({ status: 503 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith('https://nuni.tw/api/tronclass/school-session', expect.objectContaining({
+    method: 'POST', redirect: 'error', body: JSON.stringify(input),
+    headers: expect.objectContaining({ Authorization: `Platform ${handle}` }),
+  }));
+  await expect(nuniBffRequest('tronclass/school-session', handle, { ...input, uid: 'other' })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  await expect(nuniBffRequest('tronclass/school-session', handle)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it('encodes food pagination as data without permitting request URL or mutation overrides', async () => {
   const fetchMock = jest.fn(async (_url: unknown, _options?: unknown) => ({
     ok: true,

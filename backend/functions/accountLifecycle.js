@@ -1,4 +1,5 @@
 const { HttpsError } = require('firebase-functions/v2/https');
+const { assertTronClassSchoolSession } = require('./tronClassSchoolSession');
 
 function isAccountUnavailable(data) {
   return !data || data.accountDeletionInProgress === true
@@ -24,6 +25,9 @@ function createAccountGuardedOnCall({ onCall, getDb }) {
     return onCall(firebaseOptions, async (request, ...args) => {
       // Authentication and input limits can reject a request without reading the account.
       if (preflight) await preflight(request, ...args);
+      if (request.auth) await assertTronClassSchoolSession(getDb(), {
+        ...request.auth.token, uid: request.auth.uid,
+      });
       if (!allowClosingAccount) await assertAccountAvailable(getDb(), request.auth?.uid);
       return handler(request, ...args);
     });

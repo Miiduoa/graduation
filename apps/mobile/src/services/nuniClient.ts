@@ -172,6 +172,10 @@ export async function nuniBffRequest(
       !/^[a-z0-9][a-z0-9-]{0,79}$/.test(query.schoolId ?? '') || query.schoolId === 'personal'))
     throw new NuniError(400, 'INVALID_REQUEST');
   const tronClass = path === 'tronclass';
+  const schoolSession = path === 'tronclass/school-session';
+  if (schoolSession && (!input || Object.keys(input).length !== 1 ||
+    typeof input.expectedRevision !== 'string' || !/^[a-f0-9]{32}$/.test(input.expectedRevision)))
+    throw new NuniError(400, 'INVALID_REQUEST');
   if (
     tronClass &&
     (!input || !['status', 'connect', 'disconnect', 'courses', 'sync', 'course-grades', 'exams', 'prepare', 'recover-operation', 'submit', 'reconcile', 'cancel-preparation'].includes(String(input.action)))
@@ -181,7 +185,8 @@ export async function nuniBffRequest(
   return withWakeRetry(
     async (attemptSignal) => {
       try {
-        const endpoint = tronClass ? 'https://nuni.tw/api/tronclass'
+        const endpoint = schoolSession ? 'https://nuni.tw/api/tronclass/school-session'
+          : tronClass ? 'https://nuni.tw/api/tronclass'
           : `https://nuni.tw/api/nuni/${path}${query ? '?' + new URLSearchParams(query).toString() : ''}`;
         if (tronClass && input?.action === 'connect') {
           // The school password leaves the device only through the redirect-safe native transport.
@@ -216,12 +221,12 @@ export async function nuniBffRequest(
       }
     },
     {
-      timeoutMs: tronClass
+      timeoutMs: schoolSession ? 30_000 : tronClass
         ? (['connect', 'disconnect'].includes(String(input?.action)) ? 90000 : 60000)
         : Math.max(12000, WAKE_REQUEST_TIMEOUT_MS),
       externalSignal: signal,
       // A mutation may have committed before a timeout; only reads can wake-retry.
-      retry: tronClass
+      retry: schoolSession ? false : tronClass
         ? ['status', 'courses', 'sync', 'course-grades', 'exams', 'prepare', 'recover-operation', 'reconcile'].includes(String(input?.action))
         : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },

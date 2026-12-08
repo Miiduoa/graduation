@@ -34,6 +34,21 @@ type Subscriber = {
 };
 const subscribers = new Map<string, Set<Subscriber>>();
 const channels = new Map<string, { channel: BroadcastChannel; users: number }>();
+const connectionListeners = new Set<{ name: string; notify: () => void }>();
+
+export function subscribeTronClassConnectionSettled(scope: TronClassSnapshotScope, notify: () => void): () => void {
+  const listener = { name: channelName(scope), notify };
+  connectionListeners.add(listener);
+  // Retain the existing cross-tab channel even when no coursework view is mounted.
+  const unsubscribe = subscribeTronClassSnapshotInvalidation(scope, () => {});
+  return () => { connectionListeners.delete(listener); unsubscribe(); };
+}
+
+function notifyConnectionListeners(name: string) {
+  for (const listener of [...connectionListeners]) {
+    if (listener.name === name) listener.notify();
+  }
+}
 
 function scopeKey(scope: TronClassSnapshotScope): string | null {
   if (scope.schoolId !== 'pu') return null;
@@ -141,6 +156,7 @@ export function subscribeTronClassSnapshotInvalidation(
         // A retained snapshot or in-flight request can outlive its view.
         // Retire those scopes too while another view keeps this owner channel open.
         invalidateOwnerScopes(name);
+        notifyConnectionListeners(name);
       };
       shared = { channel, users: 0 };
       channels.set(name, shared);
@@ -168,6 +184,7 @@ export function notifyTronClassConnectionSettled(scope: TronClassSnapshotScope):
   // login contexts even when browser messaging is unavailable, but preserve
   // the initiating context's freshly verified status and request guard.
   invalidateOwnerScopes(name, key);
+  notifyConnectionListeners(name);
   if (typeof window.BroadcastChannel !== 'function') return;
   let temporary: BroadcastChannel | undefined;
   try {

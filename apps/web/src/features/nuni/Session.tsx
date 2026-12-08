@@ -23,6 +23,7 @@ import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinu
 import { preventBrowserSilentAccess } from '@/features/tronclass/tronClassBrowserCredential';
 import { forgetAllAssistantConsent } from '@/lib/assistantConsentPreference';
 import { clearAllAssistantQuestions } from '@/lib/assistantRecentQuestions';
+import { SchoolSessionOwnerContext } from '@/components/SchoolSessionOwnerContext';
 
 type Session = NuniPrincipal & {
   context: string;
@@ -316,7 +317,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
   const value = useMemo(() => ({ store, refresh, logout }), [store, refresh, logout]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return <Context.Provider value={value}><SchoolSessionOwner>{children}</SchoolSessionOwner></Context.Provider>;
 }
 
 const absentStore = createSessionStore({
@@ -343,4 +344,11 @@ export function useNuniSession() {
   if (!value) throw new Error('NuniSessionProvider is required');
   const state = useSessionState(value.store);
   return { ...state, refresh: value.refresh, logout: value.logout };
+}
+
+function SchoolSessionOwner({ children }: { children: ReactNode }) {
+  const { session, loading, error, pendingLogout } = useNuniSession();
+  const key = session && !loading && !error && !pendingLogout
+    ? JSON.stringify([session.platformAccountId, session.context]) : null;
+  return <SchoolSessionOwnerContext.Provider value={key}>{children}</SchoolSessionOwnerContext.Provider>;
 }

@@ -1,0 +1,377 @@
+// @vitest-environment node
+import { createHash } from 'node:crypto';
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NuniError } from '@campus/shared/src/nuni';
+import { createMemoryGroupStore } from './memoryGroupStore';
+import { cardIdentity } from './studentCard';
+import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS } from './tronClassSchoolSession';
+import type { TronClassBoundSession } from './tronClassBinding';
+import type { TronClassSchoolIdentity } from './tronClassSchoolIdentity';
+import type { TronClassActor } from './tronClassIntegrationAuth';
+import { verifyTronClassSchoolIdentity } from './tronClassSchoolIdentity';
+import { isTronClassSchoolSessionGrantCurrent, readTronClassSchoolSessionClaims } from '@campus/shared/src/tronClassSchoolSessionGrant';
+
+vi.mock('server-only', () => ({}));
+
+const NOW = Date.parse('2026-12-08T10:00:00Z');
+const OWNER = 'platform:pa_00000000-0000-4000-8000-000000000001';
+const REVISION = 'a'.repeat(32);
+const UID = 'pu-410000001';
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const GRANT = hash(OWNER);
+const SOURCE = hash('https://tronclass.pu.edu.tw\0' + '44');
+const BINDING_PATH = `_tronClassBindings/${GRANT}`;
+const GRANT_PATH = `_tronClassSchoolGrants/${GRANT}`;
+const IDENTITY_PATH = `_tronClassSchoolIdentities/${UID}`;
+const SOURCE_PATH = `_tronClassSchoolSubjects/${SOURCE}`;
+
+function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase' } = {}) {
+  const ownerKey = options.ownerKey ?? OWNER;
+  const provider = options.provider ?? 'platform';
+  const bound: TronClassBoundSession = {
+    schoolId: 'pu', revision: REVISION, account: 's410000001@pu.edu.tw', userId: 44,
+    userName: '同學甲', cookies: { session: 'server-only-cookie' }, expiresAt: new Date(NOW + 60_000).toISOString(),
+  };
+  const identity: TronClassSchoolIdentity = {
+    schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', subject: '44', account: '410000001',
+    role: 'student', studentId: '410000001', displayName: '同學甲',
+  };
+  const store = createMemoryGroupStore([
+    [`_tronClassBindings/${hash(ownerKey)}`, {
+      ownerKey, schoolId: 'pu', state: 'connected', revision: REVISION,
+      account: bound.account, userId: 44, expiresAt: NOW + 60_000,
+    }],
+  ]);
+  const authenticate = vi.fn(async (): Promise<TronClassActor> => ({ ownerKey, provider }));
+  const requireBinding = vi.fn(async () => bound);
+  const assertCurrent = vi.fn(async () => {
+    const row = store.docs.get(`_tronClassBindings/${hash(ownerKey)}`);
+    if (row?.state !== 'connected' || row.revision !== REVISION) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+  });
+  const refreshCookies = vi.fn<(_ownerKey: string, _bound: TronClassBoundSession, _cookies: Readonly<Record<string, string>>) => Promise<void>>(async () => {});
+  const verifyIdentity = vi.fn<typeof verifyTronClassSchoolIdentity>(async () => identity);
+  const mint = vi.fn<(_uid: string, _claims: Record<string, string>) => Promise<string>>(async () => 'fixture-custom-token');
+  const dependencies = {
+    db: store.db, authenticate, bindings: { requireBinding, assertCurrent, refreshCookies }, verifyIdentity, mint,
+    now: () => NOW, rateLimit: vi.fn(),
+  };
+  const request = (input: unknown = { expectedRevision: REVISION }, signal?: AbortSignal, url = 'https://nuni.tw/api/tronclass/school-session') =>
+    handleTronClassSchoolSession(new NextRequest(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw' },
+      body: JSON.stringify(input), signal,
+    }), dependencies);
+  return { store, bound, identity, dependencies, authenticate, requireBinding, assertCurrent, refreshCookies, verifyIdentity, mint, request };
+}
+
+beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+describe('TronClass verified school session', () => {
+  it('uses the existing school UID and writes member, profile and grant atomically, with student-card claims', async () => {
+    const test = setup();
+    test.store.docs.set(`users/${UID}`, { displayName: '舊姓名', role: 'student', schoolId: 'pu', unrelatedPreference: true });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      schoolId: 'pu', uid: UID, role: 'student', customToken: 'fixture-custom-token',
+      bindingRevision: REVISION, verifiedAt: NOW, expiresAt: NOW + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS,
+    });
+    expect(test.requireBinding).toHaveBeenCalledWith(OWNER, REVISION);
+    expect(test.verifyIdentity).toHaveBeenCalledWith(test.bound, { signal: expect.any(AbortSignal) });
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({
+      email: '410000001@pu.edu.tw', studentId: '410000001', schoolId: 'pu', primarySchoolId: 'pu',
+      role: 'student', unrelatedPreference: true,
+    });
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)).toMatchObject({ status: 'active', role: 'member', studentId: '410000001' });
+    expect(test.store.docs.get(GRANT_PATH)).toMatchObject({
+      uid: UID, ownerKey: OWNER, sourceUserId: 44, role: 'student', studentId: '410000001',
+      bindingRevision: REVISION, state: 'active', verifiedAt: new Date(NOW), expiresAt: new Date(NOW + 86_400_000),
+    });
+    expect(test.store.docs.get(IDENTITY_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE });
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE });
+    expect(test.mint).toHaveBeenCalledWith(UID, {
+      schoolId: 'pu', role: 'student', campusCardStudentId: '410000001', schoolIdentitySource: 'tronclass',
+      tronClassOwnerKey: OWNER, tronClassGrantId: GRANT, bindingRevision: REVISION,
+      schoolIdentityExpiresAt: String(NOW + 86_400_000),
+    });
+    const claims = test.mint.mock.calls[0][1];
+    expect(cardIdentity({ ...claims, uid: UID, firebase: { sign_in_provider: 'custom' }, auth_time: NOW / 1000 }, 'pu', NOW))
+      .toEqual({ schoolId: 'pu', studentId: '410000001' });
+    expect(JSON.stringify([...test.store.docs])).not.toContain('server-only-cookie');
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(response.headers.get('Vary')).toContain('Authorization');
+  });
+
+  it('connects the real strict profile verifier to the actual membership writer and card identity validator', async () => {
+    const test = setup();
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, login_name: 's410000001', role: 'student', name: '校方姓名', student_id: '410000001',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({ displayName: '校方姓名', role: 'student', studentId: '410000001' });
+    const claims = test.mint.mock.calls[0][1];
+    expect(cardIdentity({ ...claims, uid: UID, firebase: { sign_in_provider: 'custom' }, auth_time: NOW / 1000 }, 'pu', NOW).studentId)
+      .toBe('410000001');
+  });
+
+  it('refreshes the same grant without moving the platform account or creating another school user', async () => {
+    const test = setup();
+    expect((await test.request()).status).toBe(200);
+    expect((await test.request()).status).toBe(200);
+    expect([...test.store.docs.keys()].filter(path => path.startsWith('users/'))).toEqual([`users/${UID}`]);
+    expect(test.authenticate).toHaveBeenCalledTimes(6);
+  });
+
+  it('saves strictly verified cookie rotation before granting a school session without exposing the jar', async () => {
+    const test = setup();
+    const updatedCookies = { session: 'rotated-server-cookie', 'XSRF-TOKEN': 'rotated-xsrf' };
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies });
+    test.refreshCookies.mockImplementation(async () => {
+      expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+      expect(test.mint).not.toHaveBeenCalled();
+    });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(test.refreshCookies).toHaveBeenCalledWith(OWNER, test.bound, updatedCookies);
+    expect(await response.text()).not.toContain('rotated-');
+    expect(JSON.stringify([...test.store.docs])).not.toContain('rotated-');
+  });
+
+  it('does not mint or write a grant when a newer cookie refresh wins the connection CAS', async () => {
+    const test = setup();
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies: { session: 'older-rotation' } });
+    test.refreshCookies.mockRejectedValue(new NuniError(409, 'TRONCLASS_COOKIE_REFRESH_CONFLICT'));
+    const response = await test.request();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_COOKIE_REFRESH_CONFLICT' });
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('keeps both tokens valid when an older proof commits after a newer tab has signed in', async () => {
+    const test = setup();
+    let releaseOlder!: () => void;
+    let olderIsWaiting!: () => void;
+    const held = new Promise<void>(resolve => { releaseOlder = resolve; });
+    const waiting = new Promise<void>(resolve => { olderIsWaiting = resolve; });
+    const runTransaction = test.store.db.runTransaction.bind(test.store.db);
+    let transactions = 0;
+    test.dependencies.db = {
+      ...test.store.db,
+      runTransaction: async callback => {
+        if (++transactions === 1) { olderIsWaiting(); await held; }
+        return runTransaction(callback);
+      },
+    };
+    let now = NOW;
+    test.dependencies.now = () => now;
+    const olderRequest = test.request();
+    await waiting;
+    now += 1_000;
+    const newer = await test.request();
+    expect(newer.status).toBe(200);
+    releaseOlder();
+    const older = await olderRequest;
+    expect(older.status).toBe(200);
+    const expiresAt = now + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS;
+    expect(await newer.json()).toMatchObject({ verifiedAt: now, expiresAt });
+    expect(await older.json()).toMatchObject({ verifiedAt: now, expiresAt });
+    const grant = test.store.docs.get(GRANT_PATH)!;
+    expect(grant).toMatchObject({ verifiedAt: new Date(now), expiresAt: new Date(expiresAt) });
+    for (const [, claims] of test.mint.mock.calls) {
+      const decoded = readTronClassSchoolSessionClaims({ ...claims, uid: UID, firebase: { sign_in_provider: 'custom' } });
+      expect(decoded).not.toBeNull();
+      expect(isTronClassSchoolSessionGrantCurrent(decoded!, grant, test.store.docs.get(BINDING_PATH), now + 1)).toBe(true);
+    }
+  });
+
+  it('allows an existing canonical Firebase school account to use the same verified source', async () => {
+    const test = setup({ ownerKey: `firebase:${UID}`, provider: 'firebase' });
+    test.store.docs.set(IDENTITY_PATH, { uid: UID, schoolId: 'pu', sourceKey: SOURCE });
+    test.store.docs.set(SOURCE_PATH, { uid: UID, schoolId: 'pu', sourceKey: SOURCE });
+    expect((await test.request()).status).toBe(200);
+    expect(test.mint.mock.calls[0][0]).toBe(UID);
+  });
+
+  it('does not silently replace an unrelated Firebase account', async () => {
+    const test = setup({ ownerKey: 'firebase:google-user', provider: 'firebase' });
+    const response = await test.request();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT' });
+    expect(test.mint).not.toHaveBeenCalled();
+    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+  });
+
+  it('keeps a verified teacher as teacher and never issues a student-card claim', async () => {
+    const test = setup();
+    test.bound.account = 'Professor.Wang@pu.edu.tw';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, account: 'professor.wang', role: 'teacher', studentId: null });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(test.mint.mock.calls[0][0]).toBe('pu-t-professor.wang');
+    expect(test.mint.mock.calls[0][1]).toMatchObject({ role: 'teacher', schoolId: 'pu' });
+    expect(test.mint.mock.calls[0][1]).not.toHaveProperty('campusCardStudentId');
+    expect(test.store.docs.get('schools/pu/members/pu-t-professor.wang')?.role).toBe('member');
+  });
+
+  it('reports an already verified account with unknown role without granting student membership', async () => {
+    const test = setup();
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, role: 'unknown', studentId: null });
+    const response = await test.request();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true });
+    expect(test.mint).not.toHaveBeenCalled();
+    expect(test.store.docs.size).toBe(1);
+  });
+
+  it('preserves the school editor permission while keeping the verified student identity', async () => {
+    const test = setup();
+    test.store.docs.set(`schools/pu/members/${UID}`, { status: 'active', role: 'editor' });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(test.mint.mock.calls[0][1].role).toBe('student');
+    expect(test.mint.mock.calls[0][1].campusCardStudentId).toBe('410000001');
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)?.role).toBe('editor');
+  });
+
+  it.each(['deleted', 'disabled', 'suspended', 'inactive'])('does not reactivate an unavailable user: %s', async status => {
+    const test = setup();
+    test.store.docs.set(`users/${UID}`, { status });
+    const response = await test.request();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: 'ACCOUNT_UNAVAILABLE' });
+    expect(test.store.docs.get(`users/${UID}`)).toEqual({ status });
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it.each(['disabled', 'suspended', 'inactive'])('does not reactivate an unavailable membership: %s', async status => {
+    const test = setup();
+    test.store.docs.set(`schools/pu/members/${UID}`, { status });
+    const response = await test.request();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: 'SCHOOL_MEMBERSHIP_UNAVAILABLE' });
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+    expect(test.store.docs.has(IDENTITY_PATH)).toBe(false);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [IDENTITY_PATH, { uid: UID, schoolId: 'pu', sourceKey: 'different-source' }],
+    [SOURCE_PATH, { uid: 'pu-another-person', schoolId: 'pu', sourceKey: SOURCE }],
+    [GRANT_PATH, { uid: 'pu-another-person', ownerKey: OWNER, sourceUserId: 44 }],
+    [GRANT_PATH, { uid: UID, ownerKey: 'platform:pa_other', sourceUserId: 44 }],
+    [GRANT_PATH, { uid: UID, ownerKey: OWNER, sourceUserId: 99 }],
+  ] as const)('never overwrites conflicting identity ownership (%s, %o)', async (path, row) => {
+    const test = setup();
+    test.store.docs.set(path, row);
+    const response = await test.request();
+    expect(response.status).toBe(409);
+    expect(test.store.docs.get(path)).toEqual(row);
+    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    null, [], {}, { expectedRevision: null }, { expectedRevision: 'bad' },
+    { expectedRevision: REVISION, uid: UID }, { expectedRevision: REVISION, role: 'student' },
+    { expectedRevision: REVISION, studentId: '410000001' }, { expectedRevision: REVISION, ownerKey: OWNER },
+    { expectedRevision: REVISION, password: 'not-accepted' },
+  ])('rejects client-supplied authority or malformed inputs: %o', async input => {
+    const test = setup();
+    expect((await test.request(input)).status).toBe(422);
+    expect(test.requireBinding).not.toHaveBeenCalled();
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('does not write any profile if the school proof names another source subject', async () => {
+    const test = setup();
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, subject: '55' });
+    expect((await test.request()).status).toBe(502);
+    expect(test.store.docs.size).toBe(1);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('does not write any profile if the actor changes while the school reply is pending', async () => {
+    const test = setup();
+    test.authenticate.mockResolvedValueOnce({ ownerKey: OWNER, provider: 'platform' })
+      .mockResolvedValue({ ownerKey: 'platform:pa_other', provider: 'platform' });
+    expect((await test.request()).status).toBe(409);
+    expect(test.store.docs.size).toBe(1);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('checks the binding again inside the profile transaction, even after the preceding read passed', async () => {
+    const test = setup();
+    test.assertCurrent.mockImplementationOnce(async () => {
+      test.store.docs.set(BINDING_PATH, { ...test.store.docs.get(BINDING_PATH), state: 'disconnected', revision: 'b'.repeat(32) });
+    });
+    expect((await test.request()).status).toBe(409);
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+    expect(test.store.docs.has(`users/${UID}`)).toBe(false);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('does not deliver a token when the connection is removed during signing', async () => {
+    const test = setup();
+    test.mint.mockImplementation(async () => {
+      test.store.docs.set(BINDING_PATH, { ...test.store.docs.get(BINDING_PATH), state: 'disconnected', revision: 'b'.repeat(32) });
+      return 'do-not-deliver';
+    });
+    const response = await test.request();
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain('do-not-deliver');
+  });
+
+  it('does not deliver a token when the platform session disappears during signing', async () => {
+    const test = setup();
+    test.authenticate.mockResolvedValueOnce({ ownerKey: OWNER, provider: 'platform' })
+      .mockResolvedValueOnce({ ownerKey: OWNER, provider: 'platform' })
+      .mockRejectedValueOnce(new NuniError(401, 'SIGN_IN_REQUIRED'));
+    const response = await test.request();
+    expect(response.status).toBe(401);
+    expect(await response.text()).not.toContain('fixture-custom-token');
+  });
+
+  it('leaves no membership, mapping or grant after a transaction commit fails', async () => {
+    const test = setup();
+    test.store.failNextCommit();
+    expect((await test.request()).status).toBe(503);
+    expect(test.store.docs.size).toBe(1);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it.each(['before', 'profile', 'mint'])('cancels %s without delivering a usable token', async phase => {
+    const test = setup();
+    const abort = new AbortController();
+    if (phase === 'before') abort.abort();
+    if (phase === 'profile') test.verifyIdentity.mockImplementation(async () => { abort.abort(); return test.identity; });
+    if (phase === 'mint') test.mint.mockImplementation(async () => { abort.abort(); return 'do-not-deliver'; });
+    const response = await test.request(undefined, abort.signal);
+    expect(response.status).toBe(499);
+    expect(await response.text()).not.toContain('do-not-deliver');
+    if (phase !== 'mint') expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+  });
+
+  it('never exposes raw school credentials or thrown error text', async () => {
+    const test = setup();
+    test.verifyIdentity.mockRejectedValue(new Error('password=private; cookie=server-only-cookie'));
+    const response = await test.request();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'TRONCLASS_AUTH_UNAVAILABLE' });
+    expect(test.store.docs.size).toBe(1);
+  });
+
+  it('does not call the school when integration is disabled', async () => {
+    const test = setup();
+    vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'false');
+    expect((await test.request()).status).toBe(503);
+    expect(test.authenticate).not.toHaveBeenCalled();
+    expect(test.verifyIdentity).not.toHaveBeenCalled();
+  });
+});

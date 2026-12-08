@@ -27,6 +27,7 @@
     "src/timetable/classExceptions.ts",
     "src/privateFileAccess.ts",
     "src/schoolMembership.ts",
+    "src/tronClassSchoolSessionGrant.ts",
     "src/assistantRequestKind.ts"
   ]
 }

@@ -4,6 +4,7 @@ import type { TronClassBindingStatus, TronClassConnectInput } from '@campus/shar
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
 import { canonicalizePuStudentId, isPuTeacherAccount } from './puIdentity';
+import { planTronClassSchoolGrantRevocation } from '../../../../../backend/functions/tronClassSchoolGrantLifecycle.js';
 
 export type { TronClassBindingStatus, TronClassConnectInput };
 
@@ -430,7 +431,13 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
         // replace credentials that landed after this attempt started.
         if ((current?.updatedAt ?? 0) >= attemptStartedAt) changed();
       }
+      const revocation = await planTronClassSchoolGrantRevocation({
+        doc: path => db.doc(path), read: grantRef => transaction.get(grantRef),
+        ownerKey, expectedRevision: current?.revision ?? null, revokedAt: timestamp,
+      });
+      check();
       assertRetentionEnabled(isTronClassRetentionSchedulerReady(), closureReady());
+      for (const write of revocation.writes) transaction.set(write.ref, write.data);
       transaction.set(ref, row);
     });
     check();
@@ -460,7 +467,12 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     await db.runTransaction(async (transaction) => {
       const current = stored(await transaction.get(ref), ownerKey);
       if ((current?.revision ?? null) !== expectedRevision) changed();
+      const revocation = await planTronClassSchoolGrantRevocation({
+        doc: path => db.doc(path), read: grantRef => transaction.get(grantRef),
+        ownerKey, expectedRevision: current?.revision ?? null, revokedAt: tombstone.updatedAt,
+      });
       // Retain a new revision to prevent an in-flight first connection from resurrecting after unlink.
+      for (const write of revocation.writes) transaction.set(write.ref, write.data);
       transaction.set(ref, tombstone);
     });
     // Another device may reconnect after our transaction commits. Do not
@@ -501,6 +513,40 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
 
   const assertCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<void> => {
     await readCurrent(ownerKey, revision, studentId);
+  };
+
+  /** Persist an authenticated profile's rotation without changing identity or extending its lifetime. */
+  const refreshCookies = async (
+    ownerKey: string, bound: TronClassBoundSession, updatedCookies: Readonly<Record<string, string>>,
+  ): Promise<void> => {
+    checkedOwner(ownerKey);
+    checkedRevision(bound.revision);
+    const expected = cookies(bound.cookies);
+    const next = cookies(updatedCookies);
+    if (bound.schoolId !== 'pu' || !Number.isSafeInteger(bound.userId) || bound.userId <= 0 || !expected || !next ||
+        Object.keys(next).filter(name => name.toLowerCase() === 'session').length !== 1 || !next.session ||
+        Object.entries(next).some(([name, value]) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}$/.test(name) ||
+          !/^[\x21-\x3a\x3c-\x7e]+$/u.test(value))) {
+      throw new NuniError(502, 'TRONCLASS_IDENTITY_UNVERIFIED');
+    }
+    const revision = bound.revision, userId = bound.userId, account = bound.account;
+    const sameCookies = (left: Record<string, string>, right: Record<string, string>) =>
+      Object.keys(left).length === Object.keys(right).length &&
+      Object.entries(left).every(([name, value]) => Object.hasOwn(right, name) && right[name] === value);
+    const db = await getStore();
+    const ref = bindingRef(db, ownerKey);
+    await db.runTransaction(async transaction => {
+      const current = stored(await transaction.get(ref), ownerKey);
+      if (!current || current.state !== 'connected' || current.revision !== revision ||
+          current.userId !== userId || current.account !== account) changed();
+      if (!(current.expiresAt! > now())) reconnect();
+      const live = unseal(current);
+      // Another authenticated read may have rotated cookies on this same
+      // revision. Its credentials must not be overwritten by an older reply.
+      if (!sameCookies(live, expected)) throw new NuniError(409, 'TRONCLASS_COOKIE_REFRESH_CONFLICT');
+      if (sameCookies(live, next)) return;
+      transaction.set(ref, { ...current, sealedCookies: seal(ownerKey, revision, next) });
+    });
   };
 
   /**
@@ -550,7 +596,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     });
   };
 
-  return { getStatus, connect, disconnect, requireBinding, assertCurrent, renew, expire };
+  return { getStatus, connect, disconnect, requireBinding, assertCurrent, refreshCookies, renew, expire };
 }
 
 export type TronClassBindingService = ReturnType<typeof createTronClassBindingService>;

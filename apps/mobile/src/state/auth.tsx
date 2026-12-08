@@ -8,7 +8,10 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
+import { canReadSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending, readServerHiddenSchoolSessionUsers, readServerSchoolSessionPending, subscribeSchoolSessionVisibility } from '@campus/shared/src/tronClassSchoolSession';
+import { SchoolSessionOwnerContext } from './schoolSessionOwner';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
@@ -93,6 +96,7 @@ export type UserProfile = {
 type AuthContextValue = {
   user: User | null;
   profile: UserProfile | null;
+  authReady: boolean;
   loading: boolean;
   profileLoading: boolean;
   error: string | null;
@@ -550,10 +554,13 @@ function needsAccountSwitchCleanup(
 
 export function AuthProvider(props: { children: React.ReactNode }) {
   const schoolContext = useOptionalSchool();
+  const schoolSessionOwner = useContext(SchoolSessionOwnerContext);
+  const hiddenSchoolUsers = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
   const selectedSchoolId = schoolContext?.selection.schoolId ?? null;
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [profileFailure, setProfileFailure] = useState<{ uid: string; message: string } | null>(null);
@@ -613,7 +620,8 @@ export function AuthProvider(props: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     const uid = user?.uid;
     const held = getInMemoryPostLoginContext();
-    const validProfile = uid && profile?.uid === uid && !loading && !profileLoading && !tokenExpired;
+    const validProfile = user && uid && profile?.uid === uid && !loading && !profileLoading && !tokenExpired &&
+      !hiddenSchoolUsers.includes(uid) && canReadSchoolSession(user, schoolSessionOwner);
     if (held && (!validProfile || held.uid !== uid || !isProvidenceSchoolId(readySchoolId) ||
         !isProvidenceSchoolId(profileSchoolId) || !isProvidenceSchoolId(held.schoolId))) {
       setInMemoryPostLoginContext(null);
@@ -650,7 +658,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       active = false;
       if (restored && getInMemoryPostLoginContext() === restored) setInMemoryPostLoginContext(null);
     };
-  }, [user, profile?.uid, readySchoolId, profileSchoolId, loading, profileLoading, tokenExpired]);
+  }, [user, profile?.uid, readySchoolId, profileSchoolId, loading, profileLoading, tokenExpired, hiddenSchoolUsers, schoolSessionOwner]);
 
   const refreshProfile = useCallback(async () => {
     // ── 先檢查 mock auth session（hybrid login 使用 mock auth 即使有 Firebase config）──
@@ -699,12 +707,19 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     if (profileRef.current?.uid !== currentUser.uid) setProfileLoading(true);
 
     try {
+      const preparation = prepareSchoolSessionUser(currentUser, () =>
+        requestIdRef.current === currentRequestId && getAuthInstance().currentUser === currentUser);
+      if (preparation) {
+        await preparation;
+        if (requestIdRef.current !== currentRequestId || getAuthInstance().currentUser !== currentUser) return;
+      }
+      setUser(currentUser);
       // 等待一小段時間確保 Firebase Auth 狀態已完全同步
       // 這解決了 SSO 登入後立即呼叫 refreshProfile 時可能拿到舊資料的問題
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       const p = await loadCoreProfile(currentUser);
-      if (requestIdRef.current !== currentRequestId) return;
+      if (requestIdRef.current !== currentRequestId || getAuthInstance().currentUser !== currentUser) return;
       setProfile((current) => (p ? keepMerchantAssignmentsWhileLoading(current, p) : p));
       setError(null);
       setProfileFailure(null);
@@ -760,6 +775,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
           setError(null);
         } finally {
           if (!isCancelled) {
+            setAuthReady(true);
             setLoading(false);
             setProfileLoading(false);
           }
@@ -776,6 +792,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
 
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (isCancelled) return;
+      setAuthReady(true);
 
       const currentRequestId = ++requestIdRef.current;
 
@@ -835,6 +852,12 @@ export function AuthProvider(props: { children: React.ReactNode }) {
         return;
       }
 
+      const preparation = prepareSchoolSessionUser(u, () => !isCancelled && requestIdRef.current === currentRequestId && auth.currentUser === u);
+      if (preparation) {
+        await preparation;
+        if (isCancelled || requestIdRef.current !== currentRequestId || auth.currentUser !== u) return;
+      }
+      if (isCancelled || requestIdRef.current !== currentRequestId) return;
       setUser(u);
       setLoading(true);
       setProfileLoading(true);
@@ -1168,6 +1191,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
 
   const value: AuthContextValue = useMemo(
     () => ({
+      authReady,
       user,
       profile,
       loading,
@@ -1187,6 +1211,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       clearTokenError,
     }),
     [
+      authReady,
       user,
       profile,
       loading,
@@ -1210,6 +1235,13 @@ export function AuthProvider(props: { children: React.ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
+  const hidden = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
+  const pending = useSyncExternalStore(subscribeSchoolSessionVisibility, readSchoolSessionPending, readServerSchoolSessionPending);
+  const scope = useContext(SchoolSessionOwnerContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
+  return useMemo(() => {
+    if ((ctx.user && (hidden.includes(ctx.user.uid) || !canReadSchoolSession(ctx.user, scope))) || (!ctx.user && pending))
+      return { ...ctx, user: null, profile: null, loading: true, profileLoading: true, isAdmin: false, isEditor: false };
+    return ctx;
+  }, [ctx, hidden, pending, scope]);
 }

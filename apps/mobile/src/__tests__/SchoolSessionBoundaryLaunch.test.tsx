@@ -7,6 +7,7 @@ import {
   LAUNCH_HINT_STORAGE_KEY,
   LAUNCH_STATUS_DELAY_MS,
   SchoolSessionBoundary,
+  hasReadySchoolSession,
   resetColdLaunchForTests,
 } from '../app/SchoolSessionBoundary';
 import { setSchoolLoginProviderKinds } from '../services/schoolLoginAvailability';
@@ -36,6 +37,12 @@ const ready: MockAuth = {
   profileLoading: false,
 };
 const signedOut: MockAuth = { user: null, profile: null, loading: false, profileLoading: false };
+
+test('an already verified school session does not depend on its old login entry remaining open', () => {
+  expect(hasReadySchoolSession({ ...ready, tokenExpired: false } as Parameters<typeof hasReadySchoolSession>[0], 'pu')).toBe(true);
+  expect(hasReadySchoolSession({ ...ready, tokenExpired: true } as Parameters<typeof hasReadySchoolSession>[0], 'pu')).toBe(false);
+  expect(hasReadySchoolSession({ ...ready, tokenExpired: false } as Parameters<typeof hasReadySchoolSession>[0], 'thu')).toBe(false);
+});
 
 const mountPrivate = jest.fn();
 function Private() {
