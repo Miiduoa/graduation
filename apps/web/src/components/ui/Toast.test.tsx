@@ -260,4 +260,58 @@ describe('ToastProvider', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('fades a dismissed notification out before removing it, unless motion is reduced', async () => {
+    let finish: () => void = () => {};
+    const animate = vi.fn(() => ({
+      finished: new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    try {
+      renderToasts();
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+      fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
+      expect(animate).toHaveBeenCalledTimes(1);
+      const leaving = screen.getByText('已儲存').closest('[data-leaving]');
+      expect(leaving).not.toBeNull();
+      expect(leaving?.hasAttribute('inert')).toBe(true);
+      // A second dismissal while leaving does not start another exit.
+      fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
+      expect(animate).toHaveBeenCalledTimes(1);
+      await act(async () => finish());
+      expect(screen.queryByText('已儲存')).toBeNull();
+
+      document.documentElement.dataset.reducedMotion = 'true';
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+      fireEvent.click(screen.getByRole('button', { name: '關閉通知：已儲存' }));
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('已儲存')).toBeNull();
+    } finally {
+      delete document.documentElement.dataset.reducedMotion;
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    }
+  });
+
+  it('removes an expired notification after its exit and stops counting while it leaves', async () => {
+    let finish: () => void = () => {};
+    const animate = vi.fn(() => ({
+      finished: new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    try {
+      renderToasts();
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+      act(() => vi.advanceTimersByTime(4000));
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => finish());
+      expect(screen.queryByText('已儲存')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    }
+  });
 });

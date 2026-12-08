@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   formatLectureWatchWindow,
   lectureWatchSchoolId,
@@ -22,6 +22,7 @@ import { classDate } from '@campus/shared/src/timetable/classExceptions';
 import { useAuth } from '../state/auth';
 import { usePersonalImportScope } from '../state/personalImportScope';
 import { AIButton, AICard, aiTokens } from '../ui/aiFirst';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 
 const defaultWindow: LectureWatchWindow = { weekday: 3, startMinute: 720, endMinute: 1080 };
 const days = ['一', '二', '三', '四', '五', '六', '日'];
@@ -66,21 +67,22 @@ function Choice({
   choose: () => void;
 }) {
   return (
-    <Pressable
+    <ActionPressable
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
+      haptic="selection"
       onPress={choose}
       style={{
         padding: 10,
         minHeight: 44,
         borderWidth: 1,
         borderColor: selected ? aiTokens.text : aiTokens.border,
-        borderRadius: 8,
+        borderRadius: aiTokens.radius.md,
       }}
     >
       <Text style={{ color: aiTokens.text }}>{label}</Text>
-    </Pressable>
+    </ActionPressable>
   );
 }
 

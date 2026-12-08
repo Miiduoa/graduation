@@ -1,13 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { randomUUID } from 'expo-crypto';
@@ -19,7 +11,8 @@ import { createTeacherLiveSessionStarter } from '../services/teacherLiveSessionS
 import type { InboxTask } from '../data/types';
 import { TEACHER_ACADEMIC_SECTIONS } from '@campus/shared/src/academicSections';
 import { safeNavigate } from '../utils/safeNavigate';
-import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { SkeletonPulse } from '../ui/motion';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
@@ -43,7 +36,6 @@ export default function TeacherTodayScreen() {
   const auth = useAuth();
   const { school } = useSchool();
   const navigation = useNavigation();
-  const bottom = useTabBarContentBottomPadding();
   const uid = auth.user?.uid ?? '';
   const schoolId = auth.profile?.schoolId ?? school.id;
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role, auth.profile?.roleGroup]);
@@ -72,6 +64,8 @@ export default function TeacherTodayScreen() {
   const [starting, setStarting] = useState<{ scope: string; groupId: string } | null>(null);
   const [actionError, setActionError] = useState<{ scope: string; message: string } | null>(null);
   const [state, setState] = useState<HomeState>({ scope, status: 'loading' });
+  // The pull indicator belongs to a pull; the first load already shows the skeleton.
+  const [pulling, setPulling] = useState(false);
   const current = state.scope === scope ? state : null;
   const data = current?.status === 'ready' ? current.data : null;
   const loading = !current || current.status === 'loading';
@@ -154,10 +148,17 @@ export default function TeacherTodayScreen() {
         contentContainerStyle={{
           paddingHorizontal: theme.layout.screenHorizontalPadding,
           paddingTop: 20,
-          paddingBottom: bottom + 24,
+          paddingBottom: theme.space.xl,
         }}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={load} tintColor={theme.colors.accent} />
+          <RefreshControl
+            refreshing={pulling && loading}
+            onRefresh={() => {
+              setPulling(true);
+              void load().finally(() => setPulling(false));
+            }}
+            tintColor={theme.colors.accent}
+          />
         }
       >
         <Text accessibilityRole="header" style={s.heading}>
@@ -169,15 +170,47 @@ export default function TeacherTodayScreen() {
               ? `${data.courses.length} 門課程 · ${teachingTodos.length} 項教學待辦 · ${gradingTasks.length} 項待批改`
               : '尚未加入授課課程'}
           </Text>
+        ) : loading ? (
+          // Holds the summary line's height so the workspace below does not move when it arrives.
+          <View
+            style={s.metaPlaceholder}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
         ) : null}
         <WorkspaceStart navigation={navigation} scope={scope} workContext="teacher" />
-        {loading ? <ActivityIndicator color={theme.colors.accent} style={s.spinner} /> : null}
+        {loading && !data ? (
+          // Same shape as the course cards that replace it.
+          <View
+            accessible
+            accessibilityLabel="正在讀取教學資料"
+            accessibilityState={{ busy: true }}
+          >
+            <SkeletonPulse style={s.skeleton}>
+              <View style={[s.skeletonBar, s.skeletonSection]} />
+              {[0, 1].map((index) => (
+                <View key={index} style={s.course}>
+                  <View style={[s.skeletonBar, s.skeletonTitle]} />
+                  <View style={s.actions}>
+                    <View style={[s.skeletonBar, s.skeletonAction]} />
+                    <View style={[s.skeletonBar, s.skeletonPrimary]} />
+                  </View>
+                </View>
+              ))}
+            </SkeletonPulse>
+          </View>
+        ) : null}
         {current?.status === 'error' ? (
           <View accessibilityRole="alert" style={s.error}>
             <Text style={s.errorText}>無法讀取教學資料。請確認登入狀態與網路連線後重試。</Text>
-            <Pressable accessibilityRole="button" onPress={load} style={s.retry}>
+            <ActionPressable
+              accessibilityRole="button"
+              onPress={load}
+              pressScale={1}
+              style={({ pressed }) => [s.retry, pressed && s.linkPressed]}
+            >
               <Text style={s.link}>重新讀取</Text>
-            </Pressable>
+            </ActionPressable>
           </View>
         ) : null}
         {actionError?.scope === scope ? (
@@ -207,20 +240,21 @@ export default function TeacherTodayScreen() {
                     <View key={course.groupId} style={s.course}>
                       <Text style={s.courseTitle}>{course.name}</Text>
                       <View style={s.actions}>
-                        <Pressable
+                        <ActionPressable
                           accessibilityRole="button"
                           accessibilityLabel={`${course.name}，開啟課程工作台`}
+                          pressScale={1}
                           onPress={() =>
                             safeNavigate(navigation, 'CourseHub', {
                               groupId: course.groupId,
                               groupName: course.name,
                             })
                           }
-                          style={s.secondary}
+                          style={({ pressed }) => [s.secondary, pressed && s.linkPressed]}
                         >
                           <Text style={s.link}>課程工作台</Text>
-                        </Pressable>
-                        <Pressable
+                        </ActionPressable>
+                        <ActionPressable
                           accessibilityRole="button"
                           accessibilityLabel={`${course.name}，${activeSession?.sessionId ? '進入課堂' : '開始點名'}`}
                           accessibilityState={{
@@ -233,7 +267,11 @@ export default function TeacherTodayScreen() {
                               ? openClassroom(course.groupId, course.name, activeSession.sessionId)
                               : void startClassroom(course.groupId, course.name, course.role)
                           }
-                          style={[s.primary, starting?.scope === scope && s.disabled]}
+                          style={({ pressed }) => [
+                            s.primary,
+                            pressed && s.primaryPressed,
+                            starting?.scope === scope && s.disabled,
+                          ]}
                         >
                           <Text style={s.primaryText}>
                             {isStarting
@@ -242,15 +280,16 @@ export default function TeacherTodayScreen() {
                                 ? '進入課堂'
                                 : '開始點名'}
                           </Text>
-                        </Pressable>
-                        <Pressable
+                        </ActionPressable>
+                        <ActionPressable
                           accessibilityRole="button"
                           accessibilityLabel={`${course.name}，成績簿`}
                           onPress={() => openGradebook(course.groupId, course.name)}
-                          style={s.secondary}
+                          pressScale={1}
+                          style={({ pressed }) => [s.secondary, pressed && s.linkPressed]}
                         >
                           <Text style={s.link}>成績簿</Text>
-                        </Pressable>
+                        </ActionPressable>
                       </View>
                     </View>
                   );
@@ -261,10 +300,11 @@ export default function TeacherTodayScreen() {
                 </Text>
                 {teachingTodos.length ? (
                   teachingTodos.map((task) => (
-                    <Pressable
+                    <ActionPressable
                       key={task.id}
                       accessibilityRole="button"
-                      style={s.task}
+                      pressScale={1}
+                      style={({ pressed }) => [s.task, pressed && s.taskPressed]}
                       onPress={() => openTask(task)}
                     >
                       <View style={s.taskCopy}>
@@ -281,7 +321,7 @@ export default function TeacherTodayScreen() {
                       >
                         ›
                       </Text>
-                    </Pressable>
+                    </ActionPressable>
                   ))
                 ) : (
                   <Text style={s.empty}>目前沒有點名或課程動態待辦。</Text>
@@ -291,10 +331,11 @@ export default function TeacherTodayScreen() {
                 </Text>
                 {gradingTasks.length ? (
                   gradingTasks.map((task) => (
-                    <Pressable
+                    <ActionPressable
                       key={task.id}
                       accessibilityRole="button"
-                      style={s.task}
+                      pressScale={1}
+                      style={({ pressed }) => [s.task, pressed && s.taskPressed]}
                       onPress={() => openTask(task)}
                     >
                       <View style={s.taskCopy}>
@@ -309,7 +350,7 @@ export default function TeacherTodayScreen() {
                       >
                         ›
                       </Text>
-                    </Pressable>
+                    </ActionPressable>
                   ))
                 ) : (
                   <Text style={s.empty}>目前沒有待批改項目。</Text>
@@ -334,7 +375,14 @@ const createStyles = () =>
       fontWeight: '800',
       letterSpacing: 0,
     },
-    spinner: { marginVertical: 36 },
+    skeleton: { marginTop: 8 },
+    skeletonBar: { borderRadius: 4, backgroundColor: theme.colors.surface2 },
+    skeletonSection: { width: 96, height: 16, marginTop: 28, marginBottom: 4 },
+    skeletonTitle: { width: '60%', height: 18 },
+    skeletonAction: { width: 84, height: 20, marginVertical: 12 },
+    skeletonPrimary: { width: 96, height: 44, borderRadius: 8 },
+    linkPressed: { opacity: 0.6 },
+    taskPressed: { backgroundColor: theme.colors.surfaceInteractive },
     sectionTitle: {
       color: theme.colors.text,
       fontSize: 19,
@@ -357,6 +405,7 @@ const createStyles = () =>
     taskCopy: { flex: 1, minWidth: 0 },
     taskTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.text, lineHeight: 22 },
     meta: { fontSize: 13, lineHeight: 19, color: theme.colors.textSecondary, marginTop: 6 },
+    metaPlaceholder: { height: 19, marginTop: 6 },
     taskAction: {
       fontSize: 13,
       lineHeight: 18,
@@ -395,6 +444,7 @@ const createStyles = () =>
     },
     primaryText: { color: theme.colors.onAccent, fontSize: 14, lineHeight: 20, fontWeight: '700' },
     disabled: { opacity: 0.55 },
+    primaryPressed: { backgroundColor: theme.colors.accentHover },
     secondary: { justifyContent: 'center', paddingHorizontal: 12, minHeight: 44 },
     error: {
       padding: 14,
@@ -404,6 +454,11 @@ const createStyles = () =>
       marginTop: 16,
     },
     errorText: { color: theme.colors.text, fontSize: 14, lineHeight: 22 },
-    retry: { paddingVertical: 10, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+    retry: {
+      paddingVertical: 10,
+      alignSelf: 'flex-start',
+      minHeight: 44,
+      justifyContent: 'center',
+    },
     link: { color: theme.colors.accent, fontSize: 14, lineHeight: 20, fontWeight: '700' },
   });

@@ -41,7 +41,7 @@ it.each(['breadcrumb', 'history'])('returns from a different service section wit
   go(source);
   view.rerender(<Fixture />);
   expect(screen.getByRole('searchbox')).toHaveProperty('value', '授課');
-  expect(screen.getByRole('combobox')).toHaveProperty('value', 'teacher');
+  expect(screen.getByRole('button', { name: '老師' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: '進入工作' }).getAttribute('aria-pressed')).toBe('true');
   expect(document.activeElement).toBe(screen.getByRole('link', { name: /開啟相關服務/ }));
 });
@@ -68,7 +68,7 @@ it.each(['history', 'adjacent breadcrumb'])('restores the exact exploration row 
   go(original);
   view.rerender(<Fixture />);
   expect(screen.getByRole('searchbox')).toHaveProperty('value', '授課');
-  expect(screen.getByRole('combobox')).toHaveProperty('value', 'teacher');
+  expect(screen.getByRole('button', { name: '老師' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: '進入工作' }).getAttribute('aria-pressed')).toBe('true');
   expect(document.activeElement).toBe(screen.getByRole('link', { name: /開啟相關服務/ }));
 });

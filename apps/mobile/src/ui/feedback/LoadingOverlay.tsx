@@ -1,15 +1,24 @@
 import React, { useEffect, useMemo } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAnimatedValue } from '../../hooks/useAnimatedValue';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { softShadowStyle, theme } from '../theme';
 import { useThemeVersion } from '../useThemeStyleSheet';
 
+/**
+ * Blocking wait over the current screen. Exposed as one busy progress element (not
+ * an alert: nothing went wrong). With reduced motion the spinning ring becomes a
+ * static clock glyph of the same size.
+ */
 export function LoadingOverlay(props: { visible: boolean; message?: string }) {
   useThemeVersion();
+  const reducedMotion = useReducedMotion();
   const spinAnim = useAnimatedValue(0);
+  const spinning = props.visible && !reducedMotion;
 
   useEffect(() => {
-    if (!props.visible) {
+    if (!spinning) {
       spinAnim.stopAnimation();
       spinAnim.setValue(0);
       return;
@@ -21,6 +30,7 @@ export function LoadingOverlay(props: { visible: boolean; message?: string }) {
         duration: 800,
         easing: Easing.linear,
         useNativeDriver: true,
+        isInteraction: false,
       }),
     );
     animation.start();
@@ -29,7 +39,7 @@ export function LoadingOverlay(props: { visible: boolean; message?: string }) {
       animation.stop();
       spinAnim.setValue(0);
     };
-  }, [props.visible, spinAnim]);
+  }, [spinning, spinAnim]);
 
   const spin = useMemo(
     () =>
@@ -41,6 +51,7 @@ export function LoadingOverlay(props: { visible: boolean; message?: string }) {
   );
 
   if (!props.visible) return null;
+  const label = props.message ?? '載入中';
 
   return (
     <View
@@ -55,8 +66,11 @@ export function LoadingOverlay(props: { visible: boolean; message?: string }) {
         alignItems: 'center',
         zIndex: 1000,
       }}
-      accessibilityRole="alert"
-      accessibilityLabel={props.message ?? '載入中'}
+      accessible
+      accessibilityViewIsModal
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: true }}
     >
       <View
         style={{
@@ -71,17 +85,21 @@ export function LoadingOverlay(props: { visible: boolean; message?: string }) {
           ...softShadowStyle(theme.shadows.soft),
         }}
       >
-        <Animated.View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 18,
-            borderWidth: 3,
-            borderColor: theme.colors.accent,
-            borderTopColor: 'transparent',
-            transform: [{ rotate: spin }],
-          }}
-        />
+        {reducedMotion ? (
+          <Ionicons name="time-outline" size={36} color={theme.colors.accent} />
+        ) : (
+          <Animated.View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              borderWidth: 3,
+              borderColor: theme.colors.accent,
+              borderTopColor: 'transparent',
+              transform: [{ rotate: spin }],
+            }}
+          />
+        )}
         {props.message ? (
           <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '500' }}>
             {props.message}

@@ -3,7 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { PlatformAssistantPermissionState } from '@campus/shared/src/platformAssistantPermissions';
-import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import {
+  PlatformAssistantPermissions,
+  clearPlatformAssistantDrafts,
+  usePlatformAssistantDraftPending,
+} from './PlatformAssistantPermissions';
 
 const A = 'pa_11111111-1111-4111-8111-111111111111';
 const B = 'pa_22222222-2222-4222-8222-222222222222';
@@ -42,18 +46,69 @@ function deferred<T>() {
 }
 const calendar = () => screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement;
 const food = () => screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement;
-const save = () => screen.getByRole('button', { name: '儲存 AI 代辦權限' }) as HTMLButtonElement;
+const save = () =>
+  screen.getByRole('button', { name: '儲存 Google 帳號的助理權限' }) as HTMLButtonElement;
+// The save bar reports 已儲存 only after the server receipt matches the draft.
+const saveStatus = () => document.getElementById('platform-assistant-save-status')?.textContent ?? '';
+async function confirmedSaved() {
+  await waitFor(() => expect(saveStatus()).toBe('已儲存'));
+}
 async function ready() {
   await waitFor(() => expect(calendar().disabled).toBe(false));
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  clearPlatformAssistantDrafts();
   state.auth.session = { platformAccountId: A, context: 'context-a' };
   state.auth.loading = false;
   state.auth.error = '';
   state.auth.pendingLogout = false;
   state.request.mockResolvedValue(record());
+});
+
+function DraftProbe() {
+  return <p data-testid="draft-pending">{usePlatformAssistantDraftPending() ? 'pending' : 'none'}</p>;
+}
+
+it('keeps an unsaved draft when the section unmounts, only while the server revision is unchanged', async () => {
+  const view = render(
+    <>
+      <PlatformAssistantPermissions />
+      <DraftProbe />
+    </>,
+  );
+  await ready();
+  fireEvent.click(calendar());
+  expect(screen.getByTestId('draft-pending').textContent).toBe('pending');
+  view.rerender(<DraftProbe />);
+  expect(screen.getByTestId('draft-pending').textContent).toBe('pending');
+  view.rerender(
+    <>
+      <PlatformAssistantPermissions />
+      <DraftProbe />
+    </>,
+  );
+  await ready();
+  expect(calendar().getAttribute('aria-checked')).toBe('true');
+  expect(saveStatus()).toBe('有未儲存的變更');
+  expect(state.request).not.toHaveBeenCalledWith('assistant-permissions', 'context-a', expect.anything());
+  // Toggling back to the stored value is not a draft.
+  fireEvent.click(calendar());
+  expect(screen.getByTestId('draft-pending').textContent).toBe('none');
+  fireEvent.click(calendar());
+  view.rerender(<DraftProbe />);
+  // Another device saved in the meantime: the old draft must not come back.
+  state.request.mockResolvedValue(record(A, 1));
+  view.rerender(
+    <>
+      <PlatformAssistantPermissions />
+      <DraftProbe />
+    </>,
+  );
+  await ready();
+  expect(calendar().getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByTestId('draft-pending').textContent).toBe('none');
 });
 
 it('returns an unsigned account to assistant permissions by default', () => {
@@ -85,8 +140,9 @@ it('lets a Google-only account save independent permissions and reads them after
   expect(food().getAttribute('aria-checked')).toBe('false');
   expect(save().disabled).toBe(true);
   fireEvent.click(calendar());
+  expect(saveStatus()).toBe('有未儲存的變更');
   fireEvent.click(save());
-  await screen.findByText('AI 代辦權限已儲存。');
+  await confirmedSaved();
   expect(state.request).toHaveBeenLastCalledWith('assistant-permissions', 'context-a', {
     expectedRevision: 0,
     permissions: { createPersonalEvent: true, prepareFoodOrder: false },
@@ -98,7 +154,7 @@ it('lets a Google-only account save independent permissions and reads them after
   fireEvent.click(calendar());
   fireEvent.click(food());
   fireEvent.click(save());
-  await screen.findByText('AI 代辦權限已儲存。');
+  await confirmedSaved();
   expect(stored.permissions).toEqual({ createPersonalEvent: false, prepareFoodOrder: true });
 });
 
@@ -175,7 +231,7 @@ it('does not announce or broadcast an old save after the account changes', async
       permissions: { createPersonalEvent: true, prepareFoodOrder: false },
     }),
   );
-  expect(screen.queryByText('AI 代辦權限已儲存。')).toBeNull();
+  expect(saveStatus()).not.toContain('已儲存');
   expect(calendar().getAttribute('aria-checked')).toBe('false');
   expect(localStorage.getItem('nuni.platform.assistant-permissions-changed')).toBeNull();
 });
@@ -191,14 +247,14 @@ it('sends only one mutation while saving and waits for a matching persisted rece
   fireEvent.click(button);
   expect(state.request).toHaveBeenCalledTimes(2);
   expect(calendar().disabled).toBe(true);
-  expect(screen.queryByText('AI 代辦權限已儲存。')).toBeNull();
+  expect(saveStatus()).not.toContain('已儲存');
   await act(async () =>
     pending.resolve({
       ...record(A, 1),
       permissions: { createPersonalEvent: true, prepareFoodOrder: false },
     }),
   );
-  await screen.findByText('AI 代辦權限已儲存。');
+  await confirmedSaved();
 });
 
 it.each([new NuniError(409, 'ASSISTANT_PERMISSION_REVISION_CONFLICT'), new Error('response lost')])(
@@ -215,10 +271,12 @@ it.each([new NuniError(409, 'ASSISTANT_PERMISSION_REVISION_CONFLICT'), new Error
     await screen.findByRole('alert');
     expect(calendar().getAttribute('aria-checked')).toBe('true');
     expect(save().disabled).toBe(true);
-    expect(screen.queryByText('AI 代辦權限已儲存。')).toBeNull();
+    expect(saveStatus()).not.toContain('已儲存');
+    expect(saveStatus()).toContain('未確認');
     fireEvent.click(screen.getByRole('button', { name: '重新讀取權限' }));
     await ready();
     expect(calendar().getAttribute('aria-checked')).toBe('false');
+    expect(saveStatus()).not.toContain('未確認');
   },
 );
 
@@ -229,7 +287,8 @@ it('rejects a successful HTTP response that did not persist the requested values
   fireEvent.click(calendar());
   fireEvent.click(save());
   await screen.findByRole('alert');
-  expect(screen.queryByText('AI 代辦權限已儲存。')).toBeNull();
+  expect(saveStatus()).not.toContain('已儲存');
+  expect(saveStatus()).toContain('未確認');
   expect(save().disabled).toBe(true);
 });
 

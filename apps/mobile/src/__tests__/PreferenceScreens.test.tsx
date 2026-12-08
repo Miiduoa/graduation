@@ -5,6 +5,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider, useThemeMode } from '../state/theme';
 import { ThemePreviewScreen } from '../screens/ThemePreviewScreen';
 import { AccessibilitySettingsScreen } from '../screens/AccessibilitySettingsScreen';
+import { AccessibilityProvider } from '../state/accessibility';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useHaptics } from '../ui/haptics';
 import { HelpScreen } from '../screens/HelpScreen';
 import { LanguageSettingsScreen } from '../screens/LanguageSettingsScreen';
 import { I18nProvider } from '../i18n';
@@ -203,6 +206,82 @@ test('accessibility displays live system state and cleans up both subscriptions'
   view.unmount();
   expect(removals).toHaveLength(2);
   for (const remove of removals) expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test('in-app motion and haptic switches change what the motion primitives and haptics read, and persist', async () => {
+  jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const probe: { reduced?: boolean; haptics?: boolean } = {};
+  function Probe() {
+    probe.reduced = useReducedMotion();
+    probe.haptics = useHaptics().enabled;
+    return null;
+  }
+  const view = render(
+    wrap(
+      <AccessibilityProvider>
+        <AccessibilitySettingsScreen navigation={navigation} />
+        <Probe />
+      </AccessibilityProvider>,
+    ),
+  );
+  await waitFor(() => expect(probe.reduced).toBe(false));
+  // System state stays a read-only status; only the two in-app preferences are switches.
+  const switches = view.getAllByRole('switch');
+  expect(switches).toHaveLength(2);
+  expect(view.queryByRole('switch', { name: /螢幕閱讀器/ })).toBeNull();
+  const motion = view.getByRole('switch', { name: '減少 App 內動態效果' });
+  const haptics = view.getByRole('switch', { name: '觸覺回饋' });
+  expect(motion.props.value).toBe(false);
+  expect(haptics.props.value).toBe(true);
+  expect(probe.haptics).toBe(true);
+  await act(async () => fireEvent(motion, 'valueChange', true));
+  expect(probe.reduced).toBe(true);
+  await act(async () =>
+    fireEvent(view.getByRole('switch', { name: '觸覺回饋' }), 'valueChange', false),
+  );
+  expect(probe.haptics).toBe(false);
+  await waitFor(async () =>
+    expect(
+      JSON.parse((await AsyncStorage.getItem('@accessibility_settings')) ?? '{}'),
+    ).toMatchObject({
+      reduceMotion: true,
+      hapticFeedback: false,
+    }),
+  );
+  expect(view.getByRole('switch', { name: '減少 App 內動態效果' }).props.value).toBe(true);
+  expect(view.getByRole('switch', { name: '觸覺回饋' }).props.value).toBe(false);
+});
+
+test('an older stored reduce-motion preference shows as on and turning the switch off clears it', async () => {
+  jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  await AsyncStorage.setItem('@user_preferences', JSON.stringify({ reduceMotion: true }));
+  const probe: { reduced?: boolean } = {};
+  function Probe() {
+    probe.reduced = useReducedMotion();
+    return null;
+  }
+  const view = render(
+    wrap(
+      <AccessibilityProvider>
+        <PreferencesProvider>
+          <AccessibilitySettingsScreen navigation={navigation} />
+          <Probe />
+        </PreferencesProvider>
+      </AccessibilityProvider>,
+    ),
+  );
+  // Motion is reduced by the older preference, so the switch must not read 「off」.
+  await waitFor(() =>
+    expect(view.getByRole('switch', { name: '減少 App 內動態效果' }).props.value).toBe(true),
+  );
+  expect(probe.reduced).toBe(true);
+  await act(async () =>
+    fireEvent(view.getByRole('switch', { name: '減少 App 內動態效果' }), 'valueChange', false),
+  );
+  await waitFor(() => expect(probe.reduced).toBe(false));
+  expect(view.getByRole('switch', { name: '減少 App 內動態效果' }).props.value).toBe(false);
 });
 
 test('unavailable system state and settings failures are visible instead of reported as success', async () => {

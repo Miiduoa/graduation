@@ -22,7 +22,7 @@ import { AdminDashboardScreen } from './AdminDashboardScreen';
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 // 學習 Tab 主入口換新版
-import LearnAiFirstScreen from './LearnAiFirstScreen';
+import LearnAiFirstScreen, { LearnLoadingScreen } from './LearnAiFirstScreen';
 import GradesAiFirstScreen from './GradesAiFirstScreen';
 import CourseHubAiFirstScreen from './CourseHubAiFirstScreen';
 import AcademicOverviewAiFirstScreen from './AcademicOverviewAiFirstScreen';
@@ -72,7 +72,7 @@ import CourseLiveV2Screen from './lmsV2/CourseLiveV2Screen';
 import { isLmsV2Enabled } from '../services/lmsV2FeatureFlag';
 import { ensureLmsV2DemoSignIn } from '../services/lmsV2DemoSignIn';
 import { useThemeMode } from '../state/theme';
-import { createStackScreenOptions } from '../ui/navigationTheme';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../state/auth';
@@ -319,8 +319,10 @@ function GuardedTeacherGrading(props: any) {
 
 function LearnLanding(props: any) {
   const auth = useAuth();
-  if (auth.loading || auth.profileLoading || (auth.user && auth.profile?.uid !== auth.user.uid))
-    return <RoleAwareTodayScreen {...props} />;
+  // While the role is unknown, show the 課務 page's own placeholders rather than Today's.
+  if (auth.loading || auth.profileLoading) return <LearnLoadingScreen />;
+  // An account/profile mismatch keeps the shared identity check (確認帳號身分).
+  if (auth.user && auth.profile?.uid !== auth.user.uid) return <RoleAwareTodayScreen {...props} />;
   const role = resolveDashboardRole(auth.user ? auth.profile : null);
   if (role === 'teacher' || role === 'ta') return <TeacherTodayScreen />;
   if (role === 'student' || role === 'club_officer') return <LearnAiFirstScreen />;
@@ -341,6 +343,7 @@ function TeachingLanding(props: any) {
 
 export function LearnStack() {
   useThemeMode();
+  const screenOptions = useStackScreenOptions();
   const auth = useAuth();
   const developmentDemo = isDevelopmentDemoSession(auth.user?.uid);
   const lmsV2Enabled = developmentDemo && isLmsV2Enabled();
@@ -358,11 +361,7 @@ export function LearnStack() {
   }, [lmsV2Enabled]);
 
   return (
-    <Stack.Navigator
-      id={undefined}
-      initialRouteName="LearnHome"
-      screenOptions={createStackScreenOptions()}
-    >
+    <Stack.Navigator id={undefined} initialRouteName="LearnHome" screenOptions={screenOptions}>
       {/* 課務入口，內容依角色切換 */}
       <Stack.Screen
         name="LearnHome"
@@ -512,7 +511,11 @@ export function LearnStack() {
         component={PersonalCalendarScreen}
         options={{ title: '個人行事曆', headerShown: false }}
       />
-      <Stack.Screen name="PersonalImport" component={PersonalImportScreen} options={{ title: '匯入我的資料', headerShown: false }} />
+      <Stack.Screen
+        name="PersonalImport"
+        component={PersonalImportScreen}
+        options={{ title: '匯入我的資料', headerShown: false }}
+      />
       <Stack.Screen
         name="PersonalTimetable"
         component={PersonalTimetableScreen}

@@ -2,27 +2,65 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 18px;
-  margin: 0 0 16px;
-  min-height: 52px;
+  min-height: 56px;
+  margin: 0;
+  padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
-.entry:hover {
-  border-color: var(--brand);
-  background: var(--bg-soft);
+
+.entry > svg {
+  flex-shrink: 0;
+  color: var(--brand);
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .entry:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-soft);
+  }
+}
+
+.entry:active {
+  background: var(--panel2);
+}
+
 .entry:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
+
 .action {
   margin-left: auto;
-  font-size: 0.85rem;
   color: var(--muted);
+  font-size: var(--font-body-sm-size);
   font-weight: 400;
+}
+
+/* Internal destination: a chevron, not the external-link arrow. */
+.chevron {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 4px;
+  border: solid var(--muted);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .entry {
+  transition: none;
 }
