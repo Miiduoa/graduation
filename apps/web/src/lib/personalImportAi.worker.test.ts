@@ -44,6 +44,7 @@ const sdk = vi.hoisted(() => {
     processor,
     model,
     AutoProcessor: { from_pretrained: vi.fn() },
+    AutoModelForVision2Seq: { from_pretrained: vi.fn() },
     Qwen3VLForConditionalGeneration: { from_pretrained: vi.fn() },
     RawImage: { fromCanvas: vi.fn() },
   };
@@ -90,7 +91,10 @@ beforeEach(async () => {
   sdk.env.fetch = fetchAsset;
   sdk.env.backends = { onnx: { wasm: {} } };
   sdk.AutoProcessor.from_pretrained.mockResolvedValue(sdk.processor);
-  sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockResolvedValue(sdk.model);
+  sdk.AutoModelForVision2Seq.from_pretrained.mockResolvedValue(sdk.model);
+  sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockRejectedValue(
+    new Error('qwen loader unused'),
+  );
   sdk.processor.apply_chat_template.mockReturnValue('formatted local prompt');
   sdk.processor.mockResolvedValue({ input_ids: new sdk.Tensor([11, 12]) });
   sdk.processor.batch_decode.mockReturnValue([' {"complete":true,"rows":[]} ']);
@@ -122,6 +126,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 async function recognize(extra: Partial<PersonalImportAiWorkerRequest> = {}) {
@@ -156,7 +161,7 @@ describe('personal import AI worker', () => {
       message: expect.stringContaining('WebGPU'),
     });
     expect(fetchAsset).not.toHaveBeenCalled();
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).not.toHaveBeenCalled();
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).not.toHaveBeenCalled();
   });
 
   it('passes local image pixels directly to the visual model and only decodes generated tokens', async () => {
@@ -176,16 +181,12 @@ describe('personal import AI worker', () => {
       expect.objectContaining({ data: pixels }),
     );
     expect(sdk.processor.batch_decode.mock.calls[0][0].data).toEqual([99, 151645]);
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).toHaveBeenCalledWith(
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).toHaveBeenCalledWith(
       IMPORT_AI_MODEL_ID,
       expect.objectContaining({
         revision: IMPORT_AI_MODEL_REVISION,
         device: 'webgpu',
-        dtype: {
-          embed_tokens: 'q4f16',
-          vision_encoder: 'fp16',
-          decoder_model_merged: 'q4f16',
-        },
+        dtype: 'fp32',
       }),
     );
     expect(fetchAsset).toHaveBeenCalledTimes(1);
@@ -203,6 +204,25 @@ describe('personal import AI worker', () => {
     expect(pixels).toEqual(new Uint8ClampedArray(3));
     expect(bitmapClose).toHaveBeenCalledOnce();
     expect(sdk.model.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('loads Qwen3-VL only when the explicit env override is set', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'qwen3-vl');
+    sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockResolvedValue(sdk.model);
+    expect(await recognize()).toMatchObject({ type: 'result' });
+    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).toHaveBeenCalledWith(
+      'onnx-community/Qwen3-VL-2B-Instruct-ONNX',
+      expect.objectContaining({
+        revision: '5dc9194ba42fa62c2f1440d98a71f7cd5280afe2',
+        device: 'webgpu',
+        dtype: {
+          embed_tokens: 'q4f16',
+          vision_encoder: 'fp16',
+          decoder_model_merged: 'q4f16',
+        },
+      }),
+    );
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).not.toHaveBeenCalled();
   });
 
   it('rejects uploads and data-bearing URLs even when the requested asset is otherwise valid', async () => {
@@ -241,7 +261,7 @@ describe('personal import AI worker', () => {
     expect(await recognize({ keepAlive: true })).toMatchObject({ type: 'result' });
     expect(secondInput.dispose).toHaveBeenCalledOnce();
     expect(sdk.AutoProcessor.from_pretrained).toHaveBeenCalledOnce();
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).toHaveBeenCalledOnce();
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).toHaveBeenCalledOnce();
     expect(fetchAsset).toHaveBeenCalledOnce();
     messages.length = 0;
     await recognize();
@@ -260,7 +280,7 @@ describe('personal import AI worker', () => {
     expect(sdk.model.dispose).not.toHaveBeenCalled();
     messages.length = 0;
     expect(await recognize({ keepAlive: true })).toMatchObject({ type: 'result' });
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).toHaveBeenCalledOnce();
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).toHaveBeenCalledOnce();
   });
 
   it('discards a failed GPU model and reports the reason without losing the worker', async () => {
@@ -273,7 +293,7 @@ describe('personal import AI worker', () => {
     expect(JSON.stringify(messages)).not.toContain('private input');
     messages.length = 0;
     expect(await recognize({ keepAlive: true })).toMatchObject({ type: 'result' });
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).toHaveBeenCalledTimes(2);
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).toHaveBeenCalledTimes(2);
   });
 
   it('accepts a complete response whose end token is exactly at the output budget', async () => {
@@ -355,7 +375,8 @@ describe('personal import AI worker', () => {
 
 describe('fixed import model assets and image budget', () => {
   it('allows only the pinned asset set and self-hosted runtime', () => {
-    expect(isImportAiAssetUrl(`${modelRoot}onnx/vision_encoder_fp16.onnx_data`, origin)).toBe(true);
+    expect(isImportAiAssetUrl(`${modelRoot}onnx/vision_encoder.onnx`, origin)).toBe(true);
+    expect(isImportAiAssetUrl(`${modelRoot}onnx/decoder_model_merged.onnx`, origin)).toBe(true);
     expect(
       isImportAiAssetUrl(
         `${origin}${IMPORT_AI_WASM_ROOT}ort-wasm-simd-threaded.asyncify.mjs`,
@@ -367,11 +388,22 @@ describe('fixed import model assets and image budget', () => {
       `${modelRoot}config.json#private`,
       modelRoot.replace(IMPORT_AI_MODEL_REVISION, 'main') + 'config.json',
       modelRoot.replace('huggingface.co', 'huggingface.co.other.example') + 'config.json',
-      `${modelRoot}onnx/decoder_model_merged.onnx`,
+      `${modelRoot}onnx/decoder_model_merged_q4f16.onnx`,
+      `${modelRoot}onnx/vision_encoder_fp16.onnx_data`,
       `${origin}${IMPORT_AI_WASM_ROOT}../private`,
       `https://user:password@huggingface.co/${IMPORT_AI_MODEL_ID}/resolve/${IMPORT_AI_MODEL_REVISION}/config.json`,
     ])
       expect(isImportAiAssetUrl(invalid, origin)).toBe(false);
+  });
+
+  it('allows Qwen3-VL assets only when the explicit override is set', () => {
+    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'qwen3-vl');
+    const qwenRoot =
+      'https://huggingface.co/onnx-community/Qwen3-VL-2B-Instruct-ONNX/resolve/5dc9194ba42fa62c2f1440d98a71f7cd5280afe2/';
+    expect(isImportAiAssetUrl(`${qwenRoot}onnx/vision_encoder_fp16.onnx_data`, origin)).toBe(true);
+    expect(isImportAiAssetUrl(`${modelRoot}onnx/vision_encoder.onnx`, origin)).toBe(false);
+    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', '');
+    expect(isImportAiAssetUrl(`${qwenRoot}onnx/vision_encoder_fp16.onnx_data`, origin)).toBe(false);
   });
 
   it('bounds both pixels and longest edge without enlarging small images or cropping the page', () => {

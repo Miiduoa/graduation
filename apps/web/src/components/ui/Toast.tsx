@@ -11,6 +11,7 @@ import {
   ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { motion, prefersReducedMotion } from '../motion/reducedMotion';
 import styles from './Toast.module.css';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -136,7 +137,13 @@ export function ToastProvider({
       {children}
       {mounted &&
         createPortal(
-          <div className={styles.region} data-position={position}>
+          <div
+            className={styles.region}
+            data-position={position}
+            // Named in the document (not the CSS module) so globals.css keeps
+            // notifications above the page content during route transitions.
+            style={{ viewTransitionName: 'nuni-toasts' }}
+          >
             {toasts.map((toast) => (
               <ToastItem
                 key={toast.id}
@@ -167,24 +174,51 @@ function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
   };
   const duration = toast.duration ?? 4000;
   const remaining = useRef(duration);
+  const element = useRef<HTMLDivElement>(null);
+  const leavingRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const paused = pageInactive || hovered || focused;
+  const paused = pageInactive || hovered || focused || leaving;
+
+  // Fade out before removal (exit is shorter than entry). Without the Web
+  // Animations API, or when motion is reduced, the toast is removed at once.
+  const leave = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    const node = element.current;
+    if (!node || typeof node.animate !== 'function' || prefersReducedMotion()) {
+      onDismiss(toast.id);
+      return;
+    }
+    setLeaving(true);
+    const remove = () => onDismiss(toast.id);
+    node
+      .animate([{ opacity: 0, transform: 'scale(0.98)' }], {
+        duration: motion.duration.exit,
+        easing: motion.easing.exit,
+        fill: 'forwards',
+      })
+      .finished.then(remove, remove);
+  }, [onDismiss, toast.id]);
 
   useEffect(() => {
     if (duration <= 0 || paused) return;
 
     const startedAt = Date.now();
-    const timer = window.setTimeout(() => onDismiss(toast.id), remaining.current);
+    const timer = window.setTimeout(leave, remaining.current);
     return () => {
       window.clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt));
     };
-  }, [duration, onDismiss, paused, toast.id]);
+  }, [duration, leave, paused]);
 
   return (
     <div
+      ref={element}
       className={`${styles.toast} ${styles[toast.type]}`}
+      data-leaving={leaving || undefined}
+      inert={leaving || undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -206,7 +240,7 @@ function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
       <button
         type="button"
         className={styles.dismiss}
-        onClick={() => onDismiss(toast.id)}
+        onClick={leave}
         aria-label={`關閉通知：${toast.title}`}
       >
         <span aria-hidden="true">✕</span>
