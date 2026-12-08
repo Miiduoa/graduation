@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import nativeReadTools from '../../../../../../backend/ai-server/training/native_read_tools.json';
 import artifact from './toolRetrievalModel.json';
+import refinementArtifact from './toolRetrievalRefinementModel.json';
 import { schemas, selectTools, validateTool } from './tools';
 
 const root = new URL('../../../../../../', import.meta.url);
@@ -74,6 +75,16 @@ describe('native tool training contracts', () => {
 });
 
 describe('recorded training and held-out artifact identity', () => {
+  it('loads the exact accepted refinement weights without retraining or substituting a checkpoint', () => {
+    // #986's frozen independent result belongs to that historical source.
+    // Current-main integration and runner behavior are tested separately.
+    expect(digest(read('apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinementModel.json')))
+      .toBe('3f72f6e77ff5cacfe4a5b87f87d487224b07ab5315bd9ff3661703c13b59de07');
+    expect(refinementArtifact.modelId).toBe('nuni-tool-retrieval-v1-f01d6ff282b09df3');
+    expect(refinementArtifact.training.heldoutUsedForTraining).toBe(false);
+    expect(refinementArtifact.training.productionLanguageModelTrained).toBe(false);
+  });
+
   it('binds the model and reports to their exact training, validation and held-out data', () => {
     const training = JSON.parse(read('scripts/agent-distillation/reports/training.json').toString());
     const heldout = JSON.parse(read('scripts/agent-distillation/reports/heldout.json').toString());

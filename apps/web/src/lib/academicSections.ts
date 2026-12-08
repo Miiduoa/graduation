@@ -16,9 +16,12 @@ export const ACADEMIC_LMS_SECTIONS = [
   { path: '/school-lms', label: '校方作業與教材' },
 ] as const;
 
+export const TRONCLASS_SECTION = { path: '/tronclass', label: '連接 TronClass' } as const;
+
 export type AcademicSectionPath =
   | (typeof ACADEMIC_SECTIONS)[number]['path']
   | (typeof ACADEMIC_LMS_SECTIONS)[number]['path']
+  | typeof TRONCLASS_SECTION.path
   | '/import';
 
 export function academicNavigationPath(
@@ -28,6 +31,7 @@ export function academicNavigationPath(
   if (campusServicePathname(pathname) === '/clubs') return null;
   if (pathname === '/credit-planner/review') return '/credit-planner';
   if (pathname.startsWith('/school-lms/')) return '/school-lms';
+  if (pathname === '/tronclass' || pathname.startsWith('/tronclass/')) return '/tronclass';
   // School course and group workspaces provide their own navigation. Highlighting
   // Google Classroom here would send their return flow to a different account/source.
   if (

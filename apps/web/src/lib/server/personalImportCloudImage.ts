@@ -6,7 +6,8 @@ import { boundedJson, platformRequest, readPlatformAuthorization, requireSameOri
 import { getFirebaseAdmin } from './firebaseAdmin';
 import { modelOutput, outputSchema, personalImportCloudQuotaLimits, reservePersonalImportCloudQuota, type PersonalImportCloudDependencies } from './personalImportCloud';
 
-export const PERSONAL_IMPORT_VISION_MODEL = '@cf/qwen/qwen3.8-27b';
+// Same Gemma 4 model as the text path: it reads images, including multilingual OCR.
+export const PERSONAL_IMPORT_VISION_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const PERSONAL_IMPORT_CLOUD_IMAGE_SERVER_TIMEOUT_MS = 37_000;
 const MAX_JSON = Math.ceil(PERSONAL_IMPORT_CLOUD_IMAGE_MAX_BYTES / 3) * 4 + 2048;
 const respond = (status: number, value: unknown) => new Response(JSON.stringify(value), {
@@ -90,7 +91,7 @@ export async function handlePersonalImportCloudImage(
               { type: 'text', text: prompt },
               { type: 'image_url', image_url: { url: 'data:' + input.mime + ';base64,' + encoded } },
             ] }],
-            stream: false, temperature: 0, max_tokens: 4096, reasoning_effort: 'low',
+            stream: false, temperature: 0, max_tokens: 4096,
             response_format: { type: 'json_schema', json_schema: { name: 'personal_import_timetable', schema: outputSchema() } },
           }),
         });

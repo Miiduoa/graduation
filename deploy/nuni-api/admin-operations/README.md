@@ -1,0 +1,135 @@
+# nuni-api 管理操作擴充：候選補丁
+
+管理頁（`/admin`、`/school/admin`）有幾件事是 API 本來做不到的：關閉的學校開不回來、不能替學校開放店家申請、不能替店家送件、公開表單的合作意向進不了審核清單、校方管理員讀不到自己學校的資料與店家、對方沒登入過就不能先給校方身分。本目錄是補上這些的兩份 API 補丁。
+
+**狀態：沒有部署。** 沒有建映像、沒有推 registry、沒有跑 migration、沒有套 GRANT、沒有碰任何正式機器。要上線需要擁有者另外的明確同意，並照「啟用順序」逐步做。
+
+在這之前，網頁端的行為不變：管理頁每次載入先問 `GET /v1/auth/platform/ops/capabilities`，現行正式 API 沒有這個端點（404），頁面就不顯示下面任何一個新按鈕。
+
+## 綁定
+
+| 項目                          | 值                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 來源 commit                   | `Miiduoa/nuni-prod@9de47b4b3492325e430562c37bcad552867162db`                                                            |
+| 開發與測試所用的基底          | tree `b0a10ac814cd03fbfb45132566035acce8339f17`（來源 commit ＋ `security/patches/0000-production-tree-b0a10ac.patch`） |
+| `0001-admin-operations.patch` | 結果 tree `09585e0e08e29541e95492474d124c0189160ec6`，不需要 migration                                                  |
+| `0002-school-invites.patch`   | 結果 tree `d2bad117f31963dfe7f45ff3754346ee30793942`，需要 migration `286_platform_school_invites`                      |
+| 候選 tree                     | `d2bad117f31963dfe7f45ff3754346ee30793942`                                                                              |
+| 現行正式來源                  | tree `6d4a898131e24530c7dac9eb70fb36243e825b14`（映像 `sha256:a0b2bd6c…`，migration 到 285）——**沒有綁定**              |
+
+### 為什麼沒有綁定現行正式來源
+
+現行正式的 nuni-api 來源（`6d4a8981…`）是在一份不在本 repo 的授權 checkout 上產生的，這裡重建不出來，也就沒辦法在它上面跑測試。本 repo 唯一能從封存的 nuni-prod 重建的 API 來源是 10 月的 `b0a10ac…`，所以補丁是在那棵 tree 上開發、測試與釘選的。
+
+這代表：
+
+- 候選 tree `d2bad117…` **不能直接拿去建正式映像**。它沒有 migration 280–285 與之後的程式。
+- 兩份補丁只改 `apps/api/src/` 與 `packages/contracts/src/`，沒有動 280–285 涉及的檔案，預期套得上現行正式來源，但**這一點在這裡沒有驗證過**。
+- 要上線，得先在現行正式來源上執行 `prepare.py --production-source`（見下），在產生的來源上重跑測試，再把結果 tree 釘進 `source.json`。
+- 兩份補丁各自獨立釘選。`0001` 不需要 migration，可以先單獨上；`0002` 要等 286 與 GRANT。只上 `0001` 時，API 不會回報 `school-invites`，網頁端也就不會出現「保留身分」。
+- 若正式環境已先換成別的映像（例如 `security/current-base` 的依賴修補候選），`source.json` 的 `currentProduction` 要先改成當時真正在跑的 tree。
+
+## API 回報的能力
+
+`GET /v1/auth/platform/ops/capabilities`（任何有效的平台 session）回 `{ "capabilities": [...] }`。每一項真正能不能做，仍由那條路徑自己的權限決定。
+
+| 能力                             | 補丁 | 路徑                                                                                   | 誰能用                               |
+| -------------------------------- | ---- | -------------------------------------------------------------------------------------- | ------------------------------------ |
+| `school-reopen`                  | 0001 | `POST ops/schools/:tenantId/reopen`                                                    | 平台營運                             |
+| `school-detail`                  | 0001 | `GET ops/schools/:tenantId`                                                            | 平台營運；該校的學校管理員           |
+| `school-merchants`               | 0001 | `GET ops/schools/:tenantId/merchants`                                                  | 平台營運；該校的學校管理員           |
+| `merchant-onboarding`            | 0001 | `GET`／`POST ops/schools/:tenantId/merchant-onboarding`                                | 平台營運（學校已開通時要先進代操作） |
+| `merchant-application-on-behalf` | 0001 | `POST ops/merchants/applications/on-behalf`                                            | 平台營運                             |
+| `merchant-interest-leads`        | 0001 | `GET ops/merchants` 的 `interest[]`、既有的意向審核路徑                                | 平台營運                             |
+| `school-invites`                 | 0002 | `GET`／`POST ops/school-invites`、`POST ops/school-invites/:tenantId/:inviteId/revoke` | 平台營運（同上）；該校的學校管理員   |
+
+路徑都在 `/v1/auth/platform/` 底下。既有路徑的行為不變。
+
+### 0001 的行為
+
+- **重新開通**：只接受已關閉的學校（否則 409 `SCHOOL_TENANT_REOPEN_STATE_INVALID`），需要 5–1000 字的原因。第一次開放與關閉仍走原本的路徑與判斷。關閉時收回的課班授權不會自動恢復，回應的 `honestyNote` 會講這件事。紀錄沿用「開放學校」，前後狀態是「關閉 → 開通」。
+- **讀單一學校與其店家**：只是讀，營運不需要先進代操作。學校職員、別校的管理員、一般帳號都是 403。
+- **開放店家申請**：`{ open, note?（最多 400 字）, idempotencyKey }`。學校一個校區都沒有時，開放會先補上「主校區」讓店家有校區可選；校區全部停用時回 409 `FOOD_ONBOARDING_CAMPUS_REQUIRED`；學校關閉中回 409 `FOOD_ONBOARDING_SCHOOL_CLOSED`。回報的 `open` 是「店家現在送不送得出申請」，學校關閉期間一律是 false，設定會留著。
+- **代店家送件**：欄位和店家自己送件相同，多一個 `applicantEmail`。那個信箱要已經登入過（否則 404 `MERCHANT_APPLICANT_ACCOUNT_NOT_FOUND`），申請掛在店家自己的帳號底下，之後照原本的流程審核。不受「學校有沒有開放申請」限制，但學校要在服務中、校區要是使用中的。成功回 201，紀錄裡看得到是哪位營運代送的。
+- **公開合作意向**：公開表單寫進的是 `merchant_partner_interest`，營運原本讀的是另一張表，所以一直看不到。現在兩邊合併進 `interest[]`；審核結果只寫稽核紀錄，不搬也不改留資那一列。公開表單只有一格聯絡方式，所以 `contactName`、`contactEmail` 其中一個會是空字串。
+
+### 0002 的行為：先保留校方身分
+
+加人需要對方已經有帳號，所以新學校的第一位管理員得先自己登入一次，再有人回頭把他加進去。保留身分把順序倒過來：
+
+- **保留**：`POST ops/school-invites { tenantId, email, role, idempotencyKey }`。權限和直接加人完全一樣。保留 14 天，一所學校同時最多 50 筆。這些情況會拒絕：信箱格式不對（422 `SCHOOL_INVITE_EMAIL_INVALID`）、這個信箱已經有帳號（409 `SCHOOL_INVITE_ACCOUNT_EXISTS`，直接加人就好）、這所學校已經保留了這個信箱（409 `SCHOOL_INVITE_ALREADY_PENDING`）、名額已滿（409 `SCHOOL_INVITE_LIMIT_REACHED`）、學校還沒有管理員卻要保留職員（409 `SCHOOL_FIRST_PERSON_MUST_BE_ADMIN`）、示範校園。
+- **查看與取消**：`GET ops/school-invites?tenantId=` 只列還在等、沒過期的。取消過的再取消一次算成功；已生效或過期的回 404 `SCHOOL_INVITE_NOT_FOUND`。
+- **生效**：登入成功之後、而且登入方式為這次登入的信箱背書（`email_verified`）時，把保留給這個信箱的身分交給**正在登入的那個帳號**。不會用信箱回頭去找帳號，所以別的帳號就算資料上寫著同一個信箱也拿不到。登入的回應已經帶著新的身分。
+- **不生效的情況**：信箱沒被背書、已取消、已過期、這個人在這所學校已經有校方紀錄（不管是使用中、停用或撤銷，那是別人明確做過的決定）、職員身分但學校當下沒有管理員。這些情況保留原樣留著，等下次登入或過期，不會只生效一半。
+- **登入不會因此失敗**：生效的處理在登入完成之後才做，任何錯誤都只留一筆不含信箱的警告紀錄。
+- **紀錄**：保留與取消會出現在營運與校方的紀錄清單（讀自保留的那一筆）；生效的那一刻寫一筆既有的「加人」，算在當初保留的人名下。稽核表的動作清單沒有改。
+- 不寄信。通知對方來登入是保留的人自己的事，網頁端會提示。
+
+## Migration 286 與權限
+
+`286_platform_school_invites.sql`（sha256 `0ac17d80fa6564b0b51030965593ea4a674517f0fbc3da3966f06877dfb8d2e9`）只建一張新表 `platform_school_invites` 與四個索引。不改任何既有資料表，沒有 GRANT、沒有交易控制。編號接在正式環境已經跑過的 285 後面。
+
+`286_runtime_grants.review-only.sql` 是**只供審查**的權限清單，不會被映像、migration 或 `prepare.py` 執行：
+
+- A 節是 `0001` 在既有資料表上新增的動作：讀 `merchant_partner_interest`、讀 `food_merchant_application_history`、寫 `campuses`、寫 `food_merchant_onboarding_policies`。這些表 API 原本只做另一種動作，所以要確認服務用的登入角色有這些權限。
+- B 節是 286 新建的表，要在 286 成功之後、由新表的擁有者執行。
+
+測試是用內嵌 PostgreSQL 以超級使用者跑的，**只證明查詢正確，不證明權限足夠**。檔案開頭附了用 `has_table_privilege` 核對的查詢。
+
+### 相容回滾
+
+286 套用之後，沒有這支 SQL 的映像在驗證模式下會拒絕啟動。所以套 286 之前要先準備好相容回滾映像：當時正在服務的映像加上同一份 286 SQL，資料庫不倒退。`Dockerfile.rollback` 是這個映像的定義，做法與 `agent-awareness/Dockerfile.rollback` 相同；它還沒有被建置過。只上 `0001` 時不需要。
+
+## 準備來源
+
+```sh
+# 只核對 source.json、補丁與 SQL 的校驗碼
+python3 deploy/nuni-api/admin-operations/prepare.py --verify-only
+
+# 從封存的 nuni-prod 重建測試所用的來源，逐步核對 tree
+python3 deploy/nuni-api/admin-operations/prepare.py --source <nuni-prod checkout> --out <新目錄>
+
+# 在現行正式來源上確認補丁套得上（結果 tree 沒有釘選、沒有測試過）
+python3 deploy/nuni-api/admin-operations/prepare.py --production-source <內容 tree 為 6d4a8981 的正式來源 checkout> --out <新目錄>
+```
+
+三種用法都只在本機產生目錄，不部署、不跑 migration、不推 registry、不建映像。
+
+## 驗證範圍
+
+在重建出來的 `b0a10ac…` 上、以內嵌 PostgreSQL（PGlite）執行：
+
+- 兩個新的整合測試檔走真的 HTTP 路徑與真的登入流程：`platform-ops-admin-operations.test.ts`（16 項）、`school-invites.test.ts`（14 項），全部通過。
+- `@campus/contracts` 的 `platform-ops`、`user-facing-api-error` 測試通過；`@campus/api` 與 `@campus/contracts` 型別檢查通過。
+- 文案、設計、來源切片、裝置端 AI 邊界四個檢查通過。錯誤碼文案檢查在套補丁前後都是同樣的 5 項未解決，新增的錯誤碼都有對應文案。
+- 新路徑沒登入時回 401，是由上面兩個新測試檔逐條確認的。既有的「所有路徑預設都要登入」檢查在基底上就停在更前面的一條點餐路徑（見下），走不到新路徑。
+- 回歸：套完兩份補丁後重跑 52 個測試檔，包含被改動程式的既有測試、登入與帳號、權限矩陣、`app.test.ts`、migration 鏈與 schema 驗證。共 407 項：348 項通過、3 項略過（其中一個檔案需要真的 PostgreSQL）、56 項失敗。失敗的 56 項在未套補丁的基底上以同樣條件重跑，測試名稱與錯誤訊息逐項相同（見下表）。
+
+沒有驗證的：
+
+- 現行正式來源 `6d4a8981…` 上的任何行為（見上）。
+- 真 PostgreSQL 上多連線同時操作的鎖競態。PGlite 是單連線，測到的是邏輯，不是並行。
+- 正式資料庫的角色權限。
+- `runtime-grant-matrix.json` 沒有重新產生；它在基底上本來就與來源不一致。
+
+基底上原本就失敗、套補丁後仍然以同樣方式失敗的 56 項，都與本補丁無關：
+
+| 原因                                                         | 項數 | 檔案                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ONLINE_ORDERING_DISABLED`（線上點餐尚未開放）               | 21   | `food-online-payment.test.ts`（17）、`food-merchant-mode-gating.test.ts`（3）、`app.test.ts`（1，「keeps every registered non-public route authenticated by default」停在 `POST /v1/food/quotes`）                                                           |
+| 示範資料在分階段升級途中寫入還不存在的 `assignments.unit_id` | 33   | `career-application-purge-planning-migration.test.ts`（17）、`career-outbox-v2-transition-and-suppression-migration.test.ts`（8）、`career-application-purge-execution-expand-migration.test.ts`（7）、`staff-role-seed-respects-staged-schema.test.ts`（1） |
+| `SCHOOL_OPS_PROXY_REQUIRED`                                  | 1    | `accounts/school-onboarding-service.test.ts`（「lets an operator open a provisioned tenant…」）                                                                                                                                                              |
+| `calendar-service.ts` 有 4 個事件類型沒有註冊                | 1    | `event-governance/producer-event-types-registered.test.ts`                                                                                                                                                                                                   |
+
+52 個檔案一次跑完、機器又同時在跑別的東西時，`app.test.ts`、`auth/endpoint-auth-matrix.test.ts`、`food-refund-merchant-error-semantics.test.ts`、`notifications/notification-delivery-worker.test.ts`、`registration-override-closed-loop-migration.test.ts` 會出現逾時（30 秒的 hook、15 秒的測試）。降低並行數重跑就通過，基底也是一樣。
+
+## 啟用順序（尚未執行）
+
+缺一步就停。每一步都需要擁有者的明確同意。
+
+1. 取得現行正式來源，執行 `prepare.py --production-source`。套不上就停，回到這裡修補丁。
+2. 在產生的來源上跑 API 的型別檢查與測試（至少上面兩個新測試檔與被改動檔案的既有測試），把結果 tree 釘進 `source.json`。
+3. 審查 `286_runtime_grants.review-only.sql`，用檔案開頭的查詢核對正式資料庫的權限。A 節缺的先補。
+4. 只上 `0001`：建映像、換映像。不需要 migration。
+5. 要上 `0002`：先建好相容回滾映像，再跑 migration 286，接著套 B 節 GRANT，最後換上含 `0002` 的映像。
+6. 用平台營運帳號開 `/admin`，確認新按鈕出現；用一個沒登入過的信箱走一次「保留身分 → 對方登入 → 身分生效」。

@@ -20,6 +20,7 @@ const TRIGGER_POLICIES = {
   onCafeteriaStorefrontPostCreated: { sideEffect: 'notify', createdOnly: true },
   onTeacherAssignmentPublished: { sideEffect: 'notify', createdOnly: true },
   onAssignmentSubmissionWritten: { sideEffect: 'notify', createdOnly: false },
+  onLectureAnnouncementIndexed: { sideEffect: 'sync', createdOnly: false },
   onSchoolAnnouncementCreated: { sideEffect: 'notify', createdOnly: true },
 };
 

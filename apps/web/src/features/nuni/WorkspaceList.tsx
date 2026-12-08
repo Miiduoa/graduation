@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
 import { CampusIcon } from '@/components/CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { MutationForm, useClasses } from './CourseUI';
+import { CourseListSkeleton } from './CourseChrome';
 import { useNuniSession } from './Session';
 import { courseRoleLabels } from './courseTasks';
 import { CourseMaterialSearch } from './CourseMaterialSearch';
@@ -44,7 +45,12 @@ function inDirectory(course: NuniWorkspace, filter: CourseDirectoryFilter) {
   );
 }
 
-export function WorkspaceList() {
+export function WorkspaceList({
+  sidebarFooter,
+}: {
+  /** Optional entries that may arrive late; rendered last so nothing above moves. */
+  sidebarFooter?: ReactNode;
+} = {}) {
   const classes = useClasses();
   const { refresh: refreshSession } = useNuniSession();
   const router = useRouter();
@@ -206,9 +212,10 @@ export function WorkspaceList() {
             type="button"
             className={`${shared.button} ${shared.secondary}`}
             disabled={reading}
+            aria-describedby={items && reading ? 'course-list-refresh' : undefined}
             onClick={() => setEpoch((value) => value + 1)}
           >
-            {reading ? '更新中…' : '更新課程'}
+            更新課程
           </button>
         </div>
       </header>
@@ -226,11 +233,7 @@ export function WorkspaceList() {
           </button>
         </div>
       )}
-      {!items && reading && (
-        <div className={styles.loading} role="status">
-          正在讀取課程…
-        </div>
-      )}
+
       <div className={styles.homeGrid}>
         <div className={styles.mainColumn}>
           {items && (
@@ -247,6 +250,9 @@ export function WorkspaceList() {
               {items && (
                 <span className={styles.resultCount}>
                   {items.filter((item) => item.state === 'active').length} 門進行中
+                  <span id="course-list-refresh" role="status">
+                    {reading ? ' · 正在更新…' : ''}
+                  </span>
                 </span>
               )}
             </div>
@@ -307,7 +313,9 @@ export function WorkspaceList() {
                 </div>
               </>
             )}
-            {items && items.length === 0 ? (
+            {!items && reading ? (
+              <CourseListSkeleton label="正在讀取課程…" />
+            ) : items && items.length === 0 ? (
               <div className={styles.empty}>
                 <CampusIcon name="course" size={30} />
                 <h3>先加入你的第一門課</h3>
@@ -373,6 +381,7 @@ export function WorkspaceList() {
                       <Link
                         className={`${styles.courseCard}${fromTimetable && matchKind === 'unique' ? ` ${styles.courseCardHighlight}` : ''}`}
                         href={classroomCourseHref(item.id, context)}
+                        transitionTypes={['nav-forward']}
                         data-testid={
                           fromTimetable && matchKind === 'unique'
                             ? 'classroom-query-unique'
@@ -502,6 +511,7 @@ export function WorkspaceList() {
           <p className={styles.scopeNote}>
             這裡是你在 nuni 加入的課程，與瀏覽中的學校分開管理；校方正式課程與成績仍以學校系統為準。
           </p>
+          {sidebarFooter}
         </aside>
       </div>
     </div>

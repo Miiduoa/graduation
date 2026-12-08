@@ -920,6 +920,31 @@ describe('school announcement notify', () => {
     expect(pushes.map((row) => row.uid)).toEqual(['stu1']);
   });
 
+  test('an unavailable optional topic preference cannot block the ordinary inbox or push', async () => {
+    const db = memoryDb({
+      'users/student': { schoolId: 'pu' },
+      'schools/pu/members/student': { status: 'active', role: 'student' },
+    });
+    const read = db.getAll.bind(db);
+    const warning = jest.fn();
+    db.getAll = (...args) => {
+      if (args[0].path.includes('/settings/')) throw new Error('temporarily unavailable');
+      return read(...args);
+    };
+    const sendPushToUser = jest.fn();
+    const notify = createSchoolAnnouncementNotifyHandler({ db, sendPushToUser, log: { warn: warning } });
+    const result = await notify({ params: { schoolId: 'pu', announcementId: 'ordinary' },
+      data: { data: () => ({ title: '獎助學金', body: '開放申請' }) } });
+    expect(result).toEqual({ status: 'sent', recipients: 1 });
+    expect(warning).toHaveBeenCalledTimes(1);
+    const id = hashEventKey('school_announcement__pu__ordinary');
+    expect(db.docs.get('users/student/notifications/' + id)).toMatchObject({
+      title: '📢 校園公告', body: '獎助學金：開放申請', read: false,
+    });
+    expect(sendPushToUser).toHaveBeenCalledWith('student', { title: '📢 校園公告', body: '獎助學金：開放申請' },
+      { type: 'announcement', schoolId: 'pu', announcementId: 'ordinary', channel: 'announcements' }, 'announcements');
+  });
+
   test('large audience is fanout in batches of at most 1000 via sendPushToMultipleUsers', async () => {
     const seed = {
       'schools/pu/members/admin1': { status: 'active', role: 'admin' },

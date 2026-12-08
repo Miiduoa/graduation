@@ -3,7 +3,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +11,8 @@ import {
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AIDetailHeader, aiTokens } from '../ui/aiFirst';
-import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { useHaptics } from '../ui/haptics';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 
 export type AssistantPanel = 'chat' | 'tools';
 
@@ -20,19 +20,24 @@ type Props = {
   title: string;
   subtitle: string;
   panel: AssistantPanel;
-  onSelect: (panel: AssistantPanel) => void;
+  /** Returns false when the screen refuses the change (for example while a plan is saving). */
+  onSelect: (panel: AssistantPanel) => boolean | void;
   locked: boolean;
   onBack: () => void;
   chatScroll: React.Ref<ScrollView>;
-  onChatScrollPosition?: (atLatest: boolean) => void;
+  /** Reports each chat scroll: whether the reader is at the bottom, and the scroll offset. */
+  onChatScrollPosition?: (atBottom: boolean, position: { offsetY: number }) => void;
   tools: React.ReactNode;
   toolsLabel?: string;
   composer: React.ReactNode;
+  /** Floats over the bottom of the conversation, above the composer, without moving content. */
+  floating?: React.ReactNode;
   children: React.ReactNode;
 };
 
 export function AssistantConversationLayout({
-  title, subtitle,
+  title,
+  subtitle,
   panel,
   onSelect,
   locked,
@@ -42,11 +47,12 @@ export function AssistantConversationLayout({
   tools,
   toolsLabel = '校園工具',
   composer,
+  floating,
   children,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const haptics = useHaptics();
   const tabHeight = useContext(BottomTabBarHeightContext);
-  const tabPadding = useTabBarContentBottomPadding();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -57,94 +63,113 @@ export function AssistantConversationLayout({
       hide.remove();
     };
   }, []);
-  const bottomSpace = keyboardOpen ? 0 : tabHeight ? tabPadding : insets.bottom;
+  // The tab bar sits in layout below this screen and already clears the home
+  // indicator, so the composer rests directly on it. Without a tab bar it clears
+  // the home indicator itself.
+  const bottomSpace = keyboardOpen || tabHeight ? 0 : insets.bottom;
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1, backgroundColor: aiTokens.bg }}
     >
       <AIDetailHeader title={title} subtitle={subtitle} onBack={onBack} />
-      {tools ? <View
-        accessibilityRole="tablist"
-        style={{
-          flexDirection: 'row',
-          paddingHorizontal: 16,
-          gap: 24,
-          backgroundColor: aiTokens.bg,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderColor: aiTokens.border,
-        }}
-      >
-        {(['chat', 'tools'] as const).map((id) => {
-          const selected = panel === id;
-          return (
-            <Pressable
-              key={id}
-              accessibilityRole="tab"
-              aria-selected={selected}
-              accessibilityState={{ selected, disabled: locked }}
-              disabled={locked}
-              onPress={() => {
-                Keyboard.dismiss();
-                onSelect(id);
-              }}
-              style={{
-                minHeight: 44,
-                minWidth: 64,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderBottomWidth: 2,
-                borderColor: selected ? aiTokens.text : 'transparent',
-              }}
-            >
-              <Text
-                style={{
-                  color: selected ? aiTokens.text : aiTokens.textSecondary,
-                  fontSize: 15,
-                  fontWeight: selected ? '700' : '500',
+      {tools ? (
+        <View
+          accessibilityRole="tablist"
+          style={{
+            flexDirection: 'row',
+            paddingHorizontal: 16,
+            gap: 24,
+            backgroundColor: aiTokens.bg,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderColor: aiTokens.border,
+          }}
+        >
+          {(['chat', 'tools'] as const).map((id) => {
+            const selected = panel === id;
+            return (
+              <ActionPressable
+                key={id}
+                accessibilityRole="tab"
+                aria-selected={selected}
+                accessibilityState={{ selected, disabled: locked }}
+                disabled={locked}
+                // Tabs do not scale.
+                pressScale={1}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  // The haptic marks a change the screen accepted, never a refused tap.
+                  if (onSelect(id) !== false && !selected) haptics.selection();
                 }}
+                style={({ pressed }) => ({
+                  minHeight: 44,
+                  minWidth: 64,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderBottomWidth: 2,
+                  borderColor: selected ? aiTokens.text : 'transparent',
+                  opacity: pressed && !selected ? 0.6 : 1,
+                })}
               >
-                {id === 'chat' ? '對話' : toolsLabel}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View> : null}
+                <Text
+                  style={{
+                    color: selected ? aiTokens.text : aiTokens.textSecondary,
+                    fontSize: 15,
+                    fontWeight: selected ? '700' : '500',
+                  }}
+                >
+                  {id === 'chat' ? '對話' : toolsLabel}
+                </Text>
+              </ActionPressable>
+            );
+          })}
+        </View>
+      ) : null}
       {/* Keep action confirmations and the reading position alive when visiting tools. */}
       <View
         style={{ flex: 1, display: panel === 'chat' ? 'flex' : 'none' }}
         accessibilityElementsHidden={panel !== 'chat'}
         importantForAccessibility={panel === 'chat' ? 'auto' : 'no-hide-descendants'}
       >
-        <ScrollView
-          ref={chatScroll}
-          testID="assistant-conversation-scroll"
-          keyboardShouldPersistTaps="handled"
-          scrollEventThrottle={16}
-          onScroll={(event) => {
-            if (!onChatScrollPosition) return;
-            const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-            const distance = contentSize.height - (contentOffset.y + layoutMeasurement.height);
-            onChatScrollPosition(distance <= 96);
-          }}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingTop: 8, paddingBottom: 16, gap: 4 }}
-        >
-          {children}
-        </ScrollView>
-        <View style={{ paddingBottom: bottomSpace, backgroundColor: aiTokens.bg }}>
-          {composer}
+        <View style={{ flex: 1 }}>
+          <ScrollView
+            ref={chatScroll}
+            testID="assistant-conversation-scroll"
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              if (!onChatScrollPosition) return;
+              const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+              const distance = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+              onChatScrollPosition(distance <= 96, { offsetY: contentOffset.y });
+            }}
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 4 }}
+          >
+            {children}
+          </ScrollView>
+          {floating ? (
+            <View
+              pointerEvents="box-none"
+              style={{ position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' }}
+            >
+              {floating}
+            </View>
+          ) : null}
         </View>
+        <View style={{ paddingBottom: bottomSpace, backgroundColor: aiTokens.bg }}>{composer}</View>
       </View>
-      {tools ? <ScrollView
-        accessibilityElementsHidden={panel !== 'tools'}
-        importantForAccessibility={panel === 'tools' ? 'auto' : 'no-hide-descendants'}
-        keyboardShouldPersistTaps="handled"
-        style={{ flex: 1, display: panel === 'tools' ? 'flex' : 'none' }}
-        contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomSpace + 12, gap: 4 }}
-      >
-        {tools}
-      </ScrollView> : null}
+      {tools ? (
+        <ScrollView
+          accessibilityElementsHidden={panel !== 'tools'}
+          importantForAccessibility={panel === 'tools' ? 'auto' : 'no-hide-descendants'}
+          keyboardShouldPersistTaps="handled"
+          style={{ flex: 1, display: panel === 'tools' ? 'flex' : 'none' }}
+          contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomSpace + 12, gap: 4 }}
+        >
+          {tools}
+        </ScrollView>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

@@ -31,6 +31,10 @@ vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
 vi.mock('@/components/imports/PersonalImportSync', () => ({
   PersonalImportSyncBridge: () => null,
 }));
+vi.mock('@/components/TronClassConnectProvider', () => ({
+  TronClassConnectProvider: ({ children }: { children: React.ReactNode }) => children,
+  useTronClassConnectEnabled: () => false,
+}));
 vi.mock('@/lib/homeOverview', () => ({ loadHomeData: vi.fn() }));
 // This suite isolates account/ledger continuity; the real school source is covered
 // by PersonalCalendar.tronclass.test.tsx.
