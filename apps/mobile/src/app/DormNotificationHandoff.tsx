@@ -197,7 +197,12 @@ export function DormNotificationHandoff({
     if ((!destinationSchool && !uid) || (destinationSchool && !source)) {
       prompt = <Text style={styles.copy}>無法確認這則宿舍通知的來源校園。</Text>;
       dismissLabel = '關閉提示';
-    } else if (source && destinationSchool && !isStudentIdLoginAvailable(destinationSchool)) {
+    } else if (
+      source &&
+      destinationSchool &&
+      !hasReadySchoolSession(auth, destinationSchool) &&
+      !isStudentIdLoginAvailable(destinationSchool)
+    ) {
       prompt = (
         <Text style={styles.copy}>
           {source.name}目前尚未開放學校帳號登入，暫時無法在 App 查看這則宿舍公告。

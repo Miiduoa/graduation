@@ -343,11 +343,63 @@ async def capture(page, name, report, theme):
 async def expect_unverified_school_identity(page, fixture):
     alert = page.get_by_role('alert', name='校園身分同步', exact=True)
     await expect(alert).to_contain_text('學校帳號已連結，目前尚未取得學生或教師身分。')
-    await expect(alert.get_by_role('button', name='重新確認校園身分', exact=True)).to_be_enabled()
+    retry = alert.get_by_role('button', name='重新確認校園身分', exact=True)
+    await expect(retry).to_be_enabled()
+    placement = await alert.evaluate('''node => {
+        const shell = node.closest('[data-workspace-shell="true"]');
+        const header = shell?.querySelector(':scope > header');
+        const box = node.getBoundingClientRect();
+        const headerBox = header?.getBoundingClientRect();
+        const navigation = shell?.querySelector('nav[aria-label="主要導覽"]')?.getBoundingClientRect();
+        return {
+            afterHeader: Boolean(header && (header.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)),
+            position: getComputedStyle(node).position,
+            belowHeader: Boolean(headerBox && box.top >= headerBox.bottom),
+            clearOfRail: !navigation || navigation.width >= innerWidth / 2 || box.left >= navigation.right,
+            left: box.left, right: box.right, width: innerWidth
+        };
+    }''')
+    assert placement['afterHeader'] and placement['belowHeader'], ('School identity notice must follow the page header', placement)
+    assert placement['position'] not in ('fixed', 'absolute'), placement
+    assert placement['clearOfRail'] and placement['left'] >= 0 and placement['right'] <= placement['width'], placement
+    assert (await retry.bounding_box())['height'] >= 44
     tab = fixture.tabs.get(page, {}).get('name')
     assert any(row['tab'] == tab and row['revision'] == fixture.connection['revision'] and
                row['status'] == 403 and row['error'] == 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED'
                for row in fixture.school_session_reads), fixture.school_session_reads
+
+
+async def expect_narrow_school_identity_notice(page, fixture, prefix, report, theme):
+    viewport = dict(page.viewport_size)
+    try:
+        await page.set_viewport_size(dict(viewport, width=320))
+        await expect_unverified_school_identity(page, fixture)
+        await page.evaluate('document.fonts.ready')
+        notice = page.get_by_role('alert', name='校園身分同步', exact=True)
+        metrics = await notice.evaluate('''node => {
+            const text = node.querySelector('p');
+            const button = node.querySelector('button');
+            const box = node.getBoundingClientRect();
+            const textBox = text.getBoundingClientRect();
+            const buttonBox = button.getBoundingClientRect();
+            return {
+                width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
+                notice: box.toJSON(), text: textBox.toJSON(), retry: buttonBox.toJSON(),
+                fullMessageVisible: text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight,
+                textInsideNotice: textBox.left >= box.left && textBox.right <= box.right &&
+                    textBox.top >= box.top && textBox.bottom <= box.bottom,
+                retryInsideNotice: buttonBox.left >= box.left && buttonBox.right <= box.right &&
+                    buttonBox.top >= box.top && buttonBox.bottom <= box.bottom
+            };
+        }''')
+        screenshot = f'{prefix}-320-notice.png'
+        report.setdefault('schoolNoticeLayouts', []).append(dict(name=prefix, theme=theme, screenshot=screenshot, **metrics))
+        await page.screenshot(path=str(OUT / screenshot), full_page=True)
+        assert metrics['width'] == 320 and metrics['scrollWidth'] <= metrics['width'] + 1, metrics
+        assert metrics['fullMessageVisible'] and metrics['textInsideNotice'] and metrics['retryInsideNotice'], metrics
+        assert metrics['retry']['height'] >= 44, metrics
+    finally:
+        await page.set_viewport_size(viewport)
 
 
 async def read_material_previews(page):
@@ -1007,17 +1059,29 @@ async def expect_course_tasks_first(page, prefix, report):
     first_task = await page.get_by_role('list', name='作業清單', exact=True).get_by_role('heading').first.bounding_box()
     primary_action = await page.locator('#tronclass-homework-12-51').bounding_box()
     navigation = await page.get_by_role('navigation', name='主要導覽', exact=True).bounding_box()
-    if page.viewport_size['width'] == 390:
-        assert first_task and primary_action and navigation
-        assert first_task['y'] >= 0 and first_task['y'] + first_task['height'] <= navigation['y'], \
-            ('The first assignment must be visible above mobile navigation without scrolling', first_task, navigation)
-        assert primary_action['y'] >= 0 and primary_action['y'] + primary_action['height'] <= navigation['y'], \
-            ('The first assignment action must be visible above mobile navigation without scrolling', primary_action, navigation)
-        assert primary_action['height'] >= 44
-    report.setdefault('courseLayouts', []).append(dict(name=prefix,
+    await check_course_layout(page, prefix, report, first_task, primary_action, navigation)
+
+
+async def check_course_layout(page, prefix, report, first_task, primary_action, navigation):
+    layout = dict(name=prefix,
         firstTask=first_task, primaryAction=primary_action, navigation=navigation,
         viewport=page.viewport_size, secondaryNavigationCollapsed=True,
-        inlineSearchAndScopedRefresh=True, keyboardEscapeRestoresSwitcher=True))
+        inlineSearchAndScopedRefresh=True, keyboardEscapeRestoresSwitcher=True)
+    report.setdefault('courseLayouts', []).append(layout)
+    try:
+        if page.viewport_size['width'] == 390:
+            assert first_task and primary_action and navigation
+            assert first_task['y'] >= 0 and first_task['y'] + first_task['height'] <= navigation['y'], \
+                ('The first assignment must be visible above mobile navigation without scrolling', first_task, navigation)
+            assert primary_action['y'] >= 0 and primary_action['y'] + primary_action['height'] <= navigation['y'], \
+                ('The first assignment action must be visible above mobile navigation without scrolling', primary_action, navigation)
+            assert primary_action['height'] >= 44
+    except AssertionError:
+        layout['failureScreenshot'] = f'{prefix}-course-layout-failure.png'
+        layout['failureHtml'] = f'{prefix}-course-layout-failure.html'
+        await page.screenshot(path=str(OUT / layout['failureScreenshot']), full_page=True)
+        (OUT / layout['failureHtml']).write_text(await page.content())
+        raise
 
 
 async def run_public_classroom_scenario(browser, origin, report):
@@ -1323,6 +1387,8 @@ async def run_browser(origin):
                         assert reads == ([None, 12] if mode == 'blocked' else [12]), reads
                         await expect_course_tasks_first(page, prefix, report)
                         await capture(page, prefix+'-course', report, theme)
+                        if width == 390 and mode == 'connect':
+                            await expect_narrow_school_identity_notice(page, fixture, prefix, report, theme)
                         await page.get_by_role('button', name='公告', exact=True).click()
                         await expect(page.get_by_role('heading', name='專題進度說明')).to_be_visible()
                         await page.get_by_role('button', name='教材', exact=True).click()

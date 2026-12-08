@@ -5,6 +5,7 @@ import { AppHeader } from './AppHeader';
 import { OfflineBanner } from './OfflineBanner';
 import { PWAInstallBanner } from './PWAInstallBanner';
 import { UpdateBanner } from './UpdateBanner';
+import { SchoolSessionNotice } from './SchoolSessionNotice';
 import { ViewTransition, pageTransitionTypes } from './motion/ViewTransition';
 import styles from '@/app/home.module.css';
 import notices from './SystemNotice.module.css';
@@ -45,6 +46,7 @@ export function AppFrame({
       <OfflineBanner />
       {header ?? <AppHeader />}
       <div className={notices.notices}>
+        <SchoolSessionNotice />
         <UpdateBanner />
         <PWAInstallBanner />
       </div>

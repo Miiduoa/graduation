@@ -99,5 +99,35 @@ class SchoolSessionFixtureContract(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(fixture.read_plans.values()))
 
 
+class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):
+    async def test_preserves_both_geometry_measurements_and_failure_capture_before_rethrowing(self):
+        navigation = dict(y=780, height=64)
+        for task, action in [
+            (dict(y=761.53125, height=27.1875), dict(y=795, height=44)),
+            (dict(y=700, height=27), dict(y=750, height=44)),
+            (dict(y=700, height=27), dict(y=730, height=43)),
+        ]:
+            with self.subTest(task=task, action=action), tempfile.TemporaryDirectory() as output:
+                page = SimpleNamespace(viewport_size=dict(width=390, height=844),
+                    screenshot=AsyncMock(), content=AsyncMock(return_value='<main>course layout failure</main>'))
+                report = {}
+                with patch.object(checks, 'OUT', Path(output)), self.assertRaises(AssertionError):
+                    await checks.check_course_layout(page, '390-light-connect', report, task, action, navigation)
+                layout = report['courseLayouts'][0]
+                self.assertEqual(layout['firstTask'], task)
+                self.assertEqual(layout['primaryAction'], action)
+                self.assertEqual(layout['navigation'], navigation)
+                page.screenshot.assert_awaited_once_with(path=str(Path(output) / layout['failureScreenshot']), full_page=True)
+                self.assertEqual((Path(output) / layout['failureHtml']).read_text(), '<main>course layout failure</main>')
+
+    async def test_keeps_the_existing_fold_and_touch_size_boundary(self):
+        page = SimpleNamespace(viewport_size=dict(width=390, height=844), screenshot=AsyncMock())
+        report = {}
+        await checks.check_course_layout(page, '390-light-connect', report,
+            dict(y=700, height=27), dict(y=736, height=44), dict(y=780, height=64))
+        page.screenshot.assert_not_awaited()
+        self.assertNotIn('failureScreenshot', report['courseLayouts'][0])
+
+
 if __name__ == '__main__':
     unittest.main()

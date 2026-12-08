@@ -18,6 +18,7 @@ import { LectureWatchBridge } from './LectureWatchBridge';
 import { PersonalImportSyncBridge } from './imports/PersonalImportSync';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
+import { SchoolSessionNoticeProvider } from './SchoolSessionNotice';
 import { AgentPerceptionProvider } from './agentPerception/AgentPerceptionProvider';
 
 type Catalog = { schools: BrowseSchool[]; status: 'loading' | 'ready' | 'error' };
@@ -213,10 +214,12 @@ function CampusDraftMount({ children }: { children: ReactNode }) {
 export function CampusProviders({ children }: { children: ReactNode }) {
   return (
     <NuniSessionProvider>
-      <TronClassSchoolSessionBridge />
-      <Suspense fallback={<p role="status">正在載入校園…</p>}>
-        <SchoolPreferences>{children}</SchoolPreferences>
-      </Suspense>
+      <SchoolSessionNoticeProvider>
+        <TronClassSchoolSessionBridge />
+        <Suspense fallback={<p role="status">正在載入校園…</p>}>
+          <SchoolPreferences>{children}</SchoolPreferences>
+        </Suspense>
+      </SchoolSessionNoticeProvider>
     </NuniSessionProvider>
   );
 }

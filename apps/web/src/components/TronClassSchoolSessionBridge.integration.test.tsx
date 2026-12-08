@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './AuthGuard';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
 import { TronClassIntegrationProvider } from './SchoolLmsReadonlyProvider';
+import { SchoolSessionNotice, SchoolSessionNoticeProvider } from './SchoolSessionNotice';
 
 type TestUser = {
   uid: string;
@@ -69,7 +70,9 @@ function View({ enabled = true }: { enabled?: boolean }) {
   const owner = fixture.account && !fixture.platformLoading
     ? JSON.stringify([fixture.account, `context-${fixture.account}`]) : null;
   return <AuthProvider><SchoolSessionOwnerContext.Provider value={owner}>
-    <TronClassIntegrationProvider enabled={enabled}><TronClassSchoolSessionBridge /><Reader /></TronClassIntegrationProvider>
+    <TronClassIntegrationProvider enabled={enabled}><SchoolSessionNoticeProvider>
+      <TronClassSchoolSessionBridge /><SchoolSessionNotice /><Reader />
+    </SchoolSessionNoticeProvider></TronClassIntegrationProvider>
   </SchoolSessionOwnerContext.Provider></AuthProvider>;
 }
 beforeEach(() => {

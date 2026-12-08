@@ -158,9 +158,8 @@ const boundedDirectFetch: FetchLike = (url, init = {}) => new Promise((resolve, 
   const headers: Record<string, string> = {};
   new Headers(init.headers).forEach((value, key) => { headers[key] = value; });
   try {
-    request = https.request({
-      protocol: 'https:', hostname: 'tronclass.pu.edu.tw', servername: 'tronclass.pu.edu.tw',
-      path: '/api/profile', method: 'GET', family: 4, headers,
+    request = https.request(PROFILE_URL, {
+      servername: 'tronclass.pu.edu.tw', method: 'GET', family: 4, headers,
     }, response => {
       response.on('error', error => finish(error));
       response.on('aborted', () => finish(unavailable()));

@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import https from 'node:https';
+import { EventEmitter } from 'node:events';
+import type { ClientRequest, IncomingMessage } from 'node:http';
 import type { TronClassBoundSession } from './tronClassBinding';
 import type { FetchLike } from './puEdgeRelay';
 import {
@@ -104,6 +107,37 @@ describe('authenticated TronClass school profile', () => {
 });
 
 describe('school transport boundaries', () => {
+  it('uses the fixed school profile URL with IPv4, matching TLS name and authenticated GET headers', async () => {
+    vi.stubEnv('PU_EDGE_RELAY_URL', '');
+    vi.stubEnv('PU_EDGE_RELAY_SECRET', '');
+    const response = Object.assign(new EventEmitter(), {
+      statusCode: 200, headers: { 'content-type': 'application/json' },
+    });
+    const request = Object.assign(new EventEmitter(), { end: vi.fn(), destroy: vi.fn() });
+    const open = vi.spyOn(https, 'request').mockImplementation((_url, _options, callback) => {
+      request.end.mockImplementationOnce(() => queueMicrotask(() => {
+        callback?.(response as IncomingMessage);
+        response.emit('data', Buffer.from(JSON.stringify(profile)));
+        response.emit('end');
+      }));
+      return request as unknown as ClientRequest;
+    });
+    try {
+      await expect(verifyTronClassSchoolIdentity(binding, { now: () => NOW }))
+        .resolves.toMatchObject({ subject: '57', role: 'student', studentId: '1234567' });
+      expect(open).toHaveBeenCalledExactlyOnceWith(URL, expect.objectContaining({
+        servername: 'tronclass.pu.edu.tw', method: 'GET', family: 4,
+        headers: expect.objectContaining({ accept: 'application/json',
+          cookie: 'session=synthetic-school-session; csrftoken=synthetic-csrf' }),
+      }), expect.any(Function));
+      expect(request.end).toHaveBeenCalledTimes(1);
+      expect(request.destroy).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('returns a root-scoped rotation for server CAS persistence without mutating the source jar', async () => {
     const headers = new Headers({ 'Content-Type': 'application/json' });
     headers.append('set-cookie', 'session=rotated-session; Path=/; HttpOnly; Secure; Domain=.tronclass.pu.edu.tw');

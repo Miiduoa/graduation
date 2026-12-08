@@ -1988,9 +1988,11 @@ function ConnectedWorkspace({
             </p>
           ) : (
             <>
-              <div aria-live="polite" className={styles.resultCount}>
-                {count} 筆{query ? '符合搜尋條件' : ''}
-              </div>
+              {query && (
+                <div aria-live="polite" className={styles.resultCount}>
+                  {count} 筆符合搜尋條件
+                </div>
+              )}
               {count === 0 && !loading && (
                 <p className={styles.empty}>
                   {snapshot.partial

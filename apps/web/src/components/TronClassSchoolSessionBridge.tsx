@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { signInWithCustomToken, signOut, type User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { NuniError } from '@campus/shared/src/nuni';
 import { TronClassSchoolSessionController, verifyTronClassSchoolSessionMirror, type SchoolSessionBridgeState, type SchoolSessionScope } from '@campus/shared/src/tronClassSchoolSession';
 import { useAuth } from './AuthGuard';
 import { useTronClassIntegrationEnabled } from './SchoolLmsReadonlyProvider';
+import { useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
 import { getAuth, getDb } from '@/lib/firebase';
 import { useNuniSession } from '@/features/nuni/Session';
 import { createTronClassClient } from '@/lib/tronClassIntegrationClient';
@@ -17,9 +18,12 @@ export function TronClassSchoolSessionBridge() {
   const platform = useNuniSession();
   const school = useAuth();
   const enabled = useTronClassIntegrationEnabled();
+  const publishNotice = useSchoolSessionNoticePublisher();
   const latest = useRef({ platform, school });
   useLayoutEffect(() => { latest.current = { platform, school }; }, [platform, school]);
-  const [state, setState] = useState<SchoolSessionBridgeState>({ status: 'idle', message: '' });
+  const [state, setState] = useState<SchoolSessionBridgeState & { noticeScopeKey: string | null }>({
+    status: 'idle', message: '', noticeScopeKey: null,
+  });
   const controller = useRef<TronClassSchoolSessionController<User> | null>(null);
   useLayoutEffect(() => {
     const bridge = new TronClassSchoolSessionController<User>({
@@ -43,7 +47,10 @@ export function TronClassSchoolSessionBridge() {
         }
       },
       refresh: async () => { await latest.current.school.refreshUser(); },
-      changed: setState,
+      changed: (next) => {
+        const session = latest.current.platform.session;
+        setState({ ...next, noticeScopeKey: session ? JSON.stringify([session.platformAccountId, session.context]) : null });
+      },
     });
     controller.current = bridge;
     return () => { bridge.dispose(); controller.current = null; };
@@ -101,12 +108,10 @@ export function TronClassSchoolSessionBridge() {
     document.addEventListener('visibilitychange', visible);
     return () => document.removeEventListener('visibilitychange', visible);
   }, []);
-  if (!enabled || paused || platform.pendingLogout || !accountId || !context ||
-    (state.status !== 'error' && state.status !== 'unverified')) return null;
-  return (
-    <section role="alert" aria-label="校園身分同步">
-      <p>{state.message}</p>
-      <button className="btn" type="button" onClick={() => void controller.current?.refresh(true)}>重新確認校園身分</button>
-    </section>
-  );
+  const retry = useCallback(() => { void controller.current?.refresh(true); }, []);
+  const showNotice = enabled && !paused && !platform.pendingLogout && !!accountId && !!context &&
+    state.noticeScopeKey === JSON.stringify([accountId, context]) && (state.status === 'error' || state.status === 'unverified');
+  useLayoutEffect(() => publishNotice(showNotice ? { message: state.message, retry } : null),
+    [publishNotice, retry, showNotice, state.message]);
+  return null;
 }

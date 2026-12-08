@@ -315,6 +315,18 @@ describe('TronClass course roles', () => {
 });
 
 describe('TronClass account isolation and course reads', () => {
+  it('shows the coursework result count only while a search is active', async () => {
+    render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
+    await screen.findByRole('heading', { name: homework.title });
+    expect(screen.queryByText(/^\d+ 筆/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('搜尋'), { target: { value: '期中' } });
+    expect(screen.getByText('1 筆符合搜尋條件')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('搜尋'), { target: { value: '' } });
+    expect(screen.queryByText(/^\d+ 筆/)).toBeNull();
+    expect(screen.getByRole('button', { name: '準備作業' })).toBeTruthy();
+  });
+
   it('allows another unlink after a failed disconnect rechecks the surviving connection', async () => {
     let disconnects = 0;
     fetchMock.mockImplementation((url, init) => {
