@@ -398,6 +398,15 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ['pu-boduo', [
     '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
     '伯鐸樓101小劇場', '伯鐸樓 101 小劇場',
+    // Chinese Literature department teaching rooms (checked 2026-12-08):
+    // https://c088.pu.edu.tw/p/412-1158-699.php
+    // Match building-qualified exact room labels; the destination is the existing outdoor POI.
+    '伯鐸樓121視聽專業階梯教室', '伯鐸樓 121 視聽專業階梯教室',
+    '伯鐸樓122書法專業教室', '伯鐸樓 122 書法專業教室',
+    '伯鐸樓132多功能學習教室', '伯鐸樓 132 多功能學習教室',
+    '伯鐸樓331專業錄音室', '伯鐸樓 331 專業錄音室',
+    '伯鐸樓433研究生教室暨研討室', '伯鐸樓 433 研究生教室暨研討室',
+    '伯鐸樓227多功能專業教室', '伯鐸樓 227 多功能專業教室',
   ]],
   ['pu-zhugu', [
     '主顧樓115演講廳', '主顧樓 115 演講廳',
