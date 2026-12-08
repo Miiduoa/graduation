@@ -32,6 +32,7 @@ import type {
 } from '@/lib/tronClassIntegrationTypes';
 import { TronClassAssignment } from './TronClassAssignment';
 import { SourceLink, tronClassTime } from './TronClassSource';
+import { TronClassExams } from './TronClassExams';
 import { TronClassMaterialDownload } from './TronClassMaterialDownload';
 import { TronClassAgentAccess } from './TronClassAgentAccess';
 import { createTronClassAgentClient } from '@/lib/tronClassAgentClient';
@@ -667,7 +668,7 @@ function ConnectedWorkspace({
   const [syncError, setSyncError] = useState('');
   const [draftError, setDraftError] = useState('');
   const [course, setCourse] = useState('all');
-  const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>('homework');
+  const [tab, setTab] = useState<'homework' | 'announcements' | 'materials' | 'exams'>('homework');
   const [query, setQuery] = useState('');
   const [courseQuery, setCourseQuery] = useState('');
   const [semester, setSemester] = useState('all');
@@ -1030,7 +1031,7 @@ function ConnectedWorkspace({
                 <input
                   id="tronclass-search"
                   type="search"
-                  placeholder={tab === 'homework' ? '搜尋作業名稱' : tab === 'announcements' ? '搜尋公告名稱' : '搜尋教材名稱'}
+                  placeholder={tab === 'homework' ? '搜尋作業名稱' : tab === 'announcements' ? '搜尋公告名稱' : tab === 'exams' ? '搜尋測驗名稱' : '搜尋教材名稱'}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
@@ -1074,14 +1075,14 @@ function ConnectedWorkspace({
               </ul>
             </div>}
             {(course !== 'all' || snapshot) && <div className={styles.tabs} role="group" aria-label="課程資料類型">
-              {(course === 'all' ? ['homework'] as const : ['homework', 'announcements', 'materials'] as const).map((value) => (
+              {(course === 'all' ? ['homework'] as const : ['homework', 'announcements', 'materials', 'exams'] as const).map((value) => (
                 <button
                   key={value}
                   className={tab === value ? styles.tabActive : ''}
                   aria-pressed={tab === value}
                   onClick={() => { setTab(value); setQuery(''); }}
                 >
-                  {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
+                  {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : value === 'exams' ? '測驗' : '教材'}
                 </button>
               ))}
             </div>}
@@ -1106,7 +1107,7 @@ function ConnectedWorkspace({
               <p className={styles.empty}>
                 請先選擇一門課程，查看該課程的{tab === 'announcements' ? '公告' : '教材'}。
               </p>
-            ) : (
+            ) : tab !== 'exams' ? (
               <>
                 <div aria-live="polite" className={styles.resultCount}>
                   {count} 筆{query ? '符合搜尋條件' : ''}
@@ -1119,7 +1120,8 @@ function ConnectedWorkspace({
                   </p>
                 )}
               </>
-            )}
+            ) : null}
+            {course !== 'all' && tab === 'exams' && !loading && <TronClassExams key={`${revision}:${course}`} client={client} revision={revision} courseId={Number(course)} query={query} onConnectionChanged={onConnectionChanged} />}
             {tab === 'homework' && (
               <ul className={styles.list} aria-label="作業清單">
                 {homework.map((item) => (

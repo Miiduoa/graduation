@@ -6,7 +6,7 @@ import { handleTronClassIntegration, type TronClassRouteDependencies } from './t
 import type { LmsReadonlySource } from './tronClassLmsSource';
 import { TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 
-vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn() }));
+vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn(), createTronClassExamReader: vi.fn() }));
 vi.mock('./tronClassSubmission', async (importOriginal) => ({
   ...await importOriginal<typeof import('./tronClassSubmission')>(),
   getDefaultTronClassSubmissionService: vi.fn(),
@@ -424,4 +424,14 @@ it.each([undefined, 'false', 'TRUE'])('requires explicit integration opt-in befo
   expect((await request({ action: 'sync' })).status).toBe(503);
   expect(authenticate).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
+});
+
+it('reads exams with verified actor and exact course and revision, never a caller student ID', async () => {
+  const { request, dependencies } = setup();
+  const exams = vi.fn().mockResolvedValue({ kind: 'course-exams', revision, courseId: 101, exams: [], partial: false, fetchedAt: '2026-11-18T00:00:00.000Z' });
+  dependencies.exams = exams;
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, { courseId: 101, revision }, expect.any(AbortSignal));
+  expect((await request({ action: 'exams', courseId: 101, revision, studentId: 77 })).status).toBe(422);
+  expect(exams).toHaveBeenCalledTimes(1);
 });
