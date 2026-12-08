@@ -88,7 +88,8 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
       onError.current(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
       return true;
     };
-    // A school page opened for another course or binding never stays on screen.
+    // A new read retires any previously opened school page and its close callback.
+    ++schoolVisit.current;
     setVisit(null);
     if (!scope.client.isCurrent()) {
       setRead(null);
@@ -197,8 +198,11 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
                 label={`${courseRole === 'student' && item.window === 'open' && item.attempted !== true
                   ? '到玩課雲作答' : '在玩課雲查看'}：${item.title}`}
                 variant="ghost"
+                disabled={loading}
                 onPress={() => {
-                  if (canOpen()) setVisit({ scope, id: ++schoolVisit.current, exam: item });
+                  // Cached rows may remain visible during a refresh, but their
+                  // school links are not usable until the new scope is verified.
+                  if (!loading && canOpen()) setVisit({ scope, id: ++schoolVisit.current, exam: item });
                 }}
               />
             </View>
