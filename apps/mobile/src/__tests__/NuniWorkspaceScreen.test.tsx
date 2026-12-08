@@ -10,6 +10,18 @@ import { NuniError } from '@campus/shared/src/nuni';
 import type { NativeNuniState } from '../services/nuniSessionController';
 
 const mockCapability = jest.fn();
+const mockHaptics = {
+  enabled: true,
+  selection: jest.fn(),
+  commit: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  destructive: jest.fn(),
+};
+jest.mock('../ui/haptics', () => ({
+  ...jest.requireActual('../ui/haptics'),
+  useHaptics: () => mockHaptics,
+}));
 jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
 jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigation/native'));
 const mockClearFoodPending = jest.fn();
@@ -105,6 +117,31 @@ test('shows registration semantics and catches a failed sign-in instead of leavi
   await act(async () => fireEvent.press(view.getByText('重新確認登入狀態')));
   expect(mockAuth.refresh).toHaveBeenCalledTimes(1);
   expect(view.getByText('使用 Google 繼續')).toBeTruthy();
+});
+
+test('the success haptic plays only after the provider confirms a signed-in session', async () => {
+  mockHaptics.success.mockClear();
+  const view = render(<NuniWorkspaceScreen />);
+  await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
+  expect(mockAuth.signIn).toHaveBeenCalledTimes(1);
+  // A cancelled Google sheet is not a success.
+  expect(mockHaptics.success).not.toHaveBeenCalled();
+  let finish!: (result: 'signed-in') => void;
+  mockAuth.signIn.mockImplementationOnce(
+    () => new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await act(async () => {
+    fireEvent.press(view.getByText('使用 Google 繼續'));
+  });
+  expect(mockHaptics.success).not.toHaveBeenCalled();
+  await act(async () => finish('signed-in'));
+  expect(mockHaptics.success).toHaveBeenCalledTimes(1);
+  mockAuth.signIn.mockRejectedValueOnce(new Error('native failure'));
+  view.rerender(<NuniWorkspaceScreen />);
+  await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
+  expect(mockHaptics.success).toHaveBeenCalledTimes(1);
 });
 
 test('missing native configuration opens the real Web login and never attempts a native login', async () => {

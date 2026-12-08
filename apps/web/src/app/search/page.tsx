@@ -1,6 +1,7 @@
 'use client';
 
 import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CampusSemanticResult } from '@campus/shared/src/campusSemantic';
@@ -56,6 +57,7 @@ function filtersFromUrlOrSession(params: URLSearchParams, pathname: string, scop
 
 function ServiceDirectory() {
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const params = useSearchParams();
   const account = useCampusFinderAccount();
   const selection = useOptionalSelectedSchool();
@@ -300,20 +302,26 @@ function ServiceDirectory() {
   }, [canRemember, draftScope, storageScope]);
   const active = analysis?.scope === semanticScope && analysis.term === term ? analysis : null;
   const semantic = active?.status === 'ready' ? active.result : undefined;
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, schoolLmsEnabled, tronClassConnectEnabled);
   const browsing = !term;
   const assistantHref = campusServiceHref(
     '/ai-assistant?q=' + encodeURIComponent(term),
     schoolSearch,
   );
-  const directoryCount = countCampusSearchResults(matches, browsing, schoolLmsEnabled);
+  const directoryCount = countCampusSearchResults(
+    matches,
+    browsing,
+    schoolLmsEnabled,
+    tronClassConnectEnabled,
+  );
   const suggested =
     semantic?.status === 'understood'
-      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled, tronClassConnectEnabled)
       : getQuickCampusActions(
           query,
           schoolLmsEnabled,
           platformAudience ? 'platform' : 'school',
+          tronClassConnectEnabled,
         ).filter((action) => !matches.some((match) => match.href === action.href));
 
   async function analyze(text: string) {
@@ -432,7 +440,9 @@ function ServiceDirectory() {
     );
   }
   function renderService(service: CampusService) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing
+      ? secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled)
+      : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         {renderServiceLink(service)}

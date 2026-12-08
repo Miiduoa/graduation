@@ -631,6 +631,21 @@ async def classroom_published_department_room(page, _requests, _resources):
             "roomOrFloorInferred": False}
 
 
+async def assert_entrance_limits(card):
+    """The published positions must not imply a verified entrance or path."""
+    warning = card.get_by_text(
+        "避難層出入口不代表日常或無障礙通行已確認。"
+        "入口座標與當日開放狀態尚未核實，導航仍以目前的建築標記為目的地，請依現場標示確認。",
+        exact=True,
+    )
+    await expect(warning).to_be_visible()
+    assert await warning.evaluate("el => el.closest('details') === null")
+    warning_id = await warning.get_attribute("id")
+    assert warning_id
+    await expect(card).to_have_attribute("aria-describedby", warning_id)
+    assert await warning.evaluate("el => document.getElementById(el.id) === el")
+
+
 async def classroom_destination_first(page, _requests, _resources):
     result = await open_map_fixture(page, "pu", "PH303")
     search = page.get_by_role("searchbox", name="搜尋地點", exact=True)
@@ -644,7 +659,7 @@ async def classroom_destination_first(page, _requests, _resources):
     pending_reference = pending.get_by_role("region", name="校方出入口參考", exact=True)
     await expect(pending_reference).to_be_visible()
     assert await pending_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
-    await expect(pending_reference).to_contain_text("開放狀態未核實")
+    await assert_entrance_limits(pending_reference)
     await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
     await expect(route_card).to_have_count(0)
     await expect(details.get_by_role("button", name="設為起點", exact=True)).to_be_disabled()
@@ -1712,7 +1727,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         await expect(heading).to_be_visible()
         await expect(card).to_contain_text("避難層出入口")
         assert await card.get_by_role("listitem").all_text_contents() == ["1 樓南側", "3 樓東側"]
-        await expect(card.get_by_text("開放狀態未核實，請依現場標示確認。", exact=True)).to_be_visible()
+        await assert_entrance_limits(card)
         details = card.locator("details")
         summary = details.locator("summary")
         await expect(summary).to_have_text("來源與說明")
@@ -1773,6 +1788,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         assert await details.evaluate("el => el.open") is False
         await expect(summary).to_be_focused()
         await expect(card.get_by_role("link")).to_have_count(0)
+        await assert_entrance_limits(card)
         measurements.update({"summaryFocus": summary_focus, "collapsedHeight": collapsed_height,
                              "expandedHeight": expanded_height, "keyboardToggle": True})
         return card, measurements

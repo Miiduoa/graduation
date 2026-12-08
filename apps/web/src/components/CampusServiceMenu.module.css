@@ -81,7 +81,7 @@
   position: fixed;
   top: calc(var(--navigation-header-bottom, 84px) + 8px);
   right: max(24px, env(safe-area-inset-right, 0px));
-  z-index: 200;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   width: min(680px, calc(100vw - 48px));
@@ -95,7 +95,24 @@
   background: var(--surface);
   font-size: var(--font-body-sm-size);
   box-shadow: var(--shadow-lg);
-  animation: reveal var(--motion-normal) var(--ease-out) both;
+  transform-origin: top right;
+  transition:
+    opacity var(--duration-normal) var(--ease-enter),
+    transform var(--duration-normal) var(--ease-enter);
+}
+
+/* The panel scales in from the search trigger on every open. A closed
+   <details> uses display: none (not content-visibility) so @starting-style
+   applies each time. */
+.menu:not([open])::details-content {
+  display: none;
+}
+
+@starting-style {
+  .menu[open] > .menuPanel {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .menuHead {
@@ -397,6 +414,55 @@
   font-size: var(--font-label-size);
 }
 
+/* Hand the search to the assistant as a draft: one row after the results. */
+.askNuni {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.askNuni p {
+  margin: 0;
+  padding-inline: 10px;
+  color: var(--muted);
+  font-size: var(--font-label-size);
+  line-height: 1.5;
+}
+
+.menuPanel a.askLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 12px 10px;
+  border-radius: 6px;
+  color: var(--brand);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.5;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.askLink > svg {
+  flex-shrink: 0;
+}
+
+.askText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.askLink > span[aria-hidden='true'] {
+  flex-shrink: 0;
+  font-size: var(--font-label-size);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
 .menuGroup a[aria-current='page'] {
   color: var(--brand);
   background: var(--accent-soft);
@@ -514,7 +580,7 @@
     width: auto;
     max-height: none;
     border-radius: var(--radius);
-    animation-name: reveal;
+    transform-origin: top center;
   }
 
   .menuHead {
@@ -576,28 +642,6 @@
   .menuContents {
     padding-inline: 14px;
     column-gap: 8px;
-  }
-}
-
-@keyframes revealFromBottom {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes reveal {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 

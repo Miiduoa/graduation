@@ -1,4 +1,4 @@
-import { isTodayClassCalendarOverlapQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { classCalendarQuestionWindow, continueClassCalendarQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { getSchoolContactAnswer } from '@campus/shared/src/schoolContactAnswer';
 import { getAssistantLibraryCatalog, parseLibraryCatalogRead } from '@campus/shared/src/assistantLibraryCatalog';
 import { getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
@@ -198,7 +198,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness'].includes(item.tool ?? ''));
+        (!!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -261,7 +261,10 @@ export async function askCampusAssistant(input: {
     return { ...result, source: 'device', tool: workSession.mode === 'prepare' ? 'calendar-action' : 'platform-data', hasActions: false };
   }
   if (profile && profile.id !== 'student') return workContextReply(profile, original, input.scope.schoolId, input.schoolName);
-  if (isTodayClassCalendarOverlapQuestion(question)) {
+  const prior = input.messages[input.messages.length - 2];
+  const conflictWindow = classCalendarQuestionWindow(continueClassCalendarQuestion(original,
+    prior?.role === 'assistant' && prior.tool === 'class-calendar'));
+  if (conflictWindow) {
     const current = () => input.isCurrent() && !input.signal?.aborted;
     const context = { ...input.scope, platformTimetable: input.platformTimetable, isCurrent: current };
     const owner = assistantCalendarOwner(context);
@@ -271,7 +274,7 @@ export async function askCampusAssistant(input: {
     const scope = { owner, schoolId: input.scope.schoolId };
     const { readAssistantClassCalendar } = require('../services/assistantClassCalendar') as typeof import('../services/assistantClassCalendar');
     try {
-      const answer = await abortableCampusRead(() => readAssistantClassCalendar(scope, input.scope.uid, current), input.signal);
+      const answer = await abortableCampusRead(() => readAssistantClassCalendar(scope, input.scope.uid, current, conflictWindow), input.signal);
       scopeCheck(input, false);
       assertNotCancelled();
       const first = answer.overlaps[0];
@@ -284,7 +287,6 @@ export async function askCampusAssistant(input: {
       return { ...base, content: '這次無法完整讀取手機上保存的課表和個人行程，請稍後重試。' };
     }
   }
-  const prior = input.messages[input.messages.length - 2];
   const sourceReply = prior?.role === 'assistant' ? prior : undefined;
   const study = answerCourseworkStudyIntent({
     question, read: sourceReply?.courseworkRead, list: sourceReply?.courseworkList, previous: sourceReply?.courseworkStudy,

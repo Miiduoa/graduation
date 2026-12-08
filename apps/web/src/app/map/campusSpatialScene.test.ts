@@ -827,6 +827,30 @@ describe('controlled spatial camera input', () => {
     expect(onCameraChange).not.toHaveBeenCalled();
   });
 
+  it('does not hijack IME composition, consumed keys or shifted navigation shortcuts', () => {
+    const { container, onCameraChange } = setupControlled();
+    drawFrame();
+    container.focus();
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', '0']) {
+      expect(keyboard(container, key, { isComposing: true }).defaultPrevented).toBe(false);
+      expect(keyboard(container, key, { shiftKey: true }).defaultPrevented).toBe(false);
+    }
+    const consume = (event: Event) => event.preventDefault();
+    container.addEventListener('keydown', consume, { capture: true, once: true });
+    expect(keyboard(container, 'ArrowLeft').defaultPrevented).toBe(true);
+    expect(onCameraChange).not.toHaveBeenCalled();
+
+    // Common keyboard layouts require Shift for the documented zoom keys.
+    expect(keyboard(container, '+', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenLastCalledWith({
+      bearing: DEFAULT_SPATIAL_BEARING, zoom: SPATIAL_ZOOM_FACTOR,
+    });
+    expect(keyboard(container, '_', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenLastCalledWith({
+      bearing: DEFAULT_SPATIAL_BEARING, zoom: 1,
+    });
+  });
+
   it('rotates only after horizontal intent and preserves the final mouse-up position', () => {
     const { container, onCameraChange, setPointerCapture, releasePointerCapture, captured, renderer } = setupControlled();
     drawFrame();
@@ -930,6 +954,47 @@ describe('controlled spatial camera input', () => {
     expect(captured.size).toBe(0);
   });
 
+  it.each([0, 2, 32])('ends a pen drag when tip contact ends with button mask %s', (buttons) => {
+    const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'pen' });
+    pointer(container, 'pointermove', { pointerType: 'pen', clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(captured.has(1)).toBe(true);
+    expect(pointer(container, 'pointermove', {
+      pointerType: 'pen', buttons, button: -1, clientX: 500,
+    }).defaultPrevented).toBe(false);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(captured.size).toBe(0);
+    pointer(container, 'pointerup', { pointerType: 'pen', buttons: 0, clientX: 700 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([2, 5])('does not rotate to the final position on pen auxiliary release %s', (button) => {
+    const { container, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'pen' });
+    pointer(container, 'pointermove', { pointerType: 'pen', clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    pointer(container, 'pointerup', { pointerType: 'pen', button, buttons: 0, clientX: 700 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(captured.size).toBe(0);
+  });
+
+  it('retains ordinary pen contact drag and final tip release', () => {
+    const { container, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'pen' });
+    expect(pointer(container, 'pointermove', {
+      pointerType: 'pen', buttons: 1, clientX: 300,
+    }).defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    pointer(container, 'pointerup', { pointerType: 'pen', button: 0, buttons: 0, clientX: 500 });
+    expect(onCameraChange).toHaveBeenCalledTimes(2);
+    expect(captured.size).toBe(0);
+  });
+
   it('allows vertical scrolling, browser pinch zoom and wheel input without camera changes', () => {
     const { container, onCameraChange, setPointerCapture } = setupControlled();
     drawFrame();
@@ -947,6 +1012,46 @@ describe('controlled spatial camera input', () => {
     expect(setPointerCapture).not.toHaveBeenCalled();
     expect(onCameraChange).not.toHaveBeenCalled();
     expect(frames.size).toBe(0);
+  });
+
+  it('does not start rotation or clear the drag click guard on an already handled press', () => {
+    const { container, onSelect, onCameraChange, setPointerCapture } = setupControlled();
+    drawFrame();
+    const label = [...container.querySelectorAll('button')].find((button) => !button.hidden)!;
+    pointer(container, 'pointerdown');
+    pointer(container, 'pointermove', { clientX: 300 });
+    pointer(container, 'pointerup', { clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    container.addEventListener('pointerdown', (event) => event.preventDefault(), { capture: true, once: true });
+    expect(pointer(container, 'pointerdown').defaultPrevented).toBe(true);
+    pointer(container, 'pointermove', { clientX: 500 });
+    pointer(container, 'pointerup', { clientX: 500 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+    const staleClick = new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+    label.dispatchEvent(staleClick);
+    expect(staleClick.defaultPrevented).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    pointer(label, 'pointerdown');
+    pointer(label, 'pointerup');
+    label.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['pointermove', 'pointerup'])('releases capture without rotating when %s is already handled', (type) => {
+    const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown');
+    pointer(container, 'pointermove', { clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(captured.has(1)).toBe(true);
+    container.addEventListener(type, (event) => event.preventDefault(), { capture: true, once: true });
+    expect(pointer(container, type, { clientX: 500 }).defaultPrevented).toBe(true);
+    expect(releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(captured.size).toBe(0);
+    pointer(container, 'pointermove', { clientX: 700 });
+    pointer(container, 'pointerup', { clientX: 700 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
   });
 
   it('keeps label taps native and suppresses the synthetic click following a drag', () => {

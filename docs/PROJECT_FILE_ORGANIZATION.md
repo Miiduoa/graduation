@@ -67,6 +67,7 @@
 | AI prompt / RAG / training code               | `backend/ai-server/prompts/`、`backend/ai-server/rag/`、`backend/ai-server/training/`。 |
 | 文件                                          | `docs/`，長期架構放 `docs/architecture/`，法務放 `docs/legal/`。                        |
 | 一次性輸出或簡報暫存                          | `tmp/` 或 `outputs/`，不要進 Git。                                                      |
+| 專題交付物（計畫書、簡報、口試與 Demo 講稿）  | `docs/archive/`；根目錄只放工作區設定與 README。                                        |
 
 ## 不應進 Git 的檔案
 

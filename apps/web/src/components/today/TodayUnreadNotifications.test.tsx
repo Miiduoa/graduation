@@ -151,6 +151,21 @@ it('links unread rows to their notification destination', async () => {
   expect(screen.queryByText('已讀不顯示')).toBeNull();
 });
 
+it.each(['announcement-topic', 'free-lecture', 'assignment-due-tomorrow'])('keeps the two newest unread items and surfaces an older %s match', marker => {
+  render(<TodayUnreadNotifications unsigned={false} />);
+  const plain = ['最新作業', '測驗異動', '較早的作業'].map((title, index) => notice({ id: 'n' + index, title }));
+  const watched = notice({ id: 'watched', title: 'nuni 提醒', type: marker === 'assignment-due-tomorrow' ? 'assignment' : 'announcement',
+    data: { assistantWatch: marker, announcementId: 'aid' } });
+  act(() => state.watch!.receive({ notifications: [...plain, watched], unscopedCount: 0 }));
+  expect(screen.getByText('最新作業')).toBeTruthy();
+  expect(screen.getByText('測驗異動')).toBeTruthy();
+  expect(screen.getByText('nuni 提醒')).toBeTruthy();
+  expect(screen.queryByText('較早的作業')).toBeNull();
+  act(() => state.watch!.receive({ notifications: [...plain, { ...watched, read: true }], unscopedCount: 0 }));
+  expect(screen.getByText('較早的作業')).toBeTruthy();
+  expect(screen.queryByText('nuni 提醒')).toBeNull();
+});
+
 it('omits the school-only summary for an already signed-in platform account', () => {
   state.uid = null;
   render(<TodayUnreadNotifications unsigned={false} />);

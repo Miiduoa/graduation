@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { adminLoginHref, currentPageReturnPath, OPS_PATH } from '@/features/platform/constants';
+import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import { adminFetch } from '@/features/platform/platformFetch';
 import { useActiveRequest } from '@/features/platform/useActiveRequest';
 import { ReviewControls, type ReviewDecision } from '@/features/platform/ReviewControls';
@@ -89,9 +89,7 @@ function AffiliationReviewContent({
         if (result.status === 401) {
           setRows([]);
           setReceipt(null);
-          window.location.replace(
-            adminLoginHref(currentPageReturnPath(OPS_PATH + '?tab=affiliation')),
-          );
+          window.location.replace(adminLoginHref(currentPageReturnPath('/admin#affiliation')));
           return;
         }
         if (result.status === 403) {
@@ -164,9 +162,7 @@ function AffiliationReviewContent({
       );
       if (!isCurrent()) return false;
       if (result.status === 401) {
-        window.location.replace(
-          adminLoginHref(currentPageReturnPath(OPS_PATH + '?tab=affiliation')),
-        );
+        window.location.replace(adminLoginHref(currentPageReturnPath('/admin#affiliation')));
         return false;
       }
       if (result.status === 409) {
@@ -214,9 +210,9 @@ function AffiliationReviewContent({
       <div className={styles.stack}>
         <div className={styles.reviewHeading}>
           <div>
-            <h2 id="affiliation-review-heading">課班掛靠</h2>
+            <h2 id="affiliation-review-heading">{selectedId ? '掛靠申請詳情' : '待審掛靠'}</h2>
             <p className={styles.muted}>
-              核准只會建立課班與學校的掛靠關係，不會更改正式選課或學籍。
+              老師申請把自己的課班掛在某所學校底下。請核對課班、目標學校與理由。
             </p>
           </div>
           <div className={styles.actions}>
@@ -249,7 +245,7 @@ function AffiliationReviewContent({
         {!loading && !loadError && visibleRows.length === 0 ? (
           <p role="status" className={styles.emptyState}>
             {selectedId
-              ? '本次載入找不到這筆掛靠申請。請更新清單或查看全部申請。'
+              ? '找不到這筆掛靠申請，它可能已經處理完了。請更新清單或查看全部申請。'
               : '目前沒有待處理的掛靠申請。'}
           </p>
         ) : null}
@@ -288,11 +284,6 @@ function AffiliationReviewContent({
                   onDraftChange={(dirty) => reportDraft(row.id, dirty)}
                 />
               )}
-              {!selectedId && onSelect ? (
-                <Button disabled={busyId !== null || loading} onClick={() => onSelect(row.id)}>
-                  開啟申請詳情
-                </Button>
-              ) : null}
             </article>
           );
         })}
