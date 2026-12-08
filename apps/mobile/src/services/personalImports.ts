@@ -478,16 +478,18 @@ function retainActiveBatches(
 export async function snapshotPersonalImports(
   scope: PersonalImportScope,
   active = () => true,
+  requireSaved = false,
 ): Promise<PersonalImportLedger> {
   await (locks.get(personalImportStorageKey(scope)) || Promise.resolve()).catch(() => undefined);
   if (!active()) throw new Error('帳號或學校已切換，請重新開啟匯入。');
-  const snapshot = await loadPersonalImports(scope);
+  const snapshot = await loadPersonalImports(scope, requireSaved);
   if (!active()) throw new Error('帳號或學校已切換，請重新開啟匯入。');
   return snapshot;
 }
 
 export async function loadPersonalImports(
   scope: PersonalImportScope,
+  requireSaved = false,
 ): Promise<PersonalImportLedger> {
   const key = personalImportStorageKey(scope);
   for (;;) {
@@ -500,6 +502,8 @@ export async function loadPersonalImports(
     const { primary, recovery } = await readLedgerSnapshot(key, scope, true);
     if (Platform.OS === 'web' && primary !== await AsyncStorage.getItem(key)) continue;
     if (sequence !== writeSequence) continue;
+    if (requireSaved && (recovery ? recovery.raw : primary) === null)
+      throw new Error('尚未確認這台裝置的個人行事曆。');
     return recovery?.ledger ?? parseLedger(primary, scope);
   }
 }
@@ -554,7 +558,7 @@ export function mutatePersonalImportLedger<T>(
     | { ledger: PersonalImportLedger; result: T }
     | Promise<{ ledger: PersonalImportLedger; result: T }>,
   source: ImportChange['source'] = 'local',
-  options: { allowNativePrimaryOnly?: boolean } = {},
+  options: { allowNativePrimaryOnly?: boolean; initializeMissing?: boolean } = {},
 ): Promise<T> {
   const canContinue = typeof guard === 'function' ? guard : guard.canContinue;
   const key = personalImportStorageKey(scope);
@@ -598,7 +602,7 @@ export function mutatePersonalImportLedger<T>(
       const checkpoint = async (ledger: PersonalImportLedger) => {
         assertWritable();
         const serialized = JSON.stringify(ledger);
-        if (serialized === JSON.stringify(persisted)) return;
+        if (serialized === JSON.stringify(persisted) && !(options.initializeMissing && persistedRaw === null)) return;
         const raw = !browserRecovery && hasNativeCommitEncoding(serialized)
           ? JSON.stringify(nativeLedgerInDefaultOrder(ledger))
           : serialized;

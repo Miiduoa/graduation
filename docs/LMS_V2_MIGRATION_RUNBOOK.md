@@ -1,6 +1,6 @@
 # LMS v2 Migration Runbook
 
-> 由 `LMS_整合計畫.docx` 派生的執行手冊。所有檔案路徑可直接 `cd` 進去使用。
+> 由 [`LMS_整合計畫.docx`](archive/LMS_整合計畫.docx) 派生的執行手冊。所有檔案路徑可直接 `cd` 進去使用。
 
 ## ✅ 已完成範圍 (2026-05-17)
 

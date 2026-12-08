@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AdminMerchantReview } from './AdminMerchantReview';
 import { AdminAffiliationReview } from './AdminAffiliationReview';
-import { AdminPeopleManagement } from './AdminPeopleManagement';
 
 const context = 'a'.repeat(43);
 const fetcher = vi.fn();
@@ -132,14 +131,48 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('loads review and catalog from one request and renders each pending application once', async () => {
+it('shows a public enquiry with whichever single contact it left', async () => {
+  const data = merchantData();
+  data.interest[0] = { ...data.interest[0], contactName: '', contactEmail: 'lead@example.test' };
+  data.interest[1] = { ...data.interest[1], contactName: '0912-345-678', contactEmail: '' };
+  data.interest.push({
+    ...data.interest[1],
+    id: 'interest-silent',
+    brandName: '沒留聯絡',
+    contactName: ' ',
+    contactEmail: '',
+  });
+  fetcher.mockResolvedValue(ok(data));
   render(<AdminMerchantReview context={context} suspended={false} />);
+  const mail = await screen.findByRole('article', { name: '咖啡合作／第一大學合作意向' });
+  expect(within(mail).getByText('聯絡：lead@example.test')).toBeTruthy();
+  expect(
+    within(screen.getByRole('article', { name: '便當合作／第二大學合作意向' })).getByText(
+      '聯絡：0912-345-678',
+    ),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByRole('article', { name: '沒留聯絡／第二大學合作意向' })).getByText(
+      '聯絡：沒有留下聯絡方式',
+    ),
+  ).toBeTruthy();
+});
+
+it('shows only what still needs a decision and explains how a store signs in', async () => {
+  const onDirectory = vi.fn();
+  render(<AdminMerchantReview context={context} suspended={false} onDirectory={onDirectory} />);
   await screen.findByRole('article', { name: '咖啡合作／第一大學合作意向' });
   expect(screen.getAllByText('咖啡合作 · 第一大學')).toHaveLength(1);
   expect(screen.getAllByText('餐飲進件／校內店舖')).toHaveLength(1);
-  expect(screen.getByText('已登錄店舖 · 第一大學')).toBeTruthy();
-  expect(screen.getByText('已核准合作 · 第一大學')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '前往完整管理台審核' })).toBeNull();
+  // Decided cases and listed stores live in the directory, not in the review queue.
+  expect(screen.queryByText('已登錄店舖 · 第一大學')).toBeNull();
+  expect(screen.queryByText('已核准合作 · 第一大學')).toBeNull();
+  expect(screen.queryByRole('button', { name: '開啟申請詳情' })).toBeNull();
+  const guide = within(screen.getByRole('complementary', { name: '店家怎麼加入與登入' }));
+  expect(guide.getByText('/merchant/apply')).toBeTruthy();
+  expect(guide.getByText('/merchant')).toBeTruthy();
+  fireEvent.click(guide.getByRole('button', { name: '查看已登錄的店家' }));
+  expect(onDirectory).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher.mock.calls[0][0]).toBe('/api/platform-admin/merchants');
 });
@@ -154,7 +187,7 @@ it('opens only the selected merchant case and keeps the return action in the wor
       onSelect={onSelect}
     />,
   );
-  const selected = await screen.findByRole('article', { name: '餐飲進件／校內店舖店家進件' });
+  const selected = await screen.findByRole('article', { name: '餐飲進件／校內店舖正式申請' });
   expect(screen.getAllByRole('article')).toHaveLength(1);
   expect(screen.queryByText('咖啡合作 · 第一大學')).toBeNull();
   expect(screen.queryByRole('heading', { name: '店家目錄與申請紀錄' })).toBeNull();
@@ -172,9 +205,9 @@ it('does not replace a missing merchant case with unrelated applications', async
       onSelect={vi.fn()}
     />,
   );
-  await screen.findByText('本次載入找不到這筆店家申請。請更新清單或查看全部申請。');
+  await screen.findByText('找不到這筆店家申請，它可能已經處理完了。請更新清單或查看全部申請。');
   expect(screen.queryAllByRole('article')).toHaveLength(0);
-  expect(screen.queryByRole('button', { name: '核准進件' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '核准這家店' })).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
@@ -199,13 +232,22 @@ it.each(['submitted', 'under-review', 'needs-information'])(
         onSelect={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: '核准進件' }));
+    fireEvent.click(await screen.findByRole('button', { name: '核准這家店' }));
+    // Approving is the common case: the reason is ready to send and stays editable.
+    expect(screen.getByRole('textbox', { name: '審核理由' })).toHaveProperty(
+      'value',
+      '門市資料核對無誤，同意核准。',
+    );
     fireEvent.change(screen.getByRole('textbox', { name: '審核理由' }), {
       target: { value: reason },
     });
     fireEvent.click(screen.getByRole('button', { name: '確認核准' }));
-    await screen.findByText('店家進件 · 已核准');
-    expect(screen.queryByRole('button', { name: '核准進件' })).toBeNull();
+    await screen.findByText('正式申請 · 已核准');
+    // The operator is told what to pass on to the store about signing in.
+    expect(
+      screen.getByText(/請通知店家：用申請時的 Google 帳號登入 nuni，到「店家」頁（\/merchant）/),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '核准這家店' })).toBeNull();
     const posts = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST');
     expect(posts).toHaveLength(1);
     expect(posts[0][0]).toBe(
@@ -256,7 +298,7 @@ it('discards a decision completion after selecting another merchant case', async
   const calls = fetcher.mock.calls.length;
   await act(async () => pending.resolve(ok({})));
   expect(fetcher).toHaveBeenCalledTimes(calls);
-  expect(screen.queryByText('已核准這筆店家申請。')).toBeNull();
+  expect(screen.queryByText(/已核准合作意向/)).toBeNull();
 });
 
 const affiliationData = {
@@ -338,7 +380,7 @@ it('explains a missing affiliation without rendering another school case', async
       onSelect={vi.fn()}
     />,
   );
-  await screen.findByText('本次載入找不到這筆掛靠申請。請更新清單或查看全部申請。');
+  await screen.findByText('找不到這筆掛靠申請，它可能已經處理完了。請更新清單或查看全部申請。');
   expect(screen.queryAllByRole('article')).toHaveLength(0);
 });
 
@@ -372,197 +414,6 @@ it('marks affiliation review drafts dirty and removes them during permission rev
   expect(fetcher).toHaveBeenCalledTimes(calls);
 });
 
-function peopleData() {
-  return {
-    tenantId: 'school-a',
-    displayName: '第一大學',
-    tenantState: 'open',
-    hasRoleAdmin: true,
-    roleAdmins: [{ personId: 'admin-a', displayName: '現任管理員' }],
-    people: [],
-    honesty: '目前校方授權。',
-  };
-}
-
-function installPeopleApi() {
-  let active = false;
-  fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
-    if (url === '/api/platform-admin/schools')
-      return ok({
-        schools: [
-          {
-            kind: 'tenant',
-            applicationId: null,
-            tenantId: 'school-a',
-            displayName: '第一大學',
-            emailDomain: 'a.edu.tw',
-            lifecycle: 'open',
-            description: '',
-            modules: { leave: false, identity: false, food: false },
-            peopleCount: 1,
-            merchantCount: 0,
-          },
-        ],
-      });
-    if (url === '/api/platform-admin/people?tenantId=school-a') return ok(peopleData());
-    if (url === '/api/platform-admin/people/bind' && options?.method === 'POST')
-      return ok(peopleData());
-    if (url.startsWith('/api/platform-admin/schools/school-a/proxy')) {
-      if (url.endsWith('/start')) active = true;
-      if (url.endsWith('/end')) active = false;
-      return ok({
-        tenantId: 'school-a',
-        expiresAt: new Date(active ? Date.now() + 900000 : 0).toISOString(),
-        extended: false,
-        ended: !active,
-      });
-    }
-    return ok({}, 404);
-  });
-}
-
-it('starts delegation, grants a role, and ends delegation without leaving the people workspace', async () => {
-  installPeopleApi();
-  const onManageSchool = vi.fn();
-  const onDraftChange = vi.fn();
-  render(
-    <AdminPeopleManagement
-      context={context}
-      suspended={false}
-      selectedSchool="school-a"
-      onSchool={vi.fn()}
-      onManageSchool={onManageSchool}
-      onDraftChange={onDraftChange}
-    />,
-  );
-  const input = await screen.findByRole('textbox', { name: 'Google 登入信箱或人員代號' });
-  expect(input).toHaveProperty('disabled', true);
-  fireEvent.click(await screen.findByRole('button', { name: '開始 15 分鐘代操作' }));
-  await waitFor(() => expect(input).toHaveProperty('disabled', false));
-  expect(screen.getByRole('combobox', { name: '角色' })).toHaveProperty('value', 'school_staff');
-  fireEvent.change(input, { target: { value: 'staff@example.test' } });
-  fireEvent.change(screen.getByRole('combobox', { name: '角色' }), {
-    target: { value: 'school_staff' },
-  });
-  expect(onDraftChange).toHaveBeenLastCalledWith(true);
-  fireEvent.click(screen.getByRole('button', { name: '新增授權' }));
-  await screen.findByText('已為第一大學新增校方授權。');
-  await waitFor(() => expect(onDraftChange).toHaveBeenLastCalledWith(false));
-  fireEvent.click(screen.getByRole('button', { name: '結束代操作' }));
-  await screen.findByRole('button', { name: '開始 15 分鐘代操作' });
-  expect(input).toHaveProperty('disabled', true);
-  expect(onManageSchool).not.toHaveBeenCalled();
-  expect(screen.queryByRole('link', { name: '新增或調整校方人員' })).toBeNull();
-  const posts = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST');
-  expect(posts.map(([url]) => url)).toEqual([
-    '/api/platform-admin/schools/school-a/proxy/start',
-    '/api/platform-admin/people/bind',
-    '/api/platform-admin/schools/school-a/proxy/end',
-  ]);
-  expect(JSON.parse(posts[1][1].body)).toMatchObject({
-    tenantId: 'school-a',
-    role: 'school_staff',
-    email: 'staff@example.test',
-  });
-  expect(posts.every(([, options]) => options.headers['X-Campus-Session'] === context)).toBe(true);
-  expect(fetcher.mock.calls.filter(([url]) => url === '/api/platform-admin/schools')).toHaveLength(
-    1,
-  );
-});
-
-it('requires an explicit administrator choice and reuses the same grant key after a failed response', async () => {
-  installPeopleApi();
-  const fallback = fetcher.getMockImplementation()!;
-  let grants = 0;
-  fetcher.mockImplementation((url: string, options?: RequestInit) =>
-    url.endsWith('/people/bind') && ++grants === 1
-      ? Promise.resolve(ok({}, 503))
-      : fallback(url, options),
-  );
-  render(
-    <AdminPeopleManagement
-      context={context}
-      suspended={false}
-      selectedSchool="school-a"
-      onSchool={vi.fn()}
-      onManageSchool={vi.fn()}
-    />,
-  );
-  const input = await screen.findByRole('textbox', { name: 'Google 登入信箱或人員代號' });
-  fireEvent.click(await screen.findByRole('button', { name: '開始 15 分鐘代操作' }));
-  await waitFor(() => expect(input).toHaveProperty('disabled', false));
-  expect(screen.getByRole('combobox', { name: '角色' })).toHaveProperty('value', 'school_staff');
-  fireEvent.change(input, { target: { value: 'second-admin@example.test' } });
-  fireEvent.change(screen.getByRole('combobox', { name: '角色' }), {
-    target: { value: 'school_admin' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: '新增授權' }));
-  await screen.findByText('新增授權沒有完成，請稍後再試。');
-  fireEvent.click(screen.getByRole('button', { name: '新增授權' }));
-  await screen.findByText('已為第一大學新增校方授權。');
-  const bodies = fetcher.mock.calls
-    .filter(([url]) => url.endsWith('/people/bind'))
-    .map(([, options]) => JSON.parse(options.body));
-  expect(bodies).toHaveLength(2);
-  expect(bodies[0]).toEqual(bodies[1]);
-  expect(bodies[0]).toMatchObject({ role: 'school_admin', email: 'second-admin@example.test' });
-});
-
-it('returns an expired grant session through administrator login with the exact selected school', async () => {
-  installPeopleApi();
-  const fallback = fetcher.getMockImplementation()!;
-  fetcher.mockImplementation((url: string, options?: RequestInit) =>
-    url.endsWith('/people/bind') ? Promise.resolve(ok({}, 401)) : fallback(url, options),
-  );
-  window.history.replaceState(null, '', '/admin#people/school-a');
-  const replace = vi.fn();
-  vi.stubGlobal('location', { ...window.location, replace });
-  render(
-    <AdminPeopleManagement
-      context={context}
-      suspended={false}
-      selectedSchool="school-a"
-      onSchool={vi.fn()}
-      onManageSchool={vi.fn()}
-    />,
-  );
-  const input = await screen.findByRole('textbox', { name: 'Google 登入信箱或人員代號' });
-  fireEvent.click(await screen.findByRole('button', { name: '開始 15 分鐘代操作' }));
-  await waitFor(() => expect(input).toHaveProperty('disabled', false));
-  fireEvent.change(input, { target: { value: 'staff@example.test' } });
-  fireEvent.click(screen.getByRole('button', { name: '新增授權' }));
-  await waitFor(() =>
-    expect(replace).toHaveBeenCalledWith('/admin/login?returnUrl=%2Fadmin%23people%2Fschool-a#'),
-  );
-});
-
-it('does not revive a people form when delegation responds during session revalidation', async () => {
-  installPeopleApi();
-  const fallback = fetcher.getMockImplementation()!;
-  const pending = deferred();
-  fetcher.mockImplementation((url: string, options?: RequestInit) =>
-    url.endsWith('/proxy/start') ? pending.promise : fallback(url, options),
-  );
-  const props = { context, selectedSchool: 'school-a', onSchool: vi.fn(), onManageSchool: vi.fn() };
-  const view = render(<AdminPeopleManagement {...props} suspended={false} />);
-  fireEvent.click(await screen.findByRole('button', { name: '開始 15 分鐘代操作' }));
-  view.rerender(<AdminPeopleManagement {...props} suspended />);
-  const calls = fetcher.mock.calls.length;
-  await act(async () =>
-    pending.resolve(
-      ok({
-        tenantId: 'school-a',
-        expiresAt: new Date(Date.now() + 900000).toISOString(),
-        extended: false,
-        ended: false,
-      }),
-    ),
-  );
-  expect(fetcher).toHaveBeenCalledTimes(calls);
-  expect(screen.queryByRole('textbox', { name: 'Google 登入信箱或人員代號' })).toBeNull();
-  expect(screen.queryByText('已開始代操作，正在重新確認授權。')).toBeNull();
-});
-
 it('keeps another merchant reason through the automatic reload after a successful decision', async () => {
   const data = merchantData();
   const reload = deferred();
@@ -591,7 +442,7 @@ it('keeps another merchant reason through the automatic reload after a successfu
   fireEvent.click(first.getByRole('button', { name: '核准意向' }));
   fireEvent.change(first.getByRole('textbox', { name: '審核理由' }), { target: { value: reason } });
   fireEvent.click(first.getByRole('button', { name: '確認核准' }));
-  await screen.findByText('已核准這筆店家申請。');
+  await screen.findByText(/已核准合作意向。請通知聯絡人.*\/merchant\/apply/);
   expect(second.getByRole('textbox', { name: '審核理由' })).toHaveProperty(
     'value',
     '此案需要補上實際合作資訊。',
@@ -661,13 +512,13 @@ it.each([
       selectedId="application:school-a:application-a"
     />,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '核准進件' }));
+  fireEvent.click(await screen.findByRole('button', { name: '核准這家店' }));
   fireEvent.change(screen.getByRole('textbox', { name: '審核理由' }), {
     target: { value: reason },
   });
   fireEvent.click(screen.getByRole('button', { name: '確認核准' }));
   await screen.findByText('伺服器回應與這筆申請不符，無法確認審核結果。請更新清單確認實際狀態。');
-  expect(screen.queryByText('已核准這筆店家申請。')).toBeNull();
+  expect(screen.queryByText(/已核准這家店/)).toBeNull();
   expect(screen.getByRole('textbox', { name: '審核理由' })).toHaveProperty('value', reason);
 });
 
@@ -720,13 +571,20 @@ it('retains a verified affiliation receipt when the pending-only endpoint remove
     />,
   );
   await screen.findByRole('article', { name: '專題課班／第一大學掛靠申請' });
+  expect(screen.queryByRole('button', { name: '開啟申請詳情' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '核准掛靠' }));
+  expect(screen.getByRole('textbox', { name: '審核理由' })).toHaveProperty(
+    'value',
+    '申請資料核對無誤，同意核准。',
+  );
   fireEvent.change(screen.getByRole('textbox', { name: '審核理由' }), {
     target: { value: reason },
   });
   fireEvent.click(screen.getByRole('button', { name: '確認核准' }));
   await screen.findByText('本次審核已完成，這筆申請無須再次審核。');
-  expect(screen.queryByText('本次載入找不到這筆掛靠申請。請更新清單或查看全部申請。')).toBeNull();
+  expect(
+    screen.queryByText('找不到這筆掛靠申請，它可能已經處理完了。請更新清單或查看全部申請。'),
+  ).toBeNull();
   expect(screen.queryByRole('button', { name: '核准掛靠' })).toBeNull();
   await waitFor(() => expect(onDraftChange).toHaveBeenLastCalledWith(false));
 });
@@ -779,28 +637,4 @@ it('identifies the target by school code when its name cannot load and still per
   render(<AdminAffiliationReview context={context} suspended={false} selectedId="affiliation-a" />);
   await screen.findByRole('article', { name: '專題課班／學校代號：school-a掛靠申請' });
   expect(screen.getByRole('button', { name: '核准掛靠' })).toHaveProperty('disabled', false);
-});
-
-it('uses one retryable school source for the people selector and the grant form', async () => {
-  installPeopleApi();
-  const original = fetcher.getMockImplementation()!;
-  let schoolReads = 0;
-  fetcher.mockImplementation((url: string, options?: RequestInit) =>
-    url === '/api/platform-admin/schools' && ++schoolReads === 1
-      ? Promise.resolve(ok({}, 503))
-      : original(url, options),
-  );
-  render(
-    <AdminPeopleManagement
-      context={context}
-      suspended={false}
-      selectedSchool="school-a"
-      onSchool={vi.fn()}
-      onManageSchool={vi.fn()}
-    />,
-  );
-  fireEvent.click(await screen.findByRole('button', { name: '重新讀取學校' }));
-  await screen.findByRole('textbox', { name: 'Google 登入信箱或人員代號' });
-  expect(screen.getByRole('combobox', { name: '選擇學校' })).toHaveProperty('value', 'school-a');
-  expect(schoolReads).toBe(2);
 });

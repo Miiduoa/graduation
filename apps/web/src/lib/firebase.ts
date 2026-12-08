@@ -69,6 +69,7 @@ import {
   type PuStudentLoginResponse,
   normalizeSchoolSSOConfig,
   type NotificationPreferences,
+  type NotificationPreferencePatch,
   type AssistantWritePermissions,
   type SchoolSSOConfig,
   type SSOCallbackResult,
@@ -569,6 +570,8 @@ async function fetchSchoolScopedCollection<T extends { id: string }>(params: {
 }
 
 export type Announcement = {
+  startsAt?: string;
+  endsAt?: string;
   id: string;
   title: string;
   body: string;
@@ -1043,7 +1046,7 @@ export async function fetchNotificationPreferences(
 
 export async function saveNotificationPreferences(
   userId: string,
-  prefs: NotificationPreferences,
+  prefs: NotificationPreferencePatch,
 ): Promise<void> {
   if (!isFirebaseConfigured()) return;
 

@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, userEvent } from '@testing-library/react-native';
-import { Animated, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { AIButton, AIChip, AIRow, AISection } from '../../ui/aiFirst';
 import { Button, Card } from '../../ui/components';
 import { ActionPressable } from '../../ui/interactive/ActionPressable';
@@ -35,7 +43,9 @@ test('press feedback never delays an action or changes its readable label', () =
   const onPress = jest.fn();
   const stop = jest.fn();
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
-    start: jest.fn(), stop, reset: jest.fn(),
+    start: jest.fn(),
+    stop,
+    reset: jest.fn(),
   });
   const view = render(<AIButton label="開啟課程教材" onPress={onPress} />);
   const control = view.getByRole('button', { name: '開啟課程教材' });
@@ -43,15 +53,23 @@ test('press feedback never delays an action or changes its readable label', () =
   const labelColor = StyleSheet.flatten(label.props.style).color;
 
   fireEvent(control, 'pressIn', {});
-  expect(timing).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
-    toValue: 0.985, useNativeDriver: true, isInteraction: false,
-  }));
+  expect(timing).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      toValue: 0.97,
+      useNativeDriver: true,
+      isInteraction: false,
+    }),
+  );
   expect(label).toHaveStyle({ color: labelColor });
   expect(control).toHaveStyle({ backgroundColor: theme.colors.accentHover, opacity: 1 });
   fireEvent.press(control);
   expect(onPress).toHaveBeenCalledTimes(1);
   fireEvent(control, 'pressOut', {});
-  expect(timing).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 1 }));
+  expect(timing).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ toValue: 1 }),
+  );
   expect(control).toHaveStyle({ backgroundColor: theme.colors.accent });
   view.unmount();
   expect(stop).toHaveBeenCalled();
@@ -61,7 +79,9 @@ test('reducing motion during a press cancels movement without disabling the cont
   const onPress = jest.fn();
   const stop = jest.fn();
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
-    start: jest.fn(), stop, reset: jest.fn(),
+    start: jest.fn(),
+    stop,
+    reset: jest.fn(),
   });
   const view = render(<AIChip label="本週" active onPress={onPress} />);
   const control = view.getByRole('button', { name: '本週' });
@@ -83,7 +103,9 @@ test('a pending button settles an interrupted press and preserves its action lab
   const onPress = jest.fn();
   const stop = jest.fn();
   const timing = jest.spyOn(Animated, 'timing').mockReturnValue({
-    start: jest.fn(), stop, reset: jest.fn(),
+    start: jest.fn(),
+    stop,
+    reset: jest.fn(),
   });
   const view = render(<Button text="儲存提醒" onPress={onPress} />);
   const control = view.getByRole('button', { name: '儲存提醒' });
@@ -124,31 +146,36 @@ test('screen transforms and press callbacks survive the shared feedback layer', 
   expect(motionTransform(control)).toEqual([{ translateX: 12 }, { scale: 1 }]);
 });
 
-test.each(['light', 'dark'] as const)('service rows keep their label and status readable while pressed in %s mode', (mode) => {
-  applyTheme(mode);
-  const open = jest.fn();
-  const view = render(
-    <AISection title="我的課程">
-      <AIRow title="資料庫系統" tag="明天上課" onPress={open} />
-      <AIRow title="校方課務" disabled onPress={open} />
-    </AISection>,
-  );
-  const row = view.getByRole('button', { name: '資料庫系統，明天上課' });
-  const touch = {
-    persist: jest.fn(),
-    currentTarget: 1,
-    nativeEvent: { pageX: 10, pageY: 10, locationX: 10, locationY: 10, timestamp: Date.now() },
-  };
-  fireEvent(row, 'responderGrant', touch);
-  expect(row).toHaveStyle({ backgroundColor: theme.colors.surfaceInteractiveStrong });
-  expect(view.getByText('資料庫系統', { includeHiddenElements: true })).toHaveStyle({ color: theme.colors.text });
-  fireEvent(row, 'responderRelease', touch);
-  expect(open).toHaveBeenCalledTimes(1);
-  const disabled = view.getByRole('button', { name: '校方課務' });
-  expect(disabled).toHaveAccessibilityState({ disabled: true });
-  fireEvent.press(disabled);
-  expect(open).toHaveBeenCalledTimes(1);
-});
+test.each(['light', 'dark'] as const)(
+  'service rows keep their label and status readable while pressed in %s mode',
+  (mode) => {
+    applyTheme(mode);
+    const open = jest.fn();
+    const view = render(
+      <AISection title="我的課程">
+        <AIRow title="資料庫系統" tag="明天上課" onPress={open} />
+        <AIRow title="校方課務" disabled onPress={open} />
+      </AISection>,
+    );
+    const row = view.getByRole('button', { name: '資料庫系統，明天上課' });
+    const touch = {
+      persist: jest.fn(),
+      currentTarget: 1,
+      nativeEvent: { pageX: 10, pageY: 10, locationX: 10, locationY: 10, timestamp: Date.now() },
+    };
+    fireEvent(row, 'responderGrant', touch);
+    expect(row).toHaveStyle({ backgroundColor: theme.colors.surfaceInteractiveStrong });
+    expect(view.getByText('資料庫系統', { includeHiddenElements: true })).toHaveStyle({
+      color: theme.colors.text,
+    });
+    fireEvent(row, 'responderRelease', touch);
+    expect(open).toHaveBeenCalledTimes(1);
+    const disabled = view.getByRole('button', { name: '校方課務' });
+    expect(disabled).toHaveAccessibilityState({ disabled: true });
+    fireEvent.press(disabled);
+    expect(open).toHaveBeenCalledTimes(1);
+  },
+);
 
 test('long action and filter labels remain complete and can wrap inside their parent', () => {
   const label = '將下週資料庫系統課程加入我的行事曆';
@@ -177,7 +204,9 @@ function DraftRow({ id }: { id: string }) {
 test('filtering and reordering a section preserves the draft belonging to each keyed row', () => {
   const section = (ids: string[]) => (
     <AISection title="課程筆記">
-      {ids.map((id) => <DraftRow key={id} id={id} />)}
+      {ids.map((id) => (
+        <DraftRow key={id} id={id} />
+      ))}
     </AISection>
   );
   const view = render(section(['資料庫', '網路']));

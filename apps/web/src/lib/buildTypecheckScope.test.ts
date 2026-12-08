@@ -19,7 +19,7 @@ function readConfiguration(root: string, name: string) {
 function isTestInput(filename: string) {
   return /\.(?:test|spec)\.[^/]+$/.test(filename) ||
     /\/__(?:tests|mocks|fixtures)__\//.test(filename) ||
-    /\/vitest\.(?:config|setup)\.ts$/.test(filename);
+    /\/vitest\.(?:config\.mts|setup\.ts)$/.test(filename);
 }
 
 afterEach(() => {
@@ -31,12 +31,13 @@ afterEach(() => {
 it('keeps every current application input and compiler check in the production configuration', () => {
   const full = readConfiguration(webRoot, 'tsconfig.json');
   const build = readConfiguration(webRoot, 'tsconfig.build.json');
+  const fullInputs = new Set(full.fileNames);
   const inputs = new Set(build.fileNames);
   const omitted = full.fileNames.filter((filename) => !inputs.has(filename));
   expect(omitted.length).toBeGreaterThan(0);
-  expect(omitted.every(isTestInput)).toBe(true);
-  expect(build.fileNames.every((filename) => !isTestInput(filename))).toBe(true);
-  expect(build.fileNames.every((filename) => full.fileNames.includes(filename))).toBe(true);
+  expect(omitted.filter((filename) => !isTestInput(filename))).toEqual([]);
+  expect(build.fileNames.filter(isTestInput)).toEqual([]);
+  expect(build.fileNames.filter((filename) => !fullInputs.has(filename))).toEqual([]);
   expect({ ...build.options, configFilePath: undefined }).toEqual({ ...full.options, configFilePath: undefined });
   expect(build.projectReferences).toEqual(full.projectReferences);
   // Next generates this file during typegen/build. The fixture below also checks
@@ -65,7 +66,10 @@ it('retains generated route types and still checks fixtures imported by applicat
   }
   const files = {
     'next-env.d.ts': '',
+    'vitest.config.mts': 'export {};',
+    'vitest.setup.ts': 'export {};',
     'src/app/page.ts': "export { value } from '../__fixtures__/sample';",
+    'src/application.mts': 'export const value = true;',
     'src/test-helper.ts': 'export const helper = true;',
     'src/__fixtures__/sample.ts': 'export const value: string = 123;',
     'src/page.test.ts': 'export const fixture = true;',
@@ -77,14 +81,20 @@ it('retains generated route types and still checks fixtures imported by applicat
     mkdirSync(path.dirname(filename), { recursive: true });
     writeFileSync(filename, source);
   }
+  const full = readConfiguration(root, 'tsconfig.json');
+  expect(full.fileNames).toEqual(expect.arrayContaining([
+    path.join(root, 'vitest.config.mts'), path.join(root, 'vitest.setup.ts'),
+  ]));
   const config = readConfiguration(root, 'tsconfig.build.json');
   const relativeInputs = config.fileNames.map((filename) => path.relative(root, filename));
   expect(relativeInputs).toEqual(expect.arrayContaining([
-    'next-env.d.ts', 'src/app/page.ts', 'src/test-helper.ts',
+    'next-env.d.ts', 'src/app/page.ts', 'src/test-helper.ts', 'src/application.mts',
     '.next/types/validator.ts', '.next/dev/types/routes.d.ts',
   ]));
   expect(relativeInputs).not.toContain('src/page.test.ts');
   expect(relativeInputs).not.toContain('src/__fixtures__/sample.ts');
+  expect(relativeInputs).not.toContain('vitest.config.mts');
+  expect(relativeInputs).not.toContain('vitest.setup.ts');
   // exclude controls root discovery, not transitive imports. A production
   // dependency with a bad type must still fail even if it lives under fixtures.
   const program = ts.createProgram(config.fileNames, {

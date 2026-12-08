@@ -1,50 +1,8 @@
 appId: ${APP_ID}
 ---
-# Fresh landing already shows the picker; scrolling a visible row out of the
-# viewport is what made 02_authentication time out with the control on screen.
-# Avoid centering: settings can expose the row at the viewport bottom, and
-# centering may move it beneath the sticky header.
+# The landing keeps the campus pill in its sticky masthead, clear of the
+# home-indicator band: tap it where it is, without probing swipes.
 - hideKeyboard
-# A failed scrollUntilVisible aborts the flow before its opposite-direction
-# fallback. Probe both directions with at most four swipes, stopping once
-# the picker is visible so farther rows remain reachable.
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-picker-open
-          commands:
-            - swipe:
-                direction: UP
-            - waitForAnimationToEnd:
-                timeout: 2500
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-picker-open
-          commands:
-            - swipe:
-                direction: DOWN
-            - waitForAnimationToEnd:
-                timeout: 2500
-- extendedWaitUntil:
-    visible:
-      id: school-picker-open
-    timeout: 15000
-# 04_events tapped the control at y≈822 on an 874-tall screen; that is the
-# home-indicator band, so the sheet never opened. Lift it out of that band
-# without centering (centering from y≈739 made Maestro lose the control).
-- swipe:
-    start: 50%, 88%
-    end: 50%, 68%
-    duration: 400
-- waitForAnimationToEnd:
-    timeout: 3000
 - extendedWaitUntil:
     visible:
       id: school-picker-open
@@ -90,39 +48,17 @@ appId: ${APP_ID}
     timeout: 20000
 - tapOn:
     id: school-picker-option-pu
-# Changing schools can return the landing scroll view to the top.
-# Require dismissal, then locate and assert the selected school, not just the hero.
+# Require dismissal, then assert the selected school on the masthead pill.
 - extendedWaitUntil:
     notVisible:
       id: school-picker-search
     timeout: 15000
 - hideKeyboard
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-picker-open
-              text: '目前瀏覽靜宜大學，選擇其他學校'
-          commands:
-            - swipe:
-                direction: UP
-            - waitForAnimationToEnd:
-                timeout: 2500
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-picker-open
-              text: '目前瀏覽靜宜大學，選擇其他學校'
-          commands:
-            - swipe:
-                direction: DOWN
-            - waitForAnimationToEnd:
-                timeout: 2500
+- extendedWaitUntil:
+    visible:
+      id: school-picker-open
+      text: '目前瀏覽靜宜大學，選擇其他學校'
+    timeout: 20000
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'

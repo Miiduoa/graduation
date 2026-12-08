@@ -1,3 +1,5 @@
+import { motionDuration, motionEasing, motionSpring } from './motion/tokens';
+
 export type ThemeMode = 'dark' | 'light';
 
 export type ThemeColors = {
@@ -183,7 +185,22 @@ export type ThemeTypographyScale = {
   fontWeight?: '400' | '500' | '600' | '700' | '800' | '900';
 };
 
+/**
+ * Text roles follow the Apple text-style ramp. The legacy keys (hero, display, h1…)
+ * stay as aliases so existing screens keep their sizes. CJK headings use
+ * letterSpacing 0: Chinese is set solid, and negative tracking crowds the glyphs.
+ */
 export type ThemeTypography = {
+  largeTitle: ThemeTypographyScale;
+  title1: ThemeTypographyScale;
+  title2: ThemeTypographyScale;
+  title3: ThemeTypographyScale;
+  headline: ThemeTypographyScale;
+  callout: ThemeTypographyScale;
+  subhead: ThemeTypographyScale;
+  footnote: ThemeTypographyScale;
+  caption1: ThemeTypographyScale;
+  caption2: ThemeTypographyScale;
   hero: ThemeTypographyScale;
   display: ThemeTypographyScale;
   h1: ThemeTypographyScale;
@@ -198,11 +215,20 @@ export type ThemeTypography = {
   overline: ThemeTypographyScale;
 };
 
+/** Motion tokens (see `./motion/tokens`); the legacy keys remain for existing callers. */
 export type ThemeAnimation = {
+  instant: number;
   fast: number;
   normal: number;
+  enter: number;
+  exit: number;
+  move: number;
+  sheet: number;
   slow: number;
+  /** Legacy friction/tension spring; prefer `springs`. */
   spring: { friction: number; tension: number };
+  springs: typeof motionSpring;
+  easing: typeof motionEasing;
 };
 
 /** 全 App 共用的柔和漸層（抽屜頭、個人頁、AI 球） */
@@ -234,13 +260,14 @@ export type Theme = {
   brand?: SchoolBrand;
 };
 
+/** 4 / 8 / 12 / 16 / 20 and capsule — close to the web radius scale. */
 const sharedRadius: ThemeRadius = {
   full: 9999,
-  xl: 12,
-  lg: 8,
-  md: 6,
-  sm: 4,
-  xs: 3,
+  xl: 20,
+  lg: 16,
+  md: 12,
+  sm: 8,
+  xs: 4,
 };
 
 const sharedSpace: ThemeSpace = {
@@ -248,8 +275,8 @@ const sharedSpace: ThemeSpace = {
   xs: 4,
   sm: 8,
   md: 16,
-  lg: 22,
-  xl: 30,
+  lg: 24,
+  xl: 32,
   xxl: 40,
   xxxl: 56,
   section: 32,
@@ -282,34 +309,48 @@ export function tabBarExtraScrollPadding(insetsBottom: number): number {
 }
 
 const sharedTypography: ThemeTypography = {
+  largeTitle: { fontSize: 30, lineHeight: 36, letterSpacing: 0, fontWeight: '700' },
+  title1: { fontSize: 26, lineHeight: 33, letterSpacing: 0, fontWeight: '700' },
+  title2: { fontSize: 22, lineHeight: 28, letterSpacing: 0, fontWeight: '700' },
+  title3: { fontSize: 20, lineHeight: 26, letterSpacing: 0, fontWeight: '700' },
+  headline: { fontSize: 17, lineHeight: 23, letterSpacing: 0, fontWeight: '600' },
+  callout: { fontSize: 15, lineHeight: 21, letterSpacing: 0, fontWeight: '400' },
+  subhead: { fontSize: 14, lineHeight: 20, letterSpacing: 0, fontWeight: '400' },
+  footnote: { fontSize: 13, lineHeight: 18, letterSpacing: 0, fontWeight: '400' },
+  caption1: { fontSize: 12, lineHeight: 16, letterSpacing: 0, fontWeight: '400' },
+  caption2: { fontSize: 11, lineHeight: 14, letterSpacing: 0, fontWeight: '400' },
+  /** Alias of title1. */
   hero: {
     fontSize: 26,
     lineHeight: 33,
-    letterSpacing: -0.4,
+    letterSpacing: 0,
     fontWeight: '700',
   },
   display: {
     fontSize: 23,
     lineHeight: 30,
-    letterSpacing: -0.3,
+    letterSpacing: 0,
     fontWeight: '700',
   },
+  /** Alias of title3. */
   h1: {
     fontSize: 20,
     lineHeight: 26,
-    letterSpacing: -0.2,
+    letterSpacing: 0,
     fontWeight: '700',
   },
+  /** Alias of headline. */
   h2: {
     fontSize: 17,
     lineHeight: 23,
-    letterSpacing: -0.15,
+    letterSpacing: 0,
     fontWeight: '600',
   },
+  /** callout size, semibold. */
   h3: {
     fontSize: 15,
     lineHeight: 21,
-    letterSpacing: -0.1,
+    letterSpacing: 0,
     fontWeight: '600',
   },
   body: {
@@ -345,16 +386,23 @@ const sharedTypography: ThemeTypography = {
   overline: {
     fontSize: 11,
     lineHeight: 15,
-    letterSpacing: 0.6,
+    letterSpacing: 0,
     fontWeight: '600',
   },
 };
 
 const sharedAnimation: ThemeAnimation = {
-  fast: 120,
-  normal: 220,
-  slow: 400,
+  instant: motionDuration.instant,
+  fast: motionDuration.fast,
+  normal: motionDuration.normal,
+  enter: motionDuration.enter,
+  exit: motionDuration.exit,
+  move: motionDuration.move,
+  sheet: motionDuration.sheet,
+  slow: motionDuration.sheet,
   spring: { friction: 7, tension: 80 },
+  springs: motionSpring,
+  easing: motionEasing,
 };
 
 // Product controls share one palette; school identity remains available as brand metadata.
@@ -616,22 +664,24 @@ export function createLightTheme(
       chromeTabBorder: '#DCE2DF',
       chromeTabItemActive: createAccentSoft(accent, 0.1),
     },
+    // Borders carry the layering; floating surfaces (menus, dialogs, toasts) get a
+    // shadow that is visible on white without turning into a grey halo.
     shadows: {
-      sm: { color: '#171E1B', opacity: 0.02, radius: 2, offsetY: 1, elevation: 0 },
-      md: { color: '#171E1B', opacity: 0.03, radius: 4, offsetY: 1, elevation: 1 },
-      lg: { color: '#171E1B', opacity: 0.04, radius: 8, offsetY: 2, elevation: 2 },
-      xl: { color: '#171E1B', opacity: 0.06, radius: 12, offsetY: 3, elevation: 3 },
+      sm: { color: '#171E1B', opacity: 0.05, radius: 2, offsetY: 1, elevation: 0 },
+      md: { color: '#171E1B', opacity: 0.07, radius: 6, offsetY: 2, elevation: 1 },
+      lg: { color: '#171E1B', opacity: 0.09, radius: 12, offsetY: 4, elevation: 3 },
+      xl: { color: '#171E1B', opacity: 0.12, radius: 20, offsetY: 8, elevation: 6 },
       glow: { color: accent, opacity: 0.04, radius: 6, offsetY: 0, elevation: 0 },
       soft: {
         shadowColor: '#171E1B',
-        shadowOpacity: 0.025,
-        shadowRadius: 3,
+        shadowOpacity: 0.06,
+        shadowRadius: 4,
         shadowOffset: { width: 0, height: 1 },
         elevation: 0,
       },
       inset: {
         shadowColor: '#171E1B',
-        shadowOpacity: 0.02,
+        shadowOpacity: 0.03,
         shadowRadius: 1,
         shadowOffset: { width: 0, height: 1 },
         elevation: 0,

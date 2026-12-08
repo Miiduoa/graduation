@@ -29,6 +29,7 @@ const sdk = vi.hoisted(() => {
       generation_config: { eos_token_id: [151645] },
     },
     AutoProcessor: { from_pretrained: vi.fn() },
+    AutoModelForVision2Seq: { from_pretrained: vi.fn() },
     Qwen3VLForConditionalGeneration: { from_pretrained: vi.fn() },
     RawImage: { fromCanvas: vi.fn() },
   };
@@ -65,7 +66,7 @@ beforeEach(async () => {
     return { input_ids: new sdk.Tensor([BigInt(11), BigInt(12)]) };
   });
   sdk.processor.batch_decode.mockReturnValue(['{"complete":true,"rows":[]}']);
-  sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockImplementation(async () => {
+  sdk.AutoModelForVision2Seq.from_pretrained.mockImplementation(async () => {
     stages.push('weights');
     return sdk.model;
   });
@@ -109,7 +110,7 @@ function png() {
   return new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])], '來源.png');
 }
 function noWeights() {
-  expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).not.toHaveBeenCalled();
+  expect(sdk.AutoModelForVision2Seq.from_pretrained).not.toHaveBeenCalled();
   expect(sdk.model.generate).not.toHaveBeenCalled();
   expect(sdk.model.dispose).not.toHaveBeenCalled();
 }

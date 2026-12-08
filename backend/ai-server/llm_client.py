@@ -42,7 +42,7 @@ _THINK_RE = re.compile(r"<think>[\s\S]*?</think>\s*", re.DOTALL)
 
 
 def _strip_think(text: str) -> str:
-    """Remove Qwen3 <think>...</think> reasoning blocks from output."""
+    """Remove <think>...</think> reasoning blocks that some models emit."""
     cleaned = _THINK_RE.sub("", text).strip()
     if cleaned:
         return cleaned

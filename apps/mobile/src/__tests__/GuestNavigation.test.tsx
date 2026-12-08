@@ -333,6 +333,7 @@ test.each([null, { platformAccountId: 'google-only' }])(
         <Text>Private school navigation</Text>
       </SchoolSessionBoundary>,
     );
+    fireEvent.press(await view.findByTestId('login-more-entries'));
     fireEvent.press(await view.findByTestId('platform-lost-found-start'));
     await view.findByTestId('platform-lost-found-screen');
     expect(navigation.getCurrentRoute()?.name).toBe('PlatformLostFound');

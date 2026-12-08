@@ -219,6 +219,10 @@ const categoryNames: Record<AnnouncementCategory, string> = {
   system: '系統',
 };
 
+function lectureTime(value: string) {
+  return new Date(value).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 function dateLabel(value?: string) {
   const date = value ? new Date(value) : null;
   return date && Number.isFinite(date.getTime())
@@ -803,6 +807,11 @@ export function CampusAnnouncementDetailScreen({ navigation, route }: Props) {
                 .join(' · ')}
             </Text>
           </AICard>
+          {announcement.startsAt && announcement.endsAt && (
+            <AICard title="講座時間（台灣時間）">
+              <Text style={{ color: aiTokens.text }}>{lectureTime(announcement.startsAt)} 至 {lectureTime(announcement.endsAt)}</Text>
+            </AICard>
+          )}
           <AICard title="公告內容">
             <Text selectable style={{ color: aiTokens.text, lineHeight: 25 }}>
               {announcement.body?.trim() || announcement.summary?.trim() || '此公告沒有提供內文。'}

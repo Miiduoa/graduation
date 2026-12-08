@@ -2,6 +2,7 @@ const { createHash } = require('node:crypto');
 const { FieldValue } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { isAccountUnavailable } = require('./accountLifecycle');
+const { dmBlockRef, isDmBlock } = require('./dmConversations');
 
 function unavailable() {
   return new HttpsError('permission-denied', '目前無法回覆這則限時動態。');
@@ -113,6 +114,14 @@ function createReplyToCampusStory({ db }) {
         return { conversationId, messageId };
       }
       if (!canReadCampusStory(senderProfile, senderMembership, schoolId)) {
+        throw unavailable();
+      }
+      // A first reply would open a new DM with the author. A blocked person cannot start one;
+      // replies in a DM that already exists are unaffected.
+      if (
+        !thread.exists &&
+        isDmBlock(await tx.get(dmBlockRef(db, authorUid, uid)), authorUid, uid)
+      ) {
         throw unavailable();
       }
       const source = story.data();

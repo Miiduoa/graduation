@@ -51,12 +51,24 @@ tags:
     direction: DOWN
     timeout: 20000
 
-- tapOn:
-    text: '我的 QR Code'
-
-- extendedWaitUntil:
-    visible: 'QR 碼'
-    timeout: 8000
+# The native header title can be grouped with the subtitle, so exact "QR 碼"
+# is not always in the tree even when the screen is open. Wait for the card
+# heading and keep the scan chip as the visible QR control.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible: '我的加好友連結'
+          commands:
+            - tapOn:
+                text: '我的 QR Code'
+            - waitForAnimationToEnd:
+                timeout: 1500
+      - extendedWaitUntil:
+          visible: '我的加好友連結'
+          timeout: 15000
+- assertVisible: '掃描 QR 碼'
 
 - takeScreenshot: qr_code_screen
 

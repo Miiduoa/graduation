@@ -1083,6 +1083,27 @@ service cloud.firestore {
           );
       }
 
+      // 封鎖紀錄 friendBlocks/{封鎖的人}_{被封鎖的人}。文件 ID 是兩個 uid 用底線接起來，
+      // 不同的兩個人可能接出同一個 ID，所以欄位也要對得上才算。
+      function blockedByMember(memberUid) {
+        let blockPath = /databases/$(database)/documents/friendBlocks/$(memberUid + '_' + request.auth.uid);
+        return exists(blockPath)
+          && get(blockPath).data.get('blockerUid', '') == memberUid
+          && get(blockPath).data.get('blockedUid', '') == request.auth.uid;
+      }
+
+      // 被封鎖的人不能和封鎖他的人開新的兩人對話；已經有的對話不受影響。
+      // 兩個人的對話，成員名單只能剛好兩筆：把同一個人重複填進去，不能用來繞過這項檢查。
+      function startsPairWithBlocker() {
+        let members = request.resource.data.memberIds;
+        return members is list
+          && members.toSet().size() == 2
+          && (
+            members.size() != 2
+            || blockedByMember(members[0] == request.auth.uid ? members[1] : members[0])
+          );
+      }
+
       allow read: if isSignedIn()
         && request.auth.uid in resource.data.memberIds;
       allow create: if isSignedIn()
@@ -1090,6 +1111,7 @@ service cloud.firestore {
         && request.resource.data.get('schoolId', '') != ''
         && request.resource.data.schoolId != null
         && isSchoolMember(request.resource.data.schoolId)
+        && !startsPairWithBlocker()
         && ownPresenceOnCreate('onlineUsers')
         && ownPresenceOnCreate('lastReadBy')
         && ownPresenceOnCreate('typingUsers');
@@ -1903,10 +1925,50 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      match /notifications/{notificationId} {
+      function watchMembership(school) {
+        return isSchoolMember(school) || (school == 'pu' && isSchoolMember('tw-pu'));
+      }
+
+      match /assignmentWatches/{schoolId} {
         allow read, delete: if isSelf(uid);
-        // The OS tap must match the server-issued receipt for this account.
-        allow update: if isSelf(uid) && (!notificationId.matches('dorm_[0-9a-f]{64}')
+        allow create, update: if isSelf(uid) && schoolId.matches('[A-Za-z0-9_-]{1,80}')
+          && !(schoolId in ['all', 'personal', 'guest', 'tw-pu']) && watchMembership(schoolId)
+          && request.resource.data.keys().hasOnly(['version','enabled','schoolId','kind','updatedAt'])
+          && request.resource.data.version == 1 && request.resource.data.enabled == true
+          && request.resource.data.kind == 'unsubmitted-due-tomorrow' && request.resource.data.schoolId == schoolId
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      match /lectureWatches/{ruleId} {
+        function validWatch() {
+          let d = request.resource.data;
+          let a = d.availability;
+          let schoolId = d.schoolId;
+          return schoolId is string && schoolId.matches('[A-Za-z0-9_-]{1,80}') && !(schoolId in ['all', 'personal', 'guest', 'tw-pu'])
+            && d.keys().hasOnly(['version', 'enabled', 'schoolId', 'weekday', 'startMinute', 'endMinute', 'sourceId', 'availability', 'updatedAt'])
+            && (ruleId == schoolId || ruleId.matches(schoolId + '~[A-Za-z0-9_-]{8,64}'))
+            && d.version == 1 && d.enabled == true && d.schoolId == schoolId
+            && d.weekday is int && d.weekday >= 1 && d.weekday <= 7
+            && [d.startMinute, d.endMinute] in [[480,720], [720,1080], [1080,1320]]
+            && d.sourceId is string && d.sourceId.matches('[A-Za-z0-9_-]{1,128}')
+            && a is map && a.keys().hasOnly(['fromDate', 'throughDate', 'days'])
+            && a.fromDate is string && a.throughDate is string && a.days is map && a.days.size() <= 26
+            && a.fromDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && a.throughDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && d.updatedAt == request.time;
+        }
+        allow get, list, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid) && validWatch() && watchMembership(request.resource.data.schoolId);
+      }
+
+      match /notifications/{notificationId} {
+        function isConditionalWatchMatch(receipt) {
+          let data = receipt.get('data', {});
+          return data is map && data.get('assistantWatch', '') in ['free-lecture', 'assignment-due-tomorrow'];
+        }
+        allow read, delete: if isSelf(uid);
+        // The account may acknowledge its receipts while the original sources stay server-issued.
+        allow update: if isSelf(uid) && ((!notificationId.matches('(dorm|library_due|assignment_due)_[0-9a-f]{64}')
+            && !isConditionalWatchMatch(resource.data) && !isConditionalWatchMatch(request.resource.data))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']));
         allow create: if false;
       }

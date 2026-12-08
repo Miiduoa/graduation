@@ -50,13 +50,15 @@ tags: [demo, oral, regression]
     timeout: 20000
 - tapOn:
     id: oral-exam-role-teacher
-- scrollUntilVisible:
-    element:
+# Switching roles remounts the scroll view at the top. The active-role
+# heading is already above the chips; scrolling down can miss it if the
+# remount has not landed yet. Wait for the heading instead of scrolling.
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
       id: oral-exam-active-role-teacher
-    direction: DOWN
-    timeout: 20000
-- assertVisible:
-    id: oral-exam-active-role-teacher
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: oral-exam-publish-grade
@@ -80,13 +82,12 @@ tags: [demo, oral, regression]
     timeout: 20000
 - tapOn:
     id: oral-exam-role-merchant
-- scrollUntilVisible:
-    element:
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
       id: oral-exam-active-role-merchant
-    direction: DOWN
-    timeout: 20000
-- assertVisible:
-    id: oral-exam-active-role-merchant
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: oral-exam-ready-order
@@ -101,13 +102,12 @@ tags: [demo, oral, regression]
     timeout: 20000
 - tapOn:
     id: oral-exam-role-student
-- scrollUntilVisible:
-    element:
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
       id: oral-exam-active-role-student
-    direction: DOWN
-    timeout: 20000
-- assertVisible:
-    id: oral-exam-active-role-student
+    timeout: 15000
 - scrollUntilVisible:
     element:
       text: '.*已繳交.*'
