@@ -1122,6 +1122,39 @@ it('does not hand off zero-distance walking routes between distinct co-located P
   expect(dialog.queryByText(/起訖標記座標相同/)).toBeNull();
 });
 
+it('revalidates flat-map route endpoints against the full catalogue even when conflicts are hidden by filtering', async () => {
+  const mapRoute: [MapLocation, MapLocation] = [places[0], places[1]];
+  const props = { school: 'other-school', locations: places, selected: places[1], onSelect: vi.fn(), mapRoute };
+  const view = render(<CampusSpatialExplorer {...props} sourceLocations={[...places]} />);
+  const dialog = within(await open());
+  const origin = () => [
+    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!).searchParams.get('origin'),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!).searchParams.get('saddr'),
+  ];
+  const expectedOrigin = ['24.226,120.58', '24.226,120.58'];
+  expect(origin()).toEqual(expectedOrigin);
+
+  const catalogues: MapLocation[][] = [
+    [...places, { ...places[0], lat: 24.229 }],
+    [...places, { id: places[1].id } as MapLocation],
+    [...places, { id: ' ' + places[0].id + '\\t' } as MapLocation],
+    [...places, { id: '\\u3000' + places[1].id } as MapLocation],
+    [{ ...places[0], lat: 24.229 }, ...places.slice(1)],
+    [places[0], { ...places[1], name: '已更新地點' }, ...places.slice(2)],
+    places.slice(1),
+    [places[0], ...places.slice(2)],
+  ];
+  for (const catalogue of catalogues) {
+    view.rerender(<CampusSpatialExplorer {...props} sourceLocations={catalogue} />);
+    expect(origin()).toEqual([null, null]);
+    expect(dialog.getByText(/原平面地圖路線的起訖地點已無法確認，未沿用原起點/)).toBeTruthy();
+    expect(dialog.getByRole('heading', { name: places[1].name })).toBeTruthy();
+  }
+  // Recover on valid source data, without changing the selected destination.
+  view.rerender(<CampusSpatialExplorer {...props} sourceLocations={[...places]} />);
+  expect(origin()).toEqual(expectedOrigin);
+});
+
 it('keeps the selected destination and valid route usable beside null cached rows', async () => {
   const mapRoute: [MapLocation, MapLocation] = [places[0], places[1]];
   const props = { school: 'other-school', selected: places[1], onSelect: vi.fn(), mapRoute };
