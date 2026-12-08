@@ -30,10 +30,12 @@ export async function retryTransientFirestoreRead<T>(
   const deadline = now() + timeoutMs;
   let delay = 400;
   let lastError: unknown;
+  let hasWaitedForRetry = false;
   while (true) {
     if (options.isCancelled?.()) {
       throw lastError instanceof Error ? lastError : new Error('profile-load-cancelled');
     }
+    if (hasWaitedForRetry && now() >= deadline) throw lastError;
     try {
       return await load();
     } catch (error) {
@@ -42,6 +44,7 @@ export async function retryTransientFirestoreRead<T>(
       if (!isTransientFirestoreReadError(error) || remaining <= 0) throw error;
       await wait(Math.min(delay, remaining));
       delay = Math.min(delay * 2, 4_000);
+      hasWaitedForRetry = true;
     }
   }
 }
