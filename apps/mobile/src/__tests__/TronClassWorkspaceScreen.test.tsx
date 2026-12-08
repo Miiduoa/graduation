@@ -9,6 +9,7 @@ import * as nativeTransport from '../services/tronClassNativeTransport';
 import { TronClassWorkspaceScreen } from '../screens/TronClassWorkspaceScreen';
 import { TronClassSchoolForm } from '../screens/tronclass/TronClassSchoolForm';
 import { TronClassCourseExams } from '../screens/tronclass/TronClassCourseExams';
+import { AIButton } from '../ui/aiFirst';
 import { createNativeTronClassClient, type NativeTronClassClient } from '../services/tronClassIntegration';
 import {
   saveNativeTronClassPending,
@@ -814,6 +815,35 @@ it('blocks cached school exam links during a refresh and ignores a retired schoo
   expect(view.queryByText('期中測驗')).toBeNull();
   expect(onAccessError).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('rejects a queued native exam press from a retired snapshot during and after refresh', async () => {
+  let finishRefresh!: (value: unknown) => void;
+  const pendingRefresh = new Promise<unknown>(resolve => { finishRefresh = resolve; });
+  const request = jest.fn(async () => courseExams as unknown)
+    .mockResolvedValueOnce(courseExams)
+    .mockReturnValueOnce(pendingRefresh);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => true} onAccessError={onAccessError} />);
+  await view.findByRole('button', { name: '在玩課雲查看：期中測驗' });
+  const examButton = () => view.UNSAFE_getAllByType(AIButton).find(
+    button => button.props.label === '在玩課雲查看：期中測驗',
+  )!;
+  const oldPress = examButton().props.onPress;
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await act(async () => { oldPress(); });
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  await act(async () => { finishRefresh(courseExams); });
+  await waitFor(() => expect(view.getByRole('button', { name: '在玩課雲查看：期中測驗' })).not.toBeDisabled());
+  await act(async () => { oldPress(); });
+  expect(view.queryByTestId('tronclass-school-webview')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '在玩課雲查看：期中測驗' }));
+  expect(view.getByTestId('tronclass-school-webview')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(onAccessError).not.toHaveBeenCalled();
 });
 
 it('revokes a native exam school-page callback when the platform client is retired before rerender', async () => {
