@@ -1137,8 +1137,8 @@ it('revalidates flat-map route endpoints against the full catalogue even when co
   const catalogues: MapLocation[][] = [
     [...places, { ...places[0], lat: 24.229 }],
     [...places, { id: places[1].id } as MapLocation],
-    [...places, { id: ' ' + places[0].id + '\\t' } as MapLocation],
-    [...places, { id: '\\u3000' + places[1].id } as MapLocation],
+    [...places, { id: ' ' + places[0].id + '\t' } as MapLocation],
+    [...places, { id: '\u3000' + places[1].id } as MapLocation],
     [{ ...places[0], lat: 24.229 }, ...places.slice(1)],
     [places[0], { ...places[1], name: '已更新地點' }, ...places.slice(2)],
     places.slice(1),
