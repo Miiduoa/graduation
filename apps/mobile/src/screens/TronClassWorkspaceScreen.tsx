@@ -1,6 +1,7 @@
+import { canPreviewNativeTronClassMaterial, createNativeTronClassMaterialPreview, type NativeTronClassMaterialPreview } from '../services/tronClassNativeMaterialPreview';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
@@ -272,6 +273,28 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const retainedDrafts = useRef<TronClassLocalDraft[]>([]);
   const [courseLoading, setCourseLoading] = useState(false);
   const [fileCache] = useState(() => new NativeTronClassFileCache());
+  const [materialPreview, setMaterialPreview] = useState<{
+    material: TronClassSnapshot['materials'][number];
+    file: TronClassSnapshot['materials'][number]['files'][number];
+    revision: string;
+    generation: number;
+    value: NativeTronClassMaterialPreview;
+  } | null>(null);
+  const previewEpoch = useRef(0);
+  const clearMaterialPreview = () => {
+    ++previewEpoch.current;
+    setMaterialPreview(null);
+  };
+  useEffect(() => {
+    if (!materialPreview) return;
+    const expiry = Date.parse(connection?.expiresAt ?? '');
+    if (!connection?.connected || connection.revision !== materialPreview.revision || !Number.isFinite(expiry) || expiry <= Date.now()) {
+      clearMaterialPreview();
+      return;
+    }
+    const timeout = setTimeout(clearMaterialPreview, Math.min(expiry - Date.now(), 2_147_483_647));
+    return () => clearTimeout(timeout);
+  }, [connection, materialPreview]);
   const courseRequest = useRef(0);
   const indexRequest = useRef(0);
   const directorySequence = useRef(0);
@@ -344,6 +367,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   async function readCourseData(connectionValue: TronClassConnection, target: number | null) {
     if (!connectionValue.connected || !connectionValue.revision) return;
     const expectedRevision = connectionValue.revision;
+    clearMaterialPreview();
     const run = ++courseRequest.current;
     const directoryOrder = ++directorySequence.current;
     if (target !== courseId) {
@@ -392,6 +416,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setDisconnectRevision(null);
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
+    clearMaterialPreview();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -418,6 +443,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     refreshAfterInterruptedLogin.current = false;
     // A fresh status lookup invalidates any earlier unlink confirmation.
     setDisconnectRevision(null);
+    clearMaterialPreview();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -471,6 +497,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (appActive && refreshAfterInterruptedLogin.current && navigation?.isFocused?.() !== false) void load();
     };
     const interruptLogin = () => {
+      clearMaterialPreview();
       // A hidden route must not retain an unsent school password or unlink confirmation.
       setPassword('');
       setDisconnectRevision(null);
@@ -527,6 +554,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const controller = new AbortController();
     connectController.current = controller;
     const matches = () => current() && connectController.current === controller && !controller.signal.aborted;
+    clearMaterialPreview();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -597,6 +625,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (lock.current || assignmentBusy || !current() || !statusKnown || !connection?.revision ||
       disconnectRevision !== connection.revision || latestConnection.current?.revision !== disconnectRevision) return;
     lock.current = true;
+    clearMaterialPreview();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -654,6 +683,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   function showCourseDirectory() {
     if (!current() || lock.current || assignmentBusy) return;
     // A late course response must not reopen private content after returning.
+    clearMaterialPreview();
     ++courseRequest.current;
     setCourseId(undefined);
     setSelected(null);
@@ -665,6 +695,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setTab('homework');
   }
   function revokeCourseAccess() {
+    clearMaterialPreview();
     ++courseRequest.current;
     ++indexRequest.current;
     setSnapshot(null);
@@ -682,11 +713,16 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   async function downloadMaterial(
     material: TronClassSnapshot['materials'][number],
     file: TronClassSnapshot['materials'][number]['files'][number],
+    action: 'share' | 'preview' = 'share',
   ) {
     if (!current() || lock.current || assignmentBusy || courseLoading || !connection?.revision)
       return;
     const target = nativeTronClassDownloadTarget(material, file, connection.revision);
     if (!target) return;
+    if (action === 'preview' && (!canPreviewNativeTronClassMaterial(file.name) || tab !== 'materials' ||
+      courseId !== material.courseId || !snapshot?.materials.includes(material) || !material.files.includes(file))) return;
+    clearMaterialPreview();
+    const epoch = previewEpoch.current;
     const generation = courseRequest.current;
     const live = () => {
       const binding = latestConnection.current;
@@ -707,15 +743,23 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       expired();
       return;
     }
-    const matches = () => current() && courseRequest.current === generation && live();
+    const matches = () => current() && courseRequest.current === generation && live() &&
+      (action !== 'preview' || previewEpoch.current === epoch);
     lock.current = true;
-    setBusy(`正在下載 ${file.name}…`);
+    setBusy(action === 'preview' ? `正在讀取 ${file.name}…` : `正在下載 ${file.name}…`);
     setError('');
     let refreshConflict = false;
     try {
       const downloaded = await client.download(target);
       if (!matches()) {
         expired();
+        return;
+      }
+      if (action === 'preview') {
+        const value = createNativeTronClassMaterialPreview(file.name, downloaded);
+        if (!matches()) return;
+        if (value) setMaterialPreview({ material, file, revision: target.revision, generation, value });
+        else setError('這份檔案無法安全預覽，可使用原有的下載功能。');
         return;
       }
       await fileCache.share(downloaded, matches);
@@ -948,6 +992,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             if (!current() || latestConnection.current?.revision !== connection.revision) return;
             // A read already in flight may still contain the pre-submission
             // status. Later explicit refreshes remain authoritative.
+            clearMaterialPreview();
             ++courseRequest.current;
             setCourseLoading(false);
             setSnapshot((value) => value?.revision === connection.revision ? {
@@ -1018,7 +1063,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             {(['homework', 'announcements', 'materials'] as const).map((value) => (
               <Pressable key={value} accessibilityRole="button"
                 accessibilityLabel={value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
-                accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}
+                accessibilityState={{ selected: tab === value }} onPress={() => { if (tab !== value) clearMaterialPreview(); setTab(value); }}
                 style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16,
                   borderRadius: 8, borderWidth: 1, borderColor: tab === value ? aiTokens.ai : aiTokens.border,
                   backgroundColor: tab === value ? aiTokens.aiSoft : aiTokens.surface }}>
@@ -1149,11 +1194,34 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                           {file.allowDownload ? '' : '（校方未開放下載）'}
                         </Text>
                         {nativeTronClassDownloadTarget(row, file, connection.revision!) ? (
-                          <AIButton
-                            label={`下載並分享：${file.name}`}
-                            variant="ghost"
-                            onPress={() => void downloadMaterial(row, file)}
-                          />
+                          <>
+                            {canPreviewNativeTronClassMaterial(file.name) ? (
+                              <AIButton label={`站內預覽：${file.name}`} variant="ghost"
+                                onPress={() => void downloadMaterial(row, file, 'preview')} />
+                            ) : null}
+                            <AIButton
+                              label={`下載並分享：${file.name}`}
+                              variant="ghost"
+                              onPress={() => void downloadMaterial(row, file)}
+                            />
+                          </>
+                        ) : null}
+                        {materialPreview?.material === row && materialPreview.file === file &&
+                          materialPreview.revision === connection.revision &&
+                          materialPreview.generation === courseRequest.current &&
+                          Date.parse(connection.expiresAt ?? '') > Date.now() && current() ? (
+                          <View accessibilityLabel={`${file.name} 站內預覽`}>
+                            {materialPreview.value.kind === 'text' ? (
+                              <Text selectable style={copy}>{materialPreview.value.text}</Text>
+                            ) : (
+                              <Image source={{ uri: materialPreview.value.uri }} resizeMode="contain"
+                                accessibilityLabel={file.name} style={{ width: '100%', height: 240 }}
+                                onError={() => {
+                                  if (current()) { clearMaterialPreview(); setError('無法顯示圖片，可使用下載功能。'); }
+                                }} />
+                            )}
+                            <AIButton label="關閉教材預覽" variant="ghost" onPress={clearMaterialPreview} />
+                          </View>
                         ) : null}
                       </View>
                     ))}
