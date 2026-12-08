@@ -13,6 +13,7 @@ import {
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } from '@campus/shared/src/puEcampusDataPolicy';
 import { STUDENT_ID_PREPARING_COPY } from '@/lib/signInOptions';
+import { loginHref } from '@/lib/navigation';
 
 // The closed-login copy is one status: a title plus the preserved-task reason.
 function expectSchoolLoginClosed() {
@@ -1290,17 +1291,47 @@ it('opens the external TronClass institution directory without a selected nuni s
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
-it('offers the internal workspace only for an enabled, confirmed Providence campus on general entry', () => {
+function loginParamsFromTab(returnPath: string) {
+  return new URL(loginHref(returnPath), 'https://campus.local').searchParams;
+}
+
+function expectPuWorkspacePrimary() {
+  const workspace = screen.getByRole('link', { name: '在 nuni 連接靜宜玩課雲' });
+  const external = screen.getByRole('link', { name: /前往 玩課雲 WOW Class/ });
+  expect(workspace.getAttribute('href')).toBe('/tronclass');
+  expect(workspace.className.split(/\s+/)).toContain('primary');
+  expect(external.className.split(/\s+/)).not.toContain('primary');
+  expect(workspace.compareDocumentPosition(external) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    screen.getByText('登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'),
+  ).toBeNull();
+  expect(workspace.closest('details')).toBeNull();
+  expect(workspace.closest('form')).toBeNull();
+}
+
+function renderLoggedOutPuLogin(params: URLSearchParams) {
+  state.user = null;
+  state.platformSession = null;
+  state.studentId = false;
+  state.tronClassWorkspace = true;
+  state.selectedSchoolId = 'pu';
+  state.params = params;
+  return render(<LoginPage />);
+}
+
+it('offers the internal workspace only for an enabled, confirmed Providence campus', () => {
   state.params = new URLSearchParams();
+  state.user = null;
   state.selectedSchoolId = 'pu';
   const view = render(<LoginPage />);
   const workspace = () => screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' });
   expect(workspace()).toBeNull();
   state.tronClassWorkspace = true;
   view.rerender(<LoginPage />);
-  expect(workspace()?.getAttribute('href')).toBe('/tronclass');
-  expect(workspace()?.closest('details')).toBeNull();
-  expect(workspace()?.closest('form')).toBeNull();
+  expectPuWorkspacePrimary();
   state.selectedNameOverride = '輔仁大學';
   view.rerender(<LoginPage />);
   expect(workspace()).toBeNull();
@@ -1320,6 +1351,31 @@ it('offers the internal workspace only for an enabled, confirmed Providence camp
   view.rerender(<LoginPage />);
   expect(workspace()).toBeNull();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
+});
+
+it.each([
+  ['plain /login', new URLSearchParams()],
+  ['今天', loginParamsFromTab('/')],
+  ['課務', loginParamsFromTab('/timetable')],
+  ['我的', loginParamsFromTab('/profile')],
+] as const)(
+  'shows the in-nuni Providence TronClass connect entry for a logged-out visitor from %s',
+  (_label, params) => {
+    renderLoggedOutPuLogin(params);
+    expectPuWorkspacePrimary();
+  },
+);
+
+it('hides the in-nuni workspace link when the selected campus is not Providence', () => {
+  state.user = null;
+  state.tronClassWorkspace = true;
+  state.selectedSchoolId = 'ttu';
+  state.params = loginParamsFromTab('/timetable');
+  render(<LoginPage />);
+  expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+  expect(
+    screen.getByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'),
+  ).toBeTruthy();
 });
 
 it('returns an existing school session to the workspace without starting a new login', async () => {

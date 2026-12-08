@@ -7,6 +7,27 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useSignInOptions } from '@/lib/signInOptions';
 
 /**
+ * Login-page visibility for the in-nuni TronClass connect button.
+ * Same school / flag gates 08805104 used, without requiring destination === '/'.
+ * v2 bottom tabs send guests to /login?returnUrl=/timetable or /profile; those
+ * must still show the primary workspace link when Providence is selected.
+ */
+export function isLoginTronClassWorkspaceAvailable(input: {
+  schoolTask?: boolean;
+  officialLms: boolean;
+  schoolId?: string | null;
+  tronClassWorkspace: boolean;
+  optionsLoading?: boolean;
+  optionsError?: boolean;
+}): boolean {
+  if (input.schoolTask || input.optionsLoading || input.optionsError) return false;
+  if (!input.officialLms || !input.tronClassWorkspace || !isProvidenceSchoolId(input.schoolId)) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Same visibility 08805104 used for the internal /tronclass link, plus a
  * platform session so restored v2 surfaces stay hidden from guests.
  */

@@ -13,7 +13,6 @@ import {
   getSchoolTronClassEntry,
   TRONCLASS_LOGIN_DIRECTORY,
 } from '@campus/shared/src/schoolLearningPlatforms';
-import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import { isPuTeacherAccount } from '@/lib/server/puIdentity';
 import { useAuth } from '@/components/AuthGuard';
@@ -37,6 +36,7 @@ import {
   campusServiceHref,
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
+import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -179,8 +179,14 @@ function LoginForm({
   const otherSchoolEntry = guestEntry && confirmedSchool && !officialLms
     ? getSchoolLearningEntry(confirmedSchool.id, confirmedSchool.name)
     : null;
-  const workspaceAvailable = generalEntry && !!officialLms && isProvidenceSchoolId(confirmedSchool?.id) &&
-    options.tronClassWorkspace && !options.loading && !options.error;
+  const workspaceAvailable = isLoginTronClassWorkspaceAvailable({
+    schoolTask,
+    officialLms: Boolean(officialLms),
+    schoolId: confirmedSchool?.id,
+    tronClassWorkspace: options.tronClassWorkspace,
+    optionsLoading: options.loading,
+    optionsError: Boolean(options.error),
+  });
   let schoolHeading = '用學校帳號登入';
   if (puStudentPaused) schoolHeading = '靜宜教師登入';
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
