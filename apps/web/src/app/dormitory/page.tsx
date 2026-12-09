@@ -34,6 +34,7 @@ import { resolveDormitoryPublicGuide } from '@campus/shared/src/dormitoryGuide';
 import { resolveDormRepairRoute } from '@campus/shared/src/dormRepairRoutes';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { parseDormRepairDictation } from '@/lib/dormRepairDictation';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
@@ -920,8 +921,9 @@ export default function DormitoryPage() {
       <SiteShell title="宿舍">
         <section className={styles.panel} role={campus.status === 'error' ? 'alert' : 'status'}>
           <h2>{campus.status === 'error' ? '目前無法取得學校名錄' : '請先選擇學校'}</h2>
-          <p>從頁首選擇要查詢的校園，才能開啟該校的住宿入口與個人紀錄。</p>
+          <p>選好要查詢的學校，才能開啟該校的住宿入口與個人紀錄。</p>
         </section>
+        {campus.status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
     );
   }

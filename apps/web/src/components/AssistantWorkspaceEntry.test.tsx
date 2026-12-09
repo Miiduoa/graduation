@@ -57,6 +57,7 @@ function Harness({
     minimize: () => {},
     scopeKey: 'test',
     identityKey: 'test',
+    guest: !state.signedIn,
   };
   return (
     <TodayAssistantContext.Provider value={signals}>
@@ -146,16 +147,16 @@ it('chooses evening and empty-day starters from the student workflow only', () =
   expect(studentStarters(suggestions, null)).toEqual(suggestions.slice(0, 3));
 });
 
-it('tells a guest in one line that personal questions need sign-in, with public starters', () => {
+it('tells a guest they can ask campus questions without signing in', () => {
   state.signedIn = false;
   render(<Harness openWorkspace={vi.fn()} />);
   const hint = document.getElementById(field().getAttribute('aria-describedby')!);
-  expect(hint?.textContent).toBe('個人課務需要登入；現在可先找公開服務。');
-  expect(field().placeholder).toBe('問 nuni…');
+  expect(hint?.textContent).toBe('不用登入，校園的事直接問');
+  expect(field().placeholder).toBe('例如：100 元以內吃什麼？');
   const names = within(screen.getByRole('group', { name: '可以從這些事情開始' }))
     .getAllByRole('button')
     .map((button) => button.textContent);
-  expect(names).toEqual(['找圖書館', '查公車', '找校園活動']);
+  expect(names).toEqual(['現在哪裡有東西吃', '圖書館怎麼走', '下一班公車', '今天有什麼課']);
 });
 
 it('holds the composer and starters while sign-in and campus are confirmed', () => {
