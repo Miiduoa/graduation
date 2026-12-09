@@ -310,9 +310,9 @@ function Account({ onLogout }: { onLogout: () => void }) {
         </Text>
       ) : null}
       <Text style={s.note}>
-        網頁版會另外確認瀏覽器中的登入狀態。登出 Google 帳號不會登出已連線的學校帳號。
+        {hasLinkedSchool ? '登出將結束本次 nuni 與校園登入，不會解除帳號連結。' : '網頁版會另外確認瀏覽器中的登入狀態。'}
       </Text>
-      <Action label="登出 Google 帳號" onPress={onLogout} />
+      <Action label={hasLinkedSchool ? '登出帳號' : '登出 Google 帳號'} onPress={onLogout} />
     </ScrollView>
   );
 }

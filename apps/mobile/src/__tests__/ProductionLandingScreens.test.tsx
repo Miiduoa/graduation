@@ -1,4 +1,13 @@
 import React from 'react';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
+let mockUnifiedSchool = false;
+jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
+  ...jest.requireActual('@campus/shared/src/tronClassSchoolSession'),
+  hasAdmittedTronClassSchoolSession: (_user: unknown, scope: string | null) => mockUnifiedSchool && !!scope,
+}));
+const mockUnifiedFoodCleanup = jest.fn().mockResolvedValue(undefined);
+jest.mock('../state/foodPersistence', () => ({ clearAllFoodPendingForAccount: (...args: unknown[]) => mockUnifiedFoodCleanup(...args) }));
+
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Alert, ScrollView, Share, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -32,9 +41,8 @@ let mockAuth: {
 };
 
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
-jest.mock('../state/nuniSession', () => ({
-  useNuniSession: () => ({ session: null, loading: false, pendingLogout: false, error: null }),
-}));
+let mockUnifiedPlatform: { session: { platformAccountId: string; context: string } | null; loading: boolean; pendingLogout: boolean; error: null; logout: jest.Mock; isSessionCurrent: jest.Mock };
+jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockUnifiedPlatform }));
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ isStudent: true }) }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
 jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
@@ -96,6 +104,8 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUnifiedSchool = false;
+  mockUnifiedPlatform = { session: null, loading: false, pendingLogout: false, error: null, logout: jest.fn().mockResolvedValue(undefined), isSessionCurrent: jest.fn().mockReturnValue(true) };
   mockBottomPadding = 32;
   mockAuth = {
     user: { uid: 'student-a', email: 'student-a@example.edu' },
@@ -402,4 +412,18 @@ test('我的將帳號連線與設定分開，保留內容管理而不重複整�
   expect(view.queryByText('刪除帳號')).toBeNull();
   fireEvent.press(view.getByText('使用設定'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'Settings');
+});
+
+test.each([false, true])('unified logout uses the platform fence only for the current account context (stale=%s)', async stale => {
+  mockUnifiedSchool = true;
+  mockUnifiedPlatform.session = { platformAccountId: 'pa-a', context: 'ctx-a' };
+  const alert = jest.spyOn(Alert, 'alert');
+  const view = render(<SchoolSessionOwnerContext.Provider value="scope-a"><MeAiFirstScreen /></SchoolSessionOwnerContext.Provider>);
+  fireEvent.press(view.getByText('登出帳號'));
+  const confirm = alert.mock.calls.at(-1)?.[2]?.find(item => item.text === '確定登出')?.onPress;
+  if (stale) view.rerender(<SchoolSessionOwnerContext.Provider value="scope-b"><MeAiFirstScreen /></SchoolSessionOwnerContext.Provider>);
+  await act(async () => confirm?.());
+  expect(mockUnifiedPlatform!.logout).toHaveBeenCalledTimes(stale ? 0 : 1);
+  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
+  if (!stale) expect(mockUnifiedFoodCleanup).toHaveBeenCalledWith('pa-a');
 });

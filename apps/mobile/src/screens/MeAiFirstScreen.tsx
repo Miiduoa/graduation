@@ -1,4 +1,8 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
+import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
+import { clearAllFoodPendingForAccount } from '../state/foodPersistence';
+
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -132,8 +136,12 @@ export default function MeAiFirstScreen() {
   const platformReady = !!platform.session && !platform.loading && !platform.error && !platform.pendingLogout;
   const uid = auth.user?.uid;
   const profile = auth.profile?.uid === uid ? auth.profile : null;
-  const currentUid = useRef(uid);
-  currentUid.current = uid;
+  const schoolScope = useContext(SchoolSessionOwnerContext);
+  const unified = platformReady && hasAdmittedTronClassSchoolSession(auth.user, schoolScope);
+  const logoutScope = useRef({ uid, schoolScope, unified });
+  if (logoutScope.current.uid !== uid || logoutScope.current.schoolScope !== schoolScope || logoutScope.current.unified !== unified)
+    logoutScope.current = { uid, schoolScope, unified };
+  const currentLogoutScope = logoutScope.current;
   const signingOut = useRef(false);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const busy = Boolean(uid && busyUid === uid);
@@ -145,7 +153,7 @@ export default function MeAiFirstScreen() {
   // Each chip reflects a verified state; nothing is shown for an unknown or missing one.
   const statusChips = [
     uid && profile ? '學校帳號 已登入' : null,
-    platformReady ? 'Google 帳號 已連線' : null,
+    platformReady && !unified ? 'nuni 帳號 已登入' : null,
   ].filter((chip): chip is string => Boolean(chip));
   const go = (screen: string) => () => safeNavigate(navigation, screen);
   const openRow = (row: AccountRow) => () => {
@@ -161,21 +169,32 @@ export default function MeAiFirstScreen() {
   const confirmLogout = useCallback(() => {
     if (!uid || signingOut.current) return;
     const requestedUid = uid;
-    Alert.alert('登出學校帳號', '確定要登出學校帳號嗎？Google 帳號會保留登入。', [
+    const session = unified ? platform.session : null;
+    Alert.alert(unified ? '登出帳號' : '登出學校帳號', unified ? '將結束本次 nuni 與校園登入，不會解除帳號連結。' : '確定要登出學校帳號嗎？Google 帳號會保留登入。', [
       { text: '取消', style: 'cancel' },
       {
         text: '確定登出',
         style: 'destructive',
         onPress: async () => {
-          if (currentUid.current !== requestedUid || signingOut.current) return;
+          if (logoutScope.current !== currentLogoutScope || signingOut.current) return;
+          if (unified && (!session || !platform.isSessionCurrent(session.platformAccountId, session.context))) return;
           signingOut.current = true;
           setBusyUid(requestedUid);
           try {
             // An outcome only once the sign-out has actually completed; failures explain themselves.
+            if (unified && session) {
+              // The platform logout fence hides the derived school session and prevents re-admission.
+              const [result, cleanup] = await Promise.allSettled([
+                platform.logout(), clearAllFoodPendingForAccount(session.platformAccountId),
+              ]);
+              if (result.status === 'rejected') throw result.reason;
+              if (cleanup.status === 'rejected') throw cleanup.reason;
+              return; // The controller reports pending/error state; resolution alone is not success.
+            }
             const signedOut = await signOutWithWarning();
             if (signedOut) confirmSignedOut(signedOut);
           } catch {
-            if (currentUid.current === requestedUid) Alert.alert('無法登出', '請稍後重試。');
+            if (logoutScope.current === currentLogoutScope) Alert.alert('無法登出', '請稍後重試。');
           } finally {
             signingOut.current = false;
             setBusyUid((value) => (value === requestedUid ? null : value));
@@ -183,7 +202,7 @@ export default function MeAiFirstScreen() {
         },
       },
     ]);
-  }, [uid, signOutWithWarning, confirmSignedOut]);
+  }, [uid, currentLogoutScope, unified, platform, signOutWithWarning, confirmSignedOut]);
 
   return (
     <AIScreen contentContainerStyle={s.content} bottomPadding={bottomPadding} delayContentTouches={false}>
@@ -297,7 +316,7 @@ export default function MeAiFirstScreen() {
         <ActionPressable
           testID="me-school-sign-out"
           accessibilityRole="button"
-          accessibilityLabel={busy ? '正在登出…' : '登出學校帳號'}
+          accessibilityLabel={busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號'}
           accessibilityState={{ disabled: busy, busy }}
           disabled={busy}
           onPress={busy ? undefined : confirmLogout}
@@ -308,7 +327,7 @@ export default function MeAiFirstScreen() {
             pressed && !busy && s.rowPressed,
           ]}
         >
-          <Text style={s.signOutText}>{busy ? '正在登出…' : '登出學校帳號'}</Text>
+          <Text style={s.signOutText}>{busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號'}</Text>
         </ActionPressable>
       </View>
     </AIScreen>

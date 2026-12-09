@@ -248,6 +248,8 @@ test('shows the current verified school connection without requesting verificati
   );
   expect(await view.findByText('靜宜大學')).toBeTruthy();
   expect(view.getByText('學校帳號已登入・已驗證')).toBeTruthy();
+  expect(view.getByRole('button', { name: '登出帳號' })).toBeTruthy();
+  expect(view.queryByText('登出 Google 帳號')).toBeNull();
   expect(view.queryByText('學生／教師資格待確認')).toBeNull();
   expect(view.getByRole('button', { name: '申請其他學校資格' })).toBeTruthy();
   expect(view.queryByText(/沒有學校資格紀錄|學校服務需另外驗證/)).toBeNull();
