@@ -51,7 +51,7 @@ function plan(proof: ReturnType<typeof originalProof>) {
     routeToken: issueRoute(binding(), secret), task: target, recovery: proof }), ['assistant', 'plan']);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.spyOn(Date, 'now').mockReturnValue(now);
   vi.spyOn(console, 'info').mockImplementation(() => {});
   for (const [key, value] of Object.entries({ CAMPUS_BACKEND: 'nuni', CAMPUS_ASSISTANT_ENABLED: 'true',
@@ -106,6 +106,10 @@ beforeEach(() => {
     throw new Error('Unexpected synthetic transport path: ' + path);
   });
   vi.stubGlobal('fetch', fetcher);
+  // Load the real lazy handler after its environment and transport mocks are
+  // installed, so the 5-second body budget measures preview/confirm API work,
+  // without including Vite's first module transform in that operation budget.
+  await import('./handler');
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
