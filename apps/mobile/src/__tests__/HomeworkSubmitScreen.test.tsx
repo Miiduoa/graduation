@@ -878,3 +878,14 @@ describe('reviewing selected homework attachments', () => {
     expect(add()).toBeEnabled();
   });
 });
+
+test.each(['校園', '帳號'])('作業提醒在切換%s後會收起舊作業，不再讀取通知所指的課程', async change => {
+  const params = { groupId: 'course', assignmentId: 'work', fromReminder: true, sourceUid: 'alice', sourceSchoolId: 'tw-pu' };
+  const view = render(<HomeworkSubmitScreen route={{ params }} />);
+  await waitFor(() => expect(mockSource.getAssignment).toHaveBeenCalledWith('work', 'course'));
+  const reads = mockSource.getAssignment.mock.calls.length;
+  if (change === '校園') mockSchool = 'ntu'; else mockUid = 'bob';
+  view.rerender(<HomeworkSubmitScreen route={{ params }} />);
+  expect(view.getByText(/請切回收到這則作業提醒的學校帳號與校園/)).toBeTruthy();
+  expect(mockSource.getAssignment).toHaveBeenCalledTimes(reads);
+});

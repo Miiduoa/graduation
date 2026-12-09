@@ -17,7 +17,10 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
 import {
   defaultNotificationPreferences,
+  libraryDueWatchLabel,
+  libraryDueWatchDescription,
   confirmsNotificationPreferences,
+  notificationPreferencePatch,
   pickNotificationPreferences,
   quietHoursTimeKeys,
   prepareNotificationPreferencesForSave,
@@ -40,6 +43,7 @@ import { deleteTodaySenseModelCache } from '@/lib/todaySenseAgentRuntime';
 import { AccountDemoSettings } from '@/components/AccountDemoSettings';
 import { PWAInstallSettings } from '@/components/PWAInstallSettings';
 import { SiteShell } from '@/components/SiteShell';
+import { StatusView } from '@/components/ui/StatusView';
 import { NuniAccountPanel } from '@/components/NuniAccountPanel';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useToast } from '@/components/ui';
@@ -70,8 +74,15 @@ import {
   type ThemePreference,
 } from '@/lib/webPreferences';
 import { PlatformServiceControls } from './PlatformServiceControls';
-import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import {
+  PlatformAssistantPermissions,
+  usePlatformAssistantDraftPending,
+} from './PlatformAssistantPermissions';
+import { AssignmentWatchEditor } from './AssignmentWatchEditor';
+import { LectureWatchEditor } from './LectureWatchEditor';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
+import { SaveBar, saveStateOf } from './SaveBar';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -87,7 +98,8 @@ type NotificationToggleKey =
   | 'groups'
   | 'assignments'
   | 'grades'
-  | 'messages';
+  | 'messages'
+  | 'libraryDueWatch';
 
 const QUIET_HOURS_FIELDS: Record<QuietHoursTimeKey, { label: string; error: string }> = {
   quietHoursStart: { label: '開始時間', error: '請輸入完整的勿擾開始時間，例如 22:30。' },
@@ -123,11 +135,13 @@ const THEME_COLORS = [
 
 function Toggle({
   label,
+  description,
   value,
   onChange,
   disabled,
 }: {
   label: string;
+  description?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
@@ -137,6 +151,7 @@ function Toggle({
       type="button"
       role="switch"
       aria-label={label}
+      aria-description={description}
       aria-checked={value}
       disabled={disabled}
       onClick={() => onChange(!value)}
@@ -192,6 +207,36 @@ function profileDisplayName(user: User | null, form: ProfileFormState): string {
   return form.displayName.trim() || fallback;
 }
 
+type SaveScope = 'profile' | 'notifications' | 'assistant';
+
+const SAVE_SCOPE_SECTION: Record<SaveScope, Section> = {
+  profile: 'account',
+  notifications: 'notifications',
+  assistant: 'assistant',
+};
+
+function sameValues(a: object, b: object): boolean {
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  for (const key of keys) if (left[key] !== right[key]) return false;
+  return true;
+}
+
+function ChevronGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="m7.75 5.5 4.5 4.5-4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function saveLocalPreferences(prefs: StoredWebPreferences) {
   try {
     const raw = JSON.stringify(prefs);
@@ -213,7 +258,7 @@ export default function SettingsPage(props: {
   if (loading)
     return (
       <SiteShell title="設定">
-        <p role="status">確認帳號…</p>
+        <StatusView kind="loading" size="inline" title="正在確認帳號…" />
       </SiteShell>
     );
   return (
@@ -251,6 +296,9 @@ function SettingsContent({
   const signOutLock = useRef(false);
   const [profileLoadError, setProfileLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // Which explicit save ended without a verified receipt, and which were verified.
+  const [unconfirmedScope, setUnconfirmedScope] = useState<SaveScope | null>(null);
+  const [savedScopes, setSavedScopes] = useState<Partial<Record<SaveScope, boolean>>>({});
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -290,6 +338,16 @@ function SettingsContent({
   const [signingOut, setSigningOut] = useState(false);
   const assistantLock = useRef(false);
   const [profileForm, setProfileForm] = useState<ProfileFormState>(emptyProfileForm(null));
+  // The last values read back from the server; a group is dirty when its form differs.
+  const [baselines, setBaselines] = useState<{
+    profile: ProfileFormState;
+    notifications: NotificationPreferences;
+    assistant: AssistantWritePermissions;
+  }>(() => ({
+    profile: emptyProfileForm(null),
+    notifications: defaultNotificationPreferences,
+    assistant: createDefaultAssistantWritePermissions(),
+  }));
   const [generalPrefs, setGeneralPrefs] = useState(defaultWebPreferences.general);
   const [appearancePrefs, setAppearancePrefs] = useState(defaultWebPreferences.appearance);
   const [privacyPrefs, setPrivacyPrefs] = useState(defaultWebPreferences.privacy);
@@ -384,17 +442,24 @@ function SettingsContent({
           return;
         }
 
-        setProfileForm(emptyProfileForm(null));
+        const emptyProfile = emptyProfileForm(null);
+        const defaultAssistant = createDefaultAssistantWritePermissions();
+        setBaselines((current) => ({ ...current, profile: emptyProfile }));
+        setProfileForm(emptyProfile);
         notificationBaseline.current = defaultNotificationPreferences;
+        setBaselines((current) => ({ ...current, notifications: defaultNotificationPreferences }));
         setInvalidTimes([]);
         setNotificationPrefs(defaultNotificationPreferences);
-        setAssistantWritePrefs(createDefaultAssistantWritePermissions());
+        setBaselines((current) => ({ ...current, assistant: defaultAssistant }));
+        setAssistantWritePrefs(defaultAssistant);
         setLoadingProfile(false);
         return;
       }
 
       setLoadingProfile(true);
       setProfileLoadError('');
+      setUnconfirmedScope(null);
+      setSavedScopes({});
 
       try {
         if (!isFirebaseConfigured()) throw new Error('Account service is unavailable');
@@ -407,16 +472,21 @@ function SettingsContent({
         ]);
         if (!active || !isCurrent()) return;
         if (!profileDoc.exists()) throw new Error('Account profile is missing');
-        setProfileForm(emptyProfileForm(user, profileDoc.data() as UserProfile));
+        const loadedProfile = emptyProfileForm(user, profileDoc.data() as UserProfile);
+        setBaselines((current) => ({ ...current, profile: loadedProfile }));
+        setProfileForm(loadedProfile);
         const loadedPrefs = pickNotificationPreferences(
           prefsDoc.exists() ? prefsDoc.data() : defaultNotificationPreferences,
         );
         notificationBaseline.current = loadedPrefs;
+        setBaselines((current) => ({ ...current, notifications: loadedPrefs }));
         setInvalidTimes([]);
         setNotificationPrefs(loadedPrefs);
-        setAssistantWritePrefs(
-          normalizeAssistantWritePermissions(assistantDoc.exists() ? assistantDoc.data() : null),
+        const loadedAssistant = normalizeAssistantWritePermissions(
+          assistantDoc.exists() ? assistantDoc.data() : null,
         );
+        setBaselines((current) => ({ ...current, assistant: loadedAssistant }));
+        setAssistantWritePrefs(loadedAssistant);
       } catch (loadError) {
         if (!active) {
           return;
@@ -424,11 +494,16 @@ function SettingsContent({
 
         console.error('Failed to load settings data:', loadError);
         setProfileLoadError('暫時無法讀取帳號設定。重新讀取成功後才能儲存變更。');
-        setProfileForm(emptyProfileForm(user));
+        const fallbackProfile = emptyProfileForm(user);
+        const fallbackAssistant = createDefaultAssistantWritePermissions();
+        setBaselines((current) => ({ ...current, profile: fallbackProfile }));
+        setProfileForm(fallbackProfile);
         notificationBaseline.current = defaultNotificationPreferences;
+        setBaselines((current) => ({ ...current, notifications: defaultNotificationPreferences }));
         setInvalidTimes([]);
         setNotificationPrefs(defaultNotificationPreferences);
-        setAssistantWritePrefs(createDefaultAssistantWritePermissions());
+        setBaselines((current) => ({ ...current, assistant: fallbackAssistant }));
+        setAssistantWritePrefs(fallbackAssistant);
       } finally {
         if (active) {
           setLoadingProfile(false);
@@ -449,6 +524,44 @@ function SettingsContent({
   );
   const cloudEnabled =
     Boolean(user) && isFirebaseConfigured() && !loadingProfile && !profileLoadError && !signingOut;
+  const dirty: Record<SaveScope, boolean> = {
+    profile: Boolean(user) && !sameValues(profileForm, baselines.profile),
+    notifications: Boolean(user) && !sameValues(notificationPrefs, baselines.notifications),
+    assistant: Boolean(user) && !sameValues(assistantWritePrefs, baselines.assistant),
+  };
+  // The Google editor unmounts with its section; its draft is tracked outside it.
+  const platformDraftPending = usePlatformAssistantDraftPending();
+  const sectionDirty: Partial<Record<Section, boolean>> = {
+    account: dirty.profile,
+    notifications: dirty.notifications,
+    assistant: dirty.assistant || platformDraftPending,
+  };
+  const anyDirty = Object.values(sectionDirty).some(Boolean);
+  const saveState = (scope: SaveScope, saving: boolean) =>
+    saveStateOf({
+      saving,
+      unconfirmed: unconfirmedScope === scope,
+      dirty: dirty[scope],
+      saved: Boolean(savedScopes[scope]),
+    });
+  const markSaved = (scope: SaveScope) =>
+    setSavedScopes((previous) => ({ ...previous, [scope]: true }));
+  const markUnconfirmed = (scope: SaveScope, message: string) => {
+    setProfileLoadError(message);
+    setUnconfirmedScope(scope);
+    setSavedScopes((previous) => ({ ...previous, [scope]: false }));
+  };
+  const reloadAccountSettings = () => setLoadAttempt((value) => value + 1);
+  // Unsaved drafts survive switching sections; warn before leaving the page.
+  useEffect(() => {
+    if (!anyDirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [anyDirty]);
 
   const updateProfileField = (field: keyof ProfileFormState, value: string) => {
     setProfileForm((prev) => ({ ...prev, [field]: value }));
@@ -490,7 +603,10 @@ function SettingsContent({
       return;
     }
     notificationLock.current = true;
-    const expected = prepared.preferences;
+    const expected = notificationPreferencePatch(
+      prepared.preferences,
+      prepared.preferences.libraryDueWatch !== notificationBaseline.current?.libraryDueWatch,
+    );
     setInvalidTimes([]);
     setSavingNotifications(true);
 
@@ -504,14 +620,15 @@ function SettingsContent({
       const receipt = saved.exists() ? saved.data() : null;
       if (!confirmsNotificationPreferences(receipt, expected))
         throw new Error('Notification settings were not confirmed');
-      notificationBaseline.current = expected;
-      setNotificationPrefs(expected);
-      success('通知設定已同步');
+      const confirmed = pickNotificationPreferences(receipt);
+      notificationBaseline.current = confirmed;
+      setBaselines((current) => ({ ...current, notifications: confirmed }));
+      setNotificationPrefs(confirmed);
+      markSaved('notifications');
     } catch (saveError) {
       console.error('Failed to save notification settings:', saveError);
       if (isCurrent()) {
-        setProfileLoadError('通知設定的儲存結果尚未確認。請重新讀取後檢查。');
-        error('通知設定尚未確認', '請重新讀取後檢查，不會自動重送');
+        markUnconfirmed('notifications', '通知設定的儲存結果尚未確認。請重新讀取後檢查。');
       }
     } finally {
       notificationLock.current = false;
@@ -555,12 +672,13 @@ function SettingsContent({
         JSON.stringify(actual) !== JSON.stringify(normalizeAssistantWritePermissions(expected))
       )
         throw new Error('Assistant permission settings were not confirmed');
-      success('助理權限已同步');
+      setBaselines((current) => ({ ...current, assistant: actual }));
+      setAssistantWritePrefs(actual);
+      markSaved('assistant');
     } catch (saveError) {
       console.error('Failed to save assistant permissions:', saveError);
       if (isCurrent()) {
-        setProfileLoadError('助理權限的儲存結果尚未確認。請重新讀取後檢查。');
-        error('助理權限尚未確認', '請重新讀取後檢查，不會自動重送');
+        markUnconfirmed('assistant', '助理權限的儲存結果尚未確認。請重新讀取後檢查。');
       }
     } finally {
       assistantLock.current = false;
@@ -608,13 +726,14 @@ function SettingsContent({
         Object.entries(expected).some(([key, value]) => saved.data()[key] !== value)
       )
         throw new Error('Profile changes were not confirmed');
-      setProfileForm(emptyProfileForm(user, saved.data() as UserProfile));
-      success('個人資料已更新');
+      const savedProfile = emptyProfileForm(user, saved.data() as UserProfile);
+      setBaselines((current) => ({ ...current, profile: savedProfile }));
+      setProfileForm(savedProfile);
+      markSaved('profile');
     } catch (saveError) {
       console.error('Failed to save profile:', saveError);
       if (isCurrent()) {
-        setProfileLoadError('個人資料的儲存結果尚未確認。請重新讀取後檢查。');
-        error('個人資料尚未確認', '請重新讀取後檢查，不會自動重送');
+        markUnconfirmed('profile', '個人資料的儲存結果尚未確認。請重新讀取後檢查。');
       }
     } finally {
       profileLock.current = false;
@@ -657,7 +776,7 @@ function SettingsContent({
     return (
       <div className={styles.stack}>
         <SectionHeading title="一般設定" />
-        <section className={styles.group} aria-label="校園與語言">
+        <section className={styles.group} aria-label="語言與外觀">
           <SettingRow title="介面語言">
             <span className={styles.value}>繁體中文</span>
           </SettingRow>
@@ -673,13 +792,21 @@ function SettingsContent({
             服務資訊
           </h3>
           <div className={styles.group}>
-            <Link href={`/terms${schoolSearch}`} className={styles.linkRow}>
+            <Link
+              href={`/terms${schoolSearch}`}
+              className={styles.linkRow}
+              transitionTypes={['nav-forward']}
+            >
               <strong>服務條款</strong>
-              <span aria-hidden="true">↗</span>
+              <ChevronGlyph />
             </Link>
-            <Link href={`/privacy${schoolSearch}`} className={styles.linkRow}>
+            <Link
+              href={`/privacy${schoolSearch}`}
+              className={styles.linkRow}
+              transitionTypes={['nav-forward']}
+            >
               <strong>隱私政策</strong>
-              <span aria-hidden="true">↗</span>
+              <ChevronGlyph />
             </Link>
           </div>
         </section>
@@ -696,6 +823,7 @@ function SettingsContent({
           {nuni.loading || nuni.pendingLogout || nuni.error ? null : nuni.session ? (
             <section className={styles.notice}>
               <h3>課程通知尚未提供偏好設定</h3>
+              <p>你已登入課程空間。目前請直接到課程查看作業、測驗與老師回饋。</p>
               <Link href="/classroom" className="btn primary">
                 前往課程查看更新
               </Link>
@@ -703,6 +831,7 @@ function SettingsContent({
           ) : (
             <section className={styles.notice}>
               <h3>登入後查看通知</h3>
+              <p>課程更新與學校通知使用各自的帳號。外觀設定不需要登入。</p>
               <Link href={loginHref(settingsReturn)} className="btn primary">
                 登入課程空間
               </Link>
@@ -711,6 +840,7 @@ function SettingsContent({
           {schoolLoginReady ? (
             <section className={styles.notice}>
               <h3>學校通知</h3>
+              <p>連線學校帳號後，可以調整學校公告、成績與校園訊息的通知偏好。</p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
                 連線學校帳號
               </Link>
@@ -721,6 +851,7 @@ function SettingsContent({
     const notificationRows: Array<{
       key: NotificationToggleKey;
       title: string;
+      description?: string;
     }> = [
       { key: 'announcements', title: '公告' },
       { key: 'events', title: '活動' },
@@ -728,6 +859,7 @@ function SettingsContent({
       { key: 'assignments', title: '作業' },
       { key: 'grades', title: '成績' },
       { key: 'messages', title: '訊息' },
+      { key: 'libraryDueWatch', title: libraryDueWatchLabel, description: libraryDueWatchDescription },
     ];
     return (
       <div className={styles.stack}>
@@ -735,6 +867,7 @@ function SettingsContent({
         {!user && (
           <div className={styles.notice}>
             <h3>登入後設定通知</h3>
+            <p>通知偏好會跟著帳號保留。</p>
             <Link href={`/login${schoolSearch}`} className="btn primary">
               前往登入
             </Link>
@@ -747,7 +880,10 @@ function SettingsContent({
           </div>
         )}
         <div className={styles.group}>
-          <SettingRow title="推播通知">
+          <SettingRow
+            title="推播通知"
+            subtitle="接收推播需開啟裝置的通知權限。"
+          >
             <Toggle
               label="推播通知"
               disabled={!cloudEnabled || savingNotifications}
@@ -767,7 +903,7 @@ function SettingsContent({
               </h3>
               <div className={styles.group}>
                 {notificationRows.map((row) => (
-                  <SettingRow key={row.key} title={row.title}>
+                  <SettingRow key={row.key} title={row.title} subtitle={row.description}>
                     <Toggle
                       label={row.title}
                       disabled={!cloudEnabled || savingNotifications}
@@ -834,19 +970,45 @@ function SettingsContent({
                   );
                 })}
               </div>
+              <p className={styles.groupNote}>依通知服務使用的台北時間（UTC+8）計算。</p>
             </section>
           </>
         )}
-        <div className={styles.actions}>
+        <SaveBar
+          id="notification-save-status"
+          state={saveState('notifications', savingNotifications)}
+          detail="請重新讀取後檢查，不會自動重送。"
+          verify={{ label: '重新讀取帳號設定', onClick: reloadAccountSettings, disabled: loadingProfile }}
+        >
           <button
             type="button"
             className="btn primary"
+            aria-describedby="notification-save-status"
             disabled={!cloudEnabled || savingNotifications}
             onClick={handleSaveNotifications}
           >
             {savingNotifications ? '儲存中…' : '儲存通知設定'}
           </button>
-        </div>
+        </SaveBar>
+        {cloudEnabled && (
+          <div id="announcement-topics">
+            <AnnouncementTopicEditor uid={user.uid} schoolId={selection?.selectedSchoolId ?? ''} />
+          </div>
+        )}
+        {cloudEnabled && (
+          <section id="watch-rules" className={styles.stack} aria-labelledby="watch-rules-title">
+            <div className={styles.sectionHeading}>
+              <h2 id="watch-rules-title">我的提醒條件</h2>
+              <p>講座與未交作業可分開設定，修改只作用在選定規則。</p>
+            </div>
+            <div id="lecture-watch">
+              <LectureWatchEditor schoolId={selection?.selectedSchoolId ?? ''} />
+            </div>
+            <div id="assignment-due-watch">
+              <AssignmentWatchEditor schoolId={selection?.selectedSchoolId ?? ''} />
+            </div>
+          </section>
+        )}
       </div>
     );
   }
@@ -861,41 +1023,61 @@ function SettingsContent({
         <SectionHeading title="助理權限" />
         {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
-        {user && <>
-        {user && !isFirebaseConfigured() && (
-          <div className={styles.notice} role="status">
-            <h3>目前無法連線帳號服務</h3>
-            <p>連線恢復後才能讀取與儲存助理權限。</p>
-          </div>
+        {user && (
+          <section className={styles.stack} aria-labelledby="assistant-write-permissions">
+            <div className={styles.sectionHeading}>
+              <h3 className={styles.groupHeading} id="assistant-write-permissions">
+                校內助理寫入動作
+              </h3>
+            </div>
+            <details className={styles.learnMore}>
+              <summary>了解更多</summary>
+              <p>
+                規劃與執行階段都會檢查；關閉後助理不會提出對應確認卡，直接呼叫也會被擋下。學餐頁一般下單不受「餐廳下單」開關影響。若仍看到舊確認卡，送出時會顯示權限說明並引導至此頁。
+              </p>
+            </details>
+            {!isFirebaseConfigured() && (
+              <div className={styles.notice} role="status">
+                <h3>目前無法連線帳號服務</h3>
+                <p>連線恢復後才能讀取與儲存助理權限。</p>
+              </div>
+            )}
+            <div className={styles.group}>
+              {ASSISTANT_WRITE_PERMISSION_DEFINITIONS.map((row) => (
+                <SettingRow key={row.key} title={row.label}>
+                  <Toggle
+                    label={row.label}
+                    description={row.description}
+                    disabled={!cloudEnabled || savingAssistantPermissions}
+                    value={assistantWritePrefs[row.key]}
+                    onChange={(value) => updateAssistantPermission(row.key, value)}
+                  />
+                </SettingRow>
+              ))}
+            </div>
+            <SaveBar
+              id="assistant-save-status"
+              state={saveState('assistant', savingAssistantPermissions)}
+              idleText="儲存到目前的學校帳號。"
+              detail="請重新讀取後檢查，不會自動重送。"
+              verify={{
+                label: '重新讀取帳號設定',
+                onClick: reloadAccountSettings,
+                disabled: loadingProfile,
+              }}
+            >
+              <button
+                type="button"
+                className="btn primary"
+                aria-describedby="assistant-save-status"
+                disabled={!cloudEnabled || savingAssistantPermissions}
+                onClick={() => void handleSaveAssistantPermissions()}
+              >
+                {savingAssistantPermissions ? '儲存中…' : '儲存助理權限'}
+              </button>
+            </SaveBar>
+          </section>
         )}
-        <section aria-labelledby="assistant-write-permissions">
-          <h3 className={styles.groupHeading} id="assistant-write-permissions">
-            校內助理寫入動作
-          </h3>
-          <div className={styles.group}>
-            {ASSISTANT_WRITE_PERMISSION_DEFINITIONS.map((row) => (
-              <SettingRow key={row.key} title={row.label}>
-                <Toggle
-                  label={row.label}
-                  disabled={!cloudEnabled || savingAssistantPermissions}
-                  value={assistantWritePrefs[row.key]}
-                  onChange={(value) => updateAssistantPermission(row.key, value)}
-                />
-              </SettingRow>
-            ))}
-          </div>
-        </section>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!cloudEnabled || savingAssistantPermissions}
-            onClick={() => void handleSaveAssistantPermissions()}
-          >
-            {savingAssistantPermissions ? '儲存中…' : '儲存助理權限'}
-          </button>
-        </div>
-        </>}
       </div>
     );
   }
@@ -1023,13 +1205,28 @@ function SettingsContent({
       <div className={styles.stack}>
         <SectionHeading title="隱私與個人資料" />
         <div className={styles.group}>
-          <SettingRow title="個人資料">
+          <SettingRow
+            title="個人資料"
+            subtitle="自行填寫的資料無法作為校籍證明。"
+          >
             <button type="button" className="btn" onClick={() => openSection('account')}>
               查看資料
             </button>
           </SettingRow>
+          <SettingRow
+            title="課程與訊息"
+            subtitle="個人頁的公開範圍無法調整。"
+          >
+            <span className={styles.value}>依成員資格</span>
+          </SettingRow>
+          <SettingRow title="外觀偏好">
+            <span className={styles.value}>僅存於此瀏覽器</span>
+          </SettingRow>
           {agentModelInstalled ? (
-            <SettingRow title="裝置端模型">
+            <SettingRow
+              title="裝置端模型"
+              subtitle="刪除後將改用規則排序。"
+            >
               <button
                 type="button"
                 className="btn"
@@ -1069,13 +1266,16 @@ function SettingsContent({
     if (signingOut)
       return (
         <div className={styles.stack} role="status">
-          <SectionHeading title="正在登出帳號…" />
+          <SectionHeading title="正在登出帳號…">
+            正在結束此瀏覽器的登入，帳號資料已隱藏。
+          </SectionHeading>
         </div>
       );
     const logoutControl = (user || nuni.session || nuni.pendingLogout) && (
       <div className={styles.signOut}>
         <div>
           <h3>登出此瀏覽器</h3>
+          <p>結束目前的課程空間與學校帳號登入。</p>
         </div>
         <button
           type="button"
@@ -1095,6 +1295,7 @@ function SettingsContent({
           {!nuni.loading && !nuni.pendingLogout && !nuni.error && !nuni.session && (
             <section className={styles.notice}>
               <h3>登入課程空間</h3>
+              <p>登入後可開啟已加入的課程、作業與課堂回饋。你也可以先調整外觀。</p>
               <Link href={loginHref(settingsReturn)} className="btn primary">
                 登入課程空間
               </Link>
@@ -1103,6 +1304,9 @@ function SettingsContent({
           {schoolLoginReady ? (
             <section className={styles.notice}>
               <h3>校園個人資料</h3>
+              <p>
+                學校帳號尚未連線。連線後可查看與編輯校園個人資料；填寫學號或系所不會取得學校權限。
+              </p>
               <Link href={schoolLoginHref(settingsReturn)} className="btn">
                 連線學校帳號
               </Link>
@@ -1132,7 +1336,7 @@ function SettingsContent({
           </span>
           <div>
             <h3>{currentDisplayName}</h3>
-            {user?.email ? <p>{user.email}</p> : null}
+            <p>{user?.email ?? '登入後可管理個人資料'}</p>
           </div>
           <span className={styles.accountStatus}>
             {signingOut ? '正在登出' : cloudEnabled ? '資料已讀取' : user ? '等待讀取資料' : '訪客'}
@@ -1141,6 +1345,7 @@ function SettingsContent({
         {!user && (
           <div className={styles.notice}>
             <h3>登入後可編輯個人資料</h3>
+            <p>你可以先調整外觀；登入後再編輯個人資料與通知設定。</p>
             <Link href={`/login${schoolSearch}`} className="btn primary">
               前往登入
             </Link>
@@ -1160,6 +1365,9 @@ function SettingsContent({
         >
           <div>
             <h3 className={styles.groupHeading}>個人資料</h3>
+            <p className={styles.description}>
+              學號、系所與年級是你提供的資料；課程與成績仍以學校紀錄為準。
+            </p>
           </div>
           <div className={styles.fields}>
             <label className={styles.field}>
@@ -1230,11 +1438,21 @@ function SettingsContent({
               placeholder="分享你的興趣或目前在做的事（選填）"
             />
           </label>
-          <div className={styles.actions}>
-            <button type="submit" className="btn primary" disabled={!cloudEnabled || savingProfile}>
+          <SaveBar
+            id="profile-save-status"
+            state={saveState('profile', savingProfile)}
+            detail="請重新讀取後檢查，不會自動重送。"
+            verify={{ label: '重新讀取帳號設定', onClick: reloadAccountSettings, disabled: loadingProfile }}
+          >
+            <button
+              type="submit"
+              className="btn primary"
+              aria-describedby="profile-save-status"
+              disabled={!cloudEnabled || savingProfile}
+            >
               {savingProfile ? '儲存中…' : '儲存資料'}
             </button>
-          </div>
+          </SaveBar>
         </form>
         {logoutControl}
       </div>
@@ -1289,19 +1507,28 @@ function SettingsContent({
                 data-section={section.id}
                 type="button"
                 aria-label={section.label}
+                aria-describedby={sectionDirty[section.id] ? 'settings-unsaved-note' : undefined}
                 aria-current={activeSection === section.id ? 'page' : undefined}
                 aria-controls="settings-section"
                 onClick={() => navigateSettingsSection(section.id)}
               >
                 <strong>{section.label}</strong>
+                {sectionDirty[section.id] && (
+                  <span className={styles.navDirty} aria-hidden="true" title="有未儲存的變更" />
+                )}
               </button>
             ))}
           </nav>
+          {/* Read with a category that holds unsaved changes (the dot is decorative). */}
+          <span id="settings-unsaved-note" hidden>
+            有未儲存的變更
+          </span>
           <Link
             className={styles.profileLink}
             href={campusServiceHref('/profile', campusSearch)}
+            transitionTypes={['nav-back']}
           >
-            返回個人資料 <span aria-hidden="true">↗</span>
+            <span aria-hidden="true">←</span> 返回個人資料
           </Link>
         </aside>
         <div
@@ -1317,14 +1544,17 @@ function SettingsContent({
               此瀏覽器無法儲存外觀設定，這次調整只會保留到關閉頁面。
             </p>
           )}
-          {profileLoadError && (
-            <section className={styles.notice} role="alert">
-              <p>{profileLoadError}</p>
-              <button className="btn" onClick={() => setLoadAttempt((value) => value + 1)}>
-                重新讀取帳號設定
-              </button>
-            </section>
-          )}
+          {/* An unconfirmed save is reported beside its own save button; other
+              sections (and a failed read) explain here why writes are paused. */}
+          {profileLoadError &&
+            !(unconfirmedScope && SAVE_SCOPE_SECTION[unconfirmedScope] === activeSection) && (
+              <section className={styles.notice} role="alert">
+                <p>{profileLoadError}</p>
+                <button className="btn" onClick={reloadAccountSettings}>
+                  重新讀取帳號設定
+                </button>
+              </section>
+            )}
           {contentMap[activeSection]()}
           {activeSection === 'platform' ? <AccountDemoSettings /> : null}
         </div>

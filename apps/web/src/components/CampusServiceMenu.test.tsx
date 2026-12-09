@@ -1,10 +1,12 @@
 import { directoryStorageFailures, rejectDirectoryStorage } from '@/test/directoryStorageFailures';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampusServiceMenu } from './CampusServiceMenu';
 import { AppHeader } from './AppHeader';
 import { visibleCampusServices } from '@/lib/campusServices';
+import { AssistantWorkspaceContext } from './AssistantWorkspaceContext';
 
 const navigation = vi.hoisted(() => ({ pathname: '/map', search: '' }));
 const auth = vi.hoisted(() => ({
@@ -205,6 +207,7 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '成績回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: '校方課程' }).getAttribute('href')).toBe(
     '/school-courses',
   );
@@ -220,6 +223,31 @@ it('retains all existing services and search while adding a separate classroom e
   expect(routes).toContain('/leave');
   expect(routes).toContain('/leave/review');
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length + 1);
+});
+
+it('hides the TronClass connect entry when the workspace is off', () => {
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <CampusServiceMenu />
+    </TronClassConnectProvider>,
+  );
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
+  expandAllServices();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <CampusServiceMenu />
+    </TronClassConnectProvider>,
+  );
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
+  expandAllServices();
+  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+    '/tronclass',
+  );
+  expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices(false, true).length + 1);
 });
 
 it('preserves school context without copying unrelated session or return parameters', () => {
@@ -1120,4 +1148,103 @@ it('retains page focus when a delayed open toggle arrives after restoring the di
     '借書',
   );
   expect(document.activeElement).toBe(page);
+});
+
+describe('asking nuni from the service search', () => {
+  function workspaceWith(requestEntry: (entry: { prompt: string; schoolId?: string | null }) => boolean) {
+    return {
+      open: false,
+      hasStarted: false,
+      paused: false,
+      draft: '',
+      setDraft: vi.fn(),
+      openWorkspace: vi.fn(),
+      requestEntry: vi.fn(requestEntry),
+      minimize: vi.fn(),
+      scopeKey: 'guest',
+      identityKey: 'guest',
+    };
+  }
+
+  it('offers the typed words as a draft question after the services, never as a sent one', () => {
+    navigation.search = 'schoolId=nthu&campus=nthu';
+    const workspace = workspaceWith(() => true);
+    render(
+      <AssistantWorkspaceContext.Provider value={workspace}>
+        <CampusServiceMenu />
+      </AssistantWorkspaceContext.Provider>,
+    );
+    const menu = screen.getByText('搜尋與所有服務').closest('details')!;
+    menu.open = true;
+    const search = screen.getByRole('searchbox', { name: '搜尋服務' });
+    expect(screen.queryByRole('link', { name: /^問 nuni/ })).toBeNull();
+    fireEvent.change(search, { target: { value: ' 借書 ' } });
+    // The services stay first; the count only covers services.
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: '圖書館' }));
+    expect(screen.getByRole('status').textContent).toBe('找到 1 項服務');
+    const ask = screen.getByRole('link', { name: '問 nuni「借書」' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(ask);
+    expect(document.getElementById(ask.getAttribute('aria-describedby')!)?.textContent).toBe(
+      '會放進助理的問題欄，不會自動送出。',
+    );
+    const fallback = new URL(ask.getAttribute('href')!, 'https://campus.example');
+    expect(fallback.pathname).toBe('/ai-assistant');
+    expect(Object.fromEntries(fallback.searchParams)).toEqual({
+      q: '借書',
+      schoolId: 'nthu',
+      campus: 'nthu',
+    });
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      ask.dispatchEvent(click);
+    });
+    expect(workspace.requestEntry).toHaveBeenCalledTimes(1);
+    expect(workspace.requestEntry).toHaveBeenCalledWith({ prompt: '借書', schoolId: 'nthu' });
+    expect(click.defaultPrevented).toBe(true);
+    expect(menu.open).toBe(false);
+    expect((search as HTMLInputElement).value).toBe('');
+    // The row is gone; focus waits on the menu trigger, where closing the assistant returns.
+    expect(document.activeElement).toBe(menu.querySelector('summary'));
+  });
+
+  it('falls back to the assistant page, which also only fills in the question', () => {
+    const workspace = workspaceWith(() => false);
+    render(
+      <AssistantWorkspaceContext.Provider value={workspace}>
+        <CampusServiceMenu />
+      </AssistantWorkspaceContext.Provider>,
+    );
+    const menu = screen.getByText('搜尋與所有服務').closest('details')!;
+    menu.open = true;
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
+      target: { value: '找不到的服務也可以問' },
+    });
+    expect(screen.getByRole('heading', { name: '沒有符合的服務' })).toBeTruthy();
+    const ask = screen.getByRole('link', { name: '問 nuni「找不到的服務也可以問」' });
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      ask.dispatchEvent(click);
+    });
+    expect(workspace.requestEntry).toHaveBeenCalledTimes(1);
+    // Not handled in place: the link navigates to the prefilled assistant page.
+    expect(click.defaultPrevented).toBe(false);
+  });
+
+  it('writes the shortcut the way this device does', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const view = render(<CampusServiceMenu />);
+    const summary = screen.getByText('搜尋與所有服務').closest('summary')!;
+    expect(summary.querySelector('kbd')?.textContent).toBe('⌘K');
+    expect(summary.getAttribute('aria-keyshortcuts')).toBe('Control+k Meta+k');
+    view.unmount();
+    platform.mockReturnValue('Win32');
+    render(<CampusServiceMenu />);
+    expect(
+      screen.getByText('搜尋與所有服務').closest('summary')!.querySelector('kbd')?.textContent,
+    ).toBe('Ctrl K');
+    platform.mockRestore();
+  });
 });

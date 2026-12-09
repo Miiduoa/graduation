@@ -20,6 +20,62 @@ it('reads server-owned memories once per answer and only inserts quoted user dat
   await context('下一步', signal()); expect(read).toHaveBeenCalledOnce();
   expect(read).toHaveBeenCalledWith(awarenessAlice);
 });
+
+it.each([
+  '查我的課表，不讀取帳號記憶。',
+  '不讀取我的帳號資料。',
+  '這次只讀取公開校園資料。',
+  '請查靜宜大學圖書館的位置與公開服務連結。這次只讀取公開校園資料，不讀取個人課表、訂單或帳號記憶。',
+  '查圖書館，不讀取個人課表、作業、訂單、帳號記憶。',
+  '不讀取課表、帳號記憶或研究紀錄，請查圖書館。',
+  '不讀取帳號記憶。\n請查圖書館。',
+  '這次只讀取公開校園資料。\n請查課表。',
+  '翻譯「不讀取帳號記憶」這句話。',
+  '假設我說不讀取帳號記憶，這代表什麼？',
+])('does not read account memory for a bounded read restriction: %s', async question => {
+  const read = vi.fn().mockResolvedValue(awarenessSnapshot());
+  const context = createSavedMemoryContext(awarenessAlice, read);
+
+  expect(await context(question, signal())).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it.each([
+  '不讀取帳號記憶。',
+  '不讀取帳號資料。',
+  '這次只讀取公開校園資料。',
+])('does not reuse cached memory after this request declines it: %s', async question => {
+  const snapshot = awarenessSnapshot();
+  snapshot.memories[0].text = 'SYNTHETIC_ACCOUNT_MEMORY';
+  const read = vi.fn().mockResolvedValue(snapshot);
+  const context = createSavedMemoryContext(awarenessAlice, read);
+
+  expect((await context('請參考我的帳號記憶。', signal()))?.content).toContain('SYNTHETIC_ACCOUNT_MEMORY');
+  expect(await context(question, signal())).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it('keeps a denied invocation from initializing or poisoning the normal memory cache', async () => {
+  const read = vi.fn().mockResolvedValue(awarenessSnapshot());
+  const context = createSavedMemoryContext(awarenessAlice, read);
+
+  expect(await context('不讀取帳號記憶。', signal())).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  expect((await context('請參考我的帳號記憶。', signal()))?.content).toContain('explicit-account-memory');
+  expect((await context('幫我安排讀書。', signal()))?.content).toContain('explicit-account-memory');
+  expect(read).toHaveBeenCalledExactlyOnceWith(awarenessAlice);
+});
+
+it('preserves cancellation before a memory opt-out can return', async () => {
+  const read = vi.fn().mockResolvedValue(awarenessSnapshot());
+  const context = createSavedMemoryContext(awarenessAlice, read);
+  const controller = new AbortController();
+  controller.abort();
+
+  await expect(context('不讀取帳號記憶。', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  expect(read).not.toHaveBeenCalled();
+});
+
 it('rejects a foreign owner snapshot and omits unavailable optional memory', async () => {
   const foreign = createSavedMemoryContext(awarenessAlice, async () => awarenessSnapshot(awarenessBob));
   expect(await foreign('你好', signal())).toBeNull();

@@ -7,8 +7,11 @@ import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from './TronClassConnectProvider';
+import { Skeleton } from './ui/Skeleton';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
+  directoryServiceStatus,
   secondaryCampusServices,
   type CampusService,
 } from '@/lib/campusServices';
@@ -105,10 +108,17 @@ function focusServiceRow(directory: HTMLElement | null, serviceHref: string) {
   return target;
 }
 
+function serviceAccessDescription(service: CampusService) {
+  const { access, notes } = directoryServiceStatus(service);
+  const parts = [...notes, access].filter(Boolean);
+  return parts.length ? parts.join('，') : undefined;
+}
+
 function ServiceRow({
   service,
   scope,
   schoolLmsEnabled,
+  tronClassConnectEnabled,
   showChildren,
   publicOnly,
   onVisit,
@@ -117,6 +127,7 @@ function ServiceRow({
   service: CampusService;
   scope: string;
   schoolLmsEnabled: boolean;
+  tronClassConnectEnabled: boolean;
   showChildren: boolean;
   publicOnly: boolean;
   onVisit: (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
@@ -125,12 +136,10 @@ function ServiceRow({
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
   const children = showChildren
-    ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
+    ? secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
       )
     : [];
-  // A row is just the service name. Sign-in or availability is handled by the
-  // service page itself, so no per-row caption is rendered here.
   return (
     <li className={styles.serviceRow}>
       <Link
@@ -138,7 +147,7 @@ function ServiceRow({
         href={campusServiceHref(service.href, scope)}
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
-        aria-labelledby={`${id}-name`}
+        aria-description={serviceAccessDescription(service)}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -161,6 +170,7 @@ function ServiceRow({
                   href={campusServiceHref(child.href, scope)}
                   data-service-href={child.href}
                   onClick={(event) => onVisit(event, child.href)}
+                  aria-description={serviceAccessDescription(child)}
                 >
                   <span>{child.name}</span>
                   <CampusIcon name="arrow" size={16} />
@@ -175,10 +185,17 @@ function ServiceRow({
   );
 }
 
-export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
+export function ServiceDirectory({
+  journey,
+}: {
+  journey: ServiceJourney;
+  introduction?: string;
+  recommendedHref?: string;
+}) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const scope = useCampusNavigationSearch(params);
   const visit = useDirectoryVisit();
   const id = useId();
@@ -229,7 +246,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
     return () => window.removeEventListener('popstate', restoreHistoryFilters);
   }, [journey]);
   const groups = SERVICE_JOURNEY_GROUPS[journey];
-  const matches = journeyServices(journey, filters, schoolLmsEnabled);
+  const matches = journeyServices(journey, filters, schoolLmsEnabled, tronClassConnectEnabled);
   const filtering = Boolean(filters.query.trim() || filters.group !== 'all' || filters.publicOnly);
   const searching = Boolean(filters.query.trim());
   const resultsId = `${journey}-service-results`;
@@ -288,7 +305,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
       return () => window.cancelAnimationFrame(frame);
     }
     publishDirectoryReturn(null);
-  }, [historyReturn, journey, queryString, schoolLmsEnabled, scope, visit]);
+  }, [historyReturn, journey, queryString, schoolLmsEnabled, tronClassConnectEnabled, scope, visit]);
 
   function rememberReturn(event: MouseEvent<HTMLAnchorElement>, serviceHref: string) {
     if (
@@ -365,6 +382,11 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
     }
   }
 
+  function resetFilters() {
+    updateFilters({ query: '', group: 'all' });
+    search.current?.focus();
+  }
+
   function broadenResults() {
     updateFilters(
       filters.group !== 'all' ? { ...filters, group: 'all' } : { ...filters, query: '' },
@@ -393,6 +415,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
           service={service}
           scope={scope}
           schoolLmsEnabled={schoolLmsEnabled}
+          tronClassConnectEnabled={tronClassConnectEnabled}
           showChildren={!searching}
           publicOnly={Boolean(filters.publicOnly)}
           onVisit={rememberReturn}
@@ -476,6 +499,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
                 ref={group.id === 'all' ? allCategories : undefined}
                 type="button"
                 aria-pressed={filters.group === group.id}
+                aria-label={group.label}
                 aria-controls={resultsId}
                 onClick={() => updateFilters({ ...filters, group: group.id })}
               >
@@ -484,7 +508,7 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
             ))}
           </div>
         </div>
-        {(searching || filters.publicOnly) && (
+        {filtering && (
           <div className={styles.activeFilters} role="group" aria-label="目前篩選條件">
             {searching && (
               <button
@@ -495,6 +519,18 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
                 onClick={() => removeFilter('query')}
               >
                 <span>「{filters.query.trim()}」</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+            {filters.group !== 'all' && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label={`移除分類「${groups.find((group) => group.id === filters.group)?.label}」`}
+                aria-controls={resultsId}
+                onClick={() => removeFilter('group')}
+              >
+                <span>{groups.find((group) => group.id === filters.group)?.label}</span>
                 <span className={styles.removeFilter} aria-hidden="true">×</span>
               </button>
             )}
@@ -515,33 +551,32 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
       </div>
 
       <section id={resultsId} aria-label="服務搜尋結果">
-        {/* The heading stays as the search target for keyboard and screen-reader
-            users; it is only shown while a search or the visitor filter is active. */}
-        <div
-          className={
-            searching || filters.publicOnly
-              ? `${styles.sectionHeading} ${styles.resultsHeading}`
-              : styles.visuallyHidden
-          }
-        >
-          <h2
-            ref={resultsHeading}
-            id={`${id}-results-title`}
-            tabIndex={-1}
-            className={styles.resultsTitle}
-            aria-describedby={`${id}-results-count`}
-          >
-            {resultsTitle}
-          </h2>
-          <p
-            id={`${id}-results-count`}
-            className={styles.resultCount}
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {filtering ? '找到' : '共'} {matches.length} 項服務
-          </p>
+        <div className={`${styles.sectionHeading} ${styles.resultsHeading}`}>
+          <div className={styles.resultsSummary}>
+            <h2
+              ref={resultsHeading}
+              id={`${id}-results-title`}
+              tabIndex={-1}
+              className={styles.resultsTitle}
+              aria-describedby={`${id}-results-count`}
+            >
+              {resultsTitle}
+            </h2>
+            <p
+              id={`${id}-results-count`}
+              className={styles.resultCount}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {filtering ? '找到' : '共'} {matches.length} 項服務
+            </p>
+          </div>
+          {filtering && (
+            <button type="button" className={styles.resetFilters} onClick={resetFilters}>
+              顯示全部服務
+            </button>
+          )}
         </div>
         {filtering ? (
           <>
@@ -604,6 +639,47 @@ export function ServiceDirectory({ journey }: { journey: ServiceJourney }) {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+/** Same shape as the loaded directory: search, category chips, then grouped rows. */
+export function ServiceDirectorySkeleton({ label }: { label: string }) {
+  return (
+    <div className={styles.directory} role="status" aria-live="polite">
+      <span className={styles.searchLabel}>{label}</span>
+      <div className={styles.finder} aria-hidden="true">
+        <span className={`${styles.searchRow} ${styles.skeletonSearch}`}>
+          <span className={styles.searchField}>
+            <Skeleton width="min(14rem, 60%)" height="1rem" />
+          </span>
+        </span>
+        <span className={styles.filterBar}>
+          <span className={styles.categories}>
+            {[4, 6.5, 6.5, 5.5].map((width, key) => (
+              <Skeleton key={key} width={`${width}rem`} height="36px" borderRadius="var(--radius-pill)" />
+            ))}
+          </span>
+        </span>
+      </div>
+      <div className={styles.groups} aria-hidden="true">
+        <Skeleton width="7rem" height="1.25rem" />
+        {[3, 2].map((rows, group) => (
+          <span key={group} className={styles.group}>
+            <span className={styles.sectionHeading}>
+              <Skeleton width="5.5rem" height="1.25rem" />
+            </span>
+            <span className={styles.serviceList}>
+              {Array.from({ length: rows }, (_, row) => (
+                <span key={row} className={`${styles.serviceRow} ${styles.skeletonRow}`}>
+                  <Skeleton width="24px" height="24px" borderRadius="var(--radius-sm)" />
+                  <Skeleton width="min(9rem, 50%)" height="1rem" />
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { AIDetailScreen, AICard, AIButton, AISection, AIRow, aiTokens } from '..
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { LibraryWebsiteFallback } from './LibraryWebsiteFallback';
+import { LibraryLoanNotice } from './LibraryLoanNotice';
 import { useSchool } from '../state/school';
 
 type Navigation = {
@@ -18,7 +19,10 @@ type Navigation = {
   navigate?: (screen: string, params?: { initialQuery: string; autoSearch: boolean }) => void;
 };
 
-export default function LibraryAiFirstScreen({ navigation }: { navigation?: Navigation }) {
+export default function LibraryAiFirstScreen({ navigation, route }: {
+  navigation?: Navigation;
+  route?: { params?: { loanId?: string; sourceSchoolId?: string } };
+}) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user } = useAuth();
   const { school, selection, selectionReady } = useSchool();
@@ -26,6 +30,13 @@ export default function LibraryAiFirstScreen({ navigation }: { navigation?: Navi
   const scope = JSON.stringify([user?.uid, schoolId, school.name]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
+  if (route?.params?.loanId) {
+    const { loanId, sourceSchoolId } = route.params;
+    return <AIDetailScreen title="圖書館" subtitle={school.name} onBack={() => navigation?.goBack?.()}>
+      <LibraryLoanNotice key={JSON.stringify([scope, sourceSchoolId, loanId])}
+        uid={user?.uid} schoolId={schoolId} sourceSchoolId={sourceSchoolId} loanId={loanId} />
+    </AIDetailScreen>;
+  }
   return (
     <LibraryContent
       key={scope}

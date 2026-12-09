@@ -5,6 +5,7 @@ vi.mock('firebase/firestore', () => ({
   getDoc: profileRead,
 }));
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CampusProviders } from './CampusProviders';
 import { SchoolSelector } from './SchoolSelector';
@@ -15,6 +16,10 @@ const navigation = vi.hoisted(() => ({ pathname: '/', search: '' }));
 const user = vi.hoisted(() => ({ uid: 'alice' as string | null }));
 vi.mock('./AuthGuard', () => ({
   useAuth: () => ({ user: user.uid ? { uid: user.uid } : null, loading: false }),
+}));
+vi.mock('./TronClassConnectProvider', () => ({
+  TronClassConnectProvider: ({ children }: { children: ReactNode }) => children,
+  useTronClassConnectEnabled: () => false,
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,

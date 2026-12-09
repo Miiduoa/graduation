@@ -108,3 +108,33 @@ it('edits an existing announcement and surfaces API failures', async () => {
   fireEvent.click(screen.getByRole('button', { name: '取消編輯' }));
   expect(onCancelEdit).toHaveBeenCalled();
 });
+
+it('saves the scheduled lecture in Taiwan time and refuses an incomplete interval', async () => {
+  vi.mocked(upsertSchoolAnnouncement).mockResolvedValue({ success: true, announcementId: 'lecture' });
+  render(<AnnouncementAdminForm schoolId="pu" editing={null} onCancelEdit={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('標題 *'), { target: { value: 'AI 公開講座' } });
+  fireEvent.change(screen.getByLabelText('講座開始'), { target: { value: '2026-12-09T14:00' } });
+  fireEvent.click(screen.getByRole('button', { name: '發布公告' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('起訖時間');
+  expect(upsertSchoolAnnouncement).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('講座結束'), { target: { value: '2026-12-09T15:30' } });
+  fireEvent.click(screen.getByRole('button', { name: '發布公告' }));
+  await waitFor(() => expect(upsertSchoolAnnouncement).toHaveBeenCalledWith(expect.objectContaining({
+    startsAt: '2026-12-09T14:00:00+08:00', endsAt: '2026-12-09T15:30:00+08:00',
+  })));
+});
+
+it('preserves an untouched stored time and clears only after both controls are emptied', async () => {
+  vi.mocked(upsertSchoolAnnouncement).mockResolvedValue({ success: true, announcementId: 'lecture' });
+  const editing = { id:'lecture', title:'演講', body:'', publishedAt:'', startsAt:'2026-12-09T06:00:00Z', endsAt:'2026-12-09T07:30:00Z' };
+  render(<AnnouncementAdminForm schoolId="pu" editing={editing} onCancelEdit={vi.fn()} onSaved={vi.fn()} />);
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: '儲存變更' }));
+  expect((screen.getByLabelText('講座開始') as HTMLInputElement).value).toBe('2026-12-09T14:00');
+  submit();
+  await screen.findByRole('status');
+  expect(vi.mocked(upsertSchoolAnnouncement).mock.calls[0][0]).not.toHaveProperty('startsAt');
+  fireEvent.change(screen.getByLabelText('講座開始'), { target:{ value:'' } });
+  fireEvent.change(screen.getByLabelText('講座結束'), { target:{ value:'' } });
+  submit();
+  await waitFor(() => expect(upsertSchoolAnnouncement).toHaveBeenLastCalledWith(expect.objectContaining({ startsAt:null, endsAt:null })));
+});

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import { browserRequest } from '@/features/nuni/Session';
 import { SelectedSchoolProvider, schoolPreferenceKey } from '@/components/SelectedSchoolProvider';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import ProfilePage from './page';
 
 const state = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const state = vi.hoisted(() => ({
     email: string;
   } | null,
   loading: false,
+  authError: null as Error | null,
   read: vi.fn(),
   params: new URLSearchParams(),
   replace: vi.fn(),
@@ -56,7 +58,7 @@ vi.mock('@/lib/signInOptions', () => ({
   STUDENT_ID_PREPARING_COPY: '學號登入還在準備，目前請用 Google 帳號登入',
 }));
 vi.mock('@/components/AuthGuard', () => ({
-  useAuth: () => ({ user: state.user, loading: state.loading, error: null }),
+  useAuth: () => ({ user: state.user, loading: state.loading, error: state.authError }),
 }));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -77,6 +79,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.user = { uid: 'a', displayName: 'Account A', email: 'a@example.test' };
   state.loading = false;
+  state.authError = null;
   state.params = new URLSearchParams();
   state.studentId = false;
   localStorage.clear();
@@ -159,6 +162,10 @@ it('preserves the browsing campus on school records, student card, library and s
     expect(target.pathname).toBe(pathname);
     expect(Object.fromEntries(target.searchParams)).toEqual({ ...extra, schoolId: 'pu', campus: 'pu', school: 'PU' });
   }
+  expect(screen.queryByText(/兩個帳號目前分別管理/)).toBeNull();
+  expect(screen.getByRole('region', { name: '帳號與連線' }).getAttribute('aria-description')).toMatch(
+    /兩個帳號目前分別管理/,
+  );
   const googleLogin = linkUrl('用 Google 登入平台服務');
   expect(googleLogin.pathname).toBe('/login');
   expect(Object.fromEntries(googleLogin.searchParams)).toEqual({
@@ -255,6 +262,17 @@ it('clears the prior account immediately and ignores a response after logout', a
   expect(screen.getByRole('link', { name: '登入帳號' }).getAttribute('href')).toBe(
     '/login?returnUrl=%2Fprofile',
   );
+});
+it('reports a failed school-account check as an error with a way forward, not as signed out', () => {
+  state.user = null;
+  state.authError = new Error('auth/internal-error');
+  render(<ProfilePage />);
+  const alert = screen.getByRole('alert');
+  expect(alert.getAttribute('data-kind')).toBe('error');
+  expect(alert.textContent).toContain('暫時無法確認學校帳號');
+  expect(screen.getByRole('button', { name: '重新整理' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '登入帳號' })).toBeNull();
+  expect(state.read).not.toHaveBeenCalled();
 });
 it('does not read personal data before authentication resolves', () => {
   state.loading = true;
@@ -369,14 +387,55 @@ it('does not expose a Firebase creator timeline for a Google-only platform accou
   expect(screen.getByRole('link', { name: '前往跨校交流' }).getAttribute('href')).toBe('/social');
 });
 
-it('groups the personal center into reachable sections and keeps the student card easy to find', async () => {
+it('leads with the account summary, then the student card, connected accounts and settings rows', async () => {
   render(<ProfilePage />);
   await screen.findByText('私人資料 A');
-  // The page is short enough to scan; no in-page table of contents.
-  expect(screen.queryByRole('navigation', { name: '個人中心分區' })).toBeNull();
+  const personal = screen.getByRole('region', { name: '個人資料' });
   const card = screen.getByRole('link', { name: /數位學生證/ });
+  const connections = screen.getByRole('region', { name: '帳號與連線' });
+  const preferences = screen.getByRole('region', { name: '偏好與權限' });
   expect(card.getAttribute('href')).toBe('/student-card');
-  expect(card.compareDocumentPosition(screen.getByRole('region', { name: '帳號與連線' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(card.textContent).toContain('開啟卡片');
+  expect(personal.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(card.compareDocumentPosition(connections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Each connected account is a status row reporting its real session state.
+  const rows = within(connections).getAllByRole('listitem');
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'Google 帳號未登入用 Google 登入平台服務',
+    '學校帳號已登入管理學校帳號',
+  ]);
+  // Settings are list rows, not buttons.
+  for (const link of within(preferences).getAllByRole('link')) {
+    expect(link.className).not.toContain('btn');
+  }
+  expect(within(preferences).getByRole('link', { name: '所有設定' }).getAttribute('href')).toBe('/settings');
+});
+
+it('reports the Google row from the live session state, never as signed in while unconfirmed', () => {
+  state.user = null;
+  state.nuni.loading = true;
+  const view = render(<ProfilePage />);
+  const googleRow = () => within(screen.getByRole('region', { name: '帳號與連線' })).getAllByRole('listitem')[0];
+  expect(googleRow().textContent).toBe('Google 帳號正在確認…');
+  state.nuni.loading = false;
+  state.nuni.error = '無法確認登入狀態';
+  view.rerender(<ProfilePage />);
+  expect(googleRow().textContent).toBe('Google 帳號無法確認');
+  state.nuni.error = '';
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  view.rerender(<ProfilePage />);
+  expect(googleRow().textContent).toBe('Google 帳號已登入');
+});
+
+it('names a missing school choice instead of calling the campus closed', async () => {
+  state.user = null;
+  const view = render(<ProfilePage />);
+  const schoolRow = () => within(screen.getByRole('region', { name: '帳號與連線' })).getAllByRole('listitem')[1];
+  expect(schoolRow().textContent).toBe('學校帳號尚未選擇學校');
+  view.unmount();
+  state.params = new URLSearchParams('schoolId=pu');
+  renderScopedProfile();
+  await waitFor(() => expect(schoolRow().textContent).toBe('學校帳號這個校園尚未開放'));
 });
 
 it('offers Google users their actual services without sending them to school-only records', async () => {
@@ -384,17 +443,43 @@ it('offers Google users their actual services without sending them to school-onl
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<ProfilePage />);
   const services = screen.getByRole('region', { name: '常用入口' });
+  expect(within(services).queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(within(services).getByRole('link', { name: /課堂成績與回饋/ }).getAttribute('href')).toBe('/grades?tab=feedback');
   expect(within(services).getByRole('link', { name: /匯入成績/ }).getAttribute('href')).toBe('/import?kind=grades');
   expect(screen.queryByRole('link', { name: /我的社群頁/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /學分規劃/ })).toBeNull();
   expect(within(services).getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain('/grades?tab=semester');
   const preferences = screen.getByRole('region', { name: '偏好與權限' });
-  expect(within(preferences).getByRole('link', { name: /助理權限/ }).getAttribute('href')).toBe('/settings?section=assistant');
+  expect(within(preferences).getByRole('link', { name: /^助理權限$/ }).getAttribute('href')).toBe('/settings?section=assistant');
   expect(within(preferences).getByRole('link', { name: /平台服務權限/ }).getAttribute('href')).toBe('/settings?section=platform');
   expect(screen.queryByRole('link', { name: /通知偏好/ })).toBeNull();
   await waitFor(() => expect(browserRequest).toHaveBeenCalledWith('memberships', 'a'));
   expect(state.read).not.toHaveBeenCalled();
+});
+
+it('hides the TronClass connect entry when the workspace is off', () => {
+  state.user = null;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  render(
+    <TronClassConnectProvider enabled={false}>
+      <ProfilePage />
+    </TronClassConnectProvider>,
+  );
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  state.user = null;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  render(
+    <TronClassConnectProvider enabled={true}>
+      <ProfilePage />
+    </TronClassConnectProvider>,
+  );
+  const services = screen.getByRole('region', { name: '常用入口' });
+  expect(within(services).getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+    '/tronclass',
+  );
 });
 
 it('lets visitors use personal tools and appearance before choosing the unified sign-in', () => {
@@ -402,8 +487,9 @@ it('lets visitors use personal tools and appearance before choosing the unified 
   render(<ProfilePage />);
   expect(screen.getByRole('link', { name: '登入帳號' }).getAttribute('href')).toBe('/login?returnUrl=%2Fprofile');
   expect(screen.getByRole('link', { name: /我的課表/ }).getAttribute('href')).toBe('/timetable');
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: /外觀與閱讀/ }).getAttribute('href')).toBe('/settings?section=appearance');
-  expect(screen.queryByRole('link', { name: /助理權限/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^助理權限$/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /平台服務權限/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /我的社群頁/ })).toBeNull();
   expect(state.read).not.toHaveBeenCalled();
@@ -422,5 +508,5 @@ it('clears personalized shortcuts while the account is being checked or signed o
   state.nuni.pendingLogout = true;
   view.rerender(<ProfilePage />);
   expect(screen.queryByRole('link', { name: /課堂成績與回饋/ })).toBeNull();
-  expect(screen.queryByRole('link', { name: /助理權限/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^助理權限$/ })).toBeNull();
 });

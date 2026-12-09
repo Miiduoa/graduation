@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
+import { theme } from '../ui/theme';
 
 let mockSchoolId = 'pu';
 let mockAccount: { platformAccountId: string; context: string } | null = null;
@@ -27,6 +28,13 @@ const navigation = {
   getState: () => ({ routeNames: [...(mockCampusUser ? ['CampusHome'] : []), 'Explore', 'PlatformLostFound', 'BusSchedule', 'AIChat', 'NuniTimetableAssistant', 'Library', 'Map'] }),
 };
 beforeEach(() => { jest.clearAllMocks(); mockSchoolId = 'pu'; mockAccount = null; mockCampusUser = false; });
+
+test('explore keeps the tab-bar inset under the last row', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  expect(StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingBottom).toBe(
+    80 + theme.space.xl,
+  );
+});
 
 test('campus users can still reach the full existing services directory', () => {
   mockCampusUser = true;
@@ -123,4 +131,35 @@ test('the native stack owns the guest heading and top inset while a headerless t
   } finally {
     insets.mockRestore();
   }
+});
+
+test('who you ask as sits behind one disclosure pill in the same row as the categories', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  expect(view.getByRole('header', { name: '可以請 nuni 做的事' })).toBeTruthy();
+  const disclosure = view.getByRole('button', { name: '選擇用法情境：學生與個人' });
+  // The trigger names the current context; it is not a second selected category.
+  expect(disclosure.props.accessibilityState).toEqual({ expanded: false });
+  expect(view.queryByRole('button', { name: '用法情境：店家' })).toBeNull();
+  fireEvent.press(disclosure);
+  expect(view.getByRole('button', { name: '選擇用法情境：學生與個人' }).props.accessibilityState)
+    .toMatchObject({ expanded: true });
+  expect(view.getByRole('button', { name: '用法情境：學生與個人' }).props.accessibilityState)
+    .toMatchObject({ selected: true });
+  expect(view.queryByText('查看門市營運')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '用法情境：店家' }));
+  // Choosing closes the list and the pill now names the chosen context.
+  expect(view.queryByRole('button', { name: '用法情境：店家' })).toBeNull();
+  expect(view.getByRole('button', { name: '選擇用法情境：店家' }).props.accessibilityState)
+    .toEqual({ expanded: false });
+  expect(view.getByText('查看門市營運')).toBeTruthy();
+  expect(view.getByRole('button', { name: '全部用法' }).props.accessibilityState)
+    .toMatchObject({ selected: true });
+});
+
+test('example rows stay name-only while the service grid still opens native destinations', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.press(view.getByRole('button', { name: '查看全部校園服務' }));
+  expect(view.getByRole('button', { name: '開啟失物招領' })).toBeTruthy();
+  expect(view.queryByLabelText('開啟校園活動網頁，查近期活動')).toBeNull();
+  expect(view.queryByText('相關服務')).toBeNull();
 });

@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { checkAddedCopy, checkAddedCss, checkGlobalUiFoundation, checkTodayWelcomeFocusStyles, withoutCssComments } from './ui-design-gate.mjs';
+import {
+  checkAddedCopy,
+  checkAddedCss,
+  checkGlobalUiFoundation,
+  checkTodayWelcomeFocusStyles,
+  withoutCssComments,
+} from './ui-design-gate.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -60,8 +66,16 @@ test('a missing keyboard focus ring is reported', () => {
 });
 
 test('comments cannot satisfy or trigger a stylesheet rule', () => {
-  assert.equal(withoutCssComments('/* transition: all */\ntransition: opacity 140ms;').includes('transition: all'), false);
-  assert.deepEqual(checkAddedCss('+++ b/apps/web/src/a.css\n@@ -0,0 +1 @@\n+/* transition: all 2s; */'), []);
+  assert.equal(
+    withoutCssComments('/* transition: all */\ntransition: opacity 140ms;').includes(
+      'transition: all',
+    ),
+    false,
+  );
+  assert.deepEqual(
+    checkAddedCss('+++ b/apps/web/src/a.css\n@@ -0,0 +1 @@\n+/* transition: all 2s; */'),
+    [],
+  );
 });
 
 test('first-use homepage focus remains visible in the real component stylesheet', () => {
@@ -86,22 +100,39 @@ test('the design gate rejects clipped or absent keyboard focus in first-use hero
   assert.match(checkTodayWelcomeFocusStyles(hiddenRing)[0], /keyboard focus ring/);
 });
 
-test('brand border treatments use the shared theme rather than legacy purple', () => {
-  const css = readFileSync(resolve(root, 'apps/web/src/app/globals.css'), 'utf8');
-  const selectors = [
-    '.pill.brand',
-    '.homePulseCard',
-    '.announcementsPage .categoryPills button.active',
-    '.aiBubble',
-    '.contextBanner.class',
-  ];
-  for (const selector of selectors) {
-    const index = css.indexOf(selector + ' {');
-    assert.notEqual(index, -1, selector + ' must exist');
-    const body = css.slice(css.indexOf('{', index) + 1, css.indexOf('}', index));
-    assert.match(body, /var\(--brand\)/, selector + ' must use the theme brand');
-    assert.doesNotMatch(body, /rgba\(88,\s*86,\s*214\s*,/i, selector + ' must not use legacy violet');
+test('brand treatments use the shared theme rather than legacy purple', () => {
+  const css = withoutCssComments(
+    readFileSync(resolve(root, 'apps/web/src/app/globals.css'), 'utf8'),
+  );
+  // The legacy violet must not come back anywhere in the global stylesheet.
+  assert.doesNotMatch(
+    css,
+    /rgba\(\s*88\s*,\s*86\s*,\s*214\s*,/i,
+    'globals.css must not use legacy violet',
+  );
+  assert.doesNotMatch(css, /#5856d6\b/i, 'globals.css must not use legacy violet');
+  // Every brand-tinted treatment derives from the theme brand, so a custom
+  // accent recolors primary actions, tints, selection and the focus ring together.
+  const declarations = {
+    '--accent-soft': /--accent-soft\s*:([^;]*);/,
+    '--focus-ring': /--focus-ring\s*:([^;]*);/,
+    '--selection': /--selection\s*:([^;]*);/,
+  };
+  for (const [name, pattern] of Object.entries(declarations)) {
+    const match = css.match(pattern);
+    assert.ok(match, name + ' must exist');
+    assert.match(match[1], /var\(--brand\)/, name + ' must derive from the theme brand');
   }
+  const selection = css.match(/::selection\s*\{([^}]*)\}/);
+  assert.ok(selection, '::selection must exist');
+  assert.match(selection[1], /var\(--selection\)/, '::selection must use the brand-derived tint');
+  const primary = css.match(/\.btn\.primary,\s*\.btn-primary\s*\{([^}]*)\}/);
+  assert.ok(primary, '.btn.primary must exist');
+  assert.match(
+    primary[1],
+    /background\s*:\s*var\(--brand\)/,
+    '.btn.primary must use the theme brand',
+  );
 });
 
 test('the copy checker flags new captions, disclaimers, AI labels and emoji in UI source', () => {

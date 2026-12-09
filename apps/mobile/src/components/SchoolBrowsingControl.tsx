@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import type { School } from '@campus/shared/src';
 import {
   matchingSchoolEnglishName,
@@ -25,15 +26,21 @@ import { useSchool } from '../state/school';
 import { fetchSchoolDirectory } from '../services/schoolDirectory';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useHaptics } from '../ui/haptics';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 
 export function SchoolBrowsingControl({
   compact = false,
+  variant,
   destination,
 }: {
   compact?: boolean;
+  /** `masthead`: a one-line school pill for a page header; the switching note moves into the sheet. */
+  variant?: 'masthead';
   destination?: { title: string; onChoose: (schoolId: string) => void; onCancel: () => void };
 }) {
   const reducedMotion = useReducedMotion();
+  const haptics = useHaptics();
   const s = useThemeStyleSheet(createStyles);
   const { school, setSelection } = useSchool();
   const [open, setOpen] = useState(false);
@@ -199,6 +206,8 @@ export function SchoolBrowsingControl({
                     onPress={() => {
                       if (picking.current) return;
                       picking.current = true;
+                      // Tick only when the campus actually changes.
+                      if (entry.id !== school.id) haptics.selection();
                       destination?.onChoose(entry.id);
                       setSelection({
                         schoolId: entry.id,
@@ -258,6 +267,49 @@ export function SchoolBrowsingControl({
   );
   if (destination) return picker;
 
+  const openPicker = () => {
+    picking.current = false;
+    setQuery('');
+    setDirectory(null);
+    setError(false);
+    setSearchFocused(false);
+    setOpen(true);
+  };
+  const sheet = (
+    <Modal
+      visible={open}
+      animationType={reducedMotion ? 'none' : 'slide'}
+      presentationStyle="pageSheet"
+      onRequestClose={closePicker}
+    >
+      {picker}
+    </Modal>
+  );
+
+  if (variant === 'masthead') {
+    return (
+      <>
+        <ActionPressable
+          accessibilityRole="button"
+          accessible
+          collapsable={false}
+          testID="school-picker-open"
+          accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
+          hitSlop={{ top: 4, bottom: 4 }}
+          onPress={openPicker}
+          style={({ pressed }) => [s.mastheadChoice, pressed && s.mastheadPressed]}
+        >
+          <Ionicons name="school-outline" size={15} color={theme.colors.accent} />
+          <Text numberOfLines={1} style={s.mastheadName}>
+            {school.id ? school.name : '選擇學校'}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={theme.colors.textSecondary} />
+        </ActionPressable>
+        {sheet}
+      </>
+    );
+  }
+
   return (
     <>
       <View style={compact ? s.compactBrowsing : s.browsing}>
@@ -267,14 +319,7 @@ export function SchoolBrowsingControl({
           collapsable={false}
           testID="school-picker-open"
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
-          onPress={() => {
-            picking.current = false;
-            setQuery('');
-            setDirectory(null);
-            setError(false);
-            setSearchFocused(false);
-            setOpen(true);
-          }}
+          onPress={openPicker}
           style={({ pressed }) => [
             s.schoolChoice,
             compact && s.compactChoice,
@@ -289,14 +334,7 @@ export function SchoolBrowsingControl({
           </Text>
         </Pressable>
       </View>
-      <Modal
-        visible={open}
-        animationType={reducedMotion ? 'none' : 'slide'}
-        presentationStyle="pageSheet"
-        onRequestClose={closePicker}
-      >
-        {picker}
-      </Modal>
+      {sheet}
     </>
   );
 }
@@ -318,6 +356,28 @@ const createStyles = () =>
       borderBottomColor: theme.colors.border,
     },
     compactSchoolName: { fontSize: 14, lineHeight: 22, flex: 1 },
+    mastheadChoice: {
+      minHeight: 36,
+      maxWidth: 240,
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingLeft: 12,
+      paddingRight: 10,
+      borderRadius: theme.radius.full,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    mastheadPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    mastheadName: {
+      flexShrink: 1,
+      color: theme.colors.text,
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: '600',
+    },
     eyebrow: { color: theme.colors.muted, fontSize: 12, fontWeight: '500' },
     schoolChoice: {
       minHeight: 50,

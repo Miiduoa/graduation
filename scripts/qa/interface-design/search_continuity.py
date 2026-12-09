@@ -1,6 +1,17 @@
 from playwright.async_api import expect
 
 
+async def document_url(page):
+    """The address the document holds right now.
+
+    Typing updates the address synchronously (history.replaceState in the
+    input handler). page.url follows CDP Page.navigatedWithinDocument, which
+    can arrive after fill()'s Input.insertText has returned, so reading it
+    straight after typing can still show the previous address.
+    """
+    return await page.evaluate('location.href')
+
+
 async def assert_results_visible(page, target, report):
     await expect(target).to_be_focused()
     await expect(target).to_be_in_viewport()
@@ -272,12 +283,12 @@ async def check_search_return(page, config, report, capture):
                     await field.dispatch_event('compositionstart')
                 await field.fill('公')
                 if composing:
-                    assert page.url == pushed_url
+                    assert await document_url(page) == pushed_url
                 else:
-                    assert page.url != pushed_url
+                    assert await document_url(page) != pushed_url
                     await field.fill('公車')
                     await expect(results.get_by_role('heading', name='公車', exact=True)).to_be_visible()
-                    assert page.url == pushed_url
+                    assert await document_url(page) == pushed_url
                 await expect(field).to_have_value('公' if composing else '公車')
                 edited_entry = await page.evaluate(entry_metadata)
                 assert edited_entry == entry, (composing, entry, edited_entry)

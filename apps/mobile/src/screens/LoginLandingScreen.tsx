@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { guestCampusServices } from './guestCampusServices';
+import { exploreCampusServices, guestCampusServices } from './guestCampusServices';
 import { safeNavigate } from '../utils/safeNavigate';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { DisclosureChevron } from '../components/DisclosureChevron';
 import { TodayTimetablePanel, type LandingClassCue } from '../components/TodayTimetablePanel';
 import { SchoolPortalImportEntry } from '../components/SchoolPortalImport';
 import { WorkspaceStart } from '../components/WorkspaceStart';
@@ -30,12 +33,40 @@ import {
   webViewShouldAllowRequestUrl,
 } from '../services/tronClassWebUiGate';
 
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
 const workEntries = [
-  { title: '店家進駐與門市管理', detail: '用 Google 帳號申請、查進度，或進入已授權的門市。', tab: 'merchant' },
-  { title: '教師課程', detail: '用 Google 帳號開班，或進入已授權的課程。', tab: 'courses' },
-  { title: '校方人員登入（網頁）', detail: '使用學校核發的帳號，向所屬單位確認業務權限。', path: '/auth/account?method=school' },
+  {
+    title: '店家進駐與門市管理',
+    detail: '用 Google 帳號申請、查進度，或進入已授權的門市。',
+    tab: 'merchant',
+  },
+  {
+    title: '課程與作業',
+    label: '開啟課程與作業',
+    detail: '學生查看作業；教師開班或進入已授權的課程。',
+    tab: 'courses',
+    testID: 'platform-workspace-start',
+  },
+  {
+    title: '校方人員登入（網頁）',
+    detail: '使用學校核發的帳號，向所屬單位確認業務權限。',
+    path: '/auth/account?method=school',
+  },
   { title: '平台管理員登入（網頁）', detail: '使用已獲平台授權的管理帳號。', path: '/admin/login' },
 ] as const;
+
+/** Public services on the landing: the three guest shortcuts first, then the school directory. */
+const landingServiceDetails: Partial<Record<string, string>> = {
+  StudentCard: '出示學生證，或核對對方的校園身分',
+  Dormitory: '設備問題僅存為個人備忘',
+};
+type LandingService = { route: string; title: string; icon: IconName };
+const landingServices: readonly LandingService[] = [
+  ...guestCampusServices,
+  ...(['SchoolInfo', 'StudentCard', '公告總覽', '活動總覽', 'CourseCatalog', 'Health', 'Dormitory', 'Career'] as const)
+    .map((route) => exploreCampusServices.find((service) => service.route === route)!),
+];
 
 async function openStaffLogin(path: '/auth/account?method=school' | '/admin/login' | '/admin') {
   const url = `https://nuni.tw${path}`;
@@ -52,12 +83,59 @@ async function openTronClassDirectory() {
   }
 }
 
+type Styles = ReturnType<typeof createStyles>;
+
+/** Full-width list row: colour-only press feedback, trailing chevron or ↗ for external links. */
+function LandingRow({
+  title,
+  detail,
+  icon,
+  external = false,
+  first = false,
+  styles: s,
+  ...props
+}: Omit<React.ComponentProps<typeof ActionPressable>, 'style' | 'children'> & {
+  title: string;
+  detail?: string;
+  icon?: IconName;
+  external?: boolean;
+  first?: boolean;
+  styles: Styles;
+}) {
+  return (
+    <ActionPressable
+      accessibilityRole={external ? 'link' : 'button'}
+      accessibilityLabel={title}
+      accessibilityHint={detail}
+      {...props}
+      pressScale={1}
+      style={({ pressed }) => [s.row, !first && s.rowDivider, pressed && s.rowPressed]}
+    >
+      {icon ? (
+        <View style={s.rowIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Ionicons name={icon} size={18} color={theme.colors.accent} />
+        </View>
+      ) : null}
+      <View style={s.rowCopy}>
+        <Text style={s.rowTitle}>{title}</Text>
+      </View>
+      {external ? (
+        <Text style={s.rowExternal} accessibilityElementsHidden importantForAccessibility="no">↗</Text>
+      ) : (
+        <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+      )}
+    </ActionPressable>
+  );
+}
+
 export default function LoginLandingScreen() {
   const navigation = useNavigation();
   const auth = useNuniSession();
   const { school, selectionReady } = useSchool();
   const s = useThemeStyleSheet(createStyles);
-  const [showWorkEntries, setShowWorkEntries] = useState(false);
+  const stagger = useStagger();
+  const animateLayout = useAnimateNextLayout();
+  const [showMore, setShowMore] = useState(false);
   const [, refreshProviders] = useState(0);
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   const hasSchool = selectionReady !== false && Boolean(school.id);
@@ -84,25 +162,15 @@ export default function LoginLandingScreen() {
         : auth.error
           ? '查看登入問題'
           : '登入或建立帳號';
-  const schoolSignIn = (
-    <Pressable
-      testID="school-login-start"
-      accessibilityRole="button"
-      style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
-      onPress={() => safeNavigate(navigation, 'SSOLogin')}
-    >
-      <Text style={s.secondaryActionText}>使用學校帳號登入</Text>
-    </Pressable>
-  );
   const catalogTronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
   const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
-  // Keep the active account or its recovery first until the platform confirms a guest.
+  // Only a settled guest gets the "sign in to nuni first" wording; recovery states keep theirs.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
-  const workspaceFirst = guest && hasWorkspace;
-  const portalFirst = guest && !hasWorkspace && !!tronClassEntry;
-  const schoolFirst = guest && schoolEntry && !workspaceFirst && !portalFirst;
+  // The school's course destination sits with the account actions; a second one waits under 更多入口.
+  const courseAction = hasWorkspace ? 'workspace' : tronClassEntry ? 'portal' : null;
+  const portalInMore = hasWorkspace && !!tronClassEntry;
   const tronClassOpenId = useRef(0);
   const [tronClassOpenFailed, setTronClassOpenFailed] = useState(false);
   useLayoutEffect(() => {
@@ -131,100 +199,73 @@ export default function LoginLandingScreen() {
     };
   }, [hasSchool, school.id, availabilityAttempt]);
 
-  const publicServices = (
-    [
-      ['Map', '校園地圖'],
-      ['Library', '圖書館'],
-      ['SchoolInfo', '學校資訊'],
-      ['StudentCard', '數位學生證', '出示學生證，或核對對方的校園身分'],
-      ['BusSchedule', '公車查詢'],
-      ['公告總覽', '公開公告'],
-      ['活動總覽', '校園活動'],
-      ['CourseCatalog', '課綱查詢'],
-      ['Health', '校園健康'],
-      ['Dormitory', '宿舍服務', '設備問題僅存為個人備忘'],
-      ['Career', '職涯資訊'],
-    ] as const
-  ).filter(([route]) => platformReady || !guestCampusServices.some((service) => service.route === route));
-
-  const workspaceAction = hasWorkspace && (
-    <>
-      <Pressable
-        testID="school-tronclass-connect"
-        accessibilityRole="button"
-        style={({ pressed }) => workspaceFirst
-          ? [s.primaryButton, pressed && s.primaryButtonPressed]
-          : [s.secondaryAction, pressed && s.rowPressed]}
-        onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
-      >
-        <Text style={workspaceFirst ? s.primaryButtonText : s.secondaryActionText}>在 nuni 連接靜宜玩課雲</Text>
-      </Pressable>
-    </>
-  );
-  const portalAction = tronClassEntry && (
-    <>
-      <Pressable
-        testID="school-tronclass-open"
-        accessibilityRole="link"
-        accessibilityLabel={`開啟學校官方 ${tronClassEntry.label}`}
-        style={({ pressed }) => portalFirst
-          ? [s.primaryButton, pressed && s.primaryButtonPressed]
-          : [s.secondaryAction, pressed && s.rowPressed]}
-        onPress={() => void openTronClass()}
-      >
-        <Text style={portalFirst ? s.primaryButtonText : s.secondaryActionText}>開啟學校官方 {tronClassEntry.label} →</Text>
-      </Pressable>
-      {tronClassOpenFailed && (
-        <Text accessibilityRole="alert" style={s.note} testID="school-tronclass-open-failed">
-          無法開啟學校網站，請稍後再試。
-        </Text>
-      )}
-    </>
-  );
-  const primaryTronClassAction = workspaceFirst ? workspaceAction : portalFirst && portalAction;
-  const schoolPanel = hasSchool ? (
-    <View style={s.flatSection}>
-      <Text accessibilityRole="header" style={s.sectionTitle}>
-        {schoolEntry && !schoolFirst ? '學校帳號與資料' : '匯入學校資料'}
-      </Text>
-      {schoolEntry ? null : (
-        <Text style={s.body} testID="school-login-hint">
-          {schoolLoginState === 'error'
-            ? '暫時無法確認學校登入方式。'
-            : checkingSchoolLogin
-              ? '正在確認學校登入方式…'
-              : '尚未開放學號登入。'}
-        </Text>
-      )}
-      {schoolLoginState === 'error' ? (
-        <Pressable
-          testID="school-login-check-retry"
-          accessibilityRole="button"
-          style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
-          onPress={() => setAvailabilityAttempt((attempt) => attempt + 1)}
-        >
-          <Text style={s.secondaryActionText}>重新確認學校登入</Text>
-        </Pressable>
-      ) : null}
-      {schoolEntry && !schoolFirst ? schoolSignIn : null}
-      {!workspaceFirst && workspaceAction}
-      {!portalFirst && portalAction}
-      <SchoolPortalImportEntry
-        onOpenRecords={(kind) => safeNavigate(navigation, 'PersonalImport', { kind })}
-      />
-      <Pressable
-        testID="school-import-start"
-        accessibilityRole="button"
-        accessibilityLabel="匯入課表、成績或活動"
-        style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
-        onPress={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
-      >
-        <Text style={s.secondaryActionText}>匯入課表、成績或活動 →</Text>
-      </Pressable>
-    </View>
+  const services: readonly LandingService[] = hasSchool ? landingServices : platformReady ? [] : guestCampusServices;
+  const portalNote = '在校方網站登入，不會同步到 nuni 或綁定 Google 帳號。';
+  // Manual import needs a campus; without one the disclosure must not promise it.
+  const moreSummary = hasSchool
+    ? '匯入學校資料、店家與教職員登入、失物招領'
+    : '學校官網、店家與教職員登入、失物招領';
+  const portalFailure = tronClassOpenFailed ? (
+    <Text accessibilityRole="alert" style={s.alertInline} testID="school-tronclass-open-failed">
+      無法開啟學校網站，請稍後再試。
+    </Text>
   ) : null;
+  const zoneFootnote = courseAction === 'workspace'
+    ? guest ? '需登入 nuni 並連接靜宜帳號。' : '需連接自己的靜宜帳號。'
+    : courseAction === 'portal'
+      ? portalNote
+      : null;
+  const personalPlanner = (
+    <View style={s.planner}>
+      {platformReady ? (
+        <TodayTimetablePanel
+          assistantAccountId={auth.session?.platformAccountId}
+          onAskCoursework={openCoursework}
+          onLandingCue={setClassCue}
+          eventAction={auth.session ? {
+            accountId: auth.session.platformAccountId,
+            expiresAt: auth.session.expiresAt,
+            open: (eventId, eventScope) => {
+              const current = auth.session;
+              if (current && auth.isSessionCurrent(current.platformAccountId, current.context))
+                safeNavigate(navigation, 'PersonalCalendar', { eventId, eventScope });
+            },
+          } : undefined}
+          onOpenImport={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
+          onOpenTimetable={(term) =>
+            safeNavigate(navigation, 'PersonalTimetable', term ? { term } : undefined)
+          }
+        />
+      ) : (
+        <TodayTimetablePanel
+          onOpenImport={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
+          onOpenTimetable={(term) =>
+            safeNavigate(navigation, 'PersonalTimetable', term ? { term } : undefined)
+          }
+        />
+      )}
+      <View style={s.list}>
+        <LandingRow
+          first
+          styles={s}
+          testID="public-PersonalCalendar"
+          title="個人行事曆"
+          accessibilityLabel="個人行事曆"
+          icon="calendar-clear-outline"
+          onPress={() => safeNavigate(navigation, 'PersonalCalendar')}
+        />
+      </View>
+    </View>
+  );
+
   return (
     <SafeAreaView testID="login-landing" style={s.page}>
+      <View style={s.mastheadBar}>
+        <View style={s.masthead}>
+          <Text style={s.brand}>nuni</Text>
+          <SchoolBrowsingControl variant="masthead" />
+        </View>
+      </View>
       <ScrollView
         testID="login-landing-scroll"
         contentContainerStyle={s.content}
@@ -232,146 +273,25 @@ export default function LoginLandingScreen() {
         keyboardDismissMode="on-drag"
         nestedScrollEnabled={false}
       >
-        <View style={s.masthead}>
-          <Text style={s.brand}>nuni</Text>
-          <View style={s.mastheadActions}>
-            <Pressable
-              testID="platform-workspace-start"
-              accessibilityRole="button"
-              accessibilityLabel="開啟課程與作業"
-              onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })}
-              style={({ pressed }) => [s.headerAction, pressed && s.rowPressed]}
-            >
-              <Text style={s.headerActionText}>課程與作業</Text>
-            </Pressable>
-            <View style={s.headerDivider} accessibilityElementsHidden />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showWorkEntries }}
-              onPress={() => setShowWorkEntries((open) => !open)}
-              style={({ pressed }) => [s.headerAction, pressed && s.rowPressed]}
-            >
-              <Text style={s.headerActionMuted}>店家與教職員入口</Text>
-              <Ionicons
-                name={showWorkEntries ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color={theme.colors.muted}
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        {showWorkEntries && (
-          <View style={s.workSheet}>
-            <View style={s.dividedList}>
-              {workEntries.map((entry, index) => (
-                <Pressable
-                  key={entry.title}
-                  accessibilityRole={'path' in entry ? 'link' : 'button'}
-                  accessibilityLabel={entry.title}
-                  accessibilityHint={entry.detail}
-                  onPress={() =>
-                    'path' in entry
-                      ? void openStaffLogin(entry.path)
-                      : safeNavigate(navigation, 'NuniWorkspace', { tab: entry.tab })
-                  }
-                  style={({ pressed }) => [
-                    s.listRow,
-                    index > 0 && s.rowDivider,
-                    pressed && s.rowPressed,
-                  ]}
-                >
-                  <View style={s.rowCopy}>
-                    <Text style={s.rowTitle}>{entry.title}</Text>
-                  </View>
-                  <Ionicons
-                    name={'path' in entry ? 'open-outline' : 'chevron-forward'}
-                    size={16}
-                    color={theme.colors.muted}
-                  />
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
-
-        <View style={s.hero}>
-          {hasSchool && <Text style={s.contextLine}>{school.name}</Text>}
+        {/* Zone 1 — the account: one primary action, the school's own entry beside it. */}
+        <FadeIn {...stagger(0)} style={s.zone}>
           <Text accessibilityRole="header" style={s.heading}>
             {platformReady ? '我的校園' : '校園服務'}
           </Text>
-          {primaryTronClassAction || null}
-          {currentClassCue ? (
-            <View style={s.classCue}>
-              <Text accessibilityRole="header" style={s.cardHeading}>課堂提醒</Text>
-              <Text style={s.body}>{currentClassCue.summary}</Text>
-              <Pressable accessibilityRole="button" onPress={currentClassCue.open}
-                accessibilityHint="開啟 nuni 助理並填好問題，送出時會重新核對課表。"
-                style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}>
-                <Text style={s.secondaryActionText}>{currentClassCue.actionLabel}</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          <WorkspaceStart navigation={navigation}
-            scope={JSON.stringify([auth.session?.platformAccountId, auth.session?.context, auth.pendingLogout, auth.error, school.id, selectionReady])}
-            assistantRoute={platformReady ? 'NuniTimetableAssistant' : 'AIChat'} />
-
-          {!platformReady && (
-            <View style={s.guestIndex}>
-              {guestCampusServices.map(({ route, title, icon }, index) => (
-                <Pressable
-                  key={route}
-                  testID={`public-${route}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={title}
-                  style={({ pressed }) => [
-                    s.guestRow,
-                    index > 0 && s.rowDivider,
-                    pressed && s.rowPressed,
-                  ]}
-                  onPress={() => safeNavigate(navigation, route)}
-                >
-                  <Ionicons
-                    name={icon}
-                    size={18}
-                    color={theme.colors.accent}
-                    accessibilityElementsHidden
-                  />
-                  <Text style={s.guestRowTitle}>{title}</Text>
-                  <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          {platformReady && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => safeNavigate(navigation, 'NuniTimetableAssistant')}
-              style={({ pressed }) => [s.secondaryAction, s.heroAssistantAction, pressed && s.rowPressed]}
-            >
-              <Text style={s.secondaryActionText}>開啟課表助理</Text>
-              <Ionicons name="chevron-forward" size={16} color={theme.colors.accent} />
-            </Pressable>
-          )}
-        </View>
-        {schoolFirst && (
-          <View style={s.flatSection}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>學校帳號</Text>
-            {schoolSignIn}
-          </View>
-        )}
-
-        <View style={s.accountCard}>
-          <View style={s.accountCardBody}>
+          <View style={s.accountGroup}>
             <View
               testID="login-google-account"
               collapsable={false}
               accessible
               accessibilityRole="header"
               accessibilityLabel={platformReady ? '我的 nuni' : 'Google 帳號'}
+              accessibilityHint={
+                platformReady
+                  ? undefined
+                  : '網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。'
+              }
             >
-              <Text accessible={false} style={s.cardHeading}>
+              <Text accessible={false} style={s.groupLabel}>
                 {platformReady ? '我的 nuni' : 'Google 帳號'}
               </Text>
             </View>
@@ -384,11 +304,11 @@ export default function LoginLandingScreen() {
                 </Text>
               </View>
             ) : null}
-            <Pressable
+            <ActionPressable
               testID="login-start"
               accessibilityRole="button"
               accessibilityLabel={accountActionLabel}
-              style={({ pressed }) => [s.primaryButton, pressed && s.primaryButtonPressed]}
+              style={({ pressed }) => [s.primaryButton, pressed && s.primaryPressed]}
               onPress={() =>
                 platformReady
                   ? safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })
@@ -398,181 +318,274 @@ export default function LoginLandingScreen() {
               <Text accessible={false} style={s.primaryButtonText}>
                 {accountActionLabel}
               </Text>
-            </Pressable>
+            </ActionPressable>
             {platformReady ? (
-              <View style={s.accountTaskList}>
-                <Pressable
-                  accessibilityRole="button"
+              <View style={s.list}>
+                <LandingRow
+                  first
+                  styles={s}
+                  title="點餐與訂單"
+                  icon="restaurant-outline"
                   onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'food' })}
-                  style={({ pressed }) => [s.listRow, pressed && s.rowPressed]}
-                >
-                  <View style={s.rowCopy}>
-                    <Text style={s.rowTitle}>點餐與訂單</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
+                />
+                <LandingRow
+                  styles={s}
+                  title="帳號與資格"
+                  icon="person-circle-outline"
                   onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'account' })}
-                  style={({ pressed }) => [s.listRow, s.rowDivider, pressed && s.rowPressed]}
-                >
-                  <View style={s.rowCopy}>
-                    <Text style={s.rowTitle}>帳號與資格</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-                </Pressable>
+                />
                 {auth.session?.isPlatformOperator ? (
-                  <Pressable
-                    accessibilityRole="link"
+                  <LandingRow
+                    styles={s}
+                    external
+                    title="平台管理（網頁）"
+                    icon="shield-checkmark-outline"
                     onPress={() => void openStaffLogin('/admin')}
-                    style={({ pressed }) => [s.listRow, s.rowDivider, pressed && s.rowPressed]}
-                  >
-                    <View style={s.rowCopy}>
-                      <Text style={s.rowTitle}>平台管理（網頁）</Text>
-                    </View>
-                    <Ionicons name="open-outline" size={16} color={theme.colors.muted} />
-                  </Pressable>
+                  />
                 ) : null}
               </View>
             ) : null}
           </View>
-        </View>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={TRONCLASS_LOGIN_DIRECTORY.label}
-          accessibilityHint={TRONCLASS_LOGIN_DIRECTORY.description}
-          onPress={() => void openTronClassDirectory()}
-          style={({ pressed }) => [s.directoryRow, pressed && s.rowPressed]}
-        >
-          <View style={s.rowCopy}>
-            <Text style={s.rowTitle}>{TRONCLASS_LOGIN_DIRECTORY.label}</Text>
-          </View>
-          <Ionicons name="open-outline" size={17} color={theme.colors.muted} />
-        </Pressable>
-        {platformReady && hasSchool ? (
-          <View style={s.sectionBlock}>
-            <TodayTimetablePanel
-              assistantAccountId={auth.session?.platformAccountId}
-              onAskCoursework={openCoursework}
-              onLandingCue={setClassCue}
-              eventAction={auth.session ? {
-                accountId: auth.session.platformAccountId,
-                expiresAt: auth.session.expiresAt,
-                open: (eventId, eventScope) => {
-                  const session = auth.session;
-                  if (session && auth.isSessionCurrent(session.platformAccountId, session.context))
-                    safeNavigate(navigation, 'PersonalCalendar', { eventId, eventScope });
-                },
-              } : undefined}
-              onOpenImport={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
-              onOpenTimetable={(term) =>
-                safeNavigate(navigation, 'PersonalTimetable', term ? { term } : undefined)
-              }
-            />
-            <Pressable
-              testID="public-PersonalCalendar"
-              accessibilityRole="button"
-              accessibilityLabel="個人行事曆"
-              style={({ pressed }) => [s.directoryRow, pressed && s.rowPressed]}
-              onPress={() => safeNavigate(navigation, 'PersonalCalendar')}
+          {/* Arrives after the timetable loads, so it sits below the primary action instead of pushing it. */}
+          {currentClassCue ? (
+            <View
+              style={s.classCue}
+              accessibilityHint="依據這個帳號在本機儲存的課表"
             >
-              <View style={s.rowCopy}>
-                <Text style={s.rowTitle}>個人行事曆</Text>
-              </View>
-              <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View style={s.schoolControlWrap}>
-          <SchoolBrowsingControl />
-        </View>
-
-        <View style={[s.flatSection, s.afterSchoolControl]}>
-          <Pressable
-            testID="platform-lost-found-start"
-            accessibilityRole="button"
-            accessibilityLabel="開啟平台失物招領"
-            accessibilityHint="需登入 Google 帳號"
-            style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
-            onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
-          >
-            <Text style={s.secondaryActionText}>失物招領 →</Text>
-          </Pressable>
-        </View>
-        {schoolPanel}
-        {hasSchool && (
-          <View style={s.directorySection}>
-            <View style={s.sectionHeaderRow}>
-              <Text accessibilityRole="header" style={s.sectionTitle}>
-                學校公開資訊
-              </Text>
+              <Text accessibilityRole="header" style={s.classCueTitle}>nuni 課堂提醒</Text>
+              <Text style={s.body}>{currentClassCue.summary}</Text>
+              <ActionPressable
+                accessibilityRole="button"
+                onPress={currentClassCue.open}
+                accessibilityHint="開啟 nuni 助理並填好問題，送出時會重新核對課表。"
+                style={({ pressed }) => [s.secondaryButton, s.classCueAction, pressed && s.secondaryPressed]}
+              >
+                <Text style={s.secondaryButtonText}>{currentClassCue.actionLabel}</Text>
+              </ActionPressable>
             </View>
-            <View style={s.dividedList}>
-              {publicServices.map(([route, title, detail], index) => (
-                <Pressable
-                  key={route}
-                  testID={`public-${route}`}
+          ) : null}
+
+          {hasSchool ? (
+            <View style={s.schoolSlot} accessibilityHint={zoneFootnote}>
+              {schoolEntry ? (
+                <ActionPressable
+                  testID="school-login-start"
                   accessibilityRole="button"
-                  accessibilityLabel={title}
-                  accessibilityHint={detail}
-                  style={({ pressed }) => [
-                    s.directoryRow,
-                    index > 0 && s.rowDivider,
-                    pressed && s.rowPressed,
-                  ]}
-                  onPress={() => safeNavigate(navigation, route)}
+                  accessibilityHint="學校帳號與 Google 帳號分開驗證。"
+                  style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
+                  onPress={() => safeNavigate(navigation, 'SSOLogin')}
                 >
-                  <View style={s.rowCopy}>
-                    <Text style={s.rowTitle}>{title}</Text>
-                  </View>
-                  <Text
-                    style={s.rowArrow}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
-                  >
-                    →
+                  <Text style={s.secondaryButtonText}>使用學校帳號登入</Text>
+                </ActionPressable>
+              ) : (
+                <View style={s.statusLine}>
+                  <Ionicons
+                    name={schoolLoginState === 'error' ? 'alert-circle-outline' : 'information-circle-outline'}
+                    size={16}
+                    color={theme.colors.muted}
+                  />
+                  <Text style={s.statusText} testID="school-login-hint" accessibilityLiveRegion="polite">
+                    {/* Manual import lives under 更多入口; the hint says where, not just that it exists. */}
+                    {schoolLoginState === 'error'
+                      ? '無法確認學校登入方式，可在「更多入口」手動匯入。'
+                      : checkingSchoolLogin
+                        ? '正在確認學校登入方式…'
+                        : '尚未開放學號登入，可在「更多入口」手動匯入。'}
                   </Text>
-                </Pressable>
+                </View>
+              )}
+              {schoolLoginState === 'error' ? (
+                <ActionPressable
+                  testID="school-login-check-retry"
+                  accessibilityRole="button"
+                  style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
+                  onPress={() => setAvailabilityAttempt((attempt) => attempt + 1)}
+                >
+                  <Text style={s.secondaryButtonText}>重新確認學校登入</Text>
+                </ActionPressable>
+              ) : null}
+              {courseAction === 'workspace' ? (
+                <ActionPressable
+                  testID="school-tronclass-connect"
+                  accessibilityRole="button"
+                  style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
+                  onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
+                >
+                  <Text style={s.secondaryButtonText}>在 nuni 連接靜宜玩課雲</Text>
+                </ActionPressable>
+              ) : null}
+              {courseAction === 'portal' && tronClassEntry ? (
+                <ActionPressable
+                  testID="school-tronclass-open"
+                  accessibilityRole="link"
+                  accessibilityLabel={`開啟學校官方 ${tronClassEntry.label}`}
+                  accessibilityHint={portalNote}
+                  style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
+                  onPress={() => void openTronClass()}
+                >
+                  <Text style={s.secondaryButtonText}>開啟學校官方 {tronClassEntry.label} ↗</Text>
+                </ActionPressable>
+              ) : null}
+              {courseAction === 'portal' ? portalFailure : null}
+            </View>
+          ) : null}
+        </FadeIn>
+
+        {/* Zone 2 — what works without signing in (and the student's own day once signed in). */}
+        <FadeIn {...stagger(1)} style={s.zone}>
+          <Text accessibilityRole="header" style={s.sectionTitle}>
+            {platformReady ? '校園服務' : '免登入可用'}
+          </Text>
+          <WorkspaceStart navigation={navigation}
+            scope={JSON.stringify([auth.session?.platformAccountId, auth.session?.context, auth.pendingLogout, auth.error, school.id, selectionReady])}
+            assistantRoute={platformReady ? 'NuniTimetableAssistant' : 'AIChat'} />
+          {platformReady ? (
+            <ActionPressable
+              accessibilityRole="button"
+              onPress={() => safeNavigate(navigation, 'NuniTimetableAssistant')}
+              style={({ pressed }) => [s.secondaryButton, s.assistantButton, pressed && s.secondaryPressed]}
+            >
+              <Text style={s.secondaryButtonText}>開啟課表助理</Text>
+              <Ionicons name="chevron-forward" size={16} color={theme.colors.accent} />
+            </ActionPressable>
+          ) : null}
+          {platformReady && hasSchool ? personalPlanner : null}
+          {services.length ? (
+            <View style={s.list}>
+              {services.map(({ route, title, icon }, index) => (
+                <LandingRow
+                  key={route}
+                  first={index === 0}
+                  styles={s}
+                  testID={`public-${route}`}
+                  title={title}
+                  detail={landingServiceDetails[route]}
+                  accessibilityHint={landingServiceDetails[route]}
+                  icon={icon}
+                  onPress={() => safeNavigate(navigation, route)}
+                />
               ))}
             </View>
-            {!platformReady ? (
-              <View style={s.guestPlannerWrap}>
-                <TodayTimetablePanel
-                  onOpenImport={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
-                  onOpenTimetable={(term) =>
-                    safeNavigate(navigation, 'PersonalTimetable', term ? { term } : undefined)
-                  }
-                />
-                <Pressable
-                  testID="public-PersonalCalendar"
-                  accessibilityRole="button"
-                  accessibilityLabel="個人行事曆"
-                  style={({ pressed }) => [s.directoryRow, s.rowDivider, pressed && s.rowPressed]}
-                  onPress={() => safeNavigate(navigation, 'PersonalCalendar')}
-                >
-                  <View style={s.rowCopy}>
-                    <Text style={s.rowTitle}>個人行事曆</Text>
-                  </View>
-                  <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        )}
+          ) : null}
+          {!platformReady && hasSchool ? personalPlanner : null}
+        </FadeIn>
 
-        <View style={s.demoSection}>
-          <Pressable
-            testID="oral-exam-demo-start"
+        {/* Zone 3 — everything else, one tap away. */}
+        <FadeIn {...stagger(2)} style={s.zone}>
+          <ActionPressable
+            testID="login-more-entries"
             accessibilityRole="button"
-            accessibilityLabel="開啟口試示範工作區"
-            style={({ pressed }) => [s.quietLinkButton, pressed && s.rowPressed]}
-            onPress={() => safeNavigate(navigation, 'OralExamDemo')}
+            accessibilityLabel="更多入口"
+            accessibilityHint={moreSummary}
+            accessibilityState={{ expanded: showMore }}
+            pressScale={1}
+            style={({ pressed }) => [s.disclosure, pressed && s.rowPressed]}
+            onPress={() => {
+              animateLayout();
+              setShowMore((open) => !open);
+            }}
           >
-            <Text style={s.quietLinkText}>口試示範工作區 →</Text>
-          </Pressable>
-        </View>
+            <View style={s.rowCopy}>
+              <Text style={s.disclosureTitle}>更多入口</Text>
+            </View>
+            <DisclosureChevron expanded={showMore} color={theme.colors.textSecondary} size={16} />
+          </ActionPressable>
+          {showMore ? (
+            <View style={s.moreBody}>
+              <Text accessibilityRole="header" style={s.groupLabel}>學校資料</Text>
+              <View style={s.list}>
+                {hasSchool ? (
+                  <LandingRow
+                    first
+                    styles={s}
+                    testID="school-import-start"
+                    title="匯入課表、成績或活動"
+                    accessibilityLabel="匯入課表、成績或活動"
+                    detail="支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。"
+                    icon="cloud-upload-outline"
+                    onPress={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
+                  />
+                ) : null}
+                {portalInMore && tronClassEntry ? (
+                  <LandingRow
+                    styles={s}
+                    external
+                    testID="school-tronclass-open"
+                    title={`開啟學校官方 ${tronClassEntry.label}`}
+                    detail={portalNote}
+                    icon="globe-outline"
+                    onPress={() => void openTronClass()}
+                  />
+                ) : null}
+                {portalInMore ? portalFailure : null}
+                <LandingRow
+                  first={!hasSchool}
+                  styles={s}
+                  external
+                  title={TRONCLASS_LOGIN_DIRECTORY.label}
+                  accessibilityHint={TRONCLASS_LOGIN_DIRECTORY.description}
+                  detail={!tronClassEntry ? '官網登入不會同步課程到 nuni。' : undefined}
+                  icon="school-outline"
+                  onPress={() => void openTronClassDirectory()}
+                />
+              </View>
+              {hasSchool ? (
+                <View style={s.portalImport}>
+                  <SchoolPortalImportEntry
+                    onOpenRecords={(kind) => safeNavigate(navigation, 'PersonalImport', { kind })}
+                  />
+                </View>
+              ) : null}
 
+              <Text accessibilityRole="header" style={[s.groupLabel, s.groupGap]}>工作與管理</Text>
+              <View style={s.list}>
+                {workEntries.map((entry, index) => (
+                  <LandingRow
+                    key={entry.title}
+                    first={index === 0}
+                    styles={s}
+                    external={'path' in entry}
+                    testID={'testID' in entry ? entry.testID : undefined}
+                    title={entry.title}
+                    accessibilityLabel={'label' in entry ? entry.label : entry.title}
+                    accessibilityHint={entry.detail}
+                    detail={entry.detail}
+                    icon={'path' in entry ? 'business-outline' : entry.tab === 'merchant' ? 'storefront-outline' : 'reader-outline'}
+                    onPress={() =>
+                      'path' in entry
+                        ? void openStaffLogin(entry.path)
+                        : safeNavigate(navigation, 'NuniWorkspace', { tab: entry.tab })
+                    }
+                  />
+                ))}
+              </View>
+
+              <Text accessibilityRole="header" style={[s.groupLabel, s.groupGap]}>其他</Text>
+              <View style={s.list}>
+                <LandingRow
+                  first
+                  styles={s}
+                  testID="platform-lost-found-start"
+                  title="失物招領"
+                  accessibilityLabel="開啟平台失物招領"
+                  accessibilityHint="需登入 Google 帳號"
+                  detail="需登入 Google 帳號"
+                  icon="search-outline"
+                  onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
+                />
+                <LandingRow
+                  styles={s}
+                  testID="oral-exam-demo-start"
+                  title="口試示範工作區"
+                  accessibilityLabel="開啟口試示範工作區"
+                  detail="使用本機示範資料，不會寫入正式資料庫。"
+                  icon="flask-outline"
+                  onPress={() => safeNavigate(navigation, 'OralExamDemo')}
+                />
+              </View>
+            </View>
+          ) : null}
+        </FadeIn>
       </ScrollView>
     </SafeAreaView>
   );
@@ -580,150 +593,73 @@ export default function LoginLandingScreen() {
 
 const createStyles = () =>
   StyleSheet.create({
-    classCue: { gap: 6, padding: 14, borderRadius: 10, backgroundColor: theme.colors.accentSoft },
     page: { flex: 1, backgroundColor: theme.colors.bg },
-    content: {
-      paddingHorizontal: 22,
-      paddingTop: 12,
-      paddingBottom: 96,
-      flexGrow: 1,
+    mastheadBar: {
+      backgroundColor: theme.colors.bg,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.border,
+    },
+    masthead: {
       width: '100%',
       maxWidth: 640,
       alignSelf: 'center',
-    },
-    masthead: {
+      minHeight: 56,
       flexDirection: 'row',
-      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 8,
-      paddingBottom: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
+      gap: theme.space.sm,
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
     },
     brand: {
       color: theme.colors.text,
       letterSpacing: -0.5,
       fontWeight: '700',
-      fontSize: 19,
+      fontSize: 20,
     },
-    mastheadActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: 4,
+    content: {
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
+      paddingTop: theme.space.lg,
+      paddingBottom: theme.space.xl,
+      flexGrow: 1,
+      width: '100%',
+      maxWidth: 640,
+      alignSelf: 'center',
     },
-    headerAction: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      minHeight: 44,
-      paddingHorizontal: 8,
-      borderRadius: 6,
-    },
-    headerDivider: {
-      width: 1,
-      height: 14,
-      backgroundColor: theme.colors.border,
-    },
-    headerActionText: {
-      color: theme.colors.accent,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    headerActionMuted: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      fontWeight: '500',
-    },
-    workSheet: {
-      marginTop: 14,
-      paddingHorizontal: 16,
-      paddingTop: 14,
-      paddingBottom: 4,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: 10,
-    },
-    hero: {
-      paddingTop: 28,
-      paddingBottom: 24,
-    },
-    contextLine: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 19,
-      fontWeight: '500',
-      marginBottom: 8,
-    },
+    zone: { marginBottom: theme.space.xl },
     heading: {
       fontFamily: pageTitleFont,
       color: theme.colors.text,
-      fontSize: 32,
-      fontWeight: '700',
-      lineHeight: 42,
-      letterSpacing: -0.7,
+      ...theme.typography.largeTitle,
     },
-    lead: {
-      color: theme.colors.muted,
-      fontSize: 14,
-      lineHeight: 23,
-      marginTop: 10,
+    classCue: {
+      marginTop: theme.space.md,
+      gap: theme.space.xs,
+      padding: theme.space.md,
+      borderRadius: theme.radius.md,
+      backgroundColor: theme.colors.accentSoft,
     },
-    guestIndex: {
-      marginTop: 20,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.border,
-    },
-    guestRow: {
-      minHeight: 54,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 12,
-      paddingHorizontal: 2,
-    },
-    guestRowTitle: {
-      flex: 1,
-      color: theme.colors.text,
-      fontSize: 16,
-      lineHeight: 23,
+    classCueTitle: { color: theme.colors.text, ...theme.typography.headline },
+    classCueAction: { marginTop: theme.space.sm },
+    accountGroup: { marginTop: theme.space.lg },
+    groupLabel: {
+      color: theme.colors.textSecondary,
+      fontSize: 13,
+      lineHeight: 18,
       fontWeight: '600',
     },
-    heroAssistantAction: {
-      marginTop: 18,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
-    accountCard: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-    },
-    accountCardBody: { paddingVertical: 18 },
-    cardHeading: {
-      color: theme.colors.text,
-      fontSize: 19,
-      lineHeight: 27,
-      fontWeight: '700',
-      letterSpacing: -0.2,
-    },
+    groupGap: { marginTop: theme.space.lg },
     body: {
       color: theme.colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 23,
-      marginTop: 8,
+      ...theme.typography.subhead,
+      marginTop: theme.space.xs,
     },
-    note: {
+    footnote: {
       color: theme.colors.muted,
-      fontSize: 12,
-      lineHeight: 19,
-      marginTop: 8,
+      ...theme.typography.caption1,
+      marginTop: theme.space.sm,
     },
     alertBox: {
-      marginTop: 12,
+      marginTop: theme.space.md,
       paddingLeft: 12,
       paddingVertical: 6,
       borderLeftWidth: 3,
@@ -735,6 +671,11 @@ const createStyles = () =>
       lineHeight: 20,
       fontWeight: '500',
     },
+    alertInline: {
+      color: theme.colors.danger,
+      ...theme.typography.footnote,
+      marginTop: theme.space.sm,
+    },
     primaryButton: {
       backgroundColor: theme.colors.accent,
       minHeight: 50,
@@ -742,143 +683,111 @@ const createStyles = () =>
       alignItems: 'center',
       paddingHorizontal: 18,
       paddingVertical: 14,
-      borderRadius: 8,
-      marginTop: 18,
+      borderRadius: theme.radius.md,
+      marginTop: theme.space.md,
     },
-    primaryButtonPressed: {
-      backgroundColor: theme.colors.accentHover,
-    },
+    primaryPressed: { backgroundColor: theme.colors.accentHover },
     primaryButtonText: {
       color: theme.colors.onAccent,
       textAlign: 'center',
-      fontSize: 15,
+      fontSize: 16,
+      lineHeight: 22,
       fontWeight: '600',
     },
-    accountTaskList: {
-      marginTop: 14,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
+    schoolSlot: {
+      // Reserve one button height so the provider check never pushes zone 2 down.
+      minHeight: 46 + theme.space.sm,
+      justifyContent: 'center',
     },
-    sectionBlock: {
-      marginTop: 22,
-    },
-    schoolControlWrap: {
-      marginTop: 20,
-    },
-    // The school control already draws a rule below itself.
-    afterSchoolControl: { marginTop: 0, borderTopWidth: 0 },
-    flatSection: {
-      marginTop: 28,
-      paddingTop: 20,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-      gap: 6,
-    },
-    directorySection: {
-      marginTop: 28,
-      paddingTop: 20,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-    },
-    sectionHeaderRow: {
+    statusLine: {
+      minHeight: 46,
+      marginTop: theme.space.sm,
       flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingBottom: 8,
+      alignItems: 'center',
+      gap: theme.space.sm,
     },
+    statusText: { flex: 1, color: theme.colors.textSecondary, ...theme.typography.footnote },
+    secondaryButton: {
+      minHeight: 46,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: theme.space.xs,
+      paddingVertical: 11,
+      paddingHorizontal: 14,
+      marginTop: theme.space.sm,
+      borderRadius: theme.radius.md,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    secondaryPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    secondaryButtonText: {
+      color: theme.colors.accent,
+      textAlign: 'center',
+      fontSize: 15,
+      lineHeight: 21,
+      fontWeight: '600',
+    },
+    assistantButton: { justifyContent: 'space-between', marginTop: theme.space.md },
     sectionTitle: {
       color: theme.colors.text,
-      fontSize: 17,
-      lineHeight: 24,
-      fontWeight: '700',
-      letterSpacing: -0.2,
+      ...theme.typography.title3,
+      marginBottom: theme.space.sm,
     },
-    dividedList: {
+    planner: { marginTop: theme.space.md },
+    list: {
+      marginTop: theme.space.sm,
       borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
     },
-    listRow: {
+    row: {
       minHeight: 52,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
       paddingVertical: 12,
-    },
-    directoryRow: {
-      minHeight: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 14,
-      paddingVertical: 13,
-      paddingHorizontal: 2,
+      paddingHorizontal: theme.space.xs,
     },
     rowDivider: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.colors.border,
     },
-    rowCopy: {
-      flex: 1,
-      minWidth: 0,
+    rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    rowIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: theme.radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.accentSoft,
     },
+    rowCopy: { flex: 1, minWidth: 0 },
     rowTitle: {
       color: theme.colors.text,
-      fontSize: 15,
-      fontWeight: '600',
+      fontSize: 16,
       lineHeight: 22,
+      fontWeight: '600',
     },
     rowDetail: {
       color: theme.colors.muted,
-      fontSize: 13,
-      lineHeight: 20,
+      ...theme.typography.footnote,
       marginTop: 2,
     },
-    rowArrow: {
-      color: theme.colors.accent,
-      fontSize: 18,
-    },
-    secondaryAction: {
-      minHeight: 46,
-      alignSelf: 'stretch',
-      justifyContent: 'center',
-      paddingVertical: 11,
-      paddingHorizontal: 14,
-      marginTop: 8,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    secondaryActionText: {
-      color: theme.colors.accent,
-      textAlign: 'center',
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    guestPlannerWrap: {
-      marginTop: 18,
-    },
-    demoSection: {
-      marginTop: 28,
-      paddingTop: 18,
+    rowExternal: { color: theme.colors.muted, fontSize: 16, fontWeight: '600' },
+    disclosure: {
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: theme.space.xs,
       borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
     },
-    quietLinkButton: {
-      minHeight: 44,
-      alignSelf: 'flex-start',
-      justifyContent: 'center',
-      paddingVertical: 8,
-      paddingHorizontal: 2,
-      marginTop: 4,
-    },
-    quietLinkText: {
-      color: theme.colors.accent,
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    rowPressed: {
-      backgroundColor: theme.colors.surfaceInteractive,
-    },
+    disclosureTitle: { color: theme.colors.text, ...theme.typography.headline },
+    moreBody: { paddingTop: theme.space.md },
+    portalImport: { marginTop: theme.space.sm },
   });

@@ -18,7 +18,16 @@ jest.mock('../state/theme', () => ({
   useTheme: () => require('../ui/theme').theme,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('expo-haptics', () => ({
+  __esModule: true,
+  selectionAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning' },
+}));
 const interpret = interpretMobileCampusRequest as jest.Mock;
+const mockHaptics = jest.requireMock('expo-haptics') as Record<string, jest.Mock>;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -27,13 +36,22 @@ beforeEach(() => {
 
 test('the home workspace prepares an editable task and sends only the final question on request', async () => {
   const ask = jest.mocked(askCampusAssistant);
-  ask.mockResolvedValueOnce({ source: 'device', hasActions: false, content: '下一堂課在主顧樓 301。' });
+  ask.mockResolvedValueOnce({
+    source: 'device',
+    hasActions: false,
+    content: '下一堂課在主顧樓 301。',
+  });
   const open = jest.fn();
-  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace" onOpen={open} />);
+  const view = render(
+    <QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace" onOpen={open} />,
+  );
   const input = view.getByLabelText('說出或輸入想做的事');
   const send = view.getByRole('button', { name: '詢問手機助理' });
   expect(send).toBeDisabled();
-  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
+  // Three starters sit next to the composer; picking one only fills the input.
+  for (const prompt of ['下一堂課在哪裡', '這禮拜有哪些待交作業', '開啟所有服務']) {
+    expect(view.getByRole('button', { name: '填入需求：' + prompt })).toBeTruthy();
+  }
   fireEvent.press(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' }));
   expect(input.props.value).toBe('下一堂課在哪裡');
   expect(ask).not.toHaveBeenCalled();
@@ -42,10 +60,13 @@ test('the home workspace prepares an editable task and sends only the final ques
   expect(view.queryByRole('button', { name: /^填入需求/ })).toBeNull();
   fireEvent.changeText(input, '下一堂課的教室在哪裡？');
   await act(async () => fireEvent.press(send));
-  expect(ask).toHaveBeenCalledWith(expect.objectContaining({
-    mode: 'device', scope: { uid: 'alice', schoolId: 'pu' },
-    messages: [{ role: 'user', content: '下一堂課的教室在哪裡？' }],
-  }));
+  expect(ask).toHaveBeenCalledWith(
+    expect.objectContaining({
+      mode: 'device',
+      scope: { uid: 'alice', schoolId: 'pu' },
+      messages: [{ role: 'user', content: '下一堂課的教室在哪裡？' }],
+    }),
+  );
   expect(view.getByText('下一堂課在主顧樓 301。')).toBeTruthy();
   expect(view.getByRole('header', { name: '對話' })).toBeTruthy();
   expect(input.props.placeholder).toBe('接著問…');
@@ -57,10 +78,19 @@ test('the inline service catalog renders the real grouped actions after a questi
   const intent = resolveAssistantServiceIntent('開啟所有服務');
   if (!intent) throw Error('The catalog prompt must be supported');
   jest.mocked(askCampusAssistant).mockResolvedValueOnce(serviceDirectoryReply(intent));
-  const navigation = { navigate: jest.fn(), getState: () => ({ routeNames: ['MapV2', 'PersonalTimetable'] }) };
-  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace"
-    navigation={navigation} onOpen={jest.fn()} />);
-  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
+  const navigation = {
+    navigate: jest.fn(),
+    getState: () => ({ routeNames: ['MapV2', 'PersonalTimetable'] }),
+  };
+  const view = render(
+    <QuickCampusEntry
+      uid="alice"
+      schoolId="pu"
+      presentation="workspace"
+      navigation={navigation}
+      onOpen={jest.fn()}
+    />,
+  );
   fireEvent.press(view.getByRole('button', { name: '填入需求：開啟所有服務' }));
   expect(askCampusAssistant).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '詢問手機助理' })));
@@ -71,47 +101,105 @@ test('the inline service catalog renders the real grouped actions after a questi
   expect(askCampusAssistant).toHaveBeenCalledTimes(1);
 });
 
-test.each([null, 'alice'])('the home workspace offers local service discovery without a selected campus (%s)', (uid) => {
-  const open = jest.fn();
-  const view = render(<QuickCampusEntry uid={uid} schoolId={null} presentation="workspace" onOpen={open} />);
-  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
-  expect(view.queryByRole('button', { name: '填入需求：下一堂課在哪裡' })).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '填入需求：圖書館開放時間' }));
-  fireEvent.press(view.getByRole('button', { name: '查看搜尋結果' }));
-  expect(view.getByText('找到 1 個服務')).toBeTruthy();
-  expect(open).not.toHaveBeenCalled();
-  expect(askCampusAssistant).not.toHaveBeenCalled();
-  expect(interpret).not.toHaveBeenCalled();
-  fireEvent.press(view.getByRole('button', { name: '前往圖書館，館藏與借閱入口' }));
-  expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
-});
+test.each([null, 'alice'])(
+  'the home workspace offers local service discovery without a selected campus (%s)',
+  (uid) => {
+    const open = jest.fn();
+    const view = render(
+      <QuickCampusEntry uid={uid} schoolId={null} presentation="workspace" onOpen={open} />,
+    );
+    expect(view.queryByRole('button', { name: '填入需求：下一堂課在哪裡' })).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '填入需求：圖書館開放時間' }));
+    fireEvent.press(view.getByRole('button', { name: '查看搜尋結果' }));
+    expect(view.getByText('找到 1 個服務')).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    expect(askCampusAssistant).not.toHaveBeenCalled();
+    expect(interpret).not.toHaveBeenCalled();
+    fireEvent.press(view.getByRole('button', { name: '前往圖書館，館藏與借閱入口' }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
+  },
+);
 
 test('the home workspace retains a stopped question and a same-scope appearance change does not reset it', async () => {
   const ask = jest.mocked(askCampusAssistant);
   let finish!: (value: Awaited<ReturnType<typeof askCampusAssistant>>) => void;
-  ask.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace" onOpen={jest.fn()} />);
-  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
+  ask.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const view = render(
+    <QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace" onOpen={jest.fn()} />,
+  );
   fireEvent.press(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' }));
   fireEvent.press(view.getByRole('button', { name: '詢問手機助理' }));
   const request = ask.mock.lastCall![0];
-  expect(view.getByText('回答中…')).toBeTruthy();
+  expect(view.getByText('手機助理正在回答，可隨時停止並保留問題。')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '停止回答' }));
   expect(request.signal?.aborted).toBe(true);
   act(() => applyTheme('dark'));
   expect(view.getByDisplayValue('下一堂課在哪裡')).toBeTruthy();
-  expect(view.queryByText('回答中…')).toBeNull();
+  expect(view.queryByText('手機助理正在回答，可隨時停止並保留問題。')).toBeNull();
   await act(async () => finish({ source: 'device', hasActions: false, content: '停止後的舊答案' }));
   expect(view.queryByText('停止後的舊答案')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '清除快速需求' }));
   expect(view.getByRole('button', { name: '詢問手機助理' })).toBeDisabled();
-  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   expect(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' })).toBeTruthy();
+});
+
+test('the home composer keeps one footnote; the full explanation stays behind 了解更多', async () => {
+  const view = render(
+    <QuickCampusEntry
+      uid="alice"
+      schoolId="pu"
+      presentation="workspace"
+      onOpen={jest.fn()}
+      greeting="早安，想先處理什麼？"
+    />,
+  );
+  expect(view.getByText('早安，想先處理什麼？')).toBeTruthy();
+  expect(view.getByText('手機助理在裝置上回答。')).toBeTruthy();
+  expect(view.queryByText(/只有在你按下/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '了解更多：手機助理與雲端搜尋' }));
+  expect(
+    view.getByText(/只有在你按下「雲端搜尋」時，才會把這次輸入的文字傳送到雲端/),
+  ).toBeTruthy();
+  // The spoken name follows the visible words once the explanation is open.
+  expect(
+    view.getByRole('button', { name: '收合說明：手機助理與雲端搜尋' }),
+  ).toHaveAccessibilityState({ expanded: true });
+  fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '找圖書館');
+  // The cloud disclosure stays visible next to the cloud action; only one line under the composer.
+  expect(view.getByText('選擇雲端搜尋會傳送這次輸入的文字。')).toBeTruthy();
+  expect(view.getByRole('button', { name: '雲端搜尋' })).toBeTruthy();
+  expect(view.queryByText('手機助理在裝置上回答。')).toBeNull();
+  expect(view.queryByText('手機助理在裝置上回答。選擇雲端搜尋會傳送這次輸入的文字。')).toBeNull();
+});
+
+test('sending from the home composer plays the commit haptic only, never a success haptic', async () => {
+  const ask = jest.mocked(askCampusAssistant);
+  ask.mockResolvedValueOnce({
+    source: 'device',
+    hasActions: false,
+    content: '下一堂課在主顧樓 301。',
+  });
+  const view = render(
+    <QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace" onOpen={jest.fn()} />,
+  );
+  fireEvent.press(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' }));
+  expect(mockHaptics.impactAsync).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '詢問手機助理' })));
+  expect(mockHaptics.impactAsync).toHaveBeenCalledTimes(1);
+  expect(mockHaptics.impactAsync).toHaveBeenCalledWith('light');
+  expect(view.getByText('下一堂課在主顧樓 301。')).toBeTruthy();
+  expect(mockHaptics.notificationAsync).not.toHaveBeenCalled();
+  expect(mockHaptics.selectionAsync).not.toHaveBeenCalled();
 });
 
 test('asks the model to understand several goals only when the student submits', async () => {
   interpret.mockResolvedValue({
-    status: 'understood', source: 'model',
+    status: 'understood',
+    source: 'model',
     summary: '要先查空堂，再讀書和吃飯。',
     destinations: ['/timetable', '/library', '/cafeteria'],
     clarifyingQuestion: null,
@@ -121,19 +209,23 @@ test('asks the model to understand several goals only when the student submits',
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '明天好像沒課想讀書再去吃飯');
   expect(interpret).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
-  expect(interpret).toHaveBeenCalledWith(expect.objectContaining({
-    uid: 'alice', schoolId: 'pu', utterance: '明天好像沒課想讀書再去吃飯',
-  }));
-  // Results are the shortcuts themselves; the model's restated summary is not shown.
+  expect(interpret).toHaveBeenCalledWith(
+    expect.objectContaining({
+      uid: 'alice',
+      schoolId: 'pu',
+      utterance: '明天好像沒課想讀書再去吃飯',
+    }),
+  );
   expect(view.queryByText('雲端搜尋結果')).toBeNull();
   expect(view.queryByText('要先查空堂，再讀書和吃飯。')).toBeNull();
   fireEvent.press(view.getByLabelText('前往圖書館，館藏與借閱入口'));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
 });
 
-test('keeps service requirements in the accessible name without a caption under each result', async () => {
+test('includes visible service requirements in the accessible name before opening a result', async () => {
   interpret.mockResolvedValue({
-    status: 'understood', source: 'model',
+    status: 'understood',
+    source: 'model',
     summary: '尋找失物、教師工作台與點餐',
     destinations: ['/lost-found', '/teacher', '/food', '/library'],
     clarifyingQuestion: null,
@@ -142,9 +234,17 @@ test('keeps service requirements in the accessible name without a caption under 
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '查詢校園服務');
   await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
-  const lostFound = view.getByRole('button', { name: '前往失物招領，使用 Google 帳號查看、刊登與管理失物，需登入 Google 帳號' });
-  expect(view.getByRole('button', { name: '前往教師工作台，需授課身分，查看授課與批改功能' })).toBeTruthy();
-  expect(view.getByRole('button', { name: '前往點餐與取餐，先查看餐廳菜單；正式線上點餐不一定開放，部分餐廳僅提供菜單' })).toBeTruthy();
+  const lostFound = view.getByRole('button', {
+    name: '前往失物招領，使用 Google 帳號查看、刊登與管理失物，需登入 Google 帳號',
+  });
+  expect(
+    view.getByRole('button', { name: '前往教師工作台，需授課身分，查看授課與批改功能' }),
+  ).toBeTruthy();
+  expect(
+    view.getByRole('button', {
+      name: '前往點餐與取餐，先查看餐廳菜單；正式線上點餐不一定開放，部分餐廳僅提供菜單',
+    }),
+  ).toBeTruthy();
   expect(view.getByRole('button', { name: '前往圖書館，館藏與借閱入口' })).toBeTruthy();
   expect(view.queryByText('需授課身分')).toBeNull();
   expect(view.queryByText('館藏與借閱入口')).toBeNull();
@@ -153,7 +253,7 @@ test('keeps service requirements in the accessible name without a caption under 
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'PlatformLostFound' }));
 });
 
-test('announces access notes for merchant, account deletion and administration without showing captions', async () => {
+test('announces visible access notes for merchant, account deletion and administration without opening them', async () => {
   interpret.mockResolvedValueOnce({
     status: 'understood', source: 'model',
     summary: '查詢服務使用條件',
@@ -218,7 +318,7 @@ test('falls back honestly when AI cannot connect', async () => {
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '我要交作業');
   await act(async () => fireEvent.press(view.getByLabelText('雲端搜尋')));
-  expect(view.queryByText(/雲端搜尋暫時無法使用/)).toBeNull();
+  expect(view.getByText(/雲端搜尋暫時無法使用/)).toBeTruthy();
   expect(view.queryByText('雲端搜尋結果')).toBeNull();
   expect(view.getByLabelText('前往課程與作業，前往本人課程，尋找作業及教材')).toBeTruthy();
 });
@@ -232,25 +332,51 @@ test('does not ask cloud AI for signed-out users', () => {
 
 test('ignores a late result after the user edits the phrase', async () => {
   let finish!: (value: Awaited<ReturnType<typeof interpretMobileCampusRequest>>) => void;
-  interpret.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  interpret.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '讀書再吃飯');
   fireEvent.press(view.getByLabelText('雲端搜尋'));
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '公車');
-  await act(async () => finish({
-    status: 'understood', source: 'model', summary: '舊結果',
-    destinations: ['/cafeteria'], clarifyingQuestion: null,
-  }));
+  await act(async () =>
+    finish({
+      status: 'understood',
+      source: 'model',
+      summary: '舊結果',
+      destinations: ['/cafeteria'],
+      clarifyingQuestion: null,
+    }),
+  );
   expect(view.queryByText('舊結果')).toBeNull();
 });
 
 test('asks about a saved class in one tap and carries its source into the room follow-up', async () => {
   const ask = jest.mocked(askCampusAssistant);
-  const course = { uid: 'alice', schoolId: 'pu', updatedAt: null, classes: [
-    { courseId: 'stats', name: '統計學', room: '主顧樓 301', term: '115|1', date: '2026-11-06', startTime: '13:00', endTime: '14:00' },
-  ] };
-  ask.mockResolvedValueOnce({ source: 'device', content: '現在是統計學。', hasActions: false,
-    savedClassRead: course });
+  const course = {
+    uid: 'alice',
+    schoolId: 'pu',
+    updatedAt: null,
+    classes: [
+      {
+        courseId: 'stats',
+        name: '統計學',
+        room: '主顧樓 301',
+        term: '115|1',
+        date: '2026-11-06',
+        startTime: '13:00',
+        endTime: '14:00',
+      },
+    ],
+  };
+  ask.mockResolvedValueOnce({
+    source: 'device',
+    content: '現在是統計學。',
+    hasActions: false,
+    savedClassRead: course,
+  });
   ask.mockResolvedValueOnce({ source: 'device', content: '在主顧樓 301。', hasActions: false });
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
@@ -260,12 +386,17 @@ test('asks about a saved class in one tap and carries its source into the room f
   expect(view.getByText('現在是統計學。')).toBeTruthy();
   expect(input.props.value).toBe('');
   await act(async () => fireEvent.press(view.getByLabelText('詢問手機助理，在哪間教室？')));
-  expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({
-    scope: { uid: 'alice', schoolId: 'pu' }, mode: 'device',
-    messages: [{ role: 'user', content: '我現在有課嗎？' },
-      expect.objectContaining({ role: 'assistant', savedClassRead: course }),
-      { role: 'user', content: '在哪間教室？' }],
-  }));
+  expect(ask).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      scope: { uid: 'alice', schoolId: 'pu' },
+      mode: 'device',
+      messages: [
+        { role: 'user', content: '我現在有課嗎？' },
+        expect.objectContaining({ role: 'assistant', savedClassRead: course }),
+        { role: 'user', content: '在哪間教室？' },
+      ],
+    }),
+  );
   expect(view.getByText('在主顧樓 301。')).toBeTruthy();
   expect(open).not.toHaveBeenCalled();
   expect(interpret).not.toHaveBeenCalled();
@@ -274,7 +405,11 @@ test('asks about a saved class in one tap and carries its source into the room f
 test('stops a pending device answer and preserves the question for retry', async () => {
   const ask = jest.mocked(askCampusAssistant);
   let finish!: (value: Awaited<ReturnType<typeof askCampusAssistant>>) => void;
-  ask.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  ask.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   const input = view.getByLabelText('說出或輸入想做的事');
   fireEvent.changeText(input, '我的課表');
@@ -287,9 +422,13 @@ test('stops a pending device answer and preserves the question for retry', async
 });
 
 test('retains the question if the model is missing and opens model settings only on request', async () => {
-  jest.mocked(askCampusAssistant).mockRejectedValueOnce(new OnDeviceAssistantError('model-required'));
+  jest
+    .mocked(askCampusAssistant)
+    .mockRejectedValueOnce(new OnDeviceAssistantError('model-required'));
   const manage = jest.fn();
-  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} onOpenAssistantRoute={manage} />);
+  const view = render(
+    <QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} onOpenAssistantRoute={manage} />,
+  );
   const input = view.getByLabelText('說出或輸入想做的事');
   fireEvent.changeText(input, '幫我準備面試');
   await act(async () => fireEvent(input, 'submitEditing'));
@@ -305,27 +444,40 @@ test.each([
   ['/admin', null],
   ['https://example.org', null],
   [undefined, null],
-] as const)('only offers a confirmed local service route after an explicit tap (%s)', async (route, label) => {
-  jest.mocked(askCampusAssistant).mockResolvedValueOnce({ content: '請核對來源。', source: 'device', hasActions: false, route });
-  const open = jest.fn();
-  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} onOpenAssistantRoute={open} />);
-  const input = view.getByLabelText('說出或輸入想做的事');
-  fireEvent.changeText(input, '我交作業了嗎？');
-  await act(async () => fireEvent(input, 'submitEditing'));
-  expect(view.getByText('請核對來源。')).toBeTruthy();
-  expect(open).not.toHaveBeenCalled();
-  if (label) {
-    fireEvent.press(view.getByText(label));
-    expect(open).toHaveBeenCalledWith('CoursesHome');
-  } else {
-    expect(view.queryByRole('button', { name: /^開啟/ })).toBeNull();
-  }
-});
+] as const)(
+  'only offers a confirmed local service route after an explicit tap (%s)',
+  async (route, label) => {
+    jest.mocked(askCampusAssistant).mockResolvedValueOnce({
+      content: '請核對來源。',
+      source: 'device',
+      hasActions: false,
+      route,
+    });
+    const open = jest.fn();
+    const view = render(
+      <QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} onOpenAssistantRoute={open} />,
+    );
+    const input = view.getByLabelText('說出或輸入想做的事');
+    fireEvent.changeText(input, '我交作業了嗎？');
+    await act(async () => fireEvent(input, 'submitEditing'));
+    expect(view.getByText('請核對來源。')).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    if (label) {
+      fireEvent.press(view.getByText(label));
+      expect(open).toHaveBeenCalledWith('CoursesHome');
+    } else {
+      expect(view.queryByRole('button', { name: /^開啟/ })).toBeNull();
+    }
+  },
+);
 
 test('reviews earlier questions in order beyond the model context and can collapse them without changing a draft', async () => {
   const ask = jest.mocked(askCampusAssistant);
-  ask.mockImplementation(async ({ messages }) => ({ source: 'device', hasActions: false,
-    content: messages.at(-1)!.content.replace('問題', '回答') }));
+  ask.mockImplementation(async ({ messages }) => ({
+    source: 'device',
+    hasActions: false,
+    content: messages.at(-1)!.content.replace('問題', '回答'),
+  }));
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   const input = view.getByLabelText('說出或輸入想做的事');
   for (let index = 1; index <= 11; index++) {
@@ -339,7 +491,7 @@ test('reviews earlier questions in order beyond the model context and can collap
   expect(ask.mock.lastCall![0].messages[0].content).toBe('問題 2');
   fireEvent.changeText(input, '保留草稿');
   fireEvent.press(toggle);
-  expect(view.getAllByText(/^回答 [0-9]+$/).map(row => row.props.children)).toEqual(
+  expect(view.getAllByText(/^回答 [0-9]+$/).map((row) => row.props.children)).toEqual(
     Array.from({ length: 11 }, (_, index) => '回答 ' + (index + 1)),
   );
   expect(view.getByText('問題 1')).toBeTruthy();
@@ -352,7 +504,12 @@ test('reviews earlier questions in order beyond the model context and can collap
 test('a one-tap question is still editable after the user stops the answer', async () => {
   const ask = jest.mocked(askCampusAssistant);
   let finish!: (value: Awaited<ReturnType<typeof askCampusAssistant>>) => void;
-  ask.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  ask.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
   fireEvent.press(view.getByLabelText('詢問手機助理，我現在有課嗎？'));
   const stop = view.getByLabelText('停止回答');
@@ -364,12 +521,24 @@ test('a one-tap question is still editable after the user stops the answer', asy
   expect(view.queryByText('遲來的回答')).toBeNull();
 });
 
-test.each([['alice', 'pu', true], ['bob', 'pu', false], ['alice', 'other', false]] as const)(
+test.each([
+  ['alice', 'pu', true],
+  ['bob', 'pu', false],
+  ['alice', 'other', false],
+] as const)(
   'offers the next class after a verified empty current period only for the same scope (%s/%s)',
   async (uid, schoolId, offerNext) => {
     jest.mocked(askCampusAssistant).mockResolvedValueOnce({
-      source: 'device', hasActions: false, content: '依手機課表，這個時段沒有排課。',
-      savedClassRead: { uid, schoolId, updatedAt: null, currentAt: '2026-11-06T05:00:00Z', classes: [] },
+      source: 'device',
+      hasActions: false,
+      content: '依手機課表，這個時段沒有排課。',
+      savedClassRead: {
+        uid,
+        schoolId,
+        updatedAt: null,
+        currentAt: '2026-11-06T05:00:00Z',
+        classes: [],
+      },
     });
     const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
     await act(async () => fireEvent.press(view.getByLabelText('詢問手機助理，我現在有課嗎？')));
@@ -378,56 +547,74 @@ test.each([['alice', 'pu', true], ['bob', 'pu', false], ['alice', 'other', false
   },
 );
 
-test.each([null, 'alice'])('searches locally when the account has no selected school (%s)', (uid) => {
-  const open = jest.fn();
-  const view = render(<QuickCampusEntry uid={uid} schoolId={null} onOpen={open} />);
-  const input = view.getByLabelText('說出或輸入想做的事');
-  expect(input.props.returnKeyType).toBe('search');
-  fireEvent.changeText(input, 'library catalog');
-  fireEvent(input, 'submitEditing');
-  expect(view.getByText('找到 1 個服務')).toBeTruthy();
-  expect(open).not.toHaveBeenCalled();
-  expect(askCampusAssistant).not.toHaveBeenCalled();
-  expect(interpret).not.toHaveBeenCalled();
-  fireEvent.press(view.getByLabelText('前往圖書館，館藏與借閱入口'));
-  expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
-  fireEvent.changeText(input, 'business plan');
-  expect(view.queryByText('找到 1 個服務')).toBeNull();
-  fireEvent.press(view.getByLabelText('查看搜尋結果'));
-  expect(view.getByText('沒有相符的服務，試試課表、公車或圖書館。')).toBeTruthy();
-});
+test.each([null, 'alice'])(
+  'searches locally when the account has no selected school (%s)',
+  (uid) => {
+    const open = jest.fn();
+    const view = render(<QuickCampusEntry uid={uid} schoolId={null} onOpen={open} />);
+    const input = view.getByLabelText('說出或輸入想做的事');
+    expect(input.props.returnKeyType).toBe('search');
+    fireEvent.changeText(input, 'library catalog');
+    fireEvent(input, 'submitEditing');
+    expect(view.getByText('找到 1 個服務')).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    expect(askCampusAssistant).not.toHaveBeenCalled();
+    expect(interpret).not.toHaveBeenCalled();
+    fireEvent.press(view.getByLabelText('前往圖書館，館藏與借閱入口'));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
+    fireEvent.changeText(input, 'business plan');
+    expect(view.queryByText('找到 1 個服務')).toBeNull();
+    fireEvent.press(view.getByLabelText('查看搜尋結果'));
+    expect(view.getByText('沒有相符的服務，試試課表、公車或圖書館。')).toBeTruthy();
+  },
+);
 
 test.each([
   ['bob', 'pu'],
   ['alice', 'other'],
   [null, null],
-] as const)('discards previous-scope conversation and aborts a pending answer (%s/%s)', async (uid, schoolId) => {
-  const ask = jest.mocked(askCampusAssistant);
-  ask.mockResolvedValueOnce({ source: 'device', content: '上一個身分的回答', hasActions: false });
-  let finish!: (value: Awaited<ReturnType<typeof askCampusAssistant>>) => void;
-  ask.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const open = jest.fn();
-  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
-  let input = view.getByLabelText('說出或輸入想做的事');
-  fireEvent.changeText(input, '第一個問題');
-  await act(async () => fireEvent(input, 'submitEditing'));
-  expect(view.getByText('上一個身分的回答')).toBeTruthy();
-  fireEvent.changeText(input, '私人草稿');
-  fireEvent(input, 'submitEditing');
-  const signal = ask.mock.lastCall![0].signal;
-  view.rerender(<QuickCampusEntry uid={uid} schoolId={schoolId} onOpen={open} />);
-  expect(signal?.aborted).toBe(true);
-  input = view.getByLabelText('說出或輸入想做的事');
-  expect(input.props.value).toBe('');
-  expect(view.queryByText('上一個身分的回答')).toBeNull();
-  await act(async () => finish({ source: 'device', content: '遲到的私人回答', hasActions: false }));
-  expect(view.queryByText('遲到的私人回答')).toBeNull();
-  expect(open).not.toHaveBeenCalled();
-});
+] as const)(
+  'discards previous-scope conversation and aborts a pending answer (%s/%s)',
+  async (uid, schoolId) => {
+    const ask = jest.mocked(askCampusAssistant);
+    ask.mockResolvedValueOnce({ source: 'device', content: '上一個身分的回答', hasActions: false });
+    let finish!: (value: Awaited<ReturnType<typeof askCampusAssistant>>) => void;
+    ask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const open = jest.fn();
+    const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
+    let input = view.getByLabelText('說出或輸入想做的事');
+    fireEvent.changeText(input, '第一個問題');
+    await act(async () => fireEvent(input, 'submitEditing'));
+    expect(view.getByText('上一個身分的回答')).toBeTruthy();
+    fireEvent.changeText(input, '私人草稿');
+    fireEvent(input, 'submitEditing');
+    const signal = ask.mock.lastCall![0].signal;
+    view.rerender(<QuickCampusEntry uid={uid} schoolId={schoolId} onOpen={open} />);
+    expect(signal?.aborted).toBe(true);
+    input = view.getByLabelText('說出或輸入想做的事');
+    expect(input.props.value).toBe('');
+    expect(view.queryByText('上一個身分的回答')).toBeNull();
+    await act(async () =>
+      finish({ source: 'device', content: '遲到的私人回答', hasActions: false }),
+    );
+    expect(view.queryByText('遲到的私人回答')).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+  },
+);
 
 test('discards a late cloud preview when switching campus with the same account', async () => {
   let finish!: (value: Awaited<ReturnType<typeof interpretMobileCampusRequest>>) => void;
-  interpret.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  interpret.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), 'library catalog');
@@ -436,17 +623,27 @@ test('discards a late cloud preview when switching campus with the same account'
   view.rerender(<QuickCampusEntry uid="alice" schoolId="other" onOpen={open} />);
   expect(request.isCurrent()).toBe(false);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), 'library catalog');
-  await act(async () => finish({
-    status: 'understood', source: 'model', summary: '舊校園資料',
-    destinations: ['/library'], clarifyingQuestion: null,
-  }));
+  await act(async () =>
+    finish({
+      status: 'understood',
+      source: 'model',
+      summary: '舊校園資料',
+      destinations: ['/library'],
+      clarifyingQuestion: null,
+    }),
+  );
   expect(view.queryByText('舊校園資料')).toBeNull();
   expect(view.getByLabelText('前往圖書館，館藏與借閱入口')).toBeTruthy();
 });
 
 test('can stop waiting for cloud analysis and still use the local service immediately', async () => {
   let finish!: (value: Awaited<ReturnType<typeof interpretMobileCampusRequest>>) => void;
-  interpret.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  interpret.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), 'library catalog');
@@ -457,17 +654,27 @@ test('can stop waiting for cloud analysis and still use the local service immedi
   expect(view.getByLabelText('雲端搜尋')).toBeTruthy();
   fireEvent.press(view.getByLabelText('前往圖書館，館藏與借閱入口'));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'Library' }));
-  await act(async () => finish({
-    status: 'understood', source: 'model', summary: '停止等待後的舊答案',
-    destinations: ['/cafeteria'], clarifyingQuestion: null,
-  }));
+  await act(async () =>
+    finish({
+      status: 'understood',
+      source: 'model',
+      summary: '停止等待後的舊答案',
+      destinations: ['/cafeteria'],
+      clarifyingQuestion: null,
+    }),
+  );
   expect(view.queryByText('停止等待後的舊答案')).toBeNull();
   expect(view.queryByLabelText('前往校園餐廳，查餐廳與菜單')).toBeNull();
 });
 
 test('switching back to local search ignores a cloud preview for the same query', async () => {
   let finish!: (value: Awaited<ReturnType<typeof interpretMobileCampusRequest>>) => void;
-  interpret.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  interpret.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid="alice" schoolId={null} onOpen={open} />);
   const input = view.getByLabelText('說出或輸入想做的事');
@@ -477,10 +684,15 @@ test('switching back to local search ignores a cloud preview for the same query'
   fireEvent(input, 'submitEditing');
   expect(request.isCurrent()).toBe(false);
   expect(view.getByText('找到 1 個服務')).toBeTruthy();
-  await act(async () => finish({
-    status: 'understood', source: 'model', summary: '過期雲端結果',
-    destinations: ['/cafeteria', '/map'], clarifyingQuestion: null,
-  }));
+  await act(async () =>
+    finish({
+      status: 'understood',
+      source: 'model',
+      summary: '過期雲端結果',
+      destinations: ['/cafeteria', '/map'],
+      clarifyingQuestion: null,
+    }),
+  );
   expect(view.queryByText('過期雲端結果')).toBeNull();
   expect(view.queryByLabelText('前往校園餐廳，查餐廳與菜單')).toBeNull();
   expect(view.getByLabelText('前往圖書館，館藏與借閱入口')).toBeTruthy();

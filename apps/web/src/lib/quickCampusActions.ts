@@ -11,8 +11,9 @@ type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'
 export function resolveCampusActions(
   destinations: readonly CampusQuickDestination[],
   schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
-  const services = visibleCampusServices(schoolLmsEnabled);
+  const services = visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
   return destinations.flatMap((destination) => {
     const href = destination === '/grades' ? '/grades?tab=semester' : destination;
     const service = services.find((item) => item.href === href);
@@ -25,13 +26,20 @@ export function getQuickCampusActions(
   input: string,
   schoolLmsEnabled = false,
   audience: AssistantServiceAudience = 'school',
+  tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
   const intent = resolveAssistantServiceIntent(input);
   if (intent?.kind === 'open') {
     const href = assistantServiceHref(intent.service.id, undefined, audience);
     if (!href) return [];
     const directoryService = CAMPUS_SERVICES.find((item) => item.href === href);
-    if (directoryService && !visibleCampusServices(schoolLmsEnabled).some((item) => item.href === href)) return [];
+    if (
+      directoryService &&
+      !visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled).some(
+        (item) => item.href === href,
+      )
+    )
+      return [];
     // Generic orders keep an account requirement even when routed to the food workspace.
     const genericOrders = intent.service.id === 'orders';
     const existing = genericOrders ? undefined : directoryService;
@@ -47,7 +55,11 @@ export function getQuickCampusActions(
       serviceId: intent.service.id,
     }];
   }
-  return resolveCampusActions(suggestCampusDestinations(input), schoolLmsEnabled);
+  return resolveCampusActions(
+    suggestCampusDestinations(input),
+    schoolLmsEnabled,
+    tronClassConnectEnabled,
+  );
 }
 
 export const QUICK_CAMPUS_EXAMPLES = [

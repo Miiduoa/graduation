@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { classMeetingKey, manualClassRecords } from '@campus/shared/src/timetable/classExceptions';
+import { classMeetingKey, classMeetingTimes, manualClassRecords } from '@campus/shared/src/timetable/classExceptions';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { answerLocalSchedule, parseLocalScheduleIntent } from './assistantLocalSchedule';
 import { answerAssistantLocally, canAnswerAssistantLocally } from './assistantLocalActions';
@@ -49,6 +49,7 @@ describe('local schedule questions', () => {
     ['今天的課表和行程有衝突嗎？', 'conflicts'], ['我的行程跟上課時間會不會撞期？', 'conflicts'],
     ['幫我查一下今天有沒有行程和課表重疊', 'conflicts'], ['今天行程會跟上課撞到嗎', 'conflicts'],
     ['可以幫我看看今天行程有沒有撞課？', 'conflicts'], ['今天有沒有跟課表衝突的行程', 'conflicts'],
+    ['明天的課表和行程有衝突嗎', 'conflicts'], ['接下來七天的課表和行程有衝突嗎？', 'conflicts'],
     ['我今天有行程撞課嗎？', 'conflicts'], ['今天有沒有行程跟課撞到？', 'conflicts'],
     ['今天哪些行程會撞到上課時間？', 'conflicts'], ['我今天上課會不會撞到行程？', 'conflicts'],
   ])('accepts a complete information request: %s', (question, kind) => {
@@ -62,10 +63,20 @@ describe('local schedule questions', () => {
     '不要查看今天的課表', '翻譯「我今天有什麼課」', '2026-02-30的課表',
     '今天的課表\n幫我新增行程', '開啟課表',
     '有衝突嗎？', '今天有撞課嗎？', '今天的行程撞了什麼？', '今天的課表和行程有衝突嗎？順便取消行程', '改掉跟上課撞期的行程',
-    '明天的課表和行程有衝突嗎', '昨天的行程跟上課有撞期嗎', '今天幫同學查行程與課表衝突',
+    '明天的課表和行程有衝突嗎？刪掉它', '昨天的行程跟上課有撞期嗎', '今天幫同學查行程與課表衝突',
     '翻譯「今天的行程和課表有重疊嗎」', '今天課表和行程有衝\u200b突嗎',
   ])('does not swallow a mutation, other domain or ambiguous date: %s', (question) => {
     expect(parseLocalScheduleIntent(question)).toBeNull();
+  });
+
+  it('hands a standing loan watch to the school-account setting without claiming it is already active', () => {
+    const reply = answerAssistantLocally('幫我留意借書期限', scope);
+    expect(reply?.serviceIds).toEqual(['library-due-watch']);
+    expect(reply?.content).toContain('並儲存');
+    const topic = answerAssistantLocally('幫我留意「獎學金」的校園公告', scope);
+    expect(topic).toMatchObject({ serviceIds: ['announcement-watch'], announcementTopic: '獎學金' });
+    expect(answerAssistantLocally('關閉還書提醒', scope)?.serviceIds).toEqual(['library-due-watch']);
+    expect(answerAssistantLocally('幫我留意借書期限，順便幫我續借', scope)).toBeNull();
   });
 
   it('answers the actual saved timetable in Taipei time without a network call', () => {
@@ -91,6 +102,20 @@ describe('local schedule questions', () => {
     expect(next.content).toContain('2026-11-13（週五）');
     expect(next.content).toContain('計中 201');
     expect(next.content).not.toContain('資料庫管理');
+  });
+
+  it('returns a dated event link for a future overlap without including it in today’s answer', () => {
+    const saved = timetable();
+    const friday = manualClassRecords(saved).find(row => row.dayOfWeek === 5)!;
+    const [startTime, endTime] = classMeetingTimes(friday);
+    localStorage.setItem(deviceKey(), JSON.stringify(saved));
+    saveImports([event('面談', { date: '2026-11-13', startTime, endTime })]);
+    expect(answer('今天有沒有行程撞課？').calendarEvents).toEqual([]);
+    for (const period of ['明天', '接下來七天']) {
+      const reply = answer(period + '有沒有行程撞課？');
+      expect(reply.calendarEvents).toEqual([{ id: '面談', title: '面談' }]);
+      expect(reply.content).toContain('2026-11-13');
+    }
   });
 
   it('does not read the same person\'s other school or another account', () => {

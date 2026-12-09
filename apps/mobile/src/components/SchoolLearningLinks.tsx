@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { getSchoolLearningEntry } from '@campus/shared/src/schoolLearningPlatforms';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { theme } from '../ui/theme';
 
 export function SchoolLearningLinks(props: { schoolId: string; schoolName?: string }) {
@@ -32,14 +33,31 @@ export function SchoolLearningLinks(props: { schoolId: string; schoolName?: stri
           : `前往${entry.schoolName}的教學平台，登入後查看課程與作業。`}
       </Text>
       {entry.links.map((link) => (
-        <Pressable
+        // School platforms open in the browser: ↗ marks the hand-off, the hint says it.
+        <ActionPressable
           key={link.url}
           accessibilityRole="link"
+          accessibilityLabel={link.label}
+          accessibilityHint="在瀏覽器開啟"
           onPress={() => void open(link.url)}
-          style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 }}
+          pressScale={1}
+          style={({ pressed }) => ({
+            minHeight: 48,
+            flexDirection: 'row',
+            alignItems: 'center',
+            alignSelf: 'flex-start',
+            gap: 6,
+            marginHorizontal: -8,
+            paddingHorizontal: 8,
+            borderRadius: theme.radius.sm,
+            backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+          })}
         >
           <Text style={{ fontWeight: '700', color: theme.colors.accent }}>{link.label}</Text>
-        </Pressable>
+          <Text accessible={false} style={{ fontWeight: '700', color: theme.colors.accent }}>
+            ↗
+          </Text>
+        </ActionPressable>
       ))}
       {failed ? (
         <Text accessibilityRole="alert" style={{ color: theme.colors.danger }}>

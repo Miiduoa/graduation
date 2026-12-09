@@ -188,6 +188,21 @@ describe('UI Components', () => {
       fireEvent.press(getByText('重新載入'));
       expect(onAction).toHaveBeenCalled();
     });
+
+    it('explains what to do next for each kind of empty result', () => {
+      const search = render(<EmptyState variant="search" title="找不到結果" />);
+      expect(search.getByText('換個關鍵字再找找看。')).toBeTruthy();
+      const filter = render(<EmptyState variant="filter" title="沒有符合的項目" />);
+      expect(filter.getByText('調整篩選條件後再看看。')).toBeTruthy();
+    });
+
+    it('keeps the calm illustration out of the accessibility tree', () => {
+      const { UNSAFE_getByType } = render(<EmptyState showCalmHero />);
+      const { Image } = require('react-native');
+      const hero = UNSAFE_getByType(Image);
+      expect(hero.props.accessibilityLabel).toBeUndefined();
+      expect(hero.props.accessible).toBe(false);
+    });
   });
 
   describe('LoadingState', () => {
@@ -393,14 +408,23 @@ describe('UI Components', () => {
   });
 
   describe('ToggleSwitch', () => {
-    it('should render in off state', () => {
-      const { getByLabelText } = render(<ToggleSwitch value={false} />);
-      expect(getByLabelText('關閉')).toBeTruthy();
+    it('names the setting and announces the off state separately', () => {
+      const { getByRole, queryByLabelText } = render(
+        <ToggleSwitch value={false} accessibilityLabel="課前提醒" />,
+      );
+      expect(getByRole('switch', { name: '課前提醒' })).toHaveAccessibilityState({
+        checked: false,
+      });
+      // The state is not the name: VoiceOver/TalkBack read it from accessibilityState.
+      expect(queryByLabelText('關閉')).toBeNull();
     });
 
-    it('should render in on state', () => {
-      const { getByLabelText } = render(<ToggleSwitch value={true} />);
-      expect(getByLabelText('開啟')).toBeTruthy();
+    it('names the setting and announces the on state separately', () => {
+      const { getByRole, queryByLabelText } = render(
+        <ToggleSwitch value={true} accessibilityLabel="課前提醒" />,
+      );
+      expect(getByRole('switch', { name: '課前提醒' })).toHaveAccessibilityState({ checked: true });
+      expect(queryByLabelText('開啟')).toBeNull();
     });
 
     it('should call onChange when toggled', () => {
@@ -459,6 +483,24 @@ describe('UI Components', () => {
       const { getByText } = render(<ErrorState onAction={onAction} actionText="重試" />);
       fireEvent.press(getByText('重試'));
       expect(onAction).toHaveBeenCalled();
+    });
+
+    it('describes a network failure without blaming the person', () => {
+      const { getByText, getByRole } = render(
+        <ErrorState errorType="network" onAction={jest.fn()} />,
+      );
+      expect(getByText('無法連線')).toBeTruthy();
+      expect(getByText('目前沒有網路，或服務暫時沒有回應。')).toBeTruthy();
+      expect(getByRole('button', { name: '重試' })).toBeTruthy();
+    });
+
+    it('does not render an empty hint line', () => {
+      const { getByText, queryByText } = render(
+        <ErrorState errorType="auth" onAction={jest.fn()} />,
+      );
+      expect(getByText('需要登入')).toBeTruthy();
+      expect(getByText('前往登入')).toBeTruthy();
+      expect(queryByText('', { exact: true })).toBeNull();
     });
 
     it('should show error code when showDetails is true', () => {

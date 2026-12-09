@@ -1,0 +1,131 @@
+.card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.elevated {
+  box-shadow: var(--shadow-md);
+}
+
+.filled {
+  background: var(--panel);
+}
+
+.inset {
+  box-shadow: var(--shadow-inset);
+}
+
+.accent {
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+}
+
+.paddingNone {
+  padding: 0;
+}
+
+.paddingSm {
+  padding: 14px;
+}
+
+.paddingMd {
+  padding: 20px;
+}
+
+.paddingLg {
+  padding: 24px;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+/* Cards change their border on hover; they do not lift or scale. */
+@media (hover: hover) and (pointer: fine) {
+  .hoverable:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+.clickable:active {
+  background: var(--panel);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.headerMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.headerIcon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-size: 18px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-h3-size);
+  font-weight: 700;
+  line-height: var(--font-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.headerAction {
+  flex-shrink: 0;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .card {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .card {
+    border-color: CanvasText;
+  }
+}

@@ -416,7 +416,17 @@ describe('TronClass account isolation and course reads', () => {
     expect(calls('sync').map(([, init]) => body(init).courseId)).toEqual([12, undefined]);
   });
 
-  it('opens Google login management separately from coursework only when enabled for a verified platform session', async () => {
+  it('sends a logged-out visitor through nuni login before the TronClass connect step', () => {
+  state.platform.session = null;
+  render(<TronClassWorkspace />);
+  expect(screen.getByRole('heading', { name: '連接你的學校課程' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 nuni' }).getAttribute('href')).toBe(
+    '/classroom/login?returnUrl=%2Ftronclass',
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('opens Google login management separately from coursework only when enabled for a verified platform session', async () => {
     const linkName = '管理 nuni 的 Google 登入方式（另開分頁）';
     const view = render(<TronClassWorkspace />);
     await screen.findByLabelText('課程');

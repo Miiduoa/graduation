@@ -1,6 +1,7 @@
 'use client';
 
 import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -63,6 +64,7 @@ export function QuickCampusEntry({
   const results = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const selection = useOptionalSelectedSchool();
   const account = useCampusFinderAccount();
   const { uid, platformAudience } = account;
@@ -131,11 +133,16 @@ export function QuickCampusEntry({
   const publicAnswer = active?.state === 'ready' ? active.publicAnswer : null;
   const semanticActions =
     aiResult?.status === 'understood'
-      ? resolveCampusActions(aiResult.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(aiResult.destinations, schoolLmsEnabled, tronClassConnectEnabled)
       : null;
   const actions =
     semanticActions ||
-    getQuickCampusActions(phrase, schoolLmsEnabled, platformAudience ? 'platform' : 'school');
+    getQuickCampusActions(
+      phrase,
+      schoolLmsEnabled,
+      platformAudience ? 'platform' : 'school',
+      tronClassConnectEnabled,
+    );
   const analysisNotice =
     active?.state === 'loading' || !phrase
       ? ''

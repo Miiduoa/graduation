@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useNuniSession } from '@/features/nuni/Session';
+import { schoolAdminHref, schoolRoleLabel } from '@/lib/schoolRoles';
 import { AccountIdentity } from './AccountIdentity';
 import { AccountMemberships } from './AccountMemberships';
 import styles from './NuniAccountPanel.module.css';
@@ -91,7 +92,11 @@ function ConfirmedAccountPanel({
       const operation = recoveryOperation.current;
       recoveryOperation.current = null;
       if (operation) {
-        settleRecovery(operation, 'reject', new Error('Account scope changed during membership recovery'));
+        settleRecovery(
+          operation,
+          'reject',
+          new Error('Account scope changed during membership recovery'),
+        );
       }
     };
   }, []);
@@ -177,17 +182,19 @@ function ConfirmedAccountPanel({
           {!loading && (
             <>
               <h2>Google 帳號已登入</h2>
-              <p>你可以開啟已加入的課程。老師、協同教師或學生身分依各課程的成員資格決定。</p>
-              <p>學校資格、課程成員與店家權限分別確認。校務課表與正式成績還沒接通。</p>
+              <p>你可以開啟已加入的課程。</p>
+              <details className={styles.more}>
+                <summary>了解更多</summary>
+                <p>
+                  老師、協同教師或學生身分依各課程的成員資格決定。學校資格、課程成員與店家權限分別確認。校務課表與正式成績還沒接通。
+                </p>
+              </details>
               <div className={styles.actions}>
-                <Link className="btn primary" href="/classroom">
+                <Link className="btn primary" href="/classroom" transitionTypes={['nav-forward']}>
                   查看我的課程
                 </Link>
-                <Link className="btn" href="/classroom/account">
+                <Link className="btn" href="/classroom/account" transitionTypes={['nav-forward']}>
                   學校資格
-                </Link>
-                <Link className="btn" href="/merchant">
-                  店家合作
                 </Link>
               </div>
             </>
@@ -212,6 +219,21 @@ function ConfirmedAccountPanel({
               refreshAccount={recoverMemberships}
             />
           )}
+          {!loading &&
+            session.schoolRoles?.map((school) => (
+              <div className={styles.permission} key={school.tenantId}>
+                <p>
+                  此帳號是{school.schoolName}的{schoolRoleLabel(school.role)}。
+                </p>
+                <Link
+                  href={schoolAdminHref(
+                    (session.schoolRoles?.length ?? 0) > 1 ? school.tenantId : null,
+                  )}
+                >
+                  前往學校管理 →
+                </Link>
+              </div>
+            ))}
           {!loading && session.isPlatformOperator && (
             <div className={styles.permission}>
               <p>此帳號另有平台管理權限。</p>

@@ -261,6 +261,47 @@ it('shows concurrent teaching, merchant and platform responsibilities without ch
   expect(screen.queryByRole('link', { name: '申請店家進駐' })).toBeNull();
 });
 
+it('shows school staff the way to their school page from the home work list', async () => {
+  request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [] };
+    if (path === 'merchant-applications') return { applications: [] };
+    if (path === 'merchant-workspaces') return { workspaces: [] };
+    throw new Error(path);
+  });
+  const view = render(
+    <AccountIdentity
+      variant="home"
+      context="ctx-a"
+      accountId="pa_33333333-3333-4333-8333-333333333333"
+      schools={[{ tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' }]}
+    />,
+  );
+  const work = await screen.findByRole('region', { name: '學校工作' });
+  const only = within(work).getByRole('link', { name: /第一學校/ });
+  expect(only.getAttribute('href')).toBe('/school/admin');
+  expect(only.textContent).toContain('學校管理員');
+
+  view.rerender(
+    <AccountIdentity
+      variant="home"
+      context="ctx-a"
+      accountId="pa_33333333-3333-4333-8333-333333333333"
+      schools={[
+        { tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' },
+        { tenantId: 'school-two', schoolName: '第二學校', role: 'school_staff' },
+      ]}
+    />,
+  );
+  const both = within(screen.getByRole('region', { name: '學校工作' }));
+  expect(both.getByRole('link', { name: /第一學校/ }).getAttribute('href')).toBe(
+    '/school/admin?tenantId=school-one',
+  );
+  expect(both.getByRole('link', { name: /第二學校/ }).getAttribute('href')).toBe(
+    '/school/admin?tenantId=school-two',
+  );
+  expect(both.getByRole('link', { name: /第二學校/ }).textContent).toContain('學校職員');
+});
+
 it('does not infer merchant onboarding from an incomplete lookup, and recovers into the confirmed next step', async () => {
   request.mockImplementation(async (path: string) => {
     if (path === 'class-workspaces') return { workspaces: [] };

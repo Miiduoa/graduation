@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Linking, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import {
   buildCampusRecommendations,
@@ -19,6 +19,9 @@ import { campusRecommendationDestination } from '../services/campusPersonalizati
 import type { MobileAssistantAudience } from '../services/assistantServiceNavigation';
 import { safeNavigate } from '../utils/safeNavigate';
 import { theme } from '../ui/theme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useAnimateNextLayout } from '../ui/motion';
+import { DisclosureChevron } from './DisclosureChevron';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 
 function dateInput(value: Date): string {
@@ -75,24 +78,24 @@ export function CampusPersonalization({
         <Text accessibilityRole="alert" style={s.error}>
           {state.error}
         </Text>
-        <Pressable
+        <ActionPressable
           accessibilityRole="button"
           accessibilityState={{ disabled: state.saving }}
           disabled={state.saving}
           onPress={state.retry}
-          style={s.secondaryButton}
+          style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
         >
           <Text style={s.link}>重新讀取首頁偏好</Text>
-        </Pressable>
-        <Pressable
+        </ActionPressable>
+        <ActionPressable
           accessibilityRole="button"
           accessibilityState={{ disabled: state.saving, busy: state.saving }}
           disabled={state.saving}
           onPress={() => void state.reset()}
-          style={s.secondaryButton}
+          style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
         >
           <Text style={s.link}>{state.saving ? '重新設定中…' : '重新設定首頁偏好'}</Text>
-        </Pressable>
+        </ActionPressable>
       </View>
     ) : null;
   const key = state.scopeKey;
@@ -138,6 +141,7 @@ function CampusPersonalizationContent(props: ContentProps) {
   const [editing, setEditing] = useState(!props.preferences.configured);
   const [draft, setDraft] = useState(props.preferences);
   const [more, setMore] = useState(false);
+  const animateNext = useAnimateNextLayout();
   const [validationError, setValidationError] = useState('');
   const [openError, setOpenError] = useState('');
   const [opening, setOpening] = useState(false);
@@ -209,9 +213,10 @@ function CampusPersonalizationContent(props: ContentProps) {
           {editing ? '讓今天更適合你' : '接下來可以做'}
         </Text>
         {!editing ? (
-          <Pressable
+          <ActionPressable
             accessibilityRole="button"
-            style={s.textButton}
+            pressScale={1}
+            style={({ pressed }) => [s.textButton, pressed && s.linkPressed]}
             onPress={() => {
               setDraft(props.preferences);
               setValidationError('');
@@ -219,7 +224,7 @@ function CampusPersonalizationContent(props: ContentProps) {
             }}
           >
             <Text style={s.link}>調整偏好</Text>
-          </Pressable>
+          </ActionPressable>
         ) : null}
       </View>
       {editing ? (
@@ -239,14 +244,19 @@ function CampusPersonalizationContent(props: ContentProps) {
             disabled={props.saving}
             onChange={(focus) => setDraft((value) => ({ ...value, focus }))}
           />
-          <Pressable
+          <ActionPressable
             accessibilityRole="button"
             accessibilityState={{ expanded: more }}
-            style={s.textButton}
-            onPress={() => setMore((value) => !value)}
+            pressScale={1}
+            style={({ pressed }) => [s.textButton, pressed && s.linkPressed]}
+            onPress={() => {
+              animateNext();
+              setMore((value) => !value);
+            }}
           >
             <Text style={s.link}>{more ? '收起其他選擇' : '住宿、通勤與近期目標（選填）'}</Text>
-          </Pressable>
+            <DisclosureChevron expanded={more} color={theme.colors.accent} />
+          </ActionPressable>
           {more ? (
             <>
               <ChoiceGroup
@@ -263,13 +273,19 @@ function CampusPersonalizationContent(props: ContentProps) {
                     const checked = draft.goals.includes(option.value);
                     const disabled = props.saving || (!checked && draft.goals.length >= 3);
                     return (
-                      <Pressable
+                      <ActionPressable
                         key={option.value}
                         accessibilityRole="checkbox"
                         accessibilityLabel={option.label}
                         accessibilityState={{ checked, disabled }}
                         disabled={disabled}
-                        style={[s.choice, checked && s.selectedChoice, disabled && s.disabled]}
+                        haptic="selection"
+                        style={({ pressed }) => [
+                          s.choice,
+                          checked && s.selectedChoice,
+                          disabled && s.disabled,
+                          pressed && !checked && s.choicePressed,
+                        ]}
                         onPress={() =>
                           setDraft((value) => ({
                             ...value,
@@ -282,7 +298,7 @@ function CampusPersonalizationContent(props: ContentProps) {
                         <Text style={[s.choiceLabel, checked && s.selectedLabel]}>
                           {option.label}
                         </Text>
-                      </Pressable>
+                      </ActionPressable>
                     );
                   })}
                 </View>
@@ -313,6 +329,7 @@ function CampusPersonalizationContent(props: ContentProps) {
               />
               {phase ? (
                 <View style={s.group}>
+                  <Text style={s.note}>這段期間會優先提供相關安排，結束後自動改回依行程推薦。</Text>
                   <Text style={s.label}>開始日期</Text>
                   <TextInput
                     accessibilityLabel="階段開始日期"
@@ -361,20 +378,24 @@ function CampusPersonalizationContent(props: ContentProps) {
             </Text>
           ) : null}
           <View style={s.actions}>
-            <Pressable
+            <ActionPressable
               accessibilityRole="button"
               accessibilityState={{ disabled: props.saving, busy: props.saving }}
               disabled={props.saving}
               onPress={() => void save()}
-              style={[s.primaryButton, props.saving && s.disabled]}
+              style={({ pressed }) => [
+                s.primaryButton,
+                pressed && s.primaryPressed,
+                props.saving && s.disabled,
+              ]}
             >
               <Text style={s.primaryLabel}>{props.saving ? '儲存中…' : '儲存偏好'}</Text>
-            </Pressable>
-            <Pressable
+            </ActionPressable>
+            <ActionPressable
               accessibilityRole="button"
               accessibilityState={{ disabled: props.saving }}
               disabled={props.saving}
-              style={s.secondaryButton}
+              style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
               onPress={() => {
                 if (props.preferences.configured) {
                   setEditing(false);
@@ -383,13 +404,14 @@ function CampusPersonalizationContent(props: ContentProps) {
               }}
             >
               <Text style={s.link}>{props.preferences.configured ? '取消' : '先略過'}</Text>
-            </Pressable>
+            </ActionPressable>
           </View>
         </>
       ) : (
         <>
           <View style={s.group}>
             <Text style={s.label}>{props.recommendations.phase.label}</Text>
+            <Text style={s.note}>{props.recommendations.phase.reason}</Text>
             {inactivePhaseNotice ? <Text style={s.note}>{inactivePhaseNotice}</Text> : null}
           </View>
           {props.recommendations.recommendations.map((item) => {
@@ -399,25 +421,22 @@ function CampusPersonalizationContent(props: ContentProps) {
               props.navigation,
             );
             return (
-              <Pressable
+              <ActionPressable
                 key={item.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${item.title}，${destination?.kind === 'web' ? '在網頁開啟' : '開啟'}`}
                 accessibilityHint={item.description}
                 accessibilityState={{ disabled: opening || !destination }}
                 disabled={opening || !destination}
-                style={({ pressed }) => [
-                  s.recommendation,
-                  s.recommendationRow,
-                  pressed && { opacity: 0.7 },
-                ]}
+                pressScale={1}
+                style={({ pressed }) => [s.recommendation, s.recommendationRow, pressed && { opacity: 0.7 }]}
                 onPress={() => void open(item.href)}
               >
                 <Text style={[s.title, { flex: 1 }]}>{item.title}</Text>
                 <Text style={s.link} accessibilityElementsHidden importantForAccessibility="no">
                   {destination?.kind === 'web' ? '↗' : '→'}
                 </Text>
-              </Pressable>
+              </ActionPressable>
             );
           })}
         </>
@@ -432,9 +451,14 @@ function CampusPersonalizationContent(props: ContentProps) {
           <Text accessibilityRole="alert" style={s.note}>
             {props.eventsError}
           </Text>
-          <Pressable accessibilityRole="button" style={s.textButton} onPress={props.onRetry}>
+          <ActionPressable
+            accessibilityRole="button"
+            pressScale={1}
+            style={({ pressed }) => [s.textButton, pressed && s.linkPressed]}
+            onPress={props.onRetry}
+          >
             <Text style={s.link}>重試讀取行程</Text>
-          </Pressable>
+          </ActionPressable>
         </View>
       ) : null}
       {openError ? (
@@ -465,19 +489,24 @@ function ChoiceGroup<T extends string>({
       <Text style={s.label}>{label}</Text>
       <View style={s.choices} accessibilityRole="radiogroup" accessibilityLabel={label}>
         {options.map((option) => (
-          <Pressable
+          <ActionPressable
             key={option.value}
             accessibilityRole="radio"
             accessibilityLabel={`${label}：${option.label}`}
             accessibilityState={{ checked: option.value === value, disabled }}
             disabled={disabled}
             onPress={() => onChange(option.value)}
-            style={[s.choice, option.value === value && s.selectedChoice]}
+            haptic={option.value === value ? undefined : 'selection'}
+            style={({ pressed }) => [
+              s.choice,
+              option.value === value && s.selectedChoice,
+              pressed && option.value !== value && s.choicePressed,
+            ]}
           >
             <Text style={[s.choiceLabel, option.value === value && s.selectedLabel]}>
               {option.label}
             </Text>
-          </Pressable>
+          </ActionPressable>
         ))}
       </View>
     </View>
@@ -549,19 +578,31 @@ const createStyles = () =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    linkPressed: { opacity: 0.6 },
+    secondaryPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    primaryPressed: { backgroundColor: theme.colors.accentHover },
+    choicePressed: { backgroundColor: theme.colors.surfaceInteractive },
     textButton: {
       minHeight: 44,
       paddingVertical: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
       justifyContent: 'center',
       alignSelf: 'flex-start',
     },
     link: { color: theme.colors.accent, fontSize: 14, lineHeight: 22, fontWeight: '600' },
-    recommendationRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
     recommendation: {
       gap: 6,
       paddingTop: 14,
       borderTopWidth: 1,
       borderTopColor: theme.colors.border,
+    },
+    recommendationRow: {
+      minHeight: 44,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
     disabled: { opacity: 0.55 },
     error: { color: theme.colors.danger, fontSize: 14, lineHeight: 23 },

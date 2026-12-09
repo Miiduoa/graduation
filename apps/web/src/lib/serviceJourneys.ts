@@ -45,14 +45,15 @@ export function journeyServices(
   journey: ServiceJourney,
   filters: JourneyFilters,
   schoolLmsEnabled = false,
+  tronClassConnectEnabled = false,
 ) {
   const category = journey === 'life' ? 'campus' : 'connect';
   const candidates =
     filters.publicOnly && !filters.query.trim()
-      ? visibleCampusServices(schoolLmsEnabled)
+      ? visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled)
           .filter((service) => service.category === category)
           .map(presentCampusService)
-      : searchCampusServices(filters.query, category, schoolLmsEnabled);
+      : searchCampusServices(filters.query, category, schoolLmsEnabled, tronClassConnectEnabled);
   const accessible = filters.publicOnly ? candidates.filter(isDirectlyAvailable) : candidates;
   // A public child such as the cafeteria remains reachable even when its
   // signed-in parent (ordering) is excluded by the visitor's filter.
