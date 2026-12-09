@@ -392,8 +392,14 @@ export function watchNewPrivateConversation(
   let active = true;
   let stopContents: (() => void) | undefined;
   let stopInbox: (() => void) | undefined;
-  stopInbox = watchPrivateConversations(session, (rows) => {
+  stopInbox = watchInbox(session, (rows, unreadableIds) => {
     if (!active || stopContents) return;
+    // A row already stored at this pair's ID that is not their DM is refused
+    // here; only an absent row may be presented as a new conversation.
+    if (unreadableIds.includes(prepared.conversationId)) {
+      fail('permission');
+      return;
+    }
     const existing = rows.find((row) => row.id === prepared.conversationId);
     if (existing) {
       if (existing.peerUid !== prepared.peerUid) {
@@ -431,6 +437,13 @@ export function watchPrivateConversations(
   receive: (rows: PrivateConversation[]) => void,
   fail: Fail,
 ) {
+  return watchInbox(session, (rows) => receive(rows), fail);
+}
+function watchInbox(
+  session: MessagingSession,
+  receive: (rows: PrivateConversation[], unreadableIds: string[]) => void,
+  fail: Fail,
+) {
   assertUser(session.uid);
   let active = true;
   let generation = 0;
@@ -450,16 +463,24 @@ export function watchPrivateConversations(
       try {
         assertUser(session.uid);
         if (!confirmed(snapshot.metadata)) return;
-        const rows = snapshot.docs.map((entry) =>
-          parseConversation(entry.id, entry.data(), session),
-        );
+        // A row that is not this member's two-person DM in this school is left
+        // out, never shown. It must not take the valid conversations with it.
+        const unreadableIds: string[] = [];
+        const rows = snapshot.docs.flatMap((entry) => {
+          try {
+            return [parseConversation(entry.id, entry.data(), session)];
+          } catch {
+            unreadableIds.push(entry.id);
+            return [];
+          }
+        });
         void Promise.all(
           rows.map(async (row) => ({ ...row, peerName: await peerName(session, row.peerUid) })),
         ).then((named) => {
           if (!active || request !== generation) return;
           try {
             assertUser(session.uid);
-            receive(named);
+            receive(named, unreadableIds);
           } catch (error) {
             fail(reason(error));
           }
