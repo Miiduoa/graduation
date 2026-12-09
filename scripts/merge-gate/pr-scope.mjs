@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -33,7 +33,10 @@ const pathRules = {
     path.startsWith('scripts/maestro/') ||
     path === 'scripts/test-env/seed.cjs' || path === 'scripts/test-env/env.sh' ||
     path === 'firebase.test.json' ||
-    path === 'packages/shared/src/wakeAwareRequest.ts' ||
+    // The mobile bundle consumes the shared workspace; the emulator loads these rules/indexes.
+    path.startsWith('packages/shared/src/') ||
+    path === 'backend/firestore/firestore.rules' ||
+    path === 'backend/firestore/firestore.indexes.json' ||
     path === '.github/workflows/maestro-e2e.yml' ||
     path === 'scripts/merge-gate/maestro-reports.py' || path === 'scripts/merge-gate/maestro-reports.test.py',
   mobile: path => path.startsWith('apps/mobile/src/') ||
@@ -60,18 +63,43 @@ export function requiresSuite(suite, diff) {
     workspaceDependencyPaths.has(path) || path.startsWith('patches/') || pathRules[suite](path));
 }
 
+// The diff must cover exactly the PR's changes against the base that was actually merged.
+// GitHub builds the event merge commit (GITHUB_SHA, refs/pull/N/merge) against the base
+// branch tip when it builds the merge, but the event's pull_request.base.sha can be older:
+// main can advance between the event snapshot and the merge build. So the merge commit's
+// own first parent is the diff base. It comes from a content-addressed commit that GitHub
+// wrote and PR authors cannot, not from a value passed in. The event then constrains it:
+// - HEAD is the event merge commit, so the diffed tree is the snapshot the suites would test.
+// - The merge has exactly two parents and the second is the exact PR head.
+// - The event base is an ancestor of (or equal to) the first parent: the base branch only
+//   moved forward. A rewritten base, an unrelated commit, or a merge built from a base older
+//   than the event's is rejected. Main's own advance is not part of this diff; its own PR gate
+//   covered it.
+// Missing history can hide ancestry but never invent it, so a shallow checkout fails closed
+// rather than passing. The scope workflows fetch full history so a real race still classifies.
 export function readMergeDiff({ merge, base, head }, cwd = process.cwd()) {
   for (const sha of [merge, base, head]) {
     if (typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha)) throw new Error('Missing or invalid commit SHA');
   }
   const git = (...args) => execFileSync('git', args, { cwd, maxBuffer: 64 * 1024 * 1024 });
-  if (git('rev-parse', 'HEAD').toString().trim() !== merge ||
-      git('show', '-s', '--format=%P', merge).toString().trim() !== `${base} ${head}`) {
-    throw new Error('Checkout does not match the event merge commit and both exact PR parents');
+  if (git('rev-parse', 'HEAD').toString().trim() !== merge) {
+    throw new Error('Checkout is not the event merge commit');
+  }
+  const parents = git('show', '-s', '--format=%P', merge).toString().trim().split(' ');
+  if (parents.length !== 2 || parents[1] !== head) {
+    throw new Error('Event merge commit is not a two-parent merge of the exact PR head');
+  }
+  const [mergedBase] = parents;
+  const ancestry = spawnSync('git', ['merge-base', '--is-ancestor', base, mergedBase], { cwd, stdio: 'ignore' });
+  if (ancestry.error) throw ancestry.error;
+  if (ancestry.status !== 0) {
+    const shallow = git('rev-parse', '--is-shallow-repository').toString().trim() === 'true';
+    throw new Error(`Event base is not a proven ancestor of the merged base${
+      shallow ? ' (shallow checkout: fetch the full base history)' : ''}`);
   }
   // Compare full Git trees, independent of sparse working-tree paths and REST pagination.
   // A rename is a deletion plus an addition so crossing a suite boundary covers both names.
-  return git('diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', base, merge);
+  return git('diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', mergedBase, merge);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

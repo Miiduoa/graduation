@@ -1,0 +1,35 @@
+{
+  "format": "nuni-retrieval-v5-heldout-v1",
+  "rows": 1173,
+  "subsets": {
+    "personas": 986,
+    "owner-cases": 108,
+    "owner-hard": 79
+  },
+  "droppedWithoutThreeTeachers": 0,
+  "heldoutSha256": "sha256:126844c82ea501997e24a7e1c3b70ce359228f1947d51e829c22a7b290ad5e8c",
+  "gold": "required = at least two of three independent teachers marked the source definite; optional = any other teacher support; everything else is unwanted",
+  "teacherExactAgreementOnDefiniteSets": 0.913,
+  "requiredSourceCounts": {
+    "timetable": 90,
+    "campus_map": 37,
+    "dining": 35,
+    "materials": 40,
+    "coursework": 126,
+    "clubs": 19,
+    "availability": 48,
+    "food_menu": 108,
+    "food_orders": 21,
+    "transit": 50,
+    "announcements": 56,
+    "lost_found": 32,
+    "events": 43,
+    "academics": 10,
+    "services": 56,
+    "library": 15,
+    "calendar": 9,
+    "overview": 6
+  },
+  "rowsWithoutRequiredSource": 413,
+  "usedForTrainingOrSelection": false
+}
