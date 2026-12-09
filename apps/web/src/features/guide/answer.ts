@@ -658,10 +658,11 @@ type ServiceAction = ReturnType<typeof getQuickCampusActions>[number];
 
 /** Pages a visitor can use without an account. */
 const OPEN_TO_VISITORS: ReadonlySet<ServiceAction['access']> = new Set(['public', 'device']);
-const BORROWING = /借書|續借|還書/;
+const BORROWING = /借書|續借|還書|\b(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?\b/i;
 // The wording the shared service intent reads as declining or cancelling a request.
 const DECLINES_BORROWING = /(?:不要|不想要?|不打算|不用|不需要|不必|別|取消)(?:再|幫我|去|辦理){0,3}(?:借書|續借|還書)/;
-const CANCELS = /(?:算了|不用了|取消|不要了)(?=$|[，。！？、；,.!?;])/;
+const CANCELS =
+  /(?:算了|不用了|取消|不要了)(?=$|[，。！？、；,.!?;])|\b(?:never mind|nevermind|forget it|cancel that|not really)\b/i;
 
 /** In-app path of a link, without the campus query. */
 const pathOf = (href: string) => href.split(/[?#]/, 1)[0];

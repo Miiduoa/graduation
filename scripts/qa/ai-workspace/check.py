@@ -422,10 +422,15 @@ async def check_guest_mixed_shortcuts(page, report, config):
     panel = page.get_by_role('region', name='校園助理', exact=True)
     field = panel.get_by_role('textbox', name='問校園助理', exact=True)
     await expect(field).to_have_value('')
+    # The panel keeps earlier guest turns (the library-catalog handoff above).
+    # Only this sentence's answer may decide which service pages are offered.
+    latest = panel.locator('[data-guide-turn]').last
+    await expect(latest.get_by_text(prompt, exact=True)).to_be_visible()
+    await expect(latest.get_by_text('正在查…', exact=True)).to_have_count(0)
     cancelled = bool(config.get('libraryCancelled'))
     expected = ('/map',) if cancelled else (
         ('/map', '/library') if library_task else ('/map', '/bus', '/library'))
-    links = {path: guest_guide_page_link(panel, path) for path in ('/map', '/bus', '/library')}
+    links = {path: guest_guide_page_link(latest, path) for path in ('/map', '/bus', '/library')}
     for path in expected:
         link = links[path]
         await expect(link.first).to_be_visible()

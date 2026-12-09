@@ -569,13 +569,24 @@ it('does not send a visitor to account-only pages from a mixed question', async 
 });
 
 it('drops a library request the visitor took back in the same sentence', async () => {
-  for (const question of ['教室在哪裡，借書以及算了', '教室在哪裡？我不要借書了']) {
+  for (const question of [
+    '教室在哪裡，借書以及算了',
+    '教室在哪裡？我不要借書了',
+    'Where are the classrooms, borrow a book and never mind',
+  ]) {
     const answer = await answerGuideQuestion(question, context());
     expect(paths(answer), question).toContain('/map');
     expect(paths(answer), question).not.toContain('/library');
     expect(links(answer).some((item) => item.external), question).toBe(false);
     expect(texts(answer), question).not.toContain('館藏');
   }
+  const ntu = { schoolId: 'ntu', schoolName: '臺灣大學', search: 'schoolId=ntu&campus=ntu' };
+  const english = await answerGuideQuestion(
+    'Where are the classrooms, borrow a book and never mind',
+    context(ntu),
+  );
+  expect(paths(english)).toContain('/map');
+  expect(paths(english)).not.toContain('/library');
   // Declining one action does not cancel another that is still wanted.
   const kept = await answerGuideQuestion('我不想借書，想還書', context());
   expect(paths(kept)).toContain('/library');

@@ -1750,7 +1750,10 @@ async def check_assistant_return_journey(page):
     ).click()
     await expect(workspace).to_be_visible()
     await expect(field).to_be_focused()
-    await expect(field).to_have_value('查公車到站時間與圖書館')
+    # A visitor's home draft is asked from public campus data, then the composer
+    # is left empty for the next question (signed-in drafts stay unsent).
+    await expect(field).to_have_value('')
+    await expect(workspace.get_by_text('查公車到站時間與圖書館', exact=True)).to_be_visible()
     assert urlparse(page.url).path == '/'
 
 
