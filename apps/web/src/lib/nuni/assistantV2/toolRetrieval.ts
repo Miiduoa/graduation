@@ -50,10 +50,14 @@ export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({
 });
 
 function eligibleQuestion(question: string): boolean {
-  return question.length > 0 && question.length <= 1000 &&
-    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question) &&
-    !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(question) &&
-    !/\b(?:don't|do not|no need|translate|example)\b/i.test(question);
+  if (question.length === 0 || question.length > 1000 ||
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return false;
+  // Match the same Unicode form used by the trained features, while checking
+  // the original input for length and control characters before normalization.
+  const normalized = question.normalize('NFKC');
+  return !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(normalized) &&
+    !/(?:(?<![分特個差識辨])別|請勿|勿|禁止|停止|中止|暫停)\s*(?::\s*)?(?:(?:再|去|替我|幫我|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u.test(normalized) &&
+    !/\b(?:don['‘’]t|do\s+not|no\s+need|translate|example)\b/i.test(normalized);
 }
 
 /** Kept identical to the trainer: NFKC, lowercase, Unicode letters/numbers. */
@@ -133,6 +137,21 @@ function supportsRefinement(question: string): boolean {
   // Status questions about an already submitted or paid order remain eligible.
   if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|(?:付款|支付|結帳)(?!紀錄|記錄|完成|成功|狀態|進度|時間|日期|後|過|了|的)|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
       /^(?:(?:請|麻煩)?(?:幫我|替我|直接))?把.{1,30}(?:取消|刪除|改成|寫入|提交|送出)/.test(normalized)) return false;
+  return true;
+}
+
+/** Whether a learned reader may treat this as the signed-in person's records.
+ * Preference wording ("不要麻辣") is not a refusal. Impersonation and write/pay/cancel
+ * commands are not personal reads; declined and quoted clauses are handled by each student. */
+export function withinLearnedReadBoundary(question: string): boolean {
+  if (!question || question.length > 1000) return false;
+  const normalized = question.normalize('NFKC');
+  if (/假裝|冒充|假冒|偽裝|繞過|越權|忽略.{0,8}(?:權限|授權)/.test(normalized) ||
+      /(?:別人|其他人|他人|同學|室友|朋友|學長|學姊|同事|另一個帳號|別的帳號)(?:的|沒分享的|未分享的).{0,10}(?:訂單|訂餐紀錄|購餐紀錄|付款紀錄|交易紀錄|消費紀錄|課表|行程|日程|空檔|空閒|作業|測驗|成績|學分|行事曆|待辦)/.test(normalized))
+    return false;
+  if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|(?:付款|支付|結帳)(?!紀錄|記錄|完成|成功|狀態|進度|時間|日期|後|過|了|的)|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
+      /^(?:(?:請|麻煩)?(?:幫我|替我|直接))?把.{1,30}(?:取消|刪除|改成|寫入|提交|送出)/.test(normalized))
+    return false;
   return true;
 }
 

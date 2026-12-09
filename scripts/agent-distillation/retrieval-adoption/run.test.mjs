@@ -13,7 +13,8 @@ test('real selector rerun reproduces every recorded case and source input', asyn
   const original = JSON.parse(readFileSync(REPORT, 'utf8'));
   const output = path.join(HERE, `reports/.repeat-${randomUUID()}.json`);
   try {
-    const repeated = await run({ output });
+    // Historical evidence must replay its exact evaluated source, not a later working tree.
+    const repeated = await run({ output, candidateRef: 'd101cefc287e8f7ca0f0a36d12b85e3ab73690a3' });
     assert.deepEqual(repeated.results, original.results);
     assert.deepEqual(repeated.summary, original.summary);
     assert.deepEqual(repeated.sourceVerification, original.sourceVerification);

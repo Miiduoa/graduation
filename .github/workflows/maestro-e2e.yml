@@ -37,7 +37,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          # Full history: pr-scope.mjs proves the event base is an ancestor of the merge's
+          # first parent, which is further back when main advanced before GitHub built the merge.
+          fetch-depth: 0
           persist-credentials: false
           sparse-checkout: /scripts/merge-gate/pr-scope.mjs
           sparse-checkout-cone-mode: false
