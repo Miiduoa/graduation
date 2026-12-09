@@ -42,15 +42,20 @@ export function buildCampusSpatialModel(locations: readonly MapLocation[]): Camp
   const counts = new Map<string, number>();
   for (const location of locations) {
     if (!location || typeof location !== 'object' || Array.isArray(location) ||
-        typeof location.id !== 'string') continue;
-    counts.set(location.id, (counts.get(location.id) ?? 0) + 1);
+        typeof location.id !== 'string' || !location.id.trim()) continue;
+    // A padded import still reserves its canonical ID, even if its coordinates
+    // are invalid. Do not display a second marker or silently pick its sibling.
+    const id = location.id.trim();
+    counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const valid: MapLocation[] = [];
   let excludedCount = 0;
   for (const location of locations) {
     if (
       !location || typeof location !== 'object' || Array.isArray(location) ||
-      typeof location.id !== 'string' || !location.id.trim() || counts.get(location.id) !== 1 ||
+      typeof location.id !== 'string' || !location.id.trim() ||
+      // Match the classroom resolver: never turn a padded raw ID into a POI.
+      location.id !== location.id.trim() || counts.get(location.id) !== 1 ||
       typeof location.name !== 'string' || !location.name.trim() ||
       // These values feed React text, search and room context directly.
       // An invalid marker must not prevent the remaining campus from opening.

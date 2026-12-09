@@ -345,7 +345,7 @@ function restoreState(now = Date.now()): { cache: Snapshot | null; unavailableUn
 
 const restored = restoreState();
 let cache: Snapshot | null = restored.cache;
-let pending: Promise<Snapshot> | null = null;
+let pending: Promise<void> | null = null;
 let unavailableUntil = restored.unavailableUntil;
 
 // Rejected responses may still have an open body. A broken stream bridge can
@@ -799,6 +799,41 @@ async function readOsmWithDeadline(): Promise<Snapshot> {
   }
 }
 
+function recordRefreshFailure(error: unknown): void {
+  const failureAt = Date.now();
+  if (error instanceof OverpassRateLimitError) {
+    unavailableUntil = failureAt + error.cooldownMs;
+  } else {
+    const assigned = shortestAssignedCooldown(failureAt);
+    if (assigned > 0) {
+      unavailableUntil = failureAt + assigned;
+    } else {
+      const interpreters = overpassInterpretersForFetch();
+      const ready = interpreters.filter(
+        (endpoint) => (endpointRetryUntil.get(endpoint) ?? 0) <= failureAt,
+      );
+      // Leave the shared lock unset when another interpreter can still be
+      // tried; otherwise keep the default pause after a hanging origin.
+      unavailableUntil = ready.length > 0 && ready.length < interpreters.length
+        ? 0
+        : failureAt + ERROR_COOLDOWN_MS;
+    }
+  }
+  // Preserve the global failure pause alongside still-usable last-good
+  // geometry. Do not update fetchedAt/osmBaseAt or resurrect expired
+  // outlines. A process restart must not immediately retry a failed refresh.
+  if (cache && cache.discardAfter > failureAt && unavailableUntil > cache.retryUntil &&
+      reviveRetryUntil(unavailableUntil, Date.parse(cache.fetchedAt), failureAt, failureAt) > 0) {
+    cache.retryUntil = unavailableUntil;
+    persistLastGood(cache, failureAt);
+  } else if ((!cache || cache.discardAfter <= failureAt) &&
+      reviveRetryUntil(unavailableUntil, failureAt, failureAt, failureAt) > 0) {
+    // Do not persist or expose missing/expired geometry merely to retain
+    // the pause. A subsequent successful response replaces this record.
+    persistState({ kind: 'overpass-cooldown', retryObservedAt: failureAt, retryUntil: unavailableUntil });
+  }
+}
+
 export async function GET() {
   const now = Date.now();
   if (cache && cache.validUntil > now) {
@@ -807,57 +842,24 @@ export async function GET() {
       stale: false, buildings: cache.buildings,
     }, { headers: { 'Cache-Control': freshCacheControl(cache.validUntil) } });
   }
-  if (unavailableUntil > now || sharedCooldownMs(now) > 0) {
+  // Retry-After may arrive with HTTP 200 before its geometry body finishes.
+  // An existing bounded refresh must be shared even if that header puts every
+  // interpreter into cooldown; only new upstream work is blocked by the pause.
+  if (!pending && (unavailableUntil > now || sharedCooldownMs(now) > 0)) {
     if (!cache) return NextResponse.json({ error: 'Building outlines temporarily unavailable' }, {
       status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': retryAfterSeconds() },
     });
   } else {
-    try {
-      if (!pending) {
-        // Only the winning, deadline-bounded request may publish or persist a
-        // snapshot. All concurrent callers share this single disk write.
-        pending = readOsmWithDeadline().then((snapshot) => {
-          cache = snapshot;
-          persistLastGood(snapshot);
-          unavailableUntil = snapshot.retryUntil;
-          return snapshot;
-        }).finally(() => { pending = null; });
-      }
-      await pending;
-    } catch (error) {
-      const failureAt = Date.now();
-      if (error instanceof OverpassRateLimitError) {
-        unavailableUntil = failureAt + error.cooldownMs;
-      } else {
-        const assigned = shortestAssignedCooldown(failureAt);
-        if (assigned > 0) {
-          unavailableUntil = failureAt + assigned;
-        } else {
-          const interpreters = overpassInterpretersForFetch();
-          const ready = interpreters.filter(
-            (endpoint) => (endpointRetryUntil.get(endpoint) ?? 0) <= failureAt,
-          );
-          // Leave the shared lock unset when another interpreter can still be
-          // tried; otherwise keep the default pause after a hanging origin.
-          unavailableUntil = ready.length > 0 && ready.length < interpreters.length
-            ? 0
-            : failureAt + ERROR_COOLDOWN_MS;
-        }
-      }
-      // Preserve the global failure pause alongside still-usable last-good
-      // geometry. Do not update fetchedAt/osmBaseAt or resurrect expired
-      // outlines. A process restart must not immediately retry a failed refresh.
-      if (cache && cache.discardAfter > failureAt && unavailableUntil > cache.retryUntil &&
-          reviveRetryUntil(unavailableUntil, Date.parse(cache.fetchedAt), failureAt, failureAt) > 0) {
-        cache.retryUntil = unavailableUntil;
-        persistLastGood(cache, failureAt);
-      } else if ((!cache || cache.discardAfter <= failureAt) &&
-          reviveRetryUntil(unavailableUntil, failureAt, failureAt, failureAt) > 0) {
-        // Do not persist or expose missing/expired geometry merely to retain
-        // the pause. A subsequent successful response replaces this record.
-        persistState({ kind: 'overpass-cooldown', retryObservedAt: failureAt, retryUntil: unavailableUntil });
-      }
+    if (!pending) {
+      // The shared refresh owns both success and failure state. A burst of
+      // waiting callers must not renew Retry-After or persist the same outage.
+      pending = readOsmWithDeadline().then((snapshot) => {
+        cache = snapshot;
+        persistLastGood(snapshot);
+        unavailableUntil = snapshot.retryUntil;
+      }, recordRefreshFailure).finally(() => { pending = null; });
     }
+    await pending;
   }
   // Stale is an outage fallback, not an unlimited-lived source of campus geometry.
   // Expired geometry must fall back to the existing POI/map experience instead.
