@@ -108,6 +108,41 @@ async function open() {
   return screen.getByRole('dialog', { name: '校園空間導覽' });
 }
 
+it('keeps keyboard focus on the progress control when a focused step reaches either boundary', async () => {
+  render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const slider = dialog.getByRole('slider', { name: /導覽進度/ }) as HTMLInputElement;
+  const next = dialog.getByRole('button', { name: '下一個地點' }) as HTMLButtonElement;
+  const previous = dialog.getByRole('button', { name: '上一個地點' }) as HTMLButtonElement;
+  act(() => next.focus());
+  fireEvent.click(next);
+  expect(next.disabled).toBe(true);
+  expect(document.activeElement).toBe(slider);
+  expect(slider.getAttribute('aria-valuetext')).toContain('本校宿舍');
+  act(() => previous.focus());
+  fireEvent.click(previous);
+  expect(previous.disabled).toBe(true);
+  expect(document.activeElement).toBe(slider);
+  expect(slider.getAttribute('aria-valuetext')).toContain('本校圖書館');
+});
+
+it('preserves focus for an intermediate step and does not steal unrelated focus at a boundary', async () => {
+  const third = { ...places[1], id: 'third', name: '第三個地點', lat: 24.229 };
+  render(<CampusSpatialExplorer school="other-school" locations={[...places, third]} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const next = dialog.getByRole('button', { name: '下一個地點' }) as HTMLButtonElement;
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  act(() => next.focus());
+  fireEvent.click(next);
+  expect(next.disabled).toBe(false);
+  expect(document.activeElement).toBe(next);
+  act(() => picker.focus());
+  fireEvent.click(next);
+  expect(next.disabled).toBe(true);
+  expect(picker.value).toBe('third');
+  expect(document.activeElement).toBe(picker);
+});
+
 it('arms dated Providence clocks only in Providence dialogs and disposes them on school change', async () => {
   const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
   const timeoutSpy = vi.spyOn(window, 'setTimeout');
@@ -793,6 +828,37 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it.each(['complete', 'hidden-name', 'duplicate-id', 'relocated', 'removed', 'foreign-name'] as const)(
+  'checks classroom suggestions against the unfiltered catalogue (%s)', async (scenario) => {
+    const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+    const visible = [places[0], { ...hall }];
+    // Synthetic conflicting POI, not a claim that a real stop has this name.
+    const hidden = { ...places[1], id: 'fixture-hidden', name: 'PH303', category: '公車站', schoolId: 'pu' };
+    const foreign = { ...hidden, schoolId: 'other-school' };
+    const catalogue: MapLocation[] = scenario === 'hidden-name' ? [...visible, hidden]
+      : scenario === 'duplicate-id' ? [...visible, { ...hall }]
+      : scenario === 'relocated' ? [places[0], { ...hall, lat: hall.lat + 0.0001 }]
+      : scenario === 'removed' ? [places[0]]
+      : scenario === 'foreign-name' ? [...visible, foreign]
+      : visible;
+    const expected = scenario === 'complete' || scenario === 'foreign-name';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status: 503, headers: { get: () => null }, body: null,
+    }));
+    const onSelect = vi.fn();
+    render(<CampusSpatialExplorer school="pu" locations={visible} sourceLocations={catalogue}
+      selected={places[0]} onSelect={onSelect} />);
+    const dialog = within(await open());
+    fireEvent.change(dialog.getByRole('searchbox', { name: '搜尋導覽地點' }), {
+      target: { value: 'PH303' },
+    });
+    expect(dialog.getByText(expected ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + hall.name }))).toBe(expected);
+    expect((dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement).value).toBe(places[0].id);
+    expect(onSelect).not.toHaveBeenCalled();
+  },
+);
+
 it('confirms a unique search destination with Enter but not during IME or ambiguous searches', async () => {
   const rows: MapLocation[] = [
     { ...places[0], id: 'a', name: '討論室', building: '甲棟', floor: '2F' },
@@ -910,6 +976,8 @@ it('finds compact Chinese building and floor queries without inferring classroom
     ['甲棟3 F', 'third'], ['乙棟地下 1 樓', 'basement'], ['乙棟 B 1 F', 'basement'],
     ['甲棟，3F', 'third'], ['甲棟、１３ 樓', 'thirteenth'],
     ['乙棟，地下 1 樓', 'basement'], ['乙棟、B 1 F', 'basement'],
+    ['甲棟（3F）', 'third'], ['甲棟 (１３ 樓)', 'thirteenth'],
+    ['乙棟（地下 1 樓）', 'basement'], ['乙棟 (B 1 F)', 'basement'],
   ]) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
@@ -917,7 +985,7 @@ it('finds compact Chinese building and floor queries without inferring classroom
     expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
   }
   for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F',
-    '丙棟，3F', '甲棟，3F101', '甲棟，1 3 F', '甲棟，3F 13F', 'A,304F']) {
+    '丙棟，3F', '甲棟，3F101', '丙棟（3F）', '甲棟（3F101）', '甲棟（1 3 F）', '甲棟（3F）101', '甲棟，1 3 F', '甲棟，3F 13F', 'A,304F']) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
   }
@@ -1089,6 +1157,39 @@ it('does not hand off zero-distance walking routes between distinct co-located P
   expect(googleAfter.searchParams.get('origin')).toBe('24.226,120.58');
   expect(appleAfter.searchParams.get('saddr')).toBe('24.226,120.58');
   expect(dialog.queryByText(/起訖標記座標相同/)).toBeNull();
+});
+
+it('revalidates flat-map route endpoints against the full catalogue even when conflicts are hidden by filtering', async () => {
+  const mapRoute: [MapLocation, MapLocation] = [places[0], places[1]];
+  const props = { school: 'other-school', locations: places, selected: places[1], onSelect: vi.fn(), mapRoute };
+  const view = render(<CampusSpatialExplorer {...props} sourceLocations={[...places]} />);
+  const dialog = within(await open());
+  const origin = () => [
+    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!).searchParams.get('origin'),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!).searchParams.get('saddr'),
+  ];
+  const expectedOrigin = ['24.226,120.58', '24.226,120.58'];
+  expect(origin()).toEqual(expectedOrigin);
+
+  const catalogues: MapLocation[][] = [
+    [...places, { ...places[0], lat: 24.229 }],
+    [...places, { id: places[1].id } as MapLocation],
+    [...places, { id: ' ' + places[0].id + '\t' } as MapLocation],
+    [...places, { id: '\u3000' + places[1].id } as MapLocation],
+    [{ ...places[0], lat: 24.229 }, ...places.slice(1)],
+    [places[0], { ...places[1], name: '已更新地點' }, ...places.slice(2)],
+    places.slice(1),
+    [places[0], ...places.slice(2)],
+  ];
+  for (const catalogue of catalogues) {
+    view.rerender(<CampusSpatialExplorer {...props} sourceLocations={catalogue} />);
+    expect(origin()).toEqual([null, null]);
+    expect(dialog.getByText(/原平面地圖路線的起訖地點已無法確認，未沿用原起點/)).toBeTruthy();
+    expect(dialog.getByRole('heading', { name: places[1].name })).toBeTruthy();
+  }
+  // Recover on valid source data, without changing the selected destination.
+  view.rerender(<CampusSpatialExplorer {...props} sourceLocations={[...places]} />);
+  expect(origin()).toEqual(expectedOrigin);
 });
 
 it('keeps the selected destination and valid route usable beside null cached rows', async () => {

@@ -1317,13 +1317,19 @@ describe('catalog names and codes yield to an exact public name on another place
     expect(alone.matches).toEqual([place]);
   });
 
-  it('keeps legacy PH303 and direct public name matches in the presence of a bus stop', () => {
+  it('separates strict classroom routing from public search when primary matches collide with a stop', () => {
     const place = PROVIDENCE_CAMPUS_PLACES.find((item) => item.id === 'pu-zhugu')!;
     for (const query of ['PH303', '主顧樓303']) {
       const stop = { ...place, id: 'synthetic-zhugu-bus-stop', name: query, category: '公車站' };
       expect(resolveCampusClassroom({
         schoolId: 'pu', query, locations: [place, stop],
+      })).toMatchObject({ status: 'unmatched', matches: [] });
+      expect(resolveCampusClassroom({
+        schoolId: 'pu', query, locations: [place],
       })).toMatchObject({ status: 'matched', matches: [place] });
+      expect(resolveCampusClassroom({
+        schoolId: 'pu', query, locations: [place], publicNameLocations: [place, stop], intent: 'public-search',
+      })).toMatchObject({ status: 'matched', matchKind: 'primary', matches: [place] });
     }
   });
 });
