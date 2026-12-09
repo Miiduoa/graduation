@@ -69,6 +69,33 @@ describe('campus spatial coordinates', () => {
     }
   });
 
+  it('excludes padded IDs and their canonical duplicates without moving unrelated places', () => {
+    const unique = place('unique', 24, 120);
+    const original = place('same', 24.001, 120.001);
+    const baseline = buildCampusSpatialModel([unique]);
+    for (const duplicate of [
+      place(' same ', 24.002, 120.002),
+      place('same\t', NaN, 120),
+      place('\u3000same', 91, 120),
+    ]) {
+      for (const records of [[original, duplicate], [duplicate, original]]) {
+        expect(buildCampusSpatialModel([...records, unique])).toEqual({
+          ...baseline, excludedCount: 2,
+        });
+        expect(buildCampusSpatialModel(records).unavailableReason).toBe('no-locations');
+      }
+      expect(buildCampusSpatialModel([duplicate, unique])).toEqual({
+        ...baseline, excludedCount: 1,
+      });
+    }
+    // Preserve distinct valid IDs and original object identity.
+    const similar = place('same-2', 24.001, 120.001);
+    const points = buildCampusSpatialModel([original, similar]).points;
+    expect(points.map(point => point.id)).toEqual(['same', 'same-2']);
+    expect(points[0].location).toBe(original);
+    expect(points[1].location).toBe(similar);
+  });
+
   it('keeps malformed display fields out of the spatial scene without moving valid places', () => {
     const valid = [place('a', 24, 120), place('b', 24.001, 120.001)];
     const badFields = [
