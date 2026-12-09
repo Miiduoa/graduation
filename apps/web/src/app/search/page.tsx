@@ -551,7 +551,7 @@ function ServiceDirectory() {
               </button>
             </div>
           </div>
-          <p id="service-search-help" className={styles.searchHint}>
+          <p id="service-search-help" className={styles.srOnly}>
             輸入服務名稱或想做的事，按 Enter 查看結果。
           </p>
           <div className={styles.filters} role="group" aria-label="服務分類">

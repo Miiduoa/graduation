@@ -505,22 +505,33 @@ export function QuickCampusEntry({
               <div className={styles.actionGrid}>
                 {actions.map((action) => {
                   const condition = serviceAccessConditions(action).join(' · ');
+                  const key = action.href.replace(/[^a-z0-9]+/gi, '-');
+                  const nameId = `quick-name-${key}`;
+                  const accessId = `quick-access-${key}`;
+                  const preview = aiResult?.previews?.find(
+                    (item) => item.destination === action.destination,
+                  );
+                  const previewId = preview ? `${accessId}-preview` : undefined;
                   return (
                     <Link
                       key={action.href}
                       href={route(action.href, action.serviceId)}
                       className={styles.action}
-                      aria-description={condition || undefined}
+                      aria-labelledby={previewId ? `${nameId} ${previewId}` : nameId}
+                      aria-describedby={condition ? accessId : undefined}
                       onClick={navigateQuick}
                     >
                       <span>
                         <span className={styles.actionHeading}>
-                          <strong>{action.name}</strong>
+                          <strong id={nameId}>{action.name}</strong>
                         </span>
-                        {aiResult?.previews
-                          ?.filter((preview) => preview.destination === action.destination)
-                          .map((preview) => (
-                            <span key={preview.destination} className={styles.serviceSnapshot}>
+                        {condition ? (
+                          <small id={accessId} className={styles.srOnly}>
+                            {condition}
+                          </small>
+                        ) : null}
+                        {preview ? (
+                            <span id={previewId} className={styles.serviceSnapshot}>
                               <span>
                                 {preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：
                                 {preview.message}
@@ -532,7 +543,7 @@ export function QuickCampusEntry({
                                 </span>
                               ))}
                             </span>
-                          ))}
+                          ) : null}
                       </span>
                       <CampusIcon name="arrow" size={18} />
                     </Link>

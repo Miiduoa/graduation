@@ -135,9 +135,9 @@ it('keeps every service discoverable without inventing a school selection', () =
   render(<SearchPage />);
   expandDirectory();
   const search = screen.getByRole('searchbox', { name: '想找什麼？' });
-  expect(document.getElementById(search.getAttribute('aria-describedby')!)?.textContent).toBe(
-    '輸入服務名稱或想做的事，按 Enter 查看結果。',
-  );
+  const searchHelp = document.getElementById(search.getAttribute('aria-describedby')!);
+  expect(searchHelp?.textContent).toBe('輸入服務名稱或想做的事，按 Enter 查看結果。');
+  expect(searchHelp?.className).toMatch(/srOnly/);
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
   expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');

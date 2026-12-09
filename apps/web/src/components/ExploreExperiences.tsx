@@ -379,15 +379,24 @@ export function ExploreExperiences() {
             <ul className={styles.serviceResults}>
               {matches.slice(0, 6).map((service) => {
                 const status = directoryStatusText(service);
+                const key = service.href.replace(/[^a-z0-9]+/gi, '-');
+                const nameId = `${id}-svc-${key}-name`;
+                const accessId = `${id}-svc-${key}-access`;
                 return (
                   <li key={service.href} className={styles.reveal}>
                     <Link
                       href={campusServiceHref(service.href, campusSearch)}
                       data-experience-return={service.href}
                       onClick={(event) => rememberService(event, service.href)}
-                      aria-label={status ? `${service.name}，${status}` : service.name}
+                      aria-labelledby={nameId}
+                      aria-describedby={status ? accessId : undefined}
                     >
-                      <strong>{service.name}</strong>
+                      <strong id={nameId}>{service.name}</strong>
+                      {status ? (
+                        <span id={accessId} className={styles.srOnly}>
+                          {status}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );

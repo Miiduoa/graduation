@@ -93,13 +93,20 @@ it('Back arrives while the directory is unmounted and restores its original resu
 it('service rows show only the service name, without per-row access captions', () => {
   render(<ServiceDirectory journey="life" />);
   const order = screen.getByRole('link', { name: '點餐與取餐' });
-  expect(order.getAttribute('aria-describedby')).toBeNull();
-  expect(order.getAttribute('aria-description')).toMatch(/Google 帳號|目前還不能線上點餐/);
+  expect(order.getAttribute('aria-description')).toBeNull();
+  const orderAccess = document.getElementById(order.getAttribute('aria-describedby')!);
+  expect(orderAccess?.textContent).toMatch(/Google 帳號|目前還不能線上點餐/);
+  expect(orderAccess?.className).toMatch(/srOnly/);
   const library = screen.getByRole('link', { name: '圖書館' });
-  expect(library.getAttribute('aria-description')).toContain('可直接瀏覽');
-  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '儲存在此裝置', '從這裡開始']) {
-    expect(screen.queryByText(caption, { exact: false })).toBeNull();
+  const libraryAccess = document.getElementById(library.getAttribute('aria-describedby')!);
+  expect(libraryAccess?.textContent).toContain('可直接瀏覽');
+  expect(libraryAccess?.className).toMatch(/srOnly/);
+  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '儲存在此裝置']) {
+    for (const node of screen.queryAllByText(caption, { exact: false })) {
+      expect(node.className).toMatch(/srOnly/);
+    }
   }
+  expect(screen.queryByText('從這裡開始', { exact: false })).toBeNull();
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByRole('button', { name: '查看結果' })).toBeNull();
 });

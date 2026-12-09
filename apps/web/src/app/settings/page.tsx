@@ -147,18 +147,24 @@ function Toggle({
   onChange: (v: boolean) => void;
   disabled?: boolean;
 }) {
+  const descriptionId = useId();
   return (
     <button
       type="button"
       role="switch"
       aria-label={label}
-      aria-description={description}
+      aria-describedby={description ? descriptionId : undefined}
       aria-checked={value}
       disabled={disabled}
       onClick={() => onChange(!value)}
       className={styles.toggle}
     >
       <span />
+      {description ? (
+        <span id={descriptionId} className={styles.srOnly}>
+          {description}
+        </span>
+      ) : null}
     </button>
   );
 }

@@ -70,8 +70,11 @@ it('finds a service without an assistant example and keeps the current campus', 
   render(<ExploreExperiences />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '失物招領' } });
   const result = within(screen.getByRole('region', { name: '服務' })).getByRole('link', {
-    name: /失物招領.*Google 帳號/,
+    name: '失物招領',
   });
+  expect(document.getElementById(result.getAttribute('aria-describedby')!)?.textContent).toMatch(
+    /Google 帳號/,
+  );
   expect(result.getAttribute('href')).toBe('/lost-found?campus=pu');
   expect(screen.queryByRole('heading', { name: '換個關鍵字試試看' })).toBeNull();
   const directory = screen.getByRole('link', { name: '在服務目錄搜尋' });

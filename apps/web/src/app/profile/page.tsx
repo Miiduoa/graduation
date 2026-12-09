@@ -391,9 +391,12 @@ export default function ProfilePage() {
             id="profile-connections"
             className={styles.section}
             aria-labelledby="profile-connections-title"
-            aria-description="兩個帳號目前分別管理：學校帳號查看校務紀錄，Google 帳號用於平台課程與店家服務。"
+            aria-describedby="profile-connections-note"
           >
             <h2 id="profile-connections-title" className={styles.sectionTitle}>帳號與連線</h2>
+            <p id="profile-connections-note" className={styles.srOnly}>
+              兩個帳號目前分別管理：學校帳號查看校務紀錄，Google 帳號用於平台課程與店家服務。
+            </p>
             <ul className={styles.statusList}>
               <StatusRow title="Google 帳號" {...googleRow} />
               <StatusRow title="學校帳號" {...schoolRow} />

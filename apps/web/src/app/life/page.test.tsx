@@ -50,7 +50,7 @@ it('點餐未開時隱藏訂單；餐廳收在同一主入口內，列上只顯�
   render(<LifePage />);
   const food = screen.getByRole('link', { name: '點餐與取餐' });
   expect(food.getAttribute('href')).toBe('/food');
-  expect(food.textContent).toBe('點餐與取餐');
+  expect(food.querySelector('h3, h4')?.textContent).toBe('點餐與取餐');
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
   expect(screen.queryByRole('heading', { name: '餐廳' })).toBeNull();
   fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
@@ -125,8 +125,11 @@ it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () =
   expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
   fireEvent.change(search, { target: { value: '維修' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: '宿舍' }).getAttribute('href')).toBe('/dormitory');
-  expect(screen.queryByText('儲存在此裝置')).toBeNull();
+  const dorm = screen.getByRole('link', { name: '宿舍' });
+  expect(dorm.getAttribute('href')).toBe('/dormitory');
+  const dormAccess = document.getElementById(dorm.getAttribute('aria-describedby')!);
+  expect(dormAccess?.textContent).toContain('儲存在此裝置');
+  expect(dormAccess?.className).toMatch(/srOnly/);
 });
 
 it('失物招領只顯示名稱，帳號需求交給服務頁處理', () => {
@@ -136,7 +139,7 @@ it('失物招領只顯示名稱，帳號需求交給服務頁處理', () => {
   });
   const link = screen.getByRole('link', { name: '失物招領' });
   expect(link.getAttribute('href')).toBe('/lost-found');
-  expect(link.textContent).toBe('失物招領');
+  expect(link.querySelector('h3, h4')?.textContent).toBe('失物招領');
 });
 
 it('搜尋連結保留已選校園，篩選字詞不會傳到目的地', () => {
@@ -323,7 +326,7 @@ it('校園資源可以找到免登入職涯頁，搜尋保留學校且不轉送�
     target: { value: '校內工讀' },
   });
   const link = screen.getByRole('link', { name: '職涯' });
-  expect(link.textContent).toBe('職涯');
+  expect(link.querySelector('h3, h4')?.textContent).toBe('職涯');
   const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
   expect(href.pathname).toBe('/career');
   expect(href.searchParams.get('schoolId')).toBe('pu');

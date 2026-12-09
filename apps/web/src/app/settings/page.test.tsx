@@ -531,13 +531,15 @@ it('shows assistant write permissions defaulting off and can save an enabled tog
     'assistant-default-off',
   );
   expect(screen.getByText('了解更多').closest('details')?.textContent).toContain('直接呼叫也會被擋下');
-  expect(screen.queryByText(/涵蓋拆作業待辦、設定提醒/)).toBeNull();
-  expect(screen.getByRole('switch', { name: '建立個人待辦與提醒' })).toBeTruthy();
+  const todoSwitch = screen.getByRole('switch', { name: '建立個人待辦與提醒' });
+  const todoHint = document.getElementById(todoSwitch.getAttribute('aria-describedby')!);
+  expect(todoHint?.textContent).toMatch(/涵蓋拆作業待辦、設定提醒/);
+  expect(todoHint?.className).toMatch(/srOnly/);
   expect(screen.getByRole('switch', { name: '存成宿舍報修備忘' })).toBeTruthy();
-  expect(screen.queryByText(/確認後只會存成個人備忘，不會送到學校/)).toBeNull();
-  expect(
-    screen.getByRole('switch', { name: '存成宿舍報修備忘' }).getAttribute('aria-description'),
-  ).toMatch(/確認後只會存成個人備忘/);
+  const dormSwitch = screen.getByRole('switch', { name: '存成宿舍報修備忘' });
+  const dormHint = document.getElementById(dormSwitch.getAttribute('aria-describedby')!);
+  expect(dormHint?.textContent).toMatch(/確認後只會存成個人備忘/);
+  expect(dormHint?.className).toMatch(/srOnly/);
   const leaveToggle = (await screen.findByRole('switch', {
     name: '送出請假申請',
   })) as HTMLButtonElement;

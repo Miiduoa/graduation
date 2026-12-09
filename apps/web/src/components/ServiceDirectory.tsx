@@ -140,6 +140,8 @@ function ServiceRow({
         (child) => !publicOnly || isDirectlyAvailable(child),
       )
     : [];
+  const access = serviceAccessDescription(service);
+  const accessId = `${id}-access`;
   return (
     <li className={styles.serviceRow}>
       <Link
@@ -147,13 +149,19 @@ function ServiceRow({
         href={campusServiceHref(service.href, scope)}
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
-        aria-description={serviceAccessDescription(service)}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={access ? accessId : undefined}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
         </span>
         <div className={styles.serviceBody}>
           <Heading id={`${id}-name`}>{service.name}</Heading>
+          {access ? (
+            <small id={accessId} className={styles.srOnly}>
+              {access}
+            </small>
+          ) : null}
         </div>
         <CampusIcon name="arrow" size={18} />
         <NavigationLinkFeedback label={service.name} />
@@ -164,20 +172,32 @@ function ServiceRow({
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
-            {children.map((child) => (
-              <li key={child.href}>
-                <Link
-                  href={campusServiceHref(child.href, scope)}
-                  data-service-href={child.href}
-                  onClick={(event) => onVisit(event, child.href)}
-                  aria-description={serviceAccessDescription(child)}
-                >
-                  <span>{child.name}</span>
-                  <CampusIcon name="arrow" size={16} />
-                  <NavigationLinkFeedback label={child.name} />
-                </Link>
-              </li>
-            ))}
+            {children.map((child) => {
+              const childKey = child.href.replace(/[^a-z0-9]+/gi, '-');
+              const childAccess = serviceAccessDescription(child);
+              const childNameId = `${id}-child-${childKey}-name`;
+              const childAccessId = `${id}-child-${childKey}-access`;
+              return (
+                <li key={child.href}>
+                  <Link
+                    href={campusServiceHref(child.href, scope)}
+                    data-service-href={child.href}
+                    onClick={(event) => onVisit(event, child.href)}
+                    aria-labelledby={childNameId}
+                    aria-describedby={childAccess ? childAccessId : undefined}
+                  >
+                    <span id={childNameId}>{child.name}</span>
+                    {childAccess ? (
+                      <small id={childAccessId} className={styles.srOnly}>
+                        {childAccess}
+                      </small>
+                    ) : null}
+                    <CampusIcon name="arrow" size={16} />
+                    <NavigationLinkFeedback label={child.name} />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

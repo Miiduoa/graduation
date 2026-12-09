@@ -61,11 +61,15 @@ it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () =
   render(<ConnectPage />);
   for (const name of ['公告', '跨校公開交流', '校園交流']) {
     const link = screen.getByRole('link', { name });
-    expect(link.textContent).toBe(name);
+    expect(link.querySelector('h3, h4')?.textContent).toBe(name);
   }
-  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '從這裡開始', '公告可直接閱讀']) {
-    expect(screen.queryByText(caption, { exact: false })).toBeNull();
+  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號']) {
+    for (const node of screen.queryAllByText(caption, { exact: false })) {
+      expect(node.className).toMatch(/srOnly/);
+    }
   }
+  expect(screen.queryByText('從這裡開始', { exact: false })).toBeNull();
+  expect(screen.queryByText('公告可直接閱讀', { exact: false })).toBeNull();
 });
 
 it.each([

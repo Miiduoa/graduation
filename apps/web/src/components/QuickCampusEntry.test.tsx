@@ -116,15 +116,18 @@ it('lists semantic shortcuts by name only, without access captions or descriptio
 
   const action = (href: string) =>
     screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
-  expect(action('/lost-found').textContent).not.toContain('Google 帳號');
-  expect(action('/lost-found').getAttribute('aria-description')).toContain('Google 帳號');
-  expect(action('/calendar').textContent).not.toContain('儲存在此裝置');
-  expect(action('/calendar').getAttribute('aria-description')).toContain('儲存在此裝置');
-  expect(action('/library').textContent).not.toContain('可直接瀏覽');
-  expect(action('/library').textContent).not.toContain('搜尋館藏');
-  expect(action('/library').getAttribute('aria-description')).toBeNull();
-  expect(action('/food').textContent).not.toContain('目前還不能線上點餐');
-  expect(action('/food').getAttribute('aria-description')).toContain('目前還不能線上點餐');
+  const described = (href: string) =>
+    document.getElementById(action(href).getAttribute('aria-describedby')!);
+  expect(action('/lost-found').querySelector('strong')?.textContent).not.toContain('Google 帳號');
+  expect(described('/lost-found')?.textContent).toContain('Google 帳號');
+  expect(described('/lost-found')?.className).toMatch(/srOnly/);
+  expect(action('/calendar').querySelector('strong')?.textContent).not.toContain('儲存在此裝置');
+  expect(described('/calendar')?.textContent).toContain('儲存在此裝置');
+  expect(action('/library').querySelector('strong')?.textContent).not.toContain('可直接瀏覽');
+  expect(action('/library').querySelector('strong')?.textContent).not.toContain('搜尋館藏');
+  expect(action('/library').getAttribute('aria-describedby')).toBeNull();
+  expect(action('/food').querySelector('strong')?.textContent).not.toContain('目前還不能線上點餐');
+  expect(described('/food')?.textContent).toContain('目前還不能線上點餐');
 });
 
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
@@ -283,7 +286,10 @@ it('presents the resolved platform food availability without offering disabled A
   fireEvent.change(input, { target: { value: '開啟我的訂單' } });
   const orders = screen.getByRole('link', { name: /^我的訂單/ });
   expect(orders.getAttribute('href')).toBe('/food');
-  expect(orders.textContent).not.toContain('目前還不能線上點餐');
+  expect(orders.querySelector('strong')?.textContent).toBe('我的訂單');
+  expect(document.getElementById(orders.getAttribute('aria-describedby')!)?.textContent).toContain(
+    '目前還不能線上點餐',
+  );
   fireEvent.change(input, { target: { value: '開啟 App 餐廳訂單' } });
   expect(screen.queryByRole('link', { name: /^App 餐廳訂單/ })).toBeNull();
 });
