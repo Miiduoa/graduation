@@ -33,6 +33,8 @@ import { parseCampusEventDiscovery, prepareCampusEventDiscovery } from './campus
 import { parseCampusMapReadTask, readCampusMapRequest } from './campusMapReadRequest';
 import { FOOD_PICKUP_MESSAGES, prepareSelectedFoodPickupRequest, selectedFoodPickupTarget } from './foodPickupRequest';
 import { createSavedMemoryContext } from './savedMemoryContext';
+import { parseReadScope } from './readScope';
+import { parsePublicLibraryRequest } from './publicLibraryRequest';
 const ACTIONS = ['capability', 'ask', 'plan', 'pickup-plan', 'event-preview', 'map-read', 'followup', 'retry', 'revise', 'confirm', 'cancel', 'reconcile'];
 const active = new Set<string>();
 const hits = new Map<string, number[]>();
@@ -174,9 +176,12 @@ export async function handleV2(request: NextRequest, action: string) {
     const profile = action === 'ask' ? getAssistantRoleProfile(raw.taskProfile ?? 'student') : null;
     if (action === 'ask' && (!profile || (raw.taskProfile !== undefined && raw.taskProfile === null)))
       throw new V2Error(422, 'INVALID_INPUT');
-    const roleBriefing = action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined
+    const askScope = parseReadScope(action === 'ask' ? text(raw.question, 1000) : '');
+    if (askScope.restricted && (raw.planProtection !== undefined || raw.studyTarget !== undefined))
+      throw new V2Error(422, 'READ_SCOPE_RESTRICTED');
+    const roleBriefing = !askScope.restricted && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined
       ? resolveAssistantRoleBriefing(profile!.id, raw.question) : null;
-    const direct = action === 'ask' && typeof raw.question === 'string' ? directReads(raw.question, Date.now()) : [];
+    const direct = action === 'ask' ? directReads(askScope.question, Date.now()) : [];
     const personalTimetable = direct.length === 1 && direct[0].tool === 'get_schedule';
     const studyTarget = action === 'plan'
       ? courseworkStudyTarget(raw.task)
@@ -186,7 +191,7 @@ export async function handleV2(request: NextRequest, action: string) {
     const pickupTarget = action === 'pickup-plan' ? selectedFoodPickupTarget(raw.target) : undefined;
     // This whole-question parser also returns bounded, local guidance for an
     // unsupported pickup request. Both paths are intercepted before the model.
-    const pickupRequest = action === 'ask' && profile?.id === 'student' && raw.planProtection === undefined &&
+    const pickupRequest = !askScope.restricted && action === 'ask' && profile?.id === 'student' && raw.planProtection === undefined &&
       typeof raw.question === 'string' && parseAssistantFoodPickupIntent(raw.question) !== null;
     const schoolId = id(raw.schoolId),
       conversationId = id(raw.conversationId);
@@ -217,7 +222,8 @@ export async function handleV2(request: NextRequest, action: string) {
       principal = await source.principal();
     // Unconnected adapters retain the existing service-only path, including its
     // zero-model consent boundary. A task context never manufactures a source.
-    const roleGuide = !roleBriefing && !personalTimetable && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
+    const roleGuide = !askScope.restricted && !parsePublicLibraryRequest(askScope.question, schoolId) &&
+      !roleBriefing && !personalTimetable && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
       typeof raw.question === 'string' ? assistantRoleTaskGuide(profile!.id, raw.question, Date.now(),
         hasRoleWorkspaceReader(profile!.id, source.adapter)) : null;
     const binding = {
