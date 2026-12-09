@@ -19,6 +19,7 @@ import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { MySocialProfile } from './MySocialProfile';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './profile.module.css';
 
 type Profile = Partial<
@@ -354,8 +355,8 @@ export default function ProfilePage() {
             ) : hasCourseAccount ? (
               <section className={styles.summary}>
                 <h3>我的公開交流</h3>
-                <p>使用目前的 Google 帳號參與跨校話題。</p>
-                {/* The Google account panel below owns this screen's primary action (查看我的課程). */}
+                <p>使用目前的 {ACCOUNT_TERMS.platformAccount}參與跨校話題。</p>
+                {/* 下方帳號面板才是這個畫面的主要動作（查看我的課程）。 */}
                 <Link className="btn" href={href('/social')} transitionTypes={['nav-forward']}>
                   前往跨校交流
                 </Link>
@@ -392,11 +393,11 @@ export default function ProfilePage() {
           <section id="profile-connections" className={styles.section} aria-labelledby="profile-connections-title">
             <h2 id="profile-connections-title" className={styles.sectionTitle}>帳號與連線</h2>
             <ul className={styles.statusList}>
-              <StatusRow title="Google 帳號" {...googleRow} />
+              <StatusRow title={ACCOUNT_TERMS.platformAccount} {...googleRow} />
               <StatusRow title="學校帳號" {...schoolRow} />
             </ul>
             <p className={styles.sectionDescription}>
-              兩個帳號目前分別管理：學校帳號查看校務紀錄，Google 帳號用於平台課程與店家服務。
+              兩個帳號目前分別管理：學校帳號查看校務紀錄，{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務。
             </p>
             <NuniAccountPanel />
           </section>

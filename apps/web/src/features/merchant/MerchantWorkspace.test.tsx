@@ -136,6 +136,70 @@ it('lets a returning applicant check progress before starting a second applicati
   expect(screen.getByLabelText('申請場域')).toBeTruthy();
 });
 
+it('does not offer a second application as the way to answer a needs-information request', async () => {
+  mocks.request.mockImplementation((path, context, input) =>
+    path === 'merchant-applications'
+      ? Promise.resolve({
+          applications: [{ ...application, state: 'needs-information', reviewerNote: '請補營業登記' }],
+        })
+      : respond(path, context, input),
+  );
+  render(<MerchantApplyPage />);
+  await screen.findByRole('heading', { name: '你有 1 筆申請需要補件' });
+  expect(screen.getByText('目前無法在 nuni 修改這筆申請或上傳補件資料。')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看審核說明' }).getAttribute('href')).toBe(
+    '/merchant/workspace?view=applications#merchant-applications-title',
+  );
+  expect(screen.queryByRole('button', { name: '申請另一間門市' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '申請不同地點的門市' }));
+  await fillApplication();
+  fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
+  // 同一場域、同一門市名稱：擋下重複申請，指向回覆原申請。
+  expect(
+    await screen.findByText(
+      '「學生餐廳」已有待補件的申請。請依審核說明向受理單位補件，不要重新申請同一間門市。',
+    ),
+  ).toBeTruthy();
+  expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+  // 不同地點仍可申請。
+  fireEvent.change(screen.getByLabelText('門市／櫃位名稱'), { target: { value: '圖書館櫃位' } });
+  fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
+  await waitFor(() => expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(1));
+});
+
+it('shows how to answer a needs-information request with the reviewer and venue notes', async () => {
+  mocks.request.mockImplementation((path, context, input) =>
+    path === 'merchant-applications'
+      ? Promise.resolve({
+          applications: [
+            { ...application, state: 'needs-information', reviewerNote: '' },
+            {
+              ...application,
+              applicationId: 'application-2',
+              locationName: '圖書館櫃位',
+              state: 'needs-information',
+              reviewerNote: '請補營業登記',
+            },
+          ],
+        })
+      : respond(path, context, input),
+  );
+  render(<MerchantWorkspace />);
+  const applications = await screen.findByRole('region', { name: '申請進度' });
+  await within(applications).findByText('審核說明：請補營業登記');
+  expect(
+    within(applications).getAllByText(
+      '這筆申請沒有附上審核說明。請重新載入；仍沒有說明時，請向受理單位確認需要補哪些資料。',
+    ),
+  ).toHaveLength(1);
+  expect(
+    within(applications).getAllByText(
+      '不要為同一間門市再送一份申請：重新送出會變成另一筆申請，不會補進這一筆。',
+    ),
+  ).toHaveLength(2);
+  expect(within(applications).getAllByText('受理場域說明：請填寫實際營業位置')).toHaveLength(2);
+});
+
 it('shows existing applications independently of open enrollment and offers account recovery', async () => {
   mocks.request.mockImplementation((path) => {
     if (path === 'merchant-applications') return Promise.resolve({ applications: [application] });
@@ -489,7 +553,9 @@ it.each(['approved', 'under-review'])(
     };
     mocks.request.mockImplementation((path, context, input) => {
       if (path === 'merchant-applications')
-        return Promise.resolve({ applications: [{ ...application, state }] });
+        return Promise.resolve({
+          applications: [{ ...application, state, locationId: 'location-1' }],
+        });
       if (path === 'merchant-workspaces')
         return Promise.resolve({
           workspaces: [
@@ -520,6 +586,51 @@ it.each(['approved', 'under-review'])(
   },
 );
 
+it.each([
+  {
+    scenario: 'its location is another location of the same tenant',
+    locationId: 'location-2',
+    message: '這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。',
+  },
+  {
+    scenario: 'the response does not say which location it created',
+    locationId: undefined,
+    message:
+      '無法確認這筆申請對應哪一間門市。請在「已授權門市」依門市名稱選擇；找不到時請聯絡受理單位。',
+  },
+])(
+  'never links an approved application to a store when $scenario',
+  async ({ locationId, message }) => {
+    const store = {
+      tenantId: 'campus-one',
+      tenantName: '第一校園',
+      merchantName: '餐坊',
+      locationId: 'location-1',
+      locationName: '第一門市',
+      campusName: '主校區',
+      merchantStatus: 'suspended',
+      locationStatus: 'suspended',
+      activated: false,
+      publicAccess: false,
+      missingRequirements: ['menu'],
+    };
+    mocks.request.mockImplementation((path, context, input) => {
+      if (path === 'merchant-applications')
+        return Promise.resolve({
+          applications: [{ ...application, state: 'approved', ...(locationId ? { locationId } : {}) }],
+        });
+      if (path === 'merchant-workspaces') return Promise.resolve({ workspaces: [store] });
+      return respond(path, context, input);
+    });
+    render(<MerchantLocationsPage />);
+    const applications = await screen.findByRole('region', { name: '申請進度' });
+    await within(applications).findByText(message);
+    expect(within(applications).queryByRole('link', { name: /前往管理門市/ })).toBeNull();
+    // 門市本身仍可從「已授權門市」進入。
+    expect(screen.getByRole('link', { name: '管理門市：第一門市' })).toBeTruthy();
+  },
+);
+
 it('explains how to continue when an approved application has no same-campus workspace', async () => {
   mocks.request.mockImplementation((path, context, input) =>
     path === 'merchant-applications'
@@ -527,7 +638,7 @@ it('explains how to continue when an approved application has no same-campus wor
       : respond(path, context, input),
   );
   render(<MerchantLocationsPage />);
-  await screen.findByText('這個場域的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。');
+  await screen.findByText('這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。');
   expect(screen.getByRole('heading', { name: '申請已核准，等待門市權限' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: /前往管理門市/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
@@ -552,7 +663,7 @@ it.each([true, false])(
       return respond(path);
     });
     const noManageableStores = /目前還沒有可管理的門市/;
-    const campusMissing = /這個場域的門市尚未出現在清單/;
+    const campusMissing = /這筆申請的門市尚未出現在清單/;
 
     render(<MerchantLocationsPage />);
     await screen.findByRole('heading', { name: '測試餐坊／學生餐廳' });

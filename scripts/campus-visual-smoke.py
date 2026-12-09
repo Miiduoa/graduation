@@ -846,7 +846,7 @@ async def check_unsigned_login_entry(page):
         ('第一次申請店家進駐', '/merchant/apply'),
         ('查看申請或進入門市', '/merchant/workspace'),
         ('學生與教師進入課程', '/classroom'),
-        ('校方人員登入', '/auth/account?method=school'),
+        ('校方人員登入', '/login?reconnect=school&returnUrl=%2F'),
         ('平台管理員登入', '/admin/login'),
     ]:
         await expect(roles.get_by_role('link', name=label, exact=True)).to_have_attribute('href', href)
@@ -1142,7 +1142,7 @@ async def check_unsigned_today(page, campus='pu'):
     await expect(today.get_by_role('form', name='首頁安排偏好')).to_have_count(0)
     await check_primary_navigation(page, '今天', campus)
     await expect(page.get_by_role('heading', name='今天的校園日常')).to_have_count(0)
-    await expect(page.get_by_role('link', name='用 Google 帳號登入')).to_have_count(0)
+    await expect(page.get_by_role('link', name='登入 nuni 帳號')).to_have_count(0)
     await expect(page.locator('time[aria-current="date"]')).to_have_count(0)
 
 

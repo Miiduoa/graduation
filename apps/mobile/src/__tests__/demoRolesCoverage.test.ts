@@ -6,7 +6,6 @@
  *   1. demoUserStories 有對應 persona
  *   2. personaContext.getDemoStory / getPersonaPlaces 不會 crash
  *   3. demoCoursesMock 對該 uid 的課程數量符合預期
- *   4. demoRole capabilities matrix 有涵蓋該 role
  */
 import {
   STUDENT_KUCHIH,
@@ -24,23 +23,17 @@ import {
   getDemoCoursesForUid,
   canUidSeeCourse,
 } from '../data/demoCoursesMock';
-import {
-  getCapabilities,
-  getDemoRoleDefinition,
-  DEMO_ROLES,
-  type DemoRole,
-} from '../state/demoRole';
 
 const ALL_PERSONAS = [
-  { uid: 'demo_student_kuchih', role: 'student' as DemoRole, persona: STUDENT_KUCHIH, expectCoursesMin: 5 },
-  { uid: 'demo_teacher_chang', role: 'teacher' as DemoRole, persona: TEACHER_CHANG, expectCoursesMin: 1 },
-  { uid: 'demo_ta_lin', role: 'ta' as DemoRole, persona: TA_LIN, expectCoursesMin: 1 },
-  { uid: 'demo_admin_huang', role: 'department_head' as DemoRole, persona: ADMIN_HUANG, expectCoursesMin: 5 },
-  { uid: 'demo_admin_sys', role: 'admin' as DemoRole, persona: ADMIN_SYS, expectCoursesMin: 5 },
-  { uid: 'demo_club_wei', role: 'club_officer' as DemoRole, persona: CLUB_OFFICER_WEI, expectCoursesMin: 3 },
-  { uid: 'demo_cafeteria', role: 'vendor' as DemoRole, persona: VENDOR_AYING, expectCoursesMin: 0 },
-  { uid: 'demo_alumni_chang', role: 'alumni' as DemoRole, persona: ALUMNI_CHANG, expectCoursesMin: 0 },
-  { uid: 'demo_guest', role: 'guest' as DemoRole, persona: GUEST_DEMO, expectCoursesMin: 0 },
+  { uid: 'demo_student_kuchih', persona: STUDENT_KUCHIH, expectCoursesMin: 5 },
+  { uid: 'demo_teacher_chang', persona: TEACHER_CHANG, expectCoursesMin: 1 },
+  { uid: 'demo_ta_lin', persona: TA_LIN, expectCoursesMin: 1 },
+  { uid: 'demo_admin_huang', persona: ADMIN_HUANG, expectCoursesMin: 5 },
+  { uid: 'demo_admin_sys', persona: ADMIN_SYS, expectCoursesMin: 5 },
+  { uid: 'demo_club_wei', persona: CLUB_OFFICER_WEI, expectCoursesMin: 3 },
+  { uid: 'demo_cafeteria', persona: VENDOR_AYING, expectCoursesMin: 0 },
+  { uid: 'demo_alumni_chang', persona: ALUMNI_CHANG, expectCoursesMin: 0 },
+  { uid: 'demo_guest', persona: GUEST_DEMO, expectCoursesMin: 0 },
 ];
 
 describe('Demo Roles Coverage', () => {
@@ -70,25 +63,6 @@ describe('Demo Roles Coverage', () => {
       }
     },
   );
-
-  test.each(ALL_PERSONAS)(
-    '$uid: 角色 capability matrix 有涵蓋',
-    ({ role }) => {
-      const caps = getCapabilities(role);
-      expect(caps).toBeDefined();
-      const def = getDemoRoleDefinition(role);
-      expect(def.role).toBe(role);
-      expect(def.label).toBeTruthy();
-    },
-  );
-
-  test('DEMO_ROLES 至少含 9 個角色（含 vendor）', () => {
-    expect(DEMO_ROLES.length).toBeGreaterThanOrEqual(9);
-    const roleNames = DEMO_ROLES.map((r) => r.role);
-    expect(roleNames).toContain('vendor');
-    expect(roleNames).toContain('alumni');
-    expect(roleNames).toContain('guest');
-  });
 
   test('角色資料隔離：餐廳員工不能看到任何學術課程', () => {
     expect(canUidSeeCourse('demo_cafeteria', 71378)).toBe(false);

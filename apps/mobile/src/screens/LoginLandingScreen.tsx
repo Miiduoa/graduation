@@ -32,29 +32,15 @@ import {
   webBrowserOpenWithPuTronClassGate,
   webViewShouldAllowRequestUrl,
 } from '../services/tronClassWebUiGate';
+import {
+  ACCOUNT_TERMS,
+  accountWorkAccessGuideFor,
+  type AccountWorkAccessGuideEntry,
+  type AccountWorkRole,
+} from '@campus/shared/src/accountWork';
+import { useAccountWork } from '../hooks/useAccountWork';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
-const workEntries = [
-  {
-    title: '店家進駐與門市管理',
-    detail: '用 Google 帳號申請、查進度，或進入已授權的門市。',
-    tab: 'merchant',
-  },
-  {
-    title: '課程與作業',
-    label: '開啟課程與作業',
-    detail: '學生查看作業；教師開班或進入已授權的課程。',
-    tab: 'courses',
-    testID: 'platform-workspace-start',
-  },
-  {
-    title: '校方人員登入（網頁）',
-    detail: '使用學校核發的帳號，向所屬單位確認業務權限。',
-    path: '/auth/account?method=school',
-  },
-  { title: '平台管理員登入（網頁）', detail: '使用已獲平台授權的管理帳號。', path: '/admin/login' },
-] as const;
 
 /** Public services on the landing: the three guest shortcuts first, then the school directory. */
 const landingServiceDetails: Partial<Record<string, string>> = {
@@ -68,7 +54,7 @@ const landingServices: readonly LandingService[] = [
     .map((route) => exploreCampusServices.find((service) => service.route === route)!),
 ];
 
-async function openStaffLogin(path: '/auth/account?method=school' | '/admin/login' | '/admin') {
+async function openStaffLogin(path: string) {
   const url = `https://nuni.tw${path}`;
   try {
     await Linking.openURL(url);
@@ -144,6 +130,40 @@ export default function LoginLandingScreen() {
   const checkingSchoolLogin = schoolLoginState === 'unknown' || schoolLoginState === 'loading';
   const platformReady = !!auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   const [classCue, setClassCue] = useState<LandingClassCue | null>(null);
+  const [showWorkEntries, setShowWorkEntries] = useState(false);
+  const work = useAccountWork(auth);
+  const teachingCourses = work.evidence?.teaching.status === 'ok' ? work.evidence.teaching.items : [];
+  const accessGuide = accountWorkAccessGuideFor(platformReady ? work : { roles: [] });
+  const openWork = (role: AccountWorkRole) => {
+    switch (role.id) {
+      case 'teaching':
+        safeNavigate(
+          navigation,
+          'NuniWorkspace',
+          teachingCourses.length === 1
+            ? { tab: 'courses', workspaceId: teachingCourses[0].courseId }
+            : { tab: 'courses' },
+        );
+        return;
+      case 'merchant':
+        safeNavigate(navigation, 'NuniWorkspace', { tab: 'merchant' });
+        return;
+      case 'school':
+        void openStaffLogin('/teacher');
+        return;
+      case 'platform':
+        void openStaffLogin('/admin');
+        return;
+      default: {
+        const _never: never = role.id;
+        return _never;
+      }
+    }
+  };
+  const openGuide = (entry: AccountWorkAccessGuideEntry) => {
+    if ('webPath' in entry) void openStaffLogin(entry.webPath);
+    else safeNavigate(navigation, 'NuniWorkspace', { tab: entry.id === 'merchant' ? 'merchant' : 'courses' });
+  };
   const session = auth.session;
   const isSessionCurrent = auth.isSessionCurrent;
   const openCoursework = useCallback((prompt: string) => {
@@ -203,8 +223,8 @@ export default function LoginLandingScreen() {
   const portalNote = '在校方網站登入，不會同步到 nuni 或綁定 Google 帳號。';
   // Manual import needs a campus; without one the disclosure must not promise it.
   const moreSummary = hasSchool
-    ? '匯入學校資料、店家與教職員登入、失物招領'
-    : '學校官網、店家與教職員登入、失物招領';
+    ? '匯入學校資料、失物招領'
+    : '學校官網、失物招領';
   const portalFailure = tronClassOpenFailed ? (
     <Text accessibilityRole="alert" style={s.alertInline} testID="school-tronclass-open-failed">
       無法開啟學校網站，請稍後再試。
@@ -263,7 +283,19 @@ export default function LoginLandingScreen() {
       <View style={s.mastheadBar}>
         <View style={s.masthead}>
           <Text style={s.brand}>nuni</Text>
-          <SchoolBrowsingControl variant="masthead" />
+          <View style={s.mastheadActions}>
+            <SchoolBrowsingControl variant="masthead" />
+            <ActionPressable
+              testID="platform-workspace-start"
+              accessibilityRole="button"
+              accessibilityLabel="開啟課程與作業"
+              pressScale={1}
+              onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })}
+              style={({ pressed }) => [s.headerAction, pressed && s.rowPressed]}
+            >
+              <Text style={s.headerActionText}>課程與作業</Text>
+            </ActionPressable>
+          </View>
         </View>
       </View>
       <ScrollView
@@ -284,14 +316,14 @@ export default function LoginLandingScreen() {
               collapsable={false}
               accessible
               accessibilityRole="header"
-              accessibilityLabel={platformReady ? '我的 nuni' : 'Google 帳號'}
+              accessibilityLabel={ACCOUNT_TERMS.platformAccount}
             >
               <Text accessible={false} style={s.groupLabel}>
-                {platformReady ? '我的 nuni' : 'Google 帳號'}
+                {ACCOUNT_TERMS.platformAccount}
               </Text>
             </View>
             {!platformReady && (
-              <Text style={s.body}>網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。</Text>
+              <Text style={s.body}>{ACCOUNT_TERMS.platformAccountHint}</Text>
             )}
             {auth.pendingLogout || auth.error ? (
               <View style={s.alertBox}>
@@ -332,14 +364,109 @@ export default function LoginLandingScreen() {
                   icon="person-circle-outline"
                   onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'account' })}
                 />
-                {auth.session?.isPlatformOperator ? (
-                  <LandingRow
-                    styles={s}
-                    external
-                    title="平台管理（網頁）"
-                    icon="shield-checkmark-outline"
-                    onPress={() => void openStaffLogin('/admin')}
-                  />
+              </View>
+            ) : null}
+            {platformReady && (work.roles.length > 0 || work.failed) ? (
+              <View testID="account-work">
+                <Text accessibilityRole="header" style={[s.groupLabel, s.groupGap]}>
+                  {ACCOUNT_TERMS.workSection}
+                </Text>
+                {work.roles.length > 0 ? (
+                  <View style={s.list}>
+                    {work.roles.map((role, index) => {
+                      const web = role.id === 'platform' || role.id === 'school';
+                      const label = web ? `${role.label}（網頁）` : role.label;
+                      const detail = role.nextStep ?? role.summary;
+                      return (
+                        <LandingRow
+                          key={role.id}
+                          first={index === 0}
+                          styles={s}
+                          testID={`account-work-${role.id}`}
+                          external={web}
+                          title={label}
+                          detail={detail}
+                          accessibilityLabel={`${label}，${detail}`}
+                          accessibilityHint={role.actionLabel}
+                          icon={
+                            role.id === 'teaching'
+                              ? 'school-outline'
+                              : role.id === 'merchant'
+                                ? 'storefront-outline'
+                                : role.id === 'school'
+                                  ? 'business-outline'
+                                  : 'shield-checkmark-outline'
+                          }
+                          onPress={() => openWork(role)}
+                        />
+                      );
+                    })}
+                  </View>
+                ) : null}
+                {work.failed ? (
+                  <View style={s.alertBox}>
+                    <Text accessibilityRole="alert" style={s.alertText}>
+                      {ACCOUNT_TERMS.workLookupFailed}
+                    </Text>
+                    <Text style={s.footnote}>{ACCOUNT_TERMS.workLookupFailedHint}</Text>
+                    <ActionPressable
+                      accessibilityRole="button"
+                      onPress={work.retry}
+                      style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
+                    >
+                      <Text style={s.secondaryButtonText}>{ACCOUNT_TERMS.workLookupRetry}</Text>
+                    </ActionPressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {accessGuide.length > 0 ? (
+              <View>
+                <ActionPressable
+                  testID="account-work-guide"
+                  accessibilityRole="button"
+                  accessibilityLabel={ACCOUNT_TERMS.workAccessGuide}
+                  accessibilityState={{ expanded: showWorkEntries }}
+                  pressScale={1}
+                  style={({ pressed }) => [s.disclosure, pressed && s.rowPressed]}
+                  onPress={() => {
+                    animateLayout();
+                    setShowWorkEntries((open) => !open);
+                  }}
+                >
+                  <View style={s.rowCopy}>
+                    <Text style={s.disclosureTitle}>{ACCOUNT_TERMS.workAccessGuide}</Text>
+                  </View>
+                  <DisclosureChevron expanded={showWorkEntries} color={theme.colors.textSecondary} size={16} />
+                </ActionPressable>
+                {showWorkEntries ? (
+                  <View style={s.list}>
+                    {accessGuide.map((entry, index) => {
+                      const web = 'webPath' in entry;
+                      const title = web ? `${entry.title}（網頁）` : entry.title;
+                      return (
+                        <LandingRow
+                          key={entry.id}
+                          first={index === 0}
+                          styles={s}
+                          external={web}
+                          title={title}
+                          detail={entry.detail}
+                          accessibilityHint={entry.detail}
+                          icon={
+                            entry.id === 'teaching'
+                              ? 'reader-outline'
+                              : entry.id === 'merchant'
+                                ? 'storefront-outline'
+                                : entry.id === 'school'
+                                  ? 'business-outline'
+                                  : 'shield-checkmark-outline'
+                          }
+                          onPress={() => openGuide(entry)}
+                        />
+                      );
+                    })}
+                  </View>
                 ) : null}
               </View>
             ) : null}
@@ -534,29 +661,6 @@ export default function LoginLandingScreen() {
                 </View>
               ) : null}
 
-              <Text accessibilityRole="header" style={[s.groupLabel, s.groupGap]}>工作與管理</Text>
-              <View style={s.list}>
-                {workEntries.map((entry, index) => (
-                  <LandingRow
-                    key={entry.title}
-                    first={index === 0}
-                    styles={s}
-                    external={'path' in entry}
-                    testID={'testID' in entry ? entry.testID : undefined}
-                    title={entry.title}
-                    accessibilityLabel={'label' in entry ? entry.label : entry.title}
-                    accessibilityHint={entry.detail}
-                    detail={entry.detail}
-                    icon={'path' in entry ? 'business-outline' : entry.tab === 'merchant' ? 'storefront-outline' : 'reader-outline'}
-                    onPress={() =>
-                      'path' in entry
-                        ? void openStaffLogin(entry.path)
-                        : safeNavigate(navigation, 'NuniWorkspace', { tab: entry.tab })
-                    }
-                  />
-                ))}
-              </View>
-
               <Text accessibilityRole="header" style={[s.groupLabel, s.groupGap]}>其他</Text>
               <View style={s.list}>
                 <LandingRow
@@ -580,7 +684,7 @@ export default function LoginLandingScreen() {
                   onPress={() => safeNavigate(navigation, 'OralExamDemo')}
                 />
               </View>
-              <Text style={s.footnote}>店家與教師使用 Google 帳號，校方人員與管理員需使用已授權帳號。</Text>
+              <Text style={s.footnote}>店家與教師使用 nuni 帳號，校方人員與管理員需使用已授權帳號。</Text>
             </View>
           ) : null}
         </FadeIn>
@@ -603,10 +707,29 @@ const createStyles = () =>
       alignSelf: 'center',
       minHeight: 56,
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: theme.space.sm,
       paddingHorizontal: theme.layout.screenHorizontalPadding,
+    },
+    mastheadActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 4,
+    },
+    headerAction: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 44,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
+    },
+    headerActionText: {
+      color: theme.colors.accent,
+      fontSize: 13,
+      fontWeight: '600',
     },
     brand: {
       color: theme.colors.text,

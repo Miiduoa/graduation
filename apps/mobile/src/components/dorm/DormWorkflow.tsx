@@ -2,6 +2,8 @@ import { isDormPostalParcel, projectDormRepair, type DormCloudRepair } from '@ca
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
+  DORM_ACCESS_DENIED_COPY,
+  isDormAccessDeniedError,
   DORM_TICKET_LABELS,
   DORM_LEAVE_LABELS,
   dormTicketOverdue,
@@ -26,6 +28,7 @@ import { getAuthInstance } from '../../firebase';
 import { postNuniWebFn } from '../../services/nuniWebFn';
 import { aiTokens } from '../../ui/aiFirst';
 type FocusTarget = TextInput;
+const READ_FAILED = '讀取失敗，請重試。';
 const invoke = async <T,>(data: Record<string, unknown>, uid: string | null | undefined): Promise<T> => {
   if (!uid) throw new Error('請先登入。');
   return postNuniWebFn('dormWorkflow', data, uid);
@@ -253,7 +256,10 @@ export function DormWorkflow({
   } | null>(null);
   const [configAttempt, setConfigAttempt] = useState(0);
   const [configError, setConfigError] = useState(false);
+  // 伺服器拒絕（permission-denied／unauthenticated）是資格問題，不是服務中斷。
+  const [configDenied, setConfigDenied] = useState(false);
   const [rowsError, setRowsError] = useState(false);
+  const [readDenied, setReadDenied] = useState(false);
   const [rowsLoaded, setRowsLoaded] = useState(false);
   const [loadedNotification, setLoadedNotification] = useState<typeof notificationParams>();
   const summaryReady = rowsLoaded && !Object.values(rows.nextCursors || {}).some(Boolean);
@@ -293,7 +299,8 @@ export function DormWorkflow({
       paginationStarted.current = false;
       setRowsLoaded(false);
       setRowsError(false);
-      setNotice((old) => old === '讀取失敗，請重試。' ? '' : old);
+      setReadDenied(false);
+      setNotice((old) => old === READ_FAILED ? '' : old);
       const token = generation.current;
       const rowToken = ++rowGeneration.current;
       try {
@@ -314,6 +321,7 @@ export function DormWorkflow({
       } catch (error) {
         if (token !== generation.current || rowToken !== rowGeneration.current) return;
         setRowsError(true);
+        setReadDenied(isDormAccessDeniedError(error));
         throw error;
       }
     },
@@ -340,8 +348,10 @@ export function DormWorkflow({
         residents: [...old.residents, ...page.residents],
         nextCursors: page.nextCursors,
       }));
-    } catch {
-      if (token === generation.current) setNotice('讀取失敗，請重試。');
+    } catch (error) {
+      if (token !== generation.current) return;
+      if (isDormAccessDeniedError(error)) setReadDenied(true);
+      setNotice(READ_FAILED);
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -351,6 +361,8 @@ export function DormWorkflow({
     const token = generation.current;
     setCapability(null);
     setConfigError(false);
+    setConfigDenied(false);
+    setReadDenied(false);
     setNotice('');
     setRowsError(false);
     setRowsLoaded(false);
@@ -377,8 +389,10 @@ export function DormWorkflow({
           }
         }
       })
-      .catch(() => {
-        if (token === generation.current) setConfigError(true);
+      .catch((error: unknown) => {
+        if (token !== generation.current) return;
+        setConfigError(true);
+        setConfigDenied(isDormAccessDeniedError(error));
       });
     return () => {
       generation.current++;
@@ -389,7 +403,7 @@ export function DormWorkflow({
     let active = true;
     const load = () => {
       void refresh().catch(() => {
-        if (active) setNotice('讀取失敗，請重試。');
+        if (active) setNotice(READ_FAILED);
       });
     };
     load();
@@ -464,6 +478,14 @@ export function DormWorkflow({
     }
   }
   if (!uid) return null;
+  if (capability?.key !== capabilityKey && configError && configDenied)
+    return (
+      <Box>
+        <Label strong live>{DORM_ACCESS_DENIED_COPY.resident.title}</Label>
+        <Label>{DORM_ACCESS_DENIED_COPY.resident.body}</Label>
+        <Btn label={DORM_ACCESS_DENIED_COPY.recheck} onPress={() => setConfigAttempt((value) => value + 1)} />
+      </Box>
+    );
   if (capability?.key !== capabilityKey)
     return (
       <Box>
@@ -598,7 +620,11 @@ export function DormWorkflow({
     const records = showAnnouncements ? announcements : rows.leaves.map((r) => leave(r, false));
     let content: React.ReactNode;
     if (rowsError) {
-      content = <>
+      content = readDenied ? <>
+        <Label>{DORM_ACCESS_DENIED_COPY.resident.title}</Label>
+        <Label>{DORM_ACCESS_DENIED_COPY.resident.body}</Label>
+        <Btn label={DORM_ACCESS_DENIED_COPY.recheck} onPress={() => void refresh().catch(() => {})} />
+      </> : <>
         <Label>無法讀取宿舍紀錄，請稍後再試。</Label>
         <Btn label="重新讀取" onPress={() => void refresh().catch(() => {})} />
       </>;
@@ -618,12 +644,24 @@ export function DormWorkflow({
       </Box>
     );
   }
+  // 讀取被伺服器拒絕時說明資格，不顯示成「讀取失敗，請重試」。
+  const deniedCopy = readDenied
+    ? staffMode ? DORM_ACCESS_DENIED_COPY.staff : DORM_ACCESS_DENIED_COPY.resident
+    : null;
+  const noticeLine = deniedCopy && notice === READ_FAILED ? (
+    <>
+      <Label strong live>{deniedCopy.title}</Label>
+      <Label>{deniedCopy.body}</Label>
+    </>
+  ) : (
+    <Label live>{notice}</Label>
+  );
   if (!config.enabled && !rows.repairs.length && !rows.leaves.length && !notice) return null;
   if (!config.enabled)
     return (
       <Box>
         <Label strong>宿舍歷史紀錄（唯讀）</Label>
-        <Label live>{notice}</Label>
+        {noticeLine}
         {rows.repairs.map((r) => ticket(r, false))}
         {rows.leaves.map((r) => leave(r, false))}
       </Box>
@@ -631,12 +669,12 @@ export function DormWorkflow({
   return (
     <Box>
       <Label strong>{staffMode ? '輔導員工作台' : '宿舍輔導員服務'}</Label>
-      <Label live>{notice}</Label>
+      {noticeLine}
       {!submitOnly && (
         <Btn
           label="重新整理"
           disabled={busy}
-          onPress={() => void refresh().catch(() => setNotice('讀取失敗，請重試。'))}
+          onPress={() => void refresh().catch(() => setNotice(READ_FAILED))}
         />
       )}
       {!submitOnly && !notificationParams && (config.repairs || config.packages) && (
@@ -719,8 +757,11 @@ export function DormWorkflow({
               <Label strong>報修處理進度</Label>
               {rowsError ? (
                 <Box>
-                  <Label>工單讀取失敗，請重試。</Label>
-                  <Btn label="重試" onPress={() => void refresh().catch(() => {})} />
+                  <Label>{readDenied ? DORM_ACCESS_DENIED_COPY.resident.title : '工單讀取失敗，請重試。'}</Label>
+                  <Btn
+                    label={readDenied ? DORM_ACCESS_DENIED_COPY.recheck : '重試'}
+                    onPress={() => void refresh().catch(() => {})}
+                  />
                 </Box>
               ) : !rowsLoaded ? (
                 <Label>正在讀取工單…</Label>

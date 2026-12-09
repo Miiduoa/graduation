@@ -3,6 +3,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { AssistantThread } from './AssistantThread';
+import { EVERY_ASSISTANT_WORK_CONTEXT } from '@/test/assistantWorkContexts';
 
 type Props = ComponentProps<typeof AssistantThread>;
 vi.mock('@/components/VoiceDictationButton', () => ({ VoiceDictationButton: () => null }));
@@ -16,6 +17,7 @@ const base: Props = {
   ready: true,
   fallback: false,
   consent: false,
+  workContexts: EVERY_ASSISTANT_WORK_CONTEXT,
   onConsent: noop,
   question: '',
   onQuestion: noop,

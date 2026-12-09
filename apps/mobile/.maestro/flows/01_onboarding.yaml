@@ -6,32 +6,100 @@ tags:
 
 ---
 # Guest access must not depend on a Google or university login.
+# 訪客開啟 App 是與學校相同的五分頁殼層，從「今天」開始，而不是登入長頁。
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: login-landing
+      id: public-today
     timeout: 90000
 - assertNotVisible:
     id: tab-Today
-# The Google account is the landing's one primary action and sits above the
-# fold with the campus pill in the sticky masthead: no scrolling before the tap.
+- assertNotVisible:
+    id: login-landing
+- assertVisible:
+    id: public-tab-Today
+- assertVisible:
+    id: public-tab-校園
+- assertVisible:
+    id: public-tab-學習
+- assertVisible:
+    id: public-tab-訊息
+- assertVisible:
+    id: public-tab-我的
+- takeScreenshot: guest_public_today
+# 需要學校的分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
+- tapOn:
+    id: public-tab-訊息
 - extendedWaitUntil:
     visible:
-      id: login-google-account
+      id: public-connect
     timeout: 20000
-- assertVisible: 'Google 帳號'
 - assertVisible:
-    id: '^login-start$'
-    enabled: true
+    id: school-connection-card
+- assertVisible: '連接學校帳號'
+- assertNotVisible:
+    id: login-landing
+- assertNotVisible: '群組加入碼'
+- assertNotVisible:
+    id: tab-Today
+- takeScreenshot: guest_school_connection
+# 切回「今天」確認分頁切換保留公開內容，再到「我的」使用登入與帳號卡片。
+- tapOn:
+    id: public-tab-Today
+- runFlow: ../helpers/open-public-me.yaml
 - assertVisible:
-    text: '登入或建立帳號|確認 Google 帳號|處理未完成的登出|查看登入問題'
-    enabled: true
-- assertVisible:
-    id: school-picker-open
+    id: platform-workspace-start
 - takeScreenshot: guest_startup
+
+# Google is the primary entry before school import and the public-service directory.
+# Scroll the landing page itself; a nested composer field must not steal the swipe.
+# Check the heading before scrolling to its action; they need not share a viewport.
 - hideKeyboard
+- retry:
+    maxRetries: 8
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: login-google-account
+          commands:
+            - swipe:
+                from:
+                  id: login-landing
+                direction: UP
+                duration: 500
+      - assertVisible:
+          id: login-google-account
+- assertVisible: 'nuni 帳號'
+# The heading can sit on screen while the action is still under the test-login overlay.
+- retry:
+    maxRetries: 8
+    commands:
+      - runFlow:
+          when:
+            notVisible: '登入或建立帳號|確認 Google 帳號|處理未完成的登出|查看登入問題'
+          commands:
+            - swipe:
+                from:
+                  id: login-landing
+                direction: UP
+                duration: 400
+      - assertVisible:
+          id: '^login-start$'
+          enabled: true
+      - assertVisible:
+          text: '登入或建立帳號|確認 Google 帳號|處理未完成的登出|查看登入問題'
+          enabled: true
+# iOS reports the control visible when only its top edge is on screen. The tap
+# then aims at a point below the window and never leaves the landing page.
+- scrollUntilVisible:
+    element:
+      id: '^login-start$'
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
 # Assert the visible terminal state rather than a non-interactive page container.
 # A remote session failure is not a successful login; recovery must remain usable.
 # The first iOS tap can report a hierarchy change while still on the landing page.
@@ -44,6 +112,12 @@ tags:
             visible:
               id: login-landing
           commands:
+            - scrollUntilVisible:
+                element:
+                  id: '^login-start$'
+                direction: DOWN
+                centerElement: true
+                timeout: 20000
             - assertVisible:
                 id: '^login-start$'
                 enabled: true
@@ -88,15 +162,22 @@ tags:
 
 # On iOS the navigation header owns the back action.
 - runFlow: ../helpers/return-to-landing.yaml
-# The campus pill stays in the sticky masthead, so it is picked without scrolling.
-- runFlow: ../helpers/select-nthu.yaml
-# School login availability is reported in the account zone, beside the primary
-# action. Never assume an unavailable school provider can authenticate a student.
+# Returning preserves the landing scroll position at the Google account entry.
+# The optional school/import section now follows it farther down the page.
 - scrollUntilVisible:
     element:
-      id: '^(school-login-start|school-login-hint)$'
-    direction: UP
-    timeout: 20000
+      id: school-picker-open
+    direction: DOWN
+    centerElement: true
+- runFlow: ../helpers/select-nthu.yaml
+- scrollUntilVisible:
+    element:
+      id: school-import-start
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: school-import-start
+# Never assume an unavailable school provider can authenticate a student.
 - runFlow:
     when:
       visible:
@@ -113,35 +194,6 @@ tags:
           id: school-login-start
 - takeScreenshot: school_login_availability
 
-# Manual import, staff entries and the demo sit behind the 更多入口 disclosure at
-# the end of the page. Require the whole row on screen (not just its top edge)
-# before tapping, so iOS does not aim below the window.
-- scrollUntilVisible:
-    element:
-      id: login-more-entries
-    direction: DOWN
-    visibilityPercentage: 100
-    timeout: 30000
-- retry:
-    maxRetries: 2
-    commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: school-import-start
-          commands:
-            - tapOn:
-                id: login-more-entries
-                enabled: true
-      - scrollUntilVisible:
-          element:
-            id: school-import-start
-          direction: DOWN
-          centerElement: true
-          timeout: 20000
-- assertVisible:
-    id: school-import-start
-
 # Exercise the real import route and return, not merely the entry label.
 # This does not grant guest access to another account's records or run a model.
 - tapOn:
@@ -154,16 +206,7 @@ tags:
 - takeScreenshot: personal_import_entry
 - runFlow: ../helpers/return-to-landing.yaml
 
-# The disclosure stays open on return; the coursework shortcut is in the same zone.
-- scrollUntilVisible:
-    element:
-      id: platform-workspace-start
-    direction: DOWN
-    timeout: 20000
-- assertVisible:
-    id: platform-workspace-start
-
-# The guest shortcuts sit between the account zone and 更多入口.
+# The guest shortcuts are above the account and school import sections.
 - scrollUntilVisible:
     element:
       id: public-Map

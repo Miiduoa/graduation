@@ -73,6 +73,8 @@ const ledger = {
   }>,
   navigations: [] as string[],
   unexpected: [] as string[],
+  /** 助理工作情境讀取的帳號工作證據（授課課程、門市、進駐申請）；只允許已登入帳號讀取。 */
+  workEvidenceReads: [] as Array<{ path: string; session: string | null }>,
 };
 const accountIdFor = (owner: string) => owner === 'qa-alpha'
   ? 'pa_11111111-1111-4111-8111-111111111111' : 'pa_22222222-2222-4222-8222-222222222222';
@@ -255,8 +257,17 @@ function unexpected(name: string): never {
   ledger.unexpected.push(name);
   throw new Error('Real infrastructure is disabled in AI workspace QA: ' + name);
 }
-export async function browserRequest(path: string) {
-  return unexpected('browserRequest:' + path);
+// 合成帳號沒有授課課程、門市或進駐申請：助理只提供「學生與個人」情境。
+const EMPTY_WORK_EVIDENCE: Record<string, object> = {
+  'class-workspaces': { workspaces: [] },
+  'merchant-applications': { applications: [] },
+  'merchant-workspaces': { workspaces: [] },
+};
+export async function browserRequest(path: string, context?: string, input?: unknown) {
+  const evidence = Object.hasOwn(EMPTY_WORK_EVIDENCE, path) ? EMPTY_WORK_EVIDENCE[path] : null;
+  if (!evidence || input !== undefined || state.guest || !context) return unexpected('browserRequest:' + path);
+  ledger.workEvidenceReads.push({ path, session: context });
+  return structuredClone(evidence);
 }
 export async function browserUpload(path: string) {
   return unexpected('browserUpload:' + path);

@@ -371,6 +371,12 @@ function MerchantDecisions({
               {row.tenantName} · 聯絡：{row.contactName} · {row.contactEmail}
             </p>
             {isMerchantApplicationReviewable(row.state) ? (
+              <p className={styles.muted}>
+                {/* 平台審核 API 只接受核准或拒絕（decision: approve／reject），沒有要求補件或退回補件的操作。 */}
+                這裡只能核准或拒絕，沒有「要求補件」的操作；申請人也無法在 nuni 修改或補件。需要補資料時，請用上方聯絡資料與申請人確認，再回來審核。
+              </p>
+            ) : null}
+            {isMerchantApplicationReviewable(row.state) ? (
               <ReviewControls
                 key={id + ':' + row.version}
                 subject={row.brandName + '／' + row.locationName + '（' + row.tenantName + '）'}

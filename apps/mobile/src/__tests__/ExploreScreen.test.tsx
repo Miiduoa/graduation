@@ -19,7 +19,10 @@ jest.mock('../state/notifications', () => ({
   useNotifications: () => ({ unreadCount: 0 }),
   useOptionalNotifications: () => ({ unreadCount: 0 }),
 }));
-jest.mock('../components/HeaderDrawer', () => ({ headerDrawer: { open: jest.fn() } }));
+jest.mock('../components/HeaderDrawer', () => ({
+  headerDrawer: { open: jest.fn() },
+  useHeaderDrawerAvailable: () => true,
+}));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));

@@ -188,6 +188,17 @@ describe('firestore security rules', () => {
     await check(staff, false);
   });
 
+  test('school membership without an explicit active status is not a school member', async () => {
+    await seedFirestore(async (db) => {
+      await db.doc('users/alice').set(campusBoundProfile('pu'));
+      await db.doc('schools/pu/members/alice').set({ role: 'student' });
+      await db.doc('schools/pu/directory/alice').set({ displayName: 'Alice' });
+    });
+    const alice = testEnv.authenticatedContext('alice').firestore();
+    await assertFails(alice.doc('schools/pu/directory/alice').get());
+    await seedFirestore((db) => db.doc('schools/pu/members/alice').update({ status: 'active' }));
+    await assertSucceeds(alice.doc('schools/pu/directory/alice').get());
+  });
 
   test('private knowledge reads follow active school and course roles', async () => {
     const group = 'groups/ai-knowledge-campus-transfer';
@@ -7307,6 +7318,9 @@ test('course appeals need a course from the student own timetable and only its t
   await assertFails(teach.doc('courseAppeals/a1').update({ status: 'approved', offeringId: '英文｜陳老師' }));
   await assertFails(teach.doc('courseAppeals/a1').update({ status: 'approved', title: '改主旨' }));
   await assertSucceeds(teach.doc('courseAppeals/a1').update({ status: 'approved', teacherNote: '好' }));
+  // 已有決定的申訴不能被舊清單改判或重新開啟。
+  await assertFails(teach.doc('courseAppeals/a1').update({ status: 'rejected', teacherNote: '改判' }));
+  await assertFails(teach.doc('courseAppeals/a1').update({ status: 'reviewing', teacherNote: '重開' }));
   await assertSucceeds(stu.doc('courseAppeals/a1').get());
   await assertFails(stu.doc('schools/pu/courseTeachers/資料庫｜王老師').get());
   await assertFails(stu.collection('schools/pu/courseTeachers').get());

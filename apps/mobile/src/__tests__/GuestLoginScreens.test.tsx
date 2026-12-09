@@ -18,6 +18,10 @@ import {
 } from '../services/schoolLoginAvailability';
 import { PU_ECAMPUS_DATA_PAUSED_MESSAGE } from '@campus/shared/src/puEcampusDataPolicy';
 import { SCHOOL_LOGIN_BIND_HINT } from '@campus/shared/src/schoolLogin';
+import {
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE,
+} from '../services/accountSwitch';
 import { safeNavigate } from '../utils/safeNavigate';
 import { applyTheme, createLightTheme, createDarkTheme, clearSchoolTheme } from '../ui/theme';
 import { Button } from '../ui/components';
@@ -286,29 +290,21 @@ test('school success keeps both flows locked and cancels the automatic continuat
   }
 });
 
-test('the success haptic waits for both the school provider and the profile refresh', async () => {
-  let finishRefresh!: () => void;
-  mockRefreshProfile.mockImplementationOnce(
-    () => new Promise<void>((resolve) => {
-      finishRefresh = resolve;
-    }),
-  );
-  jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
-  const goBack = jest.fn();
-  const view = render(<SSOLoginScreen navigation={{ goBack }} />);
-  enterSchoolCredentials(view);
-  // Do not await the login itself: it is still waiting for the profile refresh.
-  await act(async () => {
-    fireEvent.press(view.getByText('使用學號登入'));
-  });
-  expect(mockRefreshProfile).toHaveBeenCalledTimes(1);
-  expect(view.queryByText('登入完成')).toBeNull();
-  expect(mockHaptics.success).not.toHaveBeenCalled();
-  await act(async () => finishRefresh());
-  expect(view.getByText('登入完成')).toBeTruthy();
-  expect(mockHaptics.success).toHaveBeenCalledTimes(1);
-  expect(goBack).not.toHaveBeenCalled();
-  view.unmount();
+test('school success leaves the profile refresh to the sign-in service instead of this screen', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(signInWithStudentId).mockResolvedValueOnce(schoolResult);
+    const view = render(<SSOLoginScreen />);
+    enterSchoolCredentials(view);
+    await act(async () => fireEvent.press(view.getByText('使用學號登入')));
+    expect(view.getByText('登入完成')).toBeTruthy();
+    // 學校 session 就緒時公開導覽會卸載這個畫面；更新角色由登入服務要求帳號層完成。
+    expect(mockRefreshProfile).not.toHaveBeenCalled();
+    view.unmount();
+    act(() => jest.advanceTimersByTime(250));
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('with a screen reader running, the confirmed state waits for 繼續 instead of leaving on a timer', async () => {
@@ -322,7 +318,9 @@ test('with a screen reader running, the confirmed state waits for 繼續 instead
     enterSchoolCredentials(view);
     await act(async () => fireEvent.press(view.getByText('使用學號登入')));
     expect(view.getByText('登入完成')).toBeTruthy();
-    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith('登入完成，歡迎，同學（資訊系）');
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
+      '登入完成，歡迎，同學（資訊系）',
+    );
     act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS * 2));
     expect(goBack).not.toHaveBeenCalled();
     expect(view.getByText('登入完成')).toBeTruthy();
@@ -343,6 +341,19 @@ test('a failed school login never plays the success haptic', async () => {
   expect(view.getByRole('alert')).toHaveTextContent(/學校帳號登入未完成/);
   expect(mockHaptics.success).not.toHaveBeenCalled();
   expect(view.queryByText('登入完成')).toBeNull();
+});
+
+test('unsynced data of the previous account explains how to sign in as another account', async () => {
+  jest.mocked(signInWithStudentId).mockRejectedValueOnce(
+    Object.assign(new Error(ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE), {
+      code: ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+    }),
+  );
+  const view = render(<SSOLoginScreen />);
+  enterSchoolCredentials(view);
+  fireEvent.press(view.getByText('使用學號登入'));
+  await view.findByText(ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE);
+  expect(view.queryByText(/請確認帳號密碼/)).toBeNull();
 });
 
 test('school success separates E-campus data from the TronClass course list', async () => {
@@ -701,7 +712,7 @@ test('the official TronClass directory opens without a nuni campus or account', 
   mockSchool = { id: '', name: '', shortName: '' };
   const view = render(<LoginLandingScreen />);
   // Without a campus there is nothing to import, so the disclosure does not promise it.
-  expect(view.getByText('學校官網、店家與教職員登入、失物招領')).toBeTruthy();
+  expect(view.getByText('學校官網、失物招領')).toBeTruthy();
   expect(view.queryByText(/匯入學校資料/)).toBeNull();
   openMoreEntries(view);
   expect(view.queryByTestId('school-import-start')).toBeNull();

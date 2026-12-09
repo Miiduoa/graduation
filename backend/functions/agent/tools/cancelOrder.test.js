@@ -229,13 +229,23 @@ test.each([
   ['active', { status: 'active' }],
   ['legacy', { displayName: 'Alice' }],
   ['missing', undefined],
-])('preserves %s account and legacy membership compatibility', async (_label, account) => {
+])('preserves %s account compatibility for an active membership', async (_label, account) => {
   if (account) mockStore.docs.set('users/alice', account);
   else mockStore.docs.delete('users/alice');
-  mockStore.docs.set('schools/pu/members/alice', { role: 'student' });
+  mockStore.docs.set('schools/pu/members/alice', { role: 'student', status: 'active' });
 
   expect(await tool.execute(ctx, { orderId: 'one' })).toMatchObject({ success: true });
   expect(mockStore.docs.get(mirror)).toEqual(mockStore.docs.get(canonical));
+});
+test('rejects a membership without status (same as Firestore rules) without writes', async () => {
+  mockStore.docs.set('users/alice', { status: 'active' });
+  mockStore.docs.set('schools/pu/members/alice', { role: 'student' });
+
+  await expect(tool.execute(ctx, { orderId: 'one' })).rejects.toMatchObject({
+    code: 'permission-denied',
+  });
+  expect(mockStore.docs.get(canonical)).toEqual(base);
+  expect(mockStore.writes).toEqual([]);
 });
 test.each([canonical, 'users/alice', 'schools/pu/members/alice'])(
   'propagates a failed read of %s without writes',

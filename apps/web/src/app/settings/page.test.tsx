@@ -676,7 +676,7 @@ it('offers useful account and notification next steps for a course-only account'
   expect(screen.queryByText(/靜宜/)).toBeNull();
   expect(screen.queryByText('目前校園')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
-  expect(screen.getByText('Google 帳號已登入')).toBeTruthy();
+  expect(screen.getByText('nuni 帳號已登入')).toBeTruthy();
   expect(screen.getByRole('link', { name: '學校資格' }).getAttribute('href')).toBe(
     '/classroom/account',
   );
@@ -772,7 +772,7 @@ it('ends both mixed-account sessions and hides data before either logout finishe
   });
   rerender(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
   expect(screen.queryByDisplayValue('A private name')).toBeNull();
   expect(state.success).not.toHaveBeenCalled();
 });
@@ -788,11 +788,11 @@ it('does not claim course logout succeeded when the session reports an unconfirm
   render(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
   fireEvent.click(screen.getByRole('button', { name: '登出帳號' }));
-  await screen.findByText('Google 帳號正在登出');
+  await screen.findByText('nuni 帳號正在登出');
   expect(screen.queryByRole('link', { name: /平台管理/ })).toBeNull();
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
   expect(state.success).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '重試登出 Google 帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '重試登出 nuni 帳號' }));
   expect(state.nuni.logout).toHaveBeenCalledTimes(2);
   expect(state.signOut).not.toHaveBeenCalled();
 });
@@ -806,14 +806,14 @@ it('hides course permissions on refresh and supplies recovery without account-ed
   state.nuni.loading = true;
   rerender(<SettingsPage />);
   expect(screen.queryByRole('link', { name: /平台管理/ })).toBeNull();
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
   state.nuni.loading = false;
   state.nuni.session = null;
   state.nuni.error = '無法確認登入狀態';
   rerender(<SettingsPage />);
   expect(screen.queryByLabelText('姓名')).toBeNull();
   expect(screen.queryByRole('link', { name: '登入課程空間' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重新確認 Google 帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新確認 nuni 帳號' }));
   expect(state.nuni.refresh).toHaveBeenCalledTimes(1);
 });
 
@@ -833,7 +833,7 @@ it('shows usable Google write permissions directly instead of disabled school sw
   state.nuni.session = { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', context: 'a', isPlatformOperator: false };
   render(<AssistantEnabledProvider enabled><SettingsPage /></AssistantEnabledProvider>);
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
-  expect(screen.getByRole('heading', { name: 'Google 帳號的代辦動作' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'nuni 帳號的代辦動作' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '前往登入' })).toBeNull();
   expect(screen.queryByRole('switch', { name: '送出請假申請' })).toBeNull();
   await waitFor(() => expect((screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement).disabled).toBe(false));
@@ -852,7 +852,7 @@ it('separates Google actions from school permissions when both identities are si
   await waitFor(() => expect((screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement).disabled).toBe(false));
   expect(screen.getByRole('heading', { name: '校內助理寫入動作' })).toBeTruthy();
   expect(screen.getByRole('switch', { name: '送出請假申請' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '儲存 Google 帳號的助理權限' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '儲存 nuni 帳號的助理權限' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '儲存助理權限' })).toBeTruthy();
 });
 

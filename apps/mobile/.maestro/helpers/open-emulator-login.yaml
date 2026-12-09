@@ -5,12 +5,8 @@ appId: ${APP_ID}
 - launchApp:
     clearState: true
     stopApp: true
-- extendedWaitUntil:
-    visible:
-      id: login-landing
-    timeout: 90000
-- assertNotVisible:
-    id: tab-Today
+# 訪客從五分頁殼層的「今天」開始；選校與登入沿用「我的」分頁的登入頁。
+- runFlow: open-public-me.yaml
 - hideKeyboard
 - runFlow: select-pu.yaml
 - tapOn:

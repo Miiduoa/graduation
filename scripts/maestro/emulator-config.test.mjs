@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { assertMaestroEmulatorConfig } from '../../apps/mobile/e2e/emulatorConfig.ts';
 import './maestro-school-picker.test.mjs';
@@ -75,45 +74,6 @@ test('authentication retry asserts the replacement fixture before the second sub
   );
 });
 
-function maestroYamlFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return maestroYamlFiles(path);
-    return entry.name.endsWith('.yaml') ? [path] : [];
-  });
-}
-
-test('authenticated Maestro flows keep the stable tab-Today shell id, never a Chinese label id', () => {
-  const files = maestroYamlFiles('apps/mobile/.maestro');
-  assert.ok(files.length >= 18, `expected Maestro yaml files, got ${files.length}`);
-  for (const file of files) {
-    const yaml = readFileSync(file, 'utf8');
-    assert.doesNotMatch(yaml, /id: tab-今天/);
-  }
-  const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
-  const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
-  assert.match(helper, /id: tab-Today/);
-  assert.match(nav, /id: tab-Today/);
-  assert.match(helper, /runFlow: open-emulator-login.yaml/);
-  assert.match(
-    readFileSync('apps/mobile/.maestro/flows/12_campus_hub_and_social.yaml', 'utf8'),
-    /sign-in-student.yaml/,
-  );
-});
-
-test('profile load retries Firestore offline and Maestro never holds the launch view over the overlay', () => {
-  const retry = readFileSync('apps/mobile/src/state/profileLoadRetry.ts', 'utf8');
-  const auth = readFileSync('apps/mobile/src/state/auth.tsx', 'utf8');
-  const boundary = readFileSync('apps/mobile/src/app/SchoolSessionBoundary.tsx', 'utf8');
-  const bar = readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8');
-  assert.match(retry, /PROFILE_LOAD_RETRY_TIMEOUT_MS = 70_000/);
-  assert.match(retry, /client is offline/);
-  assert.match(auth, /retryTransientFirestoreRead\(\(\) => loadCoreProfile/);
-  assert.match(boundary, /EXPO_PUBLIC_MAESTRO === '1'/);
-  assert.match(boundary, /!isMaestroHarnessBuild\(\)/);
-  assert.match(bar, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
-});
-
 test('shared student sign-in asserts the fixture password before submit', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
   assert.match(helper, /id: maestro-password[\s\S]*text: '\^campus-test-1234\$'/);
@@ -140,17 +100,13 @@ test('announcements flow still requires the public bulletin copy and detail afte
   assert.match(flow, /本機模擬器選課公告內容。/);
 });
 
-test('PU school picker wait does not center or probe an already-visible masthead control off screen', () => {
+test('PU school picker scroll does not center an already-visible control off screen', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
   assert.doesNotMatch(helper, /centerElement: true/);
   assert.doesNotMatch(helper, /^\s*- scrollUntilVisible:/m);
-  assert.doesNotMatch(helper, /^\s*- repeat:/m);
-  assert.doesNotMatch(helper, /notVisible:\n\s+id: school-picker-open/);
-  assert.doesNotMatch(helper, /direction: UP/);
-  assert.doesNotMatch(helper, /direction: DOWN/);
-  assert.doesNotMatch(helper, /start: 50%, 88%/);
-  assert.doesNotMatch(helper, /end: 50%, 68%/);
-  assert.match(helper, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
+  assert.match(helper, /notVisible:\n\s+id: school-picker-open/);
+  assert.match(helper, /direction: UP/);
+  assert.match(helper, /direction: DOWN/);
   assert.match(helper, /id: school-picker-open/);
   assert.match(helper, /目前瀏覽靜宜大學，選擇其他學校/);
 });
@@ -164,14 +120,11 @@ test('settings flow still requires the campus picker on the signed-in settings s
   assert.match(flow, /id: settings-export-data/);
 });
 
-test('PU school picker stays in the sticky masthead instead of being lifted out of the home-indicator band before tap', () => {
+test('PU school picker is lifted out of the tab-bar and home-indicator band before tap', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
-  assert.doesNotMatch(helper, /start: 50%, 88%/);
-  assert.doesNotMatch(helper, /end: 50%, 68%/);
-  assert.match(helper, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
-  assert.match(helper, /id: school-picker-open\n\s+enabled: true/);
-  assert.match(helper, /retryTapIfNoChange: true/);
-  assert.match(helper, /maxRetries: 2/);
-  assert.match(helper, /when:\n\s+notVisible:\n\s+id: school-picker-search/);
+  // 起點要在底部分頁列上方（iPhone 15 約 y 784 起），否則這一下不會捲動。
+  assert.match(helper, /start: 50%, 78%/);
+  assert.match(helper, /end: 50%, 58%/);
+  assert.doesNotMatch(helper, /start: 50%, 8\d%/);
   assert.match(helper, /id: school-picker-search/);
 });

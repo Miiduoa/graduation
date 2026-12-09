@@ -296,11 +296,22 @@ it('routes the Nuni account to its courses and hides operator links during reval
   expect(screen.getByRole('link', { name: '我的' }).getAttribute('href')).toBe('/profile');
   fireEvent.click(screen.getByLabelText('帳號'));
   expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile');
-  expect(screen.getByRole('link', { name: '平台管理' })).toBeTruthy();
+  // 帳號選單與服務目錄用同一個名稱指向同一個平台管理入口；
+  // 服務目錄對所有人列出並註明權限，帳號選單只在確認是平台管理員時出現。
+  const accountAdminLinks = () =>
+    screen
+      .queryAllByRole('link', { name: '平台管理' })
+      .filter((link) => !link.hasAttribute('data-service-link'));
+  expect(accountAdminLinks().map((link) => link.getAttribute('href'))).toEqual(['/admin']);
+  expect(
+    screen
+      .getAllByRole('link', { name: '平台管理' })
+      .every((link) => link.getAttribute('href') === '/admin'),
+  ).toBe(true);
   expect(screen.queryByRole('link', { name: '登入' })).toBeNull();
   auth.loading = true;
   view.rerender(<AppHeader />);
-  expect(screen.queryByRole('link', { name: '平台管理' })).toBeNull();
+  expect(accountAdminLinks()).toEqual([]);
   expect(screen.queryByRole('link', { name: '我的帳號' })).toBeNull();
 });
 

@@ -1,4 +1,5 @@
 import { AdminDashboardScreen } from './AdminDashboardScreen';
+import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 /* eslint-disable */
 /**
  * LearnStack — 底部「課務」入口
@@ -88,6 +89,10 @@ import PersonalCalendarScreen from './PersonalCalendarScreen';
 import CourseAppealsScreen from './CourseAppealsScreen';
 import ShopDockScreen from './ShopDockScreen';
 import { isDevelopmentDemoSession } from '../services/release';
+import {
+  TeachingLearningSwitch,
+  type TeachingLearningMode,
+} from '../components/TeachingLearningSwitch';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
@@ -115,17 +120,17 @@ function GuardedAttendance(props: any) {
 
 function GuardedAdminDashboard(props: any) {
   return (
-    <RouteGuard requires="admin.dashboard">
+    <SchoolManagementGuard>
       <AdminDashboardScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 
 function GuardLearnAdminCourseVerify(props: any) {
   return (
-    <RouteGuard requires="admin.course_verify">
+    <SchoolManagementGuard adminOnly>
       <AdminCourseVerifyScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 
@@ -317,6 +322,17 @@ function GuardedTeacherGrading(props: any) {
   );
 }
 
+/** 全域角色只決定預設顯示授課；同一個人修習的課程仍可從「修課」進入。 */
+function TeachingLearnLanding() {
+  const [mode, setMode] = React.useState<TeachingLearningMode>('teaching');
+  const modeSwitch = <TeachingLearningSwitch mode={mode} onChange={setMode} />;
+  return mode === 'teaching' ? (
+    <TeacherTodayScreen modeSwitch={modeSwitch} />
+  ) : (
+    <LearnAiFirstScreen modeSwitch={modeSwitch} courseScope="enrolled" />
+  );
+}
+
 function LearnLanding(props: any) {
   const auth = useAuth();
   // While the role is unknown, show the 課務 page's own placeholders rather than Today's.
@@ -324,7 +340,7 @@ function LearnLanding(props: any) {
   // An account/profile mismatch keeps the shared identity check (確認帳號身分).
   if (auth.user && auth.profile?.uid !== auth.user.uid) return <RoleAwareTodayScreen {...props} />;
   const role = resolveDashboardRole(auth.user ? auth.profile : null);
-  if (role === 'teacher' || role === 'ta') return <TeacherTodayScreen />;
+  if (role === 'teacher' || role === 'ta') return <TeachingLearnLanding key={auth.user?.uid} />;
   if (role === 'student' || role === 'club_officer') return <LearnAiFirstScreen />;
   return <RoleWorkspaceScreen key={auth.user?.uid} {...props} role={role} />;
 }

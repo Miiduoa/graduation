@@ -335,9 +335,9 @@ it('makes management and school qualifications discoverable without implying aut
   render(<SearchPage />);
   expandDirectory();
   expect(
-    screen.getByRole('link', { name: /管理員入口.*需平台管理權限/ }).getAttribute('href'),
+    screen.getByRole('link', { name: /^平台管理.*需平台管理權限/ }).getAttribute('href'),
   ).toBe('/admin');
-  expect(screen.getByRole('link', { name: /學校資格.*Google 帳號/ }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: /學校資格.*nuni 帳號/ }).getAttribute('href')).toBe(
     '/classroom/account',
   );
 });
@@ -512,7 +512,7 @@ it('opens the selected campus semester grades and keeps feedback previews on the
 it('opens device bookmarks in the selected campus classroom and describes the account requirement', () => {
   window.history.replaceState({}, '', '/search?campus=nthu&q=' + encodeURIComponent('書籤'));
   render(<SearchPage />);
-  const bookmarks = screen.getByRole('link', { name: /教材收藏.*這台裝置.*Google 帳號/ });
+  const bookmarks = screen.getByRole('link', { name: /教材收藏.*這台裝置.*nuni 帳號/ });
   expect(bookmarks.getAttribute('href')).toBe('/classroom/material-bookmarks?campus=nthu');
 });
 

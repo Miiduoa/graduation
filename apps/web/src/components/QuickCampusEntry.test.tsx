@@ -116,12 +116,12 @@ it('shows essential access status on semantic shortcuts without restoring public
 
   const action = (href: string) =>
     screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
-  expect(action('/lost-found').textContent).toContain('Google 帳號');
+  expect(action('/lost-found').textContent).toContain('nuni 帳號');
   expect(action('/calendar').textContent).toContain('儲存在此裝置');
   expect(action('/library').textContent).not.toContain('可直接瀏覽');
   expect(action('/library').textContent).not.toContain('搜尋館藏');
   expect(action('/food').textContent).toContain('目前還不能線上點餐');
-  expect(action('/food').textContent).toContain('Google 帳號');
+  expect(action('/food').textContent).toContain('nuni 帳號');
 });
 
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
