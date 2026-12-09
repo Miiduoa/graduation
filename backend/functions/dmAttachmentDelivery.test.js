@@ -258,7 +258,7 @@ test('group outsider cannot read attachments even with an active school profile'
 test('block records do not prevent reading or uploading attachments', async () => {
   const { call, docs } = fixture();
   docs.set('users/alice/blockedUsers/bob', {});
-  docs.set('friendBlocks/bob_alice', {});
+  docs.set('friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
   await expect(call()).resolves.toHaveProperty('url');
   await expect(call({ action: 'upload', contentType: 'application/pdf', size: 300 }))
     .resolves.toMatchObject({ method: 'POST' });
@@ -283,7 +283,7 @@ test('two-person groups ignore DM block records for attachments', async () => {
     memberIds: ['alice', 'bob'],
   });
   docs.set('users/alice/blockedUsers/bob', {});
-  docs.set('friendBlocks/bob_alice', {});
+  docs.set('friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
   await expect(call({ conversationId: 'pair-group' })).resolves.toHaveProperty('url');
   await expect(call({
     action: 'upload', conversationId: 'pair-group', contentType: 'image/png', size: 1024,

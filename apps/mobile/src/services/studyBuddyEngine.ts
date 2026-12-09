@@ -28,7 +28,15 @@ import type { TCCourse } from './tronClassClient';
 // ─── Types ───────────────────────────────────────────────
 
 export type StudyProfile = {
+  /** 配對用的識別碼。課程名冊給的是 TronClass 成員編號，不是 App 帳號。 */
   userId: string;
+  /**
+   * 這位同學的 App 帳號 uid。只有資料來源能確認帳號時才填；
+   * 課程名冊與示範資料都沒有，因此無法私訊。
+   */
+  accountUid?: string;
+  /** 沒有真實名冊時補上的示範資料，不是實際同學。 */
+  isSample?: boolean;
   displayName: string;
   department: string;
   courses: string[]; // course names
@@ -56,6 +64,10 @@ export type TimeSlot = {
 
 export type BuddyMatch = {
   userId: string;
+  /** 可開啟私訊的 App 帳號 uid；資料來源無法確認帳號時為 null。 */
+  accountUid: string | null;
+  /** 這筆配對是示範資料，不是實際同學。 */
+  isSample: boolean;
   displayName: string;
   department: string;
   matchScore: number; // 0-100
@@ -512,6 +524,8 @@ function computeMatchScore(me: StudyProfile, other: StudyProfile): BuddyMatch {
 
   return {
     userId: other.userId,
+    accountUid: other.accountUid ?? null,
+    isSample: other.isSample === true,
     displayName: other.displayName,
     department: other.department,
     matchScore,
@@ -592,6 +606,7 @@ function generateMockProfiles(myProfile: StudyProfile): StudyProfile[] {
 
     profiles.push({
       userId: `mock_${i}`,
+      isSample: true,
       displayName: names[i] || `同學${i + 1}`,
       department: departments[i % departments.length],
       courses,
@@ -707,6 +722,14 @@ export async function getCourseReviewSummary(
 
 // ─── Main Entry Points ──────────────────────────────────
 
+export type StudyBuddyMatchOptions = {
+  /**
+   * 課程名冊不足時補上示範配對。只給示範帳號與示範模式使用；
+   * 正式帳號不補，沒有名冊就回傳空清單，讀不到名冊就回報失敗。
+   */
+  includeSamples?: boolean;
+};
+
 /**
  * 取得學習夥伴推薦
  */
@@ -714,8 +737,10 @@ export async function getStudyBuddyMatches(
   userId = 'guest',
   displayName = '同學',
   department = '未設定系所',
+  options: StudyBuddyMatchOptions = {},
 ): Promise<BuddyMatch[]> {
   console.log('[StudyBuddy] Computing matches…');
+  const includeSamples = options.includeSamples === true;
 
   // Build or load my profile
   const myProfile = await buildMyStudyProfile(userId, displayName, department);
@@ -725,11 +750,12 @@ export async function getStudyBuddyMatches(
   try {
     otherProfiles = await getRealClassmateProfiles(myProfile);
   } catch (e) {
-    console.log('[StudyBuddy] Real roster fetch failed, using mock:', e);
+    // 讀不到名冊不等於沒有同學：沒有示範資料可補時，交給畫面顯示失敗並重試。
+    if (!includeSamples) throw e;
+    console.log('[StudyBuddy] Real roster fetch failed, using samples:', e);
   }
 
-  // Fallback to mock if no real data
-  if (otherProfiles.length < 3) {
+  if (includeSamples && otherProfiles.length < 3) {
     const mockProfiles = generateMockProfiles(myProfile);
     // Merge: real profiles first, then fill with mock
     const existingIds = new Set(otherProfiles.map((p) => p.userId));
@@ -776,7 +802,9 @@ async function getRealClassmateProfiles(myProfile: StudyProfile): Promise<StudyP
     }
   } catch (_) { /* fallthrough to TC fetch */ }
 
-  const { getCourseStudents } = await import('./smartAttendanceEngine');
+  // 延遲 require（同 postLoginEngineBootstrapSync）：走到名冊讀取才載入點名引擎。
+  // 不用動態 import()：它在 Jest 會直接丟錯，這段路徑就永遠是「名冊讀取失敗」而測不到。
+  const { getCourseStudents } = require('./smartAttendanceEngine') as typeof import('./smartAttendanceEngine');
   const tcCourses = await getAnyCachedTCCourses();
   if (!tcCourses || tcCourses.length === 0) return [];
 
@@ -837,67 +865,35 @@ async function getRealClassmateProfiles(myProfile: StudyProfile): Promise<StudyP
 }
 
 /**
- * 取得讀書會列表
+ * 舊版會依課表產生範例讀書會（id 為 sg_real_N），建立讀書會時也一併存進裝置。
+ * 那些不是任何人建立的讀書會，讀取時略過。
  */
-export async function getStudyGroups(): Promise<StudyGroup[]> {
-  try {
-    const raw = await AsyncStorage.getItem(KEYS.groups);
-    if (!raw) return generateDefaultStudyGroupsFromRealCourses();
-    return JSON.parse(raw);
-  } catch {
-    return generateDefaultStudyGroupsFromRealCourses();
-  }
+const LEGACY_SAMPLE_GROUP_ID = /^sg_real_/;
+
+function isDeviceStudyGroup(value: unknown): value is StudyGroup {
+  const group = value as Partial<StudyGroup> | null;
+  return (
+    !!group &&
+    typeof group.id === 'string' &&
+    Array.isArray(group.members) &&
+    !LEGACY_SAMPLE_GROUP_ID.test(group.id)
+  );
 }
 
 /**
- * 從使用者真實課表生成預設讀書會（非假資料）
- * 當沒有本地存檔時，基於真實課程產生示範讀書會
+ * 取得在這台裝置建立的讀書會。讀書會只存在本機，沒有同步到其他裝置。
+ * 讀不到儲存空間時往外拋，呼叫端才能顯示失敗並重試，也不會用新資料蓋掉舊的。
  */
-async function generateDefaultStudyGroupsFromRealCourses(): Promise<StudyGroup[]> {
-  const cached = await getAnyCachedCourses();
-  if (!cached?.courses || cached.courses.length === 0) {
-    // 完全無課表資料 → 回傳空陣列
+export async function getStudyGroups(): Promise<StudyGroup[]> {
+  const raw = await AsyncStorage.getItem(KEYS.groups);
+  if (!raw) return [];
+  let stored: unknown;
+  try {
+    stored = JSON.parse(raw);
+  } catch {
     return [];
   }
-
-  const now = Date.now();
-  const styles: Array<StudyGroup['style']> = ['collaborative', 'tutorial', 'practice'];
-  const locations = ['圖書館討論室', '任垣樓自習區', '電腦教室'];
-  const daySchedules = [
-    { dayOfWeek: 3, startHour: 14, endHour: 16 },
-    { dayOfWeek: 2, startHour: 18, endHour: 20 },
-    { dayOfWeek: 5, startHour: 15, endHour: 17 },
-  ];
-
-  // 最多取 3 門課產生示範讀書會
-  const courses = cached.courses.slice(0, 3);
-
-  return courses.map((course, i) => {
-    const courseName = course.name || '未知課程';
-    const courseCode = course.code || `C${i + 1}`;
-    const idx = i % styles.length;
-
-    return {
-      id: `sg_real_${i + 1}`,
-      name: `${courseName}讀書會`,
-      courseName,
-      courseCode,
-      members: [
-        {
-          userId: `placeholder_${i}`,
-          displayName: '等待加入',
-          role: 'organizer' as const,
-          joinedAt: now - 7 * 86400000,
-        },
-      ],
-      maxMembers: 6,
-      meetingSchedule: [daySchedules[idx]],
-      location: locations[idx],
-      style: styles[idx],
-      createdAt: now - 7 * 86400000,
-      isActive: true,
-    };
-  });
+  return Array.isArray(stored) ? stored.filter(isDeviceStudyGroup) : [];
 }
 
 /**
