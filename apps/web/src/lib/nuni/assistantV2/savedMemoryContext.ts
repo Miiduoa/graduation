@@ -3,6 +3,7 @@ import { parseAgentAwarenessSnapshot, type AgentAwarenessScope, type AgentAwaren
 import { currentAgentMemories } from '@campus/shared/src/agentAwarenessIntent';
 import { agentAwarenessRuntime } from '../agentAwarenessRuntime';
 import { bounded, type Message } from './contracts';
+import { parseReadScope } from './readScope';
 
 /** Only a consented model call invokes this. Memory text remains quoted user data. */
 export function createSavedMemoryContext(scope: AgentAwarenessScope,
@@ -10,6 +11,9 @@ export function createSavedMemoryContext(scope: AgentAwarenessScope,
   let saved: Promise<AgentAwarenessSnapshot | null> | undefined;
   return async (question: string, signal: AbortSignal): Promise<Message | null> => {
     signal.throwIfAborted();
+    const readScope = parseReadScope(question);
+    // Apply this request's refusal before reading or reusing a saved snapshot.
+    if (readScope.publicOnly || readScope.declined.has('memory') || readScope.declined.has('account')) return null;
     saved ??= bounded(async () => parseAgentAwarenessSnapshot(await read(scope), scope), signal, 2500).catch(error => {
       // Lost account authority is fatal; unavailable optional memory never
       // invents a remembered fact or prevents the existing question from running.
