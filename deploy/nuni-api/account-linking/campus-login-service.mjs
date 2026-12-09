@@ -76,6 +76,42 @@ export function createCampusLoginService({ db, verifier, crypto = nodeCrypto }) 
     if (result.rows.length !== 1) fail();
   }
   return {
+    // Read-only authority boundary for the school-session BFF. A match is not
+    // proof of current enrollment, role, or possession of the LMS session.
+    async verifyOwner(rawActor, input) {
+      const actor = actorShape(rawActor);
+      if (!actor || !input || typeof input !== "object" || Array.isArray(input) ||
+          ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
+          Reflect.ownKeys(input).length !== 1 || !Object.hasOwn(input, "subject") ||
+          !Object.hasOwn(Object.getOwnPropertyDescriptor(input, "subject"), "value") ||
+          !campusSourceSubject(input.subject)) fail();
+      return db.transaction(async tx => {
+        // Account-first ordering matches credential mutations and closure.
+        await activeAccount(tx, actor.platformAccountId);
+        const current = await tx.query(`/* campus:actor-credential */ SELECT id,method,provider_issuer,provider_subject,state,verified_at
+          FROM platform_account_credentials WHERE id=$1 AND platform_account_id=$2 FOR SHARE`, [actor.credentialId, actor.platformAccountId]);
+        if (current.rows.length !== 1 || !trustedPlatformEntryCredential(current.rows[0])) fail();
+        // Unlike credential linking, normal use does not require five-minute step-up.
+        // An undelivered staged login may only complete its delivery, not authorize school access.
+        const session = await tx.query(`/* campus:owner-session */ SELECT s.token_sha256
+          FROM platform_account_sessions s WHERE s.token_sha256=$1 AND s.platform_account_id=$2 AND s.credential_id=$3
+          AND s.expires_at>clock_timestamp() AND s.created_at<=clock_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM platform_campus_login_transactions t
+            WHERE t.created_session_sha256=s.token_sha256 AND t.delivered_at IS NULL)
+          FOR SHARE OF s`, [actor.sessionHash, actor.platformAccountId, actor.credentialId]);
+        if (session.rows.length !== 1) fail("CAMPUS_LOGIN_REAUTH_REQUIRED", 401);
+        await nonOperator(tx, actor.platformAccountId);
+        const own = await tx.query(`/* campus:owner-source */ SELECT id,method,provider_issuer,provider_subject,state,verified_at
+          FROM platform_account_credentials WHERE platform_account_id=$1 AND provider_issuer=$2
+          ORDER BY id LIMIT 2 FOR SHARE`, [actor.platformAccountId, CAMPUS_SOURCE_ISSUER]);
+        const row = own.rows[0];
+        if (own.rows.length !== 1 || row.method !== "tronclass" ||
+            !trustedPlatformEntryCredential(row) || row.provider_subject !== input.subject)
+          fail("CAMPUS_LOGIN_CONFLICT", 409);
+        // No credential identifiers, subject, role, token, or other owner's data in the receipt.
+        return { platformAccountId: actor.platformAccountId, matched: true };
+      });
+    },
     async start(rawActor = null) {
       const actor = actorShape(rawActor), transactionId = "cl_" + crypto.token(), nonce = crypto.token();
       await db.transaction(async tx => {

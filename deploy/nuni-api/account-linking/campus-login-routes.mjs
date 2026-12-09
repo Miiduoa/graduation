@@ -3,19 +3,19 @@ import { createHash } from "node:crypto";
 const hash = value => createHash("sha256").update(value).digest("hex");
 const prefix = "/v1/auth/platform/campus-login/";
 export function isCampusLoginRoute(method, path) {
-  return method === "POST" && ["start", "complete", "cancel", "deliver"].some(action => path === prefix + action);
+  return method === "POST" && ["start", "complete", "cancel", "deliver", "verify-owner"].some(action => path === prefix + action);
 }
 export function registerCampusLoginRoutes(app, { enabled = false, accounts, service, rateLimit, isAvailable = () => true } = {}) {
   if (enabled !== true) return false;
   if (typeof accounts?.resolveSession !== "function" || typeof isAvailable !== "function" ||
       rateLimit !== undefined && typeof rateLimit !== "function" ||
-      ["start", "complete", "cancel", "deliver"].some(action => typeof service?.[action] !== "function"))
+      ["start", "complete", "cancel", "deliver", "verify-owner"].some(action => typeof service?.[action === "verify-owner" ? "verifyOwner" : action] !== "function"))
     throw new Error("Campus login candidate dependencies missing");
   const exact = (body, keys) => body && typeof body === "object" && !Array.isArray(body) &&
     [Object.prototype, null].includes(Object.getPrototypeOf(body)) && Reflect.ownKeys(body).length === keys.length &&
     keys.every(key => Object.hasOwn(body, key) && Object.hasOwn(Object.getOwnPropertyDescriptor(body, key), "value"));
   const fail = (reply, status, code, message) => reply.code(status).send({ error: { code, message } });
-  for (const [action, keys] of [["start", []], ["complete", ["transactionId", "nonce", "assertion"]], ["cancel", ["transactionId", "nonce"]], ["deliver", []]]) {
+  for (const [action, keys] of [["start", []], ["complete", ["transactionId", "nonce", "assertion"]], ["cancel", ["transactionId", "nonce"]], ["deliver", []], ["verify-owner", ["subject"]]]) {
     const path = prefix + action;
     app.post(path, { bodyLimit: action === "complete" ? 12000 : 4096,
       // An explicit host hook replaces the config-only candidate limiter. All
@@ -57,9 +57,10 @@ export function registerCampusLoginRoutes(app, { enabled = false, accounts, serv
           actor = { platformAccountId: resolved.platformAccountId, credentialId: resolved.credentialId,
             sessionHash: hash(authorization.slice(9)), sessionHandle: authorization.slice(9) };
         }
-        if (action === "deliver" && !actor)
+        if ((action === "deliver" || action === "verify-owner") && !actor)
           return fail(reply, 401, "CAMPUS_LOGIN_REAUTH_REQUIRED", "登入已失效，請重新驗證後再試。");
-        return reply.send(action === "start" || action === "deliver" ? await service[action](actor) : await service[action](actor, request.body));
+        return reply.send(action === "verify-owner" ? await service.verifyOwner(actor, request.body) :
+          action === "start" || action === "deliver" ? await service[action](actor) : await service[action](actor, request.body));
       } catch (error) {
         if (error?.code === "CAMPUS_LOGIN_CONFLICT") return fail(reply, 409, error.code, "這個學校帳號無法連接到目前的 nuni 帳號，請先確認登入方式。");
         if (error?.code === "CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE") return fail(reply, 403, error.code, "這個登入方式目前無法使用，請改用其他方式或聯絡協助。");

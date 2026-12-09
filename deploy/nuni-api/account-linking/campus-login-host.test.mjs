@@ -55,7 +55,7 @@ test("host remains absent by default and requires an executable limiter before r
   const f = fixture();
   assert.throws(() => installCampusLoginHost(app, { ...f.options, rateLimit: undefined }), /dependencies missing/u);
   assert.equal(f.transactionCount, 0); assert.equal(f.pending.size, 0); assert.equal(f.host.isReady(), false);
-  assert.equal(f.routes.size, 4);
+  assert.equal(f.routes.size, 5);
   for (const route of f.routes.values()) {
     assert.equal(route.config.preHandler, f.options.rateLimit);
     assert.equal(route.config.config.rateLimit, false);

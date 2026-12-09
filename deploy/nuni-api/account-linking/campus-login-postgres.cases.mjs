@@ -139,7 +139,11 @@ export async function campusLoginPostgresCases(t, { db, makeActor, closeActor, F
     const sub = subject(), first = await service.complete(null, await begin(null, sub));
     const source = (await credential(sub))[0];
     const owner = { platformAccountId: first.platformAccountId, credentialId: source.id, sessionHash: hash(first.sessionHandle) };
-    await service.deliver({ ...owner, sessionHandle: first.sessionHandle });
+    const schoolActor = { ...owner, sessionHandle: first.sessionHandle };
+    await assert.rejects(() => service.verifyOwner(schoolActor, { subject: sub }), { code: "CAMPUS_LOGIN_REAUTH_REQUIRED" });
+    await service.deliver(schoolActor);
+    assert.deepEqual(await service.verifyOwner(schoolActor, { subject: sub }), { platformAccountId: first.platformAccountId, matched: true });
+    await assert.rejects(() => service.verifyOwner(schoolActor, { subject: subject() }), { code: "CAMPUS_LOGIN_CONFLICT" });
     const google = createGoogleLinkService({ db, verifier: { verify: async () => ({ method: "google", providerIssuer: "https://accounts.google.com",
       providerSubject: "campus-google-" + sub, email: "same@example.test", emailVerified: true }) } });
     assert.deepEqual(await google.status(owner), { platformAccountId: first.platformAccountId, currentMethod: "tronclass", methods: ["tronclass"], googleLink: "available" });
@@ -149,6 +153,18 @@ export async function campusLoginPostgresCases(t, { db, makeActor, closeActor, F
     const next = await service.complete(null, await begin(null, sub));
     assert.equal(next.platformAccountId, first.platformAccountId); assert.equal(next.created, false);
     assert.equal(await count("platform_account_credentials", "platform_account_id=$1", [first.platformAccountId]), 2);
+    // Simulate the normal Google-authenticated session on this same account.
+    const googleActor = await db.transaction(async tx => {
+      const row = (await tx.query("SELECT id FROM platform_account_credentials WHERE platform_account_id=$1 AND method=\'google\'", [first.platformAccountId])).rows[0];
+      const handle = "ps_" + randomUUID().replaceAll("-", "") + "a".repeat(11);
+      await tx.query("INSERT INTO platform_account_sessions(token_sha256,platform_account_id,credential_id,created_at,expires_at) VALUES($1,$2,$3,clock_timestamp()-interval \'10 minutes\',clock_timestamp()+interval \'1 hour\')", [hash(handle), first.platformAccountId, row.id]);
+      return { platformAccountId: first.platformAccountId, credentialId: row.id, sessionHandle: handle, sessionHash: hash(handle) };
+    });
+    assert.deepEqual(await service.verifyOwner(googleActor, { subject: sub }), { platformAccountId: first.platformAccountId, matched: true });
+    const other = await actor();
+    await assert.rejects(() => service.verifyOwner(other, { subject: sub }), { code: "CAMPUS_LOGIN_CONFLICT" });
+    await db.transaction(tx => tx.query("DELETE FROM platform_account_sessions WHERE token_sha256=$1", [googleActor.sessionHash]));
+    await assert.rejects(() => service.verifyOwner(googleActor, { subject: sub }), { code: "CAMPUS_LOGIN_REAUTH_REQUIRED" });
   });
 
   await t.test("cancel, logout or account closure during source verification prevent linking", async () => {

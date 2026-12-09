@@ -31,6 +31,11 @@ function fixture() {
         const x = state.sessions.find(x => x.hash === args[0] && x.account === args[1] && x.credential === args[2] && x.fresh && !x.future && x.ttl > 0);
         return one(x && { token_sha256: x.hash, expires_in_seconds: Math.min(x.ttl, 86400) });
       }
+      if (tag === "owner-session") {
+        const x = state.sessions.find(x => x.hash === args[0] && x.account === args[1] && x.credential === args[2] && !x.future && x.ttl > 0);
+        return one(x && !state.transactions.some(t => t.created_session_sha256 === x.hash && !t.delivered_at) && { token_sha256: x.hash });
+      }
+      if (tag === "owner-source") return rows(state.credentials.filter(x => x.platform_account_id === args[0] && x.provider_issuer === args[1]).slice(0, 2));
       if (tag === "replace") { state.transactions = state.transactions.filter(x => x.args[2] !== args[0]); return rows([]); }
       if (tag === "start") { state.transactions.push({ args, expired: false, consumed_at: null, created_session_sha256: null, delivered_at: null }); return rows([]); }
       if (tag === "pending" || tag === "consume") {
@@ -252,4 +257,46 @@ test("ambiguous legacy campus credentials fail closed for sign-in and explicit l
       await assert.rejects(() => f.service.complete(owner, input), { code: "CAMPUS_LOGIN_INVALID" });
     }
   }
+});
+
+
+test("school ownership uses the same account for a linked consumer login without step-up", async () => {
+  const f = fixture();
+  f.state.credentials.push(credential(f.actor.platformAccountId, "12345"));
+  f.state.sessions[0].fresh = false;
+  const before = structuredClone(f.state);
+  assert.deepEqual(await f.service.verifyOwner(f.actor, { subject: "12345" }),
+    { platformAccountId: f.actor.platformAccountId, matched: true });
+  assert.deepEqual(f.state, before);
+  await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "98765" }), { code: "CAMPUS_LOGIN_CONFLICT" });
+  assert.deepEqual(f.state, before);
+});
+
+test("school ownership refuses revoked, ambiguous and unrelated credentials", async () => {
+  for (const mode of ["missing", "other-owner", "revoked", "duplicate", "wrong-method", "unverified"]) {
+    const f = fixture();
+    if (mode !== "missing") f.state.credentials.push(credential(mode === "other-owner" ? "pa_other" : f.actor.platformAccountId, "12345",
+      mode === "revoked" ? { state: "revoked" } : mode === "wrong-method" ? { method: "google" } : mode === "unverified" ? { verified_at: null } : {}));
+    if (mode === "duplicate") f.state.credentials.push(credential(f.actor.platformAccountId, "98765", { state: "revoked" }));
+    const before = structuredClone(f.state);
+    await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "12345" }), { code: "CAMPUS_LOGIN_CONFLICT" });
+    assert.deepEqual(f.state, before);
+  }
+});
+
+test("school ownership rejects stale actors, staged sessions, operators and malformed selectors", async () => {
+  for (const mode of ["expired", "future", "staged", "operator", "closed", "revoked-current"]) {
+    const f = fixture(); f.state.credentials.push(credential(f.actor.platformAccountId, "12345"));
+    if (mode === "expired") f.state.sessions[0].ttl = 0;
+    if (mode === "future") f.state.sessions[0].future = true;
+    if (mode === "staged") f.state.transactions.push({ created_session_sha256: f.actor.sessionHash, delivered_at: null });
+    if (mode === "operator") f.state.operators.push(f.actor.platformAccountId);
+    if (mode === "closed") f.state.accounts[0].active = false;
+    if (mode === "revoked-current") f.state.credentials[0].state = "revoked";
+    await assert.rejects(() => f.service.verifyOwner(f.actor, { subject: "12345" }));
+  }
+  const f = fixture();
+  for (const body of [{ subject: "001" }, { subject: 12345 }, { subject: "12345", role: "student" }, { subject: "12345", platformAccountId: "other" }])
+    await assert.rejects(() => f.service.verifyOwner(f.actor, body), { code: "CAMPUS_LOGIN_INVALID" });
+  await assert.rejects(() => f.service.verifyOwner(null, { subject: "12345" }), { code: "CAMPUS_LOGIN_INVALID" });
 });

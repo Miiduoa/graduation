@@ -13,7 +13,7 @@ function fixture(options = {}) {
     calls.push(["auth", value]); if (authFailure) throw authFailure;
     return { platformAccountId: "server-account", credentialId: "server-credential", sessionHash: "ignored" };
   } };
-  const service = Object.fromEntries(["start", "complete", "cancel", "deliver"].map(action => [action, async (actor, body) => {
+  const service = Object.fromEntries(["start", "complete", "cancel", "deliver", "verifyOwner"].map(action => [action, async (actor, body) => {
     calls.push([action, actor, body]); if (failure) throw failure; return { status: action };
   }]));
   registerCampusLoginRoutes(app, { enabled: true, accounts, service, ...options });
@@ -27,11 +27,11 @@ function fixture(options = {}) {
     } };
 }
 
-test("campus routes are absent by default and classify only four exact POST endpoints", () => {
+test("campus routes are absent by default and classify only five exact POST endpoints", () => {
   const routes = [], app = { post: path => routes.push(path) };
   for (const enabled of [undefined, false, "true"]) assert.equal(registerCampusLoginRoutes(app, { enabled }), false);
   assert.deepEqual(routes, []);
-  for (const action of ["start", "complete", "cancel", "deliver"]) {
+  for (const action of ["start", "complete", "cancel", "deliver", "verify-owner"]) {
     assert.equal(isCampusLoginRoute("POST", prefix + action), true);
     for (const method of ["GET", "HEAD", "DELETE"]) assert.equal(isCampusLoginRoute(method, prefix + action), false);
     assert.equal(isCampusLoginRoute("POST", prefix + action + "?account=other"), false);
@@ -106,4 +106,19 @@ test("responses are uncached and expose only fixed recoverable error codes", asy
     assert.equal(route.config.config.rateLimit.max, 10);
     assert.equal(route.config.bodyLimit, path.endsWith("complete") ? 12000 : 4096);
   }
+});
+
+
+test("owner verification requires a current bearer and rejects all authority selectors except subject", async () => {
+  const f = fixture(), body = { subject: "12345" };
+  assert.equal((await f.invoke("verify-owner", body)).status, 401);
+  assert.equal((await f.invoke("verify-owner", { ...body, platformAccountId: "other" }, authorization)).status, 422);
+  assert.equal((await f.invoke("verify-owner", body, authorization, prefix + "verify-owner?account=other")).status, 422);
+  assert.deepEqual(f.calls, []);
+  const result = await f.invoke("verify-owner", body, authorization);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers["Cache-Control"], "private, no-store");
+  assert.equal(f.calls[1][0], "verifyOwner");
+  assert.equal(f.calls[1][1].platformAccountId, "server-account");
+  assert.deepEqual(f.calls[1][2], body);
 });
