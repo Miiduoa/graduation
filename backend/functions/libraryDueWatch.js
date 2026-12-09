@@ -42,7 +42,8 @@ async function createNotice(db, source, now) {
     );
     const prefs = settings.data();
     if (!account.exists || isAccountUnavailable(account.data()) || account.get('notificationDeliveryDisabled') === true ||
-        !member.exists || (member.get('status') != null && member.get('status') !== 'active') ||
+        !member.exists || member.get('status') !== 'active' ||
+        (member.get('schoolId') != null && member.get('schoolId') !== schoolId) ||
         prefs?.libraryDueWatch !== true || (prefs.enabled !== undefined && prefs.enabled !== true)) return null;
 
     // The marker survives reading or deleting the notice. A renewed due date produces a new ID.
