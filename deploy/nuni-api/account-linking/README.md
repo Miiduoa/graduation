@@ -160,3 +160,8 @@ GOOGLE_LINK_TEST_DATABASE_URL=postgresql://cafeteria_test:cafeteria_test_only@12
 ```
 
 The runner rejects every other connection string and drops only its own random schema. Report actual local and CI results with their corresponding source version; previous Google-only successes are not evidence for new cases. Selected-schema PostgreSQL and real Fastify injection still do not prove the full current host's schema, middleware, grants or production limiter. No production migration, registration, key provisioning, permission, feature flag or live school request was performed.
+
+
+### Canonical campus ownership invariant (2026-12-09)
+
+The candidate now enforces both directions for the pinned PU issuer: global issuer/subject uniqueness (existing schema) and one TronClass credential per platform account (new partial unique index, including revoked history). The resolver checks the same owner inventory even on returning sign-ins and refuses ambiguous legacy rows without choosing, merging, deleting or reactivating a credential. A migration encountering conflicting historical rows must fail and require independently verified reconciliation; the index does not alter Google/Apple/QA/password credentials. The SQL remains a candidate, not a production migration. The fixture adds active/revoked ambiguity cases and the isolated PostgreSQL runner checks direct duplicate inserts. Exact-head tests and actual host migration/release review remain required.

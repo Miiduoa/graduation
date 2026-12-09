@@ -168,11 +168,13 @@ export function createCampusLoginService({ db, verifier, crypto = nodeCrypto }) 
             const credential = (await tx.query(`/* campus:credential */ SELECT id,platform_account_id,method,provider_issuer,provider_subject,state,verified_at
               FROM platform_account_credentials WHERE id=$1 AND platform_account_id=$2 FOR SHARE`, [existing.id, accountId])).rows[0];
             if (!trustedPlatformEntryCredential(credential) || credential.method !== "tronclass") fail("CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE", 403);
-          } else {
-            const own = await tx.query(`/* campus:owned */ SELECT id FROM platform_account_credentials
-              WHERE platform_account_id=$1 AND provider_issuer=$2 FOR SHARE`, [accountId, identity.issuer]);
-            if (own.rows.length) return { conflict: true };
           }
+          // Check the full source ownership invariant on both new links and returning sign-ins.
+          // A legacy duplicate (including revoked history) must not be selected or silently repaired.
+          const own = await tx.query(`/* campus:owned */ SELECT id FROM platform_account_credentials
+            WHERE platform_account_id=$1 AND provider_issuer=$2 ORDER BY id LIMIT 2 FOR SHARE`, [accountId, identity.issuer]);
+          if (existing ? own.rows.length !== 1 || own.rows[0].id !== existing.id : own.rows.length !== 0)
+            return { conflict: true };
         } else {
           accountId = "pa_" + crypto.uuid();
           await tx.query(`/* campus:create-account */ INSERT INTO platform_accounts(id,display_name,primary_email) VALUES($1,$2,NULL)`, [accountId, "校園使用者"]);

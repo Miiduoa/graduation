@@ -233,3 +233,23 @@ test("caller-supplied identity, extra fields and forged verifier results fail be
   await assert.rejects(() => f.service.complete(null, input), { code: "CAMPUS_LOGIN_PROOF_INVALID" });
   assert.equal(f.state.accounts.length, 1); assert.equal(f.state.credentials.length, 1);
 });
+
+
+test("ambiguous legacy campus credentials fail closed for sign-in and explicit linking", async () => {
+  for (const mode of ["sign-in", "link-existing"]) {
+    for (const duplicateState of ["active", "revoked"]) {
+      const f = fixture();
+      f.state.credentials.push(credential(f.actor.platformAccountId, "12345"),
+        credential(f.actor.platformAccountId, "98765", { state: duplicateState }));
+      const owner = mode === "link-existing" ? f.actor : null;
+      const input = await f.begin(owner);
+      const credentialsBefore = structuredClone(f.state.credentials);
+      const sessionsBefore = structuredClone(f.state.sessions);
+      await assert.rejects(() => f.service.complete(owner, input), { code: "CAMPUS_LOGIN_CONFLICT" });
+      assert.deepEqual(f.state.credentials, credentialsBefore);
+      assert.deepEqual(f.state.sessions, sessionsBefore);
+      assert.equal(f.state.accounts.length, 1);
+      await assert.rejects(() => f.service.complete(owner, input), { code: "CAMPUS_LOGIN_INVALID" });
+    }
+  }
+});

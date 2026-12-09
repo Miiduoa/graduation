@@ -9,6 +9,11 @@ ALTER TABLE platform_account_credentials ADD CONSTRAINT platform_account_credent
       provider_issuer = 'https://tronclass.pu.edu.tw' AND provider_subject::numeric <= 9007199254740991
     ELSE false END);
 
+-- One canonical PU source credential per platform account, including revoked history.
+-- A conflicting legacy dataset must fail migration; never choose a winner or delete data.
+CREATE UNIQUE INDEX platform_account_credentials_one_tronclass_owner_idx
+  ON platform_account_credentials(platform_account_id) WHERE method = 'tronclass';
+
 CREATE TABLE platform_campus_login_transactions (
   token_sha256 text PRIMARY KEY CHECK (token_sha256 ~ '^[a-f0-9]{64}$'),
   nonce_sha256 text NOT NULL CHECK (nonce_sha256 ~ '^[a-f0-9]{64}$'),

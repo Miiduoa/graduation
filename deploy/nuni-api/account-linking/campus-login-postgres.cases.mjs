@@ -1,6 +1,6 @@
 // Runs only inside the existing loopback-only, random-schema PostgreSQL CI harness.
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createCampusAssertionVerifier } from "./campus-login-assertion.mjs";
 import { createCampusLoginService } from "./campus-login-service.mjs";
@@ -114,6 +114,24 @@ export async function campusLoginPostgresCases(t, { db, makeActor, closeActor, F
     for (const [index, current] of [one, two].entries()) {
       await assert.rejects(() => service.complete(current, inputs[index]), { code: "CAMPUS_LOGIN_INVALID" });
       assert.deepEqual(await service.cancel(current, cancelInput(inputs[index])), { status: "not-pending" });
+    }
+  });
+
+  await t.test("database prevents a second campus credential even outside the login service", async () => {
+    for (const revoked of [false, true]) {
+      const firstSub = subject(), result = await service.complete(null, await begin(null, firstSub));
+      const firstCredential = (await credential(firstSub))[0];
+      if (revoked) await db.transaction(tx => tx.query(
+        "UPDATE platform_account_credentials SET state='revoked',revoked_at=clock_timestamp() WHERE id=$1", [firstCredential.id]));
+      const secondSub = subject();
+      await assert.rejects(() => db.transaction(tx => tx.query(
+        `INSERT INTO platform_account_credentials
+          (id,platform_account_id,method,provider_issuer,provider_subject,email_at_registration,email_verified,verified_at,last_authenticated_at)
+          VALUES($1,$2,'tronclass','https://tronclass.pu.edu.tw',$3,NULL,false,clock_timestamp(),clock_timestamp())`,
+        ["pac_" + randomUUID(), result.platformAccountId, secondSub])), { code: "23505" });
+      assert.equal((await credential(secondSub)).length, 0);
+      assert.equal((await credential(firstSub))[0].id, firstCredential.id);
+      assert.equal(await count("platform_account_credentials", "platform_account_id=$1 AND method='tronclass'", [result.platformAccountId]), 1);
     }
   });
 
