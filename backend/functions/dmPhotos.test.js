@@ -193,12 +193,14 @@ test('rechecks both students at publication and issuance, including block and sc
   });
   await f.send(path);
   expect(f.docs.get('conversations/thread/messages/' + messageId)).toMatchObject({ type: 'image' });
-  for (const key of [
-    'users/alice/blockedUsers/bob',
-    'users/bob/blockedUsers/alice',
-    'friendBlocks/bob_alice',
+  // Blocks never close a DM that already exists, whichever record it is.
+  for (const [key, value] of [
+    ['users/alice/blockedUsers/bob', { blockedUid: 'bob' }],
+    ['users/bob/blockedUsers/alice', { blockedUid: 'alice' }],
+    ['friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' }],
+    ['friendBlocks/alice_bob', { schoolId: 'pu', blockerUid: 'alice', blockedUid: 'bob' }],
   ]) {
-    f.docs.set(key, {});
+    f.docs.set(key, value);
     expect(await f.read(mediaId)).toHaveProperty('url');
     expect(await f.send(path)).toEqual({ conversationId: 'thread', messageId });
     f.docs.delete(key);
@@ -206,6 +208,30 @@ test('rechecks both students at publication and issuance, including block and sc
   f.docs.set('schools/pu/members/alice', { status: 'inactive' });
   f.docs.set('users/alice', { primarySchoolId: 'pu' });
   expect(await f.read(mediaId)).toHaveProperty('url');
+});
+
+test('a first photo is refused when the recipient has blocked the sender, at upload and at send', async () => {
+  const conversationId = 'dm_pu_alice_bob';
+  const thread = 'conversations/' + conversationId;
+  const f = fixture({ conversationId, createThread: false });
+  const record = 'friendBlocks/bob_alice';
+  const blockedByBob = { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' };
+  f.docs.set(record, blockedByBob);
+  await expect(f.upload({ peerUid: 'bob' })).rejects.toMatchObject({ code: 'permission-denied' });
+  expect(f.policy).not.toHaveBeenCalled();
+  // Blocked between upload and send: the staged photo is never published.
+  f.docs.delete(record);
+  const { path } = await f.upload({ peerUid: 'bob' });
+  f.stage(path);
+  f.docs.set(record, blockedByBob);
+  await expect(f.send(path, { peerUid: 'bob' })).rejects.toMatchObject({
+    code: 'permission-denied',
+  });
+  expect(f.copy).not.toHaveBeenCalled();
+  expect(f.docs.has(thread)).toBe(false);
+  f.docs.delete(record);
+  expect(await f.send(path, { peerUid: 'bob' })).toEqual({ conversationId, messageId });
+  expect(f.docs.get(thread)).toMatchObject({ type: 'dm', memberIds: ['alice', 'bob'] });
 });
 
 test('a first photo still sends when the recipient has no school membership', async () => {
