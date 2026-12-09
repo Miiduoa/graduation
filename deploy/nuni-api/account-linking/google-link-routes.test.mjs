@@ -1,3 +1,6 @@
+// Keep the reviewed route-test entry point while exercising the campus adapter too.
+import "./campus-login-routes.test.mjs";
+import "./campus-login-host.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
