@@ -1169,6 +1169,7 @@ function spatialDestinationIdentity(place: MapLocation): string {
 // A changed, duplicate or missing marker must not silently supply an origin.
 function spatialRouteOrigin(
   locations: readonly MapLocation[],
+  sourceLocations: readonly MapLocation[],
   route: Props['mapRoute'],
   destination: MapLocation | undefined,
 ): MapLocation | undefined {
@@ -1177,12 +1178,21 @@ function spatialRouteOrigin(
       // zero-distance route to an external walking-directions provider.
       isSameWalkingPoint(route[0], route[1]) ||
       spatialDestinationIdentity(route[1]) !== spatialDestinationIdentity(destination)) return undefined;
-  const confirmed = (endpoint: MapLocation) => {
-    const matches = locations.filter((location) => location?.id === endpoint.id);
-    return matches.length === 1 && isUsableMapCoordinate(endpoint) &&
+  const confirmed = (catalogue: readonly MapLocation[], endpoint: MapLocation) => {
+    if (typeof endpoint.id !== 'string' || !endpoint.id.trim() ||
+        endpoint.id !== endpoint.id.trim() || !isUsableMapCoordinate(endpoint)) return false;
+    // A padded or malformed duplicate still reserves its canonical ID.
+    const matches = catalogue.filter((location) =>
+      typeof location?.id === 'string' && location.id.trim() === endpoint.id);
+    return matches.length === 1 &&
       spatialDestinationIdentity(matches[0]) === spatialDestinationIdentity(endpoint);
   };
-  return confirmed(route[0]) && confirmed(route[1]) ? route[0] : undefined;
+  // Filtering the 3D view must not hide a duplicate or a changed endpoint.
+  // Keep the existing visible-endpoint requirement as well.
+  const confirmedInBoth = (endpoint: MapLocation) =>
+    confirmed(locations, endpoint) &&
+    (sourceLocations === locations || confirmed(sourceLocations, endpoint));
+  return confirmedInBoth(route[0]) && confirmedInBoth(route[1]) ? route[0] : undefined;
 }
 
 // Existing map-record context is easier to recognize than raw coordinates,
@@ -1221,6 +1231,9 @@ function spatialSearchTerms(value: string): string[] {
   // Split only after a Han character and before a complete explicit floor;
   // keep punctuation in room codes and incomplete labels untouched.
   const separated = normalizeSpatialSearch(value).replace(
+    /([\u3400-\u9fff\uf900-\ufaff])\s*\(\s*(地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))\s*\)(?=\s|$)/gu,
+    '$1 $2',
+  ).replace(
     /([\u3400-\u9fff\uf900-\ufaff])\s*[,、]\s*(?=(?:地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?:\s|$))/gu,
     '$1 ',
   );
@@ -1404,7 +1417,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   }
   const showOverview = overview || !selectedPoint;
   const place = selectedPoint?.location;
-  const routeOrigin = spatialRouteOrigin(locations, mapRoute, place);
+  const routeOrigin = spatialRouteOrigin(locations, sourceLocations, mapRoute, place);
   const index = model.points.findIndex((point) => point.id === selectedPoint?.id);
   const previousPoint = model.points[index - 1];
   const nextPoint = model.points[index + 1];
@@ -1415,6 +1428,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const destinationSearchRef = useRef<HTMLInputElement>(null);
   const confirmSearchRef = useRef<HTMLButtonElement>(null);
   const destinationPickerRef = useRef<HTMLSelectElement>(null);
+  const progressControlRef = useRef<HTMLInputElement>(null);
   const unavailableReturnRef = useRef<HTMLButtonElement>(null);
   const removedSearchFocus = useRef<HTMLElement | null>(null);
   const recoveredSearchFocus = useRef<HTMLElement | null>(null);
@@ -1484,9 +1498,11 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   // Reuse the timetable resolver only after ordinary destination search misses.
   // No hidden points, new coordinates, or automatic selection. Reject the whole
   // fallback if any candidate lacks a sourced identity rather than hiding ambiguity.
+  // Use the unfiltered catalogue for conflicts and stale identities; filtering
+  // the display must not turn an ambiguous classroom request into a unique match.
   const classroomMatches = school === 'pu' && searchTerms.length > 0 && textMatchingPoints.length === 0
     ? resolveCampusClassroom({ schoolId: school, query: destinationQuery,
-        locations: model.points.map((point) => point.location), publicNameLocations: locations }).matches
+        locations: model.points.map((point) => point.location), publicNameLocations: sourceLocations }).matches
     : [];
   // A bare B1/B2 suffix is a published library floor label, not evidence of
   // a room. The generic timetable resolver may accept it as a room suffix.
@@ -2514,6 +2530,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
               <div className={styles.progress}>
                 <label htmlFor={progressId}>導覽進度 <span>{index + 1} / {model.points.length}</span></label>
                 <input
+                  ref={progressControlRef}
                   id={progressId}
                   type="range"
                   min={0}
@@ -2530,11 +2547,25 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   <button className="btn" type="button" disabled={index <= 0}
                     aria-label={previousPoint && repeatedNames.has(previousPoint.name)
                       ? `上一個地點：${optionLabels.get(previousPoint.id) ?? previousPoint.name}` : undefined}
-                    onClick={() => { if (previousPoint) selectPlace(previousPoint.id); }}>上一個地點</button>
+                    onClick={(event) => {
+                      if (!previousPoint) return;
+                      // Move focus before this native button becomes disabled.
+                      // The slider remains enabled and announces the new stop.
+                      if (index === 1 && document.activeElement === event.currentTarget) {
+                        progressControlRef.current?.focus({ preventScroll: true });
+                      }
+                      selectPlace(previousPoint.id);
+                    }}>上一個地點</button>
                   <button className="btn" type="button" disabled={index >= model.points.length - 1}
                     aria-label={nextPoint && repeatedNames.has(nextPoint.name)
                       ? `下一個地點：${optionLabels.get(nextPoint.id) ?? nextPoint.name}` : undefined}
-                    onClick={() => { if (nextPoint) selectPlace(nextPoint.id); }}>下一個地點</button>
+                    onClick={(event) => {
+                      if (!nextPoint) return;
+                      if (index === model.points.length - 2 && document.activeElement === event.currentTarget) {
+                        progressControlRef.current?.focus({ preventScroll: true });
+                      }
+                      selectPlace(nextPoint.id);
+                    }}>下一個地點</button>
                 </div>
               </div>
               <section className={styles.place} aria-label="導覽地點資訊">

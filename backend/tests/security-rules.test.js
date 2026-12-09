@@ -3178,6 +3178,229 @@ describe('firestore security rules', () => {
     });
   });
 
+  describe('direct conversation shape', () => {
+    const dmInbox = (db, uid) => db.collection('conversations')
+      .where('type', '==', 'dm')
+      .where('schoolId', '==', 'pu')
+      .where('memberIds', 'array-contains', uid)
+      .orderBy('updatedAt', 'desc')
+      .limit(100);
+
+    beforeEach(async () => {
+      await seedFirestore(async (db) => {
+        for (const uid of ['alice', 'bob', 'mallory']) {
+          await db.doc(`users/${uid}`).set({ status: 'active', schoolId: 'pu' });
+          await db.doc(`schools/pu/members/${uid}`).set({ status: 'active', role: 'student' });
+        }
+      });
+    });
+
+    test('a conversation typed dm must list exactly two different members', async () => {
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      const row = (memberIds) => ({ type: 'dm', schoolId: 'pu', memberIds, updatedAt: serverTimestamp() });
+      for (const [label, memberIds] of [
+        ['three', ['alice', 'mallory', 'x']],
+        ['three-with-repeat', ['alice', 'mallory', 'mallory']],
+        ['alone', ['mallory']],
+        ['repeated', ['mallory', 'mallory']],
+        ['blank', ['mallory', '']],
+        ['number', ['mallory', 7]],
+        ['null', ['mallory', null]],
+        ['map', { alice: true, mallory: true }],
+      ]) {
+        await assertFails(mallory.doc(`conversations/shape-${label}`).set(row(memberIds)));
+      }
+      // Nothing malformed reaches the other member's DM inbox query.
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      assert.equal((await assertSucceeds(dmInbox(alice, 'alice').get())).size, 0);
+
+      // Two-person DMs stay open at ordinary IDs in either member order.
+      await assertSucceeds(mallory.doc('conversations/shape-pair').set(row(['alice', 'mallory'])));
+      await assertSucceeds(mallory.doc('conversations/shape-pair-reversed').set(row(['mallory', 'alice'])));
+      await assertSucceeds(mallory.collection('conversations').add(row(['alice', 'mallory'])));
+      const rows = await assertSucceeds(dmInbox(alice, 'alice').get());
+      assert.equal(rows.size, 3);
+      for (const entry of rows.docs) {
+        assert.deepEqual([...entry.data().memberIds].sort(), ['alice', 'mallory']);
+      }
+    });
+
+    test('other conversation types keep their existing member rules', async () => {
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      for (const [label, data] of [
+        ['group-chat-three', { type: 'group_chat', memberIds: ['alice', 'bob', 'mallory'] }],
+        ['group-chat-alone', { type: 'group_chat', memberIds: ['mallory'] }],
+        ['group-pair', { type: 'group', memberIds: ['alice', 'mallory'] }],
+        ['untyped-three', { memberIds: ['alice', 'bob', 'mallory'] }],
+        ['other-case', { type: 'DM', memberIds: ['alice', 'bob', 'mallory'] }],
+      ]) {
+        await assertSucceeds(mallory.doc(`conversations/${label}`).set({ schoolId: 'pu', ...data }));
+      }
+    });
+
+    test('the mobile client conversation payload is still accepted', async () => {
+      // Mirrors apps/mobile/src/data/firebaseSource.ts createConversation:
+      // de-duplicated sorted members, dm only for exactly two, both timestamps.
+      const payload = (participants) => {
+        const memberIds = [...new Set(participants)].sort();
+        return {
+          memberIds,
+          schoolId: 'pu',
+          type: memberIds.length === 2 ? 'dm' : 'group_chat',
+          updatedAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
+        };
+      };
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      // Without an ID the client lets Firestore generate one.
+      await assertSucceeds(alice.collection('conversations').add(payload(['alice', 'bob'])));
+      await assertSucceeds(alice.collection('conversations').add(payload(['bob', 'alice', 'alice'])));
+      await assertSucceeds(alice.collection('conversations').add(payload(['alice', 'bob', 'mallory'])));
+      await assertSucceeds(alice.collection('conversations').add(payload(['alice'])));
+      // The assistant send path passes the pair's own ID.
+      await assertSucceeds(alice.doc('conversations/dm_pu_alice_bob').set(payload(['alice', 'bob'])));
+      const stored = (await assertSucceeds(alice.doc('conversations/dm_pu_alice_bob').get())).data();
+      assert.equal(stored.type, 'dm');
+      assert.deepEqual(stored.memberIds, ['alice', 'bob']);
+    });
+
+    test('an ID under the dm_ prefix can only be created as that pair\'s own DM', async () => {
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      const bob = testEnv.authenticatedContext('bob').firestore();
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      const pair = 'conversations/dm_pu_alice_bob';
+      const dm = (memberIds, extra = {}) => ({ type: 'dm', schoolId: 'pu', memberIds, ...extra });
+
+      // Someone outside the pair cannot create the pair's thread in any form.
+      for (const data of [
+        dm(['mallory', 'x']),
+        dm(['alice', 'mallory']),
+        dm(['bob', 'mallory']),
+        dm(['alice', 'bob', 'mallory']),
+        dm(['mallory']),
+        { type: 'group_chat', schoolId: 'pu', memberIds: ['mallory'] },
+        { type: 'group', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'] },
+        { schoolId: 'pu', memberIds: ['mallory', 'x'] },
+      ]) {
+        await assertFails(mallory.doc(pair).set(data));
+      }
+      await assertFails(alice.doc(pair).get());
+
+      // A member of the pair must use the pair's exact ID, members and school.
+      await assertFails(alice.doc('conversations/dm_pu_bob_alice').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_bob_').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_bob_x').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_other_alice_bob').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_carol').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc(pair).set({ type: 'group', schoolId: 'pu', memberIds: ['alice', 'bob'] }));
+      await assertFails(alice.doc(pair).set({ schoolId: 'pu', memberIds: ['alice', 'bob'] }));
+      await assertFails(alice.doc(pair).set(dm(['alice', 'bob', 'mallory'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_alice').set(dm(['alice', 'alice'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_alice').set({
+        type: 'group_chat', schoolId: 'pu', memberIds: ['alice'],
+      }));
+      // An ID that merely resembles the prefix after a line break is reserved too.
+      await assertFails(alice.doc('conversations/dm_pu_alice\n_bob').set({
+        type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+      }));
+
+      // The pair's own thread is accepted from either member, in either order.
+      await assertSucceeds(bob.doc(pair).set(dm(['bob', 'alice'], { lastReadBy: { bob: 'now' } })));
+      await assertSucceeds(alice.doc(pair).get());
+      await assertSucceeds(alice.doc('conversations/dm_pu_alice_mallory').set(dm(['alice', 'mallory'])));
+
+      // The prefix is exact: these IDs are ordinary and keep ordinary rules.
+      for (const id of ['dm-pu-alice-bob', 'DM_pu_alice_bob', 'xdm_pu_alice_bob', 'dm']) {
+        await assertSucceeds(mallory.doc(`conversations/${id}`).set({
+          type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        }));
+      }
+    });
+
+    test('the reserved ID orders members the way the DM handlers do', async () => {
+      // backend/functions/dmConversations.js builds the ID with Array#sort.
+      const pairs = [
+        ['Bob', 'alice'], ['alice', 'alice2'], ['a.b', 'a_b'], ['a-b', 'a.b'], ['Zed', '_under'],
+        ['9lives', 'Alice'], ['u10', 'u9'], ['ab', 'a_c'], ['x', 'x_'], ['AbC123', 'aBc123'],
+      ];
+      await seedFirestore(async (db) => {
+        for (const uid of pairs.flat()) {
+          await db.doc(`users/${uid}`).set({ status: 'active', schoolId: 'pu' });
+          await db.doc(`schools/pu/members/${uid}`).set({ status: 'active', role: 'student' });
+        }
+      });
+      for (const [first, second] of pairs) {
+        const [low, high] = [first, second].sort();
+        const creator = testEnv.authenticatedContext(first).firestore();
+        const peer = testEnv.authenticatedContext(second).firestore();
+        const data = { type: 'dm', schoolId: 'pu', memberIds: [second, first] };
+        await assertFails(creator.doc(`conversations/dm_pu_${high}_${low}`).set(data));
+        await assertSucceeds(creator.doc(`conversations/dm_pu_${low}_${high}`).set(data));
+        await assertSucceeds(peer.doc(`conversations/dm_pu_${low}_${high}`).get());
+      }
+    });
+
+    test('a conversation can be relabelled as a DM only when it is a two-person conversation', async () => {
+      await seedFirestore(async (db) => {
+        await db.doc('conversations/group-three').set({
+          type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        });
+        await db.doc('conversations/untyped-three').set({
+          schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        });
+        await db.doc('conversations/group-repeat').set({
+          type: 'group', schoolId: 'pu', memberIds: ['mallory', 'mallory'],
+        });
+        await db.doc('conversations/group-alone').set({
+          type: 'group_chat', schoolId: 'pu', memberIds: ['mallory'],
+        });
+        await db.doc('conversations/group-pair').set({
+          type: 'group', schoolId: 'pu', memberIds: ['alice', 'mallory'],
+        });
+        await db.doc('conversations/untyped-pair').set({
+          schoolId: 'pu', memberIds: ['alice', 'mallory'],
+        });
+      });
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      for (const id of ['group-three', 'untyped-three', 'group-repeat', 'group-alone']) {
+        const reference = mallory.doc(`conversations/${id}`);
+        await assertFails(reference.update({ type: 'dm' }));
+        await assertFails(reference.update({ type: 'dm', updatedAt: serverTimestamp() }));
+        await assertFails(reference.set({ type: 'dm', updatedAt: serverTimestamp() }, { merge: true }));
+        // Everything else a member could already change is unaffected.
+        await assertSucceeds(reference.update({ lastMessageText: 'still open', updatedAt: serverTimestamp() }));
+        await assertSucceeds(reference.update({ type: 'group' }));
+        await assertSucceeds(reference.update({ 'lastReadBy.mallory': serverTimestamp() }));
+      }
+      assert.equal((await assertSucceeds(dmInbox(alice, 'alice').get())).size, 0);
+
+      // Two-person conversations may still be labelled, as before.
+      await assertSucceeds(mallory.doc('conversations/group-pair').update({ type: 'dm' }));
+      await assertSucceeds(alice.doc('conversations/untyped-pair').update({ type: 'dm' }));
+      await assertSucceeds(alice.doc('conversations/untyped-pair').update({ type: 'group' }));
+      await assertSucceeds(alice.doc('conversations/untyped-pair').update({ type: 'dm' }));
+    });
+
+    test('rows stored before this rule stay usable and can be relabelled away from dm', async () => {
+      await seedFirestore(async (db) => {
+        await db.doc('conversations/stored-three').set({
+          type: 'dm', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        });
+      });
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      const stored = alice.doc('conversations/stored-three');
+      await assertSucceeds(stored.update({ lastMessageText: 'unchanged type', updatedAt: serverTimestamp() }));
+      await assertSucceeds(stored.update({ 'lastReadBy.alice': serverTimestamp() }));
+      await assertFails(stored.delete());
+      await assertSucceeds(stored.update({ type: 'group_chat' }));
+      assert.equal((await assertSucceeds(dmInbox(alice, 'alice').get())).size, 0);
+      await assertFails(stored.update({ type: 'dm' }));
+    });
+  });
+
   test('allow conversation members to update nested message readBy only', async () => {
     await seedFirestore(async (db) => {
       await db.doc('users/alice').set({ schoolId: 'tw-demo-uni' });
