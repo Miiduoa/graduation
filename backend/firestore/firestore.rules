@@ -1104,6 +1104,49 @@ service cloud.firestore {
           );
       }
 
+      // A direct message is exactly two different participants. The DM inbox
+      // on every client and the DM handlers read a 'dm' row as that pair, so
+      // the shape is enforced where the row is written.
+      function directPair(data) {
+        let members = data.memberIds;
+        return members is list
+          && members.size() == 2
+          && members[0] is string
+          && members[1] is string
+          && members[0] != ''
+          && members[1] != ''
+          && members[0] != members[1];
+      }
+
+      // dm_{schoolId}_{lowerUid}_{higherUid} is the single thread the DM
+      // handlers open for a pair (canonicalConversationId in
+      // backend/functions/dmConversations.js). Only call after directPair.
+      function directPairId(data) {
+        let first = data.memberIds[0];
+        let second = data.memberIds[1];
+        return 'dm_' + data.schoolId + '_'
+          + (first < second ? first + '_' + second : second + '_' + first);
+      }
+
+      // Document IDs under the dm_ prefix are reserved for that thread: a
+      // client may create one only as the pair's own DM at the pair's own ID.
+      // Other IDs stay open to any conversation type.
+      function conversationShapeOnCreate() {
+        let data = request.resource.data;
+        let direct = data.get('type', null) == 'dm';
+        return (!direct || directPair(data))
+          && (!conversationId.matches('(?s)dm_.*')
+            || (direct && conversationId == directPairId(data)));
+      }
+
+      // memberIds and schoolId never change after creation, so the pair shape
+      // only has to be rechecked when an update labels the row as a DM.
+      function conversationTypeChangeOk() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['type'])
+          || request.resource.data.get('type', null) != 'dm'
+          || directPair(request.resource.data);
+      }
+
       allow read: if isSignedIn()
         && request.auth.uid in resource.data.memberIds;
       allow create: if isSignedIn()
@@ -1112,6 +1155,7 @@ service cloud.firestore {
         && request.resource.data.schoolId != null
         && isSchoolMember(request.resource.data.schoolId)
         && !startsPairWithBlocker()
+        && conversationShapeOnCreate()
         && ownPresenceOnCreate('onlineUsers')
         && ownPresenceOnCreate('lastReadBy')
         && ownPresenceOnCreate('typingUsers');
@@ -1119,6 +1163,7 @@ service cloud.firestore {
         && request.auth.uid in resource.data.memberIds
         && request.resource.data.schoolId == resource.data.schoolId
         && request.resource.data.memberIds == resource.data.memberIds
+        && conversationTypeChangeOk()
         && conversationPresenceWriteOk();
       allow delete: if false;
 

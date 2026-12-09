@@ -22,7 +22,7 @@
 | Web `apps/web/src/lib/privateMessages.ts` | `watchMessagingSession` 要求 `users/{uid}.schoolId` 存在，且該校 `members/{uid}.status == 'active'` 才給 session | 沒綁學校連收件匣都開不成 |
 | Web `Messaging.tsx` | 未登入文案是「登入學校帳號後，就能查看你的對話與通知。」列表寫「最近更新的 100 個**校內**對話」 | 產品語言把聊天等同學校帳號 |
 | 對方名字 | Web 讀 `schools/{schoolId}/directory/{uid}`；App `ChatScreen` / `DmsScreen` / `GroupMembersScreen` 走 `fetchSchoolDirectoryProfiles`。directory 規則只給校籍會員讀 | 一般帳號讀不到校內名錄；校內名錄也不該給未驗證的人看 |
-| DM 文件 id | `deriveDmConversationId(schoolId, a, b)` → `dm_{schoolId}_{uidA}_{uidB}`（兩端相同） | 沒有 schoolId 就沒有穩定 id |
+| DM 文件 id | `deriveDmConversationId(schoolId, a, b)` → `dm_{schoolId}_{uidA}_{uidB}`（兩端相同）。規則保留 `dm_` 開頭的文件 id：客戶端只能以該兩人、`type == 'dm'`、完全相同的 id 建立；`type == 'dm'` 一律必須剛好兩位不同成員 | 沒有 schoolId 就沒有穩定 id |
 | App `firebaseSource.createConversation` | 沒有 `schoolId` 直接丟「缺少 schoolId，無法建立對話」 | 一般帳號建不了私訊或群聊 |
 | `friendships` / `friendBlocks` / 找人代號 | 建立與讀取都要 `isSchoolMember` | 不能靠現有好友、封鎖、校內代號來找一般帳號 |
 | 群組文件 | 讀取只要 `isActiveGroupMember`；建立要校籍。`createGroup` 已有 `isPrivate`、`isPublished`，但沒有加入分級 | 沒進群就看不到社團主頁；沒有「公開／需審核／僅限同校」 |
