@@ -63,6 +63,7 @@ import { AI_DATA_INVENTORY } from './aiDataInventory';
 import { isDevelopmentDemoSession } from './release';
 import { buildLearningWorkspace } from '../features/learningWorkspace';
 import { getInboxIntent, getInboxUrgency } from '../utils/campusOs';
+import { deriveDmConversationId } from '../utils/conversationAccess';
 import { getVerifiedSchoolAiScope, isVerifiedSchoolAiScopeCurrent } from './verifiedSchoolAiScope';
 
 // ════════════════════════════════════════════════════════════
@@ -1219,6 +1220,25 @@ async function createReminderHandler(
 }
 
 // ── send_message
+
+// 收件人沒有經過帳號查證：欄位說明寫「學號或 userId」，模型兩種都可能填。
+// 一對一對話的文件 ID 只能用帳號 uid 推導，所以像學號（或教職員編號）的值、
+// 以及不能當文件 ID 的值都不推導，也不從學號猜帳號。
+const DM_ID_PART = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,128}$/;
+const SCHOOL_NUMBER_LIKE = /^[A-Za-z]{0,2}\d{4,12}[A-Za-z]?$/;
+
+/** 扣掉寄件人與重複值後剛好剩一位、而且可以當帳號 uid 用的收件人；其餘情況回 null。 */
+function singleDmPeerUid(targets: readonly string[], ctx: ToolExecutionContext): string | null {
+  const senderUid = ctx.userId;
+  if (!senderUid || !ctx.schoolId) return null;
+  const recipients = Array.from(new Set(targets.filter((target) => target !== senderUid)));
+  if (recipients.length !== 1) return null;
+  const peer = recipients[0];
+  if (![senderUid, ctx.schoolId, peer].every((part) => DM_ID_PART.test(part))) return null;
+  if (SCHOOL_NUMBER_LIKE.test(peer)) return null;
+  return peer;
+}
+
 //   接受 canonical { text, targets, conversationId } 與 legacy { content, peerId,
 //   recipientId, conversationId } 兩種欄位，避免 AI 用舊名打到 registry 時被擋。
 async function sendMessageHandler(
@@ -1283,8 +1303,34 @@ async function sendMessageHandler(
           true,
         );
       }
-      const convo = await ds.createConversation([ctx.userId!, ...targets], ctx.schoolId);
-      conversationId = convo.id;
+      const peerUid = singleDmPeerUid(targets, ctx);
+      if (peerUid) {
+        // 同一對使用者固定用同一份一對一對話（與聊天畫面相同的 ID），不再每次另開一份。
+        const convo = await ds.createConversation(
+          [ctx.userId!, peerUid],
+          ctx.schoolId,
+          deriveDmConversationId(ctx.schoolId, ctx.userId!, peerUid),
+        );
+        // 這個 ID 的文件可能早就存在，成員不一定是這兩個人；不是剛好這兩位就不送。
+        const members: unknown[] = Array.isArray(convo?.memberIds) ? convo.memberIds : [];
+        if (
+          !convo?.id ||
+          members.length !== 2 ||
+          !members.includes(ctx.userId) ||
+          !members.includes(peerUid)
+        ) {
+          return makeFailure(
+            'send_message',
+            'execution_failed',
+            '無法確認這段一對一對話的成員，訊息沒有送出。',
+            { isWrite: true },
+          );
+        }
+        conversationId = convo.id;
+      } else {
+        const convo = await ds.createConversation([ctx.userId!, ...targets], ctx.schoolId);
+        conversationId = convo.id;
+      }
     }
 
     const msg = await ds.sendMessage({
