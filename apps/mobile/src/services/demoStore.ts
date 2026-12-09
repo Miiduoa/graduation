@@ -1,9 +1,9 @@
 /**
  * apps/mobile/src/services/demoStore.ts —
- * Mobile 版的跨角色動作關聯狀態管理（對應 apps/web/src/lib/demoStore.ts）。
+ * Mobile 版的跨角色動作關聯狀態管理。
  *
- * 與 web 版同樣以「動作 → 寫 store → 切角色看到結果」為核心，但底層
- * 改用 AsyncStorage（無 window）+ 簡單 subscriber pattern 通知 React 重渲染。
+ * 以「動作 → 寫 store → 切角色看到結果」為核心，底層用 AsyncStorage
+ * 加上簡單的 subscriber pattern 通知 React 重渲染。
  *
  * 範圍：覆蓋核心 7 條動作鏈
  *   1. requestLeave / decideLeave
