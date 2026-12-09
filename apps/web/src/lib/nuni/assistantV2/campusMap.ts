@@ -115,7 +115,9 @@ export function campusMapMatchDetails(
   publicNameLocations: readonly CampusMapPlaceLike[] = [location],
 ): CampusMapMatchDetails | null {
   if (campusPlaceNameMatchesQuery(location.name, query)) return { match: 'place', matchKind: 'primary' };
-  const room = resolveCampusClassroom({ schoolId, query, locations: [location], publicNameLocations });
+  const room = resolveCampusClassroom({
+    schoolId, query, locations: [location], publicNameLocations, intent: 'public-search',
+  });
   if (room.matchKind) return { match: 'building', matchKind: room.matchKind };
   return locationMatchesSearch(location, query) ? { match: 'search' } : null;
 }
