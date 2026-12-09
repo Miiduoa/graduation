@@ -79,6 +79,67 @@ describe('fetchWithPerformance', () => {
     },
   );
 
+  it.each(['performance', 'data'] as const)(
+    'retires in-flight HTTP telemetry when %s consent changes',
+    async (setting) => {
+      const metric = mockMetric();
+      const response = responseWithLength('1024');
+      let complete!: (value: typeof response) => void;
+      mockFetch.mockReturnValueOnce(new Promise<typeof response>((resolve) => {
+        complete = resolve;
+      }));
+      const request = fetchWithPerformance('https://example.test/private');
+      if (setting === 'performance') {
+        performance.setPerformanceCollectionEnabled(false);
+        performance.setPerformanceCollectionEnabled(true);
+      } else {
+        performance.setDataCollectionEnabled(false);
+      }
+      complete(response);
+      await expect(request).resolves.toBe(response);
+      expect(response.headers.get).not.toHaveBeenCalled();
+      expect(metric.setHttpResponseCode).not.toHaveBeenCalled();
+      expect(metric.stop).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not inspect a transport error after its consent epoch is retired', async () => {
+    const metric = mockMetric();
+    const error = new Error('network unavailable');
+    const readName = jest.fn(() => 'TypeError');
+    Object.defineProperty(error, 'name', { get: readName });
+    let rejectFetch!: (reason: unknown) => void;
+    mockFetch.mockReturnValueOnce(new Promise<Response>((_, reject) => {
+      rejectFetch = reject;
+    }));
+    const request = fetchWithPerformance('https://example.test/private');
+    performance.setDataCollectionEnabled(false);
+    performance.setDataCollectionEnabled(true);
+    rejectFetch(error);
+    await expect(request).rejects.toBe(error);
+    expect(readName).not.toHaveBeenCalled();
+    expect(metric.putAttribute).not.toHaveBeenCalledWith('transport_error', 'true');
+    expect(metric.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not annotate a retired metric when delayed startup completes', async () => {
+    const metric = mockMetric();
+    let finishStart!: () => void;
+    metric.start.mockReturnValue(new Promise<void>((resolve) => {
+      finishStart = resolve;
+    }));
+    const response = responseWithLength('1024');
+    await expect(fetchWithPerformance('https://example.test/private')).resolves.toBe(response);
+    performance.setDataCollectionEnabled(false);
+    performance.setDataCollectionEnabled(true);
+    finishStart();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(metric.setHttpResponseCode).not.toHaveBeenCalled();
+    expect(metric.setResponseContentType).not.toHaveBeenCalled();
+    expect(metric.stop).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['', 0],
     ['abc', 3],
@@ -553,6 +614,44 @@ describe('performance collection privacy', () => {
     expect(performance.getDataStore().getTraces()).toHaveLength(1);
     expect(performance.getDataStore().getHttpMetrics()).toHaveLength(1);
   });
+
+  it.each(['performance', 'data'] as const)(
+    'does not inspect retired sync or async trace errors after %s consent changes',
+    async (setting) => {
+      const readName = jest.fn(() => 'TypeError');
+      const error = new Error('original failure');
+      Object.defineProperty(error, 'name', { get: readName });
+      const retire = () => {
+        const setEnabled = setting === 'performance'
+          ? performance.setPerformanceCollectionEnabled.bind(performance)
+          : performance.setDataCollectionEnabled.bind(performance);
+        setEnabled(false);
+        setEnabled(true);
+      };
+      let rejectWork!: (reason: unknown) => void;
+      const pending = performance.measureAsync('retired-async', () =>
+        new Promise<never>((_, reject) => { rejectWork = reject; }),
+      );
+      retire();
+      rejectWork(error);
+      // Compare identity without inspecting the error through a matcher.
+      expect(await pending.catch((reason) => reason === error)).toBe(true);
+      let caught: unknown;
+      try {
+        performance.measure('retired-sync', () => {
+          retire();
+          throw error;
+        });
+      } catch (reason) {
+        caught = reason;
+      }
+      expect(caught === error).toBe(true);
+      expect(readName).not.toHaveBeenCalled();
+      expect(performance.getDataStore().getTraces()).toHaveLength(0);
+      performance.measure('fresh', () => 42);
+      expect(performance.getDataStore().getTraces()).toHaveLength(1);
+    },
+  );
 
   it('records only the error category while preserving the original sync and async errors', async () => {
     const error = new TypeError('private student-123?token=secret');
