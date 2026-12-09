@@ -1,7 +1,7 @@
 # Isolated CPU training environment only; never install in the Web runtime.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.15.0+cpu
-transformers==5.25.1
+transformers==5.26.0
 peft==0.22.0
 tokenizers==0.23.3
 safetensors==0.8.0
