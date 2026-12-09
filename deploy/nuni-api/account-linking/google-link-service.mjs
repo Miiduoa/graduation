@@ -1,5 +1,6 @@
 // Isolated candidate; do not register production routes until issuer and integration gates are satisfied.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { trustedPlatformEntryCredential as trustedCredential } from "./platform-entry-credential.mjs";
 const nodeCrypto = Object.freeze({
   hash: value => createHash("sha256").update(value).digest("hex"),
   token: () => randomBytes(32).toString("base64url"),
@@ -35,7 +36,7 @@ export function createGoogleLinkService({ db, verifier, crypto = nodeCrypto }) {
     const credential = await tx.query(`/* link:credential */
       SELECT id,method,provider_issuer,provider_subject,state,verified_at FROM platform_account_credentials
       WHERE id=$1 AND platform_account_id=$2 AND state='active' FOR SHARE`, [actor.credentialId, actor.platformAccountId]);
-    // No school password, QA, or operator credential can become a platform login proof by this candidate.
+    // Only an already verified consumer or pinned campus credential proves account ownership.
     if (credential.rows.length !== 1 || !trustedCredential(credential.rows[0])) invalid();
     const session = await tx.query(`/* link:session */ SELECT token_sha256 FROM platform_account_sessions
       WHERE token_sha256=$1 AND platform_account_id=$2 AND credential_id=$3
@@ -74,15 +75,6 @@ export function createGoogleLinkService({ db, verifier, crypto = nodeCrypto }) {
     if (row.rows.length !== 1) invalid();
     return args;
   }
-  function trustedCredential(row) {
-    const expectedIssuer = row?.method === "google" ? issuer :
-      row?.method === "apple" ? "https://appleid.apple.com" : null;
-    return expectedIssuer !== null && row.provider_issuer === expectedIssuer &&
-      row.state === "active" && row.verified_at != null &&
-      typeof row.provider_subject === "string" && row.provider_subject.length > 0 &&
-      row.provider_subject.length <= 255 && row.provider_subject.trim() === row.provider_subject &&
-      !/[\u0000-\u001f\u007f]/u.test(row.provider_subject);
-  }
   return {
     async status(rawActor) {
       const actor = actorShape(rawActor);
@@ -106,14 +98,14 @@ export function createGoogleLinkService({ db, verifier, crypto = nodeCrypto }) {
         // Include inactive rows: their existence prevents a replacement through the link service.
         const credentials = await tx.query(`/* link:status-methods */
           SELECT id,method,provider_issuer,provider_subject,state,verified_at FROM platform_account_credentials
-          WHERE platform_account_id=$1 AND method IN ('google','apple') ORDER BY method,id LIMIT 17 FOR SHARE`,
+          WHERE platform_account_id=$1 AND method IN ('google','apple','tronclass') ORDER BY method,id LIMIT 17 FOR SHARE`,
           [actor.platformAccountId]);
         const rows = credentials.rows;
         // Bounded inventory must not present a truncated or ambiguous account as linkable.
         if (rows.length >= 17) unavailable();
         const google = rows.filter(row => row.method === "google");
         const linked = google.length === 1 && trustedCredential(google[0]);
-        const methods = ["google", "apple"].filter(method =>
+        const methods = ["google", "apple", "tronclass"].filter(method =>
           rows.some(row => row.method === method && trustedCredential(row)));
         // A current verified credential must be present in the inventory under the same account.
         // A malformed/ambiguous Google history can still be viewed, but never linked again here.
