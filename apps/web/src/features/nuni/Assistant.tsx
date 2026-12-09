@@ -36,6 +36,9 @@ import {
   isAssistantFollowthroughQuestion,
 } from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
+import { agentChatDefersToConversation, agentChatForgetTargets, agentChatRoute } from '@/components/agentPerception/chatRoute';
+import { AssistantPerceptionReply } from './assistant/AssistantPerceptionReply';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
@@ -494,6 +497,9 @@ function V2Conversation({
   initialTaskProfile?: AssistantRoleProfileId;
 }) {
   const followthrough = useOptionalAssistantFollowthrough({ context, accountId, schoolId });
+  const perception = useOptionalAgentPerception();
+  // Device memories the user took back from a receipt in this conversation.
+  const [forgottenMemories, setForgottenMemories] = useState<ReadonlySet<string>>(() => new Set());
   const conversation = useRef(crypto.randomUUID());
   const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
   const [consent, setConsent] = useState(false);
@@ -551,6 +557,43 @@ function V2Conversation({
   );
   const journalScope = { ...localScope, context };
   const active = () => !!controller.current && !controller.current.signal.aborted;
+  /** What this device can do with the sentence by itself: carry out an instruction, or answer from what it noticed. */
+  const deviceRoute = (text: string) => agentChatRoute(perception, text);
+  /** Appends the device's own answer as a turn. It is read from this browser and sent nowhere. */
+  async function deviceReply(current: string, note = ''): Promise<'done' | 'stale' | 'empty'> {
+    const scope = controller.current;
+    const reply = perception ? await perception.ask(current).catch(() => null) : null;
+    if (!active() || controller.current !== scope) return 'stale';
+    if (!reply?.text) return 'empty';
+    setTurns(previous => [...previous, { question: current, taskProfile,
+      reply: { answer: note ? note + '\n' + reply.text : reply.text, steps: [], cards: [], dataRead: true },
+      perception: { links: reply.links, suggestions: reply.suggestions, basis: reply.basis,
+        saved: reply.saved.map(memory => ({ id: memory.id, text: memory.text })) } }]);
+    setRecoverableQuestion(previous => previous === current ? '' : previous);
+    return 'done';
+  }
+  async function answerOnDevice(current: string, keepDraft = false) {
+    if (busy.current || !active()) return;
+    busy.current = true;
+    setPendingAction('ask');
+    setPending(true);
+    setError('');
+    if (!keepDraft) setQuestion('');
+    try {
+      if (await deviceReply(current) === 'empty') {
+        setError('這台裝置上的留意紀錄目前讀不到，請再試一次。');
+        if (!keepDraft) setRecoverableQuestion(current);
+      }
+    } finally {
+      busy.current = false;
+      if (active()) setPending(false);
+    }
+  }
+  /** A follow-up offered under a device answer: answered right away when the device can, otherwise left in the composer. */
+  function askSuggested(phrase: string) {
+    if (deviceRoute(phrase)) void answerOnDevice(phrase, true);
+    else setQuestion(phrase);
+  }
   function setAction(card: V2Card, value: V2ActionState) {
     if (!active()) return;
     actionStates.current = { ...actionStates.current, [card.mutationId]: value };
@@ -1178,7 +1221,7 @@ function V2Conversation({
    */
   async function askQuestion() {
     const current = question.trim();
-    if (parseAgentAwarenessIntent(current)) return ask();
+    if (parseAgentAwarenessIntent(current) || deviceRoute(current) === 'instruction') return ask();
     const clauses =
       taskProfile === 'student' && current && !busy.current
         ? tronClassCompoundClauses(current)
@@ -1224,7 +1267,16 @@ function V2Conversation({
       ((selection || tronClassSelection) && taskProfile !== 'student')
     )
       return;
-    if (!selection && !tronClassSelection && parseAgentAwarenessIntent(current)) {
+    // Whatever is said next closes a question the device left open ("要什麼時候提醒你？"), unless it answers it.
+    perception?.heard(current);
+    const awareness = !selection && !tronClassSelection ? parseAgentAwarenessIntent(current) : null;
+    // "What needs my attention" is answered from what this device already sees. The account
+    // brief stays in use wherever the device has nothing to say about the sentence.
+    if (awareness?.kind === 'briefing' && perception?.enabled && deviceRoute(current)) {
+      await answerOnDevice(current);
+      return;
+    }
+    if (awareness) {
       if (!active()) return;
       busy.current = true;
       const pendingAsk = new AbortController();
@@ -1244,23 +1296,70 @@ function V2Conversation({
           pendingAsk.signal,
         );
         if (pendingAsk.signal.aborted || scopeSignal.aborted || !answer) return;
+        // The account's memory and this device's own notes are two stores: a question about,
+        // or a clean-up of, "everything you remember" covers both.
+        const deviceMemories = perception?.state?.memories ?? [];
+        let text = answer;
+        if (awareness.kind === 'memories' && deviceMemories.length)
+          text +=
+            '\n\n這台裝置另外記下的（不會同步到其他裝置）：\n' +
+            deviceMemories
+              .slice(-20)
+              .map((memory) => '• ' + memory.text)
+              .join('\n');
+        if (awareness.kind === 'clear-memory' && deviceMemories.length) {
+          perception?.forget('all');
+          text += '\n這台裝置上記下的也一併清除了。';
+        }
+        // "忘記：…" also reaches the copy this device keeps of the same thing, and only says so when there is one.
+        const named = awareness.kind === 'forget' && perception ? agentChatForgetTargets(perception, current) : null;
+        if (named?.forget.length) {
+          perception?.forget(named.forget.map((memory) => memory.id));
+          text +=
+            '\n這台裝置上記下的' +
+            named.forget.map((memory) => '「' + memory.text + '」').join('、') +
+            '已經忘掉了。';
+        } else if (named?.unsure.length) {
+          text +=
+            '\n這台裝置上記下的內容有 ' +
+            named.unsure.length +
+            ' 筆相近（' +
+            named.unsure
+              .slice(0, 5)
+              .map((memory) => '「' + memory.text + '」')
+              .join('、') +
+            (named.unsure.length > 5 ? '等' : '') +
+            '），沒有刪除；要刪的話，請說出其中一筆的完整內容。';
+        }
         setTurns((previous) => [
           ...previous,
           {
             question: current,
             taskProfile,
-            reply: { answer, steps: [], cards: [], dataRead: true },
+            reply: { answer: text, steps: [], cards: [], dataRead: true },
           },
         ]);
         setRecoverableQuestion((previous) => (previous === current ? '' : previous));
       } catch (error) {
         if (!scopeSignal.aborted) {
-          setError(
-            pendingAsk.signal.aborted
-              ? '已停止這次查詢；若剛剛送出記憶變更，請先查看最新記憶確認結果。'
-              : agentAwarenessErrorMessage(error),
-          );
-          setRecoverableQuestion(current);
+          // The account side cannot be reached: do what this device can do alone and say so,
+          // rather than leave the request undone. Editing an account memory has no device counterpart.
+          const handled =
+            !pendingAsk.signal.aborted &&
+            awareness.kind !== 'update-memory' &&
+            deviceRoute(current) !== null &&
+            (await deviceReply(
+              current,
+              '帳號端目前連不上，帳號記憶沒有變動；以下是這台裝置上的結果。',
+            )) === 'done';
+          if (!handled && !scopeSignal.aborted) {
+            setError(
+              pendingAsk.signal.aborted
+                ? '已停止這次查詢；若剛剛送出記憶變更，請先查看最新記憶確認結果。'
+                : agentAwarenessErrorMessage(error),
+            );
+            setRecoverableQuestion(current);
+          }
         }
       } finally {
         scopeSignal.removeEventListener('abort', abort);
@@ -1271,6 +1370,37 @@ function V2Conversation({
           setPending(false);
         }
       }
+      return;
+    }
+    // An instruction to the assistant itself ("提醒我…", "幫我留意…", "記住…") is carried out on this
+    // device before a data route can read it as a question about coursework or the calendar.
+    if (
+      !selection &&
+      !tronClassSelection &&
+      deviceRoute(current) === 'instruction' &&
+      !accountDemoAssistantIntent(current) &&
+      !parseCampusMapCommand(current) &&
+      !parseCampusEventCommand(current) &&
+      !isAssistantTaskRetryQuestion(current) &&
+      parseAssistantFoodPickupIntent(current) === null
+    ) {
+      await answerOnDevice(current);
+      return;
+    }
+    // Finding time and ordering work are given to the cloud conversation first. Without it, only the
+    // student routes below fall back to the device; for any other profile the device answers here,
+    // rather than leaving the sentence unanswered or giving the generic role guide.
+    if (
+      !selection &&
+      !tronClassSelection &&
+      (!consent || !ready) &&
+      taskProfile !== 'student' &&
+      agentChatDefersToConversation(perception, current) &&
+      !accountDemoAssistantIntent(current) &&
+      !parseCampusMapCommand(current) &&
+      !parseCampusEventCommand(current)
+    ) {
+      await answerOnDevice(current);
       return;
     }
     const sourceKind =
@@ -1554,6 +1684,26 @@ function V2Conversation({
       !tronClass &&
       !studySelection &&
       isAssistantFollowthroughQuestion(current);
+    // Nothing else claims the sentence: answer from what this device has noticed when it has
+    // really read the sources involved, or when no cloud answer is possible anyway.
+    if (
+      taskProfile === 'student' &&
+      !selection &&
+      !tronClassSelection &&
+      !tronClass &&
+      !publicCompound &&
+      !publicCourseIntent &&
+      !personalRead &&
+      !studySelection &&
+      !foodPickup &&
+      !roleBriefing &&
+      !followthroughRead &&
+      deviceRoute(current) === 'read' &&
+      (!consent || !ready || perception?.grounded(current))
+    ) {
+      await answerOnDevice(current);
+      return;
+    }
     if (
       (!consent || !ready) &&
       !tronClass &&
@@ -1770,7 +1920,17 @@ function V2Conversation({
         // Nothing to answer from the read alone; any cloud answer is the next phase.
         setPendingAction('ask');
       }
-      if ((!ready || !consent) && !studySelection && !foodPickup && !roleBriefing) return;
+      if ((!ready || !consent) && !studySelection && !foodPickup && !roleBriefing) {
+        // The live reader had nothing to give: what this device noticed may still answer it.
+        if (
+          taskProfile === 'student' &&
+          !selection &&
+          !tronClassSelection &&
+          deviceRoute(current) === 'read'
+        )
+          await deviceReply(current);
+        return;
+      }
       const history =
         studySelection || foodPickup || roleBriefing
           ? []
@@ -1797,6 +1957,11 @@ function V2Conversation({
                 },
               ]);
       const studyTarget = studySelection ? courseworkStudyTarget(studySelection) : undefined;
+      // With consent, the model also gets this device's short picture of the user's moment, as quoted data.
+      const situation =
+        consent && perception?.enabled && !studySelection && !foodPickup && !roleBriefing
+          ? perception.situation()
+          : '';
       let reply = await send(
         'ask',
         {
@@ -1806,6 +1971,7 @@ function V2Conversation({
           taskProfile,
           routeToken: routeToken.current,
           ...(studyTarget ? { studyTarget } : {}),
+          ...(situation ? { situation } : {}),
         },
         pendingAsk.signal,
       );
@@ -1821,6 +1987,7 @@ function V2Conversation({
             taskProfile,
             routeToken: routeToken.current,
             ...(studyTarget ? { studyTarget } : {}),
+            ...(situation ? { situation } : {}),
           },
           pendingAsk.signal,
         );
@@ -1863,9 +2030,34 @@ function V2Conversation({
             setAction(card, { status: 'superseded' });
         }
       }
+      // What the sentence says about the user is noted on this device, with a receipt that can take it back.
+      const learned =
+        consent &&
+        !selection &&
+        !tronClassSelection &&
+        !studySelection &&
+        !foodPickup &&
+        !roleBriefing
+          ? perception?.learn(current) ?? []
+          : [];
       setTurns((t) => [
         ...t,
-        { question: current, reply, taskProfile, conversationId: conversation.current },
+        {
+          question: current,
+          reply,
+          taskProfile,
+          conversationId: conversation.current,
+          ...(learned.length
+            ? {
+                perception: {
+                  links: [],
+                  suggestions: [],
+                  basis: '',
+                  saved: learned.map((memory) => ({ id: memory.id, text: memory.text })),
+                },
+              }
+            : {}),
+        },
       ]);
       setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
@@ -2158,6 +2350,10 @@ function V2Conversation({
     if (!revisionConsent.current)
       return { ok: false, message: '舊提議已撤銷；模型同意已關閉，這次沒有送出新的預覽要求。' };
 
+    // Something was said to the conversation: a question this device left open ("要什麼時候提醒你？") is
+    // closed by it, so that a time typed later is not taken for its answer. The whole request is what was
+    // said: "改到明天九點" alone would read as that answer, and it was typed about the plan.
+    perception?.heard(current);
     busy.current = true;
     setPending(true);
     setError('');
@@ -2724,6 +2920,40 @@ function V2Conversation({
         onCancel={(turn, index) => void cancel(turn, index)}
         onReconcile={(card) => void reconcile(card)}
         demoScope={{ context, accountId, schoolId }}
+        deviceAnswerable={(text) => {
+          const route = deviceRoute(text);
+          return (
+            route === 'instruction' ||
+            (route === 'read' &&
+              (taskProfile === 'student' || agentChatDefersToConversation(perception, text)))
+          );
+        }}
+        deviceSituationShared={!!perception?.enabled}
+        renderPerception={(turn) => {
+          if (!turn.perception) return null;
+          const saved = turn.perception.saved.filter((memory) => !forgottenMemories.has(memory.id));
+          return (
+            <AssistantPerceptionReply
+              perception={{
+                ...turn.perception,
+                saved,
+                ...(saved.length < turn.perception.saved.length ? { undone: true as const } : {}),
+              }}
+              disabled={pending}
+              onSuggest={turn === turns.at(-1) ? askSuggested : undefined}
+              onUndo={
+                perception && saved.length
+                  ? () => {
+                      perception.forget(saved.map((memory) => memory.id));
+                      setForgottenMemories(
+                        (previous) => new Set([...previous, ...saved.map((memory) => memory.id)]),
+                      );
+                    }
+                  : undefined
+              }
+            />
+          );
+        }}
         renderTronClass={(turn) =>
           taskProfile === 'student' && turn.tronClass ? (
             <AssistantTronClassResult

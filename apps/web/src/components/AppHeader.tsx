@@ -29,6 +29,7 @@ import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 
 const CampusAssistantEntry = lazy(async () => ({
@@ -54,6 +55,7 @@ type AssistantPanelState = {
 
 function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
   const workspace = useOptionalAssistantWorkspace();
+  const noticedCount = useOptionalAgentPerception()?.badgeCount ?? 0;
   const pathname = usePathname();
   const params = useSearchParams();
   const hash = useLocationHash();
@@ -270,6 +272,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             type="button"
             className={headerStyles.voiceTrigger}
             aria-label="開啟校園助理"
+            aria-describedby={noticedCount > 0 ? 'campus-assistant-noticed-count' : undefined}
             data-assistant-workspace-trigger={workspace ? true : undefined}
             aria-controls={
               workspace
@@ -293,6 +296,12 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           >
             <CampusIcon name="social" size={18} />
             <span>{workspace?.hasStarted ? '接續任務' : '問 nuni'}</span>
+            {noticedCount > 0 && (
+              <small id="campus-assistant-noticed-count" className={headerStyles.noticedCount}>
+                <b aria-hidden="true">{noticedCount > 9 ? '9+' : noticedCount}</b>
+                <i>助理注意到 {noticedCount} 件新的事</i>
+              </small>
+            )}
           </button>
           {user || nuni.session || nuni.pendingLogout ? (
             <details

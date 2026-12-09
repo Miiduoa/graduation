@@ -262,6 +262,9 @@ export function AssistantThread({
   renderPlanRevision,
   renderPlanComparison,
   renderTronClass,
+  renderPerception,
+  deviceAnswerable,
+  deviceSituationShared = false,
   allowBatchConfirmation,
   preferredWorkContext,
 }: {
@@ -300,6 +303,12 @@ export function AssistantThread({
   renderPlanRevision?: (turn: V2Turn) => ReactNode;
   renderPlanComparison?: (turn: V2Turn) => ReactNode;
   renderTronClass?: (turn: V2Turn) => ReactNode;
+  /** Extras of a turn the assistant answered from this device. */
+  renderPerception?: (turn: V2Turn) => ReactNode;
+  /** Sentences this device can answer or carry out by itself, with no consent or cloud needed. */
+  deviceAnswerable?: (question: string) => boolean;
+  /** The device's short summary of the user's situation goes along with a consented cloud answer. */
+  deviceSituationShared?: boolean;
   allowBatchConfirmation?: (turn: V2Turn) => boolean;
   /** Display preference from an already-loaded workspace, never authorization. */
   preferredWorkContext?: AssistantWorkContext;
@@ -543,6 +552,7 @@ export function AssistantThread({
   // answered by its own planner, so cloud consent cannot unlock it.
   const directRoute =
     parseAgentAwarenessIntent(question) !== null ||
+    deviceAnswerable?.(question) === true ||
     (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
     (!!demoScope && !!accountDemoAssistantIntent(question)) ||
     !!readRoute.roleGuide ||
@@ -671,7 +681,7 @@ export function AssistantThread({
   }
   const consentDescription = (
     <>
-      同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要傳送
+      同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要{deviceSituationShared ? '，以及這台裝置整理的目前處境摘要（下一堂課、近期待繳、你設定的提醒與記下的偏好）' : ''}傳送
       Groq
       {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
     </>
@@ -993,6 +1003,7 @@ export function AssistantThread({
                     <ReplyBody reply={turn.reply} />
                   )}
                   {renderTronClass?.(turn)}
+                  {renderPerception?.(turn)}
                   {turn.reply.roleGuide && turn.reply.serviceIds && (
                     <AssistantServiceLinks
                       serviceIds={turn.reply.serviceIds}

@@ -98,7 +98,9 @@ export function AssistantWorkspaceEntry({
       ? studentStarters(workflow.suggestions, signals)
       : workflow.suggestions.slice(0, 3);
   const open = () => {
-    if (!workspace.paused) workspace.openWorkspace({ workContext: preferredWorkContext });
+    // A draft already written means the person came to type it, not to read what was noticed.
+    if (!workspace.paused) workspace.openWorkspace({ workContext: preferredWorkContext,
+      ...(workspace.draft.trim() ? { toType: true } : {}) });
   };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
   useEffect(() => {

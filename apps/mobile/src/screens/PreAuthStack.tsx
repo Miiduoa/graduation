@@ -210,6 +210,11 @@ export function PreAuthStack() {
         options={{ title: '課表助理', headerShown: false }}
       />
       <Stack.Screen
+        name="AgentPerceptionSettings"
+        getComponent={() => require('./AgentPerceptionSettingsScreen').AgentPerceptionSettingsScreen}
+        options={{ title: 'nuni 注意到', headerShown: false }}
+      />
+      <Stack.Screen
         name="PersonalImport"
         component={PersonalImportScreen}
         options={{ title: '匯入我的資料' }}

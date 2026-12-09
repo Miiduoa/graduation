@@ -36,7 +36,11 @@ export interface AssistantWorkspace {
   paused: boolean;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
-  openWorkspace(options?: { workContext?: AssistantWorkContext }): void;
+  /**
+   * `toType`: the person opens it to type (for example with a draft already written), so the
+   * typing field gets focus even when there are noticed items to read.
+   */
+  openWorkspace(options?: { workContext?: AssistantWorkContext; toType?: boolean }): void;
   /** Explicit entry only; never sends a request or silently replaces a draft. */
   requestEntry(entry: AssistantWorkspaceEntryRequest): boolean;
   minimize(restoreFocus?: boolean): void;

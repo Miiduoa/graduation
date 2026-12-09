@@ -152,6 +152,7 @@ function TodayConversation({
 export function TodayCampusEntry({
   active = true,
   focusRequest = 0,
+  quietFocus = false,
   returnAnchor = 'today-voice-entry',
   preferredWorkContext,
   onNavigate,
@@ -164,6 +165,8 @@ export function TodayCampusEntry({
   paused?: boolean;
   active?: boolean;
   focusRequest?: number;
+  /** Take focus where the field is, without scrolling its container to it. */
+  quietFocus?: boolean;
   returnAnchor?: 'today-voice-entry' | 'campus-assistant-entry';
 } = {}) {
   const entry = useRef<HTMLDivElement>(null);
@@ -202,7 +205,7 @@ export function TodayCampusEntry({
       if (!field) return;
       field.focus({ preventScroll: true });
       completedFocusRequest.current = focusRequest;
-      field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      if (!quietFocus) field.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       observer.disconnect();
     }
     const observer = new MutationObserver(focusInput);
@@ -214,6 +217,8 @@ export function TodayCampusEntry({
     });
     focusInput();
     return () => observer.disconnect();
+    // `quietFocus` belongs to the request it arrives with; alone it asks for nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, paused, focusRequest]);
   return (
     <div ref={entry}>
