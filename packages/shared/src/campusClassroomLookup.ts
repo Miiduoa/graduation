@@ -389,13 +389,35 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     // Cross-referenced building lookup only; no entrance or access claim.
     '計107', '計201', '計203', '計205', '計206', '計208',
     '計301', '計303', '計306', '計308', '計310',
+    // General Affairs venue directory (checked 2026-12-07):
+    // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
+    '任垣樓電腦教室', '任垣樓 電腦教室',
+    // Official venue equipment list, 2026-09-02, p.3 (see above).
+    '任垣樓視聽教室', '任垣樓 視聽教室', '任垣樓語言教室', '任垣樓 語言教室', '任垣藝廊',
   ]],
   ['pu-boduo', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '伯鐸215多功能教室', '伯鐸樓215多功能教室', '伯鐸336外語創新學習未來教室', '伯鐸樓336外語創新學習未來教室',
     '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
     '伯鐸樓101小劇場', '伯鐸樓 101 小劇場',
+    // Chinese Literature department teaching rooms (checked 2026-12-08):
+    // https://c088.pu.edu.tw/p/412-1158-699.php
+    // Match building-qualified exact room labels; the destination is the existing outdoor POI.
+    '伯鐸樓121視聽專業階梯教室', '伯鐸樓 121 視聽專業階梯教室',
+    '伯鐸樓122書法專業教室', '伯鐸樓 122 書法專業教室',
+    '伯鐸樓132多功能學習教室', '伯鐸樓 132 多功能學習教室',
+    '伯鐸樓331專業錄音室', '伯鐸樓 331 專業錄音室',
+    '伯鐸樓433研究生教室暨研討室', '伯鐸樓 433 研究生教室暨研討室',
+    '伯鐸樓227多功能專業教室', '伯鐸樓 227 多功能專業教室',
   ]],
   ['pu-zhugu', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '主顧430 iConnect Hub智鏈樞紐中心', '主顧樓430 iConnect Hub 智鏈樞紐中心', '主顧430 iConnect Hub 智鏈樞紐中心',
     '主顧樓115演講廳', '主顧樓 115 演講廳',
+    // Official venue equipment list, 2026-09-02, p.3.
+    '主顧樓電腦教室', '主顧樓 電腦教室',
     // OITS hardware list explicitly uses these shortened classroom codes:
     // https://oits.pu.edu.tw/p/406-1002-2653,r207.php?Lang=zh-tw
     // The booking list uses 主顧316 etc.; existing full-name matching remains.
@@ -410,12 +432,57 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '資訊安全與網路管理實驗室', '資訊安全與網路管理實驗室(主顧411)',
     '多媒體技術與應用實驗室', '多媒體技術與應用實驗室(主顧413)',
     '人工智慧應用實驗室', '人工智慧應用實驗室(主顧415)',
+    // CSIE current lab directory: https://csie.pu.edu.tw/p/412-1110-3024.php?Lang=zh-tw
+    // Building corroboration by explicit room number in the department's older directory:
+    // https://csie.pu.edu.tw/p/404-1110-13817.php?Lang=zh-tw (both checked 2026-12-07).
+    // Use current titles, not superseded lab names; outdoor hall only, no access or floor claim.
+    '資工系專業教室', '307-資工系專業教室',
+    '數位晶片設計實驗室', '504-數位晶片設計實驗室',
+    '計算機硬體與嵌入式系統實驗室', '507-計算機硬體與嵌入式系統實驗室',
+    '高性能人工智慧與網路實驗室', '509-高性能人工智慧與網路實驗室',
+    '演算工程與智慧醫療實驗室', '513-演算工程與智慧醫療實驗室',
+    '智慧系統開發與網路安全實驗室', '517-智慧系統開發與網路安全實驗室',
+    '多媒體與軟體應用實驗室', '519-多媒體與軟體應用實驗室',
   ]],
-  ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
-  ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
-  ['pu-wenxing', ['文興樓一樓會議廳']],
+  ['pu-jingan', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '靜安227智慧大數據人才培育教室', '靜安樓227智慧大數據人才培育教室',
+    '靜安樓101演講廳', '靜安樓 101 演講廳']],
+  ['pu-siyuan', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '思源325普通教室', '思源樓325普通教室',
+    '思源樓113演講廳', '思源樓 113 演講廳']],
+  ['pu-wenxing', [
+    '文興樓一樓會議廳',
+    // Procurement notices explicitly identify BK-203 as Wenxing's second meeting room.
+    // https://pur.pu.edu.tw/p/406-1008-76874%2Cr63.php?Lang=zh-tw
+    // https://pur.pu.edu.tw/p/406-1008-77101%2Cr60.php?Lang=zh-tw (checked 2026-12-08).
+    // Exact venue only: do not generalize BK to unverified room numbers or grant access.
+    'BK-203', 'BK203', '文興樓二樓第二會議室', '文興樓二樓 第二會議室',
+    'BK-203 文興樓二樓 (第二會議室)(大)',
+  ]],
   ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
-  ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
+  // General Affairs venue directory (checked 2026-12-07):
+  // https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
+  // Exact public venue wording only. These resolve to existing outdoor POIs,
+  // not to room coordinates, access permissions, or a verified indoor route.
+  // Additional teaching and sports venues: official venue equipment list,
+  // 2026-09-02, pp.3–4: https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-2.pdf
+  // Building-level lookup only; the document lists restricted venues too.
+  ['pu-zhishan', ['至善樓大禮堂', '至善樓 大禮堂', '至善樓鏡子教室', '至善樓 鏡子教室', '至善樓動靜教室', '至善樓 動靜教室']],
+  ['pu-gym', [
+    '體育館羽球場', '體育館桌球室', '體育館1F健身中心', '體育館 1F 健身中心',
+    '體育館運動資訊中心', '體育館101會議室', '體育館 101 會議室',
+    '體育館飛輪教室', '體育館攀岩場', '體育館3F健身中心', '體育館 3F 健身中心',
+    '體育館舞蹈教室', '體育館籃排球場', '體育館多功能教室',
+  ]],
+  ['pu-fangji', [
+    // 2026 summer works notice; opening/completion unverified. Building lookup only.
+    // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+    '方濟B014永續發展多功能教室', '方濟樓B014永續發展多功能教室',
+    '惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
   // Exact published teaching-space identifiers, not a general G/格 prefix.
   // Food & Nutrition: https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
   // Tourism: https://c050.pu.edu.tw/p/404-1083-4501.php?Lang=zh-tw
@@ -432,9 +499,17 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ]],
 ]);
 
+/** Exact official venue titles may be copied with spaces around a room-code
+ * hyphen or parentheses. Do not drop punctuation or internal title spaces:
+ * a different room number, title, or appended floor still cannot match. */
+function venueComparisonText(value: unknown): string {
+  return comparablePublicName(value).replace(/\s*([()\-])\s*/gu, '$1');
+}
+
 function matchesSourcedProvidenceVenue(query: string, published: CampusMapPlaceLike): boolean {
+  const comparable = venueComparisonText(query);
   return PROVIDENCE_OFFICIAL_VENUE_NAMES.get(published.id)?.some(
-    (name) => comparisonText(name) === query,
+    (name) => venueComparisonText(name) === comparable,
   ) ?? false;
 }
 
@@ -529,11 +604,14 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
   query: rawQuery,
   locations,
   publicNameLocations = locations,
+  intent = 'classroom',
 }: {
   schoolId: string | null | undefined;
   query: unknown;
   locations: readonly T[];
   publicNameLocations?: readonly CampusMapPlaceLike[];
+  /** Public search may retain primary building candidates alongside exact public places. */
+  intent?: 'classroom' | 'public-search';
 }): CampusClassroomResolution<T> {
   const query = normalizeCampusClassroomQuery(rawQuery);
   if (!query) return { query, status: 'empty', matches: [] };
@@ -606,10 +684,11 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // exact-name check while preserving its coordinate check and the original POI.
     const published = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(location.id) : undefined;
     // A filtered 3D point may be stale while the full catalogue has removed
-    // or replaced that same ID. Never route a published alias to the old
-    // marker, even if both coordinates individually pass the source radius.
+    // or replaced that same ID. This applies to imported campus buildings
+    // as well as the bundled Providence catalog: a stale primary match
+    // must not route to a removed or relocated marker either.
     // Compare destination fields, not object identity or descriptive text.
-    if (published && publicNameLocations !== locations) {
+    if (publicNameLocations !== locations) {
       const current = fullCatalogueRows.get(location.id);
       if (!current || current.id !== location.id ||
           current.name !== location.name || current.category !== location.category ||
@@ -669,20 +748,31 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
   }
   const matchKind = primaryMatches.length ? 'primary' : catalogMatches.length ? 'catalog' : 'alias';
   const matches = matchKind === 'primary' ? primaryMatches : matchKind === 'catalog' ? catalogMatches : aliasMatches;
-  if (matches.length === 1 && matchKind !== 'primary') {
+  if (matches.length === 1) {
     const [match] = matches;
-    // A public name can claim the full query even when its place is ineligible
-    // for classroom navigation. Catalog-only names and codes yield to that name.
+    // An inferred room (including a primary building-prefix or verified-code
+    // match) must yield to another exact public name, even a non-classroom POI.
+    // A general public search instead keeps primary candidates so its caller
+    // can show both places as ambiguous, not silently prefer a transit stop.
+    // Catalog/alias fallback vetoes remain identical for both intents.
     const publicNameQuery = comparablePublicName(rawQuery);
+    const inferredDestination = matchKind !== 'primary' ||
+      (intent === 'classroom' && comparablePublicName(match.name) !== publicNameQuery);
+    // A formatting-tolerant venue fallback must not outrank a public POI
+    // whose exact name differs only in the same punctuation spacing.
+    const publishedMatch = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(match.id) : undefined;
+    const isVenueFallback = matchKind === 'alias' && publishedMatch !== undefined &&
+      matchesSourcedProvidenceVenue(comparable, publishedMatch);
     // Only names from the same bound school can veto a classroom fallback.
     // An unreadable public-name batch cannot establish that the alias is unique.
     if (
-      !Array.isArray(publicNameLocations) ||
+      inferredDestination && (!Array.isArray(publicNameLocations) ||
       publicNameLocations.some((location) =>
         location && typeof location === 'object' && location.id !== match.id &&
         isCandidateInSchoolScope(location, school) &&
-        comparablePublicName(location.name) === publicNameQuery
-      )
+        (comparablePublicName(location.name) === publicNameQuery ||
+          (isVenueFallback && venueComparisonText(location.name) === venueComparisonText(rawQuery)))
+      ))
     ) {
       return { query, status: 'unmatched', matches: [] };
     }
