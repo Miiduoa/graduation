@@ -1688,7 +1688,7 @@ async def check_assistant_return_journey(page):
     workspace = page.get_by_role('region', name='校園助理', exact=True)
     await expect(workspace).to_be_visible()
     await expect(page.get_by_role('dialog', name='校園助理', exact=True)).to_have_count(0)
-    field = workspace.get_by_role('searchbox', name='想做什麼？', exact=True)
+    field = workspace.get_by_role('textbox', name='問校園助理', exact=True)
     await expect(field).to_be_focused()
     assert page.url == original, 'Opening the assistant must keep the current task URL'
     await field.fill('明天下課後想去圖書館')
@@ -1698,7 +1698,7 @@ async def check_assistant_return_journey(page):
     await trigger.click()
     await expect(field).to_have_value('明天下課後想去圖書館')
     await expect(finder).to_have_value('借書')
-    login = workspace.get_by_role('link', name='登入後，接著詢問校園助理', exact=True)
+    login = workspace.get_by_role('link', name='登入帳號', exact=True)
     login_href = await login.get_attribute('href')
     login_url = urlparse(login_href)
     login_query = parse_qs(login_url.query)

@@ -17,6 +17,7 @@ import {
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useNuniSession } from '@/features/nuni/Session';
+import { GuideConversation } from '@/features/guide/GuideConversation';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { areFunctionsConfigured } from '@/lib/functionsUrl';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -39,9 +40,6 @@ import {
 
 const NuniConversation = lazy(async () => ({
   default: (await import('@/features/nuni/Assistant')).Conversation,
-}));
-const GuideConversation = lazy(async () => ({
-  default: (await import('@/features/guide/GuideConversation')).GuideConversation,
 }));
 const SchoolConversation = lazy(async () => ({
   default: (await import('@/app/ai-assistant/LegacyAssistant')).AssistantConversation,
@@ -299,11 +297,9 @@ function CampusEntryContent({
   if (campus.status === 'loading') return <p role="status">正在確認瀏覽校園…</p>;
   if (!account) {
     // Visitors get real answers from public campus data; nothing is sent to an account.
-    return (
-      <Suspense fallback={<p role="status">正在開啟校園助理…</p>}>
-        <GuideConversation returnPath={returnPath} inlineDraft={inlineDraft} />
-      </Suspense>
-    );
+    // Keep this import static so the composer exists on the first paint of the
+    // panel: a split chunk leaves the field missing for focus, Escape and a11y.
+    return <GuideConversation returnPath={returnPath} inlineDraft={inlineDraft} />;
   }
   if (campus.status !== 'ready' || !campus.schoolId) {
     const preparedQuestion = inlineDraft?.text.trim();
