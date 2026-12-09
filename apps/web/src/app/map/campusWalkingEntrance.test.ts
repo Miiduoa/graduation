@@ -12,13 +12,14 @@ const origin = { id: 1, lat: 10.001, lng: 20.001, version: 1 };
 const entrance = { id: 2, lat: 10.001, lng: 20.002, version: 1 };
 const destination = { id: 'fixture-building', name: 'Fixture building', category: '教學大樓',
   lat: 10.002, lng: 20.003, building: 'Fixture', floor: '2' };
-const candidates = (tags: Record<string, string> = { entrance: 'main' }) =>
+const candidates = (tags: Record<string, string> = { entrance: 'main' },
+  wayTags: Record<string, string> = {}, originTags: Record<string, string> = {}) =>
   parseCampusWalkingOsmCandidates({
     osm3s: { timestamp_osm_base: '2026-11-24T08:00:00Z' },
     elements: [
-      { ...origin, lon: origin.lng, type: 'node', ...revision },
+      { ...origin, lon: origin.lng, type: 'node', tags: originTags, ...revision },
       { ...entrance, lon: entrance.lng, type: 'node', tags, ...revision },
-      { id: 101, type: 'way', nodes: [1, 2], tags: { highway: 'footway' }, ...revision },
+      { id: 101, type: 'way', nodes: [1, 2], tags: { highway: 'footway', ...wayTags }, ...revision },
     ],
   }, 'fixture', bounds, now)!;
 const review: CampusEntranceReview = { schoolId: 'fixture', destination, entrance,
@@ -185,6 +186,40 @@ describe('reviewed outdoor entrance route handoff', () => {
   });
 
 
+  it('rejects an unset destination marker and malformed display metadata even with a matching entrance review', () => {
+    // Synthetic cross-campus bounds deliberately include (0, 0) to ensure
+    // the missing-fix sentinel is rejected independently of the extent.
+    const extent = { south: -1, north: 11, west: -1, east: 21 };
+    const data = candidates();
+    const resolve = (place: typeof destination) => routeToCampusEntrance(
+      data, 'fixture', extent, 1, place, [{ ...review, destination: place }], [segment], now);
+    const malformed: unknown[] = [
+      { ...destination, lat: 0, lng: 0 },
+      { ...destination, name: ' ' },
+      { ...destination, category: ' ' },
+      { ...destination, building: 12 },
+      { ...destination, floor: null },
+    ];
+    for (const place of malformed) {
+      expect(resolve(place as typeof destination).status).toBe('unverified-entrance');
+    }
+    // Only the pair (0, 0) is the sentinel. Real equator/meridian coordinates
+    // and absent optional metadata must remain usable.
+    for (const place of [
+      { ...destination, lat: 0 },
+      { ...destination, lng: 0 },
+      { ...destination, building: undefined, floor: undefined },
+      destination,
+    ]) {
+      // Widen the helper type for legitimately absent optional fields.
+      const result = routeToCampusEntrance(
+        data, 'fixture', extent, 1, place, [{ ...review, destination: place }], [segment], now);
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') throw new Error('missing route');
+      expect(result.route.nodes.at(-1)?.id).toBe(entrance.id);
+    }
+  });
+
   it('fails closed for malformed entrance catalogue rows without breaking route recovery', () => {
     const data = candidates();
     const result = plan();
@@ -211,6 +246,59 @@ describe('reviewed outdoor entrance route handoff', () => {
     const foreign = { schoolId: 'other', destination: null } as unknown as CampusEntranceReview;
     expect(plan([foreign, review]).status).toBe('ready');
     expect(plan().status).toBe('ready');
+  });
+
+
+  it('keeps water crossings and flood-prone segments out of reviewed outdoor entrance routes', () => {
+    const restricted: Record<string, string>[] = [
+      { ford: 'yes' }, { ford: 'stepping_stones' }, { ford: 'boat' },
+      { flood_prone: 'yes' }, { ford: '' }, { flood_prone: 'unknown' },
+    ];
+    const eligible: Record<string, string>[] = [
+      { ford: 'no' }, { flood_prone: 'no' }, { ford: 'false', flood_prone: '0' },
+      { bridge: 'yes' }, {},
+    ];
+    const route = (data: ReturnType<typeof candidates>) =>
+      routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now);
+    for (const tags of restricted) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, tags)]) {
+        expect(data.graph.edges[0].access).toBe('restricted');
+        expect(route(data).status).toBe('route-unavailable');
+        // Re-evaluate source tags even if a serialized graph lost its restriction.
+        const cached = { ...data, graph: { ...data.graph,
+          edges: data.graph.edges.map(edge => ({ ...edge, access: 'unknown' as const })) } };
+        expect(route(cached).status).toBe('route-unavailable');
+      }
+    }
+    for (const tags of eligible) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, tags)]) {
+        expect(data.graph.edges[0].access).toBe('unknown');
+        expect(route(data).status).toBe('ready');
+      }
+    }
+  });
+
+  it('rejects legacy highway=ford at either endpoint, including cached candidates', () => {
+    const restricted: Record<string, string>[] = [{ highway: 'ford' }, { highway: 'ford', ford: 'no' }];
+    for (const tags of restricted) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, {}, tags)]) {
+        expect(data.graph.edges[0].access).toBe('restricted');
+        expect(routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now).status)
+          .toBe('route-unavailable');
+        const cached = { ...data, graph: { ...data.graph,
+          edges: data.graph.edges.map(edge => ({ ...edge, access: 'unknown' as const })) } };
+        expect(routeToCampusEntrance(cached, 'fixture', bounds, 1, destination, [review], [segment], now).status)
+          .toBe('route-unavailable');
+      }
+    }
+    const eligible: Record<string, string>[] = [{ highway: 'crossing' }, { highway: 'crossing', ford: 'no' }, {}];
+    for (const tags of eligible) {
+      for (const data of [candidates({ entrance: 'main', ...tags }), candidates({ entrance: 'main' }, {}, tags)]) {
+        expect(data.graph.edges[0].access).toBe('unknown');
+        expect(routeToCampusEntrance(data, 'fixture', bounds, 1, destination, [review], [segment], now).status)
+          .toBe('ready');
+      }
+    }
   });
 
   it('requires matching destination identity and a current exact source revision', () => {
