@@ -86,6 +86,7 @@ it('waits for the saved timetable to finish loading before answering a timetable
   personal.manual = timetable;
   view.rerender(<GuideConversation returnPath="/" />);
   await settle();
+  expect(lastTurn().getByText('今天有什麼課', { exact: true })).toBeTruthy();
   expect(lastTurn().getByText('今天有 1 堂課：')).toBeTruthy();
   expect(lastTurn().getByText('資料結構')).toBeTruthy();
   expect(lastTurn().getByText('10:10–12:00 · 主顧樓 301')).toBeTruthy();

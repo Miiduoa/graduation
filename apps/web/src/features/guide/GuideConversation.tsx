@@ -314,7 +314,7 @@ export function GuideConversation({
           <article key={turn.id} data-guide-turn={turn.id} className={styles.turn}>
             <p className={styles.question}>
               <span className={styles.srOnly}>你問：</span>
-              {turn.question}
+              <span>{turn.question}</span>
             </p>
             <div className={styles.answer}>
               {turn.state === 'loading' && <p className={styles.loading} role="status">正在查…</p>}
