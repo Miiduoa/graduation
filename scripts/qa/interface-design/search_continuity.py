@@ -111,9 +111,18 @@ async def check_directory_submit(page, config, report, capture):
         await expect(field).to_have_value('')
         await expect(field).to_be_focused()
         # Rows carry only names: no per-row access captions, visitor checkbox or separate submit button.
+        # Access text stays in .srOnly for the screen reader; it must not paint as grey helper copy.
+        # Playwright treats the 1px clipped box as visible, so exclude .srOnly / sub-pixel boxes.
         assert await form.get_by_role('button', name='查看結果', exact=True).count() == 0
         assert await page.get_by_role('checkbox', name='只看免登入服務', exact=True).count() == 0
-        assert await results.get_by_text('可直接瀏覽', exact=True).count() == 0
+        helpers = results.get_by_text('可直接瀏覽', exact=True)
+        assert await helpers.count() > 0
+        assert await helpers.evaluate_all('''nodes => nodes.every(node => {
+          const style = getComputedStyle(node);
+          if (/srOnly/.test(node.className)) return true;
+          if (style.visibility === 'hidden' || style.display === 'none') return true;
+          return ![...node.getClientRects()].some(box => box.width > 4 && box.height > 4);
+        })''')
 
         sizes = await form.locator('button').evaluate_all('''buttons => buttons.map(button => {
           const box=button.getBoundingClientRect();
