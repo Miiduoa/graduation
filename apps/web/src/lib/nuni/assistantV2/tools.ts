@@ -2,6 +2,8 @@ import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food
 import { operationSignal, withOperationSignal } from './operation';
 import { genericOrderQuestion, informationKinds } from './information';
 import { withoutDeclinedPlanning } from './planningIntent';
+import { parseReadScope, readScopeAllowsTool } from './readScope';
+import { parsePublicLibraryRequest } from './publicLibraryRequest';
 import {
   augmentReadToolSelection,
   augmentToolSelection,
@@ -540,6 +542,8 @@ const diningQuestion = (question: string) => /吃|中午|餐廳|學餐/.test(que
 // over optional context and secondary tools when the eight-tool budget is full.
 function requestedToolDomains(question: string, simulation: boolean, schoolId = ''): [string, string][] {
   question = withoutDeclinedPlanning(question);
+  if (parsePublicLibraryRequest(question, schoolId))
+    return [['圖書館公開服務', 'get_library_catalog'], ['圖書館位置', 'get_campus_map']];
   const connected = connectedServiceReads(question);
   const dedicated = connected.filter(read => dedicatedRead(read.tool));
   if (dedicated.length) {
@@ -596,6 +600,7 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
 // Call only after execution, with successful (including cached) tool steps.
 // Selection alone does not establish coverage; preludes can cover unselected tools.
 export function toolSelectionNotice(question: string, simulation: boolean, completedNames: string[], schoolId = ''): string {
+  const scope = parseReadScope(question);
   const completed = new Set(completedNames);
   // A successful day overview also reads due work and the schedule.
   if (completed.has('get_day_overview')) {
@@ -603,7 +608,8 @@ export function toolSelectionNotice(question: string, simulation: boolean, compl
     completed.add('get_schedule');
   }
   if (completed.has('get_course_work')) completed.add('get_due_work');
-  const deferred = requestedToolDomains(question, simulation, schoolId)
+  const deferred = requestedToolDomains(scope.question, simulation, schoolId)
+    .filter(([, tool]) => readScopeAllowsTool(scope, tool))
     .filter(([, tool]) => !completed.has(tool)).map(([label]) => label);
   return deferred.length
     ? '本輪尚未查詢：' + deferred.join('、') + '。請下一輪分別詢問這些領域。'
@@ -628,24 +634,26 @@ export function campusInfoPrelude(question: string): 'library' | 'directions' | 
   return directions ? 'directions' : library ? 'library' : null;
 }
 export function selectTools(question: string, simulation: boolean, schoolId = ''): string[] {
-  question = withoutDeclinedPlanning(question);
+  const scope = parseReadScope(question);
+  question = withoutDeclinedPlanning(scope.question);
   const existing = selectRuleTools(question, simulation, schoolId);
+  const allowed = (names: string[]) => names.filter(name => readScopeAllowsTool(scope, name));
   // The distilled retrievers only supplement a general selection. Dedicated reads,
   // orders and planning routes keep their curated tool lists.
   if (!existing.includes('get_today_context') || studyPlanSelect(question) ||
       scheduleIntent(question) || personalSlotSelect(question))
-    return existing;
+    return allowed(existing);
   // Include known simulation-only domains in this scope check. A missing live
   // reader (for example notifications) is not an invitation to guess a new domain.
   const requested = requestedToolDomains(question, true, schoolId).map(([, name]) => name);
-  if (requested.includes('get_notifications')) return existing;
+  if (requested.includes('get_notifications')) return allowed(existing);
   // The first retriever keeps its own scope: requests whose rule-routed domains it knows.
   const retrievalTools = new Set<string>(Object.values(TOOL_RETRIEVAL_DOMAINS).flat());
   const inScope = !requested.some((name) => !retrievalTools.has(name));
   // Declined, quoted, impersonation and write requests are not learned personal reads.
   // Keep the original fallback retriever; do not let the v5 router re-serve them.
   if (!withinLearnedReadBoundary(question))
-    return inScope ? augmentToolSelection(question, existing) : existing;
+    return allowed(inScope ? augmentToolSelection(question, existing) : existing);
   const suggested = inScope
     ? augmentReadToolSelection(question, existing).slice(existing.length) : [];
   // One curated list stays without the map reader: a request for a campus lookup (圖書館, 怎麼走 or 地圖)
@@ -655,10 +663,11 @@ export function selectTools(question: string, simulation: boolean, schoolId = ''
   const routed: ToolRouterLabel[] = requested.includes('get_campus_info') && existing.includes('get_campus_info') &&
     campusInfoPrelude(question) === 'directions' ? ['campus_map'] : [];
   // The router reviews the first retriever's suggestions, then adds its own readers.
-  return augmentWithToolRouter(question, existing, routed, suggested);
+  return allowed(augmentWithToolRouter(question, existing, routed, suggested));
 }
 
 function selectRuleTools(question: string, simulation: boolean, schoolId = ''): string[] {
+  if (parsePublicLibraryRequest(question, schoolId)) return ['get_library_catalog', 'get_campus_map'];
   const connected = connectedServiceReads(question);
   const dedicated = connected.filter(read => dedicatedRead(read.tool));
   if (dedicated.length) {
@@ -985,7 +994,8 @@ export function createTools(
     taskProfile = positionalProfile.id;
     readRequestQuestion = question;
   }
-  const executionQuestion = taskQuestionOutsidePublicCourses(question, binding.schoolId);
+  const readScope = parseReadScope(readRequestQuestion);
+  const executionQuestion = taskQuestionOutsidePublicCourses(parseReadScope(question).question, binding.schoolId);
   const cache = new Map<string, Promise<unknown>>();
   let ledger: Promise<Ledger> | undefined;
   let courses: Promise<{ id: string; title: string }[]> | undefined;
@@ -1157,7 +1167,7 @@ export function createTools(
     switch (name) {
       case 'get_teaching_overview':
       case 'get_merchant_overview': {
-        if (!connectedServiceReads(readRequestQuestion).some(read =>
+        if (!connectedServiceReads(readScope.question).some(read =>
           read.tool === name && canonical(read.args) === canonical(a)))
           return fail('ROLE_READ_QUERY_MISMATCH');
         if (name === 'get_teaching_overview') {
@@ -1176,7 +1186,9 @@ export function createTools(
       case 'get_library_catalog':
       case 'get_public_social':
       case 'get_school_info': {
-        const requested = connectedServiceReads(readRequestQuestion);
+        const requested = connectedServiceReads(readScope.question);
+        if (parsePublicLibraryRequest(readScope.question, binding.schoolId))
+          requested.push({ tool: 'get_library_catalog', args: {}, serviceId: 'library', label: '查圖書館公開服務' });
         if (!requested.some(read => read.tool === name && canonical(read.args) === canonical(a)))
           return fail('PUBLIC_READ_QUERY_MISMATCH');
         if (name === 'get_library_catalog') return parseLibraryCatalogResult(readLibraryCatalog(binding.schoolId, a, now), binding.schoolId, a);
@@ -1205,7 +1217,7 @@ export function createTools(
       }
       case 'get_public_courses': {
         const search = parsePublicCourseArguments(a);
-        const requested = publicCourseSearches(readRequestQuestion, binding.schoolId);
+        const requested = publicCourseSearches(readScope.question, binding.schoolId);
         if (!requested.some(item => canonical(publicCourseArguments(item)) === canonical(a)))
           return fail('PUBLIC_COURSE_QUERY_MISMATCH');
         if (!adapter.publicCourses) return fail('PUBLIC_COURSES_UNAVAILABLE', 503);
@@ -1585,6 +1597,7 @@ export function createTools(
     return fail('UNKNOWN_TOOL');
   }
   function context() {
+    if (!readScopeAllowsTool(readScope, 'get_today_context')) return fail('READ_SCOPE_RESTRICTED', 409);
     if (taskProfile && !assistantRoleToolAllowed(taskProfile, 'get_today_context'))
       return fail('TASK_CONTEXT_MISMATCH', 409);
     return (contextCache ||= buildContext());
@@ -1698,7 +1711,7 @@ export function createTools(
       };
       return {
         ...(name === 'get_public_courses' ? {
-          requestedQueries: publicCourseSearches(readRequestQuestion, binding.schoolId).map(publicCourseArguments),
+          requestedQueries: publicCourseSearches(readScope.question, binding.schoolId).map(publicCourseArguments),
         } : {}),
         nextStep:
           next[name] || `依 ${name} schema 補正參數後重試；日期 YYYY-MM-DD、時間 HH:mm，不猜 id`,
@@ -1724,6 +1737,9 @@ export function createTools(
     },
     withSignal: withOperationSignal,
     async call(name: string, raw: unknown, requestQuestion = executionQuestion, gradingGuard?: GradingGuard) {
+      // Enforce opt-outs before argument repair, tenant lookup, proposals or
+      // cache access. Filtering the model's advertised tools alone is not a gate.
+      if (!readScopeAllowsTool(readScope, name)) return fail('READ_SCOPE_RESTRICTED', 409);
       // Context selection can narrow tool use, never authorize a new resource.
       // Check before argument repair, pre-reads, permissions or cache access.
       if (taskProfile && !assistantRoleToolAllowed(taskProfile, name))

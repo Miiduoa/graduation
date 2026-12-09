@@ -1,5 +1,6 @@
 import { addDays, date, taipeiDate, type Obj } from './contracts';
 import { withoutDeclinedPlanning } from './planningIntent';
+import { parseReadScope, readScopeAllowsTool } from './readScope';
 
 export type InformationKind = 'schedule' | 'work' | 'orders';
 export type InformationRead = {
@@ -18,7 +19,8 @@ export function explicitPageRequest(question: string): boolean {
 }
 
 export function informationKinds(question: string): InformationKind[] {
-  question = withoutDeclinedPlanning(question);
+  const scope = parseReadScope(question);
+  question = withoutDeclinedPlanning(scope.question);
   if (question.length > 1000 || explicitPageRequest(question) ||
       /翻譯|這句話|造句|例句|假設|如果|(?:不要|不用|不必|不需要|別)(?:幫我)?(?:查|讀)/.test(question) ||
       /規劃|安排|排寫|幫我排|幫我留|新增|加入.{0,8}(?:行事曆|行程)|刪除|取消|下單|幫我點|幫我訂|再點|跟上次一樣/.test(question))
@@ -29,7 +31,8 @@ export function informationKinds(question: string): InformationKind[] {
   if (/作業|測驗|待繳|未繳|未交|功課|要交/.test(question)) kinds.push('work');
   if (/訂單|訂餐紀錄|點餐紀錄|(?:餐(?:點)?|便當)(?:好(?:了)?嗎|好了|做.{0,3}了嗎|進度|狀態|(?:可以|能)(?:拿|領|取)(?:了)?嗎?)|取餐(?:進度|狀態|號碼)|(?:可以|能)取餐/.test(question))
     kinds.push('orders');
-  return kinds;
+  const tools = { schedule: 'get_schedule', work: 'get_due_work', orders: 'list_food_orders' };
+  return kinds.filter(kind => readScopeAllowsTool(scope, tools[kind]));
 }
 
 /** null is an unsupported/invalid scope; undefined alone permits a default. */
@@ -78,9 +81,11 @@ export function informationReads(question: string, now: number): InformationRead
   // Named courses/tasks, weekdays and multi-date requests stay with the model
   // tools instead of quietly becoming an all-course query for today.
   if (!Number.isFinite(now) || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}「」『』“”"`]/u.test(question)) return [];
-  question = withoutDeclinedPlanning(question);
+  const scope = parseReadScope(question);
+  question = withoutDeclinedPlanning(scope.question);
   question = question.normalize('NFKC').trim();
-  const kinds = informationKinds(question);
+  const kinds = informationKinds(question).filter(kind => readScopeAllowsTool(scope,
+    { schedule: 'get_schedule', work: 'get_due_work', orders: 'list_food_orders' }[kind]));
   if (!kinds.length) return [];
   const range = requestedRange(question, now);
   if (range === null || (/(?:現在|目前)/.test(question) && range &&
