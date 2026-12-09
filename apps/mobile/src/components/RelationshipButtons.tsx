@@ -116,25 +116,29 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
 
   const onBlockIncoming = () => {
     if (!friendship?.id || !school?.id) return;
-    Alert.alert('封鎖對方', '封鎖後，對方不能再送好友邀請給你。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '封鎖',
-        style: 'destructive',
-        onPress: async () => {
-          setBusy(true);
-          try {
-            await blockUser(school.id, myUid, profileUid, friendship.id);
-            const next = await getFriendshipBetween(school.id, myUid, profileUid);
-            onFriendshipChange(profileUid, next);
-          } catch (e: any) {
-            Alert.alert('封鎖失敗', e?.message ?? String(e));
-          } finally {
-            setBusy(false);
-          }
+    Alert.alert(
+      '封鎖對方',
+      '封鎖後，對方不能再送好友邀請給你，也不能和你開始新的私訊。已經有的私訊對話不受影響。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '封鎖',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await blockUser(school.id, myUid, profileUid, friendship.id);
+              const next = await getFriendshipBetween(school.id, myUid, profileUid);
+              onFriendshipChange(profileUid, next);
+            } catch (e: any) {
+              Alert.alert('封鎖失敗', e?.message ?? String(e));
+            } finally {
+              setBusy(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const onRemove = () => {

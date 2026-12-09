@@ -23,7 +23,6 @@ function nameOf(error: unknown): string {
   return '';
 }
 
-const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 409, 413, 422, 429]);
 const RETRYABLE_STATUSES = new Set([0, 500, 502, 503, 504]);
 const NON_RETRYABLE_CODE =
   /^(INVALID_|SIGN_IN_|ORIGIN_|SESSION_|FORBIDDEN|AUTH_|RATE_|METHOD_|CONFIGURATION_)/;
@@ -34,7 +33,9 @@ export function isWakeRetryableFailure(error: unknown, callerAborted = false): b
     const code = codeOf(error);
     if (code === 'REQUEST_CANCELLED' || NON_RETRYABLE_CODE.test(code)) return false;
     const status = statusOf(error);
-    if (status != null && NON_RETRYABLE_STATUSES.has(status)) return false;
+    // Explicit client errors take precedence over ambiguous transport text.
+    // Preserve the existing timeout classification for HTTP 408.
+    if (status != null && status >= 400 && status < 500 && status !== 408) return false;
     if (status != null && RETRYABLE_STATUSES.has(status)) return true;
     if (isTimeoutFailure(error) || isNetworkLayerError(error)) return true;
     const name = nameOf(error);
