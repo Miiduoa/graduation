@@ -101,14 +101,14 @@ it('shows a verified school account with qualification pending without a Firebas
   );
   await screen.findByRole('form', { name: '申請其他學校資格' });
   expect(screen.getByText('靜宜大學')).toBeTruthy();
-  expect(screen.getByText('學校帳號已連結・已驗證')).toBeTruthy();
+  expect(screen.getByText('學校帳號已驗證')).toBeTruthy();
   expect(screen.getByText('學生／教師資格待確認')).toBeTruthy();
   expect(screen.queryByText(/沒有學校資格紀錄|private-school-account/)).toBeNull();
   expect(hasAdmittedTronClassSchoolSession(mocks.school.user, scope)).toBe(false);
   expect(signIn).not.toHaveBeenCalled();
   expect(mocks.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
   act(() => { controller.setScope(undefined); });
-  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已驗證')).toBeNull();
   expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
   expect(screen.getByText('這個帳號目前沒有學校資格紀錄。')).toBeTruthy();
 });
@@ -121,10 +121,10 @@ it.each(['owner', 'context'])('does not display the previous verified account in
     </SchoolSessionOwnerContext.Provider>
   );
   const view = render(content(scope));
-  await screen.findByText('學校帳號已連結・已驗證');
+  await screen.findByText('學校帳號已驗證');
   view.rerender(content(JSON.stringify([kind === 'owner' ? 'account-b' : 'account-a',
     kind === 'context' ? 'context-b' : 'context-a']), kind === 'context' ? 'context-b' : 'context-a'));
-  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已驗證')).toBeNull();
   expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
   await screen.findByRole('form', { name: '申請學校資格' });
 });
@@ -138,7 +138,7 @@ it.each(['paused', 'expired'])('hides account-only verification when the platfor
     </SchoolSessionOwnerContext.Provider>,
   );
   if (state === 'expired') await screen.findByText('登入已失效或帳號已變更，學校資格已隱藏。');
-  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已驗證')).toBeNull();
   expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
 });
 
@@ -150,7 +150,7 @@ it.each([false, undefined])('does not show an account verification badge without
     </SchoolSessionOwnerContext.Provider>,
   );
   await screen.findByRole('form', { name: '申請學校資格' });
-  expect(screen.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已驗證')).toBeNull();
   expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
 });
 
@@ -163,7 +163,7 @@ it('shows an admitted school identity even when the separate membership list is 
   );
   await screen.findByRole('form', { name: '申請其他學校資格' });
   expect(screen.getByText('靜宜大學')).toBeTruthy();
-  expect(screen.getByText('已連結・已驗證')).toBeTruthy();
+  expect(screen.getByText('學校帳號已登入・已驗證')).toBeTruthy();
   expect(screen.queryByText('學生／教師資格待確認')).toBeNull();
   expect(screen.queryByText(/沒有學校資格紀錄/)).toBeNull();
   expect(mocks.request).toHaveBeenCalledWith('memberships', 'context-a');
@@ -178,12 +178,12 @@ it('immediately hides the previous account identity when its owner or context ch
     </SchoolSessionOwnerContext.Provider>
   );
   const view = render(content(scope, 'context-a'));
-  await screen.findByText('已連結・已驗證');
+  await screen.findByText('學校帳號已登入・已驗證');
   view.rerender(content(JSON.stringify(['account-a', 'context-b']), 'context-b'));
-  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已登入・已驗證')).toBeNull();
   await screen.findByRole('form', { name: '申請學校資格' });
   view.rerender(content(JSON.stringify(['account-b', 'context-a']), 'context-a'));
-  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已登入・已驗證')).toBeNull();
 });
 
 it('does not treat an independent school login or a claimed profile as a linked platform identity', async () => {
@@ -194,7 +194,7 @@ it('does not treat an independent school login or a claimed profile as a linked 
     </SchoolSessionOwnerContext.Provider>,
   );
   await screen.findByRole('form', { name: '申請學校資格' });
-  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已登入・已驗證')).toBeNull();
 });
 
 it('hides the linked identity when the platform rejects the membership reader session', async () => {
@@ -206,7 +206,7 @@ it('hides the linked identity when the platform rejects the membership reader se
     </SchoolSessionOwnerContext.Provider>,
   );
   await screen.findByText('登入已失效或帳號已變更，學校資格已隱藏。');
-  expect(screen.queryByText('已連結・已驗證')).toBeNull();
+  expect(screen.queryByText('學校帳號已登入・已驗證')).toBeNull();
 });
 async function form() {
   const view = render(
@@ -331,4 +331,17 @@ it('retains the confirmed receipt if the follow-up list read fails without showi
   await screen.findByText('目前無法讀取學校資格，請稍後再試。');
   expect(screen.getByText(/申請已收件，等待學校驗證/)).toBeTruthy();
   expect(screen.queryByRole('form')).toBeNull();
+});
+
+it.each(['admitted', 'account-only'])('does not create a second PU verification request for an already verified %s school account', async kind => {
+  const scope = kind === 'admitted' ? await admittedSchool() : (await verifiedSchoolAccount()).scope;
+  render(<SchoolSessionOwnerContext.Provider value={scope}><AccountMemberships context="context-a" refreshAccount={refresh} /></SchoolSessionOwnerContext.Provider>);
+  const form = await screen.findByRole('form', { name: '申請其他學校資格' });
+  fill(' Student@PU.EDU.TW ');
+  fireEvent.submit(form);
+  expect(screen.getByText('你的靜宜學校帳號已透過 TronClass 驗證，不需要再次申請。')).toBeTruthy();
+  expect(mocks.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
+  fill('student@other.edu.tw');
+  fireEvent.submit(form);
+  await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('memberships', 'context-a', { claimedEmail: 'student@other.edu.tw' }));
 });

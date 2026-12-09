@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import {
   membershipStateLabel,
+  existingSchoolAccountRequestMessage,
   parseNuniMemberships,
   type NuniMembership,
   validateMembershipRequestInput,
@@ -104,6 +105,11 @@ function MembershipRequest({
     if (!input) {
       try {
         input = validateMembershipRequestInput({ claimedEmail: email });
+        const existing = existingSchoolAccountRequestMessage(input, otherSchool);
+        if (existing) {
+          setError(existing);
+          return;
+        }
       } catch {
         setError('請輸入完整的學校配發信箱。');
         return;
@@ -245,17 +251,17 @@ function Account({ onLogout }: { onLogout: () => void }) {
   return (
     <ScrollView contentContainerStyle={s.content}>
       <Text accessibilityRole="header" style={s.heading}>
-        我的 Google 帳號
+        我的帳號
       </Text>
-      <Text style={s.body}>App 和網頁版使用同一個 Google 帳號，就會讀取相同的課程與資格。</Text>
+      <Text style={s.body}>App 和網頁版使用同一個 nuni 帳號，就會讀取相同的課程與資格。</Text>
       <View style={s.panel}>
         <Text accessibilityRole="header" style={s.title}>
           學校資格
         </Text>
         {hasLinkedSchool && (
-          <View style={s.membership} accessibilityLabel="已連結的學校帳號">
+          <View style={s.membership} accessibilityLabel="已驗證的學校帳號">
             <Text style={s.title}>靜宜大學</Text>
-            <Text style={s.body}>{hasVerifiedSchool ? '已連結・已驗證' : '學校帳號已連結・已驗證'}</Text>
+            <Text style={s.body}>{hasVerifiedSchool ? '學校帳號已登入・已驗證' : '學校帳號已驗證'}</Text>
             {!hasVerifiedSchool && <Text style={s.body}>學生／教師資格待確認</Text>}
           </View>
         )}

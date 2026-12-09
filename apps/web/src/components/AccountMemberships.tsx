@@ -5,6 +5,7 @@ import { browserRequest } from '@/features/nuni/Session';
 import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 import {
   membershipStateLabel,
+  existingSchoolAccountRequestMessage,
   membershipReceiptMessage,
   parseMembershipRequestReceipt,
   parseNuniMemberships,
@@ -129,10 +130,10 @@ function MembershipScope({
         )}
       </div>
       {hasLinkedSchool && (
-        <ul className={styles.membershipList} aria-label="已連結的學校帳號">
+        <ul className={styles.membershipList} aria-label="已驗證的學校帳號">
           <li>
             <strong>靜宜大學</strong>
-            <span>{hasVerifiedSchool ? '已連結・已驗證' : '學校帳號已連結・已驗證'}</span>
+            <span>{hasVerifiedSchool ? '學校帳號已登入・已驗證' : '學校帳號已驗證'}</span>
             {!hasVerifiedSchool && <span>學生／教師資格待確認</span>}
           </li>
         </ul>
@@ -233,8 +234,15 @@ function MembershipRequestForm({
     event.preventDefault();
     if (paused || locked.current || !active.current) return;
     try {
-      if (!uncertain || !pending.current)
-        pending.current = validateMembershipRequestInput({ claimedEmail: email });
+      if (!uncertain || !pending.current) {
+        const input = validateMembershipRequestInput({ claimedEmail: email });
+        const existing = existingSchoolAccountRequestMessage(input, otherSchool);
+        if (existing) {
+          setError(existing);
+          return;
+        }
+        pending.current = input;
+      }
     } catch {
       setError('請填寫學校配發的完整電子郵件地址。');
       return;

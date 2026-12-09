@@ -176,14 +176,14 @@ test('shows the verified account and pending qualification without admitting a s
     </SchoolSessionOwnerContext.Provider>,
   );
   await view.findByRole('button', { name: '申請其他學校資格' });
-  expect(view.getByText('學校帳號已連結・已驗證')).toBeTruthy();
+  expect(view.getByText('學校帳號已驗證')).toBeTruthy();
   expect(view.getByText('學生／教師資格待確認')).toBeTruthy();
   expect(view.queryByText(/沒有學校資格紀錄|private-school-account/)).toBeNull();
   expect(hasAdmittedTronClassSchoolSession(mockSchool.user, scope)).toBe(false);
   expect(signIn).not.toHaveBeenCalled();
   expect(mockAuth.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
   act(() => { controller.setScope(undefined); });
-  expect(view.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(view.queryByText('學校帳號已驗證')).toBeNull();
   expect(view.queryByText('學生／教師資格待確認')).toBeNull();
   expect(view.getByText('目前沒有學校資格紀錄。')).toBeTruthy();
 });
@@ -197,13 +197,13 @@ test.each(['owner', 'context'])('hides the previous account verification immedia
     </SchoolSessionOwnerContext.Provider>
   );
   const view = render(content(scope));
-  await view.findByText('學校帳號已連結・已驗證');
+  await view.findByText('學校帳號已驗證');
   mockAuth.session = { ...principal,
     platformAccountId: kind === 'owner' ? 'replacement-account' : principal.platformAccountId,
     context: kind === 'context' ? 'replacement-context' : principal.context,
   };
   view.rerender(content(JSON.stringify([mockAuth.session.platformAccountId, mockAuth.session.context])));
-  expect(view.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(view.queryByText('學校帳號已驗證')).toBeNull();
   expect(view.queryByText('學生／教師資格待確認')).toBeNull();
   await view.findByText('目前沒有學校資格紀錄。');
 });
@@ -221,7 +221,7 @@ test.each(['loading', 'error', 'logout', 'expired'])('hides account-only verific
     </SchoolSessionOwnerContext.Provider>,
   );
   if (state === 'expired') await view.findByText('目前無法確認學校資格，請重新讀取。');
-  expect(view.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(view.queryByText('學校帳號已驗證')).toBeNull();
   expect(view.queryByText('學生／教師資格待確認')).toBeNull();
 });
 
@@ -234,7 +234,7 @@ test.each([false, undefined])('does not display school account verification with
     </SchoolSessionOwnerContext.Provider>,
   );
   await view.findByText('目前沒有學校資格紀錄。');
-  expect(view.queryByText('學校帳號已連結・已驗證')).toBeNull();
+  expect(view.queryByText('學校帳號已驗證')).toBeNull();
   expect(view.queryByText('學生／教師資格待確認')).toBeNull();
 });
 
@@ -247,7 +247,7 @@ test('shows the current verified school connection without requesting verificati
     </SchoolSessionOwnerContext.Provider>,
   );
   expect(await view.findByText('靜宜大學')).toBeTruthy();
-  expect(view.getByText('已連結・已驗證')).toBeTruthy();
+  expect(view.getByText('學校帳號已登入・已驗證')).toBeTruthy();
   expect(view.queryByText('學生／教師資格待確認')).toBeNull();
   expect(view.getByRole('button', { name: '申請其他學校資格' })).toBeTruthy();
   expect(view.queryByText(/沒有學校資格紀錄|學校服務需另外驗證/)).toBeNull();
@@ -263,10 +263,10 @@ test('does not carry a verified school badge into a replacement platform session
     </SchoolSessionOwnerContext.Provider>
   );
   const view = render(content(scope));
-  await view.findByText('已連結・已驗證');
+  await view.findByText('學校帳號已登入・已驗證');
   mockAuth.session = { ...principal, context: 'account-b' };
   view.rerender(content(JSON.stringify([principal.platformAccountId, 'account-b'])));
-  expect(view.queryByText('已連結・已驗證')).toBeNull();
+  expect(view.queryByText('學校帳號已登入・已驗證')).toBeNull();
   await view.findByText('目前沒有學校資格紀錄。');
   expect(view.getByRole('button', { name: '申請學校資格' })).toBeTruthy();
 });
@@ -281,7 +281,7 @@ test('hides the linked school when the platform membership session is rejected',
     </SchoolSessionOwnerContext.Provider>,
   );
   await view.findByText('目前無法確認學校資格，請重新讀取。');
-  expect(view.queryByText('已連結・已驗證')).toBeNull();
+  expect(view.queryByText('學校帳號已登入・已驗證')).toBeNull();
 });
 
 test('shows registration semantics and catches a failed sign-in instead of leaving an unhandled promise', async () => {
@@ -990,4 +990,20 @@ test('opens the operator audit log directly and offers the same action after a b
   await act(async () => fireEvent.press(view.getByRole('button', { name: '查閱操作紀錄' })));
   expect(open).toHaveBeenCalledTimes(2);
   expect(view.queryByText('無法開啟網頁，請稍後重試。')).toBeNull();
+});
+
+test.each(['admitted', 'account-only'])('does not send a second PU verification request for an already verified %s school account', async kind => {
+  mockAuth.session = principal;
+  const scope = kind === 'admitted' ? await admittedSchool() : (await verifiedSchoolAccount()).scope;
+  const view = render(<SchoolSessionOwnerContext.Provider value={scope}><NuniWorkspaceScreen route={{ params: { tab: 'account' } }} /></SchoolSessionOwnerContext.Provider>);
+  const button = await view.findByRole('button', { name: '申請其他學校資格' });
+  expect(view.getByText('我的帳號')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('學校配發信箱'), ' Student@PU.EDU.TW ');
+  await act(async () => fireEvent.press(button));
+  expect(view.getByText('你的靜宜學校帳號已透過 TronClass 驗證，不需要再次申請。')).toBeTruthy();
+  expect(mockAuth.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
+  mockAuth.request.mockImplementation(async (_path, _context, input) => input ? { membershipId: 'pm_11111111-1111-4111-8111-111111111111', tenantId: 'other-school', state: 'pending', created: true } : { memberships: [] });
+  fireEvent.changeText(view.getByLabelText('學校配發信箱'), 'student@other.edu.tw');
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '申請其他學校資格' })));
+  expect(mockAuth.request).toHaveBeenCalledWith('memberships', principal.context, { claimedEmail: 'student@other.edu.tw' });
 });
