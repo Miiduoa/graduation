@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { formatClock } from '@campus/shared/src/pickNextAction';
+import { formatClock, formatTodayHeaderDate, isSameTaipeiDay } from '@campus/shared/src/pickNextAction';
 import styles from './StudentToday.module.css';
 
 export type TodayClassCalendarConflictItem = {
@@ -10,11 +10,12 @@ export type TodayClassCalendarConflictItem = {
   href: string;
 };
 
-export function TodayClassCalendarConflict({ conflict }: { conflict: TodayClassCalendarConflictItem }) {
+export function TodayClassCalendarConflict({ conflict, now }: { conflict: TodayClassCalendarConflictItem; now: Date }) {
+  const day = isSameTaipeiDay(conflict.startAt, now.getTime()) ? '今天' : formatTodayHeaderDate(new Date(conflict.startAt));
   return (
     <section className={styles.conflict} aria-labelledby="today-conflict-title" data-testid="today-conflict">
       <h2 id="today-conflict-title" className={styles.sectionTitle}>
-        nuni 發現今天有時間重疊
+        nuni 發現{day}有時間重疊
       </h2>
       <p>
         課程「{conflict.classTitle}」與個人行程「{conflict.eventTitle}」重疊：

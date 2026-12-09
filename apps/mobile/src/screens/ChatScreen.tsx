@@ -936,7 +936,7 @@ export function ChatScreen(props: any) {
             peerTextRequests.current.delete(controller);
           }
         } else {
-          // 既有對話沿用成員寫入流程；封鎖與帳號狀態仍由 Firestore 規則檢查。
+          // 既有對話沿用成員寫入流程；Firestore 規則檢查的是帳號狀態與對話成員身分，不檢查封鎖。
           await sendChatMessageIdempotent({
             conversationId: draft.conversationId,
             messageId: draft.id,

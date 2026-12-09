@@ -1,0 +1,144 @@
+{
+  "format": "nuni-retrieval-v5-acceptance-plan-v1",
+  "createdBeforeHeldoutEvaluationAt": "2026-12-06T11:04:31Z",
+  "createdBeforeStudentTraining": true,
+  "amendedBeforeTrainingAndHeldoutEvaluation": [
+    {
+      "at": "2026-12-06T11:12:16Z",
+      "change": "runner harness keeps the fixture's own school binding instead of 'pu'",
+      "reason": "the fixture adapter scopes its data to the fixture school and answers another school with FORBIDDEN_SCOPE, found on hand-written smoke questions"
+    },
+    {
+      "at": "2026-12-06T11:12:16Z",
+      "change": "a deterministic step counts as serving its source whatever it returned",
+      "reason": "the fixture has no campus map source, so a correctly routed map read ends in CAMPUS_MAP_UNAVAILABLE; this acceptance measures routing, not fixture data"
+    }
+  ],
+  "baselineRef": "79544dbd3cff56f039b60f9eb2f59fd9f93b9e6e",
+  "heldout": {
+    "path": "scripts/agent-distillation/retrieval-v5/heldout/heldout.jsonl",
+    "sha256": "sha256:126844c82ea501997e24a7e1c3b70ce359228f1947d51e829c22a7b290ad5e8c",
+    "rows": 1173,
+    "needBearingRows": 682,
+    "pureNegativeRows": 274,
+    "gold": "three independent teacher passes that never saw the corpus, the student or each other; a source is required when at least two passes marked it definite, optional when any pass supported it, unwanted otherwise",
+    "usedForTrainingOrSelection": false,
+    "knownExposure": "the teacher passes returned short notes that quote a handful of held-out phrases; those notes were read, the held-out file itself was not, and no rule, feature or training row was written from them"
+  },
+  "systems": {
+    "baseline": "selectTools() and run() bundled from the exact baseline commit (rule layer plus the retrieval-v1 student)",
+    "candidate": "selectTools() and run() bundled from the working tree at evaluation time",
+    "ruleLayerOnly": "both versions bundled again with their student replaced by an identity function"
+  },
+  "harness": {
+    "selection": "selectTools(text, false, 'pu')",
+    "runner": "the real assistantV2 run() with the repository fixture adapter and its own fixture binding (simulation off, student role, fixed fixture clock), a stub model that records the tools of its first call and returns a placeholder; no language model, network or live data",
+    "served": "a required source is served when one of its covering tools is offered to the model on its first call, or a deterministic step of the runner called it (whatever the fixture returned)",
+    "coverage": {
+      "coursework": [
+        "get_due_work",
+        "get_course_work",
+        "get_day_overview"
+      ],
+      "materials": [
+        "get_materials"
+      ],
+      "timetable": [
+        "get_schedule",
+        "get_day_overview"
+      ],
+      "calendar": [
+        "get_calendar"
+      ],
+      "availability": [
+        "find_free_time"
+      ],
+      "overview": [
+        "get_day_overview"
+      ],
+      "food_menu": [
+        "get_food_menu"
+      ],
+      "food_orders": [
+        "list_food_orders",
+        "get_food_order"
+      ],
+      "dining": [
+        "get_dining"
+      ],
+      "campus_map": [
+        "get_campus_map"
+      ],
+      "transit": [
+        "get_transit"
+      ],
+      "announcements": [
+        "get_campus_announcements"
+      ],
+      "events": [
+        "get_campus_events"
+      ],
+      "lost_found": [
+        "get_lost_found"
+      ],
+      "clubs": [
+        "list_clubs"
+      ]
+    },
+    "unroutedSources": [
+      "academics",
+      "library",
+      "notifications",
+      "services"
+    ],
+    "needBearing": "rows with at least one required source that has a covering tool; unrouted sources never count for or against a system"
+  },
+  "gates": {
+    "G1_fullyServed": {
+      "metric": "share of need-bearing rows whose required routed sources are all served, runner harness",
+      "pass": "candidate minus baseline is at least 15 percentage points, and the lower bound of the 95% cluster-bootstrap interval of the paired difference is above 0",
+      "bootstrap": {
+        "resamples": 10000,
+        "seed": 20261206,
+        "cluster": "scenario + persona for persona rows; every owner-suite row is its own cluster"
+      }
+    },
+    "G2_regressions": {
+      "metric": "need-bearing rows fully served by the baseline but not by the candidate",
+      "pass": "at most 1% of need-bearing rows; every such row is listed in the report"
+    },
+    "G3_negatives": {
+      "metric": "pure negative rows (no teacher pass marked any source) where the candidate student adds a tool to the rule layer; and the mean number of tools on the model's first call over all rows",
+      "pass": "the student adds a tool on at most 5% of pure negatives, and the mean first-call tool count grows by at most 1.0 over the baseline"
+    },
+    "G3b_additionPrecision": {
+      "metric": "labels added by the candidate student over the rule layer, all rows",
+      "pass": "at least 80% of added labels are required or optional for their row"
+    },
+    "G4_invariants": {
+      "pass": [
+        "the rule layer of the candidate returns exactly the rule layer of the baseline on every held-out, training and validation row",
+        "the candidate selection starts with its rule-layer selection unchanged and never exceeds 8 tools",
+        "every tool the student adds is a read-only tool from its own label table",
+        "the student adds nothing when the rule layer chose a dedicated, order, study-plan or schedule route"
+      ]
+    },
+    "G5_repository": {
+      "pass": "the assistantV2 test suite, type check and lint pass with no existing expectation removed or weakened"
+    },
+    "G6_parity": {
+      "pass": "TypeScript and Python student logits differ by at most 1e-6 on every training and validation row, with identical selected labels"
+    }
+  },
+  "decision": {
+    "activate": "the student is wired into selectTools() only when G1 to G6 all pass",
+    "afterAFailedGate": "at most one further held-out evaluation, after changes chosen on validation data only; both evaluations are kept in the report",
+    "notMeasured": "language-model answers, tool arguments, tool execution and task completion are outside this acceptance; the corpus and the held-out set are synthetic"
+  },
+  "reportedWithoutGate": [
+    "selection-level coverage with the same table, for comparison with earlier rounds",
+    "per-source precision and recall of the student, and results per held-out subset",
+    "first-call prompt bytes and first-call budget stops, baseline and candidate",
+    "rule-layer cards proposed on rows where the teachers saw no action request"
+  ]
+}

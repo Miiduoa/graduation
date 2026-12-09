@@ -54,7 +54,15 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
   // Explicit service-open requests are covered separately by assistantServices;
   // publishing a directory entry does not authorize a mutation through speech.
   expect(serviceRoutes.filter(href => !shortcutSet.has(href)).sort()).toEqual([
-    '/career', '/classroom/material-bookmarks', '/leave', '/leave/review', '/orders', '/school-lms', '/social', '/student-card',
+    '/career',
+    '/classroom/material-bookmarks',
+    '/leave',
+    '/leave/review',
+    '/orders',
+    '/school-lms',
+    '/social',
+    '/student-card',
+    '/tronclass',
   ]);
 });
 

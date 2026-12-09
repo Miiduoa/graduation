@@ -1,14 +1,6 @@
 :global([data-campus-bus-shell='true']) .page {
   background: var(--bg);
 }
-:global([data-campus-bus-shell='true']) .mark {
-  align-items: center;
-  overflow: visible;
-}
-:global([data-campus-bus-shell='true']) .nav {
-  flex-wrap: nowrap;
-  gap: 16px;
-}
 :global([data-campus-bus-shell='true']) .main {
   padding-top: 8px;
   padding-bottom: 24px;
@@ -51,61 +43,6 @@
 .skip:focus {
   top: 8px;
 }
-.header {
-  position: relative;
-  max-width: 1360px;
-  margin: auto;
-  padding: 24px 48px;
-  display: flex;
-  align-items: center;
-  gap: 44px;
-  border-bottom: 1px solid var(--line);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.6px;
-  white-space: nowrap;
-}
-.mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  overflow: visible;
-  color: var(--on-brand);
-  background: var(--brand);
-  border-radius: 8px;
-  font-size: 23px;
-  line-height: 1;
-}
-.mark span {
-  font-size: 13px;
-}
-.nav {
-  display: flex;
-  gap: 28px;
-  align-items: center;
-}
-.nav a {
-  padding: 8px 0;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  color: var(--soft);
-}
-.nav a[aria-current] {
-  color: var(--ink);
-  border-bottom: 2px solid var(--ink);
-  font-weight: 700;
-}
-.account {
-  margin-left: auto;
-}
 .main {
   max-width: var(--page-width);
   margin: auto;
@@ -114,8 +51,6 @@
 }
 .personalTools {
   margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 .mainMap {
   padding-top: 12px;
@@ -810,40 +745,15 @@
   text-underline-offset: 4px;
 }
 @media (max-width: 1050px) {
-  .header {
-    padding: 20px 28px;
-    gap: 24px;
-  }
   .columns {
     grid-template-columns: minmax(0, 1fr) 250px;
     gap: 24px;
-  }
-  .nav {
-    gap: 18px;
   }
 }
 @media (max-width: 760px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-  }
-  .header {
-    padding: 18px 20px;
-    flex-wrap: wrap;
-    gap: 16px;
-  }
-  .brand {
-    font-size: 17px;
-  }
-  .account {
-    font-size: 12px;
-    max-width: 62%;
-  }
-  .nav {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-    gap: 12px;
   }
   .headingMap .intro {
     display: none;
@@ -921,7 +831,6 @@
 .primary {
   border: 0;
 }
-.account button,
 .notice button {
   border: 1px solid var(--line);
   background: transparent;
@@ -936,135 +845,12 @@
   border-radius: 4px;
 }
 
-.menu {
-  position: relative;
-}
-.menu summary {
-  color: var(--soft);
-  cursor: pointer;
-  padding: 8px 0;
-  list-style: none;
-}
-.menu summary::-webkit-details-marker {
-  display: none;
-}
-.menu summary:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 4px;
-}
-.menuPanel {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  z-index: 10;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 24px;
-  width: 480px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--text) 8%, transparent);
-}
-.menuPanel a {
-  padding: 10px 8px;
-  color: var(--ink);
-}
-.menuPanel a:hover {
-  background: var(--accent-soft);
-}
-.menuPanel .menuOverview {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 0;
-  padding-bottom: 14px;
-  font-weight: 600;
-}
-
-.menuGroup {
-  min-width: 0;
-}
-.menuGroup h2 {
-  margin: 0 8px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--soft);
-  letter-spacing: 0.06em;
-}
-.menuGroup a {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  border-radius: var(--radius-xs);
-  font-size: 14px;
-}
-.menuGroup a span {
-  color: var(--soft);
-  font-size: 12px;
-}
-.menuGroup a[aria-current] {
-  border-bottom: 0;
-  background: var(--accent-soft);
-}
-@media (max-width: 1050px) {
-  .menu {
-    position: static;
-  }
-  .menuPanel {
-    left: auto;
-    right: 28px;
-  }
-}
-@media (max-width: 760px) {
-  .menuPanel {
-    left: auto;
-    right: 20px;
-    width: min(480px, calc(100vw - 40px));
-    padding: 16px;
-    gap: 16px 12px;
-  }
-}
-
-.account button {
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-  min-height: 44px;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-.menuPanel {
-  z-index: 200;
-  max-height: min(70vh, 620px);
-  overflow-y: auto;
-}
 .page :is(button, summary):focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
-.account > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.menu summary {
-  min-height: 44px;
-}
 @media (max-width: 380px) {
-  .nav {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    column-gap: 20px;
-  }
   .courses {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1397,10 +1183,22 @@
   }
 }
 
+/* Today: one quiet row for source freshness and failures. */
 .sourceStatuses {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  align-items: center;
+  gap: 0 16px;
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+}
+
+.sourceUpdated {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .sourceStatus {
@@ -1409,10 +1207,38 @@
   overflow-wrap: anywhere;
 }
 
+.sourceStatus > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
 .sourceStatus p {
   margin: 4px 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
+}
+
+.sourceStatus button {
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sourceStatus button:active {
+  opacity: 0.7;
+}
+
+.sourceStatus button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .sourceStatus .loadedStatus {
@@ -1425,49 +1251,86 @@
   white-space: nowrap;
 }
 
-
-.todayPage .main {
-  padding-top: 32px;
+.todayNotice {
+  margin: 24px 0 0;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.7;
 }
 
-.siteInformation {
-  margin-top: 32px;
+.todayNotice a {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.todayFeedback {
+  margin-top: 24px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.todayFeedback h2 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  font-size: calc(var(--font-body-size) + 0.0625rem);
+  font-weight: 650;
+}
+
+.todayFeedback ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todayFeedback li + li {
+  border-top: 1px solid var(--border);
+}
+
+.todayFeedback a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 60px;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.todayFeedback a > span:first-child {
+  font-weight: 600;
+}
+
+.todayFeedback a > span + span {
   color: var(--muted);
   font-size: var(--font-body-sm-size);
 }
 
-.siteInformation > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  min-height: 44px;
-  list-style: none;
-  cursor: pointer;
+.todayFeedback a:active {
+  background: var(--panel2);
 }
 
-.siteInformation > summary::-webkit-details-marker {
-  display: none;
+.todayFeedback a:focus-visible,
+.todayNotice a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
-.siteInformation > summary::after {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
-  transform: rotate(45deg);
-  margin-bottom: 3px;
+@media (hover: hover) and (pointer: fine) {
+  .todayFeedback a:hover {
+    background: var(--panel);
+  }
 }
 
-.siteInformation[open] > summary::after {
-  transform: rotate(225deg);
-  margin-bottom: -3px;
-}
-
-.siteInformation .footer {
-  margin-top: 0;
-  padding-top: 8px;
+.todayPage .main {
+  padding-top: 32px;
 }
 
 @media (max-width: 760px) {

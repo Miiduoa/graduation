@@ -1,7 +1,9 @@
 .header {
   --header-rule: color-mix(in srgb, var(--text) 38%, var(--border));
+  /* No z-index: the header must not become a stacking context, or its menus
+     would sit under the assistant panel. Fixed parts take --z-nav and menus
+     take --z-popover from the shared scale instead. */
   position: relative;
-  z-index: 30;
   display: grid;
   grid-template-columns: auto minmax(100px, 180px) minmax(180px, 1fr) auto;
   grid-template-areas:
@@ -137,7 +139,9 @@
   background: var(--brand);
   transform: scaleX(0);
   transform-origin: center;
-  transition: transform var(--motion-normal) var(--ease-out);
+  transition:
+    transform var(--duration-move) var(--ease-spring),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .nav > a[aria-current='page'] {
@@ -145,6 +149,9 @@
   font-weight: 700;
 }
 
+/* The current indicator is static on arrival. Every page mounts its own
+   header, so an entry animation here would replay on each navigation, even
+   between pages of the same section; navigation stays still (interface v2). */
 .nav > a[aria-current='page']::after {
   transform: scaleX(1);
 }
@@ -300,14 +307,32 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-lg);
-  animation: panelEnter var(--motion-normal) var(--ease-out);
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  transform-origin: top right;
+  transition:
+    opacity var(--duration-normal) var(--ease-enter),
+    transform var(--duration-normal) var(--ease-enter);
+}
+
+/* Menus scale in from their trigger. A closed <details> hides its content with
+   display: none instead of content-visibility, so the entry replays on every
+   open (content-visibility keeps stale styles and skips @starting-style). */
+.accountMenu:not([open])::details-content {
+  display: none;
+}
+
+@starting-style {
+  .accountMenu[open] > .accountPanel,
+  .voicePanel:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .accountPanel {
   position: absolute;
-  z-index: 210;
+  z-index: var(--z-popover);
   top: calc(100% + 8px);
   right: 0;
   width: 256px;
@@ -407,7 +432,7 @@
 .voicePanel {
   --voice-header-bottom: calc(110px + env(safe-area-inset-top, 0px));
   position: fixed;
-  z-index: 90;
+  z-index: var(--z-popover);
   top: calc(var(--voice-header-bottom) + 8px);
   right: max(16px, env(safe-area-inset-right, 0px));
   width: min(460px, calc(100vw - 32px));
@@ -561,6 +586,7 @@
 
   .campus > details > div {
     position: fixed;
+    transform-origin: top center;
     top: calc(var(--navigation-header-bottom, 64px) + 8px);
     left: max(12px, env(safe-area-inset-left, 0px));
     right: max(12px, env(safe-area-inset-right, 0px));
@@ -574,7 +600,7 @@
 
   .nav {
     position: fixed;
-    z-index: 30;
+    z-index: var(--z-nav);
     inset: auto 0 0;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -589,6 +615,19 @@
     overflow: visible;
     border-top: 1px solid var(--border);
     background: var(--bg);
+  }
+
+  /* Translucent material where the platform supports it; solid otherwise,
+     and when the reader asks for less transparency or forced colors.
+     90% keeps the muted tab labels at 4.5:1 or better even when dark
+     content (a brand-filled card, an image) scrolls underneath. */
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .nav {
+      border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
+    }
   }
 
   .nav > a {
@@ -677,7 +716,16 @@
     left: max(12px, env(safe-area-inset-left, 0px));
     width: auto;
     max-height: calc(100dvh - var(--mobile-nav-offset, 72px) - var(--voice-header-bottom) - 18px);
-    animation-name: panelEnterFromBottom;
+    transform-origin: bottom center;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-transparency: reduce) {
+  .nav {
+    border-top-color: var(--border);
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -749,6 +797,7 @@
 
   :global([data-workspace-shell='true']) > .header .brand {
     position: fixed;
+    z-index: var(--z-nav);
     inset: 12px auto auto 26px;
     gap: 10px;
   }
@@ -761,6 +810,7 @@
   /* Keep all destinations reachable when the window is short or type is large. */
   :global([data-workspace-shell='true']) > .header .navigationRail {
     position: fixed;
+    z-index: var(--z-nav);
     inset: max(80px, calc(36px + 1.625rem), var(--navigation-header-bottom, 80px)) auto 0 0;
     display: flex;
     flex-direction: column;
@@ -806,8 +856,8 @@
     overflow-wrap: anywhere;
     -webkit-tap-highlight-color: transparent;
     transition:
-      color var(--motion-fast) var(--ease-out),
-      background-color var(--motion-fast) var(--ease-out);
+      color var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-normal) var(--ease-standard);
   }
 
   :global([data-workspace-shell='true']) .navigationRail .nav > a {
@@ -842,7 +892,10 @@
     color: var(--text);
   }
 
-  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a[aria-current='page']:active {
+  :global([data-workspace-shell='true'])
+    .navigationRail
+    :is(.nav, .workspaceTools)
+    > a[aria-current='page']:active {
     background: var(--accent-soft);
     color: var(--brand);
   }
@@ -911,32 +964,12 @@
   .voicePanel {
     border-color: CanvasText;
     background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .account > .login {
     border-color: ButtonText;
-  }
-}
-
-@keyframes panelEnter {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes panelEnterFromBottom {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 

@@ -1,3 +1,4 @@
+import { lectureOccurrence } from '@campus/shared/src/lectureOccurrence';
 import {
   collection,
   doc,
@@ -166,6 +167,7 @@ function normalizeAnnouncement(
   ) {
     throw new Error('Invalid announcement source');
   }
+  const occurrence = lectureOccurrence(data);
   const summary =
     typeof data.summary === 'string' && data.summary.trim()
       ? data.summary
@@ -182,6 +184,7 @@ function normalizeAnnouncement(
     origin: typeof data.origin === 'string' ? data.origin : undefined,
     office: typeof data.office === 'string' ? data.office : undefined,
     publishedAt: publishedDate(data.publishedAt),
+    ...(occurrence ? { startsAt: new Date(occurrence.startAt).toISOString(), endsAt: new Date(occurrence.endAt).toISOString() } : {}),
     source: typeof data.source === 'string' ? data.source : undefined,
     category: typeof data.category === 'string' ? data.category : undefined,
     pinned: data.pinned === true,

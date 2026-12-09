@@ -226,7 +226,7 @@ export function parseMerchantApplicationDecision(value: unknown): {
   };
 }
 
-function parseApplication(value: unknown): OversightMerchantApplication {
+export function parseOversightMerchantApplication(value: unknown): OversightMerchantApplication {
   const row = nuniRecord(value);
   const version = count(row.version);
   if (version < 1) invalid();
@@ -244,7 +244,7 @@ function parseApplication(value: unknown): OversightMerchantApplication {
   };
 }
 
-function parseCatalogRow(value: unknown): OversightMerchantCatalogRow {
+export function parseOversightCatalogRow(value: unknown): OversightMerchantCatalogRow {
   const row = nuniRecord(value);
   return {
     tenantId: text(row.tenantId),
@@ -270,8 +270,8 @@ export function parseOversightMerchants(value: unknown): OversightMerchants {
     invalid();
   return {
     interest: interest.map(parseOversightMerchantInterest),
-    applications: applications.map(parseApplication),
-    catalog: catalog.map(parseCatalogRow),
+    applications: applications.map(parseOversightMerchantApplication),
+    catalog: catalog.map(parseOversightCatalogRow),
     honesty: text(row.honesty),
   };
 }

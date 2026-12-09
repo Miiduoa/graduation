@@ -33,20 +33,35 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-
-.services a:hover {
-  background: var(--accent-soft);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .notice {
+  display: grid;
+  gap: 4px;
   margin: 0;
   padding: 12px 14px;
+  border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-body-sm-size);
   line-height: 1.6;
-  border-inline-start: 3px solid var(--border-strong);
+}
+
+.notice p {
+  margin: 0;
+}
+
+.noticeMore summary {
+  width: fit-content;
+  min-height: 32px;
+  align-content: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.noticeMore p {
+  color: var(--muted);
 }
 
 .consent {
@@ -82,9 +97,11 @@
 .turn,
 .card,
 .alert,
-.typing,
+.pending,
 .logEnd {
-  scroll-margin-bottom: calc(var(--assistant-dock-height) + 12px);
+  scroll-margin-bottom: calc(
+    var(--assistant-dock-height) + var(--assistant-dock-clearance, 0px) + 12px
+  );
 }
 
 .logEnd {
@@ -100,10 +117,19 @@
   min-width: 0;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .turn {
-    animation: assistantTurnAppear var(--motion-fast, 160ms) var(--ease-out, ease-out) both;
-  }
+/* Only a turn that arrives while the thread is open animates: the reader's
+   message rises 6px, the reply fades in. Settled turns never replay. */
+.turnFresh > .rowUser .bubbleUser,
+.userEnter {
+  animation: assistantUserIn var(--duration-normal, 200ms) var(--ease-enter) both;
+}
+
+.turnFresh > :not(.rowUser) {
+  animation: assistantReplyIn var(--duration-enter, 240ms) var(--ease-enter) both;
+}
+
+.turnContinued > .rowUser .bubbleUser {
+  animation: none;
 }
 
 .row {
@@ -123,27 +149,36 @@
   width: fit-content;
   max-width: min(86%, 560px);
   min-width: 0;
-  padding: 12px 16px;
-  line-height: 1.47;
+  padding: 10px 16px;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
 .bubbleUser {
-  background: var(--accent-soft);
+  background: var(--panel);
   color: var(--text);
-  border-radius: var(--radius-sm);
-  border-inline-end: 2px solid var(--brand);
+  border-radius: var(--radius-lg);
+  white-space: pre-wrap;
 }
 
 .bubbleAssistant {
   color: var(--text);
   padding-inline: 0;
+  padding-block: 0;
   max-width: 100%;
+  line-height: 1.7;
 }
 
 .bubble p,
 .prose p {
   margin: 0;
+}
+
+/* Assistant prose: a comfortable measure and line height for Chinese text. */
+.prose {
+  max-inline-size: 38em;
+  line-height: 1.7;
+  text-wrap: pretty;
 }
 
 .prose p + p,
@@ -160,9 +195,10 @@
 .prose h3 {
   margin: 0 0 8px;
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   line-height: 1.3;
   color: var(--text);
+  text-wrap: balance;
 }
 
 .prose h1 {
@@ -225,9 +261,11 @@
   vertical-align: middle;
 }
 
-.path:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) and (pointer: fine) {
+  .path:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .inlineLink {
@@ -275,10 +313,16 @@
   width: min(100%, 520px);
 }
 
-.receipt {
+.receipt,
+.statusBlock {
   display: grid;
   gap: 8px;
   min-width: 0;
+}
+
+/* Inside a card the grid gap sets the rhythm; paragraphs add no margins. */
+.card .note {
+  margin: 0;
 }
 
 .executionSummary {
@@ -301,22 +345,134 @@
 
 .cardHeader {
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Card anatomy: eyebrow with icon and state chip, title, key facts, one
+   note, actions. */
+.cardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
 }
 
 .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: var(--brand2);
   font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 0.06em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.eyebrow svg,
+.stateChipLabel svg {
+  flex-shrink: 0;
+}
+
+.stateChip {
+  display: inline-grid;
+  justify-items: end;
+  flex-shrink: 0;
+}
+
+.stateChipLabel {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 9px 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.stateChipIn {
+  animation: stateChipIn var(--duration-exit, 160ms) var(--ease-standard) both;
+}
+
+.stateChipOut {
+  animation: stateChipOut var(--duration-exit, 160ms) var(--ease-standard) both;
+  pointer-events: none;
+}
+
+.stateChipOut::after {
+  content: attr(data-label);
+}
+
+.phase_review,
+.phase_handoff {
+  background: var(--accent-soft);
+  color: var(--brand);
+}
+
+.phase_running,
+.phase_checking,
+.phase_cancelled {
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.phase_done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.phase_unknown {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+@keyframes stateChipIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes stateChipOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.cardMore {
+  margin-block-start: -4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cardMore > summary {
+  width: fit-content;
+  min-height: 32px;
+  align-content: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cardMore > p {
+  margin: 0 0 4px;
 }
 
 .card h3 {
   margin: 0;
   font-size: 17px;
   font-weight: 650;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
   line-height: 1.3;
 }
 
@@ -395,6 +551,23 @@
   font-weight: 650;
   cursor: pointer;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+:is(.primary, .secondary, .pageLink, .batch):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover:not(:disabled) {
+    background: var(--brand2);
+  }
+  :is(.secondary, .batch):hover:not(:disabled) {
+    background: var(--bg-soft);
+  }
 }
 
 .primary {
@@ -437,6 +610,7 @@
   border-radius: 12px;
   font-size: 13px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .statusOk {
@@ -488,28 +662,92 @@
   line-height: 1.55;
 }
 
+/* Empty state: one greeting, one honest sentence, a few starters. */
 .empty {
   display: grid;
   gap: 12px;
   justify-items: start;
-  padding: 22px 0;
-  border-top: 1px solid var(--border-strong);
+  min-width: 0;
+  padding: 20px 0 8px;
 }
 
-.empty h2 {
+.greeting {
   margin: 0;
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  font-weight: 650;
-  letter-spacing: normal;
+  color: var(--text);
   font-family: var(--font-heading);
+  font-size: calc(var(--font-h2-size, 1.25rem) + 0.25rem);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-wrap: balance;
 }
 
-.empty p {
+.emptyNote {
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
-  line-height: 1.65;
-  max-width: 54ch;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  max-width: 38em;
+}
+
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin-block-start: 4px;
+}
+
+.more {
+  min-width: 0;
+  width: 100%;
+}
+
+.more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-block-start: -3px;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.more[open] > summary::after {
+  margin-block-start: 3px;
+  transform: rotate(-135deg);
+}
+
+.moreBody {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 4px 8px;
+}
+
+.moreBody .starters {
+  margin: 0;
+}
+
+.moreBody .intro {
+  max-width: 38em;
 }
 
 .chips {
@@ -550,8 +788,20 @@
   font-weight: 600;
 }
 
-.courseworkChoice:hover:not(:disabled) {
-  background: var(--accent-soft);
+.courseworkChoice {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .courseworkChoice:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
+}
+
+/* A full-width row changes its background when pressed; it does not scale. */
+.courseworkChoice:active:not(:disabled) {
+  background: var(--panel2);
 }
 
 .courseworkChoice:disabled {
@@ -576,66 +826,97 @@
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
-  padding: 10px 14px;
+  padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--brand);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.chip:hover {
-  background: var(--accent-soft);
-}
-
-.stopReply {
-  min-height: 44px;
-  margin-left: auto;
-  padding: 7px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.4;
+  text-align: start;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
 }
 
-.stopReply:hover {
-  background: var(--accent-soft);
+.chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--bg-soft);
+  }
+}
+
+.chip:active:not(:disabled) {
+  background: var(--panel2);
+  transform: scale(0.97);
+}
+
+/* Pending reply: the question just sent, then one line that never jumps.
+   The dots sit on the label's line height, so the row keeps its size. */
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pendingReply {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 1.7em;
+  color: var(--muted);
+  animation: assistantReplyIn var(--duration-enter, 240ms) var(--ease-enter) both;
 }
 
 .typing {
-  flex-wrap: wrap;
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 10px 14px;
+  gap: 4px;
+  height: 1.7em;
 }
 
-.typing span[aria-hidden='true'] {
-  width: 7px;
-  height: 7px;
+.typing > span {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--muted);
-  animation: assistantTyping 1s ease-in-out infinite;
+  background: currentColor;
+  opacity: 0.35;
+  animation: assistantTyping 1.2s var(--ease-move) infinite;
 }
 
-.typing span[aria-hidden='true']:nth-child(1) {
-  animation-delay: 0s;
-}
-
-.typing span[aria-hidden='true']:nth-child(2) {
+.typing > span:nth-child(2) {
   animation-delay: 0.15s;
 }
 
-.typing span[aria-hidden='true']:nth-child(3) {
+.typing > span:nth-child(3) {
   animation-delay: 0.3s;
+}
+
+.pendingLabel {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.pendingSlow::before {
+  content: ' · ';
 }
 
 .composerDock {
@@ -649,36 +930,54 @@
   background: var(--bg);
 }
 
+/* Composer: the field grows with the question (up to eight lines), the send
+   button is an icon and turns into stop while a read is pending. */
 .composer {
   position: relative;
   display: flex;
   gap: 8px;
   align-items: flex-end;
-  padding: 8px 8px 8px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-lg);
   background: var(--surface);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-.composer label {
+.composer label,
+.srOnly {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .composer textarea {
   flex: 1;
   min-width: 0;
-  min-height: 28px;
-  max-height: 132px;
+  min-height: 44px;
+  max-height: calc(1.6em * 8 + 20px);
+  max-height: calc(8lh + 20px);
+  margin: 0;
   border: 0;
   resize: none;
-  padding: 8px 0;
+  padding: 10px 0;
   background: transparent;
   color: var(--text);
-  line-height: 1.45;
+  font: inherit;
+  font-size: max(16px, var(--font-body-size));
+  line-height: 1.6;
+  overflow-y: auto;
+  field-sizing: content;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 .composer textarea:focus {
@@ -686,49 +985,157 @@
 }
 
 .composer:focus-within {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .composer:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 .send {
+  display: inline-flex;
   flex-shrink: 0;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 14px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: calc(var(--radius-lg) - 6px);
   background: var(--brand);
   color: var(--on-brand);
   font: inherit;
-  font-size: 14px;
-  font-weight: 650;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
 }
 
 .send:disabled {
   background: var(--panel);
   color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
   cursor: default;
 }
 
-.jumpLatest {
-  justify-self: end;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
+.stop {
+  background: var(--text);
+  color: var(--bg);
 }
 
-.jumpLatest:hover,
-.recover button:hover {
-  background: var(--accent-soft);
+.send:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .send:hover:not(:disabled):not(.stop) {
+    background: var(--brand2);
+  }
+}
+
+/* Inline consent step: the reason sending waits, and the explicit choice. */
+.consentStep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  animation: assistantUserIn var(--duration-normal, 200ms) var(--ease-enter) both;
+}
+
+.consentStepText {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.consentStepActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.consentStepPrimary,
+.consentStepSecondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+.consentStepPrimary {
+  border: 0;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.consentStepSecondary {
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.consentStepPrimary:active,
+.consentStepSecondary:active {
+  transform: scale(0.97);
+}
+
+.jumpLatest {
+  justify-self: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: assistantUserIn var(--duration-normal, 200ms) var(--ease-enter) backwards;
+  transition: transform var(--duration-instant) var(--ease-standard);
+}
+
+.jumpLatest:active,
+.recover button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jumpLatest:hover,
+  .recover button:hover:not(:disabled) {
+    background: var(--bg-soft);
+  }
+  .consentStepPrimary:hover {
+    background: var(--brand2);
+  }
 }
 
 .composerHint {
@@ -738,6 +1145,13 @@
   line-height: 1.5;
 }
 
+/* Keyboard shortcuts mean nothing on touch screens; the text still describes the field. */
+@media (pointer: coarse) {
+  .composerHintKeys {
+    display: none;
+  }
+}
+
 .recover {
   display: grid;
   justify-items: start;
@@ -745,14 +1159,14 @@
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--panel);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
 }
 
 .recover p {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-body-sm-size);
   line-height: 1.55;
 }
 
@@ -772,8 +1186,9 @@
   color: var(--text);
   font: inherit;
   font-weight: 650;
-  font-size: 13px;
+  font-size: var(--font-body-sm-size);
   cursor: pointer;
+  transition: transform var(--duration-instant) var(--ease-standard);
 }
 
 .recover button:disabled {
@@ -784,11 +1199,19 @@
 .alert {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.alert a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .shell a:focus-visible,
@@ -800,15 +1223,20 @@
   outline-offset: 3px;
 }
 
+/* The composer field shows focus on its whole frame (.composer:focus-within). */
+.composer textarea:focus-visible {
+  outline: none;
+}
+
 .composer:focus-within a:focus-visible,
 .composer:focus-within button:focus-visible {
   outline-offset: 5px;
 }
 
-@keyframes assistantTurnAppear {
+@keyframes assistantUserIn {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -816,23 +1244,31 @@
   }
 }
 
+@keyframes assistantReplyIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes assistantTyping {
   0%,
-  80%,
+  70%,
   100% {
-    opacity: 0.28;
-    transform: translateY(0);
+    opacity: 0.35;
   }
-  40% {
+  35% {
     opacity: 1;
-    transform: translateY(-3px);
   }
 }
 
 @media (max-width: 600px) {
-  .bubble {
+  /* Only the reader's bubble narrows; assistant prose keeps the full measure. */
+  .bubbleUser {
     max-width: 88%;
-    padding: 11px 14px;
+    padding-inline: 14px;
   }
   .card {
     padding: 14px;
@@ -858,11 +1294,51 @@
   }
 }
 
+/* Reduced motion: no rise, no pulsing dots; state changes stay visible. */
 @media (prefers-reduced-motion: reduce) {
-  .typing span[aria-hidden='true'] {
+  .typing > span {
     animation: none;
-    opacity: 0.7;
+    opacity: 0.6;
   }
+  .turnFresh > .rowUser .bubbleUser,
+  .userEnter,
+  .consentStep,
+  .jumpLatest {
+    animation-name: assistantReplyIn;
+  }
+  .send,
+  .chip,
+  .primary,
+  .secondary,
+  .pageLink,
+  .batch,
+  .consentStepPrimary,
+  .consentStepSecondary,
+  .jumpLatest,
+  .recover button {
+    transform: none !important;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .typing > span {
+  animation: none;
+  opacity: 0.6;
+}
+
+:global(:root[data-reduced-motion='true'])
+  :is(
+    .send,
+    .chip,
+    .primary,
+    .secondary,
+    .pageLink,
+    .batch,
+    .consentStepPrimary,
+    .consentStepSecondary,
+    .jumpLatest,
+    .recover button
+  ) {
+  transform: none !important;
 }
 
 .inlineShell {
@@ -952,23 +1428,6 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.empty .chips {
-  display: grid;
-  width: 100%;
-  gap: 0 20px;
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-}
-.empty .chip {
-  padding: 10px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  text-align: start;
-}
-.empty .chip:hover {
-  background: var(--accent-soft);
-}
 
 /* The primary workspace scrolls as one surface. The same inline engine keeps
    its draft, consent and pending operations when moved back to the companion. */
@@ -1004,44 +1463,22 @@
   container: assistant-composer / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  padding: 10px 10px 10px 18px;
-  border-radius: 20px;
-  background: var(--surface);
+  padding: 6px 6px 6px 18px;
 }
 
 .workspaceThread .composer textarea {
   width: 100%;
-  font: inherit;
-  font-size: max(16px, var(--font-body-size));
-  line-height: 1.6;
-}
-
-.workspaceThread .send {
-  border-radius: 12px;
-  background: var(--text);
-  color: var(--bg);
-}
-
-.workspaceThread .send:disabled {
-  background: var(--panel);
-  color: var(--muted);
 }
 
 .workspaceThread .empty {
   border: 0;
-  padding-block: clamp(20px, 5dvh, 56px);
-  gap: 16px;
+  padding-block: clamp(20px, 5dvh, 56px) 8px;
+  gap: 14px;
 }
 
-.workspaceThread .empty h2 {
-  font-size: calc(clamp(1.5rem, 3vw, 2rem) + var(--font-h2-size, 1.25rem) - 1.25rem);
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.035em;
-}
-
-.workspaceThread .empty .chips {
-  margin-block-start: 4px;
+.workspaceThread .greeting {
+  font-size: calc(clamp(1.5rem, 3vw, 1.875rem) + var(--font-h2-size, 1.25rem) - 1.25rem);
+  line-height: 1.3;
 }
 
 .workspaceThread .workspacePreferences {
@@ -1059,9 +1496,10 @@
   flex-basis: 100%;
 }
 
-/* Respond to the text size as well as the screen width. Enlarged text needs
-   the whole writing line; controls can occupy their own row below it. */
-@container assistant-composer (max-width: 22em) {
+/* Respond to the text size as well as the screen width. A 390px phone at the
+   default size keeps one row; enlarged text (or a 320px screen) needs the whole
+   writing line, and the controls move to their own row below it. */
+@container assistant-composer (max-width: 18em) {
   .workspaceThread .composer textarea {
     grid-column: 1 / -1;
   }
@@ -1083,8 +1521,5 @@
   }
   .workspaceThread .composer textarea {
     min-width: 0;
-  }
-  .workspaceThread .send {
-    padding-inline: 10px;
   }
 }

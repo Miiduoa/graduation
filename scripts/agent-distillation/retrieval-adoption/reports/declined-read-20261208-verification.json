@@ -1,0 +1,121 @@
+{
+  "format": "nuni-declined-read-verification-v1",
+  "candidateCommit": "ad4af4deb947138a5139745bcfca1b280168c693",
+  "candidateTree": "53bd84a10a8b93440309de23a430683570109576",
+  "mainIntegrated": "bd8becc327f7db035bc937f88fb2c25197f4fc61",
+  "sourceBinding": "Focused tests ran on the local prepared tree; all eight source/model/test inputs and five dependency inputs were then verified byte-for-byte against this exact candidate commit. Its complete Git tree matches the prepared source tree.",
+  "scope": "Real selectTools, runner and trained retrieval artifacts. The language-model provider and source adapter in runner tests are fixtures. This is regression verification, not live account execution or independent model acceptance.",
+  "environment": {
+    "nodeArchiveSha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8",
+    "versions": {
+      "node": "v22.23.5",
+      "pnpm": "10.28.2",
+      "vitest": "4.1.12",
+      "vite": "8.3.5",
+      "jsdom": "29.0.0",
+      "typescript": "5.9.3",
+      "esbuild": "0.28.2",
+      "react": "19.1.0",
+      "@testing-library/react": "16.3.2"
+    },
+    "frozenInstallExitCode": 0,
+    "installScriptsExecuted": false,
+    "dependencyInputsUnchanged": true,
+    "dependencyInputSha256": {
+      "package.json": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656",
+      "pnpm-lock.yaml": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3",
+      "pnpm-workspace.yaml": "842a66630bbc4e45f7009b8d60b9c2db11d4cb44d934d57d88036005ead26745",
+      "apps/web/package.json": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8",
+      "packages/shared/package.json": "26690803e97b89c168c9793b6857d27daa784182dd71de1cd700fd1073634e9f"
+    }
+  },
+  "sourceSha256": {
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.test.ts": "68ad6561f215be85c9aeb50d067c64fbff648fed14161728af9a86d199fb5020",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts": "9a9f5321ab22be911b72e32e6dcdc2cbe81a604118c8300a935c3ed4dede9cc2",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts": "538828dfb8824d2919505b15ce93e0dc3bfa07847068767dc2af972424f116b3",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts": "27cc2ced14625b50e8ba1b924a8b65a34f2f7b6304b5d7c0cd9becf3c76d5cb2",
+    "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinementModel.json": "3f72f6e77ff5cacfe4a5b87f87d487224b07ab5315bd9ff3661703c13b59de07",
+    "apps/web/src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts": "fbdd13d68b33f28a77c7b3749edce9f40caf632cc47f3e5be84b097777bf1616",
+    "apps/web/src/lib/nuni/assistantV2/tools.ts": "593a6dd7b784d9b05a0b7ff854a79f8253efe00f2cb58c2ccb95a24363b36a71"
+  },
+  "commands": [
+    {
+      "command": "node scripts/build-functions-shared.cjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm --filter web exec vitest run src/lib/nuni/assistantV2/toolRetrieval.test.ts src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts --maxWorkers=2",
+      "exitCode": 0,
+      "files": [
+        {
+          "path": "apps/web/src/lib/nuni/assistantV2/toolRetrieval.test.ts",
+          "passed": 22,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "path": "apps/web/src/lib/nuni/assistantV2/toolRetrievalActivation.test.ts",
+          "passed": 17,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "path": "apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinement.test.ts",
+          "passed": 50,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "path": "apps/web/src/lib/nuni/assistantV2/toolSelectionCoverage.test.ts",
+          "passed": 24,
+          "failed": 0,
+          "skipped": 0
+        }
+      ],
+      "passed": 113,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "node --test scripts/agent-distillation/retrieval-adoption/run.test.mjs",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "scope": "Reproduces the historical exact candidate and proves existing evidence cannot be overwritten."
+    },
+    {
+      "command": "node scripts/agent-distillation/retrieval-adoption/run.mjs --candidate-ref ad4af4deb947138a5139745bcfca1b280168c693 --output scripts/agent-distillation/retrieval-adoption/reports/declined-read-20261208-ad4af4de.json",
+      "exitCode": 0,
+      "report": "declined-read-20261208-ad4af4de.json"
+    }
+  ],
+  "newRunnerRegressions": {
+    "declinedReaderRequests": [
+      "暫停查我昨天購餐花了多少",
+      "停止：查我昨天購餐花了多少",
+      "Ｄｏ ｎｏｔ 查我昨天購餐花了多少",
+      "do  not 查我昨天購餐花了多少"
+    ],
+    "assertions": "Provider proactively requests list_food_orders; the runner does not advertise either order reader, reports UNKNOWN_TOOL, performs zero order adapter calls and performs zero writes.",
+    "affirmativeControls": [
+      "分別查我的購餐紀錄",
+      "特別查我的購餐紀錄"
+    ],
+    "affirmativeAssertions": "The reader is advertised, dispatched exactly once for the fixture tenant, and succeeds without writes."
+  },
+  "unchangedAcceptedRefinementSha256": "3f72f6e77ff5cacfe4a5b87f87d487224b07ab5315bd9ff3661703c13b59de07",
+  "newFitting": false,
+  "independentAcceptance": false,
+  "liveProviderCalled": false,
+  "liveAccountVerified": false,
+  "candidateDeployed": false,
+  "limitations": [
+    "Eligibility only prevents learned augmentation; existing exact-route tools remain intact.",
+    "Consumed 128-case regression does not establish fresh independent acceptance, live answers or end-to-end task success.",
+    "One unrelated read-tool addition remains in the historical positive regression set and stays within its existing acceptance limit."
+  ],
+  "focusedTestsCompletedAt": "2026-12-08T05:49:26.227038+00:00",
+  "recordedAt": "2026-12-08T05:52:42.531430+00:00"
+}
