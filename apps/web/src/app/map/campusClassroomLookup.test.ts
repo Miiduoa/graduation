@@ -239,3 +239,326 @@ it('only lets same-school public names veto a sourced classroom code', () => {
   expect(resolve(null as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
   expect(resolve({} as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
 });
+
+
+// Source: official General Affairs venue directory, checked 2026-12-07:
+// https://dbs.pu.edu.tw/p/407-1069-418-1.php?Lang=zh-tw
+it.each([
+  ['任垣樓電腦教室', 'pu-renyuan'],
+  ['任垣樓 電腦教室', 'pu-renyuan'],
+  ['至善樓大禮堂', 'pu-zhishan'],
+  ['至善樓 大禮堂', 'pu-zhishan'],
+  ['體育館羽球場', 'pu-gym'],
+  ['體育館桌球室', 'pu-gym'],
+  ['體育館１Ｆ健身中心', 'pu-gym'],
+  ['體育館 1F 健身中心', 'pu-gym'],
+])('locates published venue %s only at the existing outdoor hall %s', (query, id) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(result.matches[0].floor).toBeUndefined();
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['至善樓大禮堂303', '任垣樓電腦教室999', '體育館羽球場2F', '體育館1F健身中心入口'])(
+  'does not guess a room, floor or entrance from venue %s',
+  (query) => {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+  },
+);
+
+it('does not override an exact public venue name or accept a displaced hall', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhishan')!;
+  const stop = { ...point, id: 'test-stop', name: '至善樓大禮堂', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: stop.name, locations: [{ ...point, lat: point.lat + 0.02 }],
+  }).status).toBe('unmatched');
+});
+
+// Official venue equipment list, 2026-09-02, pp.3–4:
+// https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-2.pdf
+it.each([
+  ['任垣樓視聽教室', 'pu-renyuan'],
+  ['任垣樓 視聽教室', 'pu-renyuan'],
+  ['任垣樓語言教室', 'pu-renyuan'],
+  ['任垣樓 語言教室', 'pu-renyuan'],
+  ['任垣藝廊', 'pu-renyuan'],
+  ['主顧樓電腦教室', 'pu-zhugu'],
+  ['主顧樓 電腦教室', 'pu-zhugu'],
+  ['至善樓鏡子教室', 'pu-zhishan'],
+  ['至善樓 鏡子教室', 'pu-zhishan'],
+  ['至善樓動靜教室', 'pu-zhishan'],
+  ['至善樓 動靜教室', 'pu-zhishan'],
+  ['體育館運動資訊中心', 'pu-gym'],
+  ['體育館101會議室', 'pu-gym'],
+  ['體育館 １０１ 會議室', 'pu-gym'],
+  ['體育館飛輪教室', 'pu-gym'],
+  ['體育館攀岩場', 'pu-gym'],
+  ['體育館3F健身中心', 'pu-gym'],
+  ['體育館 ３Ｆ 健身中心', 'pu-gym'],
+  ['體育館舞蹈教室', 'pu-gym'],
+  ['體育館籃排球場', 'pu-gym'],
+  ['體育館多功能教室', 'pu-gym'],
+])('resolves exact published teaching or sports venue %s to %s only', (query, id) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(result.matches[0].floor).toBe(point.floor);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['電腦教室', '體育館4F健身中心', '任垣藝廊入口', '至善樓鏡子教室303', '體育館飛輪教室2F'])('does not infer a destination from %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('keeps a same-campus exact public name ahead of a venue fallback', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gym')!;
+  const stop = { ...point, id: 'test-venue-stop', name: '體育館舞蹈教室', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
+});
+
+// CSIE directory and explicit building cross-check, 2026-12-07.
+it.each([
+  '資工系專業教室',
+  '307-資工系專業教室',
+  '數位晶片設計實驗室',
+  '504-數位晶片設計實驗室',
+  '計算機硬體與嵌入式系統實驗室',
+  '507-計算機硬體與嵌入式系統實驗室',
+  '高性能人工智慧與網路實驗室',
+  '509-高性能人工智慧與網路實驗室',
+  '演算工程與智慧醫療實驗室',
+  '513-演算工程與智慧醫療實驗室',
+  '智慧系統開發與網路安全實驗室',
+  '517-智慧系統開發與網路安全實驗室',
+  '多媒體與軟體應用實驗室',
+  '519-多媒體與軟體應用實驗室',
+  '５０４－數位晶片設計實驗室',
+])('resolves the published CSIE venue %s to the existing hall only', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['數位晶片設計實驗室入口', '999-數位晶片設計實驗室', '507-資工系專業教室', '高性能人工智慧與網路實驗室3F', '307'])('does not infer a room or access point from %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('does not promote an exact same-campus stop name to a CSIE venue', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const stop = { ...point, id: 'test-csie-stop', name: '數位晶片設計實驗室', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query: stop.name, locations: [point, stop] }).status).toBe('unmatched');
+});
+
+
+it.each([
+  '504 - 數位晶片設計實驗室',
+  '５０４　－　數位晶片設計實驗室',
+  '507- 計算機硬體與嵌入式系統實驗室',
+  'APP與人機互動實驗室 （ 主顧403 ）',
+])('resolves official venue punctuation spacing without inventing a room: %s', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+});
+
+it.each([
+  '504 數位晶片設計實驗室',
+  '999 - 數位晶片設計實驗室',
+  '504 - 數位晶片設計實驗室入口',
+  '504-數位晶片 設計實驗室',
+])('does not relax room numbers, title text, or punctuation for %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('does not let punctuation-spacing normalization bypass the same-school exact public-name veto', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const stop = { ...point, id: 'test-csie-spacing-stop', name: '504-數位晶片設計實驗室', category: '公車站' };
+  const query = '504 - 數位晶片設計實驗室';
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [point],
+    publicNameLocations: [point, stop],
+  }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [point, { ...stop, schoolId: 'other-school' }],
+  }).matches).toEqual([point]);
+});
+
+it('requires filtered imported classroom markers to agree with the current full campus catalogue', () => {
+  const marker = { ...hall, schoolId: 'pu' };
+  const resolve = (publicNameLocations: readonly CampusMapPlaceLike[]) =>
+    resolveCampusClassroom({
+      schoolId: 'pu', query: '主顧樓303', locations: [marker], publicNameLocations,
+    });
+  expect(resolve([{ ...marker, description: 'Updated description only' }]).matches).toEqual([marker]);
+  expect(resolve([]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, lat: marker.lat + 0.001 }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, lng: marker.lng + 0.001 }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, name: '其他教學樓' }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, category: '公車站' }]).status).toBe('unmatched');
+  const transitMarker = { ...marker, transitStopIds: ['stop-1'] };
+  const otherSchoolMarker = { ...marker, schoolId: 'other-school' };
+  expect(resolve([transitMarker]).status).toBe('unmatched');
+  expect(resolve([otherSchoolMarker]).status).toBe('unmatched');
+  expect(resolve(null as unknown as CampusMapPlaceLike[]).status).toBe('unmatched');
+});
+
+it('keeps the same full-catalogue safety check in the shared resolver for another campus', () => {
+  const marker = { ...hall, schoolId: 'school-a' };
+  const resolve = (publicNameLocations: readonly CampusMapPlaceLike[]) =>
+    resolveCampusClassroom({
+      schoolId: 'school-a', query: '主顧樓303', locations: [marker], publicNameLocations,
+    });
+  expect(resolve([{ ...marker }]).matches).toEqual([marker]);
+  expect(resolve([{ ...marker, building: '其他教學樓' }]).status).toBe('unmatched');
+  expect(resolve([{ ...marker, lat: marker.lat + 0.001 }]).status).toBe('unmatched');
+  expect(resolve([]).status).toBe('unmatched');
+});
+
+it.each(['主顧樓303', 'PH303'])('does not route inferred primary classroom %s over an exact public place', (query) => {
+  const marker = { ...hall, schoolId: 'pu' };
+  const stop = { ...hall, id: 'exact-stop', name: query, category: '公車站', schoolId: 'pu' };
+  const resolve = (publicNameLocations: readonly CampusMapPlaceLike[]) =>
+    resolveCampusClassroom({ schoolId: 'pu', query, locations: [marker], publicNameLocations });
+  expect(resolve([marker]).matches).toEqual([marker]);
+  expect(resolve([marker, stop]).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [marker, stop] }).status).toBe('unmatched');
+  expect(resolve([marker, { ...stop, schoolId: 'other-school' }]).matches).toEqual([marker]);
+});
+
+it('preserves an exact eligible primary name and guards inferred rooms on other campuses', () => {
+  const marker = { ...hall, schoolId: 'school-a' };
+  const stop = { ...hall, id: 'exact-stop', name: '主顧樓303', category: '公車站', schoolId: 'school-a' };
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query: stop.name, locations: [marker, stop] }).status).toBe('unmatched');
+  const exact = { ...marker, name: '主顧樓303' };
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query: exact.name, locations: [exact] }).matches).toEqual([exact]);
+});
+
+// Official Chinese Literature teaching-room directory, checked 2026-12-08.
+// https://c088.pu.edu.tw/p/412-1158-699.php
+it.each([
+  "伯鐸樓121視聽專業階梯教室",
+  "伯鐸樓 121 視聽專業階梯教室",
+  "伯鐸樓122書法專業教室",
+  "伯鐸樓 122 書法專業教室",
+  "伯鐸樓132多功能學習教室",
+  "伯鐸樓 132 多功能學習教室",
+  "伯鐸樓331專業錄音室",
+  "伯鐸樓 331 專業錄音室",
+  "伯鐸樓433研究生教室暨研討室",
+  "伯鐸樓 433 研究生教室暨研討室",
+  "伯鐸樓227多功能專業教室",
+  "伯鐸樓 227 多功能專業教室",
+  '伯鐸樓 １２２ 書法專業教室',
+])('resolves the published building-qualified Chinese Literature room %s', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-boduo')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each([
+  "伯鐸樓999書法專業教室",
+  "伯鐸樓121書法專業教室",
+  "伯鐸樓331專業錄音室入口",
+  "伯鐸樓433研究生教室暨研討室5F",
+  "多功能專業教室",
+])('does not invent a Chinese Literature room or access point: %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('does not override a conflicting public name or a displaced Boduo marker', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-boduo')!;
+  const query = '伯鐸樓122書法專業教室';
+  const stop = { ...point, id: 'test-boduo-stop', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});
+
+// Procurement notices identify BK-203 in Wenxing; only the existing outdoor POI is returned.
+// https://pur.pu.edu.tw/p/406-1008-76874%2Cr63.php?Lang=zh-tw
+it.each([
+  'BK-203', 'BK203', 'ＢＫ－２０３', 'bk - 203',
+  '文興樓二樓第二會議室', '文興樓二樓 第二會議室',
+  'BK-203 文興樓二樓 (第二會議室)(大)',
+])('resolves the published Wenxing meeting venue %s', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'school-a', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each(['BK-204', 'BK-203入口', '第二會議室'])('does not infer unverified Wenxing rooms or entrances: %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('rejects a conflicting public name or a relocated Wenxing marker for BK-203', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const query = 'BK-203';
+  const stop = { ...point, id: 'test-wenxing-stop', name: 'BK - 203', category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});
+
+// Official summer works notice, checked 2026-12-08. Outdoor buildings only.
+// https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
+it.each([
+  ['伯鐸215多功能教室', 'pu-boduo'],
+  ['伯鐸樓215多功能教室', 'pu-boduo'],
+  ['伯鐸336外語創新學習未來教室', 'pu-boduo'],
+  ['伯鐸樓336外語創新學習未來教室', 'pu-boduo'],
+  ['主顧430 iConnect Hub智鏈樞紐中心', 'pu-zhugu'],
+  ['主顧樓430 iConnect Hub 智鏈樞紐中心', 'pu-zhugu'],
+  ['主顧430 iConnect Hub 智鏈樞紐中心', 'pu-zhugu'],
+  ['靜安227智慧大數據人才培育教室', 'pu-jingan'],
+  ['靜安樓227智慧大數據人才培育教室', 'pu-jingan'],
+  ['方濟B014永續發展多功能教室', 'pu-fangji'],
+  ['方濟樓B014永續發展多功能教室', 'pu-fangji'],
+  ['思源325普通教室', 'pu-siyuan'],
+  ['思源樓325普通教室', 'pu-siyuan'],
+])('finds the building referenced by a published summer works venue %s', (query, id) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'other-school', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+it.each(['方濟B015永續發展多功能教室', '主顧431 iConnect Hub智鏈樞紐中心', '伯鐸336外語創新學習未來教室入口', '靜安228智慧大數據人才培育教室'])('does not extrapolate summer works venue %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+it('rejects a conflicting public name for a summer works venue', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-fangji')!;
+  const query = '方濟B014永續發展多功能教室';
+  const stop = { ...point, id: 'test-summer-stop', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});

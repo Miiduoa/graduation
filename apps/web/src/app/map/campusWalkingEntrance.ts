@@ -99,10 +99,15 @@ export function routeToCampusEntrance(
   if (!schoolId || !isRecord(candidates) || !isRecord(candidates.graph) ||
       !isRecord(destination) || !isRecord(bounds) ||
       candidates.graph.schoolId !== schoolId || !Number.isFinite(now) ||
-      typeof destination.id !== 'string' || !destination.id ||
-      typeof destination.name !== 'string' || !destination.name ||
-      typeof destination.category !== 'string' || !Number.isFinite(destination.lat) ||
-      !Number.isFinite(destination.lng) ||
+      typeof destination.id !== 'string' || !destination.id || destination.id.trim() !== destination.id ||
+      typeof destination.name !== 'string' || !destination.name.trim() ||
+      typeof destination.category !== 'string' || !destination.category.trim() ||
+      (destination.building !== undefined && typeof destination.building !== 'string') ||
+      (destination.floor !== undefined && typeof destination.floor !== 'string') ||
+      !Number.isFinite(destination.lat) || !Number.isFinite(destination.lng) ||
+      // Match the map and walking-node missing-coordinate rule. A reviewed
+      // entrance cannot legitimize an unset marker, even inside trusted bounds.
+      (destination.lat === 0 && destination.lng === 0) ||
       ![bounds.south, bounds.north, bounds.west, bounds.east].every(Number.isFinite) ||
       bounds.south < -90 || bounds.north > 90 || bounds.west < -180 || bounds.east > 180 ||
       bounds.south >= bounds.north || bounds.west >= bounds.east ||
