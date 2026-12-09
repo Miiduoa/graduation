@@ -14,6 +14,8 @@ import { parsePublicCampusRead } from './publicCampus';
 import { parseLostFoundRead } from './lostFound';
 import { parseCampusMapClause, parseCampusMapCommand } from './campusMapRequest';
 import { connectedServiceRead, publicPostActionRequested } from './connectedServiceReads';
+import { parsePublicLibraryRequest } from './publicLibraryRequest';
+import { parseReadScope, readScopeAllowsTool, type ReadScope } from './readScope';
 
 export type CrossServiceOperation = {
   id: string;
@@ -107,9 +109,35 @@ const genericPrefix = /^(?:(?:幫我|替我|請問|請|麻煩|我想|我的|我|
  * existing conversational path; a familiar keyword cannot swallow another task.
  */
 export function crossServiceRequest(question: string, now: number, schoolId = ''): CrossServiceRequest | null {
+  const scope = parseReadScope(question);
+  const request = parseCrossServiceRequest(question, now, schoolId);
+  return request && request.operations.every(operation => scopeAllowsOperation(scope, operation)) ? request : null;
+}
+
+function scopeAllowsOperation(scope: ReadScope, operation: CrossServiceOperation): boolean {
+  if (operation.kind === 'read') return !!operation.tool && readScopeAllowsTool(scope, operation.tool);
+  if (operation.kind === 'map-location') return !(scope.publicOnly || scope.declined.has('account')) ||
+    !!operation.mapSource; // A next-class location depends on a private ledger.
+  const tool: Record<Exclude<CrossServiceOperation['kind'], 'read' | 'map-location'>, string> = {
+    'public-course': 'get_public_courses', transit: 'get_transit', study: 'propose_study_plan',
+    'work-session': 'propose_personal_event', event: 'propose_personal_event',
+    'free-time': 'find_free_time', materials: 'get_materials', clubs: 'list_clubs',
+    reorder: 'reorder_last_food_order', handoff: 'propose_open_page',
+  };
+  return readScopeAllowsTool(scope, tool[operation.kind]);
+}
+
+function parseCrossServiceRequest(question: string, now: number, schoolId: string): CrossServiceRequest | null {
   if (!Number.isFinite(new Date(now).getTime()) || !question.trim() || question.length > 1000 ||
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return null;
-  const normalized = question.normalize('NFKC').trim();
+  const scope = parseReadScope(question);
+  const normalized = scope.question.normalize('NFKC').trim();
+  if (parsePublicLibraryRequest(normalized, schoolId)) return { operations: [
+    { id: 'task-1', kind: 'read', label: '查本校圖書館公開服務連結', serviceId: 'library',
+      tool: 'get_library_catalog', args: {}, dependsOn: [] },
+    { id: 'task-2', kind: 'map-location', label: '查這間圖書館的位置', serviceId: 'map',
+      args: {}, mapSource: { kind: 'library' }, dependsOn: ['task-1'] },
+  ] };
   const text = parseCampusMapCommand(normalized)?.kind === 'next-class' ? '下一堂課教室在哪裡' : normalized;
   if (/不要|不用|不必|不需要|無須|別幫|先別|不是要|翻譯|這句話|假設|如果|例如|範例|之前|曾經|昨天|前天|剛才|剛剛|每天|每日|每週|每月|自動|持續/.test(text)) return null;
   const split = (value: string) => value.split(/(?:然後|接著|順便|並且|另外|同時|以及|也幫我|再幫我|並幫我|[，,；;。！!？?、])+/)
