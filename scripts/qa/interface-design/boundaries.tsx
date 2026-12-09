@@ -190,7 +190,18 @@ export const watchAccountNotifications = () => () => {};
 export const watchMessagingSession = unavailableFirebase;
 export const notificationDestination = () => null;
 export const usePersonalTodayRecords = () => {
-  throw new Error('The fixture supplies StudentToday records directly');
+  // The visitor guide may ask about classes saved on this device. This fixture
+  // has none; an empty loaded timetable is that guest state, not a network read.
+  const current = useFixture();
+  return {
+    imported: { records: [], loading: false, error: '', retry: () => {} },
+    manual: [],
+    retry: () => {},
+    loaded: true,
+    error: '',
+    schoolId: current.schoolId,
+    scopeKey: `guest:${current.schoolId ?? 'none'}`,
+  };
 };
 export const interpretCampusRequest = async () => {
   throw new Error('Semantic network is disabled in the interface fixture');

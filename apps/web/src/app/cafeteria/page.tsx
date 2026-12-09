@@ -33,6 +33,7 @@ import {
   type DiningSection,
 } from './cafeteriaBrowse';
 import styles from './cafeteria.module.css';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
@@ -62,8 +63,9 @@ export default function CafeteriaPage(props: {
                 ? '無法確認所選校園'
                 : '先選擇一所學校'}
           </h2>
-          <p>從上方選擇校園，就能查看該校的餐廳與菜單。</p>
+          <p>選好學校，就能查看該校的餐廳與菜單。</p>
         </section>
+        {context.status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
     );
   }
