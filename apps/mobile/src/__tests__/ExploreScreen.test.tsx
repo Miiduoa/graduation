@@ -47,6 +47,12 @@ test('campus users can still reach the full existing services directory', () => 
 test('a guest can explore with no school selected and prefill a question without signing in', () => {
   mockSchoolId = '';
   const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.press(view.getByLabelText('選擇用法情境：學生與個人'));
+  fireEvent.press(view.getByLabelText('用法情境：全部情境'));
+  expect(view.getByLabelText('試著問 nuni：下一堂課的教室與時間').props.accessibilityHint).toMatch(
+    /^學生與個人。/,
+  );
+  expect(view.getByLabelText('試著問 nuni：查看授課進度').props.accessibilityHint).toMatch(/^教師。/);
   fireEvent.press(view.getByLabelText('試著問 nuni：下一堂課的教室與時間'));
   expect(navigation.navigate).toHaveBeenCalledWith('AIChat', expect.objectContaining({ prompt: '下一堂課在哪裡', taskProfile: 'student' }));
 });

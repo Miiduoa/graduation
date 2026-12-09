@@ -5,7 +5,7 @@ import {
   ASSISTANT_EXPERIENCE_CATEGORIES, filterAssistantExperiences,
   type AssistantExperience, type AssistantExperienceCategory,
 } from '@campus/shared/src/assistantExperiences';
-import { ASSISTANT_ROLE_WORKFLOWS, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { ASSISTANT_ROLE_WORKFLOWS, getAssistantRoleWorkflow, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
@@ -259,7 +259,11 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
             {group.items.map((experience, index) => (
                 <View key={experience.id} style={[s.experience, index > 0 && s.experienceBorder]}>
                   <ActionPressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
-                    accessibilityHint={experience.description} pressScale={1}
+                    accessibilityHint={
+                      workContext === 'all' && experience.workContext !== 'all'
+                        ? `${getAssistantRoleWorkflow(experience.workContext).label}。${experience.description}`
+                        : experience.description
+                    } pressScale={1}
                     onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.rowPressed]}>
                     <Text style={s.experienceTitle}>{experience.title}</Text>
                     <Ionicons accessible={false} name="arrow-forward" size={16} color={theme.colors.accent} />

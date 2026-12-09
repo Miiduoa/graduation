@@ -348,11 +348,14 @@ export default function LoginLandingScreen() {
           </View>
           {/* Arrives after the timetable loads, so it sits below the primary action instead of pushing it. */}
           {currentClassCue ? (
-            <View
-              style={s.classCue}
-              accessibilityHint="依據這個帳號在本機儲存的課表"
-            >
-              <Text accessibilityRole="header" style={s.classCueTitle}>nuni 課堂提醒</Text>
+            <View style={s.classCue}>
+              <Text
+                accessibilityRole="header"
+                accessibilityHint="依據這個帳號在本機儲存的課表"
+                style={s.classCueTitle}
+              >
+                nuni 課堂提醒
+              </Text>
               <Text style={s.body}>{currentClassCue.summary}</Text>
               <ActionPressable
                 accessibilityRole="button"
@@ -366,7 +369,7 @@ export default function LoginLandingScreen() {
           ) : null}
 
           {hasSchool ? (
-            <View style={s.schoolSlot} accessibilityHint={zoneFootnote}>
+            <View style={s.schoolSlot}>
               {schoolEntry ? (
                 <ActionPressable
                   testID="school-login-start"
@@ -384,7 +387,12 @@ export default function LoginLandingScreen() {
                     size={16}
                     color={theme.colors.muted}
                   />
-                  <Text style={s.statusText} testID="school-login-hint" accessibilityLiveRegion="polite">
+                  <Text
+                    style={s.statusText}
+                    testID="school-login-hint"
+                    accessibilityLiveRegion="polite"
+                    accessibilityHint={zoneFootnote ?? undefined}
+                  >
                     {/* Manual import lives under 更多入口; the hint says where, not just that it exists. */}
                     {schoolLoginState === 'error'
                       ? '無法確認學校登入方式，可在「更多入口」手動匯入。'
@@ -408,6 +416,7 @@ export default function LoginLandingScreen() {
                 <ActionPressable
                   testID="school-tronclass-connect"
                   accessibilityRole="button"
+                  accessibilityHint={zoneFootnote ?? undefined}
                   style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
                   onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
                 >

@@ -42,6 +42,9 @@ beforeEach(() => {
 
 test('搜尋正規化代號、中文名與簡稱，完全相符優先且不自動選校', async () => {
   const view = render(<SchoolBrowsingControl />);
+  expect(view.getByTestId('school-picker-open').props.accessibilityHint).toMatch(
+    /切換後，公開校園資訊會依學校更新/,
+  );
   fireEvent.press(view.getByLabelText('目前瀏覽埔里學院，選擇其他學校'));
   await waitFor(() => expect(view.getByText('5 所學校')).toBeTruthy());
   const input = view.getByLabelText('搜尋學校');
@@ -75,13 +78,18 @@ test('the masthead pill names the campus, opens the same picker, and ticks only 
   expect(pill.props.accessibilityLabel).toBe('目前瀏覽埔里學院，選擇其他學校');
   expect(view.getByText('埔里學院')).toBeTruthy();
   fireEvent.press(pill);
-  await view.findByText('5 所學校 · 點選後切換公開資訊');
-  // The switching note the inline control shows moves into the sheet.
-  expect(view.getByText('切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。')).toBeTruthy();
+  await view.findByText('5 所學校');
+  expect(view.getByLabelText('5 所學校，點選後切換公開資訊')).toBeTruthy();
+  expect(view.getByLabelText('搜尋學校').props.accessibilityHint).toBe(
+    '切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。',
+  );
+  expect(
+    view.queryByText('切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。'),
+  ).toBeNull();
   fireEvent.press(view.getByTestId('school-picker-option-puli'));
   expect(mockHaptics.selection).not.toHaveBeenCalled();
   fireEvent.press(view.getByTestId('school-picker-open'));
-  await view.findByText('5 所學校 · 點選後切換公開資訊');
+  await view.findByText('5 所學校');
   fireEvent.press(view.getByTestId('school-picker-option-ntu'));
   expect(mockHaptics.selection).toHaveBeenCalledTimes(1);
   expect(mockSetSelection).toHaveBeenLastCalledWith(expect.objectContaining({ schoolId: 'ntu' }));
@@ -106,6 +114,9 @@ test('the inline service picker searches immediately and cancels without selecti
   expect(await view.findByLabelText('選擇靜宜大學')).toBeTruthy();
   expect(view.queryByTestId('school-picker-open')).toBeNull();
   expect(view.getByText('選擇校園 · 圖書館')).toBeTruthy();
+  expect(view.getByLabelText('搜尋學校').props.accessibilityHint).toBe(
+    '選擇學校後，直接開啟該校的圖書館。',
+  );
   fireEvent.changeText(view.getByTestId('school-picker-search'), 'missing');
   expect(view.getByText('找不到符合的學校，請換個關鍵字。')).toBeTruthy();
   fireEvent.press(view.getByLabelText('取消開啟圖書館'));

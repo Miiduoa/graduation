@@ -217,8 +217,15 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '店家合作' }).getAttribute('href')).toBe('/merchant');
   expect(screen.getByRole('link', { name: '點餐與取餐' }).getAttribute('href')).toBe('/food');
   expect(screen.getByRole('link', { name: '學校資訊' }).getAttribute('href')).toBe('/school-info');
-  expect(screen.queryByText('目前還不能線上點餐')).toBeNull();
+  const food = screen.getByRole('link', { name: '點餐與取餐' });
+  const foodStatus = document.getElementById(food.getAttribute('aria-describedby')!);
+  expect(foodStatus?.textContent).toBe('目前還不能線上點餐');
+  expect(foodStatus?.className).toMatch(/srOnly/);
   expect(screen.queryByText('選餐點、查訂單、出示取餐憑證')).toBeNull();
+  const search = screen.getByRole('searchbox', { name: '搜尋服務' });
+  expect(document.getElementById(search.getAttribute('aria-describedby')!)?.textContent).toBe(
+    '輸入服務名稱或想做的事，按 Enter 查看結果。',
+  );
   const routes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(routes).toContain('/leave');
   expect(routes).toContain('/leave/review');

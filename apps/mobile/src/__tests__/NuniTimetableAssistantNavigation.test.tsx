@@ -1564,6 +1564,9 @@ test.each([
       ),
     ).toBeVisible();
     expect(screen.queryByText('依據這個帳號在本機儲存的課表')).toBeNull();
+    expect(screen.getByText('nuni 課堂提醒').props.accessibilityHint).toBe(
+      '依據這個帳號在本機儲存的課表',
+    );
     const order = screen.root.findAll(() => true);
     expect(order.indexOf(entry)).toBeLessThan(
       order.indexOf(screen.getByLabelText('想交給 nuni 的事')),

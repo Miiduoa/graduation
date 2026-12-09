@@ -12,6 +12,7 @@ import {
 import {
   ASSISTANT_ROLE_WORKFLOWS,
   assistantTaskProfileForWorkContext,
+  getAssistantRoleWorkflow,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
@@ -523,13 +524,24 @@ export function ExploreExperiences() {
                 </div>
                 <div className={styles.entries}>
                   {items.map((experience) => {
+                    const roleTag =
+                      filters.workContext === 'all' && experience.workContext !== 'all'
+                        ? getAssistantRoleWorkflow(experience.workContext).label
+                        : undefined;
+                    const roleId = `${id}-${experience.id}-role`;
                     return (
                       <article
                         key={experience.id}
                         className={`${styles.entry} ${styles.reveal}`}
                         aria-labelledby={`${id}-${experience.id}`}
+                        aria-describedby={roleTag ? roleId : undefined}
                       >
                         <div className={styles.subject}>
+                          {roleTag ? (
+                            <span id={roleId} className={styles.srOnly}>
+                              {roleTag}
+                            </span>
+                          ) : null}
                           <h4>
                             <Link
                               className={styles.tryLink}

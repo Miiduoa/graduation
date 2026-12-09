@@ -79,7 +79,9 @@ afterEach(() => {
 it('uses only the supplied directory, searches it, and treats selection as browsing preference', () => {
   render(<View />);
   expect(screen.getByLabelText('瀏覽校園')).toBeTruthy();
-  expect(screen.queryByText(/不會更換帳號或取得校務資料權限/)).toBeNull();
+  const purpose = screen.getByText(/不會更換帳號或取得校務資料權限/);
+  expect(purpose.className).toMatch(/srOnly/);
+  expect(screen.getByLabelText('搜尋校園').getAttribute('aria-describedby')).toContain(purpose.id);
   fireEvent.change(screen.getByLabelText('搜尋校園'), { target: { value: 'B' } });
   expect(screen.queryByRole('button', { name: /甲校/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /乙校/ }));

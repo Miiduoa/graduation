@@ -94,6 +94,9 @@ it('service rows show only the service name, without per-row access captions', (
   render(<ServiceDirectory journey="life" />);
   const order = screen.getByRole('link', { name: '點餐與取餐' });
   expect(order.getAttribute('aria-describedby')).toBeNull();
+  expect(order.getAttribute('aria-description')).toMatch(/Google 帳號|目前還不能線上點餐/);
+  const library = screen.getByRole('link', { name: '圖書館' });
+  expect(library.getAttribute('aria-description')).toContain('可直接瀏覽');
   for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '儲存在此裝置', '從這裡開始']) {
     expect(screen.queryByText(caption, { exact: false })).toBeNull();
   }

@@ -322,6 +322,10 @@ async function openNotifications() {
   fireEvent.click(screen.getByRole('button', { name: '通知' }));
   const save = screen.getByRole('button', { name: '儲存通知設定' }) as HTMLButtonElement;
   await waitFor(() => expect(save.disabled).toBe(false));
+  const heading = screen.getByRole('heading', { name: '學校帳號通知' });
+  const description = document.getElementById(heading.getAttribute('aria-describedby')!);
+  expect(description?.textContent).toContain('選擇要接收的內容');
+  expect(description?.className).toMatch(/srOnly/);
   return save;
 }
 
@@ -513,8 +517,19 @@ it('does not confirm a partial receipt whose omitted preference would have its d
 it('shows assistant write permissions defaulting off and can save an enabled toggle', async () => {
   render(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
-  expect(screen.getByRole('heading', { name: '助理權限' })).toBeTruthy();
-  expect(screen.queryByText(/^預設關閉：尚未設定或讀取失敗時，一律不允許寫入/)).toBeNull();
+  const assistantHeading = screen.getByRole('heading', { name: '助理權限' });
+  expect(assistantHeading).toBeTruthy();
+  const assistantDescription = document.getElementById(
+    assistantHeading.getAttribute('aria-describedby')!,
+  );
+  expect(assistantDescription?.textContent).toContain('管理記憶');
+  expect(assistantDescription?.className).toMatch(/srOnly/);
+  const defaultOff = document.getElementById('assistant-default-off');
+  expect(defaultOff?.textContent).toMatch(/預設關閉/);
+  expect(defaultOff?.className).toMatch(/srOnly/);
+  expect(screen.getByRole('heading', { name: '校內助理寫入動作' }).getAttribute('aria-describedby')).toBe(
+    'assistant-default-off',
+  );
   expect(screen.getByText('了解更多').closest('details')?.textContent).toContain('直接呼叫也會被擋下');
   expect(screen.queryByText(/涵蓋拆作業待辦、設定提醒/)).toBeNull();
   expect(screen.getByRole('switch', { name: '建立個人待辦與提醒' })).toBeTruthy();

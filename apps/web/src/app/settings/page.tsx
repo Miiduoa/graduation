@@ -6,6 +6,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -182,10 +183,25 @@ function SettingRow({
   );
 }
 
-function SectionHeading({ title, children }: { title: string; children?: ReactNode }) {
+function SectionHeading({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children?: ReactNode;
+}) {
+  const headingId = useId();
+  const descriptionId = `${headingId}-description`;
   return (
     <div className={styles.sectionHeading}>
-      <h2>{title}</h2>
+      <h2 aria-describedby={description ? descriptionId : undefined}>{title}</h2>
+      {description ? (
+        <p id={descriptionId} className={styles.srOnly}>
+          {description}
+        </p>
+      ) : null}
       {children && <p>{children}</p>}
     </div>
   );
@@ -863,7 +879,10 @@ function SettingsContent({
     ];
     return (
       <div className={styles.stack}>
-        <SectionHeading title="學校帳號通知" />
+        <SectionHeading
+          title="學校帳號通知"
+          description="選擇要接收的內容，儲存到目前的學校帳號。這些設定不會變更課程空間的通知。"
+        />
         {!user && (
           <div className={styles.notice}>
             <h3>登入後設定通知</h3>
@@ -1020,15 +1039,25 @@ function SettingsContent({
     };
     return (
       <div className={styles.stack}>
-        <SectionHeading title="助理權限" />
+        <SectionHeading
+          title="助理權限"
+          description="管理記憶、持續留意的來源、提醒時機與代辦動作。"
+        />
         {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && (
           <section className={styles.stack} aria-labelledby="assistant-write-permissions">
             <div className={styles.sectionHeading}>
-              <h3 className={styles.groupHeading} id="assistant-write-permissions">
+              <h3
+                className={styles.groupHeading}
+                id="assistant-write-permissions"
+                aria-describedby="assistant-default-off"
+              >
                 校內助理寫入動作
               </h3>
+              <p id="assistant-default-off" className={styles.srOnly}>
+                預設關閉。若你尚未設定過，或後端讀取失敗，一律視為不允許寫入。
+              </p>
             </div>
             <details className={styles.learnMore}>
               <summary>了解更多</summary>

@@ -132,12 +132,16 @@ function PreferenceEditor({
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="首頁安排偏好">
+      <p id={`${id}-storage-note`} className={styles.srOnly}>
+        偏好儲存在這台裝置。{/* ui-copy-allow: screen-reader storage location */}
+      </p>
       <div className={styles.primaryFields}>
         <label className={styles.field} htmlFor={`${id}-stage`}>
           <span>你目前的階段</span>
           <select
             id={`${id}-stage`}
             value={draft.stage}
+            aria-describedby={`${id}-storage-note`}
             onChange={(event) => update('stage', event.target.value as Preferences['stage'])}
           >
             {CAMPUS_STAGE_OPTIONS.map((option) => (
@@ -209,6 +213,7 @@ function PreferenceEditor({
             <select
               id={`${id}-phase`}
               value={phase?.kind ?? ''}
+              aria-describedby={`${id}-phase-hint`}
               onChange={(event) => {
                 const kind = event.target.value as PhaseKind | '';
                 update(
@@ -231,6 +236,9 @@ function PreferenceEditor({
               ))}
             </select>
           </label>
+          <p id={`${id}-phase-hint`} className={styles.srOnly}>
+            可以自己指定準備期間，結束後會自動恢復依行程安排。
+          </p>
           {phase ? (
             <div className={styles.dates}>
               <label className={styles.field} htmlFor={`${id}-start`}>

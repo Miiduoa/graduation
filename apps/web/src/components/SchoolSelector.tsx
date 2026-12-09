@@ -119,8 +119,14 @@ export function SchoolSelector({
     }
   }
 
+  const purpose = variant === 'timetable'
+    ? '選擇上課的學校，就能匯入課表或手動排課。'
+    : '選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。';
   const content = (
     <div className={styles.content}>
+      <p id={`${id}-purpose`} className={styles.srOnly}>
+        {purpose}
+      </p>
       {pending ? (
         <p role="status" className={styles.state}>
           正在載入校園目錄…
@@ -167,7 +173,7 @@ export function SchoolSelector({
             placeholder="學校名稱、簡稱或代碼"
             autoComplete="off"
             maxLength={100}
-            aria-describedby={`${id}-results`}
+            aria-describedby={`${id}-purpose ${id}-results`}
           />
           <div className={styles.searchFeedback}>
             <p
@@ -240,7 +246,7 @@ export function SchoolSelector({
                 label="瀏覽校園"
                 value={selection.requestedUnavailable ? '__unavailable' : selection.selectedSchoolId ?? ''}
                 onChange={(event) => chooseSchool(event.target.value || null)}
-                aria-describedby={pinned ? `${id}-pinned` : undefined}
+                aria-describedby={`${id}-purpose${pinned ? ` ${id}-pinned` : ''}`}
                 options={[
                   ...(selection.requestedUnavailable
                     ? [{ value: '__unavailable', label: '請重新選擇校園', disabled: true }]

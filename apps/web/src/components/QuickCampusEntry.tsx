@@ -21,6 +21,7 @@ import {
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
 import { interpretCampusRequest } from '@/lib/campusIntentClient';
+import { serviceAccessConditions } from '@/lib/campusServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import {
   answerPublicCourseQuestion,
@@ -503,11 +504,13 @@ export function QuickCampusEntry({
             <>
               <div className={styles.actionGrid}>
                 {actions.map((action) => {
+                  const condition = serviceAccessConditions(action).join(' · ');
                   return (
                     <Link
                       key={action.href}
                       href={route(action.href, action.serviceId)}
                       className={styles.action}
+                      aria-description={condition || undefined}
                       onClick={navigateQuick}
                     >
                       <span>

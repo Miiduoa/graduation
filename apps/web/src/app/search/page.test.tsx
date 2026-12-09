@@ -217,9 +217,11 @@ it('keeps the existing course directory alongside the added Nuni classroom', () 
 
 it('lists /food by name only while keeping bus and announcements', () => {
   render(<SearchPage />);
-  expect(screen.getByRole('link', { name: /點餐與取餐/ }).textContent).not.toContain(
-    '目前還不能線上點餐',
-  );
+  const food = screen.getByRole('link', { name: /點餐與取餐/ });
+  expect(food.querySelector('h3')?.textContent).toBe('點餐與取餐');
+  const foodAccess = document.getElementById(food.getAttribute('aria-describedby')!);
+  expect(foodAccess?.textContent).toContain('目前還不能線上點餐');
+  expect(foodAccess?.className).toMatch(/srOnly/);
   expect(screen.queryByText('選餐點、查訂單、出示取餐憑證')).toBeNull();
   expect(screen.getByRole('link', { name: /^公車/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: /^公告/ }).getAttribute('href')).toBe('/announcements');
@@ -313,8 +315,10 @@ it.each(['職涯', '實習', '校內工讀'])(
     expect(target.searchParams.has('q')).toBe(false);
     const career = screen.getByRole('link', { name: /^職涯/ });
     expect(career.getAttribute('href')).toBe('/career?campus=nthu');
-    expect(career.getAttribute('aria-describedby')).toBeNull();
-    expect(career.textContent).not.toContain('可直接瀏覽');
+    const access = document.getElementById(career.getAttribute('aria-describedby')!);
+    expect(access?.textContent).toContain('可直接瀏覽');
+    expect(access?.className).toMatch(/srOnly/);
+    expect(career.querySelector('h3')?.textContent).toBe('職涯');
     // A matching catalog result already provides the destination; do not
     // repeat the same career entry as an additional quick action.
     expect(screen.getAllByRole('link')).toHaveLength(1);
@@ -387,10 +391,20 @@ it('restores filters after navigation and ignores unsupported categories', () =>
 it('keeps a sign-in-only service listed by name without a per-row login caption', () => {
   const view = render(<SearchPage />);
   expandDirectory();
-  expect(screen.getByRole('link', { name: /^成績$/ }).textContent).not.toContain('學校帳號');
+  const grades = screen.getByRole('link', { name: /^成績$/ });
+  expect(grades.querySelector('h3')?.textContent).toBe('成績');
+  expect(document.getElementById(grades.getAttribute('aria-describedby')!)?.textContent).toContain(
+    '學校帳號',
+  );
   options.studentId = true;
   view.rerender(<SearchPage />);
-  expect(screen.getByRole('link', { name: /^成績$/ }).textContent).not.toContain('尚未開放登入');
+  const signedIn = screen.getByRole('link', { name: /^成績$/ });
+  expect(document.getElementById(signedIn.getAttribute('aria-describedby')!)?.textContent).toBe(
+    '學校帳號',
+  );
+  expect(document.getElementById(signedIn.getAttribute('aria-describedby')!)?.textContent).not.toContain(
+    '尚未開放登入',
+  );
 });
 
 it('retains a search and public destinations when login availability fails, and offers retry', () => {
@@ -563,9 +577,12 @@ it('shows disabled ordering copy after resolving platform search shortcuts to fo
       '/search?campus=nthu&q=' + encodeURIComponent('打開我的訂單'),
     );
     render(<SearchPage />);
-    const orders = screen.getByRole('link', { name: /^我的訂單/ });
+    const orders = screen.getByRole('link', { name: /^我的訂單$/ });
     expect(orders.getAttribute('href')).toBe('/food?campus=nthu');
-    expect(orders.textContent).not.toContain('目前還不能線上點餐');
+    expect(orders.querySelector('strong')?.textContent).toBe('我的訂單');
+    expect(document.getElementById(orders.getAttribute('aria-describedby')!)?.textContent).toContain(
+      '目前還不能線上點餐',
+    );
     expect(screen.queryByRole('link', { name: /^App 餐廳訂單/ })).toBeNull();
   } finally {
     vi.unstubAllEnvs();

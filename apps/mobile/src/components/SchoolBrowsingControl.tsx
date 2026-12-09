@@ -125,6 +125,11 @@ export function SchoolBrowsingControl({
               testID="school-picker-search"
               ref={searchInput}
               accessibilityLabel="搜尋學校"
+              accessibilityHint={
+                destination
+                  ? `選擇學校後，直接開啟該校的${destination.title}。`
+                  : '切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。'
+              }
               placeholder="搜尋學校名稱或代碼"
               placeholderTextColor={theme.colors.muted}
               value={query}
@@ -181,7 +186,15 @@ export function SchoolBrowsingControl({
           </View>
         ) : (
           <View style={s.results}>
-            <Text accessibilityLiveRegion="polite" style={s.resultCaption}>
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={
+                compactSearch
+                  ? `${matches.length} 所學校`
+                  : `${matches.length} 所學校，點選後切換公開資訊`
+              }
+              style={s.resultCaption}
+            >
               {matches.length} 所學校
             </Text>
             <FlatList
@@ -319,6 +332,11 @@ export function SchoolBrowsingControl({
           collapsable={false}
           testID="school-picker-open"
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
+          accessibilityHint={
+            compact
+              ? undefined
+              : '切換後，公開校園資訊會依學校更新。已登入的帳號、課班資格及校務資料權限不會跟著改變。'
+          }
           onPress={openPicker}
           style={({ pressed }) => [
             s.schoolChoice,

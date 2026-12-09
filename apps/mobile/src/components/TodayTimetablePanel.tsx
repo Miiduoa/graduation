@@ -282,7 +282,12 @@ export function TodayTimetablePanel({
               ? '下一堂'
               : '待上課'}
       </Text>
-      <Text style={s.courseTitle}>{item.row.title}</Text>
+      <Text
+        style={s.courseTitle}
+        accessibilityHint={item.row.id.startsWith('manual:') ? '來源：自行編輯' : '來源：個人匯入'}
+      >
+        {item.row.title}
+      </Text>
       <Text style={s.detail}>
         {item.row.location || '教室未填'}
         {item.row.teacher ? ` · ${item.row.teacher}` : ''}
@@ -334,7 +339,10 @@ export function TodayTimetablePanel({
               onOpenEvent={(eventId) => eventAction.open(eventId, scopeKey)}
             />
           )}
-          <Text style={s.detail}>
+          <Text
+            style={s.detail}
+            accessibilityHint="依每週課表顯示；停課與補課請確認學校通知。個人課表尚未經學校確認，匯入資料只儲存在這台裝置。" /* ui-copy-allow */
+          >
             目前課表：{selectedTerm?.academicYear}／{selectedTerm?.semester} · 個人課表
           </Text>
           {plan.terms.length > 1 ? (

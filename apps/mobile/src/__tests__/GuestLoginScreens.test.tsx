@@ -649,7 +649,9 @@ test.each(['production', 'preview'])('paused PU login never displays credential 
   setSchoolLoginProviderKinds(['school-issued']);
   const landing = render(<LoginLandingScreen />);
   expect(landing.queryByTestId('school-login-start')).toBeNull();
-  expect(landing.getByTestId('school-tronclass-connect')).toBeTruthy();
+  expect(landing.getByTestId('school-tronclass-connect').props.accessibilityHint).toBe(
+    '需登入 nuni 並連接靜宜帳號。',
+  );
   openMoreEntries(landing);
   expect(landing.getByTestId('school-tronclass-open')).toBeTruthy();
   expect(landing.getByTestId('login-start')).toBeTruthy();

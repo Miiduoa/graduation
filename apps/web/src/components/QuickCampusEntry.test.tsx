@@ -117,10 +117,14 @@ it('lists semantic shortcuts by name only, without access captions or descriptio
   const action = (href: string) =>
     screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
   expect(action('/lost-found').textContent).not.toContain('Google 帳號');
+  expect(action('/lost-found').getAttribute('aria-description')).toContain('Google 帳號');
   expect(action('/calendar').textContent).not.toContain('儲存在此裝置');
+  expect(action('/calendar').getAttribute('aria-description')).toContain('儲存在此裝置');
   expect(action('/library').textContent).not.toContain('可直接瀏覽');
   expect(action('/library').textContent).not.toContain('搜尋館藏');
+  expect(action('/library').getAttribute('aria-description')).toBeNull();
   expect(action('/food').textContent).not.toContain('目前還不能線上點餐');
+  expect(action('/food').getAttribute('aria-description')).toContain('目前還不能線上點餐');
 });
 
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
