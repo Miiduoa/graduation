@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 const mockRootNavigateNested = jest.fn(() => true);
+const mockRootNavigateNested2 = jest.fn(() => true);
 const mockApply = jest.fn(() => true);
 const mockResolve = jest.fn();
 const mockClear = jest.fn(async () => undefined);
@@ -8,6 +9,7 @@ const listeners: Array<(response: unknown) => void> = [];
 
 jest.mock('../app/rootNavigation', () => ({
   rootNavigateNested: (...args: unknown[]) => mockRootNavigateNested(...args),
+  rootNavigateNested2: (...args: unknown[]) => mockRootNavigateNested2(...args),
   rootNavigationRef: { isReady: () => true },
   isSchoolNavigationReady: () => true,
   subscribeSchoolNavigationReady: (listener: () => void) => {
@@ -61,6 +63,7 @@ test('an agent payload never reaches the 訊息 fallback through navigateFromNot
   expect(navigateFromNotificationData(agentData, 'student', 'pu', 'alice')).toBe(false);
   expect(mockResolve).not.toHaveBeenCalled();
   expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  expect(mockRootNavigateNested2).not.toHaveBeenCalled();
 });
 
 test('a live tap on an agent alarm is left to its own bridge: not routed, not cleared', async () => {
@@ -72,6 +75,7 @@ test('a live tap on an agent alarm is left to its own bridge: not routed, not cl
   });
   expect(mockResolve).not.toHaveBeenCalled();
   expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  expect(mockRootNavigateNested2).not.toHaveBeenCalled();
   expect(mockApply).not.toHaveBeenCalled();
   expect(mockClear).not.toHaveBeenCalled();
 });
@@ -84,6 +88,7 @@ test('a cold-start agent tap is left alone too, while a school push still lands 
     await Promise.resolve();
   });
   expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  expect(mockRootNavigateNested2).not.toHaveBeenCalled();
   expect(mockClear).not.toHaveBeenCalled();
 
   await act(async () => {
@@ -91,5 +96,6 @@ test('a cold-start agent tap is left alone too, while a school push still lands 
       notification: { request: { identifier: 'push-1', content: { data: { type: 'unknown' } } } },
     });
   });
-  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
+  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications');
+  expect(mockRootNavigateNested).not.toHaveBeenCalled();
 });
