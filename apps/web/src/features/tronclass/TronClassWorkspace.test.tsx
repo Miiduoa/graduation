@@ -495,7 +495,7 @@ it('opens Google login management separately from coursework only when enabled f
     fireEvent.change(await screen.findByLabelText('學校帳號'), {
       target: { value: 'new-student' },
     });
-    expect(screen.getByText(/這筆連接會儲存在目前的 nuni 平台帳號/)).toBeTruthy();
+    expect(screen.getByText(/這筆連接會儲存在目前的 nuni 帳號。下次請用同一個 nuni 帳號登入/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('學校密碼'), {
       target: { value: 'private-school-password' },
     });

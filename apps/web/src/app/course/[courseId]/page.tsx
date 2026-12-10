@@ -2,6 +2,7 @@
 import { PRIVATE_IMAGE_TYPES, safePrivateFileName } from '@campus/shared/src/privateFileAccess';
 
 import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { PRIVATE_FILE_UPLOADS_PER_MINUTE, PRIVATE_FILE_UPLOAD_RATE_MESSAGE } from '@campus/shared/src/privateFileUploads';
 import { privateFilesEnabled, privateGroupAssignmentPath, uploadPrivateFile, claimPrivateFile } from '@/lib/privateFiles';
 import { PrivateAttachment } from '@/components/PrivateAttachment';
@@ -485,6 +486,11 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
             <a href={`/course/${encodeURIComponent(courseId)}/attendance`} className="btn">
               {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
             </a>
+            {course.canTeach ? (
+              <Link href={`/teacher/course/${encodeURIComponent(courseId)}`} className="btn">
+                批改與成績
+              </Link>
+            ) : null}
             <button type="button" className="btn" onClick={refresh} disabled={refreshing}>
               更新課程
             </button>

@@ -1,8 +1,56 @@
 appId: ${APP_ID}
 ---
-# The landing keeps the campus pill in its sticky masthead, clear of the
-# home-indicator band: tap it where it is, without probing swipes.
+# 選校控制在「我的」分頁登入頁的帳號卡片下方，剛開啟時通常在視窗外。
+# 五分頁殼層的底部分頁列佔住畫面下緣（iPhone 15 約 y 784–840）；不帶起點的
+# swipe 會從 y≈786 起手、按在分頁列上而完全不捲動。所以每次滑動都從登入頁
+# 捲動區內起手。不要置中：置中可能把控制移到標題列或分頁列底下。
 - hideKeyboard
+# A failed scrollUntilVisible aborts the flow before its opposite-direction
+# fallback. Probe both directions with at most four swipes, stopping once
+# the picker is visible so farther rows remain reachable.
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                from:
+                  id: login-landing-scroll
+                direction: UP
+                duration: 400
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                from:
+                  id: login-landing-scroll
+                direction: DOWN
+                duration: 400
+            - waitForAnimationToEnd:
+                timeout: 2500
+- extendedWaitUntil:
+    visible:
+      id: school-picker-open
+    timeout: 15000
+# 控制剛露出時可能壓在底部分頁列或 home indicator 區（舊版 04_events 曾點在
+# y≈822 而沒開啟選單）。從捲動區內起手往上抬一小段，不置中（置中曾讓 Maestro
+# 找不到控制）；起點必須在分頁列上方，否則這一下不會捲動。
+- swipe:
+    start: 50%, 78%
+    end: 50%, 58%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
 - extendedWaitUntil:
     visible:
       id: school-picker-open
@@ -48,17 +96,45 @@ appId: ${APP_ID}
     timeout: 20000
 - tapOn:
     id: school-picker-option-pu
-# Require dismissal, then assert the selected school on the masthead pill.
+# Changing schools can return the landing scroll view to the top.
+# Require dismissal, then locate and assert the selected school, not just the hero.
 - extendedWaitUntil:
     notVisible:
       id: school-picker-search
     timeout: 15000
 - hideKeyboard
-- extendedWaitUntil:
-    visible:
-      id: school-picker-open
-      text: '目前瀏覽靜宜大學，選擇其他學校'
-    timeout: 20000
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+              text: '目前瀏覽靜宜大學，選擇其他學校'
+          commands:
+            - swipe:
+                from:
+                  id: login-landing-scroll
+                direction: UP
+                duration: 400
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+              text: '目前瀏覽靜宜大學，選擇其他學校'
+          commands:
+            - swipe:
+                from:
+                  id: login-landing-scroll
+                direction: DOWN
+                duration: 400
+            - waitForAnimationToEnd:
+                timeout: 2500
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'

@@ -4,6 +4,7 @@ import * as Crypto from 'expo-crypto';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
   loadMerchantOverview,
+  matchMerchantApplicationWorkspaces,
   parseMerchantApplication,
   validateMerchantApplicationInput,
   merchantApplicationStateLabel,
@@ -11,6 +12,10 @@ import {
   type NuniMerchantApplicationInput,
 } from '@campus/shared/src/nuniMerchant';
 import {
+  MERCHANT_NEEDS_INFORMATION_GUIDE,
+  MERCHANT_NEEDS_INFORMATION_WITHOUT_NOTE,
+  findNeedsInformationApplication,
+  needsInformationDuplicateMessage,
   merchantApplicationNextStep,
   merchantOverviewNextStep,
 } from '@campus/shared/src/merchantJourney';
@@ -191,6 +196,15 @@ function MerchantAccount({ context }: { context: string }) {
         setSubmitError('請選擇目前開放的場域與營運區域。');
         return;
       }
+      // 同一間門市待補件時，再送一份只會多一筆重複申請，不會補進原申請。
+      // 重試同一份未確認的申請（pending）沿用原 idempotency key，不在此限。
+      const duplicate = pending
+        ? undefined
+        : findNeedsInformationApplication(overview.applications, payload);
+      if (duplicate) {
+        setSubmitError(needsInformationDuplicateMessage(duplicate));
+        return;
+      }
     } catch {
       setSubmitError('請確認必填資料、聯絡方式，並至少選擇一種服務方式。');
       return;
@@ -266,6 +280,13 @@ function MerchantAccount({ context }: { context: string }) {
   const hasMerchantRecords =
     overview && (overview.workspaces.length > 0 || overview.applications.length > 0);
   const nextStep = overview ? merchantOverviewNextStep(overview) : null;
+  /** 開放申請場域自己寫的說明；讀不到場域清單時不顯示。 */
+  const programNote = (tenantId: string) =>
+    overview?.programs.find((program) => program.tenantId === tenantId)?.note ?? '';
+  // 待補件要回覆原申請；再送一份只會變成重複的一筆，所以不把「再申請」當成補件的方法。
+  const needsInformationCount =
+    overview?.applications.filter((application) => application.state === 'needs-information')
+      .length ?? 0;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -347,29 +368,30 @@ function MerchantAccount({ context }: { context: string }) {
                       {merchantApplicationNextStep(application.state)}
                     </Text>
                   ) : null}
-                  {application.state === 'approved' ? (
+                  {application.state === 'needs-information' ? (
                     <>
-                      <Text style={styles.text}>
-                        店家已核准。選擇這個場域的已授權門市，繼續設定菜單與營運資訊。
-                      </Text>
-                      {overview.workspaces.some(
-                        (workspace) => workspace.tenantId === application.tenantId,
-                      ) ? (
-                        overview.workspaces
-                          .filter((workspace) => workspace.tenantId === application.tenantId)
-                          .map((workspace) => (
-                            <Action
-                              key={workspace.locationId}
-                              disabled={busy}
-                              onPress={() => setSelectedWorkspace(workspace)}
-                            >{`前往管理門市：${workspace.locationName}`}</Action>
-                          ))
-                      ) : (
-                        <Text style={styles.text}>
-                          這個場域的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。
+                      {!application.reviewerNote ? (
+                        <Text style={styles.text}>{MERCHANT_NEEDS_INFORMATION_WITHOUT_NOTE}</Text>
+                      ) : null}
+                      {MERCHANT_NEEDS_INFORMATION_GUIDE.map((line) => (
+                        <Text key={line} style={styles.text}>
+                          {line}
                         </Text>
-                      )}
+                      ))}
+                      {programNote(application.tenantId) ? (
+                        <Text style={styles.text}>
+                          受理場域說明：{programNote(application.tenantId)}
+                        </Text>
+                      ) : null}
                     </>
+                  ) : null}
+                  {application.state === 'approved' ? (
+                    <ApprovedApplicationLocations
+                      application={application}
+                      workspaces={overview.workspaces}
+                      disabled={busy}
+                      onSelect={setSelectedWorkspace}
+                    />
                   ) : null}
                 </View>
               ))
@@ -382,10 +404,21 @@ function MerchantAccount({ context }: { context: string }) {
             <Text accessibilityRole="header" style={styles.title}>
               申請進駐
             </Text>
-            {!overview.programs.length ? (
+            {overview.programsUnavailable ? (
+              <Text style={styles.text}>目前讀不到開放申請的場域，請重新載入店家資料。</Text>
+            ) : !overview.programs.length ? (
               <Text style={styles.text}>目前沒有開放申請的場域，請稍後再查看。</Text>
             ) : hasMerchantRecords && !addingLocation && !pending ? (
-              <Action onPress={() => setAddingLocation(true)}>申請另一間門市</Action>
+              needsInformationCount ? (
+                <>
+                  <Text style={styles.text}>
+                    {`你有 ${needsInformationCount} 筆申請需要補件，請依上方審核說明回覆，不要為同一間門市再送一份申請。`}
+                  </Text>
+                  <Action onPress={() => setAddingLocation(true)}>申請不同地點的門市</Action>
+                </>
+              ) : (
+                <Action onPress={() => setAddingLocation(true)}>申請另一間門市</Action>
+              )
             ) : (
               <>
                 <Text style={styles.text}>進駐場域</Text>
@@ -500,6 +533,45 @@ function MerchantAccount({ context }: { context: string }) {
         )
       )}
     </ScrollView>
+  );
+}
+/** 核准申請對應的門市：只依 tenant＋location（或門市回報的申請編號）配對，不用 tenant 猜。 */
+function ApprovedApplicationLocations({
+  application,
+  workspaces,
+  disabled,
+  onSelect,
+}: {
+  application: Overview['applications'][number];
+  workspaces: Overview['workspaces'];
+  disabled: boolean;
+  onSelect: (workspace: Overview['workspaces'][number]) => void;
+}) {
+  const styles = useThemeStyleSheet(createStyles);
+  const match = matchMerchantApplicationWorkspaces(application, workspaces);
+  return (
+    <>
+      <Text style={styles.text}>
+        店家已核准。選擇這筆申請的已授權門市，繼續設定菜單與營運資訊。
+      </Text>
+      {match.kind === 'matched' ? (
+        match.workspaces.map((workspace) => (
+          <Action
+            key={`${workspace.tenantId}:${workspace.locationId}`}
+            disabled={disabled}
+            onPress={() => onSelect(workspace)}
+          >{`前往管理門市：${workspace.locationName}`}</Action>
+        ))
+      ) : match.kind === 'not-listed' ? (
+        <Text style={styles.text}>
+          這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。
+        </Text>
+      ) : (
+        <Text style={styles.text}>
+          無法確認這筆申請對應哪一間門市。請在上方「我的門市」依門市名稱選擇；找不到時請聯絡受理單位。
+        </Text>
+      )}
+    </>
   );
 }
 const createStyles = () =>

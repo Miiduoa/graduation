@@ -21,17 +21,17 @@ const displayRoles = new Set([
   'alumni',
 ]);
 
+/**
+ * 校內成員角色（admin／editor／member）只決定學校管理權限；
+ * 公告編輯是學生時仍是學生，顯示角色不因 editor 改寫成 staff（學生工具與學生證都要留著）。
+ * 與 apps/web/src/lib/server/schoolLoginProfile.ts 的 schoolLoginRoles 必須一致。
+ */
 function schoolLoginRoles(membership, displayRole) {
   const memberRole = ['admin', 'editor'].includes(membership?.role) ? membership.role : 'member';
   const safeDisplayRole = displayRoles.has(displayRole) ? displayRole : 'student';
   return {
     memberRole,
-    role:
-      memberRole === 'admin'
-        ? 'admin'
-        : memberRole === 'editor' && safeDisplayRole === 'student'
-          ? 'staff'
-          : safeDisplayRole,
+    role: memberRole === 'admin' ? 'admin' : safeDisplayRole,
   };
 }
 

@@ -788,3 +788,59 @@ it('drops late staff publication receipts and stops the remaining sends after an
   expect(screen.queryByText(/公告已發布/)).toBeNull();
   expect(api.call.mock.calls.filter(([row]) => row.action === 'announce')).toHaveLength(1);
 });
+
+function respondWith(failure: (data: { action: string }) => { status: number; code: string; message: string } | null) {
+  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+    const data = JSON.parse(init.body).data;
+    const error = failure(data);
+    if (error)
+      return { ok: false, status: error.status, json: async () => ({ error: { status: error.code, message: error.message } }) };
+    return { ok: true, json: async () => ({ result: await api.call(data) }) };
+  }));
+}
+
+it('a school membership refusal explains the missing eligibility instead of a service outage', async () => {
+  respondWith((data) => data.action === 'config'
+    ? { status: 403, code: 'PERMISSION_DENIED', message: 'User is not an active member of this school' }
+    : null);
+  render(<DormWorkflow schoolId="pu" uid={signInAs('alice')} />);
+  expect(await screen.findByText('這個帳號沒有這所學校的宿舍服務資格')).toBeTruthy();
+  expect(screen.getByText(/請確認目前選擇的學校，並用該校的學校帳號重新登入/)).toBeTruthy();
+  expect(screen.queryByText('宿舍服務暫時無法使用，請稍後再試。')).toBeNull();
+  // 校方調整資格後可以重新確認，不必重新整理整頁。
+  respondWith(() => null);
+  fireEvent.click(screen.getByRole('button', { name: '資格更新後重新確認' }));
+  expect(await screen.findByText('宿舍輔導員服務')).toBeTruthy();
+  expect(screen.queryByText('這個帳號沒有這所學校的宿舍服務資格')).toBeNull();
+});
+
+it('a server or network failure still reads as a temporary outage with retry', async () => {
+  respondWith((data) => data.action === 'config'
+    ? { status: 503, code: 'UNAVAILABLE', message: 'unavailable' }
+    : null);
+  render(<DormWorkflow schoolId="pu" uid={signInAs('alice')} />);
+  expect(await screen.findByText('宿舍服務暫時無法使用，請稍後再試。')).toBeTruthy();
+  expect(screen.queryByText('這個帳號沒有這所學校的宿舍服務資格')).toBeNull();
+  expect(screen.getByRole('button', { name: '重試' })).toBeTruthy();
+});
+
+it('a staff workspace refusal explains the missing counselor assignment instead of a read failure', async () => {
+  api.config.repairs = true;
+  respondWith((data) => data.action === 'workspace'
+    ? { status: 403, code: 'PERMISSION_DENIED', message: '需要宿舍服務權限' }
+    : null);
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  expect(await screen.findByText('這個帳號目前沒有宿舍輔導員權限')).toBeTruthy();
+  expect(screen.getByText(/請洽校方管理員確認指派/)).toBeTruthy();
+  expect(screen.queryByText('讀取失敗，請重試。')).toBeNull();
+});
+
+it('a staff workspace network failure is still a read failure', async () => {
+  api.config.repairs = true;
+  respondWith((data) => data.action === 'workspace'
+    ? { status: 500, code: 'INTERNAL', message: 'internal' }
+    : null);
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  expect(await screen.findByText('讀取失敗，請重試。')).toBeTruthy();
+  expect(screen.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
+});

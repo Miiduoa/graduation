@@ -93,9 +93,25 @@ test.each(['admin', 'editor'])(
     records.set(memberPath, { role, status: 'active', updatedBy: 'school-admin' });
     await login('student');
     expect(records.get(memberPath)).toMatchObject({ role, updatedBy: 'school-admin' });
-    expect(records.get('users/alice').role).toBe(role === 'admin' ? 'admin' : 'staff');
+    expect(records.get('users/alice').role).toBe(role === 'admin' ? 'admin' : 'student');
   },
 );
+
+test('a student announcement editor keeps the student role while keeping editor membership', async () => {
+  records.set(memberPath, { role: 'editor', status: 'active', updatedBy: 'school-admin' });
+  records.set('users/alice', { role: 'student', primaryRole: 'student' });
+  const result = await login('student', { ssoLinkRef: { path: 'ssoLinks/pu_alice' } });
+  expect(result).toEqual({ memberRole: 'editor', role: 'student' });
+  expect(records.get(memberPath)).toMatchObject({ role: 'editor', status: 'active' });
+  expect(records.get('users/alice')).toMatchObject({ role: 'student', primaryRole: 'student' });
+  expect(records.get('ssoLinks/pu_alice')).toMatchObject({ role: 'student' });
+});
+
+test('an editor membership keeps a teacher display role unchanged', async () => {
+  records.set(memberPath, { role: 'editor', status: 'active' });
+  const result = await login('teacher');
+  expect(result).toEqual({ memberRole: 'editor', role: 'teacher' });
+});
 
 test('stale SSO role claims cannot restore a demoted administrator', async () => {
   records.set(memberPath, { role: 'member', status: 'active', updatedBy: 'school-admin' });

@@ -6,7 +6,17 @@ import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkf
 export type AssistantDraftParams = { prompt?: string; taskProfile?: AssistantRoleProfileId; draftEntryId?: string } | undefined;
 
 export type PreAuthStackParamList = {
+  /** 「我的」分頁首頁：nuni 帳號、我的工作、學校帳號與公開服務入口。 */
   LoginLanding: undefined;
+  /** 公開殼層其他分頁的首頁（見 app/publicShell）。 */
+  PublicTodayHome: undefined;
+  PublicLearnHome: undefined;
+  PublicConnectHome: undefined;
+  /**
+   * 需要學校連線的頁面在公開殼層的替代說明。`feature` 只來自固定對照表，
+   * 不帶任何連結參數或學校資料。
+   */
+  SchoolConnection: { feature?: string } | undefined;
   Explore: { workContext?: AssistantWorkContext } | undefined;
   AIChat: AssistantDraftParams;
   Map: undefined;

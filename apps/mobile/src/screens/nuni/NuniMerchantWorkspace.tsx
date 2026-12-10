@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { NuniError } from '@campus/shared/src/nuni';
 import { merchantWorkspaceStateLabel } from '@campus/shared/src/nuniMerchant';
-import { isMerchantWorkspaceOperational } from '@campus/shared/src/merchantJourney';
+import {
+  MERCHANT_MENU_CHANGES_UNAVAILABLE,
+  isMerchantWorkspaceOperational,
+} from '@campus/shared/src/merchantJourney';
 import {
   createMerchantOperations,
   NUNI_MERCHANT_TERMS_VERSION,
@@ -430,6 +433,10 @@ export function NuniMerchantWorkspace({
             </Action>
           ) : null}
           <Copy>{`營運設定：${workspace.managerConfirmed ? '已確認' : '待確認'}\n有庫存的上架品項：${workspace.publishedMenuItems} 項`}</Copy>
+          {/* 菜單建立後沒有新增品項或調整庫存的上游 API；只說明現況，不放會失敗的按鈕。 */}
+          {workspace.activated || workspace.publishedMenuItems > 0 ? (
+            <Copy>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</Copy>
+          ) : null}
           {reconcile ? <Copy alert>畫面尚未核對這次操作後的狀態，請先重新載入。</Copy> : null}
           {!workspace.activated && setting ? (
             <View style={section}>

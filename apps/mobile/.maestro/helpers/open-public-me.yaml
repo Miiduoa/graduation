@@ -1,0 +1,33 @@
+appId: ${APP_ID}
+---
+# 訪客與只登入 nuni 帳號時，App 使用與學校相同的五分頁殼層，從「今天」開始。
+# 登入與帳號卡片在「我的」分頁。公開殼層的分頁 testID 是 public-tab-*；
+# 學校殼層的 tab-* 只在學校連線就緒後出現，所以這裡仍要求 tab-Today 不存在。
+- extendedWaitUntil:
+    visible:
+      id: public-today
+    timeout: 90000
+- assertNotVisible:
+    id: tab-Today
+- assertVisible:
+    id: public-tab-我的
+# 只在仍未看到登入頁時重試切換分頁；已在「我的」就不再點擊。
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: login-landing
+          commands:
+            - tapOn:
+                id: public-tab-我的
+                enabled: true
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: login-landing
+          timeout: 20000
+- assertNotVisible:
+    id: tab-Today

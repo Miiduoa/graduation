@@ -19,8 +19,11 @@ import {
 } from '@campus/shared/src/platformAssistantPermissions';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { SaveBar, saveStateOf } from './SaveBar';
 import styles from './settings.module.css';
+
+const ACCOUNT = ACCOUNT_TERMS.platformAccount;
 
 const CHANGE_KEY = 'nuni.platform.assistant-permissions-changed';
 
@@ -81,21 +84,21 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
     currentScope.current = scope;
   }, [scope]);
   const isCurrent = useCallback(() => currentScope.current === scope, [scope]);
-  if (auth.loading) return <p role="status">正在確認 Google 帳號…</p>;
+  if (auth.loading) return <p role="status">正在確認 {ACCOUNT}…</p>;
   if (auth.pendingLogout || auth.error) {
     return (
       <div className={styles.notice} role="alert">
         <p>
           {auth.pendingLogout
-            ? 'Google 帳號登出尚未完成，暫時無法變更權限。'
-            : '目前無法確認 Google 帳號，請重新連線後再試。'}
+            ? `${ACCOUNT}登出尚未完成，暫時無法變更權限。`
+            : `目前無法確認 ${ACCOUNT}，請重新連線後再試。`}
         </p>
         <button
           type="button"
           className="btn"
           onClick={() => void (auth.pendingLogout ? auth.logout() : auth.refresh())}
         >
-          {auth.pendingLogout ? '重試登出 Google 帳號' : '重新確認 Google 帳號'}
+          {auth.pendingLogout ? `重試登出 ${ACCOUNT}` : `重新確認 ${ACCOUNT}`}
         </button>
       </div>
     );
@@ -104,7 +107,7 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
     return (
       <div className={styles.notice}>
         <h3>登入後設定助理權限</h3>
-        <p>使用 Google 帳號登入後，即可選擇允許助理代辦的項目。</p>
+        <p>登入 {ACCOUNT}後，即可選擇允許助理代辦的項目。</p>
         <Link className="btn primary" href={loginHref(returnUrl)}>
           前往登入
         </Link>
@@ -264,9 +267,9 @@ function PlatformAssistantPermissionsEditor({
 
   const disabled = busy !== null || !snapshot || needsReload;
   return (
-    <section className={styles.stack} aria-label="Google 帳號的助理權限">
+    <section className={styles.stack} aria-label={`${ACCOUNT}的助理權限`}>
       <div className={styles.sectionHeading}>
-        <h3 className={styles.groupHeading}>Google 帳號的代辦動作</h3>
+        <h3 className={styles.groupHeading}>{ACCOUNT}的代辦動作</h3>
         <p>選擇允許助理代辦的項目。預設開啟，每次執行仍需確認。</p>
       </div>
       <div className={styles.group}>
@@ -311,11 +314,11 @@ function PlatformAssistantPermissionsEditor({
           </button>
         </div>
       )}
-      {/* The alert above offers 重新讀取權限; the bar only reports the state. */}
+      {/* 上方警示提供重新讀取；這個列只回報儲存狀態。 */}
       <SaveBar
         id="platform-assistant-save-status"
         state={saveStateOf({ saving: busy === 'save', unconfirmed, dirty, saved })}
-        idleText="儲存到目前登入的 Google 帳號。"
+        idleText={`儲存到目前登入的 ${ACCOUNT}。`}
         detail="請重新讀取後檢查，不會自動重送。"
       >
         <button
@@ -325,7 +328,7 @@ function PlatformAssistantPermissionsEditor({
           disabled={disabled || !dirty}
           onClick={() => void save()}
         >
-          {busy === 'save' ? '儲存中…' : '儲存 Google 帳號的助理權限'}
+          {busy === 'save' ? '儲存中…' : `儲存 ${ACCOUNT}的助理權限`}
         </button>
       </SaveBar>
       <p className={styles.description}>

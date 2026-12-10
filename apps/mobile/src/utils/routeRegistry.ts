@@ -164,6 +164,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   WidgetPreview: '我的',
   Achievements: '我的',
   MerchantHub: '我的',
+  ServiceTickets: '我的',
   GlobalSearch: '我的',
   QRCode: '我的',
   StudentCard: '我的',

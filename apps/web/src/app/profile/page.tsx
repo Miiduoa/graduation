@@ -19,6 +19,7 @@ import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { MySocialProfile } from './MySocialProfile';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './profile.module.css';
 
 type Profile = Partial<
@@ -395,10 +396,10 @@ export default function ProfilePage() {
           >
             <h2 id="profile-connections-title" className={styles.sectionTitle}>帳號與連線</h2>
             <p id="profile-connections-note" className={styles.srOnly}>
-              兩個帳號目前分別管理：學校帳號查看校務紀錄，Google 帳號用於平台課程與店家服務。
+              兩個帳號目前分別管理：學校帳號查看校務紀錄，{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務。
             </p>
             <ul className={styles.statusList}>
-              <StatusRow title="Google 帳號" {...googleRow} />
+              <StatusRow title={ACCOUNT_TERMS.platformAccount} {...googleRow} />
               <StatusRow title="學校帳號" {...schoolRow} />
             </ul>
             <NuniAccountPanel />

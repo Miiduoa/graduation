@@ -301,12 +301,15 @@ async function refreshTokenWithRetry(user: User): Promise<boolean> {
           return false;
         }
 
+        const isTransient = isTransientTokenRefreshError(errorCode);
+
         if (!isLastAttempt) {
           await new Promise((resolve) => setTimeout(resolve, delay));
         } else {
-          tokenRefreshRetryCount++;
           const error = e instanceof Error ? e : new Error(String(e));
           tokenRefreshListeners.forEach((cb) => cb(user, error));
+          if (isTransient) return false;
+          tokenRefreshRetryCount++;
 
           if (tokenRefreshRetryCount >= 3) {
             console.error('[firebase] Token refresh failed repeatedly, user may need to re-login');
@@ -321,6 +324,18 @@ async function refreshTokenWithRetry(user: User): Promise<boolean> {
   } finally {
     isRefreshing = false;
   }
+}
+
+/**
+ * 網路中斷或伺服器暫時拒絕不是登入失效：只通知「連線問題」，不累計成過期，
+ * 否則離線約十分鐘就會被踢出學校分頁並被要求重新登入。
+ */
+export function isTransientTokenRefreshError(code: unknown): boolean {
+  return (
+    code === 'auth/network-request-failed' ||
+    code === 'auth/too-many-requests' ||
+    code === 'auth/internal-error'
+  );
 }
 
 async function checkAndRefreshToken(user: User | null): Promise<void> {

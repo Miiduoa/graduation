@@ -16,7 +16,9 @@ import { GlobalSearchScreen } from './GlobalSearchScreen';
 import { WidgetPreviewScreen } from './WidgetPreviewScreen';
 import DataFlowDebugScreen from './DataFlowDebugScreen';
 import { AdminDashboardScreen } from './AdminDashboardScreen';
+import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 import ShopDockScreen from './ShopDockScreen';
+import { ServiceTicketsScreen } from './ServiceTicketsScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import { SSOLoginScreen } from './SSOLoginScreen';
 import { NuniWorkspaceScreen } from './NuniWorkspaceScreen';
@@ -47,17 +49,17 @@ const Stack = createNativeStackNavigator<any, undefined>();
 // Route-guarded wrappers — 防止直接 deep-link 繞過權限
 function GuardedAdminDashboard(props: any) {
   return (
-    <RouteGuard requires="admin.dashboard">
+    <SchoolManagementGuard>
       <AdminDashboardScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 
 function GuardedAdminCourseVerify(props: any) {
   return (
-    <RouteGuard requires="admin.course_verify">
+    <SchoolManagementGuard adminOnly>
       <AdminCourseVerifyScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 
@@ -244,6 +246,12 @@ export function MeStack() {
         component={ShopDockScreen}
         options={{ title: '店家工作台', headerShown: false }}
       />
+      {/* 畫面內依本校 membership 與 serviceRoles 守門，與 callable 授權一致。 */}
+      <Stack.Screen
+        name="ServiceTickets"
+        component={ServiceTicketsScreen}
+        options={{ title: '設施與工單', headerShown: false }}
+      />
 
       <Stack.Screen
         name="Achievements"
@@ -339,7 +347,7 @@ export function MeStack() {
       <Stack.Screen
         name="AdminDashboard"
         component={GuardedAdminDashboard}
-        options={{ title: '管理員控制台' }}
+        options={{ title: '校園管理' }}
       />
       <Stack.Screen
         name="AdminCourseVerify"

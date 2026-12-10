@@ -11,7 +11,7 @@ import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
-import { isTeacherRole } from '@/lib/useSchoolRole';
+import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
@@ -25,6 +25,9 @@ import styles from './home.module.css';
 const teachingRoles = ['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher'];
 const courseHref = (course: HomeCourse) =>
   course.href ?? `/course/${encodeURIComponent(course.id)}`;
+/** 授課課程開教師工作台（批改、成績），與純教師首頁一致；nuni 課程保留原目的地。 */
+const teachingCourseHref = (course: HomeCourse) =>
+  courseHref(course).replace(/^\/course\//, '/teacher/course/');
 
 export default function HomePage() {
   const assistantEntry = useRef<TodayAssistantHandle>(null);
@@ -59,6 +62,7 @@ export default function HomePage() {
     isPlatformOperator,
     schoolRoles,
     rawSchoolRole: role,
+    appealsAssigned,
     campusRole,
     activeSources: sources,
     refreshSession,
@@ -175,16 +179,19 @@ export default function HomePage() {
             id: course.id,
             name: course.name,
             role:
-              course.role === 'co-teacher'
-                ? '協同教師'
-                : course.role === 'moderator'
-                  ? '教學協作'
-                  : '負責老師',
-            href: courseHref(course),
+              TEACHING_ROLE_LABEL[
+                course.role === 'co-teacher' || course.role === 'moderator'
+                  ? course.role
+                  : 'owner-teacher'
+              ],
+            href: teachingCourseHref(course),
           })),
         }
       : { status: 'pending' };
 
+  // 校方工作只看目前選定學校、已確認的本校成員角色；沒有學校連線時不推測。
+  const schoolRole = uid ? role : null;
+  const hasSchoolWork = schoolWorkLinks(schoolRole, { appealsAssigned }).length > 0;
   const workspaces =
     signedIn && platformSession ? (
       <AccountIdentity
@@ -195,16 +202,20 @@ export default function HomePage() {
         schools={schoolRoles}
         includeTeaching={!teacherOnly}
         teaching={teachingIdentity}
+        schoolRole={schoolRole}
+        appealsAssigned={appealsAssigned}
       />
-    ) : signedIn && !sessionLoading && !teacherOnly && teaching.length ? (
+    ) : signedIn && !sessionLoading && ((!teacherOnly && teaching.length) || hasSchoolWork) ? (
       <AccountWorkspaces
         data={{
-          teaching: teachingIdentity,
+          teaching: teacherOnly ? { status: 'ok', items: [] } : teachingIdentity,
           stores: { status: 'ok', items: [] },
           applications: { status: 'ok', items: [] },
         }}
         isPlatformOperator={false}
         loading={false}
+        schoolRole={schoolRole}
+        appealsAssigned={appealsAssigned}
         onRetry={() => void refresh()}
       />
     ) : null;
@@ -222,7 +233,9 @@ export default function HomePage() {
     >
       {blocked ? (
         <section className={styles.focus} aria-labelledby="session-title">
-          <h2 id="session-title">{pendingLogout ? '登出尚未完成' : '暫時無法確認 Google 帳號'}</h2>
+          <h2 id="session-title">
+            {pendingLogout ? '登出尚未完成' : `暫時無法確認 ${ACCOUNT_TERMS.platformAccount}`}
+          </h2>
           <p role="alert">{sessionError || '請重試登出，再切換帳號。'}</p>
           <div className={styles.focusActions}>
             <button
@@ -289,11 +302,6 @@ export default function HomePage() {
           <Link href="/classroom">前往 nuni 課程</Link>
         </p>
       ) : null}
-      {isTeacherRole(role) && (
-        <p className={styles.todayNotice}>
-          <Link href="/teacher">課務申訴審核 →</Link> 看學生送來的課程申訴。
-        </p>
-      )}
       {data?.recentFeedback?.length ? (
         <section className={styles.todayFeedback} aria-labelledby="feedback-title">
           <h2 id="feedback-title">最近公布的成績與回饋</h2>

@@ -34,7 +34,9 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../state/auth', () => ({
   useAuth: () => ({
     user: { uid: 'cafe-staff' },
+    // 個人資料必須屬於目前登入的帳號，門市指派才算確認完成。
     profile: {
+      uid: 'cafe-staff',
       role: 'vendor',
       merchantAssignments: [
         { schoolId: 'pu', schoolName: '靜宜大學', cafeteriaId: 'cafe', cafeteriaName: '校園餐廳', status: 'active', orderingEnabled: true },

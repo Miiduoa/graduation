@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { PreAuthStack } from '../screens/PreAuthStack';
+import { PublicTabNavigator } from '../screens/PublicTabNavigator';
 import { Text } from 'react-native';
 import Constants from 'expo-constants';
 import {
@@ -42,7 +43,11 @@ jest.mock('../state/notifications', () => ({
   useNotifications: () => ({ unreadCount: 0 }),
   useOptionalNotifications: () => ({ unreadCount: 0 }),
 }));
-jest.mock('../components/HeaderDrawer', () => ({ headerDrawer: { open: jest.fn() } }));
+jest.mock('../components/HeaderDrawer', () => ({
+  headerDrawer: { open: jest.fn() },
+  // 公開殼層沒有掛抽屜。
+  useHeaderDrawerAvailable: () => false,
+}));
 // Navigation tests render the signed-out stack without mounting the app shell.
 // Supply the same selected-campus context that production SchoolProvider supplies.
 jest.mock('../state/school', () => ({
@@ -208,6 +213,12 @@ jest.mock('../screens/CampusContentScreens', () => {
   };
 });
 
+/** 公開殼層：根是五個分頁，連結開啟的頁面在所屬分頁的堆疊裡。 */
+function focusedTab(navigation: ReturnType<typeof createNavigationContainerRef>) {
+  const root = navigation.getRootState();
+  return root.routes[root.index];
+}
+
 const publicEvent: CampusEvent = {
   id: 'open-day', schoolId: 'pu', source: 'school-club-events', title: '天文觀測夜',
   description: '活動當晚請到科學館集合。', startsAt: '2027-01-02T10:00:00Z', appRegistrationConfigured: true,
@@ -261,7 +272,7 @@ test.each([
     const navigation = createNavigationContainerRef();
     const view = render(
       <NavigationContainer ref={navigation} linking={preAuthLinking}>
-        <PreAuthStack />
+        <PublicTabNavigator />
       </NavigationContainer>,
     );
     if (matches) {
@@ -271,9 +282,11 @@ test.each([
       await view.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
       expect(loadCampusEvent).not.toHaveBeenCalled();
     }
+    expect(focusedTab(navigation).name).toBe('PublicToday');
     expect(navigation.canGoBack()).toBe(true);
     act(() => navigation.goBack());
-    await view.findByTestId('login-landing');
+    await view.findByTestId('public-today');
+    expect(navigation.getCurrentRoute()?.name).toBe('PublicTodayHome');
   },
 );
 
@@ -351,18 +364,21 @@ test.each(['cold', 'warm'])(
     const navigation = createNavigationContainerRef();
     const view = render(
       <NavigationContainer ref={navigation} linking={preAuthLinking}>
-        <PreAuthStack />
+        <PublicTabNavigator />
       </NavigationContainer>,
     );
     if (start === 'warm') {
-      await view.findByTestId('login-landing');
+      await view.findByTestId('public-today');
       await waitFor(() => expect(mockLinkListener).toBeDefined());
       act(() => mockLinkListener?.({ url }));
     }
     await view.findByTestId('platform-lost-found-screen');
     expect(navigation.getCurrentRoute()?.name).toBe('PlatformLostFound');
     expect(navigation.getCurrentRoute()?.params).toEqual({ id, schoolId: 'pu' });
+    expect(focusedTab(navigation).name).toBe('PublicExplore');
     expect(navigation.getRootState().routeNames).not.toContain('LostFound');
+    expect(focusedTab(navigation).state?.routeNames).toContain('PlatformLostFound');
+    expect(focusedTab(navigation).state?.routeNames).not.toContain('LostFound');
     expect(view.queryByTestId('school-login-form')).toBeNull();
   },
 );
@@ -391,11 +407,12 @@ test.each([
   const navigation = createNavigationContainerRef();
   const view = render(
     <NavigationContainer ref={navigation} linking={preAuthLinking}>
-      <PreAuthStack />
+      <PublicTabNavigator />
     </NavigationContainer>,
   );
   await view.findByTestId(target);
   expect(navigation.getCurrentRoute()?.name).toBe(route);
+  expect(focusedTab(navigation).name).toBe('PublicMe');
   if (url === 'campus://shops') {
     expect(navigation.getCurrentRoute()?.params).toEqual({ tab: 'food' });
     expect(view.queryByTestId('school-login-form')).toBeNull();
@@ -419,11 +436,11 @@ test.each(['cold', 'warm'])(
     const navigation = createNavigationContainerRef();
     const view = render(
       <NavigationContainer ref={navigation} linking={preAuthLinking}>
-        <PreAuthStack />
+        <PublicTabNavigator />
       </NavigationContainer>,
     );
     if (start === 'warm') {
-      await view.findByTestId('login-landing');
+      await view.findByTestId('public-today');
       await waitFor(() => expect(mockLinkListener).toBeDefined());
       act(() => mockLinkListener?.({ url }));
     }
@@ -452,14 +469,15 @@ test('a warm platform link works in the school-signed-out stack and cleans up it
   const navigation = createNavigationContainerRef();
   const view = render(
     <NavigationContainer ref={navigation} linking={preAuthLinking}>
-      <PreAuthStack />
+      <PublicTabNavigator />
     </NavigationContainer>,
   );
-  await view.findByTestId('login-landing');
+  await view.findByTestId('public-today');
   await waitFor(() => expect(mockLinkListener).toBeDefined());
   act(() => mockLinkListener?.({ url: 'campus://campus-one' }));
   await view.findByTestId('platform-workspace');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
+  expect(focusedTab(navigation).name).toBe('PublicMe');
   view.unmount();
   expect(mockRemoveLinkListener).toHaveBeenCalledTimes(1);
 });
@@ -474,11 +492,12 @@ test('a dormitory link opens the selected campus workspace for a signed-in platf
     const navigation = createNavigationContainerRef();
     const view = render(
       <NavigationContainer ref={navigation} linking={preAuthLinking}>
-        <PreAuthStack />
+        <PublicTabNavigator />
       </NavigationContainer>,
     );
     expect((await view.findAllByText('清大宿舍備忘')).length).toBeGreaterThan(0);
     expect(navigation.getCurrentRoute()?.name).toBe('Dormitory');
+    expect(focusedTab(navigation).name).toBe('PublicExplore');
     expect(view.queryByText('external')).toBeNull();
   } finally {
     await AsyncStorage.removeItem(key);
@@ -486,7 +505,7 @@ test('a dormitory link opens the selected campus workspace for a signed-in platf
 });
 
 test.each(['cold', 'warm'])(
-  'a %s career link keeps the selected campus, opens public announcements, and returns to the guest entry',
+  'a %s career link keeps the selected campus, opens public announcements, and returns to the 探索 tab home',
   async (start) => {
     mockBrowsingSchoolId = 'nthu';
     const url = 'campus://career?schoolId=pu&role=admin';
@@ -499,11 +518,11 @@ test.each(['cold', 'warm'])(
         linking={preAuthLinking}
         onUnhandledAction={onUnhandledAction}
       >
-        <PreAuthStack />
+        <PublicTabNavigator />
       </NavigationContainer>,
     );
     if (start === 'warm') {
-      await view.findByTestId('login-landing');
+      await view.findByTestId('public-today');
       await waitFor(() => expect(mockLinkListener).toBeDefined());
       act(() => mockLinkListener?.({ url }));
     }
@@ -520,7 +539,9 @@ test.each(['cold', 'warm'])(
     act(() => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Career');
     act(() => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('LoginLanding');
+    // 與學校殼層同一個連結、同一個分頁：返回「探索」分頁首頁。
+    expect(focusedTab(navigation).name).toBe('PublicExplore');
+    expect(navigation.getCurrentRoute()?.name).toBe('Explore');
     expect(onUnhandledAction).not.toHaveBeenCalled();
   },
 );
@@ -560,7 +581,7 @@ test.each([
   mockInitialUrl = url;
   const view = render(
     <NavigationContainer linking={preAuthLinking}>
-      <PreAuthStack />
+      <PublicTabNavigator />
     </NavigationContainer>,
   );
   await view.findByTestId(target);

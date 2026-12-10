@@ -1,6 +1,6 @@
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue } = require('firebase-admin/firestore');
-const { normalizeCafeteriaOperatorRecord } = require('./authz');
+const { isActiveSchoolMembership, normalizeCafeteriaOperatorRecord } = require('./authz');
 const { formatAssistantDate } = require('./lib/assistantFormat');
 const { isAccountUnavailable } = require('./accountLifecycle');
 
@@ -148,8 +148,8 @@ function orderNotification(status, order) {
 
 function activeMembership(snapshot) {
   const membership = snapshot.exists ? snapshot.data() : null;
-  // Preserve the existing authz helper's compatibility with legacy memberships without status.
-  return membership && (!membership.status || membership.status === 'active') ? membership : null;
+  // 與 authz 相同的共用規則：沒有 status 的舊 membership 視為無效。
+  return isActiveSchoolMembership(membership) ? membership : null;
 }
 
 function createOrderStatusHandlers({ db, sendPushToUser, logger = console }) {

@@ -1,0 +1,150 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppActionIcon } from '../ui/AppActionIcon';
+import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+
+export type ShellTab = { key: string; label: string; icon: GeneratedButtonIconId };
+
+/**
+ * 學校殼層與公開殼層共用的分頁列：同樣的名稱、圖示與順序。
+ * `shellTabOf` 把導覽 route key 換成學校殼層的分頁 key（公開殼層的 route key 不同，見 app/publicShell）。
+ * 未讀徽章只在「我的」顯示（訊息收進該分頁），數字由呼叫端提供；公開殼層不讀任何學校訊息。
+ */
+export function ShellTabBar({
+  state,
+  descriptors,
+  navigation,
+  tabs,
+  unreadMessages = 0,
+  shellTabOf = (name) => name,
+  testIDPrefix = 'tab-',
+}: BottomTabBarProps & {
+  tabs: readonly ShellTab[];
+  unreadMessages?: number;
+  shellTabOf?: (routeName: string) => string | null;
+  testIDPrefix?: string;
+}) {
+  useThemeVersion();
+  const insets = useSafeAreaInsets();
+
+  const visibleRoutes = state.routes.filter((route) => {
+    const key = shellTabOf(route.name);
+    return !!key && tabs.some((tab) => tab.key === key);
+  });
+
+  const renderTab = (route: (typeof visibleRoutes)[number]) => {
+    const originalIndex = state.routes.findIndex((r) => r.key === route.key);
+    const { options } = descriptors[route.key];
+    const focused = state.index === originalIndex;
+    const shellKey = shellTabOf(route.name) ?? route.name;
+    const config = tabs.find((t) => t.key === shellKey);
+    const iconName = config?.icon ?? 'ic_tab_today';
+    const showUnreadBadge = shellKey === '我的' && unreadMessages > 0;
+    const badgeLabel = unreadMessages > 99 ? '99+' : String(unreadMessages);
+
+    return (
+      <Pressable
+        key={route.key}
+        testID={`${testIDPrefix}${shellKey}`}
+        accessibilityRole="tab"
+        accessibilityState={focused ? { selected: true } : {}}
+        accessibilityLabel={
+          options.tabBarAccessibilityLabel ??
+          `${config?.label ?? route.name}${showUnreadBadge ? `，${unreadMessages} 則未讀訊息` : ''}`
+        }
+        onPress={() => {
+          const event = navigation.emit({
+            type: 'tabPress',
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+        }}
+        onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+        style={({ pressed }) => [
+          tabStyles.item,
+          { backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent' },
+        ]}
+      >
+        <View style={tabStyles.content}>
+          <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
+          <View>
+            <AppActionIcon
+              name={iconName}
+              size={21}
+              fallback="ionicon"
+              color={focused ? theme.colors.accent : theme.colors.textSecondary}
+            />
+            {showUnreadBadge ? (
+              <View
+                accessibilityLabel={`未讀訊息 ${unreadMessages} 則`}
+                style={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -10,
+                  minWidth: 16,
+                  height: 16,
+                  paddingHorizontal: 4,
+                  borderRadius: 8,
+                  backgroundColor: theme.colors.danger,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 1.5,
+                  borderColor: theme.colors.surface,
+                }}
+              >
+                <Text style={{ color: theme.colors.onDanger, fontSize: 9, fontWeight: '700' }}>{badgeLabel}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text
+            style={{
+              fontSize: 11,
+              lineHeight: 15,
+              fontWeight: focused ? '700' : '500',
+              color: focused ? theme.colors.accent : theme.colors.textSecondary,
+              letterSpacing: 0,
+            }}
+          >
+            {config?.label ?? route.name}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View
+      style={[
+        tabStyles.bar,
+        {
+          paddingBottom: Math.max(insets.bottom, 4),
+          paddingLeft: Math.max(insets.left, 6),
+          paddingRight: Math.max(insets.right, 6),
+          backgroundColor: theme.colors.surface,
+          borderTopColor: theme.colors.border,
+        },
+      ]}
+    >
+      {visibleRoutes.map(renderTab)}
+    </View>
+  );
+}
+
+const tabStyles = StyleSheet.create({
+  bar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  item: { flex: 1, minHeight: 56 },
+  content: { alignItems: 'center', gap: 3, paddingBottom: 4, paddingHorizontal: 2 },
+  indicator: { width: 20, height: 2, marginBottom: 4 },
+});

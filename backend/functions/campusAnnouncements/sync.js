@@ -5,6 +5,7 @@ const { schoolConfig, listSources, listSyncSchoolIds, SOURCE_UNAVAILABLE } = req
 const { extractFromHtml, countDrop } = require('./extract');
 const { politeFetch } = require('./politeFetch');
 const { announcementDocId, isLoginPortalUrl } = require('./url');
+const { sourceFieldsForExistingAnnouncement, tombstonesCol } = require('./adminOverrides');
 const {
   parseAnnouncementDate,
   selectStudentAnnouncements,
@@ -130,12 +131,8 @@ async function fetchSourceHtml(source, deps) {
   return { html, response };
 }
 
-async function writeAnnouncement(db, source, item, deps = {}) {
-  if (isDryRun(deps) || !db) return announcementDocId(source.schoolId, item.originalUrl);
-  const id = announcementDocId(source.schoolId, item.originalUrl);
-  const ref = announcementsCol(db, source.schoolId).doc(id);
-  assertSchoolScopedWrite(source.schoolId, ref);
-  await ref.set({
+function scrapedAnnouncementFields(source, item) {
+  return {
     schoolId: source.schoolId,
     sourceId: source.sourceId,
     origin: 'public_scrape',
@@ -148,12 +145,39 @@ async function writeAnnouncement(db, source, item, deps = {}) {
     scope: item.scope,
     category: item.category,
     publishedAt: item.publishedAt ? Timestamp.fromDate(new Date(item.publishedAt)) : null,
-    pinned: false,
     visible: item.visible !== false,
     studentFeed: item.studentFeed !== false,
     audience: item.audience || 'student',
     rank: item.rank || 'normal',
-    updatedAt: FieldValue.serverTimestamp(),
+  };
+}
+
+/**
+ * 寫入一則同步公告。新公告整份建立；既有公告只更新來源欄位，
+ * 保留管理員改過的欄位（adminOverrides）與置頂；管理員刪除過的（tombstone）不再建立。
+ */
+async function writeAnnouncement(db, source, item, deps = {}) {
+  if (isDryRun(deps) || !db) return announcementDocId(source.schoolId, item.originalUrl);
+  const id = announcementDocId(source.schoolId, item.originalUrl);
+  const ref = announcementsCol(db, source.schoolId).doc(id);
+  assertSchoolScopedWrite(source.schoolId, ref);
+  const tombstoneRef = tombstonesCol(db, source.schoolId).doc(id);
+  const fields = scrapedAnnouncementFields(source, item);
+  await db.runTransaction(async (tx) => {
+    const [tombstone, existing] = await tx.getAll(tombstoneRef, ref);
+    if (tombstone.exists) return;
+    if (!existing.exists) {
+      tx.set(ref, { ...fields, pinned: false, updatedAt: FieldValue.serverTimestamp() });
+      return;
+    }
+    tx.set(
+      ref,
+      {
+        ...sourceFieldsForExistingAnnouncement(fields, existing.data() || {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
   });
   return id;
 }

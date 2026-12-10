@@ -1,7 +1,11 @@
 'use strict';
 
 const { FieldPath } = require('firebase-admin/firestore');
-const { loadSchoolMembershipDocs, syncDirectoryEntriesForUser } = require('./directorySync');
+const {
+  loadSchoolMembershipDocs,
+  syncDirectoryEntriesForUser,
+  syncSchoolDirectoryEntry,
+} = require('./directorySync');
 
 function documentIdError(uid) {
   return new Error(
@@ -115,4 +119,31 @@ test('permission sync writes the member directory without a documentId query', a
     updatedBy: 'system-sync',
   });
   expect(db.docs.has('schools/nthu/directory/alice')).toBe(false);
+});
+
+test('a membership without status, or an inactive one from the trigger, gets no directory entry', async () => {
+  const db = fakeDb({
+    'schools/pu': { name: 'PU' },
+    'users/alice': { displayName: 'Alice' },
+    'schools/pu/members/alice': { role: 'member' },
+    'schools/pu/directory/alice': { displayName: 'stale' },
+  });
+
+  // 沒有 status 的舊 membership 與 Firestore 規則一致，視為無效。
+  await syncDirectoryEntriesForUser(db, 'alice', { displayName: 'Alice' });
+  expect(db.docs.has('schools/pu/directory/alice')).toBe(false);
+
+  // onSchoolMembershipChanged 會直接帶入變更後的 membership，也套同一條規則。
+  for (const membership of [{ role: 'member' }, { role: 'member', status: 'inactive' }]) {
+    db.docs.set('schools/pu/directory/alice', { displayName: 'stale' });
+    await syncSchoolDirectoryEntry(db, { schoolId: 'pu', uid: 'alice', membership });
+    expect(db.docs.has('schools/pu/directory/alice')).toBe(false);
+  }
+
+  await syncSchoolDirectoryEntry(db, {
+    schoolId: 'pu',
+    uid: 'alice',
+    membership: { role: 'member', status: 'active' },
+  });
+  expect(db.docs.get('schools/pu/directory/alice')).toMatchObject({ displayName: 'Alice' });
 });

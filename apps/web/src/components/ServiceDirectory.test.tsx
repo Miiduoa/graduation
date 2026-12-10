@@ -95,13 +95,13 @@ it('service rows show only the service name, without per-row access captions', (
   const order = screen.getByRole('link', { name: '點餐與取餐' });
   expect(order.getAttribute('aria-description')).toBeNull();
   const orderAccess = document.getElementById(order.getAttribute('aria-describedby')!);
-  expect(orderAccess?.textContent).toMatch(/Google 帳號|目前還不能線上點餐/);
+  expect(orderAccess?.textContent).toMatch(/nuni 帳號|目前還不能線上點餐/);
   expect(orderAccess?.className).toMatch(/srOnly/);
   const library = screen.getByRole('link', { name: '圖書館' });
   const libraryAccess = document.getElementById(library.getAttribute('aria-describedby')!);
   expect(libraryAccess?.textContent).toContain('可直接瀏覽');
   expect(libraryAccess?.className).toMatch(/srOnly/);
-  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '儲存在此裝置']) {
+  for (const caption of ['可直接瀏覽', 'nuni 帳號', '學校帳號', '儲存在此裝置']) {
     for (const node of screen.queryAllByText(caption, { exact: false })) {
       expect(node.className).toMatch(/srOnly/);
     }
