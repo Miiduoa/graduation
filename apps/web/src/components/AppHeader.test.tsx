@@ -108,6 +108,7 @@ vi.mock('@/features/nuni/Assistant', async () => {
 // Compile the lazy entry before timing keyboard and speech interactions in jsdom.
 beforeAll(async () => {
   await import('./TodayCampusEntry');
+  await import('@/features/guide/GuideConversation');
 }, 15000);
 
 beforeEach(() => {
@@ -503,7 +504,7 @@ it('does not treat a confirmed all-campus selection as an unresolved campus', as
   state.schoolId = null;
   const view = render(<AppHeader />);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const field = await screen.findByRole('searchbox');
+  const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(field, { target: { value: '不限校園的搜尋' } });
   state.schoolId = 'pu';
   view.rerender(<AppHeader />);
@@ -605,7 +606,7 @@ it('preserves the current service, filters and campus in the guest assistant log
   window.history.replaceState({}, '', '/life?campus=pu&group=travel&q=%E5%85%AC%E8%BB%8A');
   render(<AppHeader />);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
-  const login = await screen.findByRole('link', { name: '登入後，接著詢問校園助理' });
+  const login = await screen.findByRole('link', { name: '登入帳號' });
   const url = new URL(login.getAttribute('href')!, window.location.origin);
   const destination = new URL(url.searchParams.get('returnUrl')!, window.location.origin);
   expect(destination.pathname).toBe('/life');

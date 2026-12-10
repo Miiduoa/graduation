@@ -740,12 +740,19 @@
 
   .voicePanel {
     --voice-header-bottom: calc(64px + env(safe-area-inset-top, 0px));
+    box-sizing: border-box;
     top: auto;
     bottom: calc(var(--mobile-nav-offset, 72px) + 10px);
     right: max(12px, env(safe-area-inset-right, 0px));
     left: max(12px, env(safe-area-inset-left, 0px));
     width: auto;
-    max-height: calc(100dvh - var(--mobile-nav-offset, 72px) - var(--voice-header-bottom) - 18px);
+    max-height: min(
+      660px,
+      calc(100dvh - var(--mobile-nav-offset, 72px) - var(--voice-header-bottom) - 18px),
+      calc(100svh - var(--mobile-nav-offset, 72px) - var(--voice-header-bottom) - 18px)
+    );
+    overflow-x: hidden;
+    overflow-y: auto;
     transform-origin: bottom center;
   }
 }

@@ -76,6 +76,29 @@ it('keeps official transit access visible even before a campus is selected', () 
   expect(screen.queryByText('靜宜大學')).toBeNull();
 });
 
+it('lets a visitor choose the campus on the page instead of sending them to the header', async () => {
+  localStorage.clear();
+  navigation.query = '?campus=all';
+  render(
+    <SelectedSchoolProvider
+      ownerKey={null}
+      loading={false}
+      schools={[{ id: 'pu', name: '靜宜大學', status: 'open' }]}
+      catalogStatus="ready"
+    >
+      <BusPage />
+    </SelectedSchoolProvider>,
+  );
+  expect(await screen.findByText('請先選擇一所學校')).toBeTruthy();
+  // Buses are still not loaded for any school until the visitor picks one.
+  expect(screen.queryByTestId('bus-school')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '靜宜大學' }));
+  expect(navigation.replace).toHaveBeenCalledTimes(1);
+  const destination = new URL(String(navigation.replace.mock.calls[0][0]), 'https://campus.example');
+  expect(destination.pathname).toBe('/bus');
+  expect(destination.searchParams.get('campus')).toBe('pu');
+});
+
 it('offers a catalog retry when the selected campus cannot be confirmed', async () => {
   const onRetryCatalog = vi.fn();
   localStorage.clear();

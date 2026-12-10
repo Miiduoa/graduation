@@ -36,6 +36,7 @@ import {
   type AnnouncementListState,
 } from './announcementListState';
 import styles from './announcements.module.css';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 type Category = 'all' | 'academic' | 'event' | 'general';
 type ReadyState = {
@@ -582,6 +583,7 @@ export default function AnnouncementsPage(props: {
                   ? '先選擇一所學校'
                   : '目前沒有公開公告'}
           </h2>
+          {context.status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
         </section>
       ) : loading ? (
         <div className={styles.status} role="status">
