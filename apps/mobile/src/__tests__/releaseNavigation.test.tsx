@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import {
   NavigationContainer,
   createNavigationContainerRef,
+  getActionFromState,
   type ParamListBase,
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -1502,7 +1503,15 @@ test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀�
     </mockAuthContext.Provider>,
   );
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Explore'));
-  act(() => navigation.navigate('我的'));
+  const exploreAction = getActionFromState(
+    schoolLinking.getStateFromPath?.('explore', schoolLinking.config)!,
+    schoolLinking.config,
+  );
+  if (exploreAction) act(() => navigation.dispatch(exploreAction));
+  act(() => navigation.navigate('學習'));
+  if (exploreAction) act(() => navigation.dispatch(exploreAction));
+  // Tab bar first visit must name MeHome; bare navigate('我的') can open 訊息/Inbox.
+  act(() => navigation.navigate('我的', { screen: 'MeHome' }));
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   const me = navigation.getRootState().routes.find((route) => route.name === '我的');
   expect(me?.state?.routes.map((route) => route.name) ?? ['MeHome']).toEqual(['MeHome']);

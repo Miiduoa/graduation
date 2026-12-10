@@ -20,6 +20,22 @@ import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
 
+/** First screen of each tab stack. Used when the tab has never opened its home. */
+export function homeScreenForTab(tab: string): string | undefined {
+  switch (tab) {
+    case 'Today':
+      return 'TodayHome';
+    case '助理':
+      return 'AIChat';
+    case '學習':
+      return 'LearnHome';
+    case '我的':
+      return 'MeHome';
+    default:
+      return undefined;
+  }
+}
+
 /** Chrome text grows with the system size up to 1.3× so the bar never covers content. */
 const CHROME_MAX_FONT_SCALE = 1.3;
 const INDICATOR_WIDTH = 24;
@@ -131,10 +147,18 @@ export function CampusTabBarView({
             target: route.key,
             canPreventDefault: true,
           });
-          if (!focused && !event.defaultPrevented) {
-            haptics.selection();
-            navigation.navigate(route.name);
+          if (focused || event.defaultPrevented) return;
+          haptics.selection();
+          // Nested 校園／訊息 stacks must not steal a first visit to the tab home.
+          // After explore deep links, navigate('我的') otherwise opens Inbox.
+          const home = homeScreenForTab(route.name);
+          const stackRoutes = state.routes.find((item) => item.key === route.key)?.state?.routes;
+          const openedHome = !home || stackRoutes?.some((item) => item.name === home);
+          if (home && !openedHome) {
+            navigation.navigate(route.name, { screen: home });
+            return;
           }
+          navigation.navigate(route.name);
         }}
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
         style={styles.item}

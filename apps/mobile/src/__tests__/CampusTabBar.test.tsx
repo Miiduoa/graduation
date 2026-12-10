@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Animated } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { CampusTabBarView, type CampusTabItem } from '../app/CampusTabBar';
+import { CampusTabBarView, homeScreenForTab, type CampusTabItem } from '../app/CampusTabBar';
 
 let mockReducedMotion = false;
 jest.mock('../hooks/useReducedMotion', () => ({
@@ -34,8 +34,18 @@ const TABS: CampusTabItem[] = [
   { key: '我的', label: '我的', icon: 'ic_profile' },
 ];
 
-function makeProps(index: number, options: { prevent?: boolean } = {}) {
-  const routes = TABS.map((tab) => ({ key: `${tab.key}-key`, name: tab.key }));
+function makeProps(
+  index: number,
+  options: {
+    prevent?: boolean;
+    tabState?: Record<string, { routes: Array<{ name: string }> }>;
+  } = {},
+) {
+  const routes = TABS.map((tab) => ({
+    key: `${tab.key}-key`,
+    name: tab.key,
+    state: options.tabState?.[tab.key],
+  }));
   const navigation = {
     emit: jest.fn(() => ({ defaultPrevented: options.prevent === true })),
     navigate: jest.fn(),
@@ -109,6 +119,14 @@ test('names unread messages in the tab and caps the badge at 99+', () => {
   expect(view.queryByTestId('tab-unread-badge')).toBeNull();
 });
 
+test('each tab names its stack home for a first visit', () => {
+  expect(homeScreenForTab('Today')).toBe('TodayHome');
+  expect(homeScreenForTab('助理')).toBe('AIChat');
+  expect(homeScreenForTab('學習')).toBe('LearnHome');
+  expect(homeScreenForTab('我的')).toBe('MeHome');
+  expect(homeScreenForTab('訊息')).toBeUndefined();
+});
+
 test('switching tabs emits tabPress, navigates and plays one selection haptic', () => {
   const { props, navigation } = makeProps(0);
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
@@ -119,8 +137,37 @@ test('switching tabs emits tabPress, navigates and plays one selection haptic', 
     target: '學習-key',
     canPreventDefault: true,
   });
-  expect(navigation.navigate).toHaveBeenCalledWith('學習');
+  expect(navigation.navigate).toHaveBeenCalledWith('學習', { screen: 'LearnHome' });
   expect(mockSelection).toHaveBeenCalledTimes(1);
+});
+
+test('first visit to 我的 opens MeHome so a nested 訊息 stack cannot steal the tab', () => {
+  const { props, navigation } = makeProps(2);
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的', { screen: 'MeHome' });
+});
+
+test('returning to 我的 after MeHome was opened restores the existing stack', () => {
+  const { props, navigation } = makeProps(0, {
+    tabState: { 我的: { routes: [{ name: 'MeHome' }, { name: 'Settings' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的');
+  expect(navigation.navigate).not.toHaveBeenCalledWith('我的', { screen: 'MeHome' });
+});
+
+test('我的 whose only stack is 訊息 still opens MeHome on the tab press', () => {
+  const { props, navigation } = makeProps(2, {
+    tabState: { 我的: { routes: [{ name: '訊息' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的', { screen: 'MeHome' });
 });
 
 test('pressing the selected tab or a prevented press does not navigate or buzz', () => {
