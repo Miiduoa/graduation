@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } 
 import { useSearchParams } from 'next/navigation';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES,
+  ASSISTANT_EXPERIENCES,
   filterAssistantExperiences,
   type AssistantExperience,
   type AssistantExperienceCategory,
@@ -16,6 +17,7 @@ import {
   getAssistantRoleWorkflow,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
+import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
@@ -253,13 +255,21 @@ export function ExploreExperiences() {
     }
   }
 
-  const experiences = filterAssistantExperiences(filters);
+  const experiences = filterAssistantExperiences({ ...filters, localizedTitle: label });
   const services = flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled).map(
     presentCampusService,
   );
   const term = filters.query.trim();
   const matches = term
-    ? searchCampusServices(term, 'all', schoolLmsEnabled, tronClassConnectEnabled)
+    ? searchCampusServices(term, 'all', schoolLmsEnabled, tronClassConnectEnabled, (service) => {
+        const taskLabels = ASSISTANT_EXPERIENCES.filter(
+          (experience) => getAssistantService(experience.serviceId)?.href === service.href,
+        ).flatMap((experience) => {
+          const translated = label(experience.title);
+          return translated === experience.title ? [] : [translated];
+        });
+        return [label(service.name), ...taskLabels].join(' ');
+      })
     : [];
   const directoryHref = campusServiceHref(
     term ? `/search?${new URLSearchParams({ q: term })}` : '/search',
