@@ -302,30 +302,33 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       return next;
     });
   };
-  const renderService = (item: ServiceItem, nested: boolean, divider: 'inset' | 'full') => (
-    <React.Fragment key={item.screen}>
-      <ActionPressable
-        accessibilityRole="button"
-        accessibilityLabel={`${item.label}，${item.description}`}
-        testID={serviceTestId(item)}
-        onPress={() => openService(item)}
-        pressScale={1}
-        style={({ pressed }) => [s.serviceRow, nested && s.childRow, pressed && s.pressed]}
-      >
-        <View style={s.rowIcon} accessibilityElementsHidden>
-          <Ionicons name={item.icon} size={22} color={theme.colors.accent} />
-        </View>
-        <View style={s.serviceCopy}>
-          <Text style={nested ? s.childTitle : s.serviceTitle}>{item.label}</Text>
-          {item.scopeNote ? <Text style={s.serviceDetail}>{item.scopeNote}</Text> : null}
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessible={false} />
-      </ActionPressable>
-      <View
-        style={[s.divider, divider === 'inset' && (nested ? s.dividerNested : s.dividerInset)]}
-      />
-    </React.Fragment>
-  );
+  const renderService = (item: ServiceItem, nested: boolean, divider: 'inset' | 'full') => {
+    const hint = [...new Set([item.description, item.scopeNote].filter(Boolean))].join('，');
+    return (
+      <React.Fragment key={item.screen}>
+        <ActionPressable
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          accessibilityHint={hint || undefined}
+          testID={serviceTestId(item)}
+          onPress={() => openService(item)}
+          pressScale={1}
+          style={({ pressed }) => [s.serviceRow, nested && s.childRow, pressed && s.pressed]}
+        >
+          <View style={s.rowIcon} accessibilityElementsHidden>
+            <Ionicons name={item.icon} size={22} color={theme.colors.accent} />
+          </View>
+          <View style={s.serviceCopy}>
+            <Text style={nested ? s.childTitle : s.serviceTitle}>{item.label}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessible={false} />
+        </ActionPressable>
+        <View
+          style={[s.divider, divider === 'inset' && (nested ? s.dividerNested : s.dividerInset)]}
+        />
+      </React.Fragment>
+    );
+  };
   const renderServiceList = (items: ServiceItem[]) => (
     <View style={s.list}>{items.map((item) => renderService(item, false, 'inset'))}</View>
   );
@@ -405,7 +408,8 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
             <ActionPressable
               key={item.screen}
               accessibilityRole="button"
-              accessibilityLabel={`${item.label}，${item.description}`}
+              accessibilityLabel={item.label}
+              accessibilityHint={item.description || undefined}
               testID={serviceTestId(item)}
               onPress={() => openService(item)}
               pressScale={1}
@@ -489,7 +493,8 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
               <React.Fragment key={action.destination}>
                 <ActionPressable
                   accessibilityRole="button"
-                  accessibilityLabel={action.accessNote ? `依需求前往${action.label}，${action.accessNote}` : '依需求前往' + action.label}
+                  accessibilityLabel={'依需求前往' + action.label}
+                  accessibilityHint={action.accessNote || undefined}
                   onPress={() => {
                     Keyboard.dismiss();
                     safeNavigate(navigation, action.route, undefined, {
@@ -501,9 +506,6 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                 >
                   <View style={s.serviceCopy}>
                     <Text style={s.serviceTitle}>{action.label}</Text>
-                    {action.accessNote ? (
-                      <Text style={s.serviceDetail}>{action.accessNote}</Text>
-                    ) : null}
                   </View>
                   <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} accessible={false} />
                 </ActionPressable>

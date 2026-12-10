@@ -87,7 +87,6 @@ export function CampusPersonalization({
         >
           <Text style={s.link}>重新讀取首頁偏好</Text>
         </ActionPressable>
-        <Text style={s.note}>也可以重新設定此帳號、此校園的首頁偏好；課表與其他資料會保留。</Text>
         <ActionPressable
           accessibilityRole="button"
           accessibilityState={{ disabled: state.saving, busy: state.saving }}
@@ -373,7 +372,6 @@ function CampusPersonalizationContent(props: ContentProps) {
               ) : null}
             </>
           ) : null}
-          <Text style={s.note}>此裝置記住你的選擇，依帳號與校園分開保存。</Text>
           {validationError ? (
             <Text accessibilityRole="alert" style={s.error}>
               {validationError}
@@ -423,28 +421,24 @@ function CampusPersonalizationContent(props: ContentProps) {
               props.navigation,
             );
             return (
-              <View key={item.id} style={s.recommendation}>
-                <Text style={s.title}>{item.title}</Text>
-                <Text style={s.body}>{item.description}</Text>
-                <Text style={s.note}>{item.reason}</Text>
-                <ActionPressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.title}，${destination?.kind === 'web' ? '在網頁開啟' : '開啟'}`}
-                  accessibilityState={{ disabled: opening || !destination }}
-                  disabled={opening || !destination}
-                  pressScale={1}
-                  style={({ pressed }) => [s.textButton, pressed && s.linkPressed]}
-                  onPress={() => void open(item.href)}
-                >
-                  {/* ↗ only for pages that leave the app; → stays inside it. */}
-                  <Text style={s.link}>
-                    {destination?.kind === 'web' ? '在網頁開啟 ↗' : '開啟 →'}
-                  </Text>
-                </ActionPressable>
-              </View>
+              <ActionPressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}，${destination?.kind === 'web' ? '在網頁開啟' : '開啟'}`}
+                accessibilityHint={item.description}
+                accessibilityState={{ disabled: opening || !destination }}
+                disabled={opening || !destination}
+                pressScale={1}
+                style={({ pressed }) => [s.recommendation, s.recommendationRow, pressed && { opacity: 0.7 }]}
+                onPress={() => void open(item.href)}
+              >
+                <Text style={[s.title, { flex: 1 }]}>{item.title}</Text>
+                <Text style={s.link} accessibilityElementsHidden importantForAccessibility="no">
+                  {destination?.kind === 'web' ? '↗' : '→'}
+                </Text>
+              </ActionPressable>
             );
           })}
-          <Text style={s.note}>此裝置記住你的選擇，依帳號與校園分開保存。</Text>
         </>
       )}
       {props.error ? (
@@ -603,6 +597,12 @@ const createStyles = () =>
       paddingTop: 14,
       borderTopWidth: 1,
       borderTopColor: theme.colors.border,
+    },
+    recommendationRow: {
+      minHeight: 44,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
     disabled: { opacity: 0.55 },
     error: { color: theme.colors.danger, fontSize: 14, lineHeight: 23 },

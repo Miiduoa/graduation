@@ -20,6 +20,13 @@ afterEach(() => cleanup());
 it('opens a supported question as a draft while keeping the campus and direct service available', () => {
   render(<ExploreExperiences />);
   const card = screen.getByRole('article', { name: '下一堂課的教室與時間' });
+  const roleTag = document.getElementById(card.getAttribute('aria-describedby')!);
+  expect(roleTag?.textContent).toBe('學生與個人');
+  expect(roleTag?.className).toMatch(/srOnly/);
+  const teacherCard = screen.getByRole('article', { name: '查看授課進度' });
+  expect(document.getElementById(teacherCard.getAttribute('aria-describedby')!)?.textContent).toBe(
+    '教師',
+  );
   const ask = within(card).getByRole('link', { name: '下一堂課的教室與時間' });
   // The link says what happens: the question is only placed in the box, never sent.
   expect(ask.getAttribute('aria-describedby')).toBeTruthy();
@@ -32,11 +39,8 @@ it('opens a supported question as a draft while keeping the campus and direct se
   expect(url.searchParams.get('taskProfile')).toBe('student');
   expect(url.searchParams.get('campus')).toBe('pu');
   expect([...url.searchParams.keys()].sort()).toEqual(['campus', 'q', 'taskProfile']);
-  expect(
-    within(card)
-      .getByRole('link', { name: /開啟相關服務/ })
-      .getAttribute('href'),
-  ).toBe('/timetable?campus=pu');
+  expect(within(card).queryByRole('link', { name: /開啟相關服務/ })).toBeNull();
+  expect(within(card).queryByText('可直接瀏覽')).toBeNull();
 });
 
 it('keeps public experiences available for a chosen role and carries that role into its question', () => {
@@ -48,7 +52,7 @@ it('keeps public experiences available for a chosen role and carries that role i
   expect(within(roles).getByRole('button', { name: '所有身分' }).getAttribute('aria-pressed')).toBe('false');
   expect(screen.queryByRole('article', { name: '下一堂課的教室與時間' })).toBeNull();
   expect(screen.queryByRole('article', { name: '查看門市營運' })).toBeNull();
-  expect(screen.getByRole('article', { name: '查看授課進度' })).toBeTruthy();
+  expect(screen.getByRole('article', { name: '查看授課進度' }).getAttribute('aria-describedby')).toBeNull();
   const publicCard = screen.getByRole('article', { name: '找校園地點' });
   const url = new URL(
     within(publicCard)
@@ -66,8 +70,11 @@ it('finds a service without an assistant example and keeps the current campus', 
   render(<ExploreExperiences />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '失物招領' } });
   const result = within(screen.getByRole('region', { name: '服務' })).getByRole('link', {
-    name: /失物招領.*Google 帳號/,
+    name: '失物招領',
   });
+  expect(document.getElementById(result.getAttribute('aria-describedby')!)?.textContent).toMatch(
+    /Google 帳號/,
+  );
   expect(result.getAttribute('href')).toBe('/lost-found?campus=pu');
   expect(screen.queryByRole('heading', { name: '換個關鍵字試試看' })).toBeNull();
   const directory = screen.getByRole('link', { name: '在服務目錄搜尋' });

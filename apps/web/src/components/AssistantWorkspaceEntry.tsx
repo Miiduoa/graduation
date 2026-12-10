@@ -148,7 +148,7 @@ export function AssistantWorkspaceEntry({
     : workspace.guest
       ? '不用登入，校園的事直接問'
       : personal
-        ? '內容會先確認再送出'
+        ? ''
         : '個人課務需要登入；現在可先找公開服務。';
 
   return (

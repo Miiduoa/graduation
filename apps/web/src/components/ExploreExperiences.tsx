@@ -12,9 +12,9 @@ import {
 import {
   ASSISTANT_ROLE_WORKFLOWS,
   assistantTaskProfileForWorkContext,
+  getAssistantRoleWorkflow,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
-import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
@@ -242,13 +242,8 @@ export function ExploreExperiences() {
     presentCampusService,
   );
   const term = filters.query.trim();
-  const experienceDestinations = new Set(
-    experiences.map((item) => getAssistantService(item.serviceId)?.href),
-  );
   const matches = term
-    ? searchCampusServices(term, 'all', schoolLmsEnabled, tronClassConnectEnabled).filter(
-        (item) => !experienceDestinations.has(item.href),
-      )
+    ? searchCampusServices(term, 'all', schoolLmsEnabled, tronClassConnectEnabled)
     : [];
   const directoryHref = campusServiceHref(
     term ? `/search?${new URLSearchParams({ q: term })}` : '/search',
@@ -330,10 +325,14 @@ export function ExploreExperiences() {
         </label>
         <div className={styles.resultsSummary}>
           <p role="status">
-            <span key={`${experiences.length}:${matches.length}`} className={styles.count}>
-              {experiences.length} 個助理範例
-              {matches.length > 0 && ` · ${matches.length} 項服務`}
-            </span>
+            {filtering ? (
+              <span key={`${experiences.length}:${matches.length}`} className={styles.count}>
+                找到 {experiences.length} 項
+                {matches.length > 0 && ` · ${matches.length} 項服務`}
+              </span>
+            ) : (
+              <span className={styles.srOnly}>探索校園服務與助理用法</span>
+            )}
           </p>
           <div className={styles.summaryActions}>
             {filtering && (
@@ -380,15 +379,24 @@ export function ExploreExperiences() {
             <ul className={styles.serviceResults}>
               {matches.slice(0, 6).map((service) => {
                 const status = directoryStatusText(service);
+                const key = service.href.replace(/[^a-z0-9]+/gi, '-');
+                const nameId = `${id}-svc-${key}-name`;
+                const accessId = `${id}-svc-${key}-access`;
                 return (
                   <li key={service.href} className={styles.reveal}>
                     <Link
                       href={campusServiceHref(service.href, campusSearch)}
                       data-experience-return={service.href}
                       onClick={(event) => rememberService(event, service.href)}
+                      aria-labelledby={nameId}
+                      aria-describedby={status ? accessId : undefined}
                     >
-                      <strong>{service.name}</strong>
-                      <small>{status}</small>
+                      <strong id={nameId}>{service.name}</strong>
+                      {status ? (
+                        <span id={accessId} className={styles.srOnly}>
+                          {status}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );
@@ -436,8 +444,8 @@ export function ExploreExperiences() {
           <h2 id={`${id}-assistant`} className={styles.groupTitle}>
             可以請助理做的事
           </h2>
-          <p id={hintId} className={styles.hint}>
-            範例只會放進問題欄，送出前可以修改；需要的資料與權限會在之後確認。
+          <p id={hintId} className={styles.srOnly}>
+            範例只會放進問題欄，送出前可以修改；需要的資料與權限會在之後確認。{/* ui-copy-allow */}
           </p>
         </div>
         <div className={styles.chipRows}>
@@ -525,26 +533,24 @@ export function ExploreExperiences() {
                 </div>
                 <div className={styles.entries}>
                   {items.map((experience) => {
-                    const service = getAssistantService(experience.serviceId);
-                    const availableService = service
-                      ? services.find((item) => item.href === service.href)
-                      : undefined;
-                    const status = availableService
-                      ? directoryStatusText(availableService)
-                      : undefined;
-                    const statusId = `${id}-${experience.id}-access`;
+                    const roleTag =
+                      filters.workContext === 'all' && experience.workContext !== 'all'
+                        ? getAssistantRoleWorkflow(experience.workContext).label
+                        : undefined;
+                    const roleId = `${id}-${experience.id}-role`;
                     return (
                       <article
                         key={experience.id}
                         className={`${styles.entry} ${styles.reveal}`}
                         aria-labelledby={`${id}-${experience.id}`}
+                        aria-describedby={roleTag ? roleId : undefined}
                       >
                         <div className={styles.subject}>
-                          {filters.workContext === 'all' && experience.workContext !== 'all' && (
-                            <span className={styles.context}>
-                              {roleLabels[experience.workContext]}
+                          {roleTag ? (
+                            <span id={roleId} className={styles.srOnly}>
+                              {roleTag}
                             </span>
-                          )}
+                          ) : null}
                           <h4>
                             <Link
                               className={styles.tryLink}
@@ -574,25 +580,6 @@ export function ExploreExperiences() {
                             </Link>
                           </h4>
                         </div>
-                        {availableService && (
-                          <div className={styles.destination}>
-                            <Link
-                              className={styles.directLink}
-                              href={campusServiceHref(availableService.href, campusSearch)}
-                              aria-label={`開啟相關服務：${availableService.name}`}
-                              aria-describedby={status ? statusId : undefined}
-                              data-experience-return={experience.id}
-                              onClick={(event) => rememberService(event, experience.id)}
-                            >
-                              {availableService.name}
-                            </Link>
-                            {status && (
-                              <p id={statusId} className={styles.access}>
-                                {status}
-                              </p>
-                            )}
-                          </div>
-                        )}
                       </article>
                     );
                   })}

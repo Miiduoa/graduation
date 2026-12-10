@@ -128,7 +128,6 @@ export function TodayWelcome({
       </div>
       {unsigned && hasTimetable ? (
         <div className={styles.accountStep}>
-          <p>作業與通知需要登入。</p>
           <Link href={login}>登入查看作業與通知</Link>
         </div>
       ) : !unsigned && needsCourse ? (

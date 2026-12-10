@@ -57,7 +57,7 @@ test('助理下單卡：伺服器沒建成寫「訂單沒送出去，請再試�
     .mockRejectedValueOnce(Object.assign(new Error('internal'), { code: 'functions/internal' }))
     .mockResolvedValueOnce({ data: { success: true, orderId: 'co_1' } });
   const view = render(<AgentCardList cards={[card]} />);
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
   expect(view.getByText('訂單沒送出去，請再試一次。')).toBeTruthy();
   expect(view.queryByText(/請到櫃台確認/)).toBeNull();
   await act(async () => fireEvent.press(view.getByText('再試一次')));
@@ -80,7 +80,7 @@ test('助理下單卡連點：確認下單、再試一次都只會有一個請�
     )
     .mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
   const view = render(<AgentCardList cards={[card]} />);
-  const confirm = view.getByText('✅ 確認下單');
+  const confirm = view.getByText('確認下單');
   await act(async () => {
     fireEvent.press(confirm);
     fireEvent.press(confirm);
@@ -113,7 +113,7 @@ test('助理下單卡逾時，但伺服器其實建好單：用同一個編號�
     data: () => ({ userId: 'alice', requestId: mockCallable.mock.calls[0][0].requestId, queueNumber: 12, status: 'confirmed', items: [{ name: '雞腿飯', quantity: 1 }] }),
   }));
   const view = render(<AgentCardList cards={[card]} />);
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
   expect(mockGetDoc).toHaveBeenCalledWith('users/alice/schools/pu/orders/co_hash');
   expect(view.getByText('下單成功')).toBeTruthy();
   expect(view.getByText('訂單末 6 碼 O_HASH')).toBeTruthy();
@@ -125,7 +125,7 @@ test('助理下單卡逾時，但伺服器其實建好單：用同一個編號�
 test('助理下單卡逾時，伺服器確定沒有這張單：寫「訂單沒送出去，請再試一次。」', async () => {
   mockCallable.mockRejectedValueOnce(timeout());
   const view = render(<AgentCardList cards={[card]} />);
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
   expect(view.getByText('訂單沒送出去，請再試一次。')).toBeTruthy();
   expect(view.getByText('再試一次')).toBeTruthy();
 });
@@ -134,7 +134,7 @@ test('助理下單卡逾時，連查都查不出結果：寫「還在確認訂�
   mockCallable.mockRejectedValueOnce(timeout());
   mockGetDoc.mockRejectedValue(new Error('offline'));
   const view = render(<AgentCardList cards={[card]} />);
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
   expect(view.getByText('還在確認訂單有沒有送出，請到『我的訂單』看。')).toBeTruthy();
   expect(view.queryByText('再試一次')).toBeNull();
   fireEvent.press(view.getByText('我的訂單'));
@@ -146,7 +146,7 @@ test('助理下單卡成功：寫末 6 碼；還沒號碼時寫待給號碼兩�
     data: { success: true, orderId: 'co_abcdef123456', queueNumber: null, createdAt: '2026-10-13T04:05:00.000Z', items: [{ name: '雞腿飯', quantity: 1 }] },
   });
   const view = render(<AgentCardList cards={[card]} />);
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
   expect(view.getByText('訂單末 6 碼 123456')).toBeTruthy();
   expect(view.getByText('號碼還沒拿到，請到櫃台確認。')).toBeTruthy();
   expect(view.getByText('10 月 13 日（二）12:05・雞腿飯 ×1')).toBeTruthy();
@@ -163,13 +163,13 @@ test.each([
   mockCallable.mockResolvedValue({ data: { success: true, orderId: 'co_terminal', status, queueNumber } });
   const view = render(<AgentCardList cards={[card]} />);
 
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
 
   expect(view.getByText(text)).toBeTruthy();
   expect(view.getByText('訂單紀錄')).toBeTruthy();
   expect(view.queryByText(/下單成功|取餐號碼|待給號碼|請到櫃台確認|沒送出去|操作失敗|店家取消/)).toBeNull();
   expect(view.queryByText('再試一次')).toBeNull();
-  expect(view.queryByText('✅ 確認下單')).toBeNull();
+  expect(view.queryByText('確認下單')).toBeNull();
   fireEvent.press(view.getByText('我的訂單'));
   expect(mockNavigate).toHaveBeenCalledWith('StudentOrders');
   expect(mockCallable).toHaveBeenCalledTimes(1);
@@ -185,7 +185,7 @@ test.each([['cancelled', '訂單已取消'], ['completed', '訂單已完成']])(
     }));
     const view = render(<AgentCardList cards={[card]} />);
 
-    await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+    await act(async () => fireEvent.press(view.getByText('確認下單')));
 
     expect(view.getByText(text)).toBeTruthy();
     expect(view.queryByText(/下單成功|待給號碼|請到櫃台確認|店家取消/)).toBeNull();
@@ -215,7 +215,7 @@ test('助理下單卡在餐廳下單關閉時顯示權限文案且不呼叫下�
     source: 'server',
   });
   const view = render(<AgentCardList cards={[card]} />);
-  await act(async () => fireEvent.press(view.getByText('✅ 確認下單')));
+  await act(async () => fireEvent.press(view.getByText('確認下單')));
   expect(mockCallable).not.toHaveBeenCalled();
   expect(view.getByText(/餐廳下單/)).toBeTruthy();
   fireEvent.press(view.getByText('前往設定'));
