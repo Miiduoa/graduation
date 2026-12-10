@@ -263,10 +263,10 @@ describe('executeAgentWrite repair memo authorization at the write boundary', ()
     }
   });
 
-  test('keeps legacy active membership compatibility', async () => {
+  test('rejects a membership without status (same as Firestore rules)', async () => {
     mockStore.docs.set(MEMBER_PATH, { role: 'student' });
-    expect(await executeAgentWrite(request())).toMatchObject({ success: true });
-    expect(repairDocuments()).toHaveLength(1);
+    await expect(executeAgentWrite(request())).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(repairDocuments()).toHaveLength(0);
   });
 
   test.each(['input', 'user', 'school', 'expired', 'unfinished'])('rejects a changed %s proposal before any claim or memo write', async (change) => {

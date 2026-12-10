@@ -83,6 +83,32 @@ async function openMoreEntries(view: Awaited<ReturnType<typeof landing>>) {
   expect(view.getByRole('button', { name: '更多入口' }).props.accessibilityState.expanded).toBe(true);
 }
 
+const WORK_EVIDENCE_PATHS = ['class-workspaces', 'merchant-applications', 'merchant-workspaces'];
+
+/** Signed-in landing reads only the account's own work evidence with the current session context. */
+function expectOnlyWorkEvidenceReads(context: string) {
+  for (const call of jest.mocked(mockAuth.request).mock.calls) {
+    expect(WORK_EVIDENCE_PATHS).toContain(call[0]);
+    expect(call[1]).toBe(context);
+  }
+}
+
+function workEvidence({
+  teaching = [] as { id: string; title: string; memberRole: string }[],
+  stores = [] as Record<string, unknown>[],
+  applications = [] as Record<string, unknown>[],
+  fail = [] as string[],
+} = {}) {
+  return jest.fn(async (path: string) => {
+    if (fail.includes(path)) throw new Error('offline');
+    if (path === 'class-workspaces')
+      return { workspaces: teaching.map((course) => ({ ...course, state: 'active' })) };
+    if (path === 'merchant-applications') return { applications };
+    if (path === 'merchant-workspaces') return { workspaces: stores };
+    throw new Error(`unexpected ${path}`);
+  });
+}
+
 // A missing entry must not accidentally pass an order assertion (indexOf returns -1).
 // One primary action leads: the Google account, then the school's own entries, then manual import.
 async function expectGuestSchoolEntryOrder(view: Awaited<ReturnType<typeof landing>>, lmsEnabled: boolean) {
@@ -202,10 +228,8 @@ it.each([
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
 
-it('provides a named shortcut to the platform workspace under 更多入口 without starting sign-in', async () => {
+it('provides a named header shortcut to the platform workspace without starting sign-in', async () => {
   const view = await landing();
-  expect(view.queryByTestId('platform-workspace-start')).toBeNull();
-  await openMoreEntries(view);
   const shortcut = view.getByTestId('platform-workspace-start');
   expect(shortcut.props.accessibilityRole).toBe('button');
   expect(shortcut.props.accessibilityLabel).toBe('開啟課程與作業');
@@ -268,17 +292,17 @@ it('opens a task-specific login without asking for school credentials or grantin
   const web = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   try {
     const view = await landing();
-    const work = view.getByRole('button', { name: '更多入口' });
+    expect(view.queryByTestId('account-work')).toBeNull();
+    const work = view.getByRole('button', { name: '其他身分與工作入口' });
     expect(work.props.accessibilityState.expanded).toBe(false);
     expect(view.queryByRole('button', { name: '店家進駐與門市管理' })).toBeNull();
     await fireEventAsync.press(work);
     await fireEventAsync.press(view.getByRole('button', { name: '店家進駐與門市管理' }));
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'merchant' });
-    // Students' coursework and teachers' courses share one destination and one entry.
-    await fireEventAsync.press(view.getByRole('button', { name: '開啟課程與作業' }));
+    await fireEventAsync.press(view.getByRole('button', { name: '教師課程' }));
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
     await fireEventAsync.press(view.getByRole('link', { name: '校方人員登入（網頁）' }));
-    expect(web).toHaveBeenLastCalledWith('https://nuni.tw/auth/account?method=school');
+    expect(web).toHaveBeenLastCalledWith('https://nuni.tw/login?reconnect=school&returnUrl=%2F');
     await fireEventAsync.press(view.getByRole('link', { name: '平台管理員登入（網頁）' }));
     expect(web).toHaveBeenLastCalledWith('https://nuni.tw/admin/login');
     expect(mockAuth.signIn).not.toHaveBeenCalled();
@@ -306,14 +330,12 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
   if (!signedIn) {
     const googleHeading = view.getByTestId('login-google-account');
     expect(googleHeading.props.accessible).toBe(true);
-    expect(googleHeading.props.accessibilityLabel).toBe('Google 帳號');
-    expect(view.getByLabelText('Google 帳號')).toBe(googleHeading);
-    expect(view.getByText('Google 帳號')).toBeTruthy();
-    expect(
-      view.queryByText('網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。'),
-    ).toBeNull();
+    expect(googleHeading.props.accessibilityLabel).toBe('nuni 帳號');
+    expect(view.getByLabelText('nuni 帳號')).toBe(googleHeading);
+    expect(view.getByText('nuni 帳號')).toBeTruthy();
+    expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
     expect(view.getByTestId('login-google-account').props.accessibilityHint).toBe(
-      '網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。',
+      '用 Google 登入，網頁與 App 共用同一個帳號。',
     );
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
@@ -321,7 +343,8 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
   if (signedIn) expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
   else expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniWorkspace');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
-  expect(mockAuth.request).not.toHaveBeenCalled();
+  if (signedIn) expectOnlyWorkEvidenceReads('google-platform-context');
+  else expect(mockAuth.request).not.toHaveBeenCalled();
   expect(mockAuth.bffRequest).not.toHaveBeenCalled();
   expect(mockAuth.session).toBe(sessionBeforeNavigation);
   expect(view.queryByTestId('school-login-start')).toBeNull();
@@ -335,7 +358,9 @@ it('a verified Google account resumes named tasks before setup without querying 
   };
   const view = await landing();
   expect(view.getByRole('header', { name: '我的校園' })).toBeTruthy();
+  expect(view.getByText('nuni 帳號')).toBeTruthy();
   expect(view.queryByText('Google 帳號')).toBeNull();
+  expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
   expect(view.getAllByTestId('today-timetable-panel')).toHaveLength(1);
   expect(view.getAllByTestId('public-PersonalCalendar')).toHaveLength(1);
   await openMoreEntries(view);
@@ -349,7 +374,7 @@ it('a verified Google account resumes named tasks before setup without querying 
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab });
   }
   expect(mockAuth.signIn).not.toHaveBeenCalled();
-  expect(mockAuth.request).not.toHaveBeenCalled();
+  expectOnlyWorkEvidenceReads('account-a');
   expect(mockAuth.bffRequest).not.toHaveBeenCalled();
 });
 
@@ -371,7 +396,7 @@ it('hands only a generic prompt to the existing assistant route for the verified
   await fireEventAsync.press(view.getByRole('button', { name: '開啟課表助理' }));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniTimetableAssistant');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
-  expect(mockAuth.request).not.toHaveBeenCalled();
+  expectOnlyWorkEvidenceReads('account-a');
   expect(mockAuth.bffRequest).not.toHaveBeenCalled();
 });
 
@@ -416,7 +441,7 @@ it.each([
       await fireEventAsync.press(entry);
       expect(open).toHaveBeenCalledWith('https://nuni.tw/admin');
     }
-    expect(mockAuth.request).not.toHaveBeenCalled();
+    expectOnlyWorkEvidenceReads('account-a');
     expect(mockAuth.signIn).not.toHaveBeenCalled();
   } finally {
     open.mockRestore();
@@ -433,4 +458,120 @@ it('keeps the school credential action available without duplicating the primary
   await fireEventAsync.press(view.getByTestId('school-login-start'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'SSOLogin');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
+});
+
+describe('我的工作 from confirmed account evidence', () => {
+  const session = (patch: Partial<NonNullable<typeof mockAuth.session>> = {}) => ({
+    platformAccountId: 'pa_11111111-1111-4111-8111-111111111111',
+    context: 'account-a',
+    isPlatformOperator: false,
+    expiresAt: Date.now() + 60_000,
+    ...patch,
+  });
+  const courseId = (n: number) => `cw_00000000-0000-4000-8000-00000000000${n}`;
+  const store = {
+    tenantId: 'tenant-1', tenantName: '靜宜', merchantName: '阿英餐廳', locationId: 'loc-1',
+    locationName: '主館', campusName: '靜宜', merchantStatus: 'active', locationStatus: 'open',
+    publicAccess: true, activated: true, missingRequirements: [],
+  };
+
+  beforeEach(() => {
+    jest.mocked(mockAuth.isSessionCurrent).mockReturnValue(true);
+  });
+
+  it('a student-only account gets no empty work list', async () => {
+    mockAuth.session = session();
+    mockAuth.request = workEvidence({ teaching: [{ id: courseId(1), title: '資料庫', memberRole: 'student' }] });
+    const view = await landing();
+    await view.findByText('nuni 帳號');
+    expect(view.queryByTestId('account-work')).toBeNull();
+    expect(view.queryByText('我的工作')).toBeNull();
+    expectOnlyWorkEvidenceReads('account-a');
+  });
+
+  it('lists teaching, merchant and platform work in a fixed order and opens each destination', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    try {
+      mockAuth.session = session({ isPlatformOperator: true });
+      mockAuth.request = workEvidence({
+        teaching: [{ id: courseId(1), title: '資料庫', memberRole: 'owner-teacher' }],
+        stores: [store],
+      });
+      const view = await landing();
+      await view.findByTestId('account-work-teaching');
+      const tree = JSON.stringify(view.toJSON());
+      const order = ['account-work-teaching', 'account-work-merchant', 'account-work-platform']
+        .map((id) => tree.indexOf(`"testID":"${id}"`));
+      expect(order.every((index) => index >= 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      const teaching = view.getByTestId('account-work-teaching');
+      expect(teaching.props.accessibilityLabel).toContain('資料庫');
+      expect(view.queryByText('資料庫')).toBeNull();
+      await fireEventAsync.press(teaching);
+      expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', {
+        tab: 'courses', workspaceId: courseId(1),
+      });
+      await fireEventAsync.press(view.getByTestId('account-work-merchant'));
+      expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'merchant' });
+      await fireEventAsync.press(view.getByRole('link', { name: /平台管理（網頁）/ }));
+      expect(open).toHaveBeenLastCalledWith('https://nuni.tw/admin');
+      expectOnlyWorkEvidenceReads('account-a');
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('opens the course list when the account teaches several courses', async () => {
+    mockAuth.session = session();
+    mockAuth.request = workEvidence({
+      teaching: [
+        { id: courseId(1), title: '資料庫', memberRole: 'owner-teacher' },
+        { id: courseId(2), title: '程式設計', memberRole: 'co-teacher' },
+      ],
+    });
+    const view = await landing();
+    const teaching = await view.findByTestId('account-work-teaching');
+    expect(teaching.props.accessibilityLabel).toContain('2 門授課課程');
+    expect(view.queryByText('2 門授課課程')).toBeNull();
+    await fireEventAsync.press(teaching);
+    expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
+  });
+
+  it('keeps a failed lookup as unknown with a retry, then shows the confirmed work', async () => {
+    mockAuth.session = session();
+    mockAuth.request = workEvidence({ fail: ['merchant-workspaces'] });
+    const view = await landing();
+    expect(await view.findByText('暫時查不到你的老師或店家身分')).toBeTruthy();
+    expect(view.queryByText('不影響一般功能，請稍後再試一次')).toBeNull();
+    mockAuth.request = workEvidence({ stores: [store] });
+    await fireEventAsync.press(view.getByRole('button', { name: '再試一次' }));
+    expect(await view.findByTestId('account-work-merchant')).toBeTruthy();
+    expect(view.queryByText('暫時查不到你的老師或店家身分')).toBeNull();
+  });
+
+  it('never shows a previous account\'s work after switching accounts', async () => {
+    mockAuth.session = session();
+    mockAuth.request = workEvidence({ stores: [store] });
+    const view = await landing();
+    await view.findByTestId('account-work-merchant');
+    let resolveNext: (value: unknown) => void = () => undefined;
+    mockAuth.request = jest.fn(() => new Promise((resolve) => { resolveNext = resolve; }));
+    mockAuth.session = session({ platformAccountId: 'pa_22222222-2222-4222-8222-222222222222', context: 'account-b' });
+    await view.rerenderAsync(<LoginLandingScreen />);
+    expect(view.queryByTestId('account-work-merchant')).toBeNull();
+    expect(view.queryByTestId('account-work')).toBeNull();
+    resolveNext({ workspaces: [], applications: [] });
+    expectOnlyWorkEvidenceReads('account-b');
+  });
+
+  it('removes owned work from the access guide but keeps the school staff entry', async () => {
+    mockAuth.session = session();
+    mockAuth.request = workEvidence({ stores: [store] });
+    const view = await landing();
+    await view.findByTestId('account-work-merchant');
+    await fireEventAsync.press(view.getByTestId('account-work-guide'));
+    expect(view.queryByRole('button', { name: '店家進駐與門市管理' })).toBeNull();
+    expect(view.getByRole('button', { name: '教師課程' })).toBeTruthy();
+    expect(view.getByRole('link', { name: '校方人員登入（網頁）' })).toBeTruthy();
+  });
 });

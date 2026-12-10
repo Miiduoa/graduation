@@ -1,24 +1,26 @@
-import { createNuniClasses, type NuniTransport } from '@campus/shared/src/nuni';
+import type { NuniTransport } from '@campus/shared/src/nuni';
 import {
-  merchantApplicationStateLabel,
-  merchantWorkspaceStateLabel,
-  parseMerchantOverview,
-  parseMerchantWorkspaces,
-  type NuniMerchantWorkspace,
-} from '@campus/shared/src/nuniMerchant';
-import { merchantOverviewNextStep } from '@campus/shared/src/merchantJourney';
+  ACCOUNT_TERMS,
+  TEACHING_ROLE_LABEL,
+  loadAccountWorkEvidence,
+  merchantLocationOpen,
+  type AccountMerchantLocation,
+  type AccountMerchantNextStep,
+  type AccountTeachingCourse,
+  type AccountWorkLookup,
+} from '@campus/shared/src/accountWork';
 import { merchantWorkspaceHref } from './merchantWorkspaceNavigation';
 
-export const IDENTITY_LOOKUP_FAILED_COPY = '暫時查不到你的老師或店家身分';
-export const IDENTITY_LOOKUP_FAILED_HINT = '不影響一般功能，請稍後再試一次';
-export const IDENTITY_RETRY_COPY = '再試一次';
+export const IDENTITY_LOOKUP_FAILED_COPY = ACCOUNT_TERMS.workLookupFailed;
+export const IDENTITY_LOOKUP_FAILED_HINT = ACCOUNT_TERMS.workLookupFailedHint;
+export const IDENTITY_RETRY_COPY = ACCOUNT_TERMS.workLookupRetry;
 export const IDENTITY_NO_TEACHING_COPY = '這個帳號目前沒有授課課程';
 export const IDENTITY_NO_MERCHANT_COPY = '目前沒有店家申請或已核准門市';
 
 export type TeachingIdentity = {
   id: string;
   name: string;
-  role: '負責老師' | '協同教師' | '教學協作';
+  role: (typeof TEACHING_ROLE_LABEL)[keyof typeof TEACHING_ROLE_LABEL];
   href: string;
 };
 
@@ -34,111 +36,75 @@ export type StoreIdentity = {
 };
 
 export type ApplicationIdentity = {
+  /** `${tenantId}:${applicationId}`；同品牌、同進度的兩筆申請也各自一行。 */
+  id: string;
   brand: string;
+  location: string;
   progress: string;
 };
 
-export type IdentityPart<T> =
-  | { status: 'ok'; items: T }
-  | { status: 'error' }
-  | { status: 'pending' };
+export type IdentityPart<T> = AccountWorkLookup<T>;
 
 export type AccountIdentity = {
   teaching: IdentityPart<TeachingIdentity[]>;
   stores: IdentityPart<StoreIdentity[]>;
   applications: IdentityPart<ApplicationIdentity[]>;
   /** Only present when both merchant sources were successfully confirmed. */
-  merchantNextStep?: ReturnType<typeof merchantOverviewNextStep>;
+  merchantNextStep?: AccountMerchantNextStep;
 };
 
-export function merchantLocationOpen(workspace: NuniMerchantWorkspace): boolean {
-  return (
-    workspace.activated &&
-    workspace.merchantStatus === 'active' &&
-    workspace.locationStatus === 'open' &&
-    workspace.publicAccess
-  );
-}
+export { merchantLocationOpen };
 
-function storeLine(workspace: NuniMerchantWorkspace): StoreIdentity {
-  const open = merchantLocationOpen(workspace);
+function storeLine(store: AccountMerchantLocation): StoreIdentity {
   return {
-    tenantId: workspace.tenantId,
-    locationId: workspace.locationId,
-    locationName: workspace.locationName,
-    name: workspace.merchantName,
-    campus: workspace.campusName,
-    status: merchantWorkspaceStateLabel(workspace),
-    open,
-    href: merchantWorkspaceHref({
-      tenantId: workspace.tenantId,
-      locationId: workspace.locationId,
-    }),
+    tenantId: store.tenantId,
+    locationId: store.locationId,
+    locationName: store.locationName,
+    name: store.merchantName,
+    campus: store.campusName,
+    status: store.statusLabel,
+    open: store.open,
+    href: merchantWorkspaceHref({ tenantId: store.tenantId, locationId: store.locationId }),
   };
 }
 
-async function settle<T>(load: () => Promise<T>): Promise<IdentityPart<T>> {
-  try {
-    return { status: 'ok', items: await load() };
-  } catch {
-    return { status: 'error' };
-  }
+function teachingLine(course: AccountTeachingCourse): TeachingIdentity {
+  return {
+    id: course.courseId,
+    name: course.title,
+    role: TEACHING_ROLE_LABEL[course.role],
+    href: `/classroom/course/${encodeURIComponent(course.courseId)}`,
+  };
 }
 
+/** 載入與排序規則共用 shared/accountWork；這裡只對應網頁目的地。 */
 export async function loadAccountIdentity(
   transport: NuniTransport,
   accountId: string,
   { readTeaching = true }: { readTeaching?: boolean } = {},
 ): Promise<AccountIdentity> {
-  const classes = createNuniClasses(transport, accountId);
-  const [teaching, applications, workspaces] = await Promise.all([
-    readTeaching
-      ? settle(async () =>
-          (await classes.list())
-            .filter((course) => course.state === 'active' && course.memberRole !== 'student')
-            .map(
-              (course): TeachingIdentity => ({
-                id: course.id,
-                name: course.title,
-                role: course.memberRole === 'owner-teacher' ? '負責老師' : '協同教師',
-                href: `/classroom/course/${encodeURIComponent(course.id)}`,
-              }),
-            ),
-        )
-      : Promise.resolve<IdentityPart<TeachingIdentity[]>>({ status: 'ok', items: [] }),
-    settle(
-      async () =>
-        parseMerchantOverview({
-          programs: [],
-          applications: ((await transport('merchant-applications')) as { applications?: unknown })
-            .applications,
-        }).applications,
-    ),
-    settle(async () => parseMerchantWorkspaces(await transport('merchant-workspaces'))),
-  ]);
+  const evidence = await loadAccountWorkEvidence(transport, accountId, { readTeaching });
   return {
-    teaching,
+    teaching:
+      evidence.teaching.status === 'ok'
+        ? { status: 'ok', items: evidence.teaching.items.map(teachingLine) }
+        : evidence.teaching,
     stores:
-      workspaces.status === 'ok'
-        ? { status: 'ok', items: workspaces.items.map(storeLine) }
-        : workspaces,
+      evidence.stores.status === 'ok'
+        ? { status: 'ok', items: evidence.stores.items.map(storeLine) }
+        : evidence.stores,
     applications:
-      applications.status === 'ok'
+      evidence.applications.status === 'ok'
         ? {
             status: 'ok',
-            items: applications.items.map((item) => ({
+            items: evidence.applications.items.map((item) => ({
+              id: `${item.tenantId}:${item.applicationId}`,
               brand: item.brandName,
-              progress: merchantApplicationStateLabel(item.state),
+              location: item.locationName,
+              progress: item.stateLabel,
             })),
           }
-        : applications,
-    ...(applications.status === 'ok' && workspaces.status === 'ok'
-      ? {
-          merchantNextStep: merchantOverviewNextStep({
-            applications: applications.items,
-            workspaces: workspaces.items,
-          }),
-        }
-      : {}),
+        : evidence.applications,
+    ...(evidence.merchantNextStep ? { merchantNextStep: evidence.merchantNextStep } : {}),
   };
 }

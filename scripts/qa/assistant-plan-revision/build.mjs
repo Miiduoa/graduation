@@ -8,7 +8,7 @@ const root = path.resolve(directory, '../../..');
 const output = path.join(root, 'artifacts/assistant-plan-revision');
 await mkdir(output, { recursive: true });
 const modules = {
-  session: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-account',callback);return()=>window.removeEventListener('qa-account',callback)}; export function useNuniSession(){const account=useSyncExternalStore(subscribe,()=>window.__agentQA.account);return {loading:false,pendingLogout:false,error:null,session:{context:(account==='qa-agent'?'a':'b').repeat(43),platformAccountId:account}};} export const useOptionalNuniSession=useNuniSession;`,
+  session: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-account',callback);return()=>window.removeEventListener('qa-account',callback)}; export function useNuniSession(){const key=useSyncExternalStore(subscribe,()=>window.__agentQA.account+(window.__agentQA.operator?'|operator':''));const [account,operator]=key.split('|');return {loading:false,pendingLogout:false,error:null,session:{context:(account==='qa-agent'?'a':'b').repeat(43),platformAccountId:account,isPlatformOperator:operator==='operator'}};} export const useOptionalNuniSession=useNuniSession;`,
   campus: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-school',callback);return()=>window.removeEventListener('qa-school',callback)}; export const useCampusBrowseContext=()=>({status:'ready',schoolId:useSyncExternalStore(subscribe,()=>window.__agentQA.school)});`,
   navigation: `
     export const useSearchParams = () => new URLSearchParams(location.search);
@@ -20,6 +20,8 @@ const modules = {
     });
   `,
   link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
+  // 本校成員角色：測試帳號在兩個測試校園都是管理員（提供「校務與課務」情境），不連 Firebase。
+  schoolRole: `export function useSchoolRoleState(uid,schoolId){return uid&&schoolId?{status:'ready',role:'admin',retry(){}}:{status:'ready',role:null,retry(){}};} export function useAppealReviewAssignmentState(){return {assigned:false,pending:false};}`,
   shell: `import {createElement} from 'react'; export function SiteShell({children,title}){return createElement('main',null,createElement('h1',null,title),children)}`,
 };
 const result = await build({
@@ -42,6 +44,8 @@ const result = await build({
     alias(/^@\/components\/SiteShell$/, 'shell');
     alias(/^next\/navigation$/, 'navigation');
     alias(/^next\/link$/, 'link');
+    builder.onResolve({ filter: /^\.\/useSchoolRole$/ }, ({ importer }) => importer.endsWith('/lib/useAssistantWorkContexts.ts')
+      ? { path: 'schoolRole', namespace: 'fixture' } : undefined);
     builder.onResolve({ filter: /^\.\/Session$/ }, ({ importer }) => importer.endsWith('/features/nuni/Assistant.tsx')
       ? { path: 'session', namespace: 'fixture' } : undefined);
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({

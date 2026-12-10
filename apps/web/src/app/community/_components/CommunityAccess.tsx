@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthGuard';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '../community.module.css';
 
 export function CommunityAccess({ children }: { children: ReactNode }) {
@@ -31,16 +32,16 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
     return (
       <section className={styles.status} role="alert">
         <h2>暫時無法確認學校帳號</h2>
-        <p>請重新整理頁面後再試。你也可以使用 Google 帳號參與公開交流。</p>
+        <p>請重新整理頁面後再試。你也可以使用 {ACCOUNT_TERMS.platformAccount}參與公開交流。</p>
         <Link className="btn primary" href={publicHref}>前往公開交流</Link>
       </section>
     );
   if (!user)
     return (
       <section className={styles.status}>
-        <h2>{platformReady ? '前往公開交流，接續校園話題' : '用 Google 帳號參與公開交流'}</h2>
+        <h2>{platformReady ? '前往公開交流，接續校園話題' : `用 ${ACCOUNT_TERMS.platformAccount}參與公開交流`}</h2>
         <p>
-          {platformReady ? 'Google 帳號已登入。' : ''}你可以閱讀跨校公開貼文，也能在開放看板發表。
+          {platformReady ? `${ACCOUNT_TERMS.platformAccount}已登入。` : ''}你可以閱讀跨校公開貼文，也能在開放看板發表。
           校內看板與讀書會需要另外連線學校帳號。
         </p>
         <div className={styles.toolbar}>

@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   campusLoading: false,
   campusCatalogStatus: undefined as 'ready' | 'loading' | undefined,
   schoolRole: null as string | null,
+  appealsAssigned: false,
   schoolRoleCalls: [] as Array<[string | null | undefined, string | null | undefined]>,
   session: null as null | {
     context: string;
@@ -121,6 +122,7 @@ vi.mock('@/lib/useSchoolRole', async (original) => {
       state.schoolRoleCalls.push([uid, schoolId]);
       return state.schoolRole;
     },
+    useAppealReviewAssignment: () => state.appealsAssigned,
   };
 });
 vi.mock('@/lib/homeOverview', async (original) => {
@@ -157,6 +159,7 @@ beforeEach(() => {
   state.campusLoading = false;
   state.campusCatalogStatus = undefined;
   state.schoolRole = null;
+  state.appealsAssigned = false;
   state.schoolRoleCalls = [];
   state.session = null;
   state.sessionLoading = false;
@@ -628,7 +631,8 @@ it('revalidates an expired course session before retrying with the new account c
 
 it('looks up the school role from the selected school instead of always using pu', async () => {
   state.selectedSchoolId = 'nthu';
-  state.schoolRole = 'teacher';
+  state.schoolRole = 'member';
+  state.appealsAssigned = true;
   vi.mocked(loadHomeData).mockResolvedValue(data('資料結構', { tasks: [] }));
   const view = render(<HomePage />);
   expect(state.schoolRoleCalls.some((call) => call[0] === 'alice' && call[1] === 'nthu')).toBe(

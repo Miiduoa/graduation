@@ -105,6 +105,16 @@ it('keeps the original course content route usable by teachers', async () => {
   expect(screen.getByRole('link', { name: '管理課堂點名' }).getAttribute('href')).toBe(
     '/course/course/attendance',
   );
+  expect(screen.getByRole('link', { name: '批改與成績' }).getAttribute('href')).toBe(
+    '/teacher/course/course',
+  );
+});
+
+it('does not offer grading to students', async () => {
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({ canTeach: false }));
+  await mount();
+  expect(screen.getByRole('heading', { level: 1, name: '資料結構' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '批改與成績' })).toBeNull();
 });
 
 it('keeps sibling edits mounted through another assignment submission and its background refresh', async () => {

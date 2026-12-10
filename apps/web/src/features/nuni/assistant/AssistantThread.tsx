@@ -83,6 +83,11 @@ import {
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { AssistantRoleTasks } from './AssistantRoleTasks';
+import {
+  STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+  assistantWorkContextWithin,
+  type AssistantWorkContextOptions,
+} from '@campus/shared/src/accountWork';
 import styles from './AssistantReply.module.css';
 import draftStyles from './AssistantDraft.module.css';
 import {
@@ -267,6 +272,7 @@ export function AssistantThread({
   deviceSituationShared = false,
   allowBatchConfirmation,
   preferredWorkContext,
+  workContexts = STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
 }: {
   inline?: boolean;
   schoolId: string;
@@ -312,6 +318,8 @@ export function AssistantThread({
   allowBatchConfirmation?: (turn: V2Turn) => boolean;
   /** Display preference from an already-loaded workspace, never authorization. */
   preferredWorkContext?: AssistantWorkContext;
+  /** 帳號實際擁有的工作情境（依「我的工作」證據）；沒有提供時只有學生與個人。 */
+  workContexts?: AssistantWorkContextOptions;
 }) {
   const workspace = useOptionalAssistantWorkspace();
   // Presentation is independent of the engine's inline draft and handoff contract.
@@ -360,13 +368,24 @@ export function AssistantThread({
   const [usesOpen, setUsesOpen] = useState(false);
   const [initialWorkContext] = useState(() => assistantWorkContextFromQuestion(question));
   const manuallySelectedContext = useRef(false);
-  const workContext =
+  const contexts = workContexts.contexts;
+  // 選單只列帳號實際擁有的情境；選過或帶入、但目前沒有資格的情境顯示成學生與個人。
+  const workContext = assistantWorkContextWithin(
     chosenWorkContext ??
-    (onTaskProfile && taskProfile !== 'student'
-      ? assistantWorkContextForTaskProfile(taskProfile)
-      : (preferredWorkContext ?? initialWorkContext));
+      (onTaskProfile && taskProfile !== 'student'
+        ? assistantWorkContextForTaskProfile(taskProfile)
+        : (preferredWorkContext ?? initialWorkContext)),
+    contexts,
+  );
+  useEffect(() => {
+    if (workContexts.settled && chosenWorkContext && !contexts.includes(chosenWorkContext)) {
+      setWorkContext(null);
+    }
+  }, [workContexts.settled, chosenWorkContext, contexts]);
   // Only an explicit entry question initializes the task profile. Loaded workspace
   // preferences affect examples only; a later manual selection takes priority.
+  // 帳號沒有的情境不會被帶入；證據確認後若有資格，才套用。
+  const initialTaskProfile = assistantTaskProfileForWorkContext(assistantWorkContextWithin(initialWorkContext, contexts));
   useEffect(() => {
     if (
       !onTaskProfile ||
@@ -375,9 +394,8 @@ export function AssistantThread({
       taskProfile !== 'student'
     )
       return;
-    const next = assistantTaskProfileForWorkContext(initialWorkContext);
-    if (next !== taskProfile) onTaskProfile(next);
-  }, [onTaskProfile, taskProfileLocked, taskProfile, initialWorkContext]);
+    if (initialTaskProfile !== taskProfile) onTaskProfile(initialTaskProfile);
+  }, [onTaskProfile, taskProfileLocked, taskProfile, initialTaskProfile]);
   function chooseTaskProfile(next: AssistantRoleProfileId) {
     if (taskProfileLocked) return;
     manuallySelectedContext.current = true;
@@ -695,6 +713,7 @@ export function AssistantThread({
   const workContextControl = (
     <AssistantRoleTasks
       context={workContext}
+      contexts={contexts}
       onContext={(next) => {
         if (!taskProfileLocked && next !== workContext) setUsesOpen(true);
         chooseWorkContext(next);
@@ -726,7 +745,7 @@ export function AssistantThread({
   const inlinePreferences = inline ? (
     <div className={styles.workspacePreferences}>
       {workContextControl}
-      {taskProfileLocked && (
+      {taskProfileLocked && contexts.length > 1 && (
         <p className={styles.workspaceHint}>先完成或取消目前的安排，再切換工作情境。</p>
       )}
       {!ready && (
@@ -867,8 +886,7 @@ export function AssistantThread({
       {showSent && (
         <div className={`${styles.row} ${styles.rowUser}`}>
           <div className={`${styles.bubble} ${styles.bubbleUser} ${styles.userEnter}`}>
-            <p>{sent.text}</p>
-          </div>
+            <p>{sent.text}</p>          </div>
         </div>
       )}
       <div className={`${styles.row} ${styles.rowAssistant} ${styles.pendingReply}`}>
@@ -942,12 +960,12 @@ export function AssistantThread({
         <AssistantRoleContext
           value={taskProfile}
           disabled={taskProfileLocked}
+          options={contexts.map(assistantTaskProfileForWorkContext)}
           onChange={(next) => {
             if (!taskProfileLocked && next !== taskProfile) setUsesOpen(true);
             chooseTaskProfile(next);
           }}
-        />
-      )}
+        />      )}
       {!inline && workContextControl}
       {!inline && availabilityNotice}
       {!inline && consentControl}

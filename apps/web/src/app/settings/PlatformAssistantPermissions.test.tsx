@@ -47,7 +47,7 @@ function deferred<T>() {
 const calendar = () => screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement;
 const food = () => screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement;
 const save = () =>
-  screen.getByRole('button', { name: '儲存 Google 帳號的助理權限' }) as HTMLButtonElement;
+  screen.getByRole('button', { name: '儲存 nuni 帳號的助理權限' }) as HTMLButtonElement;
 // The save bar reports 已儲存 only after the server receipt matches the draft.
 const saveStatus = () => document.getElementById('platform-assistant-save-status')?.textContent ?? '';
 async function confirmedSaved() {
@@ -318,7 +318,7 @@ it('removes editable values during refresh or unconfirmed logout and exposes rec
   state.auth.loading = false;
   state.auth.pendingLogout = true;
   view.rerender(<PlatformAssistantPermissions />);
-  fireEvent.click(screen.getByRole('button', { name: '重試登出 Google 帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '重試登出 nuni 帳號' }));
   expect(state.auth.logout).toHaveBeenCalledOnce();
   expect(screen.queryByRole('switch')).toBeNull();
 });

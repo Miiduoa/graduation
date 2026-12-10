@@ -120,6 +120,9 @@ beforeEach(async () => {
     await db
       .doc('courseAppeals/math')
       .set({ schoolId: 'pu', studentUid: 'alice', offeringId: 'math', status: 'pending' });
+    await db
+      .doc('courseAppeals/withdrawn-math')
+      .set({ schoolId: 'pu', studentUid: 'alice', offeringId: 'math', status: 'withdrawn' });
   });
 });
 
@@ -363,5 +366,18 @@ test('official course authority belongs to school admin and assigned teachers, p
   );
   await assertSucceeds(
     admin.doc('courseAppeals/math').update({ status: 'approved', teacherNote: '已處理' }),
+  );
+  // 學生已撤回的申訴不能被老師或管理員從舊清單核准。
+  for (const db of [teacher, admin]) {
+    await assertFails(
+      db.doc('courseAppeals/withdrawn-math').update({ status: 'approved', teacherNote: '舊清單' }),
+    );
+  }
+  // 已有決定的申訴不能被另一份舊清單改判。
+  await assertFails(
+    teacher.doc('courseAppeals/math').update({ status: 'rejected', teacherNote: '舊清單' }),
+  );
+  await assertFails(
+    admin.doc('courseAppeals/math').update({ status: 'reviewing', teacherNote: '重新開啟' }),
   );
 });

@@ -189,7 +189,7 @@ export function getRoleNotEligibleMessage(
     title: `${flowLabel}不適用於目前角色`,
     body:
       `目前的 demo 角色為「${roleLabel(role)}」，此流程僅供校內師生使用。\n` +
-      `可在「我的 → 切換角色」中改成學生 / 教師等帳號試看看。`,
+      `請改用具有該身分的帳號登入；可用的工作會列在「我的工作」。`,
   };
 }
 

@@ -175,6 +175,21 @@ test('a student learns only whether courses in their own timetable have a teache
   ).rejects.toMatchObject({ code: 'permission-denied' });
 });
 
+test('a student whose membership has no status cannot check teacher assignment', async () => {
+  const db = fakeDb({
+    ...data,
+    // 沒有 status 的舊 membership 與 Firestore 規則一致，視為無效。
+    'schools/pu/members/legacy': { role: 'student' },
+    'users/legacy/schools/pu/personalTimetable/current': { schoolId: 'pu', offeringIds: ['資料庫｜王老師'] },
+  });
+  await expect(
+    createAppealTeacherStatusHandler({ db })({
+      auth: { uid: 'legacy' },
+      data: { schoolId: 'pu', offeringIds: ['資料庫｜王老師'] },
+    }),
+  ).rejects.toMatchObject({ code: 'permission-denied' });
+});
+
 test('with no mapping at all every course comes back as not assigned', async () => {
   const db = fakeDb({
     'schools/pu/members/s9': { role: 'student', status: 'active' },

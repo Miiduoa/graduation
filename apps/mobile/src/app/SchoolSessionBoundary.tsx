@@ -5,6 +5,7 @@ import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { toPublicSchoolId } from '../data/schoolIds';
 import { isStudentIdLoginAvailable } from '../services/schoolLoginAvailability';
+import { SchoolProfileUnavailable } from '../components/SchoolProfileUnavailable';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { FadeIn, usePresence } from '../ui/motion';
@@ -14,6 +15,8 @@ type SchoolSession = Pick<
   ReturnType<typeof useAuth>,
   'user' | 'profile' | 'loading' | 'profileLoading' | 'tokenExpired'
 >;
+
+type SchoolProfileState = SchoolSession & { profileError?: string | null };
 
 type SchoolSessionReadyListener = (ready: boolean) => void;
 
@@ -75,6 +78,22 @@ export function hasReadySchoolSession(
   // Browsing another university never grants access to the signed-in school's private data.
   if (toPublicSchoolId(browsingSchoolId) !== accountSchoolId) return false;
   return isStudentIdLoginAvailable(accountSchoolId);
+}
+
+/**
+ * 已登入學校帳號，卻讀不到個人資料（常見於離線冷啟動）。
+ * 這時不知道帳號屬於哪所學校，也不能把使用者當成訪客；要明確說明並提供重試與登出。
+ * 重試進行中仍算這個狀態，避免畫面在說明頁與公開入口之間閃動。
+ */
+export function isSchoolProfileUnavailable(auth: SchoolProfileState): boolean {
+  return (
+    !auth.loading &&
+    !auth.tokenExpired &&
+    !!auth.user &&
+    !auth.user.isAnonymous &&
+    !auth.profile &&
+    !!auth.profileError
+  );
 }
 
 // ── Cold start ───────────────────────────────────────────────────────────────
@@ -248,6 +267,7 @@ export function SchoolSessionBoundary({
   const auth = useAuth();
   const { schoolId, selectionReady } = useSchool();
   const ready = selectionReady && hasReadySchoolSession(auth, schoolId);
+  const profileUnavailable = isSchoolProfileUnavailable(auth);
   const resolving = !selectionReady || auth.loading || auth.profileLoading;
   const signedOut = !auth.loading && !auth.profileLoading && !auth.user;
   // Cold start only: a returning device waits on a neutral launch view, never the guest landing.
@@ -265,6 +285,8 @@ export function SchoolSessionBoundary({
     <>
       {ready ? (
         <React.Fragment key={`${auth.user!.uid}:${schoolId}`}>{children}</React.Fragment>
+      ) : profileUnavailable ? (
+        <SchoolProfileUnavailable />
       ) : holding ? null : (
         <>{publicContent}</>
       )}

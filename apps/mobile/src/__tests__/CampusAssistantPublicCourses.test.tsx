@@ -11,6 +11,8 @@ let mockSchool = 'pu';
 let mockRootReady = false;
 let mockPublicReady = false;
 let mockOverlayPrompt = '幫我查清大的資料庫課程';
+const LEGACY_PUBLIC_STACK = { routeNames: ['LoginLanding', 'CourseCatalog', 'PersonalImport'] };
+let mockPublicRootState: unknown = LEGACY_PUBLIC_STACK;
 const mockRootDispatch = jest.fn();
 const mockPublicDispatch = jest.fn();
 const mockClose = jest.fn();
@@ -27,7 +29,7 @@ jest.mock('../app/publicNavigation', () => ({
   isPublicNavigationReady: () => mockPublicReady,
   publicNavigationRef: {
     isReady: () => mockPublicReady,
-    getRootState: () => ({ routeNames: ['LoginLanding', 'CourseCatalog', 'PersonalImport'] }),
+    getRootState: () => mockPublicRootState,
     dispatch: (action: unknown) => mockPublicDispatch(action),
   },
   subscribePublicNavigationReady: () => () => {},
@@ -178,6 +180,7 @@ beforeEach(() => {
   mockRootReady = false;
   mockPublicReady = false;
   mockOverlayPrompt = '幫我查清大的資料庫課程';
+  mockPublicRootState = LEGACY_PUBLIC_STACK;
   fetchSource.mockReset().mockResolvedValue(response());
   globalThis.fetch = fetchSource;
   jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
@@ -371,6 +374,32 @@ test.each(['school', 'public'])(
     expect(mockClose).toHaveBeenCalledTimes(1);
   },
 );
+
+test('inside the five-tab public shell the overlay opens the catalog in the focused tab stack, not a hidden tab', async () => {
+  mockPublicReady = true; mockUid = null;
+  mockPublicRootState = {
+    routeNames: ['PublicToday', 'PublicExplore', 'PublicLearn', 'PublicConnect', 'PublicMe'],
+    index: 2,
+    routes: [
+      { name: 'PublicToday' },
+      { name: 'PublicExplore' },
+      { name: 'PublicLearn', state: { index: 0, routeNames: ['PublicLearnHome', 'CourseCatalog', 'PersonalImport'], routes: [{ name: 'PublicLearnHome' }] } },
+      { name: 'PublicConnect' },
+      { name: 'PublicMe' },
+    ],
+  };
+  const view = render(<AIOverlayHost />);
+  await view.findByRole('button', { name: '送出問題' });
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+  await view.findByText('資料庫系統');
+  fireEvent.press(view.getByText('開啟完整查課結果'));
+  expect(mockPublicDispatch).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'NAVIGATE',
+    payload: { name: 'CourseCatalog', params: { publicSchoolId: 'nthu', filter: { keyword: '資料庫' }, autoSearch: true } },
+  }));
+  expect(mockRootDispatch).not.toHaveBeenCalled();
+  expect(mockClose).toHaveBeenCalledTimes(1);
+});
 
 test('an overlay without a ready navigation container does not present a false in-app destination', async () => {
   const view = render(<AIOverlayHost />);

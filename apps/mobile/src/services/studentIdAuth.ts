@@ -51,6 +51,8 @@ import { canUseHostedSchoolFallback, getCloudFunctionUrl } from './cloudFunction
 import { getAuthInstance, hasUsableFirebaseConfig } from '../firebase';
 import type { UserRole } from '../state/auth';
 import { buildSchoolSyncSummary, type SchoolSyncSummary } from './schoolSyncSummary';
+import { cleanUpBeforeAccountSwitch, type NextSchoolAccount } from './accountSwitch';
+import { requestProfileRefresh } from './profileRefreshRequests';
 
 // ─── Progress Callback ──────────────────────────────────
 
@@ -62,6 +64,8 @@ export type OnLoginProgress = (step: LoginProgress, detail?: string) => void;
 // 登入成功後存在這裡，PUAdapter 可以透過 getPUSession() 取得。
 let _currentPUSession: PUSession | null = null;
 let schoolLoginGeneration = 0;
+/** 正在為換帳號登出上一個帳號的那次登入；這段期間由它觸發的 clearPUSession 不取消它自己。 */
+let accountSwitchGeneration: number | null = null;
 
 export function getPUSession(): PUSession | null {
   return _currentPUSession;
@@ -73,7 +77,11 @@ export function captureSchoolSessionAssertion(identity: { uid: string; schoolId:
 }
 
 export function clearPUSession(): void {
-  schoolLoginGeneration += 1;
+  // 這次登入開始時已遞增 generation，上一個帳號的學校 session 斷言早已失效；
+  // 換帳號清理時不再遞增，避免登出上一個帳號的同時取消正在進行的這次登入。
+  if (accountSwitchGeneration === null || accountSwitchGeneration !== schoolLoginGeneration) {
+    schoolLoginGeneration += 1;
+  }
   _currentPUSession = null;
   clearTCSession().catch(() => {});
   clearPostLoginCache().catch(() => {});
@@ -366,6 +374,7 @@ async function tryTestAccountLogin(
   schoolId: string,
   progress: OnLoginProgress,
   assertCurrent: () => void,
+  switchAccount: (next: NextSchoolAccount) => Promise<boolean>,
 ): Promise<StudentIdLoginResult | null> {
   const test = TEST_ACCOUNTS.find(
     (t) => t.account.toLowerCase() === account.toLowerCase() && t.password === password,
@@ -379,6 +388,7 @@ async function tryTestAccountLogin(
 
   const uid = `test-${test.role}`;
   const email = `${test.account}@test.campus.app`;
+  await switchAccount({ uid });
 
   // 建立 mock session（不連真實伺服器）
   const mockSession: MockAuthSession = {
@@ -476,9 +486,9 @@ export async function signInWithStudentId(params: {
     throw new Error('請輸入密碼');
   }
   const generation = ++schoolLoginGeneration;
-  const previousSession = _currentPUSession;
+  let previousSession = _currentPUSession;
   const firebaseConfigured = hasUsableFirebaseConfig();
-  const previousUser = firebaseConfigured ? getAuthInstance().currentUser : null;
+  let previousUser = firebaseConfigured ? getAuthInstance().currentUser : null;
   const assertAttempt = () => {
     if (generation !== schoolLoginGeneration) throw new Error('登入已取消，請重新登入。');
   };
@@ -489,6 +499,36 @@ export async function signInWithStudentId(params: {
       throw new Error('帳號已變更，請重新登入。');
     }
   };
+  // 帳密通過後、建立新帳號身分前呼叫：目前登入的是另一個帳號時，先依登出流程清理它，
+  // 推播 token 才能在仍是本人時解除註冊。
+  const switchAccount = async (next: NextSchoolAccount): Promise<boolean> => {
+    assertBeforeExchange();
+    accountSwitchGeneration = generation;
+    let signedOut: boolean;
+    try {
+      signedOut = await cleanUpBeforeAccountSwitch(next);
+    } finally {
+      if (accountSwitchGeneration === generation) accountSwitchGeneration = null;
+    }
+    assertAttempt();
+    if (signedOut) {
+      // 上一個帳號已登出；之後只接受「沒有任何帳號」的起點，其他變化一律視為帳號已變更。
+      if (_currentPUSession !== null || (firebaseConfigured && getAuthInstance().currentUser !== null)) {
+        throw new Error('帳號已變更，請重新登入。');
+      }
+      previousSession = null;
+      previousUser = null;
+    }
+    assertBeforeExchange();
+    return signedOut;
+  };
+  const completeLogin = async (result: StudentIdLoginResult): Promise<StudentIdLoginResult> => {
+    assertAttempt();
+    // 角色已由伺服器（finalizePostLogin）更新。由帳號層重新讀取個人資料，
+    // 不交給登入畫面：學校 session 就緒時公開導覽會卸載，畫面上的後續步驟不會執行。
+    await requestProfileRefresh();
+    return result;
+  };
 
   // ── 策略 0: 測試帳號快速登入 ──
   const testResult = await tryTestAccountLogin(
@@ -497,9 +537,10 @@ export async function signInWithStudentId(params: {
     params.schoolId,
     progress,
     assertBeforeExchange,
+    switchAccount,
   );
   if (testResult) {
-    return testResult;
+    return completeLogin(testResult);
   }
   assertBeforeExchange();
 
@@ -511,7 +552,9 @@ export async function signInWithStudentId(params: {
   assertBeforeExchange();
 
   if (backendResult.success && backendResult.data) {
-    return await handleBackendLoginSuccess(backendResult.data, params, progress, assertBeforeExchange, assertAttempt);
+    return completeLogin(await handleBackendLoginSuccess(
+      backendResult.data, params, progress, assertBeforeExchange, assertAttempt, switchAccount,
+    ));
   }
 
   if (!backendResult.allowNativeFallback) {
@@ -524,7 +567,9 @@ export async function signInWithStudentId(params: {
   // ── 策略 B: 後端未回應時保留原生直連；明確拒絕不改走另一個登入管道。 ──
   console.log('[studentIdAuth] Backend unavailable, falling back to hybrid login…');
   try {
-    return await handleHybridLogin(studentId, params, progress, assertBeforeExchange, assertAttempt);
+    return completeLogin(await handleHybridLogin(
+      studentId, params, progress, assertBeforeExchange, assertAttempt, switchAccount,
+    ));
   } catch (error) {
     if (
       isTeacherLmsUnavailableNotice(backendResult.code) ||
@@ -545,6 +590,7 @@ async function handleBackendLoginSuccess(
   progress: OnLoginProgress,
   assertBeforeExchange: () => void,
   assertAttempt: () => void,
+  switchAccount: (next: NextSchoolAccount) => Promise<boolean>,
 ): Promise<StudentIdLoginResult> {
   const { studentId, displayName, department, puSessionId, tronClassSessionId, tronClassUserId } =
     data;
@@ -564,7 +610,8 @@ async function handleBackendLoginSuccess(
   let uid = data.uid;
   const email = `${studentId.toLowerCase()}@pu.edu.tw`;
   if (data.customToken) {
-    assertBeforeExchange();
+    // 帳密已由伺服器驗證；換成另一個帳號前先清理上一個帳號（包含 assertBeforeExchange）。
+    await switchAccount({ uid: data.uid });
     const auth = getAuthInstance();
     const credential = await signInWithCustomToken(auth, data.customToken);
     if (!credential.user || credential.user.uid !== data.uid) {
@@ -584,6 +631,7 @@ async function handleBackendLoginSuccess(
     assertCurrent();
   } else if (data.localMock && isLocalMockAuthAllowed()) {
     uid = uid || `pu-${studentId.toLowerCase()}`;
+    await switchAccount({ uid });
     await saveMockAuthSession({
       uid, email, schoolId: params.schoolId, displayName, role: 'student',
       department: department || null, studentId, loginAccount: params.studentId,
@@ -763,6 +811,8 @@ async function handleHybridLogin(
   progress: OnLoginProgress,
   assertBeforeExchange: () => void,
   assertAttempt: () => void,
+  switchAccount: (next: NextSchoolAccount) => Promise<boolean>,
+  restartedAfterSwitch = false,
 ): Promise<StudentIdLoginResult> {
   const password = params.password;
 
@@ -827,6 +877,15 @@ async function handleHybridLogin(
       tcAllowed
         ? '帳號或密碼錯誤，請確認後再試（E校園和 TronClass 均無法登入）'
         : '帳號或密碼錯誤，請確認後再試（E校園無法登入）',
+    );
+  }
+
+  // 混合登入只會建立本機帳號；目前若是另一個帳號（含 Firebase 帳號），先依登出流程清理。
+  if (await switchAccount({ loginAccount: userAccount })) {
+    if (restartedAfterSwitch) throw new Error('帳號已變更，請重新登入。');
+    // 登出清理也清掉了剛建立的課程平台連線，以乾淨的狀態重新登入一次。
+    return handleHybridLogin(
+      userAccount, params, progress, assertBeforeExchange, assertAttempt, switchAccount, true,
     );
   }
 

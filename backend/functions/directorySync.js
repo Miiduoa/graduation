@@ -1,7 +1,7 @@
 'use strict';
 
 const { FieldValue } = require('firebase-admin/firestore');
-const { buildSchoolDirectoryProfile } = require('./authz');
+const { buildSchoolDirectoryProfile, isActiveSchoolMembership } = require('./authz');
 
 function getSchoolDirectoryRef(db, schoolId, uid) {
   return db.collection('schools').doc(schoolId).collection('directory').doc(uid);
@@ -42,7 +42,8 @@ async function syncSchoolDirectoryEntry(
           .get()
           .then((docSnap) => (docSnap.exists ? docSnap.data() : null)),
     membership
-      ? Promise.resolve(membership)
+      ? // 觸發器帶來的 membership 也要套同一條規則，停用或沒有 status 都不建立名錄。
+        Promise.resolve(isActiveSchoolMembership(membership, schoolId) ? membership : null)
       : getActiveSchoolMembership
         ? getActiveSchoolMembership(schoolId, uid)
         : db
@@ -54,8 +55,7 @@ async function syncSchoolDirectoryEntry(
             .then((snap) => {
               if (!snap.exists) return null;
               const data = snap.data() || {};
-              if (data.status && data.status !== 'active') return null;
-              return data;
+              return isActiveSchoolMembership(data, schoolId) ? data : null;
             }),
   ]);
 
@@ -86,7 +86,7 @@ async function syncDirectoryEntriesForUser(db, uid, userData = null, helpers = {
 
   const memberships = await loadSchoolMembershipDocs(db, uid);
   for (const item of memberships) {
-    if (!item.exists || (item.membership?.status && item.membership.status !== 'active')) {
+    if (!item.exists || !isActiveSchoolMembership(item.membership, item.schoolId)) {
       await getSchoolDirectoryRef(db, item.schoolId, uid)
         .delete()
         .catch(() => null);

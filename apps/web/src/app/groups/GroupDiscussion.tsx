@@ -22,6 +22,7 @@ import {
   type GroupDiscussionPost,
 } from './groupDiscussionService';
 import type { MemberGroup } from './groupService';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './groups.module.css';
 
 type LoadState =
@@ -750,7 +751,7 @@ export function GroupDiscussion({
       ) : !user ? (
         <section className={styles.status}>
           <h2>登入學校帳號後開啟討論</h2>
-          <p>請先登入已開通的學校帳號。平台帳號仍需另外取得學校與群組資格。</p>
+          <p>請先登入已開通的學校帳號。{ACCOUNT_TERMS.platformAccount}仍需另外取得學校與群組資格。</p>
           <Link
             className="btn primary"
             href={`/login?returnUrl=${encodeURIComponent(`/groups/${encodeURIComponent(groupId)}?schoolId=${school.id}`)}`}

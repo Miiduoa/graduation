@@ -3,6 +3,7 @@
  *
  * 定義所有角色的權限對照表、功能開關、畫面存取規則
  */
+import type { ProfileRole } from '@campus/shared/src/roles';
 
 // All possible permissions in the app
 export type Permission =
@@ -52,33 +53,21 @@ export type Permission =
   | 'approval.reports'
   | 'approval.department';
 
-export type AppRole =
-  | 'student'
-  | 'teacher'
-  | 'professor'
-  | 'ta'
-  | 'club_officer'
-  | 'staff'
-  | 'department_head'
-  | 'principal'
-  | 'admin'
-  | 'alumni'
-  | 'department'
-  | 'school'
-  | 'vendor'
-  | 'guest';
+/** App 帳號角色（users.role）；唯一定義在 packages/shared/src/roles.ts。 */
+export type AppRole = ProfileRole;
 
-// Map roles to their effective role group for tab/feature decisions
-export type RoleGroup =
-  | 'student'
-  | 'teacher'
-  | 'ta'
-  | 'club_officer'
-  | 'staff'
-  | 'department_head'
-  | 'admin'
-  | 'alumni'
-  | 'guest';
+/**
+ * 權限群組：決定分頁、權限基礎集與首頁派發。同義角色共用一組權限
+ * （教授→教師；校長、系辦→系所主管；校方→管理員；店家→職員），其餘角色自成一組。
+ *
+ * 注意：`ta`／`club_officer`／`alumni`／`guest` 故意不歸入更大的群組，
+ * 因為它們的首頁與資料邊界與其他群組不同（助教看協助的課程；社團幹部看自家社團；
+ * 校友只看公開內容；訪客只看公開資訊）。
+ */
+export type RoleGroup = Exclude<
+  AppRole,
+  'professor' | 'principal' | 'department' | 'school' | 'vendor'
+>;
 
 export function getRoleGroup(role: AppRole): RoleGroup {
   switch (role) {

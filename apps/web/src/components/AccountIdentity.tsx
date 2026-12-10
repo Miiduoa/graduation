@@ -26,6 +26,8 @@ type Props = {
   schools?: SchoolRole[];
   includeTeaching?: boolean;
   teaching?: IdentityPart<TeachingIdentity[]>;
+  schoolRole?: string | null;
+  appealsAssigned?: boolean;
 };
 
 export function AccountIdentity(props: Props) {
@@ -40,6 +42,8 @@ function IdentityReader({
   schools,
   includeTeaching = true,
   teaching: confirmedTeaching,
+  schoolRole = null,
+  appealsAssigned = false,
 }: Props) {
   const [data, setData] = useState<Identity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,6 +105,8 @@ function IdentityReader({
         isPlatformOperator={isPlatformOperator}
         schools={schools}
         includeTeaching={includeTeaching}
+        schoolRole={schoolRole}
+        appealsAssigned={appealsAssigned}
         attempted={attempt > 0}
         onRetry={() => setAttempt((value) => value + 1)}
       />
@@ -151,9 +157,9 @@ function IdentityReader({
               </li>
             ))}
             {applications.map((item) => (
-              <li key={`${item.brand}:${item.progress}`}>
+              <li key={item.id}>
                 <Link href="/merchant/workspace">
-                  {item.brand} · {item.progress}
+                  {item.brand}／{item.location} · {item.progress}
                 </Link>
               </li>
             ))}

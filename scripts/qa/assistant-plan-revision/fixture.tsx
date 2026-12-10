@@ -65,6 +65,11 @@ const qa = {
   pageEpoch, persistentBackend, backendKey: persistentBackend ? BACKEND_KEY : null,
   school: saved?.school ?? 'fixture-campus-a',
   account: saved?.account ?? 'qa-agent',
+  /** 平台營運者身分；只有平台管理情境的案例會打開。 */
+  operator: false,
+  setOperator: (value: boolean) => { qa.operator = value; window.dispatchEvent(new Event('qa-account')); },
+  /** 助理工作情境讀取的帳號工作證據；不算助理 API 請求，也不寫入任何資料。 */
+  workEvidenceReads: [] as Array<{ path: string; account: string }>,
   requests, writes,
   snapshot: () => ({
     school: qa.school, account: qa.account, requests, writes, revoked: [...revoked],
@@ -194,8 +199,26 @@ function preview(schoolId: string, revised: boolean, account: string, requestAsk
     : revised ? '已重新預覽測試安排；請逐筆確認。' : '這是尚未寫入的測試安排。',
     steps: [], cards: next, simulation: true, ...(pickupScenario ? { dataRead: true } : {}) };
 }
+// 測試帳號的「我的工作」證據：一門授課課程與一間已授權門市，沒有進駐申請。
+// 本校管理員身分由 build.mjs 的 useSchoolRole 替身提供；社團幹部沒有證據來源，不會出現在情境選單。
+const WORK_EVIDENCE: Record<string, unknown> = {
+  'class-workspaces': { workspaces: [{ id: 'cw_00000000-0000-4000-8000-000000000001', title: '測試授課課程',
+    state: 'active', memberRole: 'owner-teacher' }] },
+  'merchant-applications': { applications: [] },
+  'merchant-workspaces': { workspaces: [{ tenantId: 'qa-tenant', tenantName: '測試校園', merchantName: '測試門市',
+    locationId: 'qa-location', locationName: '主館', campusName: '測試校園', merchantStatus: 'active',
+    locationStatus: 'open', publicAccess: true }] },
+};
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
+  const work = /^\/api\/nuni\/(class-workspaces|merchant-applications|merchant-workspaces)$/.exec(url.pathname);
+  if (url.origin === location.origin && work && (init?.method ?? 'GET') === 'GET' && !url.search) {
+    const context = new Headers(init?.headers).get('X-Campus-Session');
+    const account = context === 'a'.repeat(43) ? 'qa-agent' : context === 'b'.repeat(43) ? 'qa-agent-b' : '';
+    if (!account) return response({ error: 'UNAUTHENTICATED' }, 401);
+    qa.workEvidenceReads.push({ path: work[1], account });
+    return response(WORK_EVIDENCE[work[1]]);
+  }
   const match = /^\/api\/nuni\/assistant\/(capability|ask|cancel|reconcile|confirm)$/.exec(url.pathname);
   if (url.origin !== location.origin || !match) throw new Error('Fixture rejects network: ' + url.origin + url.pathname);
   const action = match[1];
@@ -284,5 +307,5 @@ createRoot(document.getElementById('root')!).render(<>
       <option value="fixture-campus-a">測試校園 A</option><option value="fixture-campus-b">測試校園 B</option>
     </select></label>
   </aside>
-  <Assistant />
+  <Assistant schoolUid="qa-school-user" />
 </>);

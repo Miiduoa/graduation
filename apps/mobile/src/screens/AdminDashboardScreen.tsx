@@ -17,6 +17,7 @@ import { theme } from '../ui/theme';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { getDb } from '../firebase';
+import { courseVerificationEntryAvailable } from '../services/courseVerification';
 import { useAdminEvents } from '../hooks/useAdminEvents';
 import { useAsyncList } from '../hooks/useAsyncList';
 import {
@@ -1629,11 +1630,13 @@ export function AdminDashboardScreen(props: any) {
                 <View style={adminStyles.secondaryActions}>
                   <Button text="前往成員" kind="outline" onPress={() => setTab('members')} />
                   <Button text="前往設定" kind="outline" onPress={() => setTab('settings')} />
-                  <Button
-                    text="課程認證"
-                    kind="outline"
-                    onPress={() => nav?.navigate?.('AdminCourseVerify')}
-                  />
+                  {courseVerificationEntryAvailable(auth) ? (
+                    <Button
+                      text="課程認證"
+                      kind="outline"
+                      onPress={() => nav?.navigate?.('AdminCourseVerify')}
+                    />
+                  ) : null}
                 </View>
               ) : null}
             </AdminSurface>
