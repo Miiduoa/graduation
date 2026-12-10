@@ -41,6 +41,7 @@ import {
   TronClassAssignmentPanel,
   tronClassNativeTime,
 } from './tronclass/TronClassAssignmentPanel';
+import { TronClassAttendancePanel } from './tronclass/TronClassAttendancePanel';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
@@ -61,7 +62,7 @@ const field = {
 
 const MAX_LOCAL_DRAFTS = 5;
 type HomeworkFilter = 'all' | TronClassHomeworkState;
-type CourseTab = 'homework' | 'announcements' | 'materials';
+type CourseTab = 'homework' | 'announcements' | 'materials' | 'attendance';
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
   { value: 'pending', label: '待繳交' },
@@ -1060,24 +1061,32 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             variant="ghost" disabled={courseLoading}
             onPress={() => void selectCourse(courseId)} />
           {courseId !== null ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-            {(['homework', 'announcements', 'materials'] as const).map((value) => (
+            {(['homework', 'announcements', 'materials', 'attendance'] as const).map((value) => (
               <Pressable key={value} accessibilityRole="button"
-                accessibilityLabel={value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
+                accessibilityLabel={value === 'homework' ? '作業' : value === 'announcements' ? '公告' : value === 'materials' ? '教材' : '點名'}
                 accessibilityState={{ selected: tab === value }} onPress={() => { if (tab !== value) clearMaterialPreview(); setTab(value); }}
                 style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16,
                   borderRadius: 8, borderWidth: 1, borderColor: tab === value ? aiTokens.ai : aiTokens.border,
                   backgroundColor: tab === value ? aiTokens.aiSoft : aiTokens.surface }}>
-                <Text style={{ color: aiTokens.text }}>{value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}</Text>
+                <Text style={{ color: aiTokens.text }}>{value === 'homework' ? '作業' : value === 'announcements' ? '公告' : value === 'materials' ? '教材' : '點名'}</Text>
               </Pressable>
             ))}
           </View> : null}
         </AICard>
       ) : null}
-      {courseLoading && !selected ? <AICard>
+      {courseLoading && !selected && tab !== 'attendance' ? <AICard>
         <ActivityIndicator accessibilityLabel={courseId === null ? '正在讀取各課程作業' : '正在讀取所選課程'} />
         <Text style={copy}>{courseId === null ? '正在讀取各課程的作業…' : '正在讀取這門課的作業、公告與教材…'}</Text>
       </AICard> : null}
-      {catalogReady && !selected && snapshot ? (
+      {canReadCourses && !selected && courseId != null && connection?.revision && tab === 'attendance' ? (
+        <TronClassAttendancePanel client={client} revision={connection.revision} courseId={courseId}
+          onConnectionChanged={(failure) => {
+            if (latestConnection.current?.revision !== connection.revision) return;
+            if (recoverReadConflict(failure)) return;
+            if (isCourseAccessFailure(failure)) revokeCourseAccess(); else lost(failure);
+          }} />
+      ) : null}
+      {catalogReady && !selected && snapshot && tab !== 'attendance' ? (
         <>
           {snapshot.partial ? (
             <AICard title="部分資料尚未讀取完成">

@@ -229,6 +229,23 @@ async function chooseCourse(view: ReturnType<typeof render>, name = '程式設�
   returnToCourses(view);
   fireEvent.press(await view.findByRole('button', { name }));
 }
+
+it('opens attendance inside the selected course even when the coursework read fails', async () => {
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'sync') return Promise.reject(new NuniError(503, 'NETWORK_ERROR'));
+    if (input.action === 'attendance') return Promise.resolve({ source: 'tronclass', schoolId: 'pu',
+      courseId: 10, revision, fetchedAt: '2026-11-18T10:00:00.000Z', sessions: [] });
+    return defaultRequest(path, context, input);
+  });
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  await view.findByText('目前無法連線，請確認網路後重試。');
+  fireEvent.press(view.getByRole('button', { name: '點名' }));
+  expect(await view.findByText('今天沒有點名紀錄。')).toBeTruthy();
+  expect(actions('attendance')).toEqual([{ action: 'attendance', courseId: 10, revision }]);
+  expect(openURL).not.toHaveBeenCalled();
+});
 async function loadOverview(view: ReturnType<typeof render>) {
   const refresh = view.queryByRole('button', { name: '重新讀取跨課程作業' });
   if (refresh) fireEvent.press(refresh);

@@ -3,6 +3,12 @@ import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassS
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
+  isTronClassAttendanceScope, isTronClassAttendanceCheckInInput,
+  parseTronClassAttendanceSnapshot, parseTronClassAttendanceCheckInResult,
+  type TronClassAttendanceScope, type TronClassAttendanceCheckInInput,
+  type TronClassAttendanceSnapshot, type TronClassAttendanceCheckInResult,
+} from '@campus/shared/src/tronClassAttendance';
+import {
   decodeTronClassPreparationCancellation,
   type TronClassPreparationCancellation,
 } from '@campus/shared/src/tronClassSubmissionCancellation';
@@ -161,6 +167,12 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'attendance') {
+    return isTronClassAttendanceScope(input) ? parseTronClassAttendanceSnapshot(value, input) ?? invalidResponse() : invalidResponse();
+  }
+  if (action === 'attendance-check-in') {
+    return isTronClassAttendanceCheckInInput(input) ? parseTronClassAttendanceCheckInResult(value, input) ?? invalidResponse() : invalidResponse();
+  }
   if (action === 'courses') {
     const index = decodeTronClassCourseIndex(value) ?? invalidResponse();
     if (input.revision !== undefined && index.revision !== input.revision) {
@@ -474,6 +486,14 @@ export function createTronClassClient(identity: TronClassIdentity) {
     courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
       request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+    async attendance(input: TronClassAttendanceScope, signal?: AbortSignal): Promise<TronClassAttendanceSnapshot> {
+      if (!isTronClassAttendanceScope(input)) return invalidResponse();
+      return request<TronClassAttendanceSnapshot>('attendance', Object.freeze({ ...input }), signal);
+    },
+    async checkInAttendance(input: TronClassAttendanceCheckInInput, signal?: AbortSignal): Promise<TronClassAttendanceCheckInResult> {
+      if (!isTronClassAttendanceCheckInInput(input)) return invalidResponse();
+      return request<TronClassAttendanceCheckInResult>('attendance-check-in', Object.freeze({ ...input }), signal);
+    },
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

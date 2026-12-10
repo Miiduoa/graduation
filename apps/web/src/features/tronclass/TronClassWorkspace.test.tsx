@@ -193,6 +193,24 @@ async function readOverview() {
   fireEvent.click(await screen.findByRole('button', { name: '讀取跨課程作業' }));
 }
 
+it('opens school attendance in the selected course even when its coursework read fails', async () => {
+  fetchMock.mockImplementation((url, init) => {
+    const input = body(init);
+    if (input.action === 'sync') return Promise.resolve(json({ error: 'UNAVAILABLE', message: '課務暫時無法讀取。' }, 503));
+    if (input.action === 'attendance') return Promise.resolve(json({ source: 'tronclass', schoolId: 'pu',
+      courseId: 12, revision, fetchedAt: '2026-11-13T01:00:00.000Z', sessions: [] }));
+    return defaultResponse(url, init);
+  });
+  render(<TronClassWorkspace />);
+  await screen.findByRole('option', { name: /資訊管理/ });
+  fireEvent.change(screen.getByLabelText('課程', { selector: 'select' }), { target: { value: '12' } });
+  await screen.findByText('課務暫時無法讀取。');
+  fireEvent.click(screen.getByRole('button', { name: '點名' }));
+  expect(await screen.findByText('今天沒有點名紀錄。')).toBeTruthy();
+  expect(body(calls('attendance')[0][1])).toMatchObject({ action: 'attendance', courseId: 12, revision });
+  expect(screen.queryByRole('link', { name: /點名/ })).toBeNull();
+});
+
 async function openAssignment() {
   await readOverview();
   fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));

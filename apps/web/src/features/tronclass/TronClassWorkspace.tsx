@@ -34,6 +34,7 @@ import { TronClassAssignment } from './TronClassAssignment';
 import { SourceLink, tronClassTime } from './TronClassSource';
 import { TronClassMaterialDownload } from './TronClassMaterialDownload';
 import { TronClassAgentAccess } from './TronClassAgentAccess';
+import { TronClassAttendancePanel } from './TronClassAttendancePanel';
 import { createTronClassAgentClient } from '@/lib/tronClassAgentClient';
 import {
   captureTronClassSnapshotGuard,
@@ -668,7 +669,7 @@ function ConnectedWorkspace({
   const [syncError, setSyncError] = useState('');
   const [draftError, setDraftError] = useState('');
   const [course, setCourse] = useState('all');
-  const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>('homework');
+  const [tab, setTab] = useState<'homework' | 'announcements' | 'materials' | 'attendance'>('homework');
   const [query, setQuery] = useState('');
   const [courseQuery, setCourseQuery] = useState('');
   const [semester, setSemester] = useState('all');
@@ -1026,7 +1027,7 @@ function ConnectedWorkspace({
               }}>
                 {course === 'all' ? '讀取跨課程作業' : '重新讀取這門課'}
               </button>
-              {snapshot && <label htmlFor="tronclass-search">
+              {snapshot && tab !== 'attendance' && <label htmlFor="tronclass-search">
                 搜尋
                 <input
                   id="tronclass-search"
@@ -1075,21 +1076,24 @@ function ConnectedWorkspace({
               </ul>
             </div>}
             {(course !== 'all' || snapshot) && <div className={styles.tabs} role="group" aria-label="課程資料類型">
-              {(course === 'all' ? ['homework'] as const : ['homework', 'announcements', 'materials'] as const).map((value) => (
+              {(course === 'all' ? ['homework'] as const : ['homework', 'announcements', 'materials', 'attendance'] as const).map((value) => (
                 <button
                   key={value}
                   className={tab === value ? styles.tabActive : ''}
                   aria-pressed={tab === value}
-                  onClick={() => { setTab(value); setQuery(''); }}
+                  disabled={submissionBusy}
+                  onClick={() => { setTab(value); setQuery(''); if (value === 'attendance') { setSelected(null); setSelectedDraft(undefined); } }}
                 >
-                  {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
+                  {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : value === 'materials' ? '教材' : '點名'}
                 </button>
               ))}
             </div>}
             {course === 'all' && snapshot && <p className={styles.sortHint}>公告與教材請進入個別課程查看。</p>}
           </>
         )}
-        {snapshot && (
+        {course !== 'all' && tab === 'attendance' && <TronClassAttendancePanel
+          client={client} revision={revision} courseId={Number(course)} onConnectionChanged={onConnectionChanged} />}
+        {snapshot && tab !== 'attendance' && (
           <>
             {tab === 'homework' && <>
               <div className={styles.homeworkFilters} role="group" aria-label="作業繳交狀態">

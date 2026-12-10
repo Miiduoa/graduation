@@ -104,6 +104,96 @@ it.each(['connect', 'disconnect', 'submit', 'cancel-preparation'])(
   },
 );
 
+const attendanceScope = { courseId: 10, revision };
+const attendanceInput = {
+  action: 'attendance-check-in', ...attendanceScope, rollcallId: 31,
+  method: 'number', numberCode: '0123', confirmed: true,
+};
+const attendanceTransports = [
+  {
+    name: 'Platform', authorization: `Platform ${handle}`, invalidCode: 'INVALID_REQUEST',
+    send: (input: Record<string, unknown>, signal?: AbortSignal) => nuniBffRequest('tronclass', handle, input, signal),
+  },
+  {
+    name: 'Firebase', authorization: 'Bearer fresh-token', invalidCode: 'TRONCLASS_INVALID_INPUT',
+    send: (input: Record<string, unknown>, signal?: AbortSignal) => nativeTronClassFirebaseRequest('school-a', () => true, input, signal),
+  },
+];
+
+it.each(attendanceTransports)('reads attendance through the real $name transport with at most one wake retry', async ({ authorization, send }) => {
+  const input = { action: 'attendance', ...attendanceScope };
+  const snapshot = { ...attendanceScope, source: 'tronclass', schoolId: 'pu', fetchedAt: '2026-12-11T00:00:00.000Z', sessions: [] };
+  const fetchMock = jest.fn()
+    .mockRejectedValueOnce(new TypeError('waking'))
+    .mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(snapshot) });
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await expect(send(input)).resolves.toEqual(snapshot);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const call of fetchMock.mock.calls) {
+    expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+      method: 'POST', redirect: 'error', cache: 'no-store', body: JSON.stringify(input),
+      headers: { Accept: 'application/json', Authorization: authorization, 'Content-Type': 'application/json' },
+    })]);
+  }
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('preserves the explicit check-in request through $name without inventing success', async ({ authorization, send }) => {
+  const result = { ...attendanceScope, source: 'tronclass', schoolId: 'pu', rollcallId: 31, outcome: 'unknown', snapshot: null };
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(result) });
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await expect(send(attendanceInput)).resolves.toEqual(result);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith('https://nuni.tw/api/tronclass', expect.objectContaining({
+    method: 'POST', redirect: 'error', cache: 'no-store', body: JSON.stringify(attendanceInput),
+    headers: expect.objectContaining({ Authorization: authorization }),
+  }));
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('never repeats a $name check-in after network loss, timeout, or a server error', async ({ send }) => {
+  const failures = [
+    new TypeError('reply lost after check-in'),
+    Object.assign(new Error('request timed out'), { name: 'TimeoutError' }),
+    ...[500, 502, 503, 504].map(status => ({ status })),
+  ];
+  for (const failure of failures) {
+    const fetchMock = jest.fn();
+    if (failure instanceof Error) fetchMock.mockRejectedValueOnce(failure);
+    else fetchMock.mockResolvedValueOnce({ ok: false, status: failure.status,
+      text: async () => '{"error":"TRONCLASS_ATTENDANCE_UNAVAILABLE","message":"private details"}' });
+    // A wrongly enabled wake retry would take this apparent successful second
+    // reply, making a duplicate write visible to this real-transport test.
+    fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => '{"outcome":"confirmed"}' });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(send(attendanceInput)).rejects.toMatchObject({
+      code: failure instanceof Error ? 'NETWORK_ERROR' : 'TRONCLASS_ATTENDANCE_UNAVAILABLE',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+});
+
+it.each(attendanceTransports)('does not expand $name attendance actions through coercion or suffixes', async ({ invalidCode, send }) => {
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  for (const action of [['attendance'], ['attendance-check-in'], 'attendance-check-in-retry', 'attendance/submit']) {
+    await expect(send({ ...attendanceInput, action })).rejects.toMatchObject({ code: invalidCode });
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('does not dispatch attendance after the Firebase owner changes while obtaining its token', async () => {
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  mockGetIdToken.mockImplementationOnce(async () => {
+    mockUser = { uid: 'school-b', getIdToken: mockGetIdToken };
+    return 'wrong-owner-token';
+  });
+  await expect(nativeTronClassFirebaseRequest('school-a', () => true, attendanceInput))
+    .rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 const credentialInput = {
   action: 'connect',
   schoolId: 'pu',
