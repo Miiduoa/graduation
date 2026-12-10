@@ -610,6 +610,7 @@ export function nativeTronClassError(error: unknown): string {
     TRONCLASS_SUBMISSION_ATTACHMENT_DENIED: '校方尚未允許下載這份作業附件，請重新讀取作業紀錄。',
     TRONCLASS_SUBMISSION_ATTACHMENT_CHANGED: '校方附件已更新，請重新讀取作業紀錄後再下載。',
     TRONCLASS_MATERIAL_DOWNLOAD_DENIED: '校方尚未允許下載這份教材，請重新讀取課程。',
+    TRONCLASS_EXAM_SCOPE_MISMATCH: '測驗資料與目前課程或連線不一致，請重新讀取。',
     INVALID_RESPONSE: '尚未收到可確認的回覆，請重新查詢。',
     NETWORK_ERROR: '目前無法連線，請確認網路後重試。',
   };

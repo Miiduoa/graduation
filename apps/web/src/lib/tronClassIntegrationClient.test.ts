@@ -535,3 +535,62 @@ describe('TronClass client response boundary', () => {
       expect(safeTronClassHref(href)).toBeNull();
   });
 });
+
+describe('course exam responses', () => {
+  const revision = 'a'.repeat(32);
+  const exam = { id: 401, courseId: 12, courseName: '資訊管理', title: '期中考', kind: 'exam', opensAt: '2026-11-20T01:00:00.000Z',
+    closesAt: '2026-11-20T03:00:00.000Z', window: 'closed', attempted: true, attempts: 1, score: '87.5', scoreStatus: 'available',
+    href: 'https://tronclass.pu.edu.tw/course/12/content' };
+  const response = (exams: unknown[] = [exam], extra: Record<string, unknown> = {}) =>
+    ({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 12, exams, partial: false, ...extra });
+
+  it('accepts a complete exam list for the requested course', () => {
+    expect(parseTronClassResult('exams', response(), { courseId: 12, revision })).toEqual(response());
+  });
+
+  it.each([
+    ['a repeated exam', response([exam, exam])],
+    ['a score without the published status', response([{ ...exam, scoreStatus: 'unread' }])],
+    ['a published status without a score', response([{ ...exam, score: null }])],
+    ['a non-numeric score', response([{ ...exam, score: '<b>100</b>' }])],
+    ['a link outside the school origin', response([{ ...exam, href: 'https://example.com/exam' }])],
+    ['an unknown window', response([{ ...exam, window: 'maybe' }])],
+  ])('rejects %s', (_name, value) => {
+    expect(() => parseTronClassResult('exams', value, { courseId: 12, revision })).toThrowError('尚未收到可確認的回覆');
+  });
+
+  it.each([
+    response([exam], { courseId: 13 }),
+    response([{ ...exam, courseId: 13 }]),
+  ])('distinguishes a successful foreign course scope from an actual binding conflict', async value => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(value)));
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_EXAM_SCOPE_MISMATCH',
+    });
+  });
+
+  it.each([
+    response([exam], { revision: 'b'.repeat(32) }),
+    response([exam], { courseId: 13, revision: 'b'.repeat(32) }),
+    response([{ ...exam, courseId: 13 }], { revision: 'b'.repeat(32) }),
+  ])('prioritizes a different binding revision even when the exam course scope also differs', async value => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(value));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409, sourceRevision: revision,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a server-confirmed HTTP 409 binding conflict', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      error: 'TRONCLASS_BINDING_CHANGED', message: 'TronClass 連線已變更。',
+    }, { status: 409 })));
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409,
+    });
+  });
+});

@@ -164,9 +164,21 @@ function isReceipt(value: unknown): boolean {
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
   if (action === 'exams') {
     if (!isId(input.courseId) || !isRevision(input.revision)) return invalidResponse();
+    // A different binding revision may mean that the account changed on another
+    // device. Retire workspace data and re-read status, without replaying credentials.
     if (isRecord(value) && value.kind === 'course-exams' && isRevision(value.revision) && value.revision !== input.revision)
       throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409, input.revision);
-    return decodeTronClassCourseExams(value, input.courseId) ?? invalidResponse();
+    // A course-only mismatch does not establish a binding change.
+    if (isRecord(value) && value.kind === 'course-exams' && (
+      (isId(value.courseId) && value.courseId !== input.courseId) ||
+      (Array.isArray(value.exams) && value.exams.length <= 500 &&
+        value.exams.some(row => isRecord(row) && isId(row.courseId) && row.courseId !== input.courseId))
+    )) {
+      throw new TronClassRequestError('TRONCLASS_EXAM_SCOPE_MISMATCH', '測驗資料與目前課程或連線不一致，請重新讀取。');
+    }
+    const exams = decodeTronClassCourseExams(value, input.courseId) ?? invalidResponse();
+    if (exams.revision !== input.revision) return invalidResponse();
+    return exams;
   }
   if (action === 'courses') {
     const index = decodeTronClassCourseIndex(value) ?? invalidResponse();
