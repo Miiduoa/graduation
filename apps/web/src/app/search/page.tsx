@@ -34,15 +34,15 @@ import {
 } from './searchResultReturn';
 import styles from './search.module.css';
 import {
-  directoryServiceStatus,
-  serviceAccessLabel,
   SERVICE_CATEGORIES,
+  directoryServiceStatus,
   searchCampusServices,
   secondaryCampusServices,
   countCampusSearchResults,
   groupCampusServiceEntries,
   writeCampusServiceFilters,
   readCampusServiceFilters,
+  serviceAccessLabel,
   type ServiceCategory,
   type CampusService,
 } from '@/lib/campusServices';
@@ -421,21 +421,28 @@ function ServiceDirectory() {
     const access = serviceAccessLabel(service.access, options);
     return [...notes.filter((note) => note !== access), access].join(' · ');
   }
+  function accessDescriptionId(href: string, kind: 'service' | 'suggested' = 'service') {
+    return `${kind}-access-${href.replace(/[^a-z0-9]+/gi, '-')}`;
+  }
   function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
     const status = serviceStatus(service);
-    const accessId = `service-access-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
+    const nameId = `service-name-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
+    const accessId = accessDescriptionId(service.href);
     return (
       <Link
         key={service.href}
         className={`${styles.service}${secondary ? ` ${styles.secondaryService}` : ''}`}
         href={campusServiceHref(service.href, schoolSearch)}
         data-search-return-kind="service"
+        aria-labelledby={nameId}
         aria-describedby={accessId}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
         <div>
-          <h3>{service.name}</h3>
-          <small id={accessId} className={styles.access}>{status}</small>
+          <h3 id={nameId}>{service.name}</h3>
+          <small id={accessId} className={styles.srOnly}>
+            {status}
+          </small>
         </div>
         <span aria-hidden="true">→</span>
       </Link>
@@ -546,7 +553,7 @@ function ServiceDirectory() {
               </button>
             </div>
           </div>
-          <p id="service-search-help" className={styles.searchHint}>
+          <p id="service-search-help" className={styles.srOnly}>
             輸入服務名稱或想做的事，按 Enter 查看結果。
           </p>
           <div className={styles.filters} role="group" aria-label="服務分類">
@@ -564,23 +571,16 @@ function ServiceDirectory() {
               </button>
             ))}
           </div>
-          <p className={styles.voiceHelp}>
-            {!campusReady
-              ? selection?.catalogStatus === 'error'
-                ? '暫時無法確認校園；關鍵字與分類搜尋仍可使用，重新確認校園後再分析需求。'
-                : '正在確認校園；關鍵字與分類搜尋仍可使用，輸入的文字會保留。'
-              : canInterpret
-                ? '語音完成後會分析服務需求；打字可修改後再按「用 AI 理解需求」。若要接著處理任務，可交給校園助理。'
-                : account.status === 'checking'
-                  ? '正在確認帳號；關鍵字與分類搜尋仍可使用。'
-                  : account.status === 'signing-out'
-                    ? '正在確認登出狀態；公開服務仍可搜尋。'
-                    : account.status === 'error'
-                      ? '暫時無法確認帳號；公開服務仍可搜尋，請重新確認登入狀態後使用助理。'
-                      : platformAudience
-                        ? '輸入或語音轉寫後會搜尋服務；也可以把這段需求帶入校園助理，檢查後再送出。'
-                        : '輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給校園助理，不用登入。'}
-          </p>
+          {((!campusReady && selection?.catalogStatus === 'error') || account.status === 'error') && (
+            <p className={styles.voiceHelp} role="status">
+              {account.status === 'error' ? '暫時無法確認帳號。' : '暫時無法確認校園。'}
+            </p>
+          )}
+          {campusReady && account.status === 'guest' && term && (
+            <p className={styles.voiceHelp}>
+              輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給校園助理，不用登入。
+            </p>
+          )}
           {term && (canInterpret || (campusReady && account.canUseAssistant)) && (
             <div className={styles.assistantActions}>
               {canInterpret && (
@@ -590,7 +590,7 @@ function ServiceDirectory() {
                   disabled={active?.status === 'pending'}
                   onClick={() => void analyze(term)}
                 >
-                  {active?.status === 'pending' ? 'AI 正在理解…' : '用 AI 理解需求'}
+                  {active?.status === 'pending' ? '搜尋中…' : '找相關服務'}
                 </button>
               )}
               {campusReady && account.canUseAssistant && (
@@ -622,38 +622,47 @@ function ServiceDirectory() {
               </button>
             )}
           </div>
-          {semantic?.source === 'model' && (
-            <section className={styles.smartResults} aria-label="AI 對搜尋需求的理解">
-              <h2>{semantic.status === 'clarify' ? '需要再確認' : 'AI 理解的需求'}</h2>
-              <p>{semantic.summary}</p>
-              {semantic.clarifyingQuestion && <p>{semantic.clarifyingQuestion}</p>}
-            </section>
-          )}
-          {(active?.status === 'error' || semantic?.status === 'unavailable') && (
-            <p role="status" className={styles.voiceHelp}>
-              AI 暫時無法理解，目前只顯示基本關鍵字搜尋結果。
-            </p>
-          )}
+          {semantic?.source === 'model' &&
+            (semantic.status === 'clarify' ? (
+              <section className={styles.smartResults} aria-label="需要再確認">
+                <h2>需要再確認</h2>
+                <p>{semantic.clarifyingQuestion || semantic.summary}</p>
+              </section>
+            ) : (
+              // Announced to assistive technology only; the suggestions below are the visible result.
+              <p className={styles.srOnly} role="status">
+                {semantic.summary}
+              </p>
+            ))}
           {term && suggested.length > 0 && (
             <section className={styles.smartResults} aria-label="根據需求推薦的服務">
-              <h2>{semantic?.status === 'understood' ? 'AI 建議先開啟' : '你可能想做'}</h2>
+              <h2>你可能想做</h2>
               <div className={styles.smartGrid}>
-                {suggested.map((action) => (
-                  <Link
-                    key={action.href}
-                    href={campusServiceHref(action.href, schoolSearch)}
-                    className={styles.smartAction}
-                    data-search-return-kind="suggested"
-                    onNavigate={() =>
-                      rememberLeaving(campusServiceHref(action.href, schoolSearch), 'suggested')
-                    }
-                  >
-                    <strong>{action.name}</strong>
-                    <small className={styles.access}>{serviceStatus(action)}</small>
-                    {semantic?.previews
-                      ?.filter((preview) => preview.destination === action.destination)
-                      .map((preview) => (
-                        <span className={styles.preview} key={preview.destination}>
+                {suggested.map((action) => {
+                  const nameId = `suggested-name-${action.href.replace(/[^a-z0-9]+/gi, '-')}`;
+                  const accessId = accessDescriptionId(action.href, 'suggested');
+                  const preview = semantic?.previews?.find(
+                    (item) => item.destination === action.destination,
+                  );
+                  const previewId = preview ? `${accessId}-preview` : undefined;
+                  return (
+                    <Link
+                      key={action.href}
+                      href={campusServiceHref(action.href, schoolSearch)}
+                      className={styles.smartAction}
+                      data-search-return-kind="suggested"
+                      aria-labelledby={previewId ? `${nameId} ${previewId}` : nameId}
+                      aria-describedby={accessId}
+                      onNavigate={() =>
+                        rememberLeaving(campusServiceHref(action.href, schoolSearch), 'suggested')
+                      }
+                    >
+                      <strong id={nameId}>{action.name}</strong>
+                      <small id={accessId} className={styles.srOnly}>
+                        {serviceStatus(action)}
+                      </small>
+                      {preview ? (
+                        <span id={previewId} className={styles.preview}>
                           <span>
                             {preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：
                             {preview.message}
@@ -665,10 +674,11 @@ function ServiceDirectory() {
                             </span>
                           ))}
                         </span>
-                      ))}
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                ))}
+                      ) : null}
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  );
+                })}
               </div>
               <p>這些連結只會開啟對應功能，不會自動提交資料。AI 也不代表已查到即時校務狀態。</p>
             </section>

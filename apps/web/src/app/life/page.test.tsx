@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LifePage from './page';
@@ -46,12 +46,15 @@ it('生活只列日常服務，課務、交流與學生證有自己的分類', (
   expect(screen.getByRole('status').textContent).toBe('共 10 項服務');
 });
 
-it('點餐未開時隱藏訂單；餐廳收在同一主入口內，且不誤稱免登入點餐', () => {
+it('點餐未開時隱藏訂單；餐廳收在同一主入口內，列上只顯示名稱', () => {
   render(<LifePage />);
   const food = screen.getByRole('link', { name: '點餐與取餐' });
   expect(food.getAttribute('href')).toBe('/food');
-  expect(within(food).getByText('目前還不能線上點餐')).toBeTruthy();
-  expect(within(food).getByText('nuni 帳號')).toBeTruthy();
+  expect(food.querySelector('h3, h4')?.textContent).toBe('點餐與取餐');
+  const foodAccess = document.getElementById(food.getAttribute('aria-describedby')!);
+  expect(foodAccess?.textContent).toContain('目前還不能線上點餐');
+  expect(foodAccess?.textContent).toContain('nuni 帳號');
+  expect(foodAccess?.className).toMatch(/srOnly/);
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
   expect(screen.queryByRole('heading', { name: '餐廳' })).toBeNull();
   fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
@@ -107,7 +110,7 @@ it('空結果可回完整目錄；中文輸入組字時 Escape 不清掉搜尋',
   fireEvent.change(search, { target: { value: '無此服務xyz' } });
   expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
   expect(screen.queryAllByRole('link')).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: '顯示全部服務' }));
+  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
   expect(screen.getByRole('status').textContent).toBe('共 10 項服務');
   expect(document.activeElement).toBe(search);
   fireEvent.change(search, { target: { value: '借書' } });
@@ -126,19 +129,25 @@ it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () =
   expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
   fireEvent.change(search, { target: { value: '維修' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: '宿舍' }).getAttribute('href')).toBe('/dormitory');
-  expect(screen.getByText('儲存在此裝置')).toBeTruthy();
+  const dorm = screen.getByRole('link', { name: '宿舍' });
+  expect(dorm.getAttribute('href')).toBe('/dormitory');
+  const dormAccess = document.getElementById(dorm.getAttribute('aria-describedby')!);
+  expect(dormAccess?.textContent).toContain('儲存在此裝置');
+  expect(dormAccess?.className).toMatch(/srOnly/);
 });
 
-it('失物招領的帳號說明與主服務目錄一致，不再寫成只能用學校帳號', () => {
+it('失物招領只顯示名稱，帳號需求交給服務頁處理', () => {
   render(<LifePage />);
   fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '失物' },
   });
   const link = screen.getByRole('link', { name: '失物招領' });
   expect(link.getAttribute('href')).toBe('/lost-found');
-  expect(within(link).getByText('nuni 帳號')).toBeTruthy();
-  expect(within(link).getByText('用 nuni 帳號查看、刊登與管理失物')).toBeTruthy();
+  expect(link.querySelector('h3, h4')?.textContent).toBe('失物招領');
+  const access = document.getElementById(link.getAttribute('aria-describedby')!);
+  expect(access?.textContent).toContain('nuni 帳號');
+  expect(access?.textContent).toContain('用 nuni 帳號查看、刊登與管理失物');
+  expect(access?.className).toMatch(/srOnly/);
 });
 
 it('搜尋連結保留已選校園，篩選字詞不會傳到目的地', () => {
@@ -325,7 +334,7 @@ it('校園資源可以找到免登入職涯頁，搜尋保留學校且不轉送�
     target: { value: '校內工讀' },
   });
   const link = screen.getByRole('link', { name: '職涯' });
-  expect(within(link).getByText('可直接瀏覽')).toBeTruthy();
+  expect(link.querySelector('h3, h4')?.textContent).toBe('職涯');
   const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
   expect(href.pathname).toBe('/career');
   expect(href.searchParams.get('schoolId')).toBe('pu');

@@ -355,8 +355,6 @@ export default function ProfilePage() {
             ) : hasCourseAccount ? (
               <section className={styles.summary}>
                 <h3>我的公開交流</h3>
-                <p>使用目前的 {ACCOUNT_TERMS.platformAccount}參與跨校話題。</p>
-                {/* 下方帳號面板才是這個畫面的主要動作（查看我的課程）。 */}
                 <Link className="btn" href={href('/social')} transitionTypes={['nav-forward']}>
                   前往跨校交流
                 </Link>
@@ -364,17 +362,17 @@ export default function ProfilePage() {
             ) : needsSignIn ? (
               <section className={styles.summary}>
                 <h3>登入後，查看你的資料</h3>
-                <p>用同一個帳號接續課程與公開交流；課表匯入與外觀設定可以先使用。</p>
                 <Link className="btn primary" href={href(loginHref(profileReturn))}>登入帳號</Link>
               </section>
             ) : (
-              <p className={styles.sectionDescription}>帳號確認完成後，會顯示你的資料與常用入口。</p>
+              <p className={styles.sectionDescription} role="status">帳號確認完成後，會顯示你的資料與常用入口。</p>
             )}
           </section>
           <Link
             href={href('/student-card')}
             className={styles.studentCard}
             transitionTypes={['nav-forward']}
+            aria-label={hasSchoolAccount ? '數位學生證' : '數位學生證，需學校帳號'}
           >
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
               <rect x="2" y="5" width="20" height="14" rx="3" stroke="currentColor" strokeWidth="1.5" />
@@ -387,18 +385,23 @@ export default function ProfilePage() {
               />
             </svg>
             <strong>數位學生證</strong>
-            <span className={styles.cardAction}>{hasSchoolAccount ? '開啟卡片' : '需學校帳號'}</span>
+            <span className={styles.cardAction}>{hasSchoolAccount ? '開啟卡片' : ''}</span>
             <ChevronGlyph />
           </Link>
-          <section id="profile-connections" className={styles.section} aria-labelledby="profile-connections-title">
+          <section
+            id="profile-connections"
+            className={styles.section}
+            aria-labelledby="profile-connections-title"
+            aria-describedby="profile-connections-note"
+          >
             <h2 id="profile-connections-title" className={styles.sectionTitle}>帳號與連線</h2>
+            <p id="profile-connections-note" className={styles.srOnly}>
+              兩個帳號目前分別管理：學校帳號查看校務紀錄，{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務。
+            </p>
             <ul className={styles.statusList}>
               <StatusRow title={ACCOUNT_TERMS.platformAccount} {...googleRow} />
               <StatusRow title="學校帳號" {...schoolRow} />
             </ul>
-            <p className={styles.sectionDescription}>
-              兩個帳號目前分別管理：學校帳號查看校務紀錄，{ACCOUNT_TERMS.platformAccount}用於平台課程與店家服務。
-            </p>
             <NuniAccountPanel />
           </section>
         </div>
