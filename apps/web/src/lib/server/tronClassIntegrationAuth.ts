@@ -45,7 +45,17 @@ export async function authenticateTronClassActor(
     if (!admin) throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
     let identity: { uid: string } & Record<string, unknown>;
     try { identity = await admin.verifyIdToken(match[1], true); }
-    catch { throw new NuniError(401, 'SIGN_IN_REQUIRED'); }
+    catch (error) {
+      // The school-aware verifier may also read the canonical grant in Firestore.
+      // A temporary dependency failure is not proof that the user's login expired.
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code === 'auth/internal-error' || code === 'app/network-error' ||
+          code === 'app/network-timeout' || code === 'auth/network-request-failed' ||
+          code === 4 || code === 14) {
+        throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
+      }
+      throw new NuniError(401, 'SIGN_IN_REQUIRED');
+    }
     const firebase = identity.firebase && typeof identity.firebase === 'object'
       ? identity.firebase as Record<string, unknown> : {};
     if (typeof identity.uid !== 'string' || !/^[^\s/\x00-\x1f\x7f]{1,128}$/.test(identity.uid) ||
