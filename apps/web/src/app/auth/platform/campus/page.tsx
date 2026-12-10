@@ -24,7 +24,7 @@ export default async function CampusAccountPage({
   }));
   const params = await searchParams;
   return (
-    <SiteShell title="靜宜校園帳號" subtitle="使用自己的校園帳號登入 nuni，或連結到目前的帳號。">
+    <SiteShell title="靜宜校園帳號">
       <CampusAccountEntry
         capability={{
           available: capability.available === true,

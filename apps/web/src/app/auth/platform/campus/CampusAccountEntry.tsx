@@ -367,11 +367,6 @@ function CampusAccountForm({
   return (
     <>
       <h2>{intent}</h2>
-      <p>
-        {linking
-          ? '這次會新增目前帳號的登入方式；帳號與既有資料不會自動合併或切換。'
-          : '使用靜宜大學校園帳號，登入你在 nuni 的個人空間。'}
-      </p>
       <p className={entryStyles.scope}>
         nuni 會將這次帳密送至靜宜玩課雲驗證，不保存密碼；成功後保存你的課務連線，
         並自動顯示課表、作業、公告與教材。你可以在 TronClass 工作區解除連線。
