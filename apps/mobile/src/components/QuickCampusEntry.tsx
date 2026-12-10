@@ -27,7 +27,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 
 /** Shown under the home composer when the full explanation is opened. */
 const PRIVACY_DETAIL =
-  '手機助理在裝置上回答。只有在你按下「用雲端 AI 找相關服務」時，才會把這次輸入的文字傳送到雲端，用來找出相關服務。';
+  '手機助理在裝置上回答。只有在你按下「雲端搜尋」時，才會把這次輸入的文字傳送到雲端，用來找出相關服務。';
 
 const favorites = [
   { label: '課表', phrase: '我的課表' },
@@ -562,7 +562,7 @@ function ScopedQuickCampusEntry({
       {!!phrase && signedIn && !asking && (
         <ActionPressable
           accessibilityRole="button"
-          accessibilityLabel={modelBusy ? '停止雲端搜尋' : '用雲端 AI 找相關服務'}
+          accessibilityLabel={modelBusy ? '停止雲端搜尋' : '雲端搜尋'}
           onPress={() => {
             if (modelBusy) {
               cancelAnalysis();
@@ -581,14 +581,9 @@ function ScopedQuickCampusEntry({
           }}
         >
           <Text style={{ color: textColor, ...typography.bodySmall, fontWeight: '600' }}>
-            {modelBusy ? '停止雲端搜尋' : '用雲端 AI 找相關服務'}
+            {modelBusy ? '停止雲端搜尋' : '雲端搜尋'}
           </Text>
         </ActionPressable>
-      )}
-      {!workspace && !!phrase && signedIn && !asking && (
-        <Text style={{ ...typography.caption, color: mutedColor }}>
-          手機助理在裝置上回答。選擇雲端搜尋會傳送這次輸入的文字。
-        </Text>
       )}
       {workspace && footnote ? (
         <View style={{ gap: 2 }}>
@@ -702,16 +697,23 @@ function ScopedQuickCampusEntry({
       ) : (
         <View style={{ gap: 10 }}>
           {semantic?.source === 'model' ? (
-            <View style={{ gap: 5, paddingVertical: 12 }}>
-              <Text style={{ ...typography.bodySmall, color: textColor, fontWeight: '700' }}>
-                {semantic.status === 'clarify' ? '需要再確認' : '雲端搜尋結果'}
-              </Text>
-              <Text style={{ ...typography.bodySmall, color: textColor }}>{semantic.summary}</Text>
-              {semantic.clarifyingQuestion ? (
-                <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-                  {semantic.clarifyingQuestion}
-                </Text>
-              ) : null}
+            <View style={{ gap: 5, paddingVertical: semantic.status === 'clarify' ? 12 : 0 }}>
+              {semantic.status === 'clarify' ? (
+                <>
+                  <Text style={{ ...typography.bodySmall, color: textColor, fontWeight: '700' }}>
+                    需要再確認
+                  </Text>
+                  <Text style={{ ...typography.bodySmall, color: mutedColor }}>
+                    {semantic.clarifyingQuestion || semantic.summary}
+                  </Text>
+                </>
+              ) : (
+                <View
+                  accessible
+                  accessibilityLiveRegion="polite"
+                  accessibilityLabel={semantic.summary}
+                />
+              )}
             </View>
           ) : null}
           {(shown?.status === 'error' || semantic?.status === 'unavailable') && (
@@ -754,11 +756,6 @@ function ScopedQuickCampusEntry({
                     <Text style={{ ...typography.body, fontWeight: '600', color: textColor }}>
                       {action.label}
                     </Text>
-                    {action.accessNote ? (
-                      <Text style={{ ...typography.caption, color: mutedColor }}>
-                        {action.accessNote}
-                      </Text>
-                    ) : null}
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (

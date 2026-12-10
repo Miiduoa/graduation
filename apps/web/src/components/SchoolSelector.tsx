@@ -119,12 +119,13 @@ export function SchoolSelector({
     }
   }
 
+  const purpose = variant === 'timetable'
+    ? '選擇上課的學校，就能匯入課表或手動排課。'
+    : '選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。';
   const content = (
     <div className={styles.content}>
-      <p id={`${id}-description`} className={styles.description}>
-        {variant === 'timetable'
-          ? '選擇上課的學校，就能匯入課表或手動排課。'
-          : '選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。'}
+      <p id={`${id}-purpose`} className={styles.srOnly}>
+        {purpose}
       </p>
       {pending ? (
         <p role="status" className={styles.state}>
@@ -172,7 +173,7 @@ export function SchoolSelector({
             placeholder="學校名稱、簡稱或代碼"
             autoComplete="off"
             maxLength={100}
-            aria-describedby={`${id}-results`}
+            aria-describedby={`${id}-purpose ${id}-results`}
           />
           <div className={styles.searchFeedback}>
             <p
@@ -187,7 +188,7 @@ export function SchoolSelector({
                 ? results.length
                   ? `找到 ${results.length} 所校園`
                   : '找不到符合的校園，請試試其他名稱。'
-                : `共 ${results.length} 所校園可供瀏覽`}
+                : ''}
             </p>
             {query && (
               <Button
@@ -245,7 +246,7 @@ export function SchoolSelector({
                 label="瀏覽校園"
                 value={selection.requestedUnavailable ? '__unavailable' : selection.selectedSchoolId ?? ''}
                 onChange={(event) => chooseSchool(event.target.value || null)}
-                aria-describedby={`${id}-description${pinned ? ` ${id}-pinned` : ''}`}
+                aria-describedby={`${id}-purpose${pinned ? ` ${id}-pinned` : ''}`}
                 options={[
                   ...(selection.requestedUnavailable
                     ? [{ value: '__unavailable', label: '請重新選擇校園', disabled: true }]
@@ -259,7 +260,7 @@ export function SchoolSelector({
               />
               {pinned && (
                 <p id={`${id}-pinned`} className={styles.state}>
-                  目前選擇的校園不符合搜尋，已保留原選擇；搜尋不會自動切換校園。
+                  目前選擇的校園不在搜尋結果中。
                 </p>
               )}
             </>
