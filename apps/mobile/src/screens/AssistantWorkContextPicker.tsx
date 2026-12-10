@@ -53,7 +53,7 @@ export function AssistantWorkContextPicker({
       <Text style={{ color: disabled ? aiTokens.muted : aiTokens.ai }}>{expanded ? '收合' : '切換'}</Text>
     </Pressable>
     {expanded && <View accessibilityRole="radiogroup" accessibilityLabel="工作情境" style={{ gap: 4 }}>
-      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>除了學生與個人，只列出「{ACCOUNT_TERMS.workSection}」已確認的情境。切換後會開啟新對話，草稿留在原情境。服務權限依帳號核對；空檔以手機已儲存課表與個人行程為準。</Text>
+      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>除了學生與個人，只列出「{ACCOUNT_TERMS.workSection}」已確認的情境。切換後會開啟新對話，草稿留在原情境。服務權限依帳號核對；空檔使用手機已儲存的課表與個人行程。</Text>
       {note ? <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted, lineHeight: 22 }}>{note}</Text> : null}
       {choices.map((item) => {
         const selected = item.id === profileId;

@@ -74,6 +74,7 @@ export function SchoolSessionExpiredNotice({ auth }: { auth: SchoolAuth }) {
           </View>
           <Text
             accessibilityRole="header"
+            accessibilityHint="學校帳號的登入已過期，或已在其他裝置登入。課表、成績等學校資料已先鎖住，重新登入後即可繼續。"
             style={{
               color: theme.colors.text,
               fontSize: 18,
@@ -86,15 +87,14 @@ export function SchoolSessionExpiredNotice({ auth }: { auth: SchoolAuth }) {
           </Text>
           <Text
             style={{
-              color: theme.colors.muted,
+              color: theme.colors.text,
               fontSize: 14,
               textAlign: 'center',
               lineHeight: 22,
               marginBottom: 24,
             }}
           >
-            學校帳號的登入已過期，或已在其他裝置登入。課表、成績等學校資料已先鎖住，重新登入後即可繼續；
-            {ACCOUNT_TERMS.platformAccount}與公開服務不受影響。
+            學校資料已鎖住
           </Text>
           <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
             <Pressable

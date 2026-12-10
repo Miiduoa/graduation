@@ -65,6 +65,7 @@ function renderScreen() {
 test('explains the state and offers retry and sign out', async () => {
   const view = renderScreen();
   expect(view.getByText('讀不到你的學校資料')).toBeTruthy();
+  expect(view.queryByText(/課表、成績等學校內容先不開啟/)).toBeNull();
   expect(view.getByText('目前無法連線，請確認網路後重試。')).toBeTruthy();
 
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新讀取學校資料' })));

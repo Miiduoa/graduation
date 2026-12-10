@@ -403,10 +403,13 @@ export default function LoginLandingScreen() {
                 ) : null}
                 {work.failed ? (
                   <View style={s.alertBox}>
-                    <Text accessibilityRole="alert" style={s.alertText}>
+                    <Text
+                      accessibilityRole="alert"
+                      accessibilityHint={ACCOUNT_TERMS.workLookupFailedHint}
+                      style={s.alertText}
+                    >
                       {ACCOUNT_TERMS.workLookupFailed}
                     </Text>
-                    <Text style={s.footnote}>{ACCOUNT_TERMS.workLookupFailedHint}</Text>
                     <ActionPressable
                       accessibilityRole="button"
                       onPress={work.retry}
@@ -782,11 +785,6 @@ const createStyles = () =>
       color: theme.colors.textSecondary,
       ...theme.typography.subhead,
       marginTop: theme.space.xs,
-    },
-    footnote: {
-      color: theme.colors.muted,
-      ...theme.typography.caption1,
-      marginTop: theme.space.sm,
     },
     alertBox: {
       marginTop: theme.space.md,

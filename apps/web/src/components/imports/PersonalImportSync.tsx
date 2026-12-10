@@ -242,7 +242,7 @@ function ScopeSyncPanel({
       <section className="card" aria-label="跨裝置同步">
         <h2>跨裝置同步</h2>
         <p>
-          登入 {ACCOUNT_TERMS.platformAccount}並選擇校園後，可把個人紀錄同步到其他裝置。訪客資料不會自動搬到帳號，可先下載完整備份再登入還原。
+          登入 {ACCOUNT_TERMS.platformAccount}並選擇校園後，可把個人紀錄同步到其他裝置。訪客資料需先下載完整備份再登入還原。
         </p>
       </section>
     );

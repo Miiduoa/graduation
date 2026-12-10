@@ -68,7 +68,6 @@ function Row({
     >
       <View style={s.rowCopy}>
         <Text style={s.rowTitle}>{title}</Text>
-        {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
     </Pressable>
@@ -168,7 +167,7 @@ export function SchoolConnectionCard({
     case 'restoring':
     case 'checking':
       detail = (
-        <Text style={s.note}>
+        <Text style={s.status}>
           {state.kind === 'restoring' ? '正在確認學校連線…' : '正在確認學校登入方式…'}
         </Text>
       );
@@ -280,7 +279,7 @@ export function SchoolConnectionCard({
   );
 }
 
-function PageHeading({ title, lead }: { title: string; lead: string }) {
+function PageHeading({ title }: { title: string }) {
   const s = useThemeStyleSheet(createStyles);
   const { school, hasSchool } = useBrowsingSchool();
   return (
@@ -289,7 +288,6 @@ function PageHeading({ title, lead }: { title: string; lead: string }) {
       <Text accessibilityRole="header" style={s.heading}>
         {title}
       </Text>
-      <Text style={s.lead}>{lead}</Text>
     </View>
   );
 }
@@ -321,20 +319,15 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
         <View style={s.control}>
           <SchoolBrowsingControl compact />
         </View>
-        <PageHeading
-          title="今天"
-          lead={
-            platformReady
-              ? '今天的課表、行事曆與校園消息。'
-              : '免登入，先看今天的課表與校園公開資訊。'
-          }
-        />
+        <PageHeading title="今天" />
         {!platformReady ? (
           <View style={s.notice} testID="public-today-account">
-            <Text style={s.rowTitle}>
+            <Text
+              style={s.rowTitle}
+              accessibilityHint="登入後，課程與作業、課表助理會出現在「課務」。"
+            >
               {ACCOUNT_TERMS.platformAccount}與學校帳號都在「我的」
             </Text>
-            <Text style={s.rowDetail}>登入後，課程與作業、課表助理會出現在「課務」。</Text>
             <Pressable
               testID="public-today-open-me"
               accessibilityRole="button"
@@ -420,10 +413,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
   return (
     <SafeAreaView testID="public-learn" edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
-        <PageHeading
-          title="課務"
-          lead="nuni 的課程與作業、你的課表與匯入資料都在這裡。"
-        />
+        <PageHeading title="課務" />
         <View style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>
             {ACCOUNT_TERMS.dailyWork}
@@ -500,7 +490,7 @@ export function PublicConnectHomeScreen({ navigation }: HomeProps<'PublicConnect
   return (
     <SafeAreaView testID="public-connect" edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
-        <PageHeading title="交流" lead="訊息、通知、群組與校園社群，連接學校帳號後在這裡使用。" />
+        <PageHeading title="交流" />
         <SchoolConnectionCard navigation={navigation} feature="訊息、通知、群組與校園社群" />
         <View style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>
@@ -563,7 +553,6 @@ const createStyles = () =>
       lineHeight: 42,
       letterSpacing: -0.7,
     },
-    lead: { color: theme.colors.muted, fontSize: 14, lineHeight: 23, marginTop: 8 },
     notice: {
       marginTop: 16,
       padding: 14,
@@ -595,7 +584,6 @@ const createStyles = () =>
     rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border },
     rowCopy: { flex: 1, minWidth: 0 },
     rowTitle: { color: theme.colors.text, fontSize: 15, fontWeight: '600', lineHeight: 22 },
-    rowDetail: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginTop: 2 },
     card: {
       marginTop: 16,
       padding: 16,
@@ -606,7 +594,7 @@ const createStyles = () =>
     },
     cardHeading: { color: theme.colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700' },
     body: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 23, marginTop: 8 },
-    note: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginTop: 10 },
+    status: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginTop: 10 },
     primaryButton: {
       backgroundColor: theme.colors.accent,
       minHeight: 48,

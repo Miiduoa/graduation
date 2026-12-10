@@ -542,6 +542,7 @@ describe('我的工作 from confirmed account evidence', () => {
     mockAuth.request = workEvidence({ fail: ['merchant-workspaces'] });
     const view = await landing();
     expect(await view.findByText('暫時查不到你的老師或店家身分')).toBeTruthy();
+    expect(view.queryByText('不影響一般功能，請稍後再試一次')).toBeNull();
     mockAuth.request = workEvidence({ stores: [store] });
     await fireEventAsync.press(view.getByRole('button', { name: '再試一次' }));
     expect(await view.findByTestId('account-work-merchant')).toBeTruthy();

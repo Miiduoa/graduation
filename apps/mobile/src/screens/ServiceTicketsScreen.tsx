@@ -39,7 +39,7 @@ const OUTCOME_NOTICE: Record<Exclude<ServiceTicketUpdateOutcome, 'confirmed'>, s
   missing: '找不到這張工單，可能已被移除。已重新讀取清單。',
   rejected: '這次更新沒有被接受，狀態沒有改變。已重新讀取清單，請確認目前狀態後再操作。',
   unknown:
-    '無法確認狀態是否已更新（連線中斷或伺服器沒有回應）。已重新讀取清單，請以清單上的狀態為準，確認前請不要重複操作。',
+    '無法確認狀態是否已更新（連線中斷或伺服器沒有回應）。已重新讀取清單，請查看目前狀態後再操作。',
 };
 
 function Body({ children, muted = false }: { children: React.ReactNode; muted?: boolean }) {

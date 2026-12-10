@@ -3394,7 +3394,7 @@ describe('teacher publishing with a reference due time and unit', () => {
     await view.findByRole('button', { name: '第一單元：需求訪談' });
     expect(
       view.getByText(
-        '發布後本課程成員就能查看。單元與參考期限可留空；參考期限不會自動停止收件，需要結束繳交時，請在作業內選擇「停止收件」。',
+        '發布後本課程成員就能查看。單元與參考期限可留空；參考期限到期後仍須手動停止收件，需要結束繳交時，請在作業內選擇「停止收件」。',
       ),
     ).toBeTruthy();
     expect(view.queryByText(/網站的課程頁/)).toBeNull();

@@ -144,7 +144,7 @@ it('offers a nuni account and the school connection to a school account without 
   // 一般登入頁才會提供 Google；/school/account 會被當成學校任務而隱藏 Google。
   expect(signIn.getAttribute('href')).toBe('/login?returnUrl=%2F');
   const connection = screen.getByRole('region', { name: '校方工作' });
-  expect(within(connection).getByText(/只登入校方帳號不會開啟這些工作/)).toBeTruthy();
+  expect(within(connection).queryByText(/只登入校方帳號不會開啟這些工作/)).toBeNull();
   expect(within(connection).getByRole('link', { name: '校方人員登入' }).getAttribute('href')).toBe(
     SCHOOL_STAFF_SIGN_IN_PATH,
   );

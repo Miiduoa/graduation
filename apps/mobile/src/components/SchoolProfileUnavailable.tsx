@@ -84,6 +84,7 @@ export function SchoolProfileUnavailable() {
       >
         <Text
           accessibilityRole="header"
+          accessibilityHint="你仍登入著學校帳號，但目前讀不到帳號資料，課表、成績等學校內容先不開啟。請確認網路連線後重試；網路恢復或回到 App 時也會自動再試一次。"
           style={{
             color: theme.colors.text,
             fontSize: 20,
@@ -93,17 +94,6 @@ export function SchoolProfileUnavailable() {
           }}
         >
           讀不到你的學校資料
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.muted,
-            fontSize: 14,
-            lineHeight: 22,
-            textAlign: 'center',
-            marginBottom: 8,
-          }}
-        >
-          你仍登入著學校帳號，但目前讀不到帳號資料，課表、成績等學校內容先不開啟。請確認網路連線後重試；網路恢復或回到 App 時也會自動再試一次。
         </Text>
         {auth.profileError ? (
           <Text
