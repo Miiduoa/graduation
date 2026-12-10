@@ -1,5 +1,9 @@
 import { NextClassLiveActivitySetting } from '../widgets/NextClassLiveActivitySetting';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
+import { clearAllFoodPendingForAccount } from '../state/foodPersistence';
+
 import { Alert, Linking, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { AIDetailScreen, AISection, AIRow, AICard, AIButton, aiTokens } from '../ui/aiFirst';
@@ -10,7 +14,6 @@ import { useThemeMode } from '../state/theme';
 import { getLegalUrl } from '../services/release';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
-import { theme } from '../ui/theme';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
@@ -19,7 +22,7 @@ type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Re
 export default function SettingsAiFirstScreen({ navigation }: { navigation?: Navigation }) {
   const auth = useAuth();
   const confirmSignedOut = useSignOutFeedback();
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const platform = useOptionalNuniSession();
   const { mode, appearanceMode, setMode } = useThemeMode();
   const uid = auth.user?.uid;
@@ -65,8 +68,11 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           : '';
   const profile = auth.profile?.uid === uid ? auth.profile : null;
   // A return to the same UID is still a new identity scope after a switch.
-  const identity = useRef({ uid });
-  if (identity.current.uid !== uid) identity.current = { uid };
+  const schoolScope = useContext(SchoolSessionOwnerContext);
+  const unified = hasPlatformSession && hasAdmittedTronClassSchoolSession(auth.user, schoolScope);
+  const identity = useRef({ uid, schoolScope, unified });
+  if (identity.current.uid !== uid || identity.current.schoolScope !== schoolScope || identity.current.unified !== unified)
+    identity.current = { uid, schoolScope, unified };
   const scope = identity.current;
   const mounted = useRef(true);
   const signingOut = useRef(false);
@@ -111,18 +117,29 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
     if (!uid || signingOut.current) return;
     const requestedUid = uid;
     const requestedScope = scope;
-    Alert.alert('登出學校帳號', '確定要登出學校帳號嗎？不會登出 Google 帳號。', [
+    const session = unified ? platform?.session : null;
+    Alert.alert(unified ? '登出帳號' : '登出學校帳號', unified ? '將結束本次 nuni 與校園登入，不會解除帳號連結。' : '確定要登出學校帳號嗎？不會登出 Google 帳號。', [
       { text: '取消', style: 'cancel' },
       {
         text: '確定登出',
         style: 'destructive',
         onPress: async () => {
           if (!mounted.current || identity.current !== requestedScope || signingOut.current) return;
+          if (unified && (!session || !platform?.isSessionCurrent(session.platformAccountId, session.context))) return;
           signingOut.current = true;
           setBusyUid(requestedUid);
           setLogoutError(null);
           try {
-            // `true` only once the sign-out has completed; its own dialogs cover the rest.
+            // An outcome only once the sign-out has completed; its own dialogs cover the rest.
+            if (unified && session && platform) {
+              // The platform logout fence hides the derived school session and prevents re-admission.
+              const [result, cleanup] = await Promise.allSettled([
+                platform.logout(), clearAllFoodPendingForAccount(session.platformAccountId),
+              ]);
+              if (result.status === 'rejected') throw result.reason;
+              if (cleanup.status === 'rejected') throw cleanup.reason;
+              return; // The controller reports pending/error state; resolution alone is not success.
+            }
             if (await auth.signOutWithWarning()) confirmSignedOut();
           } catch {
             if (mounted.current && identity.current === requestedScope) {
@@ -293,7 +310,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
       {uid ? (
         <AISection title="帳號管理">
           <AIRow
-            title={busy ? '正在登出…' : '登出學校帳號'}
+            title={busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號'}
             disabled={busy}
             onPress={confirmLogout}
           />

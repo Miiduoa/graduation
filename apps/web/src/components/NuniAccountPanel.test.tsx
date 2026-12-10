@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { NuniAccountPanel } from './NuniAccountPanel';
 import { IDENTITY_NO_TEACHING_COPY } from '@/lib/accountIdentity';
+vi.mock('./AuthGuard', () => ({ useAuth: () => ({ user: null, loading: false }) }));
 const mocks = vi.hoisted(() => ({
   account: {
     session: {
@@ -120,7 +121,7 @@ it('shows each school qualification from the authenticated account without grant
   ]) {
     expect(screen.getByText(school).closest('li')?.textContent).toBe(`${school}${label}`);
   }
-  expect(screen.getByText(/切換瀏覽校園不會加入該校/)).toBeTruthy();
+  expect(screen.queryByText(/切換瀏覽校園不會加入該校/)).toBeNull();
   expect(screen.queryByText('server-verified-evidence')).toBeNull();
   expect(screen.queryByRole('button', { name: /加入|授權|教師|學生/ })).toBeNull();
   // At most two account actions; merchant work stays reachable from 我的身分.

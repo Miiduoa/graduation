@@ -38,6 +38,7 @@ import {
   publicNavigationRef,
 } from './src/app/publicNavigation';
 import { NuniSessionProvider, useNuniSession } from './src/state/nuniSession';
+import { TronClassSchoolSessionBridge } from './src/components/TronClassSchoolSessionBridge';
 import { ThemeProvider, useThemeMode } from './src/state/theme';
 import { NotificationsProvider } from './src/state/notifications';
 import { SearchHistoryProvider } from './src/state/searchHistory';
@@ -682,6 +683,7 @@ function AppInner() {
     <SchoolProvider>
       <NuniSessionProvider>
         <AuthProvider>
+          <TronClassSchoolSessionBridge />
           <PersonalImportAuthorityProvider>
             <LectureWatchSyncBridge />
             <PersonalImportSyncBridge />
