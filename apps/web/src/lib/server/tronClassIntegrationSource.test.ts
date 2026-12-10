@@ -720,6 +720,24 @@ describe('independent TronClass source', () => {
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'), 403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'],
+    [new Error('grant store unavailable'), 503, 'TRONCLASS_AGENT_UNAVAILABLE'],
+  ] as const)('rejects a completed Agent snapshot if the last school response invalidates consent (%s)', async (failure, status, code) => {
+    const { reader, source } = setup();
+    let homeworkRead = false;
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async () => {
+      homeworkRead = true;
+      return { ok: true, value: { homework_activities: [assignment], total: 1 } };
+    });
+    const assertGrant = vi.fn(async () => {
+      if (homeworkRead) throw failure;
+    });
+    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status, code });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+  });
+
   it('fails closed if an Agent grant cannot be checked', async () => {
     const { reader, source } = setup();
     const assertGrant = vi.fn(async () => { throw new Error('grant store unavailable'); });

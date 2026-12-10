@@ -313,17 +313,20 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       }
       active();
     };
+    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
+      active();
+      try {
+        await grant.assertGrant();
+      } catch (error) {
+        // A revoked or unverifiable Agent grant is not a partial school-feed
+        // failure. Cancel siblings before another request can use that grant.
+        throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
+      }
+      active();
+    };
     const read: ReadStep = async request => {
       active();
-      if (authorization) {
-        try {
-          await authorization.assertGrant();
-        } catch (error) {
-          // A revoked or unverifiable Agent grant is not a partial school-feed
-          // failure. Cancel siblings before another request can use that grant.
-          throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
-        }
-      }
+      if (authorization) await checkGrant(authorization);
       // Direct Web/App reads need the same per-request identity boundary as Agent reads.
       await checkBinding(boundRevision);
       try {
@@ -359,6 +362,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
         }
         const result = await readResult({ binding, courses, errors, check, read, source, now });
+        // Consent can change while the last school response is in flight.
+        // Do not release the assembled snapshot without rechecking the grant.
+        if (authorization) await checkGrant(authorization);
         await check();
         return result;
       } catch (error) {
