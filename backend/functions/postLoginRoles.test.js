@@ -23,14 +23,27 @@ describe('resolveUserRoles', () => {
     expect(r.usedAuthoritativeUserRole).toBe(false);
   });
 
-  test('school editor becomes staff primary', () => {
+  test('a student school editor stays a student and gains only the editor org role', () => {
     const r = resolveUserRoles({
       userDoc: { role: 'student' },
       schoolMemberDoc: { role: 'editor', status: 'active' },
       tcCourses: [],
     });
-    expect(r.primaryRole).toBe('staff');
+    expect(r.primaryRole).toBe('student');
     expect(r.orgRoles).toContain('schoolEditor');
+    expect(r.roles).toEqual(expect.arrayContaining(['student', 'schoolEditor']));
+    expect(r.roles).not.toContain('staff');
+  });
+
+  test('service roles still make a student account staff', () => {
+    const r = resolveUserRoles({
+      userDoc: { role: 'student' },
+      schoolMemberDoc: { role: 'editor', status: 'active' },
+      serviceRolesDoc: { repairs: true },
+      tcCourses: [],
+    });
+    expect(r.primaryRole).toBe('staff');
+    expect(r.orgRoles).toEqual(expect.arrayContaining(['schoolEditor', 'service:repairs']));
   });
 
   test('inactive school admin is not membership evidence', () => {

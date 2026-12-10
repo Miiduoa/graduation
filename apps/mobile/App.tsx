@@ -21,6 +21,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useThemeVersion } from './src/ui/useThemeStyleSheet';
 import { theme } from './src/ui/theme';
 import { HapticsPreferenceSync } from './src/ui/haptics';
+import { SchoolSessionExpiredNotice } from './src/components/SchoolSessionExpiredNotice';
 import { SchoolProvider, useSchool } from './src/state/school';
 import { FavoritesProvider } from './src/state/favorites';
 import { DemoProvider } from './src/state/demo';
@@ -67,10 +68,13 @@ import { LearnStack } from './src/screens/LearnStack';
 import { MapStack } from './src/screens/MapStack';
 import { MessagesStack } from './src/screens/MessagesStack';
 import { MeStack } from './src/screens/MeStack';
-import { PreAuthStack } from './src/screens/PreAuthStack';
+import { PublicTabNavigator } from './src/screens/PublicTabNavigator';
+import { ShellTabMemoryProvider, useShellTabMemory } from './src/app/shellTabMemory';
+import { shellTabForPublicTab } from './src/app/publicShell';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
+import { LaunchLinkProvider, useLaunchInitialURL } from './src/app/launchLink';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
 import { parseStudentCardDeepLink } from './src/app/studentCardDeepLink';
 import { DormNotificationHandoff } from './src/app/DormNotificationHandoff';
@@ -118,6 +122,11 @@ import { TokenExpiredModal } from './src/app/TokenExpiredModal';
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
 type TabKey = keyof RootTabParamList;
+
+const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '校園', '學習', '訊息', '我的'];
+function shellTabForSchoolRoute(name: string | undefined): TabKey | null {
+  return SCHOOL_TAB_KEYS.find((tab) => tab === name) ?? null;
+}
 
 function assignmentTaskFromDeepLink(parsed: {
   groupId: string;
@@ -289,6 +298,8 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
           <ScheduleProvider>
             {schoolSessionReady ? <SyncStatusHandler /> : null}
             {schoolSessionReady ? <TokenErrorHandler /> : null}
+            {/* 過期會讓學校 session 不再就緒，所以提示必須掛在守門之外。 */}
+            <SchoolSessionExpiredNotice auth={auth} />
             {children}
           </ScheduleProvider>
         </GuestCampusHandoffProvider>
@@ -301,10 +312,13 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
  * 主導覽：今天｜探索｜課務｜交流｜我的（沿用所有既有 route key）。
  */
 function AppTabNavigator() {
+  const memory = useShellTabMemory();
+  // 學校連線就緒前使用者所在的分頁（公開殼層）就是學校殼層的起始分頁。
+  const [initialTab] = useState(() => memory.initial());
   return (
     <Tab.Navigator
       id={undefined}
-      initialRouteName="Today"
+      initialRouteName={initialTab}
       tabBar={(props) => <CampusTabBar {...props} />}
       screenOptions={() => ({
         headerShown: false,
@@ -349,9 +363,16 @@ function useCampusNavigationTheme() {
 
 function PublicNavigation() {
   const handoff = useGuestCampusHandoff();
-  const linking = useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
-  const { schoolId } = useSchool();
+  const auth = useAuth();
+  const { schoolId, selectionReady } = useSchool();
+  // 冷啟動還原帳號時公開入口只是過渡畫面；狀態確定前讀到的開啟連結仍保留給學校分頁。
+  const readLaunchURL = useLaunchInitialURL(!selectionReady || auth.loading || auth.profileLoading);
+  const linking = useMemo(
+    () => publicLinkingForHandoff(handoff, readLaunchURL),
+    [handoff, readLaunchURL],
+  );
   const navTheme = useCampusNavigationTheme();
+  const memory = useShellTabMemory();
   useEffect(() => {
     return () => {
       markPublicNavigationUnready();
@@ -364,13 +385,15 @@ function PublicNavigation() {
       linking={linking}
       onReady={() => {
         markPublicNavigationReady();
+        memory.remember(publicNavigationRef.getRootState(), shellTabForPublicTab);
         const destination = handoff?.consume(schoolId, publicNavigationRef.getCurrentRoute()?.name);
         if (destination) publicNavigationRef.dispatch(CommonActions.navigate(destination));
       }}
+      onStateChange={(state) => memory.remember(state, shellTabForPublicTab)}
     >
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-        <PreAuthStack />
-        <AssistantContinuationHost navigationRef={publicNavigationRef} />
+        <PublicTabNavigator />
+        <AssistantContinuationHost navigationRef={publicNavigationRef} hasTabBar />
       </View>
     </NavigationContainer>
   );
@@ -430,11 +453,13 @@ function SchoolNavigation() {
     }
   }, []);
 
+  // 開啟 App 的連結每次啟動只處理一次；換學校或重新讀取帳號而重新掛載時不再重播。
+  const readLaunchURL = useLaunchInitialURL(false);
   const linkingConfig = useMemo(
     () => ({
       ...schoolLinking,
       async getInitialURL() {
-        const url = await Linking.getInitialURL();
+        const url = await readLaunchURL();
         if (parseStudentCardDeepLink(url)) return null;
         if (url && isInterceptedMessagingDeepLink(url)) {
           pendingMessagingDeepLinkRef.current = url;
@@ -497,10 +522,11 @@ function SchoolNavigation() {
         return () => subscription.remove();
       },
     }),
-    [],
+    [readLaunchURL],
   );
 
   const navTheme = useCampusNavigationTheme();
+  const memory = useShellTabMemory();
 
   useEffect(() => {
     return () => {
@@ -515,8 +541,10 @@ function SchoolNavigation() {
       linking={linkingConfig}
       onReady={() => {
         markSchoolNavigationReady();
+        memory.remember(rootNavigationRef.getRootState(), shellTabForSchoolRoute);
         flushPendingMessagingDeepLink();
       }}
+      onStateChange={(state) => memory.remember(state, shellTabForSchoolRoute)}
       fallback={<FullScreenLoader />}
       onUnhandledAction={(action) => {
         // Keep unhandled links recoverable without exposing internal route names.
@@ -658,15 +686,17 @@ function AppInner() {
             <StudentCardLinkHandler />
             <NotificationsProvider>
               <ToastProvider>
-                <AuthAwareStateProviders>
-                  <DemoProvider>
-                    <DemoRoleProvider>
-                      <DemoStoreProvider>
-                        <AppNavigation />
-                      </DemoStoreProvider>
-                    </DemoRoleProvider>
-                  </DemoProvider>
-                </AuthAwareStateProviders>
+                <ShellTabMemoryProvider>
+                  <AuthAwareStateProviders>
+                    <DemoProvider>
+                      <DemoRoleProvider>
+                        <DemoStoreProvider>
+                          <AppNavigation />
+                        </DemoStoreProvider>
+                      </DemoRoleProvider>
+                    </DemoProvider>
+                  </AuthAwareStateProviders>
+                </ShellTabMemoryProvider>
               </ToastProvider>
             </NotificationsProvider>
           </PersonalImportAuthorityProvider>
@@ -684,19 +714,22 @@ function AppStatusBar() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppErrorBoundary>
-        <ThemeProvider>
-          <AppStatusBar />
-          <AccessibilityProvider>
-            <HapticsPreferenceSync />
-            <PreferencesProvider>
-              <I18nProvider>
-                <AppInner />
-              </I18nProvider>
-            </PreferencesProvider>
-          </AccessibilityProvider>
-        </ThemeProvider>
-      </AppErrorBoundary>
+      {/* 放在錯誤邊界外：從錯誤畫面重新嘗試時，不重播開啟 App 的連結。 */}
+      <LaunchLinkProvider>
+        <AppErrorBoundary>
+          <ThemeProvider>
+            <AppStatusBar />
+            <AccessibilityProvider>
+              <HapticsPreferenceSync />
+              <PreferencesProvider>
+                <I18nProvider>
+                  <AppInner />
+                </I18nProvider>
+              </PreferencesProvider>
+            </AccessibilityProvider>
+          </ThemeProvider>
+        </AppErrorBoundary>
+      </LaunchLinkProvider>
     </SafeAreaProvider>
   );
 }

@@ -90,18 +90,31 @@ it('Back arrives while the directory is unmounted and restores its original resu
   expect(window.history.state).toEqual(entry);
 });
 
+it('idle heading keeps 服務目錄 without a visible item-count label', () => {
+  render(<ServiceDirectory journey="life" />);
+  const heading = screen.getByRole('heading', { name: '服務目錄', level: 2 });
+  expect(heading.textContent).toBe('服務目錄');
+  const count = document.getElementById(heading.getAttribute('aria-describedby')!);
+  expect(count?.textContent).toMatch(/共 \d+ 項服務/);
+  expect(count?.className).toMatch(/srOnly/);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
+  expect(screen.getByRole('heading', { name: '搜尋結果', level: 2 })).toBe(heading);
+  expect(screen.getByRole('status').textContent).toBe('找到 1 項服務');
+  expect(screen.getByRole('status').className).toMatch(/resultCount/);
+});
+
 it('service rows show only the service name, without per-row access captions', () => {
   render(<ServiceDirectory journey="life" />);
   const order = screen.getByRole('link', { name: '點餐與取餐' });
   expect(order.getAttribute('aria-description')).toBeNull();
   const orderAccess = document.getElementById(order.getAttribute('aria-describedby')!);
-  expect(orderAccess?.textContent).toMatch(/Google 帳號|目前還不能線上點餐/);
+  expect(orderAccess?.textContent).toMatch(/nuni 帳號|目前還不能線上點餐/);
   expect(orderAccess?.className).toMatch(/srOnly/);
   const library = screen.getByRole('link', { name: '圖書館' });
   const libraryAccess = document.getElementById(library.getAttribute('aria-describedby')!);
   expect(libraryAccess?.textContent).toContain('可直接瀏覽');
   expect(libraryAccess?.className).toMatch(/srOnly/);
-  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號', '儲存在此裝置']) {
+  for (const caption of ['可直接瀏覽', 'nuni 帳號', '學校帳號', '儲存在此裝置']) {
     for (const node of screen.queryAllByText(caption, { exact: false })) {
       expect(node.className).toMatch(/srOnly/);
     }
@@ -322,6 +335,7 @@ it.each([
     expect(region.id).toBe(input.getAttribute('aria-controls'));
     expect(region.contains(resultHeading)).toBe(true);
     expect(resultHeading.getAttribute('aria-describedby')).toBe(screen.getByRole('status').id);
+    expect(screen.getByRole('status').className).toMatch(query ? /resultCount/ : /srOnly/);
     expect(window.location.href).toBe(previousUrl);
     expect(window.history.state).toEqual(previousState);
   },

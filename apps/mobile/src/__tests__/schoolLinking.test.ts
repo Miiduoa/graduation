@@ -37,8 +37,27 @@ test('發文深層連結保留看板參數，且不誤解成 postId=new 或公�
   expect(route?.params).toEqual({ boardId: 'campus-board', boardName: '校園板' });
 });
 
-test.each(exchangePaths)('未連線學校帳號的路由仍不開放 %s', (path) => {
-  expect(preAuthLinking.getStateFromPath?.(path, preAuthLinking.config)).toBeUndefined();
+test.each(exchangePaths)('未連線學校帳號的路由仍不開放 %s，改在交流分頁說明需要學校連線', (path, screen) => {
+  const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
+  // 公開殼層沒有任何交流頁面；連結只會開啟「連接學校帳號」說明，不帶連結裡的任何參數。
+  expect(state).toEqual({
+    routes: [
+      {
+        name: 'PublicConnect',
+        state: {
+          index: 1,
+          routes: [
+            { name: 'PublicConnectHome' },
+            { name: 'SchoolConnection', params: { feature: expect.any(String) } },
+          ],
+        },
+      },
+    ],
+  });
+  expect(JSON.stringify(state)).not.toContain(`"${screen}"`);
+  for (const segment of path.split('/').filter((part) => part.endsWith('-1'))) {
+    expect(JSON.stringify(state)).not.toContain(segment);
+  }
 });
 
 test.each([
@@ -57,7 +76,7 @@ test.each([
   expect(stack?.routes[stack.index ?? 0].name).toBe(screen);
 });
 
-test('同一個職涯連結在學校容器返回探索，在訪客容器返回公開入口', () => {
+test('同一個職涯連結在學校殼層與公開殼層都開在探索分頁並返回探索', () => {
   const path = 'career?schoolId=ncku';
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(school?.routes[0]).toMatchObject({
@@ -70,9 +89,12 @@ test('同一個職涯連結在學校容器返回探索，在訪客容器返回�
   expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
 
   const guest = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
-  expect(guest).toMatchObject({
-    index: 1,
-    routes: [{ name: 'LoginLanding' }, { name: 'Career', params: { schoolId: 'ncku' } }],
+  expect(guest?.routes[0]).toMatchObject({
+    name: 'PublicExplore',
+    state: {
+      index: 1,
+      routes: [{ name: 'Explore' }, { name: 'Career', params: { schoolId: 'ncku' } }],
+    },
   });
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
 });
@@ -90,9 +112,12 @@ test('TronClass 連結在學校與平台登入容器保留入口與返回路徑'
   expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
 
   const platform = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
-  expect(platform).toMatchObject({
-    index: 1,
-    routes: [{ name: 'LoginLanding' }, { name: 'TronClassWorkspace', params: { schoolId: 'pu' } }],
+  expect(platform?.routes[0]).toMatchObject({
+    name: 'PublicLearn',
+    state: {
+      index: 1,
+      routes: [{ name: 'PublicLearnHome' }, { name: 'TronClassWorkspace', params: { schoolId: 'pu' } }],
+    },
   });
   expect(getPathFromState(platform!, preAuthLinking.config)).toBe(`/${path}`);
 });
@@ -108,7 +133,20 @@ test.each([
   });
   expect(state?.routes[0].state?.routes[1].params).toEqual(params);
   expect(getPathFromState(state!, schoolLinking.config)).toBe(`/${path}`);
-  expect(preAuthLinking.getStateFromPath?.(path, preAuthLinking.config)).toBeUndefined();
+  // 訪客留在探索分頁，只看到需要學校連線的說明，不會掛載學校社團頁或帶入社團 ID。
+  const guest = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
+  expect(guest).toEqual({
+    routes: [
+      {
+        name: 'PublicExplore',
+        state: {
+          index: 1,
+          routes: [{ name: 'Explore' }, { name: 'SchoolConnection', params: { feature: '社團' } }],
+        },
+      },
+    ],
+  });
+  expect(JSON.stringify(guest)).not.toMatch(/Clubs|ClubDetail|photo/);
 });
 
 test('抽出配置後，舊店家入口仍只保留校園提示並轉平台餐飲', () => {
@@ -131,7 +169,7 @@ test('探索使用相同公開路徑，舊campus生活頁與地圖路徑仍可�
   expect(school?.routes[0]).toMatchObject({ name: '校園', state: { routes: [{ name: 'Explore' }] } });
   expect(getPathFromState(school!, schoolLinking.config)).toBe('/explore');
   const guest = preAuthLinking.getStateFromPath?.('explore', preAuthLinking.config);
-  expect(guest).toMatchObject({ index: 1, routes: [{ name: 'LoginLanding' }, { name: 'Explore' }] });
+  expect(guest?.routes[0]).toMatchObject({ name: 'PublicExplore', state: { routes: [{ name: 'Explore' }] } });
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe('/explore');
   const legacy = schoolLinking.getStateFromPath?.('campus', schoolLinking.config);
   expect(legacy?.routes[0].state?.routes.at(-1)?.name).toBe('CampusHome');

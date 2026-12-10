@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
+import { theme } from '../ui/theme';
 
 let mockBottomPadding = 32;
 let mockSchoolId = 'pu';
@@ -32,11 +33,19 @@ const navigation = {
 };
 beforeEach(() => { jest.clearAllMocks(); mockBottomPadding = 32; mockSchoolId = 'pu'; mockAccount = null; mockCampusUser = false; });
 
-test.each([32, 66])('explore preserves the full %i dp scroll-end padding without adding the tab bar twice', (padding) => {
+test.each([32, 66, 80])('explore preserves the full %i dp scroll-end padding without adding the tab bar twice', (padding) => {
   mockBottomPadding = padding;
   const view = render(<ExploreScreen navigation={navigation} />);
   expect(StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingBottom).toBe(
-    padding,
+    padding + theme.space.xl,
+  );
+});
+
+test('explore keeps the tab-bar inset under the last row', () => {
+  mockBottomPadding = 80;
+  const view = render(<ExploreScreen navigation={navigation} />);
+  expect(StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingBottom).toBe(
+    80 + theme.space.xl,
   );
 });
 

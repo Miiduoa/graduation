@@ -198,7 +198,7 @@ it('masks memberships while revalidating and clears them on logout', async () =>
   mocks.account.pendingLogout = true;
   view.rerender(<NuniAccountPanel />);
   expect(screen.queryByText('甲校')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重試登出 Google 帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '重試登出 nuni 帳號' }));
   expect(mocks.account.logout).toHaveBeenCalledOnce();
 });
 it('clears a session-change response and requests explicit account verification without a retry loop', async () => {
@@ -243,7 +243,7 @@ it('retains a confirmed draft while background verification hides and blocks its
   expect(screen.getByRole('form', { name: '申請學校資格', hidden: true })).toBe(form);
   expect(form.closest('[hidden]')?.hasAttribute('inert')).toBe(true);
   expect((form.closest('[hidden]') as HTMLElement).style.display).toBe('none');
-  expect(screen.queryByText('Google 帳號已登入')).toBeNull();
+  expect(screen.queryByText('nuni 帳號已登入')).toBeNull();
   fireEvent.submit(form);
   fireEvent.click(update);
   expect(mocks.request).toHaveBeenCalledTimes(before);

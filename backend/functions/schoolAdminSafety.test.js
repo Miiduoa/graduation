@@ -11,6 +11,8 @@ const {
   updateSchoolMemberRole,
   clearSchoolAdminTestData,
   deleteSchoolAnnouncement,
+  bulkUpdateSchoolAnnouncements,
+  upsertSchoolAnnouncement,
   updateSchoolServiceRole,
   upsertSchoolCafeteriaConfig,
   upsertCafeteriaOperatorAssignment,
@@ -156,9 +158,10 @@ describe('school administration safety', () => {
     expect(records.get(targetPath).role).toBe('member');
   });
 
-  test('preserves legacy active membership semantics when status was omitted', async () => {
+  test('treats a membership without status as inactive (same as Firestore rules)', async () => {
     records.set(actorPath, { role: 'admin' });
-    await expect(request()).resolves.toEqual({ success: true });
+    await expect(request()).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(records.get(targetPath).role).toBe('member');
   });
 
   test('blocks self-demotion and missing targets', async () => {
@@ -220,6 +223,98 @@ describe('school administration safety', () => {
       action: 'delete_announcement',
       details: 'id=published',
       actorUid: 'actor',
+    });
+  });
+
+  describe('announcements synced from the school website', () => {
+    const scraped = (title) => ({
+      origin: 'public_scrape',
+      sourceId: 'pu-acd',
+      originalUrl: `https://acd.pu.edu.tw/${title}`,
+      title,
+      body: `${title}內文`,
+      source: '教務處',
+      pinned: false,
+    });
+
+    test('deleting one leaves a tombstone so the next sync does not recreate it', async () => {
+      records.set('schools/pu/announcements/pub_1', scraped('選課公告'));
+      await expect(
+        deleteSchoolAnnouncement.run({
+          auth: { uid: 'actor' },
+          data: { schoolId: 'pu', announcementId: 'pub_1' },
+        }),
+      ).resolves.toEqual({ success: true });
+      expect(records.has('schools/pu/announcements/pub_1')).toBe(false);
+      expect(records.get('schools/pu/announcement-tombstones/pub_1')).toMatchObject({
+        schoolId: 'pu',
+        announcementId: 'pub_1',
+        sourceId: 'pu-acd',
+        originalUrl: 'https://acd.pu.edu.tw/選課公告',
+        deletedBy: 'actor',
+      });
+    });
+
+    test('deleting a hand-written announcement leaves no tombstone', async () => {
+      await deleteSchoolAnnouncement.run({
+        auth: { uid: 'actor' },
+        data: { schoolId: 'pu', announcementId: 'published' },
+      });
+      expect(records.has('schools/pu/announcements/published')).toBe(false);
+      expect([...records.keys()].some((path) => path.includes('announcement-tombstones'))).toBe(false);
+    });
+
+    test('bulk deletion tombstones only the synced announcements', async () => {
+      records.set('schools/pu/announcements/pub_1', scraped('選課公告'));
+      records.set('schools/pu/announcements/pub_2', scraped('獎學金公告'));
+      await expect(
+        bulkUpdateSchoolAnnouncements.run({
+          auth: { uid: 'actor' },
+          data: { schoolId: 'pu', action: 'delete', announcementIds: ['pub_1', 'pub_2', 'published'] },
+        }),
+      ).resolves.toEqual({ success: true, count: 3 });
+      for (const id of ['pub_1', 'pub_2', 'published']) {
+        expect(records.has(`schools/pu/announcements/${id}`)).toBe(false);
+      }
+      expect(
+        [...records.keys()].filter((path) => path.includes('announcement-tombstones')).sort(),
+      ).toEqual([
+        'schools/pu/announcement-tombstones/pub_1',
+        'schools/pu/announcement-tombstones/pub_2',
+      ]);
+    });
+
+    test('an edit records only the source fields the admin actually changed', async () => {
+      const { FieldValue } = jest.requireActual('firebase-admin/firestore');
+      records.set('schools/pu/announcements/pub_1', scraped('選課公告'));
+      await upsertSchoolAnnouncement.run({
+        auth: { uid: 'actor' },
+        data: {
+          schoolId: 'pu',
+          announcementId: 'pub_1',
+          title: '【重要】選課公告',
+          body: '選課公告內文',
+          source: '教務處',
+          pinned: true,
+        },
+      });
+      const edited = records.get('schools/pu/announcements/pub_1');
+      expect(edited).toMatchObject({ title: '【重要】選課公告', pinned: true, updatedBy: 'actor' });
+      expect(edited.adminOverrides.isEqual(FieldValue.arrayUnion('title'))).toBe(true);
+
+      records.set('schools/pu/announcements/pub_2', scraped('獎學金公告'));
+      await upsertSchoolAnnouncement.run({
+        auth: { uid: 'actor' },
+        data: {
+          schoolId: 'pu',
+          announcementId: 'pub_2',
+          title: '獎學金公告',
+          body: '獎學金公告內文',
+          source: '教務處',
+          pinned: true,
+        },
+      });
+      expect(records.get('schools/pu/announcements/pub_2')).not.toHaveProperty('adminOverrides');
     });
   });
 

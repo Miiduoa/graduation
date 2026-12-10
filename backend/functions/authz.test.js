@@ -194,7 +194,10 @@ describe('authz helpers', () => {
       }),
     );
     await expect(assertSchoolAdmin('school-1', 'admin')).resolves.toMatchObject({ role: 'admin' });
-    await expect(assertSchoolAdmin('school-1', 'legacy')).resolves.toMatchObject({ role: 'admin' });
+    // 沒有 status 的舊 membership 不再視為有效管理員（與 Firestore 規則一致）。
+    await expect(assertSchoolAdmin('school-1', 'legacy')).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
     await expect(assertSchoolAdmin('school-1', 'editor')).rejects.toMatchObject({
       code: 'permission-denied',
     });
@@ -203,6 +206,39 @@ describe('authz helpers', () => {
     });
     await expect(assertSchoolAdmin('school-1', 'closing')).rejects.toMatchObject({
       code: 'failed-precondition',
+    });
+  });
+
+  test('a membership without status is not active anywhere (fail closed, same as Firestore rules)', async () => {
+    const helpers = createAuthzHelpers(
+      createFakeDb({
+        members: {
+          'school-1/legacy-admin': { role: 'admin' },
+          'school-1/legacy-editor': { role: 'editor' },
+          'school-1/legacy-member': { role: 'member' },
+          'school-1/blank': { role: 'admin', status: '' },
+          'school-1/wrong-school': { role: 'admin', status: 'active', schoolId: 'school-2' },
+          'school-1/active': { role: 'member', status: 'active' },
+        },
+      }),
+    );
+    for (const uid of ['legacy-admin', 'legacy-editor', 'legacy-member', 'blank', 'wrong-school']) {
+      await expect(helpers.getActiveSchoolMembership('school-1', uid)).resolves.toBeNull();
+      await expect(helpers.assertActiveSchoolMember('school-1', uid)).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
+      await expect(helpers.assertSchoolAdminOrEditor('school-1', uid)).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
+      await expect(helpers.assertSchoolAdmin('school-1', uid)).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
+      await expect(helpers.assertServiceRole('school-1', uid, 'orders')).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
+    }
+    await expect(helpers.assertActiveSchoolMember('school-1', 'active')).resolves.toMatchObject({
+      status: 'active',
     });
   });
 

@@ -24,13 +24,6 @@ export type TranslationKeys = {
     copy: string;
     more: string;
   };
-  tabs: {
-    home: string;
-    map: string;
-    announcements: string;
-    cafeteria: string;
-    me: string;
-  };
   home: {
     greeting: string;
     todaySchedule: string;
@@ -90,13 +83,6 @@ const translations: Translations = {
       copy: '複製',
       more: '更多',
     },
-    tabs: {
-      home: '首頁',
-      map: '校園地圖',
-      announcements: '公告',
-      cafeteria: '餐廳',
-      me: '我的',
-    },
     home: {
       greeting: '你好',
       todaySchedule: '今日課表',
@@ -151,13 +137,6 @@ const translations: Translations = {
       share: '分享',
       copy: '复制',
       more: '更多',
-    },
-    tabs: {
-      home: '首页',
-      map: '校园地图',
-      announcements: '公告',
-      cafeteria: '餐厅',
-      me: '我的',
     },
     home: {
       greeting: '你好',
@@ -214,13 +193,6 @@ const translations: Translations = {
       copy: 'Copy',
       more: 'More',
     },
-    tabs: {
-      home: 'Home',
-      map: 'Campus Map',
-      announcements: 'Announcements',
-      cafeteria: 'Cafeteria',
-      me: 'Me',
-    },
     home: {
       greeting: 'Hello',
       todaySchedule: "Today's Schedule",
@@ -276,13 +248,6 @@ const translations: Translations = {
       copy: 'コピー',
       more: 'もっと見る',
     },
-    tabs: {
-      home: 'ホーム',
-      map: 'キャンパスマップ',
-      announcements: 'お知らせ',
-      cafeteria: '食堂',
-      me: 'マイページ',
-    },
     home: {
       greeting: 'こんにちは',
       todaySchedule: '今日の時間割',
@@ -337,13 +302,6 @@ const translations: Translations = {
       share: '공유',
       copy: '복사',
       more: '더 보기',
-    },
-    tabs: {
-      home: '홈',
-      map: '캠퍼스 지도',
-      announcements: '공지사항',
-      cafeteria: '식당',
-      me: '마이페이지',
     },
     home: {
       greeting: '안녕하세요',

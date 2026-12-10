@@ -27,11 +27,19 @@ import {
 } from '../firebase';
 import { findSchoolById, resolveSchoolByEmail } from '@campus/shared/src/schools';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { activeSchoolMembershipRole, isActiveSchoolMembership } from '@campus/shared/src/schoolMembership';
 import { getPostLoginContext } from '../data/postLoginDataRouter';
 import { clearAllCache } from '../data/cachedSource';
 import { clearAllOfflineData, getOfflineQueue } from '../services/offline';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { getCachedPushToken, removePushTokenFromFirestore } from '../services/notifications';
+import {
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE,
+  registerAccountSwitchCleanup,
+  type NextSchoolAccount,
+} from '../services/accountSwitch';
+import { registerProfileRefreshHandler } from '../services/profileRefreshRequests';
 import { clearMockAuthSession, loadMockAuthSession } from '../services/mockAuth';
 import { clearUserScopedStorage } from '../services/scopedStorage';
 import { puCacheClearAll } from '../data/puDataCache';
@@ -275,13 +283,9 @@ async function loadCoreProfile(u: User | null): Promise<UserProfile | null> {
       const membershipData = membershipSnap?.exists()
         ? (membershipSnap.data() as Record<string, unknown>)
         : null;
-      const hasActiveMembership =
-        membershipData?.status === 'active' &&
-        (membershipData.schoolId == null || membershipData.schoolId === schoolId);
-      schoolMembershipRole =
-        hasActiveMembership && typeof membershipData?.role === 'string'
-          ? membershipData.role
-          : null;
+      // 與 Firestore 規則、Web、functions 同一條規則：沒有 status 的舊資料也視為無效。
+      const hasActiveMembership = isActiveSchoolMembership(membershipData, schoolId);
+      schoolMembershipRole = activeSchoolMembershipRole(membershipData, schoolId);
       schoolMembershipSchoolId = hasActiveMembership ? schoolId : null;
 
       // Try to load service roles
@@ -342,6 +346,7 @@ async function loadCoreProfile(u: User | null): Promise<UserProfile | null> {
       serviceRoles,
       merchantAssignments: [],
       merchantAssignmentsError: null,
+      // 門市指派由 hydrateMerchantAssignments 補上；補上前不能當成「沒有門市」。
       merchantAssignmentsLoading: true,
     };
   } catch (error) {
@@ -515,6 +520,26 @@ function toMockFirebaseUser(session: { uid: string; email: string; displayName: 
     providerData: [],
     refreshToken: 'mock-refresh-token',
   } as User;
+}
+
+/**
+ * 這次學校登入是否會換成另一個帳號。
+ * 只知道登入帳號（混合登入）時：已有 Firebase 帳號一定要先清理，因為混合登入會改用本機帳號；
+ * 只有本機帳號時，同一個登入帳號重新登入不必清理。
+ */
+function needsAccountSwitchCleanup(
+  next: NextSchoolAccount,
+  firebaseUid: string | null,
+  mockSession: { uid: string; loginAccount?: string | null } | null,
+): boolean {
+  const currentUids = [firebaseUid, mockSession?.uid ?? null].filter(
+    (uid): uid is string => Boolean(uid),
+  );
+  if (currentUids.length === 0) return false;
+  if ('uid' in next) return currentUids.some((uid) => uid !== next.uid);
+  if (firebaseUid) return true;
+  const account = next.loginAccount.trim().toLowerCase();
+  return mockSession?.loginAccount?.trim().toLowerCase() !== account;
 }
 
 export function AuthProvider(props: { children: React.ReactNode }) {
@@ -850,6 +875,8 @@ export function AuthProvider(props: { children: React.ReactNode }) {
         if (isCurrent()) {
           console.error('[auth] onAuthStateChanged profile load failed:', e);
           setError(loadFailureCopy(e));
+          // 仍是已登入的學校帳號，只是讀不到資料（常見於離線冷啟動）；
+          // 保留這個狀態，讓畫面說明並提供重試，而不是當成訪客。
           setProfileFailure({ uid: u.uid, message: loadFailureCopy(e) });
           setProfile(null);
           setLoading(false);
@@ -1103,6 +1130,39 @@ export function AuthProvider(props: { children: React.ReactNode }) {
 
     return performSignOut();
   }, [handleSignOut]);
+
+  // 登入服務完成後要求重新讀取資料；登入畫面可能已隨導覽切換卸載，不能由畫面負責。
+  useEffect(() => registerProfileRefreshHandler(refreshProfile), [refreshProfile]);
+
+  const handleSignOutRef = useRef(handleSignOut);
+  handleSignOutRef.current = handleSignOut;
+  // 在學校登入交換新帳號身分前，對上一個帳號執行與登出相同的清理。
+  useEffect(
+    () =>
+      registerAccountSwitchCleanup(async (next) => {
+        const firebaseUid = hasUsableFirebaseConfig()
+          ? getAuthInstance().currentUser?.uid ?? null
+          : null;
+        const mockSession = await loadMockAuthSession().catch(() => null);
+        if (!needsAccountSwitchCleanup(next, firebaseUid, mockSession)) return false;
+        // 登出會清掉離線佇列；一般登出會先詢問，換帳號時不默默丟掉上一個帳號的資料。
+        if ((await getOfflineQueue()).length > 0) {
+          throw Object.assign(new Error(ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE), {
+            code: ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+          });
+        }
+        const result = await handleSignOutRef.current(firebaseUid ?? undefined);
+        if (!result.success) throw new Error('上一個帳號正在登出，請稍後再登入。');
+        if (result.hadCleanupErrors) {
+          const { Alert } = require('react-native');
+          Alert.alert('已登出上一個帳號', '部分本機通知或快取未能完整清理。請檢查這台手機的通知設定，以免收到舊帳號提醒。', [
+            { text: '好', style: 'default' },
+          ]);
+        }
+        return true;
+      }),
+    [],
+  );
 
   const clearTokenError = useCallback(() => {
     setTokenError(null);

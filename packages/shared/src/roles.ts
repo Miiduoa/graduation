@@ -8,6 +8,9 @@
  *   - apps/web/src/app/lms-admin/role-matrix CourseRoleKey（4 種）
  *   - apps/mobile/src/services/permissions RoleGroup（6 種）
  *
+ * App 的帳號角色（AppRole／UserRole）已改由下方 `ProfileRole` 推導；
+ * App 的權限群組（RoleGroup）也由它推導，不再另寫一份列舉。
+ *
  * 這個檔案是新的唯一權威。其他檔案應該逐步遷移過來，並以 `toCampusRole()` /
  * `toCourseRole()` 做雙向映射，避免欄位寫入 / 讀取對不上導致按鈕看似可點
  * 但 silently no-op（這正是「點了沒反應」的常見根因之一）。

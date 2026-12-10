@@ -28,6 +28,7 @@ import {
   type MapCoordinate,
   type MapLocation,
 } from './mapService';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './map.module.css';
 import { PublicNavigationTask, type PublicTaskPort } from './PublicNavigationTask';
 import {
@@ -563,7 +564,7 @@ function MapContent({
 
   async function clearDeviceFavorites() {
     if (!platformAccountId || writing.current) return;
-    if (!window.confirm(`清除此 Google 帳號在這個瀏覽器的${schoolName ?? '本校'}地點收藏？`)) return;
+    if (!window.confirm(`清除此 ${ACCOUNT_TERMS.platformAccount}在這個瀏覽器的${schoolName ?? '本校'}地點收藏？`)) return;
     writing.current = true;
     setPending('clear');
     setNotice('');
@@ -1167,13 +1168,13 @@ function MapContent({
           </h2>
           {!canFavorite && !authLoading && (
             <Link href={platformLoginHref} aria-describedby={loginDiscardsRoute ? loginRouteNoteId : undefined}>
-              用 Google 帳號收藏
+              用 {ACCOUNT_TERMS.platformAccount}收藏
             </Link>
           )}
         </div>
         {!canFavorite && !authLoading && (
           <p className={styles.note}>
-            地圖與導航不需登入；登入 Google 後可在此裝置收藏地點。
+            地圖與導航不需登入；登入 {ACCOUNT_TERMS.platformAccount}後可在此裝置收藏地點。
             {' '}<Link href={schoolLoginHref} aria-describedby={loginDiscardsRoute ? loginRouteNoteId : undefined}>
               查看學校帳號的既有收藏
             </Link>
@@ -1186,7 +1187,7 @@ function MapContent({
         )}
         {platformAccountId && (
           <div className={styles.note}>
-            <p>Google 帳號的地點收藏保存在此裝置的瀏覽器，依帳號與學校分開；換裝置不會自動同步。</p>
+            <p>{ACCOUNT_TERMS.platformAccount}的地點收藏保存在此裝置的瀏覽器，依帳號與學校分開。</p>
             {(favorites.ids.size > 0 || favorites.status === 'error') && (
               <button className="btn" disabled={Boolean(pending)} onClick={() => void clearDeviceFavorites()}>
                 清除此裝置的本校收藏

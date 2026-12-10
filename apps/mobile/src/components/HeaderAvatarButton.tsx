@@ -1,8 +1,7 @@
 /**
  * HeaderAvatarButton — 在各 Tab 主畫面左上角顯示的頭像按鈕
  * ═══════════════════════════════════════════════════════════════════════
- * 點擊 → 開啟 HeaderDrawer
- * 替代原本「我的」Tab 的功能入口。
+ * 點擊 → 學校殼層開啟 HeaderDrawer；公開殼層沒有抽屜，改切到「我的」分頁（帳號與登入）。
  */
 import React from 'react';
 import { Pressable, View, Text } from 'react-native';
@@ -10,7 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
 import { useOptionalNotifications } from '../state/notifications';
-import { headerDrawer } from './HeaderDrawer';
+import { headerDrawer, useHeaderDrawerAvailable } from './HeaderDrawer';
+import { isPublicNavigationReady, publicNavigationRef } from '../app/publicNavigation';
 import { theme } from '../ui/theme';
 
 export interface HeaderAvatarButtonProps {
@@ -21,6 +21,15 @@ export function HeaderAvatarButton({ size = 36 }: HeaderAvatarButtonProps) {
   useThemeVersion();
   const auth = useAuth();
   const notifs = useOptionalNotifications();
+  const drawerAvailable = useHeaderDrawerAvailable();
+  const onPress = () => {
+    if (drawerAvailable) headerDrawer.open();
+    else if (
+      isPublicNavigationReady() &&
+      publicNavigationRef.getRootState()?.routeNames.includes('PublicMe')
+    )
+      publicNavigationRef.navigate('PublicMe');
+  };
   const initial = (auth.profile?.displayName ?? auth.user?.email ?? '訪')
     .trim()
     .charAt(0)
@@ -29,10 +38,10 @@ export function HeaderAvatarButton({ size = 36 }: HeaderAvatarButtonProps) {
   return (
     <Pressable
       testID="header-avatar-button"
-      onPress={() => headerDrawer.open()}
+      onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"
-      accessibilityLabel="開啟個人選單"
+      accessibilityLabel={drawerAvailable ? '開啟個人選單' : '前往我的'}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
       })}

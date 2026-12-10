@@ -79,7 +79,14 @@ it('lists only non-student course roles and keeps merchant lines separate', asyn
   );
   expect(identity.applications).toEqual({
     status: 'ok',
-    items: [{ brand: '林家麵', progress: '審核中' }],
+    items: [
+      {
+        id: 'school-one:fma_11111111-1111-4111-8111-111111111111',
+        brand: '林家麵',
+        location: '第二門市',
+        progress: '審核中',
+      },
+    ],
   });
   expect(identity.merchantNextStep?.section).toBe('locations');
   expect(identity.stores.status === 'ok' && identity.stores.items[0]).toMatchObject({

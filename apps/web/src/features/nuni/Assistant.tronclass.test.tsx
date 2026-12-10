@@ -6,6 +6,7 @@ import type { TronClassPreparation } from '@/lib/tronClassIntegrationTypes';
 import { Assistant } from './Assistant';
 
 const state = vi.hoisted(() => ({ context: 'a'.repeat(43), accountId: 'alice', school: 'pu' }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: { context: state.context, platformAccountId: state.accountId } }),
