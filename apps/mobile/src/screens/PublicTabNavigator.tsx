@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { UNIFIED_TABS } from '../services/permissions';
-import { tabsWithMessages } from '../app/tabsWithMessages';
 import {
   publicTabForShellTab,
   shellTabForPublicTab,
@@ -16,7 +15,7 @@ import { PreAuthStack } from './PreAuthStack';
 const Tab = createBottomTabNavigator<PublicTabParamList, undefined>();
 
 /** 與學校殼層同一組分頁名稱與圖示；公開殼層不分角色，也不顯示學校訊息未讀數。 */
-const PUBLIC_SHELL_TABS = tabsWithMessages(UNIFIED_TABS);
+const PUBLIC_SHELL_TABS = UNIFIED_TABS;
 
 function PublicTabBar(props: BottomTabBarProps) {
   return (
@@ -38,15 +37,12 @@ function PublicExploreStack() {
 function PublicLearnStack() {
   return <PreAuthStack initialRouteName="PublicLearnHome" />;
 }
-function PublicConnectStack() {
-  return <PreAuthStack initialRouteName="PublicConnectHome" />;
-}
 function PublicMeStack() {
   return <PreAuthStack initialRouteName="LoginLanding" />;
 }
 
 /**
- * 訪客與只登入 nuni 帳號時的五分頁殼層：今天｜探索｜課務｜交流｜我的。
+ * 訪客與只登入 nuni 帳號時的四分頁殼層：今天｜助理｜課務｜我的。
  * 學校 session 就緒時 App 改掛學校殼層（SchoolSessionBoundary 守門不變），
  * 兩個殼層之間以 ShellTabMemory 保留目前分頁。
  */
@@ -70,7 +66,6 @@ export function PublicTabNavigator() {
       <Tab.Screen name="PublicToday" component={PublicTodayStack} />
       <Tab.Screen name="PublicExplore" component={PublicExploreStack} />
       <Tab.Screen name="PublicLearn" component={PublicLearnStack} />
-      <Tab.Screen name="PublicConnect" component={PublicConnectStack} />
       <Tab.Screen name="PublicMe" component={PublicMeStack} />
     </Tab.Navigator>
   );

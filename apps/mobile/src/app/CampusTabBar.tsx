@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import {
   BottomTabBarHeightCallbackContext,
@@ -18,9 +18,24 @@ import { motionDuration, motionEasing, motionSpring } from '../ui/motion/tokens'
 import { theme } from '../ui/theme';
 import { useTabLabel } from '../i18n';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { tabsWithMessages } from './tabsWithMessages';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
+
+/** First screen of each tab stack. Used when the tab has never opened its home. */
+export function homeScreenForTab(tab: string): string | undefined {
+  switch (tab) {
+    case 'Today':
+      return 'TodayHome';
+    case '助理':
+      return 'AIChat';
+    case '學習':
+      return 'LearnHome';
+    case '我的':
+      return 'MeHome';
+    default:
+      return undefined;
+  }
+}
 
 /** Chrome text grows with the system size up to 1.3× so the bar never covers content. */
 const CHROME_MAX_FONT_SCALE = 1.3;
@@ -29,7 +44,7 @@ const INDICATOR_WIDTH = 24;
 type TabLayout = { x: number; width: number };
 
 /**
- * App bottom navigation (今天｜探索｜課務｜交流｜我的).
+ * App bottom navigation (今天｜助理｜課務｜我的).
  *
  * - The bar sits in normal layout flow under the tab scenes, so a taller bar (large
  *   text, home indicator) shortens the scene instead of covering its last rows.
@@ -38,12 +53,13 @@ type TabLayout = { x: number; width: number };
  * - The selected tab shows a filled icon, the accent colour and the indicator; the
  *   label keeps one weight so the row never shifts.
  * - A selection haptic plays only when the selected tab actually changes.
+ * - 訊息收進「我的」後，私訊未讀徽章改顯示在「我的」分頁上。
  */
 export function CampusTabBar(props: BottomTabBarProps) {
   const permissions = usePermissions();
-  // 交流 Tab 的未讀徽章：即時訂閱自己的私訊未讀數
+  // 「我的」內的訊息未讀徽章：即時訂閱自己的私訊未讀數
   const unreadMessages = useUnreadMessagingCount();
-  const tabs = useMemo(() => tabsWithMessages(permissions.tabs), [permissions.tabs]);
+  const tabs = permissions.tabs;
   return <CampusTabBarView {...props} tabs={tabs} unreadMessages={unreadMessages} />;
 }
 
@@ -109,8 +125,8 @@ export function CampusTabBarView({
     const focused = route.key === focusedKey;
     const config = tabs.find((tab) => tab.key === route.name);
     const label = tabLabel(config?.label ?? route.name);
-    const isMessages = route.name === '訊息';
-    const showUnreadBadge = isMessages && unreadMessages > 0;
+    const isMe = route.name === '我的';
+    const showUnreadBadge = isMe && unreadMessages > 0;
     const color = focused ? theme.colors.accent : theme.colors.textSecondary;
 
     return (
@@ -133,10 +149,18 @@ export function CampusTabBarView({
             target: route.key,
             canPreventDefault: true,
           });
-          if (!focused && !event.defaultPrevented) {
-            haptics.selection();
-            navigation.navigate(route.name);
+          if (focused || event.defaultPrevented) return;
+          haptics.selection();
+          // Nested 校園／訊息 stacks must not steal a first visit to the tab home.
+          // After explore deep links, navigate('我的') otherwise opens Inbox.
+          const home = homeScreenForTab(route.name);
+          const stackRoutes = state.routes.find((item) => item.key === route.key)?.state?.routes;
+          const openedHome = !home || stackRoutes?.some((item) => item.name === home);
+          if (home && !openedHome) {
+            navigation.navigate(route.name, { screen: home });
+            return;
           }
+          navigation.navigate(route.name);
         }}
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
         style={styles.item}
@@ -150,7 +174,7 @@ export function CampusTabBarView({
               active={focused}
               color={color}
             />
-            {isMessages ? (
+            {isMe ? (
               <UnreadBadge count={unreadMessages} reducedMotion={reducedMotion} />
             ) : null}
           </View>

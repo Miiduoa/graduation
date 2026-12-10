@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import {
   createNavigationContainerRef,
@@ -182,6 +182,13 @@ function focusedTab(navigation: Ref) {
   return root.routes[root.index];
 }
 
+function deepLeafName(state: { routes?: Array<{ name: string; state?: { routes?: Array<{ name: string; state?: unknown }> } }> } | undefined): string | undefined {
+  const routes = state?.routes;
+  if (!routes?.length) return undefined;
+  const last = routes[routes.length - 1];
+  return last.state ? deepLeafName(last.state as typeof state) : last.name;
+}
+
 function renderShell(options: { linking?: boolean } = {}) {
   const navigation = createNavigationContainerRef<PublicTabParamList>();
   const onUnhandledAction = jest.fn();
@@ -197,12 +204,12 @@ function renderShell(options: { linking?: boolean } = {}) {
   return { view, navigation, onUnhandledAction };
 }
 
-test('訪客開啟 App 是與學校殼層同名同序的五分頁，從「今天」開始', async () => {
+test('訪客開啟 App 是與學校殼層同名同序的四分頁，從「今天」開始', async () => {
   const { view, navigation } = renderShell();
   await view.findByTestId('public-today');
   const labels = view.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel);
-  expect(labels).toEqual(['今天', '探索', '課務', '交流', '我的']);
-  for (const tab of ['Today', '校園', '學習', '訊息', '我的']) {
+  expect(labels).toEqual(['今天', '助理', '課務', '我的']);
+  for (const tab of ['Today', '助理', '學習', '我的']) {
     expect(view.getByTestId(`public-tab-${tab}`)).toBeTruthy();
     // 學校殼層專用的分頁 testID 只在學校連線就緒後出現。
     expect(view.queryByTestId(`tab-${tab}`)).toBeNull();
@@ -227,17 +234,12 @@ test('每個分頁顯示能用的公開內容，需要學校的分頁改顯示�
   expect(within(learn).getByTestId('school-connection-card')).toBeTruthy();
   expect(within(learn).getByText('學校課表、成績、學業總覽與校內課程群組需要連接學校帳號後才能使用。nuni 帳號與公開服務不受影響。')).toBeTruthy();
 
-  fireEvent.press(view.getByTestId('public-tab-訊息'));
-  const connect = await view.findByTestId('public-connect');
-  expect(within(connect).getByTestId('public-connect-board')).toBeTruthy();
-  expect(within(connect).getByTestId('public-connect-dms')).toBeTruthy();
-
   fireEvent.press(view.getByTestId('public-tab-我的'));
   const me = await view.findByTestId('login-landing');
   expect(within(me).getByTestId('login-start')).toBeTruthy();
   expect(within(me).getByTestId('school-login-start')).toBeTruthy();
 
-  fireEvent.press(view.getByTestId('public-tab-校園'));
+  fireEvent.press(view.getByTestId('public-tab-助理'));
   await view.findByTestId('explore-screen');
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
   expect(onUnhandledAction).not.toHaveBeenCalled();
@@ -323,8 +325,8 @@ test('公開分頁列不訂閱學校訊息未讀數，即使 Firebase 仍有過�
   };
   const { view } = renderShell();
   await view.findByTestId('public-today');
-  fireEvent.press(view.getByTestId('public-tab-訊息'));
-  await view.findByTestId('public-connect');
+  fireEvent.press(view.getByTestId('public-tab-我的'));
+  await view.findByTestId('login-landing');
   expect(useUnreadMessagingCount).not.toHaveBeenCalled();
   expect(view.queryByLabelText(/未讀訊息/)).toBeNull();
 });
@@ -344,6 +346,7 @@ const PUBLIC_PATHS = [
   'platform-lost-found/plf_1',
   'school-info',
   'bus',
+  'assistant',
   'course-catalog',
   'tronclass',
   'demo/oral-exam',
@@ -367,16 +370,16 @@ test.each(PUBLIC_PATHS)('公開連結 %s 開在與學校殼層相同的分頁與
   if (school) {
     const schoolTab = school.routes[0];
     expect(tab?.name).toBe(publicTabForShellTab(schoolTab.name as keyof RootTabParamList));
-    const schoolStack = schoolTab.state;
-    expect(leaf?.name).toBe(schoolStack?.routes[schoolStack.routes.length - 1].name);
+    const schoolLeaf = deepLeafName(school);
+    // 訪客地圖仍用公開 Map 路由，學校殼層改開 MapV2。
+    if (schoolLeaf === 'MapV2') expect(leaf?.name).toBe('Map');
+    else expect(leaf?.name).toBe(schoolLeaf);
   }
 });
 
 test.each([
   ['home', 'PublicToday', ['PublicTodayHome']],
-  ['staff', 'PublicToday', ['PublicTodayHome']],
   ['learn', 'PublicLearn', ['PublicLearnHome']],
-  ['inbox', 'PublicConnect', ['PublicConnectHome']],
   ['profile', 'PublicMe', ['LoginLanding']],
 ] as const)('學校分頁首頁連結 %s 開啟同一分頁的公開首頁', (path, tab, routes) => {
   const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
@@ -387,10 +390,11 @@ test.each([
 test.each([
   ['grades', 'PublicLearn', '成績'],
   ['course-hub?groupId=g-secret', 'PublicLearn', '課程工作區'],
-  ['group/g-secret/assignment/a-secret', 'PublicConnect', '作業'],
-  ['chat/peer-secret', 'PublicConnect', '對話'],
+  ['group/g-secret/assignment/a-secret', 'PublicMe', '作業'],
+  ['chat/peer-secret', 'PublicMe', '對話'],
   // Maestro 02 登出後以舊群組連結驗證私有路由邊界。
-  ['groups', 'PublicConnect', '群組'],
+  ['groups', 'PublicMe', '群組'],
+  ['inbox', 'PublicMe', '訊息'],
   ['cafeteria', 'PublicExplore', '校園餐廳'],
   ['settings', 'PublicMe', '設定'],
   ['calendar', 'PublicToday', '校園行事曆'],
@@ -418,7 +422,7 @@ test('冷啟動學校成績連結：公開殼層在課務分頁說明需要學�
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
-test('登出後在「我的」收到舊群組連結：切到交流分頁說明需要學校連線，不帶群組內容', async () => {
+test('登出後在「我的」收到舊群組連結：留在我的分頁說明需要學校連線，不帶群組內容', async () => {
   const { view, navigation, onUnhandledAction } = renderShell({ linking: true });
   await view.findByTestId('public-today');
   fireEvent.press(view.getByTestId('public-tab-我的'));
@@ -427,7 +431,7 @@ test('登出後在「我的」收到舊群組連結：切到交流分頁說明�
   act(() => mockLinkListener?.({ url: 'campus://group/g-secret/assignments' }));
   const screen = await view.findByTestId('school-connection-required');
   expect(within(screen).getByText('群組作業需要連接學校帳號後才能使用。nuni 帳號與公開服務不受影響。')).toBeTruthy();
-  expect(focusedTab(navigation).name).toBe('PublicConnect');
+  expect(focusedTab(navigation).name).toBe('PublicMe');
   expect(navigation.getCurrentRoute()).toMatchObject({ name: 'SchoolConnection', params: { feature: '群組作業' } });
   expect(JSON.stringify(navigation.getRootState())).not.toContain('g-secret');
   expect(view.queryByText(/群組加入碼/)).toBeNull();
@@ -487,7 +491,7 @@ function SchoolTabScreen({ route }: { route: { name: string } }) {
 }
 type ContainerState = NavigationState | PartialState<NavigationState> | undefined;
 const schoolTabOf = (name: string | undefined) =>
-  (['Today', '校園', '學習', '訊息', '我的'] as const).find((tab) => tab === name) ?? null;
+  (['Today', '助理', '學習', '我的'] as const).find((tab) => tab === name) ?? null;
 const schoolNavigation = createNavigationContainerRef<RootTabParamList>();
 function SchoolShell() {
   const memory = useShellTabMemory();
@@ -500,9 +504,8 @@ function SchoolShell() {
     >
       <SchoolTabs.Navigator id={undefined} initialRouteName={initialTab} screenOptions={{ headerShown: false }}>
         <SchoolTabs.Screen name="Today" component={SchoolTabScreen} />
-        <SchoolTabs.Screen name="校園" component={SchoolTabScreen} />
+        <SchoolTabs.Screen name="助理" component={SchoolTabScreen} />
         <SchoolTabs.Screen name="學習" component={SchoolTabScreen} />
-        <SchoolTabs.Screen name="訊息" component={SchoolTabScreen} />
         <SchoolTabs.Screen name="我的" component={SchoolTabScreen} />
       </SchoolTabs.Navigator>
     </NavigationContainer>
@@ -566,7 +569,7 @@ test('學校連線就緒或過期時，兩個殼層之間保留目前分頁，�
 });
 
 test('公開分頁與學校分頁一一對應', () => {
-  expect(PUBLIC_TABS.map((tab) => tab.shellTab)).toEqual(['Today', '校園', '學習', '訊息', '我的']);
+  expect(PUBLIC_TABS.map((tab) => tab.shellTab)).toEqual(['Today', '助理', '學習', '我的']);
   for (const tab of PUBLIC_TABS) {
     expect(publicTabForShellTab(tab.shellTab)).toBe(tab.name);
     expect(shellTabForPublicTab(tab.name)).toBe(tab.shellTab);
@@ -593,4 +596,31 @@ test('未選校仍可開啟裝置與語言設定並返回首頁', async () => {
   expect(await view.findByTestId('public-today-settings')).toBeTruthy();
   expect(mockSetSelection).not.toHaveBeenCalled();
   expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('四分頁訪客從今天開啟平台交流並返回，不需要先選校', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  try {
+    fireEvent.press(await view.findByTestId('public-today-community'));
+    const connect = await view.findByTestId('public-connect');
+    expect(navigation.getCurrentRoute()?.name).toBe('PublicConnectHome');
+    expect(view.queryByTestId('school-picker-search')).toBeNull();
+    fireEvent.press(within(connect).getByTestId('public-connect-board'));
+    fireEvent.press(within(connect).getByTestId('public-connect-dms'));
+    fireEvent.press(within(connect).getByTestId('public-connect-notifications'));
+    expect(openUrl.mock.calls).toEqual([
+      ['https://nuni.tw/connect'],
+      ['https://nuni.tw/dms?inbox=platform'],
+      ['https://nuni.tw/messages?inbox=platform'],
+    ]);
+    act(() => navigation.goBack());
+    expect(await view.findByTestId('public-today-community')).toBeTruthy();
+    expect(mockSetSelection).not.toHaveBeenCalled();
+    expect(useUnreadMessagingCount).not.toHaveBeenCalled();
+    expect(onUnhandledAction).not.toHaveBeenCalled();
+  } finally {
+    openUrl.mockRestore();
+  }
 });

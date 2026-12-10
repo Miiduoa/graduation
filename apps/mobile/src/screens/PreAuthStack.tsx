@@ -109,7 +109,7 @@ function PublicSchoolRoute({
 /**
  * 平台帳號與學校帳號各自驗證，與 MeStack 共用同一入口。
  *
- * 公開殼層的五個分頁都用這個堆疊，只有首頁不同（見 PublicTabNavigator）；每個分頁都註冊全部公開頁面，
+ * 公開殼層的四個分頁都用這個堆疊，只有首頁不同（見 PublicTabNavigator）；每個分頁都註冊全部公開頁面，
  * 所以既有畫面裡的 navigate('Map') 等導覽在任何分頁都留在原分頁內。預設首頁 LoginLanding 是「我的」。
  */
 export function PreAuthStack({
@@ -154,7 +154,11 @@ export function PreAuthStack({
       <Stack.Screen name="DeviceSettings" getComponent={() => require('./DeviceSettingsScreen').DeviceSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="LanguageSettings" getComponent={() => require('./LanguageSettingsScreen').LanguageSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
-      <Stack.Screen name="PublicConnectHome" component={PublicConnectHomeScreen} options={{ headerShown: false, title: '交流' }} />
+      <Stack.Screen
+        name="PublicConnectHome"
+        component={PublicConnectHomeScreen}
+        options={({ route, navigation }) => ({ title: '', headerShown: !isStackRoot(navigation, route.key) })}
+      />
       <Stack.Screen name="SchoolConnection" component={SchoolConnectionScreen} options={{ title: '需要學校連線' }} />
       {/* 「探索」分頁的首頁與學校殼層一樣自帶標題；從其他頁面開啟時沿用原生標題列與返回。 */}
       <Stack.Screen
@@ -168,6 +172,8 @@ export function PreAuthStack({
         getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
         options={{ title: '校園助理', headerShown: false }}
       />
+      {/* 未登入訪客的公開地圖：MapV2 的同一元件在登入後堆疊；訪客堆疊保留 Map 路由
+          作為唯一公開地圖入口（2026-12 第二階段僅移除登入後堆疊內重複的 Map 舊路由）。 */}
       <Stack.Screen name="Map" component={GoogleMapsLikeScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="Library"

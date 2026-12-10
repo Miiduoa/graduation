@@ -29,8 +29,8 @@ beforeEach(() => {
   jest.resetAllMocks();
   global.fetch = mockFetch;
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-3b' });
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-3b');
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'llama-3.2-3b' });
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.2-3b');
   jest.mocked(localLLM.generate).mockResolvedValue({
     content: output,
     finishReason: 'stop',
@@ -169,8 +169,10 @@ test('unsupported native runtime uses the rule parser after cloud quota exhausti
   expect(result.issues.some((issue) => issue.message.includes('目前使用一般規則'))).toBe(true);
 });
 
-test('small Qwen model reserves space for the prompt and caps output at 512 tokens', async () => {
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-0.5b');
+test('small local model reserves space for the prompt and caps output at 512 tokens', async () => {
+  // 小模型同時是偏好模型與記憶體內模型（兩者不一致時會改走一般規則，見 personalImportAi.test.ts）。
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'smollm2-1.7b' });
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('smollm2-1.7b');
   const result = await runMobilePersonalImportAi(text, options, new AbortController().signal);
   expect(result.rows).toHaveLength(1);
   expect(localLLM.generate).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 512 }));

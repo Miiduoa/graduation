@@ -52,6 +52,7 @@ import {
   TimetableLocalReadError,
   createCourseAppeal,
   createServerShare,
+  listTeacherAppeals,
   loadAppealTeacherStatus,
   loadFriendTimetable,
   loadPersonalTimetable,
@@ -829,4 +830,39 @@ it('never displays an unmarked cached share after the server reports revocation'
   firestore.getDoc.mockResolvedValueOnce(cloudSnap({ meta: { email: 'private@example.test' } }));
   fetchMock.mockResolvedValueOnce(Response.json({ code: 'revoked' }, { status: 410 }));
   await expect(loadSharedTimetable('old-token')).rejects.toThrow('revoked');
+});
+
+it('lists teacher appeals through the same-origin /api/fn route', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      result: { courses: null, rows: [{ id: 'appeal-1', courseName: '資料庫', title: '申訴' }] },
+    }),
+  });
+  await expect(listTeacherAppeals('pu')).resolves.toEqual({
+    courses: null,
+    rows: [{ id: 'appeal-1', courseName: '資料庫', title: '申訴' }],
+  });
+  expect(fetchMock).toHaveBeenCalledWith('/api/fn/listTeacherAppeals', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer id-token' },
+    body: JSON.stringify({ data: { schoolId: 'pu' } }),
+    cache: 'no-store',
+  });
+  expect(httpsCallable).not.toHaveBeenCalled();
+});
+
+it('maps hosted teacher-appeals permission errors to callable codes', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 403,
+    json: async () => ({
+      error: { status: 'PERMISSION_DENIED', message: '不是這間學校的有效成員。' },
+    }),
+  });
+  await expect(listTeacherAppeals('pu')).rejects.toMatchObject({
+    code: 'functions/permission-denied',
+    message: '不是這間學校的有效成員。',
+  });
 });

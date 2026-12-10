@@ -22,7 +22,7 @@ function phiChat(messages: readonly LocalPromptMessage[]): string {
   return result + '<|assistant|>\n';
 }
 
-/** Mistral v0.3 uses tokenizer V3 ([INST]), not Qwen's ChatML. */
+/** Mistral v0.3 uses tokenizer V3 ([INST]), not ChatML. */
 function mistralChat(messages: readonly LocalPromptMessage[]): string {
   const system = messages
     .filter((message) => message.role === 'system')
@@ -48,16 +48,28 @@ function mistralChat(messages: readonly LocalPromptMessage[]): string {
   return result;
 }
 
-function chatML(messages: readonly LocalPromptMessage[], qwen3: boolean): string {
-  const lastUser = messages.map((message) => message.role).lastIndexOf('user');
+/** Llama 3 uses its own header format (<|start_header_id|>), not ChatML. */
+function llamaChat(messages: readonly LocalPromptMessage[]): string {
+  let result = '<|begin_of_text|>';
+  for (const message of messages) {
+    const role = message.role === 'tool' ? 'user' : message.role;
+    const content =
+      message.role === 'tool'
+        ? `[工具 ${message.name || 'unknown'} 回傳]\n${message.content}`
+        : message.content;
+    result += `<|start_header_id|>${role}<|end_header_id|>\n\n${content}<|eot_id|>`;
+  }
+  return result + '<|start_header_id|>assistant<|end_header_id|>\n\n';
+}
+
+function chatML(messages: readonly LocalPromptMessage[]): string {
   let result = '';
-  for (const [index, message] of messages.entries()) {
+  for (const message of messages) {
     if (message.role === 'tool') {
       result += `<|im_start|>tool\nName: ${message.name || 'unknown'}\nResult: ${message.content}<|im_end|>\n`;
       continue;
     }
-    const noThink = qwen3 && message.role === 'user' && index === lastUser ? '\n/no_think' : '';
-    result += `<|im_start|>${message.role}\n${message.content}${noThink}<|im_end|>\n`;
+    result += `<|im_start|>${message.role}\n${message.content}<|im_end|>\n`;
   }
   return result + '<|im_start|>assistant\n';
 }
@@ -72,8 +84,11 @@ export function formatLocalModelChat(
       return mistralChat(messages);
     case 'phi-3.5-mini':
       return phiChat(messages);
+    case 'llama-3.2-3b':
+    case 'llama-3.1-8b':
+      return llamaChat(messages);
     default:
-      return chatML(messages, modelId?.startsWith('qwen3-') === true);
+      return chatML(messages);
   }
 }
 
@@ -83,6 +98,9 @@ export function defaultLocalStopSequences(modelId: string | null | undefined): s
       return ['</s>', '[INST]'];
     case 'phi-3.5-mini':
       return ['<|end|>', '<|endoftext|>', '<|user|>'];
+    case 'llama-3.2-3b':
+    case 'llama-3.1-8b':
+      return ['<|eot_id|>', '<|end_of_text|>'];
     default:
       return ['<|im_end|>', '<|im_start|>'];
   }

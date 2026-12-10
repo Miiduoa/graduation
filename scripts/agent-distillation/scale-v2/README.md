@@ -1,6 +1,6 @@
-# nuni 第二輪：Qwen3-0.6B 原生工具呼叫 LoRA
+# nuni 第二輪：SmolLM2-1.7B-Instruct 原生工具呼叫 LoRA
 
-本目錄提供可重現的 **Qwen3-0.6B 預訓練模型 CPU LoRA 流程**：固定基底與 tokenizer、匯出凍結資料、檢查完整 token 序列、更新 adapter、按 validation 選擇 checkpoint，再用相同基底與真正載入的候選權重比較下一步工具決策。候選不會自動替換正式 Web Agent 使用的模型。
+本目錄提供可重現的 **SmolLM2-1.7B-Instruct 預訓練模型 CPU LoRA 流程**：固定基底與 tokenizer、匯出凍結資料、檢查完整 token 序列、更新 adapter、按 validation 選擇 checkpoint，再用相同基底與真正載入的候選權重比較下一步工具決策。候選不會自動替換正式 Web Agent 使用的模型。
 
 訓練內容是明示來源的 `assistant-authored-synthetic` 原生工具對話。沒有外部教師 API、真人紀錄或正式服務資料；所有工具結果都是合成資料。資料、optimizer 步數、實際看過的 token 與獨立驗收是分別記錄的證據，不能只因資料已備妥就稱為全量訓練完成。
 
@@ -24,9 +24,9 @@ Validation 的 1,440 個 prefixes 全部會接受結構與長度檢查，但本�
 
 ## 固定基底與執行器
 
-- 基底：`Qwen/Qwen3-0.6B`。
-- 固定 revision：`c1899de289a04d12100db370d81485cdf75e47ca`。
-- [download_base.py](../../../backend/ai-server/training/download_base.py) 固定八個檔案的大小與 SHA-256，包含 tokenizer、設定、模型及 LICENSE，合計 1,519,193,708 bytes。下載完成且全部驗證後才發布目錄；既有目錄只驗證，不覆寫。
+- 基底：`HuggingFaceTB/SmolLM2-1.7B-Instruct`。
+- 固定 revision：`31b70e2e869a7173562077fd711b654946d38674`。
+- [download_base.py](../../../backend/ai-server/training/download_base.py) 固定八個檔案的大小與 SHA-256，包含 tokenizer、設定與模型，合計 3,426,155,020 bytes。下載完成且全部驗證後才發布目錄；既有目錄只驗證，不覆寫。
 - [torch_distill.py](../../../backend/ai-server/training/torch_distill.py) 只從本地載入基底，`trust_remote_code=False`；LoRA 使用 `q_proj`／`v_proj`、rank 8、alpha 16、dropout 0，凍結基底權重。
 - 最後一個 assistant 決策才計入 loss；先前對話與工具結果保留為上下文。使用模型的原生 chat template、`enable_thinking=False`、精確 prefix 對齊，不靜默截斷超長資料。
 
@@ -40,7 +40,7 @@ Validation 的 1,440 個 prefixes 全部會接受結構與長度檢查，但本�
 NUNI_REPO="$(pwd)"
 NUNI_WORK="$NUNI_REPO/../nuni-scale-v2-work"
 NUNI_PY="$NUNI_WORK/venv/bin/python"
-NUNI_BASE="$NUNI_WORK/model-cache/Qwen3-0.6B-c1899de289a04d12100db370d81485cdf75e47ca"
+NUNI_BASE="$NUNI_WORK/model-cache/SmolLM2-1.7B-Instruct-31b70e2e869a7173562077fd711b654946d38674"
 NUNI_DATA="$NUNI_WORK/prefixes"
 NUNI_RUN="$NUNI_WORK/runs/scale-v2-r1"
 
@@ -107,8 +107,8 @@ python3 -m venv "$NUNI_WORK/venv"
   cd "$NUNI_REPO/backend/ai-server"
   "$NUNI_PY" -m training.torch_distill \
     --model "$NUNI_BASE" \
-    --repository Qwen/Qwen3-0.6B \
-    --revision c1899de289a04d12100db370d81485cdf75e47ca \
+    --repository HuggingFaceTB/SmolLM2-1.7B-Instruct \
+    --revision 31b70e2e869a7173562077fd711b654946d38674 \
     --train "$NUNI_DATA/train.jsonl" \
     --valid "$NUNI_DATA/valid.jsonl" \
     --dataset-manifest "$NUNI_DATA/manifest.json" \
@@ -147,8 +147,8 @@ NUNI_RESUMED_RUN="$NUNI_WORK/runs/scale-v2-r2"
   cd "$NUNI_REPO/backend/ai-server"
   "$NUNI_PY" -m training.torch_distill \
     --model "$NUNI_BASE" \
-    --repository Qwen/Qwen3-0.6B \
-    --revision c1899de289a04d12100db370d81485cdf75e47ca \
+    --repository HuggingFaceTB/SmolLM2-1.7B-Instruct \
+    --revision 31b70e2e869a7173562077fd711b654946d38674 \
     --train "$NUNI_RUN/inputs/train.jsonl" \
     --valid "$NUNI_RUN/inputs/valid.jsonl" \
     --dataset-manifest "$NUNI_RUN/inputs/dataset_manifest.json" \

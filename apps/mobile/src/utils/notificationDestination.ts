@@ -26,6 +26,8 @@ export type NotificationDestination =
       ok: true;
       mode: 'nested';
       tab: RootTabName;
+      /** 巢狀堆疊名稱（例如助理分頁內的「校園」、我的分頁內的「訊息」） */
+      nest?: string;
       screen: string;
       params?: Record<string, unknown>;
       summary: string;
@@ -179,7 +181,7 @@ export function resolveNotificationDestination(
       ? requireId(data.dormAnnouncementId, '宿舍公告編號') : undefined;
     if (announcement?.ok === false) return announcement.destination;
     return {
-      ok: true, mode: 'nested', tab: '校園', screen: 'Dormitory',
+      ok: true, mode: 'nested', tab: '助理', nest: '校園', screen: 'Dormitory',
       params: { notificationView, sourceSchoolId: noticeSchoolId, ...(announcement?.ok ? { dormAnnouncementId: announcement.id } : {}) },
       summary,
     };
@@ -199,12 +201,12 @@ export function resolveNotificationDestination(
   switch (type) {
     case 'library_due': {
       if (data.loanId == null) return {
-        ok: true, mode: 'nested', tab: '訊息', screen: 'Notifications', summary: '開啟通知中心',
+        ok: true, mode: 'nested', tab: '我的', nest: '訊息', screen: 'Notifications', summary: '開啟通知中心',
       };
       if (!noticeSchoolId) return { ok: false, code: 'missing_ids', reason: '借閱通知缺少學校編號。' };
       const loan = requireId(data.loanId, '借閱編號');
       if (loan.ok === false) return loan.destination;
-      return { ok: true, mode: 'nested', tab: '校園', screen: 'Library',
+      return { ok: true, mode: 'nested', tab: '助理', nest: '校園', screen: 'Library',
         params: { loanId: loan.id, sourceSchoolId: noticeSchoolId }, summary: '查看這筆站內借閱' };
     }
     case 'menu_subscription':
@@ -220,7 +222,7 @@ export function resolveNotificationDestination(
       return {
         ok: true,
         mode: 'nested',
-        tab: '校園',
+        tab: '助理', nest: '校園',
         screen: 'MenuSubscription',
         summary: '查看我的菜單訂閱',
       };
@@ -269,7 +271,7 @@ export function resolveNotificationDestination(
       return {
         ok: true,
         mode: 'nested',
-        tab: '訊息',
+        tab: '我的', nest: '訊息',
         screen: 'GroupPost',
         params: { groupId: groupId.id, postId: postId.id },
         summary: '開啟群組貼文',
@@ -282,7 +284,7 @@ export function resolveNotificationDestination(
       return {
         ok: true,
         mode: 'nested',
-        tab: '訊息',
+        tab: '我的', nest: '訊息',
         screen: 'FriendsManage',
         summary: '開啟好友與邀請',
       };
@@ -292,7 +294,7 @@ export function resolveNotificationDestination(
       return {
         ok: true,
         mode: 'nested',
-        tab: '訊息',
+        tab: '我的', nest: '訊息',
         screen: 'Chat',
         params: { kind: 'dm', peerId: peerId.id },
         summary: '開啟私訊',
@@ -417,7 +419,7 @@ export function resolveNotificationDestination(
       return {
         ok: true,
         mode: 'nested',
-        tab: '訊息',
+        tab: '我的', nest: '訊息',
         screen: 'Notifications',
         summary: '開啟通知中心',
       };

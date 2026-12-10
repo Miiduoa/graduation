@@ -26,7 +26,7 @@ import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import type { PreAuthStackParamList } from './preAuthTypes';
 
 /*
- * 訪客與只登入 nuni 帳號時，五個分頁的首頁（「探索」沿用 ExploreScreen，「我的」沿用 LoginLanding）。
+ * 訪客與只登入 nuni 帳號時，四個分頁的首頁（「助理」沿用 ExploreScreen，「我的」沿用 LoginLanding）。
  * 這些畫面只放公開內容、本機資料與 nuni 帳號內容；學校資料一律由學校 session 守門，
  * 這裡只說明需要學校連線並提供入口，不讀任何學校私人資料。
  */
@@ -387,6 +387,12 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
               divider
               onPress={() => safeNavigate(navigation, '活動總覽')}
             />
+            <Row
+              testID="public-today-community"
+              title={language === 'en' ? 'Community' : '交流'}
+              divider
+              onPress={() => safeNavigate(navigation, 'PublicConnectHome')}
+            />
           </View>
         </View>
         <View style={s.section}>
@@ -490,7 +496,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
   );
 }
 
-/** 「交流」：訊息、通知、群組與社群都需要學校連線；公開公告與活動仍可查看。 */
+/** 平台交流不需要先連接學校帳號；校園公告與活動沿用各目的頁的校園範圍。 */
 export function PublicConnectHomeScreen({ navigation }: HomeProps<'PublicConnectHome'>) {
   const s = useThemeStyleSheet(createStyles);
   const { language } = useI18n();
@@ -498,7 +504,7 @@ export function PublicConnectHomeScreen({ navigation }: HomeProps<'PublicConnect
   const open = (path: string) => Linking.openURL('https://nuni.tw' + path).catch(() =>
     Alert.alert(english ? 'Could not open the page' : '無法開啟頁面'));
   return (
-    <SafeAreaView testID="public-connect"  edges={['top', 'left', 'right']} style={s.page}>
+    <SafeAreaView testID="public-connect" edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
         <PageHeading title={english ? 'Community' : '交流'} />
         <View style={s.list}>
