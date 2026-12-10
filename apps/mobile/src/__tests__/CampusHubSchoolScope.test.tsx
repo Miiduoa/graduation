@@ -33,9 +33,9 @@ test('行事曆入口先說明校園事件，並保留個人行程與課表的�
   const navigation = { navigate: jest.fn() };
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.changeText(view.getByPlaceholderText('搜尋地點或服務'), '行事曆');
-  const entry = view.getByRole('button', {
-    name: '校園行事曆，校園活動與作業截止；個人行程、課表另開',
-  });
+  const entry = view.getByRole('button', { name: '校園行事曆' });
+  expect(entry.props.accessibilityHint).toContain('校園活動與作業截止');
+  expect(view.queryByText('校園活動與作業截止')).toBeNull();
   expect(view.queryByText('課程與自己的安排')).toBeNull();
   fireEvent.press(entry);
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'SmartCalendarScreen', undefined, {
@@ -69,7 +69,9 @@ test.each(['職涯', '實習', '工讀', '就業', '工作', '徵才', '履歷',
     const view = render(<CampusHubScreen navigation={navigation} />);
     fireEvent.changeText(view.getByLabelText('搜尋校園服務'), keyword);
     expect(view.queryByText('學校資訊')).toBeNull();
-    fireEvent.press(view.getByRole('button', { name: '職涯，找實習、工讀與校方職涯資訊' }));
+    const career = view.getByRole('button', { name: '職涯' });
+    expect(career.props.accessibilityHint).toContain('找實習、工讀與校方職涯資訊');
+    fireEvent.press(career);
     expect(safeNavigate).toHaveBeenCalledWith(navigation, 'Career', undefined, {
       fallbackMessage: '「職涯」目前無法開啟。',
     });
@@ -128,13 +130,13 @@ test('常用捷徑隨字級改用單欄，兩種版面都保留朗讀名稱與�
     resize(390, 1);
     const navigation = { navigate: jest.fn() };
     const view = render(<CampusHubScreen navigation={navigation} />);
-    const name = '校園地圖，找大樓與教室';
-    expect(view.getByRole('button', { name })).toBeTruthy();
+    const map = view.getByRole('button', { name: '校園地圖' });
+    expect(map.props.accessibilityHint).toBe('找大樓與教室');
     expect(view.queryByText('找大樓與教室')).toBeNull();
 
     resize(320, 2);
     expect(view.queryByText('找大樓與教室')).toBeNull();
-    fireEvent.press(view.getByRole('button', { name }));
+    fireEvent.press(view.getByRole('button', { name: '校園地圖' }));
     expect(safeNavigate).toHaveBeenCalledWith(navigation, 'MapV2', undefined, expect.any(Object));
   } finally {
     act(() => Dimensions.set(previous));
@@ -147,7 +149,7 @@ test.each(['社團', '入社', '幹部', '社課'])(
     const navigation = { navigate: jest.fn() };
     const view = render(<CampusHubScreen navigation={navigation} />);
     fireEvent.changeText(view.getByLabelText('搜尋校園服務'), keyword);
-    fireEvent.press(view.getByRole('button', { name: '社團，找社團、查看已加入社團與活動' }));
+    fireEvent.press(view.getByRole('button', { name: '社團' }));
     expect(safeNavigate).toHaveBeenCalledWith(navigation, 'Clubs', undefined, {
       fallbackMessage: '「社團」目前無法開啟。',
     });
@@ -159,8 +161,10 @@ test('lost-found uses the Google platform entry while its screen retains the exp
   const navigation = { navigate: jest.fn() };
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.press(view.getByRole('button', { name: /^展開校園資源/ }));
-  expect(view.getByText('需登入 Google 帳號')).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '失物招領，需登入 Google 帳號' }));
+  const lostFound = view.getByRole('button', { name: '失物招領' });
+  expect(lostFound.props.accessibilityHint).toBe('需登入 Google 帳號');
+  expect(view.queryByText('需登入 Google 帳號')).toBeNull();
+  fireEvent.press(lostFound);
   expect(safeNavigate).toHaveBeenCalledWith(
     navigation,
     'PlatformLostFound',
@@ -353,9 +357,11 @@ test('失物搜尋與自然語句捷徑使用同一平台入口，不重複顯�
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '失物招領');
   expect(view.getAllByText('失物招領')).toHaveLength(1);
-  expect(view.queryByLabelText('依需求前往失物招領，需登入 Google 帳號')).toBeNull();
+  expect(view.queryByLabelText('依需求前往失物招領')).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '我找不到我的東西');
-  fireEvent.press(view.getByLabelText('依需求前往失物招領，需登入 Google 帳號'));
+  const shortcut = view.getByLabelText('依需求前往失物招領');
+  expect(shortcut.props.accessibilityHint).toBe('需登入 Google 帳號');
+  fireEvent.press(shortcut);
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'PlatformLostFound', undefined, expect.any(Object));
 });
 

@@ -171,7 +171,7 @@ it('refuses to silently shorten a general AI question', async () => {
   state.uid = 'alice';
   render(<QuickCampusEntry />);
   typeQuery('想知道'.repeat(60));
-  fireEvent.click(screen.getByRole('button', { name: '用 AI 理解這句話' }));
+  fireEvent.click(screen.getByRole('button', { name: '找相關服務' }));
   await waitFor(() =>
     expect(screen.getByText('一般需求請縮短至 160 字以內，再送出分析。')).toBeTruthy(),
   );

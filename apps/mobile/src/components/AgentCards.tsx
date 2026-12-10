@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { httpsCallable } from 'firebase/functions';
 import {
@@ -115,7 +116,7 @@ function RouteCard({ payload }: { payload: any }) {
       activeOpacity={0.85}
     >
       <View style={styles.routeHeader}>
-        <Text style={styles.routeIcon}>🗺️</Text>
+        <Ionicons name="map-outline" size={18} color="#1F4D3A" style={styles.routeIcon} accessible={false} />
         <Text style={styles.routeTitle}>校園路線</Text>
         <View style={styles.routeMetaBadge}>
           <Text style={styles.routeMetaText}>
@@ -151,7 +152,7 @@ function PoiListCard({ payload }: { payload: any }) {
   const nav = useNavigation<any>();
   return (
     <View style={styles.card}>
-      <CardHeader icon="📍" title={`找到 ${pois.length} 個地點`} />
+      <CardHeader title={`找到 ${pois.length} 個地點`} />
       {pois.slice(0, 4).map((p) => (
         <TouchableOpacity
           key={p.id}
@@ -176,7 +177,7 @@ function CafeteriaListCard({ payload }: { payload: any }) {
   const cafs: any[] = payload.cafeterias || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="🍱" title={`校園餐廳（${cafs.length}）`} />
+      <CardHeader title={`校園餐廳（${cafs.length}）`} />
       {cafs.map((c) => (
         <View key={c.id} style={styles.poiRow}>
           <Text style={styles.poiName}>{c.name}</Text>
@@ -195,7 +196,7 @@ function MenuCard({ payload }: { payload: any }) {
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📜" title={`${payload.cafeteriaName || '餐廳'} 菜單（${items.length}）`} />
+      <CardHeader title={`${payload.cafeteriaName || '餐廳'} 菜單（${items.length}）`} />
       {items.slice(0, 6).map((it) => (
         <View key={it.menuItemId || it.id} style={styles.menuRow}>
           <View style={{ flex: 1 }}>
@@ -315,7 +316,7 @@ function OrderDraftCard({ payload }: { payload: any }) {
 
   return (
     <View style={styles.draftCard}>
-      <CardHeader icon="📝" title={`${payload.cafeteriaName || ''} 訂單草稿`} />
+      <CardHeader title={`${payload.cafeteriaName || ''} 訂單草稿`} />
       {items.map((it: any, i: number) => (
         <View key={i} style={styles.menuRow}>
           <Text style={styles.menuName}>
@@ -399,7 +400,7 @@ function OrderDraftCard({ payload }: { payload: any }) {
           {submitting ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.confirmBtnText}>✅ 確認下單</Text>
+            <Text style={styles.confirmBtnText}>確認下單</Text>
           )}
         </TouchableOpacity>
       )}
@@ -426,7 +427,7 @@ function NavigateCard({ payload }: { payload: any }) {
       }}
       activeOpacity={0.7}
     >
-      <Text style={styles.navigateIcon}>📍</Text>
+      <Ionicons name="location-outline" size={18} color="#1F4D3A" style={styles.navigateIcon} accessible={false} />
       <View style={styles.navigateTextWrapper}>
         <Text style={styles.navigateTitle}>前往{screenLabel}</Text>
         {payload.reason ? <Text style={styles.navigateReason}>{payload.reason}</Text> : null}
@@ -440,9 +441,9 @@ function AssignmentListCard({ payload }: { payload: any }) {
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📋" title={`待繳作業（${payload.count ?? items.length} 筆）`} />
+      <CardHeader title={`待繳作業（${payload.count ?? items.length} 筆）`} />
       {items.length === 0 ? (
-        <Text style={styles.emptyText}>目前沒有待繳作業，繼續加油！</Text>
+        <Text style={styles.emptyText}>目前沒有待繳作業</Text>
       ) : (
         items.slice(0, 6).map((it, i) => (
           <View key={i} style={styles.listRow}>
@@ -485,9 +486,9 @@ function ScheduleTodayCard({ payload }: { payload: any }) {
 
   return (
     <View style={styles.card}>
-      <CardHeader icon="📅" title={`${wd}課表`} />
+      <CardHeader title={`${wd}課表`} />
       {courses.length === 0 ? (
-        <Text style={styles.emptyText}>今天沒有排課，好好休息！</Text>
+        <Text style={styles.emptyText}>今天沒有課</Text>
       ) : (
         courses.map((c, i) => {
           const startStr = PERIOD_TIME[c.periodStart] ?? `第 ${c.periodStart} 節`;
@@ -501,7 +502,7 @@ function ScheduleTodayCard({ payload }: { payload: any }) {
               </View>
               <View style={styles.scheduleCourse}>
                 <Text style={styles.scheduleCourseName}>{c.courseName || '課程'}</Text>
-                {c.room ? <Text style={styles.scheduleCourseRoom}>📍 {c.room}</Text> : null}
+                {c.room ? <Text style={styles.scheduleCourseRoom}>{c.room}</Text> : null}
               </View>
             </View>
           );
@@ -515,7 +516,7 @@ function GradesListCard({ payload }: { payload: any }) {
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📊" title={`成績（${payload.count ?? items.length} 筆）`} />
+      <CardHeader title={`成績（${payload.count ?? items.length} 筆）`} />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>目前查無成績資料。</Text>
       ) : (
@@ -549,7 +550,7 @@ function AnnouncementsCard({ payload }: { payload: any }) {
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📢" title={`最新公告（${payload.count ?? items.length} 則）`} />
+      <CardHeader title={`最新公告（${payload.count ?? items.length} 則）`} />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>目前沒有最新公告。</Text>
       ) : (
@@ -573,7 +574,7 @@ function RepairSubmittedCard({ payload }: { payload: any }) {
   const nav = useNavigation<any>();
   return (
     <View style={[styles.card, styles.successCard]}>
-      <CardHeader icon="✅" title={DORM_REPAIR_COPY.assistantCardTitle} color="#1B5E20" />
+      <CardHeader title={DORM_REPAIR_COPY.assistantCardTitle} color="#1B5E20" />
       <InfoRow label="地點" value={payload.location || payload.dormitory || '—'} />
       <InfoRow label="類別" value={payload.category || '—'} />
       <Text style={styles.emptyText}>{DORM_REPAIR_COPY.assistantSavedMemo}</Text>
@@ -588,7 +589,7 @@ function RepairListCard({ payload }: { payload: any }) {
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="🔧" title={`${DORM_REPAIR_COPY.assistantListTitle}（${payload.count ?? items.length} 筆）`} />
+      <CardHeader title={`${DORM_REPAIR_COPY.assistantListTitle}（${payload.count ?? items.length} 筆）`} />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>{DORM_REPAIR_COPY.assistantListEmpty}</Text>
       ) : (
@@ -614,7 +615,7 @@ function OrderSubmittedCard({ payload }: { payload: any }) {
   const nav = useNavigation<any>();
   return (
     <View style={[styles.card, styles.successCard]}>
-      <CardHeader icon="✅" title={describeTerminalOrderReceipt(payload.status) ? '訂單紀錄' : '下單成功'} color="#1B5E20" />
+      <CardHeader title={describeTerminalOrderReceipt(payload.status) ? '訂單紀錄' : '下單成功'} color="#1B5E20" />
       <InfoRow label="餐廳" value={payload.cafeteria || payload.restaurantId || '—'} />
       <InfoRow label="金額" value={payload.total ? `NT$${payload.total}` : '—'} />
       {payload.orderId ? (
@@ -632,7 +633,7 @@ function OrderSubmittedCard({ payload }: { payload: any }) {
 function ToolFailedCard({ payload }: { payload: any }) {
   return (
     <View style={[styles.card, styles.errorCard]}>
-      <CardHeader icon="⚠️" title="操作失敗" color="#B71C1C" />
+      <CardHeader title="操作失敗" color="#B71C1C" />
       <Text style={styles.errorMessage}>{payload.errorMessage || '發生未知錯誤，請稍後再試。'}</Text>
       {payload.suggestion ? <Text style={styles.errorSuggestion}>{payload.suggestion}</Text> : null}
     </View>
@@ -640,17 +641,14 @@ function ToolFailedCard({ payload }: { payload: any }) {
 }
 
 function CardHeader({
-  icon,
   title,
   color,
 }: {
-  icon: string;
   title: string;
   color?: string;
 }) {
   return (
     <View style={styles.cardHeader}>
-      <Text style={styles.cardHeaderIcon}>{icon}</Text>
       <Text style={[styles.cardHeaderTitle, color ? { color } : null]}>{title}</Text>
     </View>
   );
@@ -679,7 +677,6 @@ const styles = StyleSheet.create({
   errorCard: { backgroundColor: '#FFF5F5', borderColor: '#FFCDD2' },
 
   cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  cardHeaderIcon: { fontSize: 16, marginRight: 6 },
   cardHeaderTitle: { fontSize: 14, fontWeight: '700', color: '#000000', flex: 1 },
 
   navigateCard: {
@@ -692,7 +689,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  navigateIcon: { fontSize: 18, marginRight: 10 },
+  navigateIcon: { marginRight: 10 },
   navigateTextWrapper: { flex: 1 },
   navigateTitle: { fontSize: 14, fontWeight: '700', color: '#0D47A1' },
   navigateReason: { marginTop: 2, fontSize: 12, color: '#34518B' },
@@ -765,7 +762,7 @@ const styles = StyleSheet.create({
     borderColor: '#BFDBFE',
   },
   routeHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  routeIcon: { fontSize: 18, marginRight: 8 },
+  routeIcon: { marginRight: 8 },
   routeTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#1E3A8A' },
   routeMetaBadge: { backgroundColor: '#CCFBF1', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   routeMetaText: { fontSize: 11, color: '#0F766E', fontWeight: '600' },
