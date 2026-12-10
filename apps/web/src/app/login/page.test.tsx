@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LoginPage from './page';
 import {
@@ -17,9 +17,9 @@ import { loginHref } from '@/lib/navigation';
 
 // The closed-login copy is one status: a title plus the preserved-task reason.
 function expectSchoolLoginClosed() {
-  const title = screen.getByRole('heading', { name: '使用個人課表' });
-  const status = title.closest<HTMLElement>('[role="status"]')!;
-  expect(within(status).getByRole('link', { name: '匯入課表' }).getAttribute('href')).toContain('/import?kind=timetable');
+  const title = screen.getByRole('heading', { name: '學校帳號登入目前未開放' });
+  const status = title.closest('[role="status"]')!;
+  expect(status.textContent).toBe('學校帳號登入目前未開放暫時無法連線這項服務。你原本要開啟的頁面已保留。');
   expect(title.closest('[data-kind]')?.getAttribute('data-kind')).toBe('unavailable');
 }
 // The not-open copy leads with its fact as the state title.
