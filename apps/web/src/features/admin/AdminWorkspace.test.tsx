@@ -933,6 +933,7 @@ it('holds a school role for someone who has not signed in only when the service 
   older.unmount();
 
   const extra = capable('school-invites');
+  const roster = deferred<void>();
   const pending = {
     inviteId: 'inv_1',
     email: 'dean@school.example',
@@ -942,6 +943,10 @@ it('holds a school role for someone who has not signed in only when the service 
   };
   let held: unknown[] = [];
   fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url === `/api/platform-admin/people?tenantId=${tenant.tenantId}`) {
+      await roster.promise;
+      return ok(staff);
+    }
     if (url === '/api/platform-admin/people/bind')
       return new Response(JSON.stringify({ error: 'SCHOOL_FIRST_TEACHER_ACCOUNT_NOT_FOUND' }), {
         status: 404,
@@ -957,11 +962,25 @@ it('holds a school role for someone who has not signed in only when the service 
   await screen.findByText(
     '對方還沒登入過也可以：系統會問你要不要先保留身分，等對方第一次登入後生效。',
   );
-  fireEvent.change(screen.getByLabelText('對方的 Google 登入信箱'), {
+  // The capability hint can arrive before the independently loaded people list.
+  const account = screen.getByLabelText('對方的 Google 登入信箱');
+  const add = screen.getByRole('button', { name: '新增人員' });
+  expect(account).toHaveProperty('disabled', true);
+  expect(add).toHaveProperty('disabled', true);
+  fireEvent.click(add);
+  expect(posts()).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: '保留身分，等對方登入' })).toBeNull();
+
+  await act(async () => { roster.resolve(undefined); });
+  await waitFor(() => expect(account).toHaveProperty('disabled', false));
+  fireEvent.change(account, {
     target: { value: 'dean@school.example' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '新增人員' }));
-  fireEvent.click(await screen.findByRole('button', { name: '保留身分，等對方登入' }));
+  await waitFor(() => expect(add).toHaveProperty('disabled', false));
+  fireEvent.click(add);
+  const hold = await screen.findByRole('button', { name: '保留身分，等對方登入' });
+  await waitFor(() => expect(hold).toHaveProperty('disabled', false));
+  fireEvent.click(hold);
   await screen.findByText(/已保留 dean@school\.example 的學校職員身分。/);
   expect(posts().map(([url]) => url)).toEqual([
     '/api/platform-admin/people/bind',

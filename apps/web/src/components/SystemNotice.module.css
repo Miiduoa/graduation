@@ -11,6 +11,10 @@
   display: none;
 }
 
+.notices:has(> .schoolSessionNotice:only-child) {
+  padding-top: 12px;
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -38,6 +42,24 @@
   margin-left: auto;
 }
 .noticeCompact .actions > button {
+  min-height: 44px;
+}
+
+.schoolSessionNotice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 6px 12px;
+}
+
+.schoolSessionNotice p {
+  margin: 0;
+  font-size: var(--font-body-size, 0.9375rem);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.schoolSessionNotice button {
   min-height: 44px;
 }
 
@@ -107,5 +129,11 @@
   }
   .actions > button {
     flex: 1;
+  }
+  .schoolSessionNotice {
+    padding: 6px 12px;
+  }
+  .schoolSessionNotice p {
+    line-height: 1.5;
   }
 }

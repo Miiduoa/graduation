@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NuniAccountPanel } from './NuniAccountPanel';
 import { NuniSessionProvider } from '@/features/nuni/Session';
+vi.mock('./AuthGuard', () => ({ useAuth: () => ({ user: null, loading: false }) }));
 
 const signed = {
   authenticated: true,

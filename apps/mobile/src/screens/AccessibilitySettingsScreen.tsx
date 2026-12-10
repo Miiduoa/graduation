@@ -83,7 +83,7 @@ function PreferenceSwitch({
 
 export function AccessibilitySettingsScreen({ navigation }: Props) {
   const theme = useTheme();
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const accessibility = useOptionalAccessibility();
   const preferences = useOptionalPreferences();
   // `useReducedMotion` also honours an older stored preference; the switch must show what

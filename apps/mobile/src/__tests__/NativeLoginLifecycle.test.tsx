@@ -5,6 +5,10 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NuniSessionProvider } from '../state/nuniSession';
 import { NuniWorkspaceScreen } from '../screens/NuniWorkspaceScreen';
 
+jest.mock('../state/auth', () => ({
+  useAuth: () => ({ user: null, loading: false }),
+}));
+
 const account = 'pa_11111111-1111-4111-8111-111111111111';
 const handle = 'ps_' + 'a'.repeat(43);
 let mockStored: string | null = null;

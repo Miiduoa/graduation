@@ -4,6 +4,12 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { getPublicSchoolInfo } from '@campus/shared/src/publicSchoolInfo';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
+  hasTronClassSchoolSessionClaims,
+  isTronClassSchoolGrantMirrorValid,
+  readTronClassSchoolSessionClaims,
+  type TronClassSchoolSessionScope,
+} from '@campus/shared/src/tronClassSchoolSessionGrant';
+import {
   isStudentCardToken,
   isStudentCardVerification,
   isStudentCardVerificationId,
@@ -52,12 +58,15 @@ export function cardIdentity(account: Account, requestedSchool: unknown, now: nu
   return { schoolId, studentId: id };
 }
 
-async function activeMember(db: Firestore, tx: Transaction, uid: string, school: string) {
+async function activeMember(
+  db: Firestore, tx: Transaction, uid: string, school: string,
+  source?: { scope: unknown; maskedId: string },
+) {
   const [user, member] = await tx.getAll(
     db.doc('users/' + uid),
     db.doc('schools/' + school + '/members/' + uid),
   );
-  return (
+  const active = (
     user.exists &&
     user.get('role') === 'student' &&
     toPublicSchoolId(user.get('schoolId')) === school &&
@@ -66,6 +75,19 @@ async function activeMember(db: Firestore, tx: Transaction, uid: string, school:
     !['deleted', 'disabled', 'suspended', 'inactive'].includes(user.get('status')) &&
     member.get('status') === 'active'
   );
+  if (!active || !source) return active;
+  const scope = source.scope as Partial<TronClassSchoolSessionScope> | null;
+  if (!scope || typeof scope !== 'object' || typeof scope.tronClassGrantId !== 'string') return false;
+  const mirrors: unknown = user.get('tronClassSchoolGrants');
+  if (!mirrors || typeof mirrors !== 'object' || Array.isArray(mirrors)) return false;
+  const mirror: unknown = (mirrors as Record<string, unknown>)[scope.tronClassGrantId];
+  if (!mirror || typeof mirror !== 'object' || !('ownerKey' in mirror)) return false;
+  // The private presentation keeps opaque scope fields only. Its document ID
+  // and server-owned mirror supply the UID/owner when a scanner redeems it.
+  const fullScope = { ...scope, uid: scope.uid ?? uid, tronClassOwnerKey: scope.tronClassOwnerKey ?? mirror.ownerKey };
+  return isTronClassSchoolGrantMirrorValid(fullScope, uid, mirror, Date.now()) &&
+    'studentId' in mirror &&
+    typeof mirror.studentId === 'string' && maskStudentId(mirror.studentId) === source.maskedId;
 }
 
 export async function issueStudentCard(
@@ -76,11 +98,23 @@ export async function issueStudentCard(
 ) {
   if (signal?.aborted) fail(409, 'PRESENTATION_CANCELLED');
   const { schoolId, studentId } = cardIdentity(account, requestedSchool, Date.now());
+  let sourceScope: TronClassSchoolSessionScope | undefined;
+  if (hasTronClassSchoolSessionClaims(account)) {
+    const claims = readTronClassSchoolSessionClaims(account);
+    if (!claims) fail(403, 'SCHOOL_SIGN_IN_REQUIRED');
+    sourceScope = {
+      uid: claims.uid, schoolId: claims.schoolId, role: claims.role,
+      schoolIdentitySource: claims.schoolIdentitySource, tronClassOwnerKey: claims.tronClassOwnerKey,
+      tronClassGrantId: claims.tronClassGrantId, bindingRevision: claims.bindingRevision,
+      schoolIdentityExpiresAt: claims.schoolIdentityExpiresAt,
+    };
+  }
   const token = randomBytes(24).toString('base64url');
   const ref = db.collection(collection).doc(account.uid);
   const expiresAt = await db.runTransaction(async (tx) => {
     if (signal?.aborted) fail(409, 'PRESENTATION_CANCELLED');
-    if (!(await activeMember(db, tx, account.uid, schoolId))) fail(403, 'SCHOOL_SIGN_IN_REQUIRED');
+    if (!(await activeMember(db, tx, account.uid, schoolId,
+      sourceScope ? { scope: sourceScope, maskedId: maskStudentId(studentId) } : undefined))) fail(403, 'SCHOOL_SIGN_IN_REQUIRED');
     const previous = await tx.get(ref);
     const now = Date.now();
     if (signal?.aborted) fail(409, 'PRESENTATION_CANCELLED');
@@ -95,6 +129,13 @@ export async function issueStudentCard(
       requestedAt,
       issuedAt: now,
       expiresAt: expiry,
+      ...(sourceScope ? { schoolSession: {
+        schoolId: sourceScope.schoolId, role: sourceScope.role,
+        schoolIdentitySource: sourceScope.schoolIdentitySource,
+        tronClassGrantId: sourceScope.tronClassGrantId,
+        bindingRevision: sourceScope.bindingRevision,
+        schoolIdentityExpiresAt: sourceScope.schoolIdentityExpiresAt,
+      } } : {}),
     });
     return expiry;
   });
@@ -122,7 +163,9 @@ export async function redeemStudentCard(
       fail(410, 'CARD_UNAVAILABLE');
     const schoolId: string = record.get('schoolId');
     const school = getPublicSchoolInfo(schoolId);
-    if (!school || !(await activeMember(db, tx, record.id, schoolId)))
+    const schoolSession: unknown = record.get('schoolSession');
+    if (!school || !(await activeMember(db, tx, record.id, schoolId,
+      schoolSession !== undefined ? { scope: schoolSession, maskedId: record.get('maskedId') as string } : undefined)))
       fail(410, 'CARD_UNAVAILABLE');
     const verifiedAt = Date.now();
     if (expiresAt <= verifiedAt) fail(410, 'CARD_UNAVAILABLE');
