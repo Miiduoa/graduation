@@ -304,7 +304,14 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     let boundRevision: string;
     const checkBinding = async (revision: string) => {
       active();
-      await bindings.assertCurrent(ownerKey, revision, boundUserId);
+      try {
+        await bindings.assertCurrent(ownerKey, revision, boundUserId);
+      } catch (error) {
+        // Abort sibling reads immediately when any identity check observes a replacement.
+        // Do not wait for the enclosing Promise.all to propagate the conflict.
+        if (error instanceof NuniError && error.status === 409) throw stop(error);
+        throw error;
+      }
       active();
     };
     const read: ReadStep = async request => {
@@ -328,10 +335,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         active();
         const binding = authorization?.binding ?? await bindings.requireBinding(ownerKey, revision);
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-        if (authorization && (authorization.binding.revision !== binding.revision
-          || authorization.binding.userId !== binding.userId)) {
-          throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-        }
+        // The captured authorization snapshot is checked against the current store below.
         boundUserId = binding.userId;
         boundRevision = binding.revision;
         const check = () => checkBinding(boundRevision);
