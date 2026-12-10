@@ -30,7 +30,6 @@ const sdk = vi.hoisted(() => {
     },
     AutoProcessor: { from_pretrained: vi.fn() },
     AutoModelForVision2Seq: { from_pretrained: vi.fn() },
-    Qwen3VLForConditionalGeneration: { from_pretrained: vi.fn() },
     RawImage: { fromCanvas: vi.fn() },
   };
 });

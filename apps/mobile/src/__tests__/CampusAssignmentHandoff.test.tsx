@@ -14,7 +14,7 @@ jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUid ? { uid: moc
 jest.mock('../state/school', () => ({ useSchool: () => ({ selectionReady: true, selection: { schoolId: mockSchool }, school: { id: mockSchool, name: '測試校園' } }) }));
 jest.mock('../features/campusAssistant', () => ({
   askCampusAssistant: jest.fn(),
-  getOnDeviceAssistantReadiness: jest.fn(async () => ({ available: true, ready: false, modelId: 'qwen2.5-0.5b' })),
+  getOnDeviceAssistantReadiness: jest.fn(async () => ({ available: true, ready: false, modelId: 'smollm2-1.7b' })),
   OnDeviceAssistantError: class extends Error {},
 }));
 jest.mock('../features/campusAssistantActions', () => ({ confirmCampusAgentWrite: jest.fn() }));

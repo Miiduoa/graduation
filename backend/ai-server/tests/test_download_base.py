@@ -27,7 +27,7 @@ class PinnedBaseDownloadTests(unittest.TestCase):
     def opener(self, request, *, timeout):
         self.assertEqual(timeout, 60)
         self.assertIn(f"/resolve/{download_base.REVISION}/", request.full_url)
-        self.assertTrue(request.full_url.startswith("https://huggingface.co/Qwen/Qwen3-0.6B/"))
+        self.assertTrue(request.full_url.startswith(f"https://huggingface.co/{download_base.REPOSITORY}/"))
         return io.BytesIO(self.payloads[request.full_url.rsplit("/", 1)[1]])
 
     def download(self, opener=None):

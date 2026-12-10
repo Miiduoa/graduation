@@ -38,13 +38,11 @@ type ImportAiModelClass = {
 
 function loadImportAiModelClass(
   loader: ImportAiModelLoader,
-  classes: { AutoModelForVision2Seq: ImportAiModelClass; Qwen3VLForConditionalGeneration: ImportAiModelClass },
+  classes: { AutoModelForVision2Seq: ImportAiModelClass },
 ): ImportAiModelClass {
   switch (loader) {
     case 'vision2seq':
       return classes.AutoModelForVision2Seq;
-    case 'qwen3vl':
-      return classes.Qwen3VLForConditionalGeneration;
     default: {
       const exhaustive: never = loader;
       throw new ImportRecognitionError(`unsupported model loader: ${String(exhaustive)}`, 'runtime');
@@ -209,13 +207,11 @@ async function recognize(request: PersonalImportAiWorkerRequest): Promise<string
     env,
     AutoProcessor,
     AutoModelForVision2Seq,
-    Qwen3VLForConditionalGeneration,
     RawImage: RawImageClass,
     Tensor,
   } = await import('@huggingface/transformers');
   const ModelClass = loadImportAiModelClass(profile.loader, {
     AutoModelForVision2Seq,
-    Qwen3VLForConditionalGeneration,
   });
 
   // This worker owns its environment; no main-thread model settings are changed.

@@ -682,9 +682,9 @@ export async function askCampusAssistant(input: {
     // Each request gets explicitly scoped history; never reuse a global chat history
     // that could contain data from a previous account or campus.
     // Reserve enough context for the instruction, trusted data and generated answer.
-    // Models above 0.5B currently use a 4K window; unbounded 8x550 Chinese
+    // Models above the lightweight tier currently use a 4K window; unbounded 8x550 Chinese
     // characters can exceed that limit before generation starts.
-    const compact = readiness.modelId === 'qwen2.5-0.5b';
+    const compact = readiness.modelId === 'smollm2-1.7b';
     const compactHistory = messages.slice(compact ? -3 : -6).map((message) => ({
       role: message.role,
       content: message.content.slice(0, compact ? 160 : 220),
@@ -698,7 +698,7 @@ export async function askCampusAssistant(input: {
         ) },
         ...compactHistory,
       ],
-      maxTokens: readiness.modelId === 'qwen2.5-0.5b' ? 512 : 700,
+      maxTokens: readiness.modelId === 'smollm2-1.7b' ? 512 : 700,
       temperature: 0.45,
       signal: input.signal,
     }).catch((error) => {

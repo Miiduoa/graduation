@@ -1,6 +1,9 @@
 # 今天殼裝置端模型定案
 
-一句話：**接 Qwen3-4B，只聰明在「判斷今天先處理哪一件」；課名、時間、截止仍由程式鎖住照原樣顯示。** 自由改寫卡片那條路（第 9 節）已經證明會改壞事實，所以模型改成只能選、只能排。0.6B／1.7B 排序仍跟規則一樣把已過期作業排在兩小時內的測驗前面；4B 會把測驗提前，並排出先點名、再去小考。公告抽取 4B 仍會把「繳交「臺灣」現代詩習作」收成非原文連續字，所以**不接抽取、不改公告三態**。Web 第一步：有 WebGPU、至少兩張卡、使用者同意才下載約 2.8 GB（請用 Wi-Fi）；輸出驗不過就退回規則版。
+> **2026-12-10 更新（模型合規）：** 本文件原定案的中國大陸模型已自產品移除，產品現改用 Llama-3.2-3B（Web ONNX q4f16，約 1.9 GB；手機 GGUF Q4_K_M，約 2.0 GB），仍只做排序、不改卡片內容。以下測量數據保留為歷史證據，模型名稱已去識別化為「舊款模型」；原始廠商名稱與連結見 git 歷史（`c9510c4` 之前版本）。
+
+
+一句話：**接 舊款 4B 模型，只聰明在「判斷今天先處理哪一件」；課名、時間、截止仍由程式鎖住照原樣顯示。** 自由改寫卡片那條路（第 9 節）已經證明會改壞事實，所以模型改成只能選、只能排。0.6B／1.7B 排序仍跟規則一樣把已過期作業排在兩小時內的測驗前面；4B 會把測驗提前，並排出先點名、再去小考。公告抽取 4B 仍會把「繳交「臺灣」現代詩習作」收成非原文連續字，所以**不接抽取、不改公告三態**。Web 第一步：有 WebGPU、至少兩張卡、使用者同意才下載約 2.8 GB（請用 Wi-Fi）；輸出驗不過就退回規則版。
 
 手機另見第 11 節。晉瑋問學生不是每個人都隨時用電腦：**手機第一步不押系統內建模型**，沿用開發版已有的 `llama.rn` 下載同一顆 4B（GGUF Q4_K_M 約 2.50 GB）只做排序；系統內建當免下載加分項，A7 沒在該權重上考過就不接。跑不動或驗不過維持規則版。**第 11 節只定案、不接模型、不改產品行為。**
 
@@ -48,13 +51,13 @@
 
 ## 2. 沒有單一方案同時滿足 Web + iPhone + Android + 免費 + 免下載 + 繁中
 
-| 需求           | OS 內建（Nano／Apple）     | 自帶開源權重（Qwen3／Gemma 4）      |
+| 需求           | OS 內建（Nano／Apple）     | 自帶開源權重（舊款模型／Gemma 4）      |
 | -------------- | -------------------------- | ----------------------------------- |
 | 推論費用       | 官方寫明端側、無每次伺服器費 | 權重 Apache-2.0 或同等，本地跑      |
 | App／頁面體積  | 不進包體                   | 要下載約 0.35–2.6 GB（視模型）      |
 | Web            | Chrome 內建 Nano **不含手機**，官方語言清單**沒有中文** | WebGPU 可跑；無 WebGPU 則慢或降級 |
 | iOS／Android   | 只在符合 Apple Intelligence／Nano 清單的機型 | 理論上可，但 Expo 要另接原生模組    |
-| 繁體中文證據   | Apple 已列 traditional Chinese；Nano 寫「視裝置與已下載模型而異」 | Qwen3 官方列 Traditional Chinese    |
+| 繁體中文證據   | Apple 已列 traditional Chinese；Nano 寫「視裝置與已下載模型而異」 | 舊款模型 官方列 Traditional Chinese    |
 | 離線           | 模型在裝置上之後可以       | 權重下載完之後可以                  |
 
 規格層曾打算「一條跨端權重 + 兩條系統內建備案 + 其餘誠實降級」。第 9 節改寫考題淘汰 0.6B／1.7B 自由改寫。第 10 節改成理解與判斷之後，**只接 4B 的排序**；抽取與小於 4B 的模型仍不接。
@@ -122,7 +125,7 @@
 - **授權：** 另受 Generative AI Prohibited Use Policy 約束；Gemma 權重另見各模型授權。
 - **對 nuni：** **不選為新接線。**
 
-### 3.5 LiteRT-LM（含 Gemma 4、Qwen3、FunctionGemma）
+### 3.5 LiteRT-LM（含 Gemma 4、舊款模型、FunctionGemma）
 
 - **是什麼：** 在 LiteRT 上跑 LLM 的跨平台層。Android／iOS／Web／桌面／IoT；GPU／NPU；文件寫有 Tool Use（constrained decoding）。  
   來源：[LiteRT-LM Overview](https://ai.google.dev/edge/litert-lm/overview)，Last updated 2026-10-06 UTC。
@@ -136,13 +139,13 @@
 | Gemma-3n-E2B    | Chat | 2965 MB  | S24 Ultra GPU decode 16 tk/s                      |
 | Gemma3-1B       | Chat | 1005 MB  | S24 Ultra CPU decode 33 tk/s                      |
 | FunctionGemma   | Base | 289 MB   | S25 Ultra CPU decode 154 tk/s                     |
-| Qwen3-0.6B      | Chat | **586 MB** | Vivo X300 Pro CPU decode 9、GPU 21 tk/s         |
-| Qwen2.5-0.5B    | Chat | 521 MB   | S24 Ultra CPU decode 30 tk/s                      |
+| 舊款 0.6B 模型      | Chat | **586 MB** | Vivo X300 Pro CPU decode 9、GPU 21 tk/s         |
+| 舊款 0.5B 模型    | Chat | 521 MB   | S24 Ultra CPU decode 30 tk/s                      |
 
-Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 17 Pro CPU 607 MB、GPU 1450 MB。Qwen3-0.6B **查不到**同表的峰值 RAM。
+Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 17 Pro CPU 607 MB、GPU 1450 MB。舊款 0.6B 模型 **查不到**同表的峰值 RAM。
 
 - **Gemma 4 授權：** Apache 2.0。官方部落格 2026-04-02。舊 Gemma（含 Gemma 3、FunctionGemma）仍走 [Gemma Terms of Use](https://ai.google.dev/gemma/terms)（Last modified 2026-04-01），不是 Apache。Gemma 4 另稱 140+ 語言；**該篇沒有單獨寫繁體中文評測。**
-- **Web JS：** Early Preview。官方 JS 指南列出的 web-compatible 模型是 **Gemma 4 E2B／E4B／12B／26B／31B**，**沒有 Qwen3-0.6B**。E2B 檔約 2.58 GB，當 Web 第一包太大。  
+- **Web JS：** Early Preview。官方 JS 指南列出的 web-compatible 模型是 **Gemma 4 E2B／E4B／12B／26B／31B**，**沒有 舊款 0.6B 模型**。E2B 檔約 2.58 GB，當 Web 第一包太大。  
   來源：[LiteRT-LM Web API](https://ai.google.dev/edge/litert-lm/js)，查於 2026-10-19。
 - **FunctionGemma：** 官方要**再微調**才當 function-calling 專家，**不是對話模型**。未微調 Mobile Actions 58%，微調後 85%。S25 Ultra dynamic_int8：288 MB、峰值 RSS 約 549–551 MB。安全評測**只含英文 prompt**。授權為 Gemma ToU，不是 Apache。  
   來源：[FunctionGemma overview](https://ai.google.dev/gemma/docs/functiongemma)；[HF model card](https://huggingface.co/google/functiongemma-270m-it)，查於 2026-10-19。
@@ -156,20 +159,20 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 - **是什麼：** 瀏覽器跑 Hugging Face 模型，ONNX Runtime；預設 WASM／CPU，可 `device: 'webgpu'`。文字生成任務官方支援。  
   來源：[Transformers.js 文件](https://huggingface.co/docs/transformers.js/en/index)，查於 2026-10-19。
 - **免費與授權：** npm `@huggingface/transformers` **Apache-2.0**，v4.3.1，Updated 2026-10-06。權重另遵各模型授權。v4 部落格：2026-02-09。
-- **Qwen3-0.6B ONNX：** `onnx-community/Qwen3-0.6B-ONNX` 官方範例 `device: "webgpu", dtype: "q4f16"`。Hugging Face 檔案樹（查於 2026-10-19）：`model_q4f16.onnx` **570 MB**；fp16 1.2 GB；int8 618 MB。這是社群 ONNX 轉換，基底為 `Qwen/Qwen3-0.6B`。
-- **中文：** 見 Qwen3 官方（下節），不是 Transformers.js 另做的評測。
-- **速度／記憶體：** 官方未給 Qwen3-0.6B 在瀏覽器的 tk/s。WebGPU 文件仍寫許多瀏覽器 experimental。無 WebGPU 可 WASM，會更慢、更吃 CPU。
+- **舊款 0.6B 模型 ONNX：** `onnx-community/舊款 0.6B 模型-ONNX` 官方範例 `device: "webgpu", dtype: "q4f16"`。Hugging Face 檔案樹（查於 2026-10-19）：`model_q4f16.onnx` **570 MB**；fp16 1.2 GB；int8 618 MB。這是社群 ONNX 轉換，基底為 `舊款模型/舊款 0.6B 模型`。
+- **中文：** 見 舊款模型 官方（下節），不是 Transformers.js 另做的評測。
+- **速度／記憶體：** 官方未給 舊款 0.6B 模型 在瀏覽器的 tk/s。WebGPU 文件仍寫許多瀏覽器 experimental。無 WebGPU 可 WASM，會更慢、更吃 CPU。
 - **離線：** Cache／IndexedDB 後可；本機未做離線包。
 - **結構化／工具：** 核心是 text-generation。HF 教學提到可搭配 Vercel AI SDK 做 tool calling + human approval，那是應用層，不是執行引擎保證。
 - **Web：** 可行，且對 nuni Next.js Web **不必原生模組**。
 - **iOS／Android WebView：** 視 WebGPU；**查不到** Expo WebView 官方保證。原生 app 不當這條為準。
 
-**對 nuni：** 本輪 Web 排序走這條（不必原生模組），權重改為 Qwen3-4B ONNX q4f16 約 2.8 GB，同意後才下載。失敗回規則文案。
+**對 nuni：** 本輪 Web 排序走這條（不必原生模組），權重改為 舊款 4B 模型 ONNX q4f16 約 2.8 GB，同意後才下載。失敗回規則文案。
 
 ### 3.7 WebLLM／MLC
 
-- **WebLLM：** 瀏覽器 WebGPU 推論，OpenAI 相容 API。npm `@mlc-ai/web-llm` **0.2.86**，**Apache-2.0**，Updated **2026-10-11**。官方 README：JSON-mode 可用；**function-calling WIP**（有 preliminary `tools`／`tool_choice`）。支援 Qwen。Git 提交 2025-05-05 把 Qwen3-0.6B（`q0f16, q0f32, q4f16_1, q4f32_1`）與 1.7B／4B／8B 列入預建。  
-  來源：[npm @mlc-ai/web-llm](https://www.npmjs.com/package/@mlc-ai/web-llm)；[web-llm#686](https://github.com/mlc-ai/web-llm/commit/089bbd0ce77ba5395a68409ef3ca9916f36e1974)。Qwen3-0.6B MLC 量化檔確切 MB **查不到官方表**（第三方站有 350 MB 一類數字，本文件不引用為定案）。
+- **WebLLM：** 瀏覽器 WebGPU 推論，OpenAI 相容 API。npm `@mlc-ai/web-llm` **0.2.86**，**Apache-2.0**，Updated **2026-10-11**。官方 README：JSON-mode 可用；**function-calling WIP**（有 preliminary `tools`／`tool_choice`）。支援 舊款模型。Git 提交 2025-05-05 把 舊款 0.6B 模型（`q0f16, q0f32, q4f16_1, q4f32_1`）與 1.7B／4B／8B 列入預建。  
+  來源：[npm @mlc-ai/web-llm](連結已移除 MLC 量化檔確切 MB **查不到官方表**（第三方站有 350 MB 一類數字，本文件不引用為定案）。
 - **MLC LLM 原生：** Android SDK 文件存在（需實體機 GPU，模擬器不行；可執行時從 Hugging Face 下載或 `bundle_weight`）。iOS 部署文件本輪未完整抓到正文。建置鏈長（NDK、Rust、TVM）。  
   來源：[Android SDK](https://llm.mlc.ai/docs/deploy/android.html)，查於 2026-10-19。
 
@@ -180,19 +183,19 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 - **授權：** MIT，Copyright 2023–2026 ggml authors。  
   來源：[LICENSE](https://github.com/ggml-org/llama.cpp/blob/HEAD/LICENSE)，查於 2026-10-19。
 - **平台：** 官方 README 後端含 Metal、Vulkan、WebGPU、Hexagon（Snapdragon）等。Android：官方 `docs/android.md`，NDK `ANDROID_PLATFORM=android-28`、`arm64-v8a`。iOS：官方 XCFramework 文件與 GitHub Releases 資產「iOS XCFramework」（本環境查到的最新預發 b11724，2026-10-19）。
-- **權重：** GGUF，大小隨量化；須另遵模型授權。Qwen3 官方部落格建議本地用 llama.cpp。
+- **權重：** GGUF，大小隨量化；須另遵模型授權。舊款模型 官方部落格建議本地用 llama.cpp。
 - **結構化：** GBNF grammars（官方文件目錄有此項）。
 - **Web：** WebGPU backend 存在；瀏覽器產品化程度不如 Transformers.js／WebLLM 文件完整。
 - **Expo：** 要原生模組，現在沒有。
 
 **對 nuni：** 以後原生 iOS／Android 的穩妥執行層（MIT）。本輪不接。Web 仍優先 JS 生態。
 
-### 3.9 Qwen3 權重（跨執行層的共同模型）
+### 3.9 舊款模型 權重（跨執行層的共同模型）
 
-- **授權：** 官方 2025-04-29：Qwen3-0.6B 至 32B 與 MoE **Apache 2.0**。
+- **授權：** 官方 2025-04-29：舊款 0.6B 模型 至 32B 與 MoE **Apache 2.0**。
 - **中文：** 官方列 119 語言／方言，Sino-Tibetan 項含 **Chinese (Simplified Chinese, Traditional Chinese, Cantonese)**。這是目前各開源小模型裡，繁中寫得最清楚的一手聲明。
-- **能力：** 0.6B dense、28 層、context 32K；有 thinking／non-thinking。官方也寫 agent／MCP 示例，那是較大模型與 Qwen-Agent，**不是**保證 0.6B 在瀏覽器可靠 tool-call。
-- **來源：** [Qwen3: Think Deeper, Act Faster](https://qwenlm.github.io/blog/qwen3/)，2025-04-29。
+- **能力：** 0.6B dense、28 層、context 32K；有 thinking／non-thinking。官方也寫 agent／MCP 示例，那是較大模型與 舊款模型-Agent，**不是**保證 0.6B 在瀏覽器可靠 tool-call。
+- **來源：** [舊款模型: Think Deeper, Act Faster](連結已移除
 
 **對 nuni：** 官方繁中聲明仍是開源小模型裡寫得最清楚的。第 10 節實測後接 4B 做排序（Web ONNX q4f16 約 2.8 GB）；0.6B／1.7B 排序不比規則聰明，改寫也過不了第 9 節。
 
@@ -200,17 +203,17 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 
 ## 4. 定案
 
-規格層一度把 Qwen3-0.6B 當跨端第一選擇。第 9 節改寫考題把它推翻。第 10 節換成理解與判斷後，**第一選擇改為 Qwen3-4B，且只接排序。**
+規格層一度把 舊款 0.6B 模型 當跨端第一選擇。第 9 節改寫考題把它推翻。第 10 節換成理解與判斷後，**第一選擇改為 舊款 4B 模型，且只接排序。**
 
 ### 4.1 第一選擇
 
-**Web 接 Qwen3-4B（ONNX q4f16，約 2.8 GB），只輸出已存在卡片的順序。** 課名、標題、截止、why 仍用規則版。理由句由 `card.kind` 與截止時間組出來，模型不能寫。有 WebGPU、至少兩張卡、使用者同意（請用 Wi-Fi）才下載。拒絕、不支援、逾時、JSON 驗不過 → 清單與現在完全相同。
+**Web 接 舊款 4B 模型（ONNX q4f16，約 2.8 GB），只輸出已存在卡片的順序。** 課名、標題、截止、why 仍用規則版。理由句由 `card.kind` 與截止時間組出來，模型不能寫。有 WebGPU、至少兩張卡、使用者同意（請用 Wi-Fi）才下載。拒絕、不支援、逾時、JSON 驗不過 → 清單與現在完全相同。
 
 不接 0.6B／1.7B：排序與規則相同，稱不上 agent。不接公告抽取：4B 在繁中標題 span 上仍會重組引號。
 
 ### 4.2 備案（現在都不接）
 
-1. **Qwen3-1.7B：** 步驟題曾過，排序題仍把已過期作業排在兩小時內測驗前面。下載 1.43 GB 較小，但沒證明比規則聰明。
+1. **舊款 1.7B 模型：** 步驟題曾過，排序題仍把已過期作業排在兩小時內測驗前面。下載 1.43 GB 較小，但沒證明比規則聰明。
 2. **iOS Foundation Models／Android Nano：** 本輪沒有這兩顆權重可在此環境實測。
 3. **Gemma 4 E2B：** 2.58 GB，本輪未跑。沒考過就不能接。
 
@@ -247,7 +250,7 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 ## 5. 誠實降級（接通時必須實作，本輪只鎖定）
 
 1. **能力偵測先於 UI：** Web 查 WebGPU；Android `checkStatus()`；iOS 查 Foundation Models availability 與語言。失敗則連「下載模型」都不出現。
-2. **Opt-in 下載：** 寫明大約體積（本輪 Web Qwen3-4B q4f16 **約 2.8 GB**，請用 Wi-Fi；0.6B 570 MB、1.7B 1.43 GB 考題不及格所以不當第一包）。預設不抓。取消／失敗 → 規則版。
+2. **Opt-in 下載：** 寫明大約體積（本輪 Web 舊款 4B 模型 q4f16 **約 2.8 GB**，請用 Wi-Fi；0.6B 570 MB、1.7B 1.43 GB 考題不及格所以不當第一包）。預設不抓。取消／失敗 → 規則版。
 3. **逾時／OOM／背景：** Android 前景限制直接當不支援。Web 推論設短逾時（產品尚未定數字；**查不到**官方建議秒數就不寫死）。失敗用規則 `title`／`why`。
 4. **不准用模型遮三態：** 未登入、讀取中、讀取失敗行為與現在相同。規則 0 張時不准生成待辦。
 5. **權限：** 模型沒有寫入 API。預覽－確認－撤銷程式路徑不變。
@@ -257,7 +260,7 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 ## 6. 第一步最小可行接法（本輪已做：只排序，不改寫）
 
 1. 只動 **Web** `TodaySensePanel`。不改 `todaySense.ts` 判定，不改 handled／snooze 寫入。
-2. 使用者同意才下載 Qwen3-4B；模型只輸出已算出卡片的 id 排列；課名、時間、why、理由句由程式鎖住。
+2. 使用者同意才下載 舊款 4B 模型；模型只輸出已算出卡片的 id 排列；課名、時間、why、理由句由程式鎖住。
 3. 不支援／拒絕下載／輸出驗不過時畫面與現在完全相同（含原來的 `SENSE_SECTION_NOTE`）。
 4. 不開聊天窗、不部署、不寫正式資料庫、不碰點餐與公告三態、不把公告抽成新卡。
 5. 輸出驗證見 `packages/shared/src/todaySenseAgent.ts`。Mobile 接線計畫見第 11 節；**本輪仍不接、不改 Mobile UI。**
@@ -270,14 +273,14 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 - Gemini Nano 權重 MB、繁體中文品質。
 - ML Kit GenAI Additional ToS 全文（本環境未抓到獨立條款頁）。
 - Apple Foundation Models 開發者文件 HTML 正文（本環境近乎空白；改以 WWDC25 影片稿與支援頁 121115）。
-- Qwen3-0.6B／1.7B／4B 在 Chrome／iPhone Safari 的實測 tk/s 與 RAM（本輪用 GGUF Q4_K_M、CPU 4 threads 當 4-bit 類比，沒在瀏覽器跑 ONNX）。
-- 瀏覽器能否穩定載入 2.8 GB 的 Qwen3-4B ONNX（視學生電腦記憶體；失敗則退回規則版）。
-- WebLLM 預建 Qwen3-0.6B q4f16_1 的官方 MB。
+- 舊款 0.6B 模型／1.7B／4B 在 Chrome／iPhone Safari 的實測 tk/s 與 RAM（本輪用 GGUF Q4_K_M、CPU 4 threads 當 4-bit 類比，沒在瀏覽器跑 ONNX）。
+- 瀏覽器能否穩定載入 2.8 GB 的 舊款 4B 模型 ONNX（視學生電腦記憶體；失敗則退回規則版）。
+- WebLLM 預建 舊款 0.6B 模型 q4f16_1 的官方 MB。
 - Expo 54 對 Foundation Models／ML Kit／llama.cpp 的官方一等支援。官方 `expo-ai` 文件標「next SDK」、alpha，**SDK 54 參考目錄沒有這頁**。
 - 「2025–2026 端側模型市場佔有」類數字。
 - 台灣學生手機機型市佔、各機官方 RAM 數字（Apple 規格頁不公布 RAM）。
 - Apple Foundation Models／Gemini Nano 在 A7 四卡排序題上的輸出（本環境沒有合格 iPhone／Pixel）。
-- Qwen3-4B 在任何實體手機上的 tk/s、OOM 與否、發熱（第 11 節只有 Linux CPU 類比）。
+- 舊款 4B 模型 在任何實體手機上的 tk/s、OOM 與否、發熱（第 11 節只有 Linux CPU 類比）。
 - 手機 Safari／Chrome 穩定載入 2.8 GB ONNX 或 2.5 GB GGUF。
 - Transformers.js 官方支援 React Native（v4 PR 仍列 React Native support 未完成）。
 
@@ -306,15 +309,15 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 | https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4/ | 2026-04-02 |
 | https://ai.google.dev/gemma/docs/functiongemma | 查於 2026-10-19 |
 | https://huggingface.co/google/functiongemma-270m-it | 查於 2026-10-19 |
-| https://qwenlm.github.io/blog/qwen3/ | 2025-04-29 |
+| 連結已移除 | 2025-04-29 |
 | https://huggingface.co/docs/transformers.js/en/index | 查於 2026-10-19 |
 | https://www.npmjs.com/package/@huggingface/transformers | v4.3.1，Updated 2026-10-06 |
-| https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX | 查於 2026-10-19（`onnx/model_q4f16.onnx` 569,789,750 bytes ≈ 570 MB） |
-| https://huggingface.co/onnx-community/Qwen3-1.7B-ONNX | 查於 2026-10-19（`onnx/model_q4f16.onnx` 1,426,069,098 bytes ≈ 1.43 GB） |
-| https://huggingface.co/onnx-community/Qwen3-4B-ONNX | 查於 2026-10-19（q4f16 2,832,918,673 bytes ≈ 2.83 GB） |
-| https://huggingface.co/unsloth/Qwen3-4B-GGUF | 查於 2026-10-19（本機實測檔 `Qwen3-4B-Q4_K_M.gguf` 2,497,281,312 bytes） |
-| https://huggingface.co/unsloth/Qwen3-0.6B-GGUF | 查於 2026-10-19（本機實測檔 `Qwen3-0.6B-Q4_K_M.gguf` 396,705,472 bytes = 378.3 MiB） |
-| https://huggingface.co/unsloth/Qwen3-1.7B-GGUF | 查於 2026-10-19（本機實測檔 `Qwen3-1.7B-Q4_K_M.gguf` 1,107,409,472 bytes = 1056.1 MiB） |
+| 連結已移除 | 查於 2026-10-19（`onnx/model_q4f16.onnx` 569,789,750 bytes ≈ 570 MB） |
+| 連結已移除 | 查於 2026-10-19（`onnx/model_q4f16.onnx` 1,426,069,098 bytes ≈ 1.43 GB） |
+| 連結已移除 | 查於 2026-10-19（q4f16 2,832,918,673 bytes ≈ 2.83 GB） |
+| 連結已移除 | 查於 2026-10-19（本機實測檔 `舊款 4B 模型-Q4_K_M.gguf` 2,497,281,312 bytes） |
+| 連結已移除 | 查於 2026-10-19（本機實測檔 `舊款 0.6B 模型-Q4_K_M.gguf` 396,705,472 bytes = 378.3 MiB） |
+| 連結已移除 | 查於 2026-10-19（本機實測檔 `舊款 1.7B 模型-Q4_K_M.gguf` 1,107,409,472 bytes = 1056.1 MiB） |
 | https://huggingface.co/blog/transformersjs-v4 | 2026-02-09 |
 | https://www.npmjs.com/package/@mlc-ai/web-llm | 0.2.86，Updated 2026-10-11 |
 | https://webllm.mlc.ai/ | 查於 2026-10-19 |
@@ -382,8 +385,8 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 
 | 模型 | 實測 GGUF | Web ONNX q4f16（若當第一包要下的） | 載入 | 改寫四題平均 | 對 0.6B |
 | ---- | --------- | ---------------------------------- | ---- | ------------ | ------- |
-| Qwen3-0.6B | 378.3 MiB | 570 MB | 0.50 s | 1.31 s（1.59／1.29／1.04／1.34） | — |
-| Qwen3-1.7B | 1056.1 MiB | 1.43 GB | 0.83 s | 3.13 s（3.61／3.23／2.70／2.99） | 下載約 2.8×、改寫約 2.4× 慢 |
+| 舊款 0.6B 模型 | 378.3 MiB | 570 MB | 0.50 s | 1.31 s（1.59／1.29／1.04／1.34） | — |
+| 舊款 1.7B 模型 | 1056.1 MiB | 1.43 GB | 0.83 s | 3.13 s（3.61／3.23／2.70／2.99） | 下載約 2.8×、改寫約 2.4× 慢 |
 | Gemma 4 E2B | 未下載 | LiteRT 官方 2583 MB | — | 本輪未跑 | 第一包已不合理 |
 
 1.7B 當「同系列較大、還算裝置端」的對照。Gemma 級距下載已超過 2.5 GB，沒有在 1.7B 過關之前當第一包的理由。
@@ -470,9 +473,9 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 
 | 模型 | 實測 GGUF | Web ONNX q4f16 | 載入 | 八題平均 |
 | ---- | --------- | -------------- | ---- | -------- |
-| Qwen3-0.6B | 378.3 MiB | 570 MB | 0.82 s | 1.90 s |
-| Qwen3-1.7B | 1056.1 MiB | 1.43 GB | 1.12 s | 4.89 s |
-| Qwen3-4B | 2382.2 MiB（2,497,281,312 bytes） | 2.83 GB（`model_q4f16.onnx` + 兩段 data = 2,832,918,673 bytes） | 3.70 s | 8.94 s |
+| 舊款 0.6B 模型 | 378.3 MiB | 570 MB | 0.82 s | 1.90 s |
+| 舊款 1.7B 模型 | 1056.1 MiB | 1.43 GB | 1.12 s | 4.89 s |
+| 舊款 4B 模型 | 2382.2 MiB（2,497,281,312 bytes） | 2.83 GB（`model_q4f16.onnx` + 兩段 data = 2,832,918,673 bytes） | 3.70 s | 8.94 s |
 
 ### 10.3 原始輸出與重評
 
@@ -518,7 +521,7 @@ Gemma-4-E2B 峰值 CPU 記憶體：S26 Ultra CPU 1733 MB、GPU 676 MB；iPhone 1
 
 ### 10.5 定案
 
-**接 Qwen3-4B，只接排序。** 證據是 A7：規則與較小模型都把已過期國文習作排在 15:00 小考前面；4B 把小考提前，因為過了 15:00 就不能考，過期作業仍可能補交。A8 同時通過。畫面顯示的課名與時間仍來自原卡；理由句由程式依 `kind` 與截止組出。
+**接 舊款 4B 模型，只接排序。** 證據是 A7：規則與較小模型都把已過期國文習作排在 15:00 小考前面；4B 把小考提前，因為過了 15:00 就不能考，過期作業仍可能補交。A8 同時通過。畫面顯示的課名與時間仍來自原卡；理由句由程式依 `kind` 與截止組出。
 
 不接抽取：A3 證明 4B 仍會重組繁中引號，程式會拒絕，接上去只會常常退回規則、看起來像沒有 agent。今天殼本輪也不讀公告，不改公告三態。
 
@@ -532,11 +535,11 @@ Web 實作：`todaySenseAgent.ts` 驗證、`TodaySensePanel` 同意後才下載�
 
 ## 11. 手機專章（2026-10-19）：學生不是每個人都隨時用電腦
 
-一句定案：**手機第一步沿用現有 Expo 開發版裡的 `llama.rn`，同意後下載 Qwen3-4B Q4_K_M（約 2.50 GB）只排今天待辦；先支援載得動這顆權重的 iPhone（Metal）與 RAM 夠的 64-bit Android，其餘與載入失敗、輸出驗不過一律維持規則版。系統內建模型當免下載加分項，A7 沒在該權重上考過就不接。**
+一句定案：**手機第一步沿用現有 Expo 開發版裡的 `llama.rn`，同意後下載 舊款 4B 模型 Q4_K_M（約 2.50 GB）只排今天待辦；先支援載得動這顆權重的 iPhone（Metal）與 RAM 夠的 64-bit Android，其餘與載入失敗、輸出驗不過一律維持規則版。系統內建模型當免下載加分項，A7 沒在該權重上考過就不接。**
 
 硬條件不變：用戶裝置端跑、免費、繁中、不要笨東西；模型只做判斷（排先後），課名／時間由程式鎖住，驗不過退回規則版。Granola 此環境仍未授權，**沒有會議原文**，以任務文字為準。
 
-本節只寫研究定案。**沒有接模型、沒有改 TodaySensePanel／規則引擎／寫回、沒有部署、沒有開分支。** 現有聊天用的本機 LLM（`Qwen2.5-7B` 等）也不拿來當今天殼排序——那幾顆沒考過 A7，而且 7B Q4 約 4.7 GB，比 4B 更大。
+本節只寫研究定案。**沒有接模型、沒有改 TodaySensePanel／規則引擎／寫回、沒有部署、沒有開分支。** 現有聊天用的本機 LLM（`舊款 7B 模型` 等）也不拿來當今天殼排序——那幾顆沒考過 A7，而且 7B Q4 約 4.7 GB，比 4B 更大。
 
 ### 11.1 沒有一條路能讓「學生手上常見中階機」免下載又夠聰明
 
@@ -583,18 +586,18 @@ Web 實作：`todaySenseAgent.ts` 驗證、`TodaySensePanel` 同意後才下載�
 #### 11.2.3 App 內小型模型：llama.cpp／`llama.rn`（本倉已有）
 
 - **是什麼：** `llama.rn` 是 llama.cpp 的 React Native 綁定。nuni Mobile **已經依賴** `llama.rn@0.4.8`（`pnpm-lock.yaml` 釘死），聊天設定頁可下載 GGUF；Expo Go 不行，必須開發版／正式包。iOS 該版可用 Metal（`n_gpu_layers`）；README 寫 Metal 需 **Apple7 GPU**，模擬器不行。**該版 Android「No integrated any GPU backend yet」，即 CPU only。** 上游較新的 llama.rn README（查於 2026-10-19）才提到 OpenCL（Adreno 700+）與實驗性 Hexagon（SM8450+）；那是升級後的能力，**不是 0.4.8 現況**。
-- **授權：** llama.rn MIT（Copyright 2023 Jhen-Jie Hong）；llama.cpp MIT。Qwen3-4B 權重 Apache 2.0。
-- **下載多大：** 本機實測檔 `unsloth/Qwen3-4B-Q4_K_M.gguf` **2,497,281,312 bytes ≈ 2.50 GB**（Hugging Face 目錄列 2.5 GB）。不要把 Web 用的 ONNX q4f16（2.83 GB）跟手機 GGUF 混成同一個數字。0.6B／1.7B 同系列 Q4_K_M 為 396,705,472／1,107,409,472 bytes，但第 10 節與下面 11.3 證明排序不比規則聰明，不當第一包。
+- **授權：** llama.rn MIT（Copyright 2023 Jhen-Jie Hong）；llama.cpp MIT。舊款 4B 模型 權重 Apache 2.0。
+- **下載多大：** 本機實測檔 `unsloth/舊款 4B 模型-Q4_K_M.gguf` **2,497,281,312 bytes ≈ 2.50 GB**（Hugging Face 目錄列 2.5 GB）。不要把 Web 用的 ONNX q4f16（2.83 GB）跟手機 GGUF 混成同一個數字。0.6B／1.7B 同系列 Q4_K_M 為 396,705,472／1,107,409,472 bytes，但第 10 節與下面 11.3 證明排序不比規則聰明，不當第一包。
 - **支援哪些手機：** iOS 開發版＋64-bit（arm64）；Android 0.4.8 README 只寫 arm64-v8a／x86_64，32-bit 不能建 context。不是「所有能裝 nuni 的機都能跑 4B」——還要空間與 RAM。
 - **Expo：** **已經接上原生模組**，這是各手機路線裡唯一不必從零寫 JNI／Swift 的。仍要 development build，不能靠 Expo Go。JSON 可用該版 `convertJsonSchemaToGrammar`（GBNF）把 `order` 鎖成完整 id 排列，再交給現有 `todaySenseAgent.ts` 驗證。
-- **中文與判斷：** 見 11.3。同一顆 Qwen3-4B Q4_K_M，用與產品相同的 `buildOrderPrompt` 類比，**A7 關鍵判斷通過**（點名第一、小考在過期作業前）。這不是手機實測。
+- **中文與判斷：** 見 11.3。同一顆 舊款 4B 模型 Q4_K_M，用與產品相同的 `buildOrderPrompt` 類比，**A7 關鍵判斷通過**（點名第一、小考在過期作業前）。這不是手機實測。
 - **對 nuni：** **手機第一步。** 與 Web 同一判斷能力、授權免費、模組已在倉。代價是約 2.5 GB 下載，以及中階機可能 OOM。
 
 #### 11.2.4 LiteRT-LM／MediaPipe
 
 - **MediaPipe LLM Inference：** 2026-10-01 起 **maintenance-only**，官方建議遷 LiteRT-LM。不選為新接線。  
   來源：[LLM Inference guide](https://ai.google.dev/edge/mediapipe/solutions/genai/llm_inference)。
-- **LiteRT-LM：** Android／iOS／Web；Kotlin Stable、**Swift Early Preview**、**JavaScript Early Preview**。官方表：Qwen3-0.6B 586 MB（Vivo X300 Pro GPU decode 21 tk/s）；Gemma4-E2B 2583 MB（S26 Ultra／iPhone 17 Pro）。**表上沒有 Qwen3-4B。** Gemma 4 Apache 2.0；舊 Gemma 走 Gemma ToU。  
+- **LiteRT-LM：** Android／iOS／Web；Kotlin Stable、**Swift Early Preview**、**JavaScript Early Preview**。官方表：舊款 0.6B 模型 586 MB（Vivo X300 Pro GPU decode 21 tk/s）；Gemma4-E2B 2583 MB（S26 Ultra／iPhone 17 Pro）。**表上沒有 舊款 4B 模型。** Gemma 4 Apache 2.0；舊 Gemma 走 Gemma ToU。  
   來源：[LiteRT-LM Overview](https://ai.google.dev/edge/litert-lm/overview)，Last updated 2026-10-06。
 - **Expo：** 官方沒有 LiteRT 一等模組。`expo-ai` 預覽**不含**可下載第三方後端。社群 expo-ai-kit 宣稱 SDK 54+ 可用 LiteRT-LM 下載模型（iOS 有記憶體門檻；Android 限 arm64，x86 模擬器會停用），**不是 Expo 官方**，A7 沒測，本輪不當第一。
 - **對 nuni：** 以後若放棄 llama.rn、改原生 Kotlin／Swift，可當執行層備案。現在多一條原生棧，沒有 4B 官方表，不比 llama.rn 更近。
@@ -628,9 +631,9 @@ Web 實作：`todaySenseAgent.ts` 驗證、`TodaySensePanel` 同意後才下載�
 
 | 模型 | 檔案 bytes | 載入 | 推論 | 行程峰值 RSS | 輸出 order | 判定 |
 | ---- | ---------- | ---- | ---- | ------------ | ---------- | ---- |
-| Qwen3-0.6B | 396,705,472 | 1.59 s | 1.01 s | 1103.2 MiB | `live, overdue, quiz, later` | **不及格**（跟規則一樣） |
-| Qwen3-1.7B | 1,107,409,472 | 3.30 s | 2.21 s | 2480.5 MiB | `live, overdue, quiz, later` | **不及格**（跟規則一樣） |
-| Qwen3-4B | 2,497,281,312 | 6.08 s | 4.34 s | 5243.7 MiB | `live, quiz, overdue, later` | **過**（點名第一、小考在過期前） |
+| 舊款 0.6B 模型 | 396,705,472 | 1.59 s | 1.01 s | 1103.2 MiB | `live, overdue, quiz, later` | **不及格**（跟規則一樣） |
+| 舊款 1.7B 模型 | 1,107,409,472 | 3.30 s | 2.21 s | 2480.5 MiB | `live, overdue, quiz, later` | **不及格**（跟規則一樣） |
+| 舊款 4B 模型 | 2,497,281,312 | 6.08 s | 4.34 s | 5243.7 MiB | `live, quiz, overdue, later` | **過**（點名第一、小考在過期前） |
 
 4B 這次把明天作業放在過期作業後面（`… overdue, later`），與第 10 節當日第一次的 `live, quiz, later, overdue` 不完全相同；**關鍵判斷沒變**：小考仍在過期作業前面，這是規則做不到的。峰值 RSS 是同一行程先後載三顆的 `ru_maxrss`，4B 最後載，約 5.2 GiB 代表這顆在 Linux CPU 上的行程高峰，**不是**手機官方 RAM 表，也不是 Metal／NPU 數字。它只說明：4B Q4 的工作集明顯大於 2.5 GB 檔案本身，6 GB 檔中階機有 OOM 風險，必須真機測，失敗就退回規則版。
 
@@ -662,7 +665,7 @@ Apple 規格頁不公布各 iPhone RAM，本文件不引用第三方拆機數字
 
 ### 11.6 定案
 
-**第一步做哪條：** 開發版／正式包的 `llama.rn` + Qwen3-4B Q4_K_M，只輸出已存在卡片 id 的排列。同意畫面沿用 Web 已鎖的事實句（體積改寫 **約 2.5 GB**、占這台裝置空間、建議 Wi-Fi、只排先後不改課名與時間）。下載可取消、設定可刪、沒同意就用規則版。輸出走既有 `todaySenseAgent.ts` 驗證。
+**第一步做哪條：** 開發版／正式包的 `llama.rn` + 舊款 4B 模型 Q4_K_M，只輸出已存在卡片 id 的排列。同意畫面沿用 Web 已鎖的事實句（體積改寫 **約 2.5 GB**、占這台裝置空間、建議 Wi-Fi、只排先後不改課名與時間）。下載可取消、設定可刪、沒同意就用規則版。輸出走既有 `todaySenseAgent.ts` 驗證。
 
 **哪些手機先支援（接通以後，不是現在）：**
 
@@ -682,7 +685,7 @@ Apple 規格頁不公布各 iPhone RAM，本文件不引用第三方拆機數字
 
 **大概要多少開發量（不估日曆）：** 比 Web 那輪小、比從零接 Apple／Nano 大。執行層與下載／刪除 UI 已在聊天模型管理裡，今天殼只要：獨立同意鍵與快取（不要跟 7B 聊天模型共用檔）、`buildOrderPrompt` + GBNF／JSON 驗證、OOM／前景處理、iOS Metal 與一台中階 Android 的真機 A7。風險在 **Android 0.4.8 無 GPU**——若真機慢到不能用，下一步才是升 llama.rn（新版要求 New Architecture，本倉已開）或放棄該機。不包含：改規則引擎、改寫回、接聊天窗、把 4B 打進 ipa／apk、開系統內建、部署。
 
-**明確不當第一步：** 只押 Apple Intelligence；只押 Gemini Nano；手機 Chrome Prompt API；MediaPipe LLM Inference；MLC 從零接入；App 內 WebView 跑 2.8 GB ONNX；把現有 Qwen2.5-7B 聊天權重拿來排序；雲端／Private Cloud Compute／Firebase Hybrid。
+**明確不當第一步：** 只押 Apple Intelligence；只押 Gemini Nano；手機 Chrome Prompt API；MediaPipe LLM Inference；MLC 從零接入；App 內 WebView 跑 2.8 GB ONNX；把現有 舊款 7B 模型 聊天權重拿來排序；雲端／Private Cloud Compute／Firebase Hybrid。
 
 ### 11.7 接通時仍不准做的事（與 Web 相同）
 

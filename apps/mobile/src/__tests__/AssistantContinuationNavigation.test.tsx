@@ -36,6 +36,7 @@ type LifeParamList = Pick<PreAuthStackParamList, 'Explore'> & { Earlier: undefin
 function fixture(withTabs = true) {
   const Home = createNativeStackNavigator<HomeParamList, undefined>();
   const Life = createNativeStackNavigator<LifeParamList, undefined>();
+  const Assistant = createNativeStackNavigator<{ 校園: undefined }, undefined>();
   const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
   const navigation = createNavigationContainerRef<RootTabParamList & HomeParamList>();
   const unhandled = jest.fn();
@@ -71,13 +72,19 @@ function fixture(withTabs = true) {
       <Life.Screen name="MapV2" component={Destination} />
     </Life.Navigator>;
   }
+  // 助理分頁：校園堆疊為巢狀，與正式 App 的結構一致。
+  function AssistantStack() {
+    return <Assistant.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+      <Assistant.Screen name="校園" component={LifeStack} />
+    </Assistant.Navigator>;
+  }
   function App({ uid = 'alice', schoolId = 'pu' }: { uid?: string; schoolId?: string }) {
     return <Scope.Provider value={{ uid, schoolId }}>
       <NavigationContainer ref={navigation} onUnhandledAction={unhandled}>
         <View style={{ flex: 1 }}>
           {withTabs ? <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
             <Tabs.Screen name="Today" component={HomeStack} />
-            <Tabs.Screen name="校園" component={LifeStack} />
+            <Tabs.Screen name="助理" component={AssistantStack} />
           </Tabs.Navigator> : <HomeStack />}
           <AssistantContinuationHost navigationRef={hostNavigation} hasTabBar={withTabs} />
         </View>
@@ -101,7 +108,7 @@ test.each([false, true])('an inline reply opens a real service and resumes the s
   const view = render(<App />);
   await waitFor(() => expect(navigation.isReady()).toBe(true));
   if (visited) {
-    act(() => navigation.navigate('校園', { screen: 'Earlier', initial: false }));
+    act(() => navigation.navigate('助理', { screen: '校園', params: { screen: 'Earlier', initial: false } }));
     act(() => navigation.navigate('Today'));
   }
   const sourceKey = navigation.getCurrentRoute()?.key;
@@ -110,13 +117,14 @@ test.each([false, true])('an inline reply opens a real service and resumes the s
   fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '接著想問的問題');
   fireEvent.press(view.getByRole('button', { name: '開啟校園地圖' }));
   expect(navigation.getCurrentRoute()?.name).toBe('MapV2');
-  const destinationKeys = navigation.getRootState().routes.find((route) => route.name === '校園')?.state?.routes.map((route) => route.key);
+  const campusState = (state: any) => state?.routes.find((route: any) => route.name === '助理')?.state?.routes.find((route: any) => route.name === '校園')?.state;
+  const destinationKeys = campusState(navigation.getRootState())?.routes.map((route: any) => route.key);
   fireEvent.press(await view.findByRole('button', { name: '接著問 nuni' }));
   expect(navigation.getCurrentRoute()).toMatchObject({ key: sourceKey, name: 'AIChat' });
   expect(view.getByDisplayValue('接著想問的問題')).toBeTruthy();
   expect(view.getByText('可以從下方開啟校園地圖，再接續處理。')).toBeTruthy();
   expect(askCampusAssistant).toHaveBeenCalledTimes(1);
-  expect(navigation.getRootState().routes.find((route) => route.name === '校園')?.state?.routes.map((route) => route.key)).toEqual(destinationKeys);
+  expect(campusState(navigation.getRootState())?.routes.map((route: any) => route.key)).toEqual(destinationKeys);
   expect(view.queryByRole('button', { name: '接著問 nuni' })).toBeNull();
   expect(unhandled).not.toHaveBeenCalled();
 });
@@ -180,7 +188,7 @@ test.each([false, true])('a manual return consumes the handoff without reopening
   expect(getAssistantContinuation()).toBeNull();
   expect(view.getByDisplayValue('保留這份草稿')).toBeTruthy();
   act(() => {
-    if (withTabs) navigation.navigate('校園', { screen: 'Earlier', initial: false });
+    if (withTabs) navigation.navigate('助理', { screen: '校園', params: { screen: 'Earlier', initial: false } });
     else navigation.navigate('MapV2');
   });
   expect(navigation.getCurrentRoute()?.key).not.toBe(sourceKey);

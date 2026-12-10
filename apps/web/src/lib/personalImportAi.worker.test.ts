@@ -45,7 +45,6 @@ const sdk = vi.hoisted(() => {
     model,
     AutoProcessor: { from_pretrained: vi.fn() },
     AutoModelForVision2Seq: { from_pretrained: vi.fn() },
-    Qwen3VLForConditionalGeneration: { from_pretrained: vi.fn() },
     RawImage: { fromCanvas: vi.fn() },
   };
 });
@@ -92,9 +91,6 @@ beforeEach(async () => {
   sdk.env.backends = { onnx: { wasm: {} } };
   sdk.AutoProcessor.from_pretrained.mockResolvedValue(sdk.processor);
   sdk.AutoModelForVision2Seq.from_pretrained.mockResolvedValue(sdk.model);
-  sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockRejectedValue(
-    new Error('qwen loader unused'),
-  );
   sdk.processor.apply_chat_template.mockReturnValue('formatted local prompt');
   sdk.processor.mockResolvedValue({ input_ids: new sdk.Tensor([11, 12]) });
   sdk.processor.batch_decode.mockReturnValue([' {"complete":true,"rows":[]} ']);
@@ -206,23 +202,17 @@ describe('personal import AI worker', () => {
     expect(sdk.model.dispose).toHaveBeenCalledOnce();
   });
 
-  it('loads Qwen3-VL only when the explicit env override is set', async () => {
-    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'qwen3-vl');
-    sdk.Qwen3VLForConditionalGeneration.from_pretrained.mockResolvedValue(sdk.model);
+  it('loads SmolVLM even when an unknown model override is set', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'legacy-vl-override');
     expect(await recognize()).toMatchObject({ type: 'result' });
-    expect(sdk.Qwen3VLForConditionalGeneration.from_pretrained).toHaveBeenCalledWith(
-      'onnx-community/Qwen3-VL-2B-Instruct-ONNX',
+    expect(sdk.AutoModelForVision2Seq.from_pretrained).toHaveBeenCalledWith(
+      IMPORT_AI_MODEL_ID,
       expect.objectContaining({
-        revision: '5dc9194ba42fa62c2f1440d98a71f7cd5280afe2',
+        revision: IMPORT_AI_MODEL_REVISION,
         device: 'webgpu',
-        dtype: {
-          embed_tokens: 'q4f16',
-          vision_encoder: 'fp16',
-          decoder_model_merged: 'q4f16',
-        },
+        dtype: 'fp32',
       }),
     );
-    expect(sdk.AutoModelForVision2Seq.from_pretrained).not.toHaveBeenCalled();
   });
 
   it('rejects uploads and data-bearing URLs even when the requested asset is otherwise valid', async () => {
@@ -396,14 +386,13 @@ describe('fixed import model assets and image budget', () => {
       expect(isImportAiAssetUrl(invalid, origin)).toBe(false);
   });
 
-  it('allows Qwen3-VL assets only when the explicit override is set', () => {
-    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'qwen3-vl');
-    const qwenRoot =
-      'https://huggingface.co/onnx-community/Qwen3-VL-2B-Instruct-ONNX/resolve/5dc9194ba42fa62c2f1440d98a71f7cd5280afe2/';
-    expect(isImportAiAssetUrl(`${qwenRoot}onnx/vision_encoder_fp16.onnx_data`, origin)).toBe(true);
-    expect(isImportAiAssetUrl(`${modelRoot}onnx/vision_encoder.onnx`, origin)).toBe(false);
-    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', '');
-    expect(isImportAiAssetUrl(`${qwenRoot}onnx/vision_encoder_fp16.onnx_data`, origin)).toBe(false);
+  it('rejects asset URLs from any other model snapshot', () => {
+    const otherRoot =
+      'https://huggingface.co/onnx-community/Other-VL-2B-Instruct-ONNX/resolve/5dc9194ba42fa62c2f1440d98a71f7cd5280afe2/';
+    expect(isImportAiAssetUrl(`${otherRoot}onnx/vision_encoder_fp16.onnx_data`, origin)).toBe(
+      false,
+    );
+    expect(isImportAiAssetUrl(`${modelRoot}onnx/vision_encoder.onnx`, origin)).toBe(true);
   });
 
   it('bounds both pixels and longest edge without enlarging small images or cropping the page', () => {
