@@ -5,8 +5,8 @@
 `tab-Today` 只在有效的 Firebase 學校帳號、對應 profile 與選校狀態都就緒後存在。
 完成訪客 onboarding 或登入 nuni 平台帳號，不會取得這個學校工作區。
 
-訪客與只登入 nuni 帳號時，App 使用同名同序的五分頁公開殼層（今天｜探索｜課務｜交流｜我的），
-分頁 testID 是 `public-tab-*`，從「今天」（`public-today`）開始；登入頁 `login-landing`
+訪客與只登入 nuni 帳號時，App 使用同名同序的四分頁公開殼層（今天｜助理｜課務｜我的），
+分頁 testID 是 `public-tab-*`（`Today`、`助理`、`學習`、`我的`；畫面「課務」對應 `public-tab-學習`），從「今天」（`public-today`）開始；登入頁 `login-landing`
 在「我的」分頁。`helpers/open-public-me.yaml` 等待公開殼層、確認沒有 `tab-Today` 後切到「我的」。
 學校殼層會保留登入前所在的分頁，因此 `sign-in-student.yaml` 與 02 登入後先點 `tab-Today`
 再確認 `student-today`。公開殼層開啟學校專屬連結時只顯示 `school-connection-required`
@@ -68,12 +68,12 @@ Authenticated flow 只在 `index.maestro.ts` 顯示 `maestro-open-emulator-login
 
 | 流程 | 現在實際驗證 |
 | --- | --- |
-| 01 / 05 | 訪客五分頁公開殼層、「交流」的連接學校帳號說明、「我的」登入入口、選校、公開地圖及未取得私有 tab |
+| 01 / 05 | 訪客四分頁公開殼層、「課務」的連接學校帳號說明、「我的」登入入口、選校、公開地圖及未取得私有 tab |
 | 02 | 錯誤密碼、真 Firebase 登入與學生 profile、正式登出後的私有路由邊界（舊群組連結只顯示連接學校帳號說明） |
 | 03 / 04 | 已登入的公告搜尋與內容、活動篩選與內容；資料來自本機 Firestore |
 | 06 | 校園餐廳、目前提供的「全部／有菜單／100 元內」篩選與搜尋清除 |
 | 07 / 08 | QR 名片、成就紀錄、主題、裝置無障礙資訊、語言與資料匯出入口 |
-| 09 / 10 / 11 / 12 | 已登入群組、目前註冊的 deep links、五個 tab、抽屜及社群看板 |
+| 09 / 10 / 11 / 12 | 已登入群組、目前註冊的 deep links、四個 tab、抽屜及社群看板 |
 | demo_oral_v4 | 目前支援的公開口試工作區：學生交作業／簽到／請假、老師發布成績與核准、店家備餐，回到學生核對共享狀態 |
 
 舊 `campus://home/events`、`home/announcements`、`campus/cafeteria`、

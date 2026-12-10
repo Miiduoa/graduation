@@ -1,0 +1,120 @@
+{
+  "baseSha": "d1feef5e1f93e0d52e6b2ba39ba754858c5f285b",
+  "runtime": {
+    "node": "22.23.5",
+    "pnpm": "10.28.2"
+  },
+  "webTests": {
+    "files": 12,
+    "passed": 358,
+    "failed": 0,
+    "suites": [
+      {
+        "file": "apps/web/src/lib/studyPlanner.test.ts",
+        "passed": 72,
+        "status": "passed",
+        "sha256": "6275fcc344b312f723fd7c39530d56644a03ae7ea69b16028e26186398639ce9"
+      },
+      {
+        "file": "apps/web/src/features/nuni/StudyAgenda.test.tsx",
+        "passed": 15,
+        "status": "passed",
+        "sha256": "5cda3bfc892e4ecb38ddb887a1b23bce7680795d64f105d88d0e74c811c03cac"
+      },
+      {
+        "file": "apps/web/src/features/nuni/StudyWorkloadPlanner.test.tsx",
+        "passed": 53,
+        "status": "passed",
+        "sha256": "5983f177669a20e5a27897e320e6b9ff48d3e8d53f04631de7964c3ce96a1ff2"
+      },
+      {
+        "file": "apps/web/src/features/nuni/studyWorkloadClient.test.ts",
+        "passed": 45,
+        "status": "passed",
+        "sha256": "07aa2e6d94ae1934d00047d9697124230bb98dd35f6e5b6eb5316a227312d7ed"
+      },
+      {
+        "file": "apps/web/src/features/nuni/studyWorkloadPreferences.test.ts",
+        "passed": 13,
+        "status": "passed",
+        "sha256": "e63272e99543a8ee0125dcde4abdad49f4381e2bc220c74d63e036f946f343b9"
+      },
+      {
+        "file": "apps/web/src/features/nuni/useStudyWorkloadExecution.test.tsx",
+        "passed": 28,
+        "status": "passed",
+        "sha256": "e299298896796b7d71044ae3f40167f6af5ea144a99080543f7d16a6ffa88c19"
+      },
+      {
+        "file": "apps/web/src/features/nuni/assistant/AssistantCards.test.tsx",
+        "passed": 22,
+        "status": "passed",
+        "sha256": "e79ee961f216b7b6d8cac88c1dfbdf8a57760d0ce6e5b06546fbc5a9d7f4984b"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkFollowup.test.ts",
+        "passed": 28,
+        "status": "passed",
+        "sha256": "66c4f879dbb6f5f720038740f3a8d1f5682fc86f8731ad544a50d6151c4ba1e2"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.test.ts",
+        "passed": 38,
+        "status": "passed",
+        "sha256": "35c012a70842dfa17dda0d9e29628930e8e3434b31343fda5322b7666ee87143"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadAdapter.test.ts",
+        "passed": 8,
+        "status": "passed",
+        "sha256": "32587137ade0317029d9aace9ac00f150fa9cd4aec061521ad7202ba377ff231"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadHandler.test.ts",
+        "passed": 5,
+        "status": "passed",
+        "sha256": "1800d45939928798e40c2f5dce4fe5cfc4b40da3a695ffc415a95950ee970f57"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.test.ts",
+        "passed": 31,
+        "status": "passed",
+        "sha256": "e87850410a60782fec6e49519845b6545bf1763be0a006759083966b15919538"
+      }
+    ]
+  },
+  "mobilePlannerTests": {
+    "passed": 15,
+    "failed": 0
+  },
+  "browser": {
+    "passed": 13,
+    "syntheticApi": true
+  },
+  "fullWebTypecheck": {
+    "status": "not-completed",
+    "exitCodes": [
+      137,
+      137
+    ]
+  },
+  "review": "Two reproducible P2 findings corrected; AI code review is not source-pinned App approval or real-account acceptance.",
+  "focusedStrictTypecheck": {
+    "status": "passed",
+    "scope": "Changed product modules, all 12 tested Web files, browser fixture and imported dependencies; original Web strict compiler settings",
+    "fullRepositoryCheck": false
+  },
+  "changedWebEslint": {
+    "errors": 0,
+    "warnings": 2,
+    "warningFile": "apps/web/src/features/nuni/StudyAgenda.tsx",
+    "warningsPreExisting": true
+  },
+  "uiDesignGate": {
+    "status": "passed",
+    "baseSha": "d1feef5e1f93e0d52e6b2ba39ba754858c5f285b"
+  },
+  "sharedTypecheck": {
+    "status": "passed"
+  }
+}

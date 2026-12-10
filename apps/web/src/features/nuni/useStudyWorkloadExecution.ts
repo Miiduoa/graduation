@@ -228,7 +228,9 @@ export function useStudyWorkloadExecution(
       try {
         // Replacing a never-dispatched preview is safe. Recovery proof is never replaced.
         if (!readAssistantExecutionJournal(journalScope(run)).length) {
-          run.trackingSnapshot = trackingSnapshot(run);
+          // New cards still belong to the snapshot captured before their request.
+          // Re-reading here must not adopt proof added while the result was rendering.
+          if (!trackingCurrent(run)) return;
           update(run, { recoveryCards: [], previewInvalid: false, journalBlocked: false, error: '' });
         }
       } catch (error) { update(run, { ready: false, error: messageOf(error, '安排紀錄尚待核對。') }); }
@@ -355,7 +357,7 @@ export function useStudyWorkloadExecution(
     } catch (error) { update(run, { error: messageOf(error, '取消尚未核對，請先確認原結果。') }); }
     finally { finish(run); }
   }
-  function checkBeforePreview(): boolean {
+  function checkBeforePreview(phase: 'start' | 'finish' = 'start'): boolean {
     const run = lifetime.current;
     if (!run || !active(run) || run.busy || !stateRef.current.ready) return false;
     try {
@@ -374,7 +376,8 @@ export function useStudyWorkloadExecution(
         update(run, { error: '原操作還有結果待核對，請先確認後再安排。' });
         return false;
       }
-      run.trackingSnapshot = trackingSnapshot(run);
+      if (phase === 'start') run.trackingSnapshot = trackingSnapshot(run);
+      else if (!trackingCurrent(run)) return false;
       update(run, { error: '' });
       return true;
     } catch (error) {

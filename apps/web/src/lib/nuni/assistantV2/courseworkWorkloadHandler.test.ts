@@ -5,6 +5,8 @@ import { parseCourseworkWorkloadResult } from '@campus/shared/src/courseworkWork
 import { handleNuni } from '../api';
 import { sealCookie, SESSION_COOKIE, sessionContext } from '../server';
 import { createAdapter } from './adapter';
+import { signCard } from './actions';
+import { studyGuardForTask } from './courseworkStudy';
 import { fixtureAdapter, FIXTURE_NOW, FIXTURE_SECRET } from './fixtures';
 
 const providerCall = vi.hoisted(() => vi.fn());
@@ -29,7 +31,7 @@ function setup() {
   const account = `pa_00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
   vi.mocked(createAdapter).mockReturnValue({ adapter: f.adapter, apiCalls: () => 0,
     principal: async () => ({ platformAccountId: account, isPlatformOperator: false }) });
-  return f;
+  return { ...f, account };
 }
 function post(action: string, body: object, headers: Record<string, string> = {}) {
   const request = new NextRequest(`http://localhost:3000/api/nuni/assistant/${action}`, {
@@ -124,6 +126,38 @@ it('uses the existing structured-preview allowance without spending model quota'
   expect(response.status).toBe(429);
   expect(await response.json()).toMatchObject({ error: 'LOCAL_ACCOUNT_LIMIT' });
   expect(f.adapter.work).toHaveBeenCalledTimes(3);
+  expect(f.writes).toHaveLength(0);
+  expect(providerCall).not.toHaveBeenCalled();
+});
+
+it('accepts all 24 proofs up to 64 KiB for workload while retaining the smaller limit for other actions', async () => {
+  const f = setup();
+  const binding = { account: f.account, session: sessionContext(session), schoolId: 'fixture-school', conversationId: 'older-workload' };
+  const card = signCard(binding, 'propose_personal_event', { title: '準備作業：期末報告',
+    date: '2026-11-04', allDay: false, startTime: '12:00', endTime: '12:30' }, 1, FIXTURE_SECRET,
+  FIXTURE_NOW - 600_000, undefined, undefined, studyGuardForTask({ id: 'task-urgent', courseId: 'course-a',
+    title: '期末報告', dueAt: '2026-11-07T23:59:00+08:00', state: 'open', submitted: false }, 'study'));
+  const existing = { issuedContext: binding.session, conversationId: binding.conversationId, token: card.token, args: card.args };
+  const input = { schoolId: binding.schoolId, conversationId: 'large-workload',
+    workload: { ...workload, existingPlans: Array.from({ length: 24 }, () => existing) } };
+  expect(Buffer.byteLength(JSON.stringify(input))).toBeGreaterThan(16384);
+  expect(Buffer.byteLength(JSON.stringify(input))).toBeLessThan(65536);
+  const bootstrap = await post('workload', input);
+  expect(bootstrap.status).toBe(200);
+  const route = await bootstrap.json();
+  const response = await post('workload', { ...input, conversationId: route.conversationId, routeToken: route.routeToken });
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.workload.tasks[0].reasons).toContain('existing_plan_changed');
+  expect(result.cards).toEqual([]);
+  expect(result.workload).not.toHaveProperty('existingPlans');
+  expect((await post('workload', { ...input, workload: { ...workload,
+    existingPlans: Array.from({ length: 24 }, () => ({ ...existing, token: 'a'.repeat(4000) + '.b' })) } })).status).toBe(413);
+  expect((await post('plan', { schoolId: input.schoolId, conversationId: 'old-limit',
+    task: { workspaceId: 'course-a', taskId: 'task-urgent', kind: 'assignment' }, padding: 'a'.repeat(17000) })).status).toBe(413);
+  expect((await post('workload', { ...input, workload: { ...workload,
+    existingPlans: [...input.workload.existingPlans, existing] } })).status).toBe(422);
+  expect(f.adapter.work).toHaveBeenCalledTimes(1);
   expect(f.writes).toHaveLength(0);
   expect(providerCall).not.toHaveBeenCalled();
 });

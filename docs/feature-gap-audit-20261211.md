@@ -2,7 +2,7 @@
 
 盤點日期：2026-12-11（台北時間）。
 
-本輪以 `main` 的 `279cb1aa33d7257edc14b63bf6222a92153945e3` 為基底，另檢視這次工作量安排的修改與仍開放的相關 PR。這份文件區分「已有程式」「完成整合」「真實帳號驗收」「正式發布」；建立頁面、通過合成資料測試或開出 PR，都不直接等於正式服務已可用。
+首次盤點以 `main` 的 `279cb1aa33d7257edc14b63bf6222a92153945e3` 為基底；接續開發已整合 `d1feef5e1f93e0d52e6b2ba39ba754858c5f285b`，保留新主線的手機四分頁與模型調整，並補上既有安排核對及本機偏好保存。這份文件區分「已有程式」「完成整合」「真實帳號驗收」「正式發布」；建立頁面、通過合成資料測試或開出 PR，都不直接等於正式服務已可用。
 
 **判斷：nuni 已有相當多課堂、教學、管理與代理執行能力，主要缺口集中在校方來源的完整整合、實際操作結果與持續追蹤。** 本輪先補上可直接解決學生工作量分配的功能：依選取的作業、測驗、剩餘工時、已同步課表與個人行程，安排接下來七天的準備時間。這能降低手動拆解與排程的成本；是否優於競品，仍須完成下面列出的共同情境驗收與實際使用比較。
 
@@ -26,8 +26,8 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 | --- | --- | --- | --- |
 | 1 | P0／依真實工作量安排準備時間 | **本輪已實作。** 原共用 `planStudy` 以相對分鐘建議為主；本輪接上明確空檔、期限、跨日額度、未安排分鐘與站內確認。[排程引擎](../packages/shared/src/lms/studyPlanner.ts)、[後端準備](../apps/web/src/lib/nuni/assistantV2/courseworkWorkload.ts)。 | 真實課表與行程下，排入時段不重疊、不越截止、不超每日額度；超出容量時顯示精確剩餘量，已繳交與關閉項目不新增安排。 |
 | 2 | P0／TronClass 與 nuni 的統一課務來源 | **部分完成，另有並行 PR。** `loadNuniStudyAgenda` 目前讀平台課程；TronClass 有獨立來源與 revision。[平台待辦](../packages/shared/src/nuniStudyAgenda.ts)、[校方來源](../apps/web/src/lib/server/tronClassIntegrationSource.ts)；[#1123](https://github.com/Miiduoa/graduation/pull/1123) 已實作首頁、課堂與行事曆整合，但尚未合併。 | 同一份校方作業在首頁、課堂、行事曆、代理與工作量排程使用相同識別及連線版本；變更期限、移除課程、切換帳號與部分來源故障都不產生重複或錯誤完成狀態。 |
-| 3 | P1／已保存安排的任務關聯與重排 | **已有來源追蹤，完整重排仍缺。** 現有 signed follow-up 能重新核對已交、關閉、來源改變及行程衝突；一般個人行程結構沒有完整來源任務識別。[追蹤](../apps/web/src/lib/nuni/assistantV2/courseworkFollowup.ts)、[本機 proof 保存](../apps/web/src/lib/todayAgentFollowups.ts)、[行程資料結構](../packages/shared/src/imports/types.ts)。 | 跨裝置保存來源任務、已完成工時與剩餘工時；期限或課表改變時產生可比較的新舊安排，取得確認後替換，保留手動鎖定時段、歷程及中斷復原。 |
-| 4 | P1／使用者可調工時與讀書時窗 | **本輪已實作。** 可選作業與測驗、輸入剩餘分鐘、每天起訖時間、每日額度與每段長度。[課業安排介面](../apps/web/src/features/nuni/StudyWorkloadPlanner.tsx)、[請求契約](../packages/shared/src/courseworkWorkload.ts)。 | 所有輸入有明確範圍；修改選取、工時或時窗立即使舊預覽失效。手機、鍵盤與深色模式可完成相同流程。偏好跨裝置保存、每週不同時窗仍屬後續。 |
+| 3 | P1／已保存安排的任務關聯與重排 | **接續補排已實作，完整重排仍缺。** 重新預覽會核對原簽章、目前行程及來源，扣除既有未來安排涵蓋的分鐘；既有讀書時段也占用每日額度。改動、缺失或無法確認的行程會阻止相關補排，不把經過的時間當成已完成工時。[接續核對](../apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.ts)、[既有來源追蹤](../apps/web/src/lib/nuni/assistantV2/courseworkFollowup.ts)、[本機 proof 保存](../apps/web/src/lib/todayAgentFollowups.ts)。 | 跨裝置保存來源任務、已完成工時與剩餘工時；期限或課表改變時產生可比較的新舊安排，取得確認後替換，保留手動鎖定時段、歷程及中斷復原。 |
+| 4 | P1／使用者可調工時與讀書時窗 | **本輪已實作並可在同一瀏覽器接續。** 可選作業與測驗、輸入剩餘分鐘、每天起訖時間、每日額度與每段長度；估時與時窗依帳號及校園保存，重新開啟不會自動勾選或送出。[課業安排介面](../apps/web/src/features/nuni/StudyWorkloadPlanner.tsx)、[偏好保存](../apps/web/src/features/nuni/studyWorkloadPreferences.ts)。 | 所有輸入有明確範圍；修改選取、工時或時窗立即使舊預覽失效。手機、鍵盤與深色模式可完成相同流程。偏好跨裝置保存、每週不同時窗仍屬後續。 |
 | 5 | P0／TronClass 原生點名 | **main 尚有空回傳；並行 PR 已補部分模式。** `tcFetchAttendance()` 仍直接回傳空陣列。[既有 client](../apps/mobile/src/services/tronClassClient.ts)。[#1126](https://github.com/Miiduoa/graduation/pull/1126) 已有數字點名與自主簽到、官方固定路徑及本人讀回。 | 真實開放場次完成 Cookie／CSRF、本人課程資格與校方紀錄一致驗收；結果不明只查詢。QR、雷達、藍牙／裝置條件、老師開關場次與全學期歷史須分別列能力，不以數字簽到代表全部完成。 |
 | 6 | P0／TronClass 原生測驗作答 | **讀取存在，完整作答生命週期尚缺。** client 已有考試清單、詳細內容、歷次作答與狀態讀取；不等於已有 begin／save／resume／submit。[TronClass client](../apps/mobile/src/services/tronClassClient.ts)。nuni 自有測驗另外已有介面。 | 校方測驗需驗證開始資格、次數、伺服器計時、逐題保存、斷線續答、一次提交及最終回執；鎖定或過期時不得產生假成功。 |
 | 7 | P0／校方附件、重交、小組與逾期作業提交 | **已有受控寫入程式與介面，正式契約未完成。** 公開 submission adapter 的 production factory 尚無核實 CSRF、最終確認及 storage 契約，`contractVerified` 不會因開關自動變真。[提交服務](../apps/web/src/lib/server/tronClassPublicSubmissionService.ts)。[Agent 能力](../apps/web/src/lib/server/tronClassAgent.ts) 仍為 `submitHomework: false`。 | 逐校核實檔案規則、分組對象、重交次數、截止與逾期政策；附件先取得校方確定識別，最終送交後讀回本人同次提交。不得以 HTTP 2xx 或本機草稿當成已繳交。 |
@@ -58,6 +58,8 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 4. **逐項驗證後才繼續。** 寫入前先保存中斷復原資料；取得精確回執、完成本機資料核對與來源追蹤保存後，才處理下一張卡。結果不明時先查原操作。
 5. **來源與操作壽命一致。** 換帳號／校園、更新課務或修改工時時窗會使舊預覽失效。已儲存部分行程時，仍可核對並取消剩餘提議；取消提議不刪除已保存行程。
 6. **結構化排程不呼叫模型。** 新 action 接收任務識別及數值設定，使用確定性的排程引擎，沒有把課務內容傳入模型，也不消耗模型呼叫額度；既有請求頻率與權限仍適用。
+7. **只補上未涵蓋的準備時間。** 同一瀏覽器保存的追蹤證明會交回後端，以目前登入帳號、校園及原對話核對簽章，再比對目前行程與課務。相同作業重疊時段取聯集；不重複計時，也不把兩份作業同一分鐘各算一次。結果分別顯示「既有安排涵蓋」「這次新增」「尚未安排」。
+8. **偏好保存有明確隔離。** 每個帳號、校園各自保存工時及時窗，最多保留 100 項估時；選取項目、卡片與權杖不寫入偏好資料。其他分頁更新時使舊預覽失效，使用者可載入新設定；資料損壞或儲存不可用時保留原資料，仍可手動輸入並預覽。
 
 ### 已知範圍與限制
 
@@ -67,6 +69,9 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 - 無法核對截止時間的任務不產生正式寫入卡。已過期限的課務不自行假設老師允許補交。
 - 寫入開關關閉時僅提供預覽；正式啟用狀態須以部署設定及實際回應確認。
 - 已保存行程不會因來源更新而自動移動，既有提醒也不等於裝置推播已到達。動態重排、跨裝置工作量偏好與真正完成工時是後續工作。
+- 既有安排的扣抵需要目前瀏覽器仍持有原追蹤證明。另一裝置或清除本機資料後，行程仍會占用空檔，但目前不能完整恢復其來源任務及涵蓋分鐘。偏好保存也限同一瀏覽器，不能稱為雲端或跨裝置同步。
+- 每日額度會扣除可核對的既有未來讀書分鐘，新排程的工作與休息共同受限；舊追蹤證明未保存休息資料，因此不能宣稱已還原所有先前安排的休息額度。
+- 每次最多核對 24 份既有證明，workload 請求上限為 64 KiB；超過時明確停止，不截斷證明後繼續排程。其他 action 保留既有 16 KiB 限制。
 
 ## 4. 合併與發布的整合點
 
@@ -74,28 +79,36 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 
 | PR | 盤點時狀態／版本 | 與本輪的關係 |
 | --- | --- | --- |
-| [#1123](https://github.com/Miiduoa/graduation/pull/1123) | Open，head `74355cc8956d5118d4837b72bf7c3f6408f7db92` | 含共用課業待辦整合，與本輪 `StudyAgenda.tsx` 入口有交集；需保留兩種來源識別與權限，確認排程只接受目前已支援來源。 |
-| [#1126](https://github.com/Miiduoa/graduation/pull/1126) | Open，head `eef06990165ee2628c1a15b160d197deb377e8cb` | 數字點名與自主簽到已有候選程式；正式課程驗收與其他點名模式仍缺。此次 API 顯示不可直接合併，需重新核對最新 main 與共用工作區的整合。 |
+| [#1123](https://github.com/Miiduoa/graduation/pull/1123) | Open，head `d72b0dc5ff2ff693df5d8463e746f530934dd053` | 含共用課業待辦整合，與本輪 `StudyAgenda.tsx` 入口有交集；需保留兩種來源識別與權限，確認排程只接受目前已支援來源。 |
+| [#1126](https://github.com/Miiduoa/graduation/pull/1126) | Open，head `c60ff7ff9194a09ffa893b83c8a66315fe304953` | 數字點名與自主簽到已有候選程式；正式課程驗收與其他點名模式仍缺。此次 API 顯示不可直接合併，需重新核對最新 main 與共用工作區的整合。 |
+| [#1128](https://github.com/Miiduoa/graduation/pull/1128) | Open，head `d0face06a3d3cc9cb1113f95f28124d6a03b79ca` | 包含校方課務的授權來源與讀書行程 guard，與本輪 adapter／contracts／AssistantCards 相關。批次工作量須保留其連線 revision 與 grant 檢查；尚未將它當作本輪已發布功能。 |
 | [#1114](https://github.com/Miiduoa/graduation/pull/1114) | Merged，merge `279cb1aa33d7257edc14b63bf6222a92153945e3` | 已包含在本輪基底，課程認證與教師申訴後端屬既有進度。 |
 
 本輪也觸及 `assistantV2/handler.ts` 與 `assistant/AssistantCards.tsx`。整合其他代理／回覆版面分支時，要保留 workload action 的結構化讀取邊界，以及「停用確認時仍可取消與核對」的行為。
 
 ## 5. 驗證紀錄與正式驗收
 
-以下紀錄對應本輪整合後的原始碼，使用 Node 22.23.5、pnpm 10.28.2。受影響的九個 Web 測試檔共 257 項已驗證通過；最後兩個介面檔修正後另重跑 64 項通過，沒有把第一次失敗的斷言算成通過。這些結果尚不能替代正式帳號與部署驗收。
+接續版本整合 main `d1feef5e1f93e0d52e6b2ba39ba754858c5f285b`，使用 Node 22.23.5、pnpm 10.28.2。最後一次集中執行的 12 個 Web 測試檔 **358／358 通過**，既有 Mobile 排程 **15／15 通過**；同一案例的重跑沒有重複加總。
 
-| 驗證層 | 本輪驗證入口 | 最終結果 |
+| 驗證層 | 本輪驗證入口 | 結果 |
 | --- | --- | --- |
-| 共用排程 | `apps/web/src/lib/studyPlanner.test.ts`、既有 Mobile studyPlanner 測試 | 新測試 64／64；既有 Mobile 15／15。含午夜、重疊空檔、到期、每日上限與毫秒精度。 |
-| 後端授權、空檔、來源與簽章 | `courseworkWorkload.test.ts`、`courseworkWorkloadAdapter.test.ts`、`courseworkWorkloadHandler.test.ts` | 50／50；另有 42 項既有課務／行事曆／plan handler 回歸通過。確認 API 使用既有真實處理程式，資料來源為受控 fixture。 |
-| 請求及結果核對 | `studyWorkloadClient.test.ts` | 38／38。核對 bootstrap、校園、任務識別、分鐘總量、卡片對應、過期、取消請求及錯誤回應。 |
-| 執行、中斷復原及防重複 | `useStudyWorkloadExecution.test.tsx` | 26／26。包含恢復完成後重新開始、未完成 journal 不可丟棄、跨頁狀態變動及送出途中禁止重置。 |
-| 前端操作與失效邊界 | `StudyWorkloadPlanner.test.tsx`、既有 StudyAgenda／AssistantCards 回歸 | 新介面 42／42；StudyAgenda 15／15；AssistantCards 22／22。來源過期仍能取消或核對；不可重試的 absent 提議保留撤銷入口。 |
-| 編譯、樣式與程式品質 | Web／shared TypeScript、修改檔 ESLint、UI design gate、`git diff --check` | Web 與 shared TypeScript 通過；Web 檢查使用 6 GiB Node heap，未改 repo 設定。修改檔 ESLint 無 error，StudyAgenda 保留原有 3 個 warning；已檢查暫存差異的 UI copy／helper copy／CSS 與 diff 空白。 |
-| 瀏覽器 | 實際 React 元件、現有設計樣式，搭配合成課務及 API 回應 | 11 項檢查通過：鍵盤展開、未預選、不自動寫入、預覽、320px 淺色／深色、390px 深色、1280px 桌面無橫向溢出，以及工時／來源更新使舊卡失效。見 [瀏覽器紀錄](evidence/coursework-workload/browser-check.json)。 |
-| 正式建置 | `pnpm --filter web build`（Next.js 16.4.5／Turbopack） | 程序在 production compilation 階段遭終止，exit 137；未得到成功建置結果。此項仍待 CI 或具足夠資源的建置環境完成，不能標成通過。 |
-| 正式發布 | 最新 PR head、required checks、部署版本及真實帳號 | 本地功能、型別與介面檢查已完成；GitHub CI、必要審查、成功建置及正式部署另以 PR 的即時狀態為準。未進行正式校務帳號端到端操作。 |
+| 共用排程 | `studyPlanner.test.ts` | Web 72／72，Mobile 15／15。含期限、跨日、每日已占用額度、重疊與毫秒精度。 |
+| 後端授權、來源、既有安排與簽章 | workload core／tracking／handler／adapter，以及既有 followup | 110／110。含真實 HMAC、原對話、舊證明不能重用為寫入、現在 ledger、期限、原行程被移入本週，以及 64／16 KiB 邊界。來源資料是受控 fixture。 |
+| 請求、回應與追蹤快照 | `studyWorkloadClient.test.ts` | 45／45。等待回應期間追蹤變更或損壞時丟棄結果；不截斷過大的 proof。 |
+| 偏好儲存 | `studyWorkloadPreferences.test.ts` | 13／13。帳號與校園隔離、Web Locks、原值比對、損壞保留及舊 scope 取消。 |
+| 執行與中斷復原 | `useStudyWorkloadExecution.test.tsx` | 28／28。保留既有 journal、核對及取消；回應結尾及新卡掛載只比對原快照，不重新採納。 |
+| 介面與既有入口 | StudyWorkloadPlanner／StudyAgenda／AssistantCards | 53＋15＋22＝90／90。刷新無預選、來源短暫消失後不復活舊卡、換帳號、既有安排全數涵蓋與明確錯誤。 |
+| 瀏覽器 | 實際 React 元件、client、偏好、execution hook 及現有樣式；合成帳號／API | 13 項檢查通過。包含鍵盤、刷新保存、無預選、90 分鐘扣既有 30 後只新增 60、真實第二分頁失效、來源變更、帳號／校園隔離，以及 320px 淺深色、390px 深色與 1280px 桌面無橫向溢出。見 [證據與重跑方式](evidence/coursework-workload/README.md)。 |
+| 品質與型別 | 修改檔 ESLint、shared TypeScript、變更模組的原 strict 設定檢查、UI design gate、diff check | 修改檔 lint 無 error（StudyAgenda 保留 2 個既有 warning），shared TypeScript 通過；變更產品模組、12 個 Web 測試檔、瀏覽器 fixture 連同依賴的原 strict 設定檢查通過。全 Web typecheck 在本環境兩次被終止（137），沒有完成結果，不能記為全域通過；完整檢查以新提交 CI 為準。 |
 
-可重跑核心驗證：`pnpm --filter web exec vitest run src/features/nuni/StudyWorkloadPlanner.test.tsx src/features/nuni/studyWorkloadClient.test.ts src/features/nuni/useStudyWorkloadExecution.test.tsx src/features/nuni/assistant/AssistantCards.test.tsx src/features/nuni/StudyAgenda.test.tsx src/lib/studyPlanner.test.ts src/lib/nuni/assistantV2/courseworkWorkload.test.ts src/lib/nuni/assistantV2/courseworkWorkloadAdapter.test.ts src/lib/nuni/assistantV2/courseworkWorkloadHandler.test.ts --maxWorkers=1 --no-file-parallelism --testTimeout=20000`。20 秒門檻用於共用執行環境；沒有放寬產品的請求期限。
+### 舊提交的雲端結果已補核實
+
+首次提交 `2ed9a650238e5eda6dc86440bf57ad40dca9f503` 的本機 production build 曾以 137 結束，但後續 [GitHub CI Build Web](https://github.com/Miiduoa/graduation/actions/runs/48602176391/job/149394489139) **已成功**，同輪 CI Summary、Web／Mobile 測試、型別與安全檢查也已成功。其測試合併版本為 `b24408a569550008d2731f1a4fe55b5ffc15f032`，搭配當時 main `279cb1a`，不是接續這次程式的建置證據。
+
+同一舊提交的 Maestro iOS job 被取消時尚未分配 runner，沒有執行步驟；摘要回報 abandoned。沒有證據把它稱為測試斷言失敗、使用者取消或記憶體不足。接續提交需要自己的完整 CI、Maestro 與 source-pinned 審查結果。
+
+### 合併與正式驗收仍各自核對
+
+實際 main ruleset `26004626` 要求來源為 App `5504170` 的「審查通過」，以及指定來源的 CI／CodeQL 等檢查；本輪程式審查不能代替該 App 的核准。測試通過、改為可審查 PR、合併及正式部署是不同狀態，應以 [PR #1129](https://github.com/Miiduoa/graduation/pull/1129) 的新 head 逐項確認。
 
 正式體驗驗收應使用同一組真實課務情境，保留操作錄影、請求結果與來源版本：三份不同期限任務、已有課堂與個人行程、只剩少量空檔、老師延後／提前期限、學生已繳交、提交途中斷線，以及第二裝置更新行程。紀錄完成時間、手動輸入次數、跳頁次數、安排衝突、錯誤完成訊息與重複寫入。比較數據尚未取得前，不發布「超越競品」或「全部功能完成」的結論。

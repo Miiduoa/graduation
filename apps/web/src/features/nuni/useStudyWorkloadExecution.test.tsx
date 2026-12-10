@@ -328,6 +328,37 @@ it('invalidates an unsent preview when another surface saves a coursework arrang
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it.each(['request', 'render'] as const)('does not adopt tracking added during preview %s into new confirmation cards', async phase => {
+  const other = cardFor(3), next = cardFor(4);
+  const { fetcher } = api(() => json(receiptFor(next)));
+  const { result, rerender } = mount(propsFor([]));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  act(() => { expect(result.current.checkBeforePreview()).toBe(true); });
+  if (phase === 'render') act(() => { expect(result.current.checkBeforePreview('finish')).toBe(true); });
+  await act(() => tracking.saveTodayAgentFollowup(localScope, {
+    issuedContext: scope.context, conversationId: other.conversationId!,
+    card: { tool: 'propose_personal_event', token: other.token, args: parseAssistantCalendarEvent(other.args),
+      mutationId: other.mutationId, schoolId: other.schoolId, destination: other.destination },
+  }, receiptFor(other), () => true, Symbol('other-surface')));
+  if (phase === 'request') act(() => { expect(result.current.checkBeforePreview('finish')).toBe(false); });
+  rerender(propsFor([cardFor(1)]));
+  await act(() => result.current.confirm());
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(result.current.error).toContain('安排紀錄已變更');
+  expect(journal.readAssistantExecutionJournal(journalScope)).toEqual([]);
+
+  // An explicit new read can use the newer proof; the rejected cards remain invalid until replaced.
+  act(() => { expect(result.current.checkBeforePreview()).toBe(true); });
+  await act(() => result.current.confirm());
+  expect(fetcher).not.toHaveBeenCalled();
+  act(() => { expect(result.current.checkBeforePreview('finish')).toBe(true); });
+  rerender(propsFor([next]));
+  await act(() => result.current.confirm());
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(result.current.states[next.mutationId]).toMatchObject({ status: 'verified', local: 'ready' });
+  expect(tracking.readTodayAgentFollowups(localScope)).toHaveLength(2);
+});
+
 it('resets a verified recovered batch with empty preview props while retaining saved events and followups', async () => {
   const original = cardFor(1);
   journal.saveAssistantExecutionJournal(journalScope, { conversationId: original.conversationId!, card: original }, () => true);

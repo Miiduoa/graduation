@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
 import { parseStudyWorkloadPreview, requestStudyWorkload } from './studyWorkloadClient';
+import { todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
 
 const scope = { context: 'session-context', accountId: 'student', schoolId: 'pu' };
 const now = Date.parse('2026-12-11T09:00:00+08:00');
@@ -76,7 +77,22 @@ const bootstrap = {
   conversationId: 'server-bound-conversation',
   routeToken: 'signed-route',
 };
+function trackingEntry(index = 1) {
+  return { issuedContext: 'a'.repeat(43), conversationId: 'original-conversation',
+    verifiedAt: '2026-12-10T08:00:00.000Z', card: {
+      tool: 'propose_personal_event', token: 'original.signed-proof',
+      mutationId: `av2_${String(index).padStart(32, '0')}`, schoolId: scope.schoolId,
+      destination: '個人行事曆', args: { title: '準備作業：期末報告', date: '2026-12-11',
+        allDay: false, startTime: '16:00', endTime: '16:30' },
+    } };
+}
+function saveTracking(entries = [trackingEntry()]) {
+  const target = { owner: 'platform:' + scope.accountId, schoolId: scope.schoolId };
+  window.localStorage.setItem(todayAgentFollowupStorageKey(target),
+    JSON.stringify({ version: 1, ...target, entries }));
+}
 beforeEach(() => {
+  window.localStorage.clear();
   vi.spyOn(Date, 'now').mockReturnValue(now);
 });
 afterEach(() => {
@@ -180,7 +196,7 @@ it('bootstraps and previews only the explicitly selected IDs and estimates', asy
     });
     const body = JSON.parse(options.body);
     expect(body.schoolId).toBe(scope.schoolId);
-    expect(body.workload).toEqual(request);
+    expect(body.workload).toEqual({ ...request, existingPlans: [] });
     expect(Object.keys(body.workload.tasks[0])).toEqual([
       'workspaceId',
       'taskId',
@@ -262,4 +278,89 @@ it('treats a successful non-JSON upstream response as invalid, never as an empty
   await expect(requestStudyWorkload(scope, request, new AbortController().signal)).rejects.toThrow(
     '安排結果無法核對',
   );
+});
+
+it('sends complete stored source proofs for server verification instead of trusting saved minute totals', async () => {
+  const entry = trackingEntry();
+  saveTracking([entry]);
+  const fetcher = vi.fn().mockResolvedValueOnce(json(bootstrap)).mockResolvedValueOnce(json(preview()));
+  vi.stubGlobal('fetch', fetcher);
+  await requestStudyWorkload(scope, request, new AbortController().signal);
+  for (const [, options] of fetcher.mock.calls) {
+    expect(JSON.parse(options.body).workload.existingPlans).toEqual([{
+      issuedContext: entry.issuedContext, conversationId: entry.conversationId,
+      token: entry.card.token, args: entry.card.args,
+    }]);
+  }
+});
+
+it('blocks a new preview when the existing proof store cannot be read instead of assuming no prior work', async () => {
+  const target = { owner: 'platform:' + scope.accountId, schoolId: scope.schoolId };
+  window.localStorage.setItem(todayAgentFollowupStorageKey(target), '{broken');
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  await expect(requestStudyWorkload(scope, request, new AbortController().signal)).rejects.toThrow('追蹤紀錄');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it.each(['bootstrap', 'preview'] as const)('discards a result when tracking changes during the %s request', async phase => {
+  let release!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  const fetcher = phase === 'bootstrap'
+    ? vi.fn().mockReturnValueOnce(pending)
+    : vi.fn().mockResolvedValueOnce(json(bootstrap)).mockReturnValueOnce(pending);
+  vi.stubGlobal('fetch', fetcher);
+  const result = requestStudyWorkload(scope, request, new AbortController().signal);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(phase === 'bootstrap' ? 1 : 2));
+  saveTracking();
+  release(json(phase === 'bootstrap' ? bootstrap : preview()));
+  await expect(result).rejects.toThrow('追蹤紀錄已變更');
+  expect(fetcher).toHaveBeenCalledTimes(phase === 'bootstrap' ? 1 : 2);
+});
+
+it('discards a result when tracking becomes unreadable while the preview is pending', async () => {
+  let release!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  const fetcher = vi.fn().mockResolvedValueOnce(json(bootstrap)).mockReturnValueOnce(pending);
+  vi.stubGlobal('fetch', fetcher);
+  const result = requestStudyWorkload(scope, request, new AbortController().signal);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  window.localStorage.setItem(todayAgentFollowupStorageKey({
+    owner: 'platform:' + scope.accountId, schoolId: scope.schoolId,
+  }), '{broken');
+  release(json(preview()));
+  await expect(result).rejects.toThrow('追蹤紀錄');
+});
+
+it('does not truncate oversized tracking evidence to make a request fit', async () => {
+  const entries = Array.from({ length: 24 }, (_, index) => {
+    const entry = trackingEntry(index);
+    entry.conversationId = 'c'.repeat(100);
+    entry.card.token = 't'.repeat(2046) + '.s';
+    entry.card.args.title = '課'.repeat(200);
+    return entry;
+  });
+  saveTracking(entries);
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  await expect(requestStudyWorkload(scope, request, new AbortController().signal)).rejects.toThrow('追蹤紀錄超過');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('validates reserved minutes and keeps them separate from the newly proposed sessions', () => {
+  const raw = preview();
+  const entry = trackingEntry();
+  const creditedRequest: CourseworkWorkloadRequest = { ...request, existingPlans: [{
+    issuedContext: entry.issuedContext, conversationId: entry.conversationId, token: entry.card.token, args: entry.card.args,
+  }] };
+  raw.cards = [raw.cards[0]];
+  raw.workload.sessions = [raw.workload.sessions[0]];
+  raw.workload.plannedMinutes = 30;
+  raw.workload.tasks[0].plannedMinutes = 30;
+  const result = parseStudyWorkloadPreview({ ...raw, workload: { ...raw.workload,
+    reservedMinutes: 30, tasks: [{ ...raw.workload.tasks[0], reservedMinutes: 30 }],
+  } }, scope, creditedRequest, bootstrap.conversationId);
+  expect(result.workload.reservedMinutes).toBe(30);
+  expect(result.workload.plannedMinutes).toBe(30);
+  expect(result.cards).toHaveLength(1);
 });

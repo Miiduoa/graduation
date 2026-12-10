@@ -155,7 +155,7 @@ export async function handleV2(request: NextRequest, action: string) {
       });
     }
     const raw = object(
-      await boundedJson(request, 16384),
+      await boundedJson(request, action === 'workload' ? 65536 : 16384),
       action === 'ask'
         ? ['schoolId', 'conversationId', 'question', 'history', 'consent', 'preferredInstance', 'routeToken', 'planProtection', 'studyTarget', 'taskProfile']
         : action === 'plan'

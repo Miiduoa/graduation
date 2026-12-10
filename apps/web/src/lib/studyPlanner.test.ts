@@ -191,6 +191,31 @@ describe('study workload in explicit availability', () => {
     expect(result.totalUnscheduledMinutes).toBe(20);
   });
 
+  it('subtracts existing reservations before allocating work and breaks on each Taipei day', () => {
+    const result = planStudy([task({ estimatedMinutes: 90 })], options({
+      dailyBudgetMinutes: 60, pomodoroMinutes: 30,
+      dailyUsedMinutes: { '2026-12-11': 40, '2026-12-12': 20 },
+      freeSlots: [window('2026-12-11', '09:00', '12:00'), window('2026-12-12', '09:00', '12:00')],
+    }));
+    expect(result.pomodoros.map(slot => [slot.startAt, slot.endMinute - slot.startMinute, slot.breakMinutes])).toEqual([
+      ['2026-12-11T01:00:00.000Z', 20, 0],
+      ['2026-12-12T01:00:00.000Z', 30, 5],
+      ['2026-12-12T01:35:00.000Z', 5, 0],
+    ]);
+    expect(result.totalAllocatedMinutes).toBe(55);
+    expect(result.totalUnscheduledMinutes).toBe(35);
+  });
+
+  it('does not increase a reduced daily budget when existing work already exceeds it', () => {
+    const result = planStudy([task()], options({ dailyBudgetMinutes: 30,
+      dailyUsedMinutes: { '2026-12-11': 90 },
+      freeSlots: [window('2026-12-11', '09:00', '12:00'), window('2026-12-12', '09:00', '12:00')],
+    }));
+    expect(result.pomodoros.every(slot => slot.startAt!.startsWith('2026-12-12'))).toBe(true);
+    expect(result.totalAllocatedMinutes).toBe(25);
+    expect(result.totalUnscheduledMinutes).toBe(35);
+  });
+
   it('rounds a partially elapsed slot inward and never schedules in the past', () => {
     const result = planStudy(
       [task({ estimatedMinutes: 60 })],
@@ -348,7 +373,7 @@ describe('untrusted planner values remain bounded and explicit', () => {
     },
   );
 
-  it.each([
+  it.each<Partial<PlannerOptions>>([
     { pomodoroMinutes: 0 },
     { pomodoroMinutes: -1 },
     { pomodoroMinutes: NaN },
@@ -366,6 +391,12 @@ describe('untrusted planner values remain bounded and explicit', () => {
     { maxSessions: NaN },
     { maxSessions: Infinity },
     { maxSessions: 4097 },
+    { dailyUsedMinutes: { '2026-12-11': -1 } },
+    { dailyUsedMinutes: { '2026-12-11': 1.5 } },
+    { dailyUsedMinutes: { '2026-12-11': 1441 } },
+    { dailyUsedMinutes: { '2026-12-11': NaN } },
+    { dailyUsedMinutes: { '2026-02-30': 30 } },
+    { dailyUsedMinutes: { '2026-12-11T00:00:00Z': 30 } },
   ])('refuses unsafe options without entering a scheduling loop: %j', (unsafe) => {
     const result = planStudy([task()], options(unsafe));
     expect(result.pomodoros).toEqual([]);

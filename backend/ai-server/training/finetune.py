@@ -22,7 +22,7 @@ from training.candidate_artifacts import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_HF_MODEL = "Qwen/Qwen2.5-7B-Instruct"
+DEFAULT_HF_MODEL = "HuggingFaceTB/SmolLM2-1.7B-Instruct"
 
 _ALLOWED_ROLES = frozenset({"system", "user", "assistant"})
 

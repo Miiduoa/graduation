@@ -37,6 +37,8 @@ export interface PlannerOptions {
   longBreakAfter?: number;
   /** Work plus scheduled breaks, 0–1440 minutes per Taiwan calendar day. */
   dailyBudgetMinutes?: number;
+  /** Already reserved minutes by Taiwan date. Counts against, never increases, the daily budget. */
+  dailyUsedMinutes?: Readonly<Record<string, number>>;
   /** Maximum returned work segments; 1–4096. Consumers can match their confirmation-card limit. */
   maxSessions?: number;
   /** Undefined keeps a relative sequence. An explicit empty list means no available time. */
@@ -152,6 +154,23 @@ function boundedInteger(
   return Number.isSafeInteger(result) && result >= min && result <= max ? result : null;
 }
 
+function usedMinutesByDay(raw: PlannerOptions['dailyUsedMinutes']): Map<number, number> | null {
+  if (raw === undefined) return new Map();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(raw))) return null;
+  const descriptors = Object.getOwnPropertyDescriptors(raw);
+  if (Reflect.ownKeys(descriptors).length > 366) return null;
+  const result = new Map<number, number>();
+  for (const key of Reflect.ownKeys(descriptors)) {
+    if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+    const day = instant(`${key}T00:00:00+08:00`), descriptor = descriptors[key];
+    if (day === null || !descriptor.enumerable || !('value' in descriptor) ||
+        !Number.isSafeInteger(descriptor.value) || descriptor.value < 0 || descriptor.value > 1440) return null;
+    result.set(Math.floor((day + TAIPEI_OFFSET) / DAY), descriptor.value);
+  }
+  return result;
+}
+
 function urgency(hours: number | null): PrioritizedTask['urgency'] {
   if (hours === null) return 'no_deadline';
   if (hours <= 0) return 'overdue';
@@ -230,9 +249,10 @@ export function planStudy(
   const longBreakAfter = boundedInteger(options.longBreakAfter, 4, 1, 24);
   const dailyBudget = boundedInteger(options.dailyBudgetMinutes, 240, 0, 1440);
   const maxSessions = boundedInteger(options.maxSessions, MAX_SESSIONS, 1, MAX_SESSIONS);
+  const existingByDay = usedMinutesByDay(options.dailyUsedMinutes);
   const issues: PlannerIssue[] = [];
   if (now === null) issues.push('now_invalid');
-  if (pomodoro === null || longBreakAfter === null || dailyBudget === null || maxSessions === null)
+  if (pomodoro === null || longBreakAfter === null || dailyBudget === null || maxSessions === null || existingByDay === null)
     issues.push('options_invalid');
   if (tasks.length > MAX_TASKS || (options.freeSlots?.length ?? 0) > MAX_WINDOWS)
     issues.push('input_limit');
@@ -333,7 +353,7 @@ export function planStudy(
     }
   }
   const pomodoros: PomodoroSlot[] = [];
-  const usedByDay = new Map<number, number>();
+  const usedByDay = new Map<number, number>(existingByDay ?? []);
   let outputLimited = false;
   if (
     !issues.length &&

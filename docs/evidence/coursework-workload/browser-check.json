@@ -1,77 +1,239 @@
 {
-  "scope": "Actual React component and styles, synthetic API/source fixtures, not production acceptance",
+  "sourceDigest": "3b6965f257702c57569dda03feb8fefdb03213d9f49e734834aaaac88fbb64bd",
+  "browserVersion": "158.0.8127.0",
+  "fixtureTime": "2026-12-11T00:00:00Z",
+  "passed": 13,
   "checks": [
-    {
-      "name": "keyboard opens collapsed planner",
-      "passed": true
-    },
-    {
-      "name": "no automatic selections or network writes",
-      "passed": true
-    },
-    {
-      "name": "two selected tasks produce verified mapped preview",
-      "passed": true
-    },
-    {
-      "name": "preview made bootstrap+read only",
-      "passed": true
-    },
-    {
-      "name": "1280px light no horizontal overflow",
-      "passed": true,
-      "width": 1280,
-      "scroll": 1280
-    },
-    {
-      "name": "320px light no horizontal overflow",
-      "passed": true,
-      "width": 320,
-      "scroll": 320
-    },
-    {
-      "name": "320px dark no horizontal overflow",
-      "passed": true,
-      "width": 320,
-      "scroll": 320
-    },
-    {
-      "name": "390px dark no horizontal overflow",
-      "passed": true,
-      "width": 390,
-      "scroll": 390
-    },
-    {
-      "name": "edited estimate invalidates prior signed cards",
-      "passed": true
-    },
-    {
-      "name": "live task update invalidates old preview",
-      "passed": true
-    },
-    {
-      "name": "no browser script errors",
-      "passed": true,
-      "errors": []
-    }
+    "keyboard expansion has no preselection or automatic request",
+    "reload restores effort and availability without selecting a task",
+    "preview transmits original proof and separates covered from newly planned minutes",
+    "1280px light has no horizontal overflow",
+    "320px light has no horizontal overflow",
+    "320px dark has no horizontal overflow",
+    "390px dark has no horizontal overflow",
+    "editing effort invalidates the old confirmation cards",
+    "a real second-tab update invalidates cards and reloads settings without preselection",
+    "a changed coursework deadline invalidates old confirmation cards",
+    "another account starts with isolated defaults",
+    "another school has independent estimates and settings",
+    "no browser JavaScript errors"
   ],
   "requests": [
     {
-      "path": "nuni/assistant/workload",
-      "hasRouteToken": false
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "cw_database",
+              "taskId": "cwa_report",
+              "kind": "assignment",
+              "estimatedMinutes": 90
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 150,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "48d3b85d-65a9-4123-9520-fbf138e1f9a6"
+      }
     },
     {
-      "path": "nuni/assistant/workload",
-      "hasRouteToken": true
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "cw_database",
+              "taskId": "cwa_report",
+              "kind": "assignment",
+              "estimatedMinutes": 90
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 150,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "qa-workload-conversation",
+        "routeToken": "qa-route-token"
+      }
     },
     {
-      "path": "nuni/assistant/workload",
-      "hasRouteToken": false
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "cw_database",
+              "taskId": "cwa_report",
+              "kind": "assignment",
+              "estimatedMinutes": 100
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 150,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "7ae4dfba-7bd8-4446-90cb-22363c0eeff4"
+      }
     },
     {
-      "path": "nuni/assistant/workload",
-      "hasRouteToken": true
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "cw_database",
+              "taskId": "cwa_report",
+              "kind": "assignment",
+              "estimatedMinutes": 100
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 150,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "qa-workload-conversation",
+        "routeToken": "qa-route-token"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "cw_database",
+              "taskId": "cwa_report",
+              "kind": "assignment",
+              "estimatedMinutes": 100
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 160,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "107bcb30-19cf-42d2-8ccd-25c000f9c7c6"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "cw_database",
+              "taskId": "cwa_report",
+              "kind": "assignment",
+              "estimatedMinutes": 100
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 160,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "qa-workload-conversation",
+        "routeToken": "qa-route-token"
+      }
     }
   ],
-  "passed": true
+  "writes": [],
+  "browserErrors": [],
+  "scope": "Actual component/client/preferences; synthetic account/API/signatures; no production or school service"
 }

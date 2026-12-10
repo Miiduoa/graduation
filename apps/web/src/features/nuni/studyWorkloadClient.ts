@@ -5,6 +5,7 @@ import {
   type CourseworkWorkloadResult,
 } from '@campus/shared/src/courseworkWorkload';
 import { parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
+import { readTodayAgentFollowups } from '@/lib/todayAgentFollowups';
 import { withAssistantRequestDeadline } from './assistant/execution';
 import type { V2Card } from './assistant/types';
 
@@ -91,16 +92,31 @@ export function parseStudyWorkloadPreview(
   };
 }
 
-/** Only source selections and user-entered estimates leave the page. No coursework text enters a model. */
+/** Existing proofs are read hints; the server authenticates their source and ledger before crediting time. */
 export async function requestStudyWorkload(
   scope: StudyWorkloadScope,
   rawRequest: CourseworkWorkloadRequest,
   parentSignal: AbortSignal,
 ): Promise<StudyWorkloadPreview> {
-  const workload = parseCourseworkWorkloadRequest(rawRequest);
+  const selected = parseCourseworkWorkloadRequest(rawRequest);
+  const trackingScope = { owner: 'platform:' + scope.accountId, schoolId: scope.schoolId };
+  const followups = readTodayAgentFollowups(trackingScope);
+  const trackingSnapshot = JSON.stringify(followups);
+  const requireCurrentTracking = () => {
+    if (JSON.stringify(readTodayAgentFollowups(trackingScope)) !== trackingSnapshot)
+      throw new Error('安排追蹤紀錄已變更，請重新預覽安排。');
+  };
+  const existingPlans = followups
+    .map(entry => ({ issuedContext: entry.issuedContext, conversationId: entry.conversationId,
+      token: entry.card.token, args: entry.card.args }));
+  const workload = parseCourseworkWorkloadRequest({ ...selected, existingPlans });
   return withAssistantRequestDeadline(parentSignal, 35000, async (signal) => {
     async function send(input: Record<string, unknown>): Promise<unknown> {
       signal.throwIfAborted();
+      requireCurrentTracking();
+      const body = JSON.stringify({ schoolId: scope.schoolId, workload, ...input });
+      if (new TextEncoder().encode(body).length > 64 * 1024)
+        throw new Error('這次安排的追蹤紀錄超過可核對範圍，請先更新既有安排狀態後重試。');
       const response = await fetch('/api/nuni/assistant/workload', {
         method: 'POST',
         credentials: 'same-origin',
@@ -108,7 +124,7 @@ export async function requestStudyWorkload(
         redirect: 'error',
         signal,
         headers: { 'Content-Type': 'application/json', 'X-Campus-Session': scope.context },
-        body: JSON.stringify({ schoolId: scope.schoolId, workload, ...input }),
+        body,
       });
       signal.throwIfAborted();
       if (!response.ok) {
@@ -147,6 +163,7 @@ export async function requestStudyWorkload(
       routeToken: bootstrap.routeToken,
     });
     signal.throwIfAborted();
+    requireCurrentTracking();
     return parseStudyWorkloadPreview(result, scope, workload, bootstrap.conversationId);
   });
 }

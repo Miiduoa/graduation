@@ -57,14 +57,16 @@ export const MESSAGING_NAV_SECTIONS = [
     id: 'notifications',
     label: '通知',
     webPath: '/messages',
-    mobileTab: '訊息',
+    // 2026-12 分頁收斂：訊息不再是分頁，改為「我的」內的巢狀堆疊。
+    mobileTab: '我的',
     mobileScreen: 'Notifications',
   },
   {
     id: 'dms',
     label: '私訊',
     webPath: '/dms',
-    mobileTab: '訊息',
+    // 2026-12 分頁收斂：訊息不再是分頁，改為「我的」內的巢狀堆疊。
+    mobileTab: '我的',
     mobileScreen: 'Dms',
   },
 ] as const;

@@ -17,6 +17,8 @@ import { AssistantCardStack } from './assistant/AssistantCards';
 import { isAssistantCalendarActionReady } from './assistant/execution';
 import { classroomCourseHref } from './studyNavigation';
 import { useStudyWorkloadExecution } from './useStudyWorkloadExecution';
+import { useStudyWorkloadPreferences } from './useStudyWorkloadPreferences';
+import { parseStudyWorkloadSettings } from './studyWorkloadPreferences';
 import {
   requestStudyWorkload,
   type StudyWorkloadPreview,
@@ -67,6 +69,9 @@ const REASONS: Record<string, string> = {
   api_budget: '本次來源查詢已達上限，請分次安排',
   session_limit: '本次已達十二段，剩餘時間尚未安排',
   schedule_unavailable: '課表、學期或行程尚未核對完整',
+  existing_plan_changed: '先前安排已刪除或修改，請到行事曆核對後再安排',
+  existing_source_changed: '先前安排的課務已變更，請先核對原安排',
+  existing_plan_unavailable: '先前安排暫時無法核對，請稍後重試',
 };
 
 type PreviewState = {
@@ -78,21 +83,34 @@ type PreviewState = {
 };
 
 /** The key on the parent makes a session or school change a new, empty working lifetime. */
-export function StudyWorkloadPlannerContent({
+export function StudyWorkloadPlannerContent(props: Props & { scope: StudyWorkloadScope }) {
+  const preferences = useStudyWorkloadPreferences(props.scope);
+  if (!preferences.ready) return (
+    <section className={styles.panel} aria-label="課業時間安排">
+      <Button type="button" variant="outline" disabled>安排讀書時間</Button>
+    </section>
+  );
+  return <StudyWorkloadPlannerForm {...props} preferences={preferences}
+    key={JSON.stringify([props.scope.context, props.scope.accountId, props.scope.schoolId, preferences.generation])} />;
+}
+
+function StudyWorkloadPlannerForm({
   scope,
+  preferences,
   tasks,
   loading = false,
   partial = false,
   context = '',
   onRefresh,
-}: Props & { scope: StudyWorkloadScope }) {
+}: Props & { scope: StudyWorkloadScope; preferences: ReturnType<typeof useStudyWorkloadPreferences> }) {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(preferences.generation > 1);
   const [selection, setSelection] = useState<Record<string, string>>({});
-  const [fromTime, setFromTime] = useState('18:00');
-  const [toTime, setToTime] = useState('22:00');
-  const [dailyBudget, setDailyBudget] = useState('120');
-  const [sessionMinutes, setSessionMinutes] = useState('30');
+  const [fromTime, setFromTime] = useState(preferences.loaded.fromTime);
+  const [toTime, setToTime] = useState(preferences.loaded.toTime);
+  const [dailyBudget, setDailyBudget] = useState(String(preferences.loaded.dailyBudgetMinutes));
+  const [sessionMinutes, setSessionMinutes] = useState(String(preferences.loaded.sessionMinutes));
+  const [estimates, setEstimates] = useState<Record<string, number>>(preferences.loaded.estimates);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState('');
@@ -103,12 +121,25 @@ export function StudyWorkloadPlannerContent({
   const candidates = tasks.filter((task) => studyTaskStatus(task) === 'pending');
   const validKeys = new Set(candidates.map(taskKey));
   const selectedKeys = Object.keys(selection).filter((key) => validKeys.has(key));
+  if (selectedKeys.length !== Object.keys(selection).length) {
+    // A source that disappears or stops accepting work must be selected again if it returns.
+    setSelection(Object.fromEntries(selectedKeys.map(key => [key, selection[key]])));
+  }
+  const currentSnapshot = taskSnapshot(tasks, selectedKeys);
+  const sourceSnapshot = JSON.stringify([loading, currentSnapshot]);
+  const [observedSource, setObservedSource] = useState({ snapshot: sourceSnapshot, epoch: 0 });
+  if (observedSource.snapshot !== sourceSnapshot) {
+    // Keep a refresh or transient source change from reviving an older confirmation.
+    setObservedSource({ snapshot: sourceSnapshot, epoch: observedSource.epoch + 1 });
+  }
   const inputs = JSON.stringify([
     selectedKeys.map((key) => [key, selection[key]]),
     fromTime,
     toTime,
     dailyBudget,
     sessionMinutes,
+    preferences.epoch,
+    observedSource.epoch,
   ]);
   const currentInputs = useRef(inputs);
   useLayoutEffect(() => {
@@ -140,7 +171,6 @@ export function StudyWorkloadPlannerContent({
       );
     });
   const locked = busy || execution.hasUnresolved || savedSome;
-  const currentSnapshot = taskSnapshot(tasks, selectedKeys);
 
   useEffect(() => {
     mounted.current = true;
@@ -155,16 +185,39 @@ export function StudyWorkloadPlannerContent({
     setError('');
     const key = taskKey(task);
     setSelection((current) => {
-      if (checked) return { ...current, [key]: '60' };
+      if (checked) return { ...current, [key]: String(estimates[key] ?? 60) };
       const next = { ...current };
       delete next[key];
       return next;
     });
   }
 
+  function changeEstimate(key: string, value: string) {
+    if (locked) return;
+    setSelection(current => ({ ...current, [key]: value }));
+    const minutes = Number(value);
+    if (!value.trim() || !Number.isSafeInteger(minutes) || minutes < 1 || minutes > 480) return;
+    setEstimates(current => ({ ...current, [key]: minutes }));
+    preferences.save({ estimate: { key, minutes } });
+  }
+
+  function changeSettings(change: Partial<{ fromTime: string; toTime: string; dailyBudget: string; sessionMinutes: string }>) {
+    if (locked) return;
+    const next = { fromTime, toTime, dailyBudget, sessionMinutes, ...change };
+    setFromTime(next.fromTime);
+    setToTime(next.toTime);
+    setDailyBudget(next.dailyBudget);
+    setSessionMinutes(next.sessionMinutes);
+    try {
+      const settings = parseStudyWorkloadSettings({ fromTime: next.fromTime, toTime: next.toTime,
+        dailyBudgetMinutes: Number(next.dailyBudget), sessionMinutes: Number(next.sessionMinutes) });
+      preferences.save({ settings });
+    } catch { /* Keep incomplete form input editable without replacing valid saved preferences. */ }
+  }
+
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (flight.current || busy || loading || !execution.checkBeforePreview()) return;
+    if (flight.current || busy || loading || !preferences.ready || !execution.checkBeforePreview()) return;
     let request: CourseworkWorkloadRequest;
     try {
       request = parseCourseworkWorkloadRequest({
@@ -205,7 +258,7 @@ export function StudyWorkloadPlannerContent({
         setError('選取的課務已變更，請更新後重新安排。');
         return;
       }
-      if (!execution.checkBeforePreview()) return;
+      if (!execution.checkBeforePreview('finish')) return;
       setPreview({ result, request, keys, source: snapshot, inputs });
     } catch (failure) {
       if (mounted.current && !controller.signal.aborted)
@@ -278,9 +331,7 @@ export function StudyWorkloadPlannerContent({
                         aria-label={`${label}還需要幾分鐘`}
                         value={selection[key]}
                         inputMode="numeric"
-                        onChange={(event) =>
-                          setSelection((current) => ({ ...current, [key]: event.target.value }))
-                        }
+                        onChange={(event) => changeEstimate(key, event.target.value)}
                       />
                     ) : (
                       <span />
@@ -298,14 +349,14 @@ export function StudyWorkloadPlannerContent({
                 label="每天開始時間"
                 value={fromTime}
                 disabled={locked}
-                onChange={(event) => setFromTime(event.target.value)}
+                onChange={(event) => changeSettings({ fromTime: event.target.value })}
               />
               <Input
                 type="time"
                 label="每天結束時間"
                 value={toTime}
                 disabled={locked}
-                onChange={(event) => setToTime(event.target.value)}
+                onChange={(event) => changeSettings({ toTime: event.target.value })}
               />
               <Input
                 type="number"
@@ -315,7 +366,7 @@ export function StudyWorkloadPlannerContent({
                 step={1}
                 value={dailyBudget}
                 disabled={locked}
-                onChange={(event) => setDailyBudget(event.target.value)}
+                onChange={(event) => changeSettings({ dailyBudget: event.target.value })}
               />
               <Input
                 type="number"
@@ -325,7 +376,7 @@ export function StudyWorkloadPlannerContent({
                 step={1}
                 value={sessionMinutes}
                 disabled={locked}
-                onChange={(event) => setSessionMinutes(event.target.value)}
+                onChange={(event) => changeSettings({ sessionMinutes: event.target.value })}
               />
             </div>
             <div className={styles.actions}>
@@ -333,7 +384,7 @@ export function StudyWorkloadPlannerContent({
                 type="submit"
                 variant="primary"
                 loading={planning}
-                disabled={locked || loading || !selectedKeys.length || !execution.canPrepare}
+                disabled={locked || loading || !preferences.ready || !selectedKeys.length || !execution.canPrepare}
               >
                 {planning ? '正在核對時間…' : '預覽安排'}
               </Button>
@@ -370,6 +421,13 @@ export function StudyWorkloadPlannerContent({
               {error}
             </p>
           )}
+          {preferences.error && (
+            <div>
+              <p role="alert" className={styles.error}>{preferences.error}</p>
+              <Button type="button" variant="ghost" disabled={busy || execution.hasUnresolved}
+                onClick={preferences.reload}>載入已保存設定</Button>
+            </div>
+          )}
           {execution.error && (
             <p role="alert" className={styles.error}>
               {execution.error}
@@ -386,7 +444,7 @@ export function StudyWorkloadPlannerContent({
               重試行程核對
             </Button>
           )}
-          {preview && !sourceCurrent && (
+          {preview && !sourceCurrent && !preferences.error && (
             <p role="alert" className={styles.error}>
               {savedSome || execution.hasUnresolved
                 ? '課務或時間設定已變更，請先核對已送出的行程並取消剩餘安排。'
@@ -402,7 +460,11 @@ export function StudyWorkloadPlannerContent({
                   <dd>{result.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0)} 分鐘</dd>
                 </div>
                 <div>
-                  <dt>可安排</dt>
+                  <dt>既有安排涵蓋</dt>
+                  <dd>{result.reservedMinutes ?? 0} 分鐘</dd>
+                </div>
+                <div>
+                  <dt>這次新增</dt>
                   <dd>{result.plannedMinutes} 分鐘</dd>
                 </div>
                 <div>
@@ -410,6 +472,9 @@ export function StudyWorkloadPlannerContent({
                   <dd>{result.unplannedMinutes} 分鐘</dd>
                 </div>
               </dl>
+              {(result.reservedMinutes ?? 0) > 0 && result.plannedMinutes === 0 && result.unplannedMinutes === 0 && (
+                <p role="status" className={styles.status}>所需時間已由先前的安排涵蓋。</p>
+              )}
               {result.unplannedMinutes > 0 && (
                 <p role="status" className={styles.shortage}>
                   還有 {result.unplannedMinutes} 分鐘尚未安排。

@@ -9,7 +9,7 @@ import {
 } from '@campus/shared/src/assistantPermissions';
 import { getAuthInstance, getFunctionsInstance } from '../firebase';
 import { safeNavigate } from '../utils/safeNavigate';
-import { resolveDeprecatedRouteRedirect } from '../app/deprecatedRouteRedirect';
+import { resolveDeprecatedNavigation } from '../app/deprecatedRouteRedirect';
 import { DORM_REPAIR_COPY, dormRepairAssistantStatusLabel } from '@campus/shared/src/dormitory';
 import { describePickupNumber, describeTerminalOrderReceipt, formatShortOrderCode } from '@campus/shared/src/ordering/pickupNumber';
 import {
@@ -111,7 +111,7 @@ function RouteCard({ payload }: { payload: any }) {
     <TouchableOpacity
       style={styles.routeCard}
       onPress={() =>
-        nav.navigate('GoogleMapsLike', { fromPoiId: from.id, toPoiId: to.id, autoStart: true })
+        nav.navigate('MapV2', { fromPoiId: from.id, toPoiId: to.id, autoStart: true })
       }
       activeOpacity={0.85}
     >
@@ -157,7 +157,7 @@ function PoiListCard({ payload }: { payload: any }) {
         <TouchableOpacity
           key={p.id}
           style={styles.poiRow}
-          onPress={() => nav.navigate('GoogleMapsLike', { focusPoiId: p.id })}
+          onPress={() => nav.navigate('MapV2', { focusPoiId: p.id })}
         >
           <Text style={styles.poiName}>
             {p.name}
@@ -410,7 +410,7 @@ function OrderDraftCard({ payload }: { payload: any }) {
 
 function NavigateCard({ payload }: { payload: any }) {
   const nav = useNavigation<any>();
-  const redirect = resolveDeprecatedRouteRedirect(payload.screen);
+  const redirect = resolveDeprecatedNavigation(payload.screen, payload.params || {});
   const screenLabel = redirect?.screen === 'Dormitory' ? '宿舍服務' : String(payload.screen || '')
     .replace('Screen', '')
     .replace(/([A-Z])/g, ' $1')
@@ -420,7 +420,11 @@ function NavigateCard({ payload }: { payload: any }) {
       style={styles.navigateCard}
       onPress={() => {
         if (redirect) {
-          safeNavigate(nav, redirect.screen, redirect.screen === 'Dormitory' ? undefined : payload.params || {});
+          safeNavigate(
+            nav,
+            redirect.screen,
+            redirect.screen === 'Dormitory' ? undefined : redirect.params || {},
+          );
           return;
         }
         nav.navigate(payload.screen, payload.params || {});

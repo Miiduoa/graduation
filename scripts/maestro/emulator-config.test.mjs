@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { assertMaestroEmulatorConfig } from '../../apps/mobile/e2e/emulatorConfig.ts';
 import './maestro-school-picker.test.mjs';
@@ -72,6 +73,97 @@ test('authentication retry asserts the replacement fixture before the second sub
     flow,
     /retryTapIfNoChange: true\n- extendedWaitUntil:\n    visible:\n      id: tab-Today\n    timeout: 90000/,
   );
+});
+
+function maestroYamlFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return maestroYamlFiles(path);
+    return entry.name.endsWith('.yaml') ? [path] : [];
+  });
+}
+
+test('authenticated Maestro flows keep the stable tab-Today shell id, never a Chinese label id', () => {
+  const files = maestroYamlFiles('apps/mobile/.maestro');
+  assert.ok(files.length >= 18, `expected Maestro yaml files, got ${files.length}`);
+  for (const file of files) {
+    const yaml = readFileSync(file, 'utf8');
+    assert.doesNotMatch(yaml, /id: tab-今天/);
+    assert.doesNotMatch(yaml, /id: tab-校園/);
+    assert.doesNotMatch(yaml, /id: tab-訊息/);
+    assert.doesNotMatch(yaml, /id: public-tab-校園/);
+    assert.doesNotMatch(yaml, /id: public-tab-訊息/);
+    assert.doesNotMatch(yaml, /id: public-tab-探索/);
+  }
+  const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
+  const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
+  assert.match(helper, /id: tab-Today/);
+  assert.match(nav, /id: tab-Today/);
+  assert.match(nav, /id: tab-助理/);
+  assert.match(nav, /id: tab-我的/);
+  assert.match(nav, /id: me-home/);
+  assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
+  assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
+  const sources = [
+    readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/ExploreScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/StudentTodayScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/AssistantConversationLayout.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/components/HeaderDrawer.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/components/HeaderAvatarButton.tsx', 'utf8'),
+  ].join('\n');
+  assert.match(sources, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
+  for (const id of [
+    'assistant-conversation-scroll', 'explore-screen', 'student-today',
+    'header-avatar-button', 'header-drawer-panel', 'me-home',
+  ]) {
+    assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
+  }
+  assert.match(
+    readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
+    /testID="me-home"[\s\S]{0,120}collapsable=\{false\}/,
+  );
+  assert.match(helper, /runFlow: open-emulator-login.yaml/);
+  assert.match(
+    readFileSync('apps/mobile/.maestro/flows/12_campus_hub_and_social.yaml', 'utf8'),
+    /sign-in-student.yaml/,
+  );
+  const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
+  assert.match(me, /id: tab-助理/);
+  assert.match(me, /CAMPUS_LINK: campus:\/\/explore/);
+});
+
+test('guest onboarding uses the four-tab public shell, not retired campus/message tabs', () => {
+  const onboarding = readFileSync('apps/mobile/.maestro/flows/01_onboarding.yaml', 'utf8');
+  const publicMe = readFileSync('apps/mobile/.maestro/helpers/open-public-me.yaml', 'utf8');
+  for (const id of ['public-tab-Today', 'public-tab-助理', 'public-tab-學習', 'public-tab-我的']) {
+    assert.match(onboarding, new RegExp(`id: ${id}`));
+  }
+  assert.match(onboarding, /id: public-learn/);
+  assert.match(onboarding, /id: school-connection-card/);
+  assert.match(onboarding, /id: school-picker-open/);
+  assert.match(onboarding, /id: login-google-account/);
+  assert.match(onboarding, /id: public-Map/);
+  assert.doesNotMatch(onboarding, /id: public-tab-校園/);
+  assert.doesNotMatch(onboarding, /id: public-tab-訊息/);
+  assert.doesNotMatch(onboarding, /id: public-connect\b/);
+  assert.match(publicMe, /id: public-tab-我的/);
+  assert.match(publicMe, /id: public-today/);
+  assert.doesNotMatch(publicMe, /id: public-tab-校園|id: public-tab-訊息/);
+});
+
+test('profile load retries Firestore offline and Maestro never holds the launch view over the overlay', () => {
+  const retry = readFileSync('apps/mobile/src/state/profileLoadRetry.ts', 'utf8');
+  const auth = readFileSync('apps/mobile/src/state/auth.tsx', 'utf8');
+  const boundary = readFileSync('apps/mobile/src/app/SchoolSessionBoundary.tsx', 'utf8');
+  const bar = readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8');
+  assert.match(retry, /PROFILE_LOAD_RETRY_TIMEOUT_MS = 70_000/);
+  assert.match(retry, /client is offline/);
+  assert.match(auth, /retryTransientFirestoreRead\(\(\) => loadCoreProfile/);
+  assert.match(boundary, /EXPO_PUBLIC_MAESTRO === '1'/);
+  assert.match(boundary, /!isMaestroHarnessBuild\(\)/);
+  assert.match(bar, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
 });
 
 test('shared student sign-in asserts the fixture password before submit', () => {

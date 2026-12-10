@@ -1,9 +1,18 @@
-import { parseAssistantCalendarEvent } from './assistantExecution';
+import { parseAssistantCalendarEvent, type AssistantCalendarEvent } from './assistantExecution';
 import { isPersonalImportDate } from './imports/validation';
 
 export const COURSEWORK_WORKLOAD_MAX_TASKS = 6;
 export const COURSEWORK_WORKLOAD_MAX_COURSES = 4;
 export const COURSEWORK_WORKLOAD_MAX_SESSIONS = 12;
+export const COURSEWORK_WORKLOAD_MAX_EXISTING_PLANS = 24;
+
+/** Read-only provenance; the server re-authenticates the original owner and source. */
+export type CourseworkWorkloadExistingPlan = {
+  issuedContext: string;
+  conversationId: string;
+  token: string;
+  args: AssistantCalendarEvent;
+};
 
 export type CourseworkWorkloadTarget = {
   workspaceId: string;
@@ -17,15 +26,19 @@ export type CourseworkWorkloadRequest = {
   sessionMinutes: number;
   fromTime: string;
   toTime: string;
+  existingPlans?: CourseworkWorkloadExistingPlan[];
 };
 export type CourseworkWorkloadReason =
   | 'capacity' | 'deadline' | 'deadline_missing' | 'deadline_invalid'
   | 'submitted' | 'closed' | 'source_unavailable' | 'selection_unavailable'
-  | 'api_budget' | 'session_limit' | 'schedule_unavailable';
+  | 'api_budget' | 'session_limit' | 'schedule_unavailable'
+  | 'existing_plan_changed' | 'existing_source_changed' | 'existing_plan_unavailable';
 export type CourseworkWorkloadTask = CourseworkWorkloadTarget & {
   title: string | null;
   courseTitle: string | null;
   dueAt: string | null;
+  /** Existing verified future time covering this request, capped at estimatedMinutes. */
+  reservedMinutes?: number;
   plannedMinutes: number;
   unplannedMinutes: number;
   reasons: CourseworkWorkloadReason[];
@@ -40,7 +53,7 @@ export type CourseworkWorkloadSession = {
   cardIndex: number | null;
 };
 /** Coverage describes only the user's explicit selection, never all school work. */
-export type CourseworkWorkloadResult = Omit<CourseworkWorkloadRequest, 'tasks'> & {
+export type CourseworkWorkloadResult = Omit<CourseworkWorkloadRequest, 'tasks' | 'existingPlans'> & {
   version: 1;
   schoolId: string;
   fromDate: string;
@@ -48,6 +61,7 @@ export type CourseworkWorkloadResult = Omit<CourseworkWorkloadRequest, 'tasks'> 
   sourceCoverage: 'complete' | 'partial';
   tasks: CourseworkWorkloadTask[];
   sessions: CourseworkWorkloadSession[];
+  reservedMinutes?: number;
   plannedMinutes: number;
   unplannedMinutes: number;
 };
@@ -55,21 +69,23 @@ export type CourseworkWorkloadResult = Omit<CourseworkWorkloadRequest, 'tasks'> 
 const REASONS: readonly CourseworkWorkloadReason[] = [
   'capacity', 'deadline', 'deadline_missing', 'deadline_invalid', 'submitted', 'closed',
   'source_unavailable', 'selection_unavailable', 'api_budget', 'session_limit', 'schedule_unavailable',
+  'existing_plan_changed', 'existing_source_changed', 'existing_plan_unavailable',
 ];
 const SOURCE_FAILURES: readonly CourseworkWorkloadReason[] = [
   'source_unavailable', 'selection_unavailable', 'api_budget', 'schedule_unavailable',
+  'existing_plan_unavailable',
 ];
 const REQUEST_FIELDS = ['tasks', 'dailyBudgetMinutes', 'sessionMinutes', 'fromTime', 'toTime'];
 const TARGET_FIELDS = ['workspaceId', 'taskId', 'kind', 'estimatedMinutes'];
 function invalid(): never { throw new Error('無法核對這次課業安排，請重新選擇作業與可用時間。'); }
-function record(raw: unknown, fields: readonly string[]): Record<string, unknown> {
+function record(raw: unknown, fields: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
       ![Object.prototype, null].includes(Object.getPrototypeOf(raw))) return invalid();
   const descriptors = Object.getOwnPropertyDescriptors(raw);
-  if (Reflect.ownKeys(descriptors).length !== fields.length) return invalid();
+  if (fields.some(field => !Object.hasOwn(descriptors, field))) return invalid();
   const output: Record<string, unknown> = {};
   for (const key of Reflect.ownKeys(descriptors)) {
-    if (typeof key !== 'string' || !fields.includes(key)) return invalid();
+    if (typeof key !== 'string' || (!fields.includes(key) && !optional.includes(key))) return invalid();
     const descriptor = descriptors[key];
     if (!descriptor.enumerable || !('value' in descriptor) || descriptor.value === undefined) return invalid();
     output[key] = descriptor.value;
@@ -120,14 +136,21 @@ export function courseworkWorkloadSessionTitle(task: Pick<CourseworkWorkloadTask
   return `${task.kind === 'quiz' ? '複習測驗' : '準備作業'}：${task.title}`.slice(0, 120).trim();
 }
 export function parseCourseworkWorkloadRequest(raw: unknown): CourseworkWorkloadRequest {
-  const value = record(raw, REQUEST_FIELDS);
+  const value = record(raw, REQUEST_FIELDS, ['existingPlans']);
   const tasks = list(value.tasks, COURSEWORK_WORKLOAD_MAX_TASKS).map(target);
   if (!tasks.length || new Set(tasks.map(courseworkWorkloadKey)).size !== tasks.length ||
       new Set(tasks.map(task => task.workspaceId)).size > COURSEWORK_WORKLOAD_MAX_COURSES) return invalid();
   const fromTime = clock(value.fromTime), toTime = clock(value.toTime);
   if (fromTime >= toTime) return invalid();
+  const existingPlans = value.existingPlans === undefined ? [] : list(value.existingPlans, COURSEWORK_WORKLOAD_MAX_EXISTING_PLANS).map(rawPlan => {
+    const plan = record(rawPlan, ['issuedContext', 'conversationId', 'token', 'args']);
+    if (typeof plan.issuedContext !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(plan.issuedContext) ||
+        typeof plan.token !== 'string' || plan.token.length > 4096 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(plan.token)) return invalid();
+    return { issuedContext: plan.issuedContext, conversationId: identifier(plan.conversationId),
+      token: plan.token, args: parseAssistantCalendarEvent(plan.args) };
+  });
   return { tasks, fromTime, toTime, dailyBudgetMinutes: integer(value.dailyBudgetMinutes, 1, 480),
-    sessionMinutes: integer(value.sessionMinutes, 5, 120) };
+    sessionMinutes: integer(value.sessionMinutes, 5, 120), existingPlans };
 }
 
 /** Parses display data and its card mapping; signed cards remain the sole write authority. */
@@ -138,10 +161,10 @@ export function parseCourseworkWorkloadResult(raw: unknown, expected: {
 }): CourseworkWorkloadResult {
   const request = parseCourseworkWorkloadRequest(expected.request);
   const value = record(raw, ['version', 'schoolId', 'fromDate', 'toDate', 'sourceCoverage', ...REQUEST_FIELDS,
-    'sessions', 'plannedMinutes', 'unplannedMinutes']);
+    'sessions', 'plannedMinutes', 'unplannedMinutes'], ['reservedMinutes']);
   if (value.version !== 1 || typeof expected.schoolId !== 'string' ||
       !/^[a-z0-9][a-z0-9-]{0,79}$/.test(expected.schoolId) || expected.schoolId === 'personal' ||
-      value.schoolId !== expected.schoolId || !['complete', 'partial'].includes(String(value.sourceCoverage)) ||
+      value.schoolId !== expected.schoolId || (value.sourceCoverage !== 'complete' && value.sourceCoverage !== 'partial') ||
       typeof value.fromDate !== 'string' || !isPersonalImportDate(value.fromDate) ||
       typeof value.toDate !== 'string' || !isPersonalImportDate(value.toDate) ||
       Date.parse(value.toDate) - Date.parse(value.fromDate) !== 6 * 86400000) return invalid();
@@ -149,21 +172,23 @@ export function parseCourseworkWorkloadResult(raw: unknown, expected: {
     if (value[field] !== request[field]) return invalid();
   const selected = new Map(request.tasks.map(item => [courseworkWorkloadKey(item), item]));
   const tasks = list(value.tasks, COURSEWORK_WORKLOAD_MAX_TASKS).map(rawTask => {
-    const row = record(rawTask, [...TARGET_FIELDS, 'title', 'courseTitle', 'dueAt', 'plannedMinutes', 'unplannedMinutes', 'reasons']);
+    const row = record(rawTask, [...TARGET_FIELDS, 'title', 'courseTitle', 'dueAt', 'plannedMinutes', 'unplannedMinutes', 'reasons'], ['reservedMinutes']);
     const item = target(Object.fromEntries(TARGET_FIELDS.map(field => [field, row[field]])));
     const original = selected.get(courseworkWorkloadKey(item));
     if (!original || original.estimatedMinutes !== item.estimatedMinutes) return invalid();
     const plannedMinutes = integer(row.plannedMinutes, 0, item.estimatedMinutes);
     const unplannedMinutes = integer(row.unplannedMinutes, 0, item.estimatedMinutes);
+    const reservedMinutes = integer(row.reservedMinutes === undefined ? 0 : row.reservedMinutes, 0, item.estimatedMinutes);
     const reasons = list(row.reasons, REASONS.length) as CourseworkWorkloadReason[];
-    if (plannedMinutes + unplannedMinutes !== item.estimatedMinutes ||
+    if (reservedMinutes + plannedMinutes + unplannedMinutes !== item.estimatedMinutes ||
         reasons.some(reason => !REASONS.includes(reason)) || new Set(reasons).size !== reasons.length ||
         (unplannedMinutes > 0 && reasons.length === 0) || (unplannedMinutes === 0 && reasons.length > 0)) return invalid();
     const title = sourceText(row.title), courseTitle = sourceText(row.courseTitle);
     const dueAt = row.dueAt === null ? null : instant(row.dueAt);
-    if (plannedMinutes && (!title || !courseTitle || !dueAt ||
+    if ((plannedMinutes || reservedMinutes) && (!title || !courseTitle || !dueAt ||
         reasons.some(reason => !['capacity', 'deadline', 'session_limit'].includes(reason)))) return invalid();
-    return { ...item, title, courseTitle, dueAt, plannedMinutes, unplannedMinutes, reasons };
+    if (reservedMinutes && !request.existingPlans?.length) return invalid();
+    return { ...item, title, courseTitle, dueAt, reservedMinutes, plannedMinutes, unplannedMinutes, reasons };
   });
   if (tasks.length !== request.tasks.length || new Set(tasks.map(courseworkWorkloadKey)).size !== tasks.length ||
       (value.sourceCoverage === 'complete' && tasks.some(task =>
@@ -213,8 +238,12 @@ export function parseCourseworkWorkloadResult(raw: unknown, expected: {
     if (sessions.filter(session => courseworkWorkloadKey(session) === courseworkWorkloadKey(task))
       .reduce((sum, session) => sum + session.minutes, 0) !== task.plannedMinutes) return invalid();
   const plannedMinutes = integer(value.plannedMinutes, 0, 8640), unplannedMinutes = integer(value.unplannedMinutes, 0, 8640);
+  const reservedMinutes = integer(value.reservedMinutes === undefined ? 0 : value.reservedMinutes, 0, 8640);
   if (tasks.reduce((sum, task) => sum + task.plannedMinutes, 0) !== plannedMinutes ||
-      tasks.reduce((sum, task) => sum + task.unplannedMinutes, 0) !== unplannedMinutes) return invalid();
-  return { ...request, version: 1, schoolId: expected.schoolId, fromDate: value.fromDate, toDate: value.toDate,
-    sourceCoverage: value.sourceCoverage as 'complete' | 'partial', tasks, sessions, plannedMinutes, unplannedMinutes };
+      tasks.reduce((sum, task) => sum + task.unplannedMinutes, 0) !== unplannedMinutes ||
+      tasks.reduce((sum, task) => sum + task.reservedMinutes, 0) !== reservedMinutes) return invalid();
+  return { dailyBudgetMinutes: request.dailyBudgetMinutes, sessionMinutes: request.sessionMinutes,
+    fromTime: request.fromTime, toTime: request.toTime,
+    version: 1, schoolId: expected.schoolId, fromDate: value.fromDate, toDate: value.toDate,
+    sourceCoverage: value.sourceCoverage, tasks, sessions, reservedMinutes, plannedMinutes, unplannedMinutes };
 }

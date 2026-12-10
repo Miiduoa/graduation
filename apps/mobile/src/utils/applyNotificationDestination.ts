@@ -1,4 +1,4 @@
-import { rootNavigateNested, rootNavigationRef } from '../app/rootNavigation';
+import { rootNavigateNested, rootNavigateNested2, rootNavigationRef } from '../app/rootNavigation';
 import { navigateFromInboxTask } from '../services/inboxActions';
 import { isTeachingRole } from './campusOs';
 import type { UserRole } from '../data/types';
@@ -20,6 +20,11 @@ export function applyNotificationDestination(
   },
 ): boolean {
   if (destination.mode === 'nested') {
+    if (destination.nest) {
+      return (
+        rootNavigateNested2(destination.tab, destination.nest, destination.screen, destination.params) !== false
+      );
+    }
     return rootNavigateNested(destination.tab, destination.screen, destination.params) !== false;
   }
   const nav = options?.navigation ?? rootNavigationRef;

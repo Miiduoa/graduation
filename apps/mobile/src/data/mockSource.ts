@@ -519,7 +519,7 @@ export const mockSource: DataSource = {
         tab:
           task.kind === 'live'
             ? '學習'
-            : '訊息',
+            : '我的',
         screen:
           task.kind === 'live'
             ? 'Classroom'

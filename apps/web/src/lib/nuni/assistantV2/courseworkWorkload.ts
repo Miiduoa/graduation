@@ -9,6 +9,7 @@ import { isPersonalImportDate } from '@campus/shared/src/imports/validation';
 import { planStudy, plannerTaskKey, type FreeSlot, type PlannerTask } from '@campus/shared/src/lms/studyPlanner';
 import { beginProposal, signCard } from './actions';
 import { studyGuardForTask } from './courseworkStudy';
+import { readCourseworkWorkloadTracking } from './courseworkWorkloadTracking';
 import { bounded, fail, isSessionInvalidation, requireAssistantPermission, taipeiDate, addDays, text,
   type Adapter, type Binding, type Card, type Course, type EventArgs, type Step, type Task } from './contracts';
 import { withOperationSignal } from './operation';
@@ -63,23 +64,28 @@ export async function prepareCourseworkWorkload(input: {
   const started = Date.now(), currentTime = () => input.now + Math.max(0, Date.now() - started);
   const fromDate = taipeiDate(input.now), toDate = addDays(fromDate, 6);
   const tasks: CourseworkWorkloadTask[] = request.tasks.map(task => ({ ...task, title: null, courseTitle: null,
-    dueAt: null, plannedMinutes: 0, unplannedMinutes: task.estimatedMinutes, reasons: ['source_unavailable'] }));
+    dueAt: null, reservedMinutes: 0, plannedMinutes: 0, unplannedMinutes: task.estimatedMinutes, reasons: ['source_unavailable'] }));
   const steps: Step[] = [];
   let issued = false;
   const result = (sessions: CourseworkWorkloadSession[], cards: Card[], stopReason: string) => {
     const sourceCoverage = tasks.some(task => !task.title || !task.courseTitle || task.reasons.some(reason =>
-      ['source_unavailable', 'selection_unavailable', 'api_budget', 'schedule_unavailable'].includes(reason))) ? 'partial' : 'complete';
-    const raw: CourseworkWorkloadResult = { ...request, version: 1, schoolId: input.binding.schoolId, fromDate, toDate,
+      ['source_unavailable', 'selection_unavailable', 'api_budget', 'schedule_unavailable', 'existing_plan_unavailable'].includes(reason))) ? 'partial' : 'complete';
+    const raw: CourseworkWorkloadResult = { dailyBudgetMinutes: request.dailyBudgetMinutes,
+      sessionMinutes: request.sessionMinutes, fromTime: request.fromTime, toTime: request.toTime,
+      version: 1, schoolId: input.binding.schoolId, fromDate, toDate,
       tasks, sessions, sourceCoverage, plannedMinutes: tasks.reduce((sum, task) => sum + task.plannedMinutes, 0),
+      reservedMinutes: tasks.reduce((sum, task) => sum + (task.reservedMinutes ?? 0), 0),
       unplannedMinutes: tasks.reduce((sum, task) => sum + task.unplannedMinutes, 0) };
     const workload = parseCourseworkWorkloadResult(raw, { schoolId: input.binding.schoolId, request, cards });
     const answer = stopReason === 'SCHEDULE_INCOMPLETE'
       ? '請先確認並同步目前學期的課表與個人行程，再重新安排。'
       : sessions.length
-      ? `已找到 ${sessions.length} 個準備時段，共 ${workload.plannedMinutes} 分鐘。${workload.unplannedMinutes
+      ? `${workload.reservedMinutes ? `原有安排已涵蓋 ${workload.reservedMinutes} 分鐘。` : ''}已找到 ${sessions.length} 個準備時段，共 ${workload.plannedMinutes} 分鐘。${workload.unplannedMinutes
         ? `另有 ${workload.unplannedMinutes} 分鐘尚未安排，請查看各項原因。` : ''}${input.writes
         ? '確認後會逐項核對作業與行事曆，再儲存並讀回結果。' : '目前尚未開放儲存行程，這次只有預覽。'}`
-      : '目前沒有可確認的準備時段，請查看各項原因並調整選取或時間。';
+      : workload.reservedMinutes && !workload.unplannedMinutes
+        ? `原有安排已涵蓋 ${workload.reservedMinutes} 分鐘，本次沒有新增時段。`
+        : '目前沒有可確認的準備時段，請查看各項原因並調整選取或時間。';
     return { answer, cards, steps, stopReason, dataRead: true as const, workload };
   };
   try {
@@ -158,23 +164,39 @@ export async function prepareCourseworkWorkload(input: {
       }
       steps.push({ name: 'get_workload_sources', status: tasks.some(task => !task.title) ? 'error' : 'ok',
         summary: tasks.some(task => !task.title) ? '部分選取項目尚未核對' : '已重新核對選取作業與課程資格' });
-      const plannerTasks: PlannerTask[] = tasks.filter(task => sources.has(courseworkWorkloadKey(task))).map(task => ({
+      const now = currentTime();
+      const tracking = readCourseworkWorkloadTracking({ existingPlans: request.existingPlans ?? [],
+        binding: input.binding, secret: input.secret, ledger, now, fromDate, toDate, tasks, sources });
+      for (const task of tasks) {
+        const key = courseworkWorkloadKey(task), blocked = tracking.blockedByTask.get(key);
+        if (blocked) {
+          task.reasons = [...new Set([...task.reasons, ...blocked])];
+          sources.delete(key);
+        } else {
+          task.reservedMinutes = tracking.reservedByTask.get(key) ?? 0;
+          task.unplannedMinutes = task.estimatedMinutes - task.reservedMinutes;
+        }
+      }
+      if (request.existingPlans?.length) steps.push({ name: 'check_workload_reservations',
+        status: tracking.blockedByTask.size ? 'error' : 'ok',
+        summary: tracking.blockedByTask.size ? '既有安排仍有項目待核對' : '已核對原行程與每日已預留時間' });
+      const plannerTasks: PlannerTask[] = tasks.filter(task => sources.has(courseworkWorkloadKey(task)) && task.unplannedMinutes > 0).map(task => ({
         id: task.taskId, courseId: task.workspaceId, courseName: task.courseTitle!, title: task.title!,
         kind: task.kind === 'assignment' ? 'homework' : 'quiz', dueAt: task.dueAt,
-        estimatedMinutes: task.estimatedMinutes, importance: 50,
+        estimatedMinutes: task.unplannedMinutes, importance: 50,
       }));
       const mapped = new Map(plannerTasks.map(task => [plannerTaskKey(task),
         tasks.find(row => row.workspaceId === task.courseId && row.taskId === task.id &&
           row.kind === (task.kind === 'homework' ? 'assignment' : 'quiz'))!]));
-      const now = currentTime();
       const plan = planStudy(plannerTasks, { now: new Date(now).toISOString(), freeSlots: slots,
         dailyBudgetMinutes: request.dailyBudgetMinutes, pomodoroMinutes: request.sessionMinutes,
+        dailyUsedMinutes: tracking.dailyUsedMinutes,
         maxSessions: COURSEWORK_WORKLOAD_MAX_SESSIONS });
       if (plan.issues.length || plan.unknownTaskCount) return fail('SCHEDULE_INCOMPLETE', 409);
       for (const allocation of plan.allocations) {
         const task = mapped.get(allocation.taskKey)!;
         task.plannedMinutes = allocation.allocatedMinutes;
-        task.unplannedMinutes = task.estimatedMinutes - task.plannedMinutes;
+        task.unplannedMinutes = task.estimatedMinutes - (task.reservedMinutes ?? 0) - task.plannedMinutes;
         task.reasons = task.unplannedMinutes > 0 ? allocation.reasons.filter(reason =>
           ['capacity', 'deadline', 'deadline_missing', 'deadline_invalid', 'session_limit'].includes(reason)) as CourseworkWorkloadReason[] : [];
         if (task.unplannedMinutes && !task.reasons.length) task.reasons = ['capacity'];

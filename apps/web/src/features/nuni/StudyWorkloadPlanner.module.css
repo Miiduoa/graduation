@@ -96,7 +96,7 @@
 
 .totals {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
   padding-block: 1rem;
   margin: 0;
@@ -159,6 +159,12 @@
 .panel :is(button, input, a, summary):focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 380px) {
