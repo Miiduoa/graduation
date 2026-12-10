@@ -119,12 +119,15 @@ entry 順序與先後關係來自 HAR，本工具不信任其真實性，也不�
 
 `check-browser.py` 會啟動已完成的 Next standalone 產物，使用真正的頁面、CSS、client codec 與互動元件。Playwright 僅在瀏覽器攔截 API 回覆，提供合成平台 session、綁定、課程、教材、作業和確認結果；所有外部來源請求都會中止，server 不載入私人環境設定。這不會登入真實帳號或打開正式校方 writer，也不驗證伺服器端認證或真實收件。
 
+這組課務資料沒有校園角色證據，因此校園身分交換會明確回覆 `403 TRONCLASS_CAMPUS_ROLE_UNVERIFIED`。回歸會檢查交換請求的 session context、綁定 revision、對應提示與課務仍可使用；未登入或未連接時不可交換。報告的 `schoolSessionReads` 保留各次結果。並行的課務與校園身分 status 讀取會一起等待指定的測試閘門，避免換帳號場景只擋住其中一個讀者。
+
 在已安裝 Node 22、pnpm 與 Web 建置所需公開設定的環境執行：
 
 ```sh
 pnpm --filter web build
 python -m pip install playwright==1.57.0
 bash scripts/qa/browser/install-playwright.sh --fonts-noto-cjk
+python scripts/tronclass/test_check_browser.py
 python scripts/tronclass/check-browser.py
 ```
 

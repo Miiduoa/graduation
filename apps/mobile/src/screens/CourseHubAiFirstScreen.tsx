@@ -280,7 +280,7 @@ function CourseContent({
   activeScope: React.MutableRefObject<string>;
 }) {
   const s = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const animateNext = useAnimateNextLayout();
   const mounted = useRef(true);
   const scrollRef = useRef<ScrollView>(null);

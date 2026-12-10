@@ -85,7 +85,7 @@ function createPrivateGroupFileHandler({
         res.setHeader('Allow', 'GET, POST');
         throw failure(405, 'Method not allowed');
       }
-      const user = await verifyRequestFirebaseUser(req, (token) => verify(token, true));
+      const user = await verifyRequestFirebaseUser(req, (token) => verify(token, true), db);
       if (!validPrivateFileSegment(user.uid)) throw failure(401, 'Invalid Firebase ID token');
       const scope = parsePrivateGroupFilePath(req.query?.path);
       if (!scope || (scope.kind === 'group-cover' && !/^cover\.[A-Za-z0-9]+$/.test(scope.filename))) {
