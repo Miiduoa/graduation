@@ -84,6 +84,7 @@ it('Docker nuni-web recipes copy every backend/functions file the web app import
     'backend/functions/courseVerification.js',
     'backend/functions/teacherAppeals.js',
     'backend/functions/accountLifecycle.js',
+    'backend/functions/tronClassSchoolSession.js',
   ]));
   for (const recipe of ['Dockerfile', 'Dockerfile.nuni']) {
     const copied = copiedBackendSources(recipe);

@@ -83,6 +83,7 @@ const schoolReaderSources = [
   'backend/functions/tronClassScraper.js',
   'backend/functions/tronClassAccountLifecycle.js',
   'backend/functions/tronClassSchoolGrantLifecycle.js',
+  'backend/functions/tronClassSchoolSession.js',
   'backend/functions/campusStoryAccessBinding.js',
   'backend/functions/courseVerification.js',
   'backend/functions/teacherAppeals.js',
