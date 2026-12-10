@@ -1489,10 +1489,19 @@ test.each([
 test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀堆疊', async () => {
   const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
   const navigation = createNavigationContainerRef<RootTabParamList>();
-  const initialState = schoolLinking.getStateFromPath?.('explore', schoolLinking.config);
+  const exploreState = schoolLinking.getStateFromPath?.('explore', schoolLinking.config);
+  expect(exploreState).toBeDefined();
+  if (!exploreState) {
+    throw new Error('explore linking must resolve to a navigation state');
+  }
+  const exploreAction = getActionFromState(exploreState, schoolLinking.config);
+  expect(exploreAction).toBeDefined();
+  if (!exploreAction) {
+    throw new Error('explore linking must resolve to a navigation action');
+  }
   render(
     <mockAuthContext.Provider value={mockAuth}>
-      <NavigationContainer ref={navigation} initialState={initialState}>
+      <NavigationContainer ref={navigation} initialState={exploreState}>
         <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
           <Tabs.Screen name="助理" component={AssistantStack} />
@@ -1503,13 +1512,9 @@ test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀�
     </mockAuthContext.Provider>,
   );
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Explore'));
-  const exploreAction = getActionFromState(
-    schoolLinking.getStateFromPath?.('explore', schoolLinking.config)!,
-    schoolLinking.config,
-  );
-  if (exploreAction) act(() => navigation.dispatch(exploreAction));
+  act(() => navigation.dispatch(exploreAction));
   act(() => navigation.navigate('學習'));
-  if (exploreAction) act(() => navigation.dispatch(exploreAction));
+  act(() => navigation.dispatch(exploreAction));
   // Tab bar first visit must name MeHome; bare navigate('我的') can open 訊息/Inbox.
   act(() => navigation.navigate('我的', { screen: 'MeHome' }));
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
