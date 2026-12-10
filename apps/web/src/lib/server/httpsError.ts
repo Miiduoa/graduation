@@ -64,3 +64,28 @@ export class HttpsError extends Error {
 export function callableErrorBody(error: HttpsError): { error: ReturnType<HttpsError['toJSON']> } {
   return { error: error.toJSON() };
 }
+
+function isFunctionsErrorCode(value: string): value is FunctionsErrorCode {
+  return Object.prototype.hasOwnProperty.call(HTTP, value);
+}
+
+/** Map firebase-functions `HttpsError` (or the hosted twin) onto this class. */
+export function asHostedHttpsError(error: unknown): HttpsError {
+  if (error instanceof HttpsError) return error;
+  if (!error || typeof error !== 'object') return new HttpsError('internal', 'INTERNAL');
+  const candidate = error as {
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+    httpErrorCode?: unknown;
+  };
+  const raw = typeof candidate.code === 'string' ? candidate.code.replace(/^functions\//, '') : '';
+  if (!raw || candidate.httpErrorCode == null || !isFunctionsErrorCode(raw)) {
+    return new HttpsError('internal', 'INTERNAL');
+  }
+  return new HttpsError(
+    raw,
+    typeof candidate.message === 'string' && candidate.message ? candidate.message : 'INTERNAL',
+    candidate.details,
+  );
+}
