@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { Input, Select } from '@/components/ui/Input';
@@ -125,6 +126,7 @@ function LoginForm({
   reconnect: boolean;
   issue: boolean;
 }) {
+  const t = useWebLanguage();
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
   const selection = useOptionalSelectedSchool();
@@ -473,9 +475,10 @@ function LoginForm({
           kind="unavailable"
           size="inline"
           headingLevel={3}
-          title="學校帳號登入目前未開放"
-          description="暫時無法連線這項服務。你原本要開啟的頁面已保留。"
+          title="使用個人課表"
+          description="這個校園目前無法連線校務系統。你可以先匯入本學期課表。"
         />
+        <Link className="btn" href={href('/import?kind=timetable')}>{t('匯入課表', 'Import timetable')}</Link>
       </div>
     );
   } else {
@@ -536,7 +539,7 @@ function LoginForm({
           ? '重新連線學校帳號'
           : schoolTask
             ? '連線學校帳號'
-            : '登入'
+            : t('登入', 'Sign in')
       }
       subtitle={
         schoolRequired
@@ -548,8 +551,8 @@ function LoginForm({
             : destination !== '/'
               ? '登入後會返回原本的頁面。'
               : guestEntry
-                ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
-                : `不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 登入 ${ACCOUNT_TERMS.platformAccount}。`
+                ? t('用 Google 登入即可開啟平台課程與交流。查學校課表或成績時，再選擇你的學校。', 'Continue with Google for courses and the campus board. Choose your school when you need school records.')
+                : t('用 Google 登入即可使用交流、平台訊息與課程。只有讀取校務資料時才需要學校帳號。', 'Sign in with Google for the campus board, messages and courses. Use your school account for school records.')
       }
     >
       <div className={loginStyles.flow}>
@@ -589,7 +592,7 @@ function LoginForm({
           </div>
           <Link href={guestDestination} className={loginStyles.rowLink}>
             <span className={loginStyles.rowText}>
-              <strong>不登入，繼續瀏覽</strong>
+              <strong>{t('不登入，繼續瀏覽', 'Continue as a guest')}</strong>
             </span>
             <RowChevron />
           </Link>

@@ -20,6 +20,7 @@ import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useLocationHash } from '@/lib/useLocationHash';
 import headerStyles from './AppHeader.module.css';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { LoginLink } from './LoginLink';
 import { currentReturnPath } from '@/lib/navigation';
 import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
@@ -49,6 +50,7 @@ type AssistantPanelState = {
 };
 
 function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
+  const t = useWebLanguage();
   const workspace = useOptionalAssistantWorkspace();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -263,11 +265,15 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           <CampusServiceMenu />
         </div>
         <div className={headerStyles.account}>
+          <Link href={href('/settings')} title={t('設定', 'Settings')} aria-label={t('設定', 'Settings')} aria-current={pathname === '/settings' ? 'page' : undefined}>
+            <CampusIcon name="settings" size={20} />
+          </Link>
           <button
             ref={quickTrigger}
             type="button"
             className={headerStyles.voiceTrigger}
-            aria-label="開啟校園助理"
+            aria-label={workspace?.open ? t('收合校園助理', 'Minimize Nuni') : t('開啟校園助理', 'Ask Nuni')}
+            aria-description={workspace?.attentionCount ? t(`${workspace.attentionCount} 件事需留意`, `${workspace.attentionCount} assistant reminders`) : undefined}
             data-assistant-workspace-trigger={workspace ? true : undefined}
             aria-controls={
               workspace
@@ -290,7 +296,8 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             }}
           >
             <CampusIcon name="social" size={18} />
-            <span>{workspace?.hasStarted ? '接續任務' : '問 nuni'}</span>
+            <span>{t('問 nuni', 'Ask Nuni')}</span>
+            {!!workspace?.attentionCount && <sup aria-hidden="true">{workspace.attentionCount}</sup>}
           </button>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
@@ -316,14 +323,14 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 aria-label={nuni.pendingLogout || error ? '帳號，登出尚未完成' : '帳號'}
               >
                 <CampusIcon name="profile" size={17} />
-                <span>帳號</span>
+                <span>{t('帳號', 'Account')}</span>
                 {(nuni.pendingLogout || error) && (
                   <span className={headerStyles.retryIndicator} aria-hidden />
                 )}
               </summary>
               <div className={headerStyles.accountPanel} id={`${id}-account`}>
                 <div className={headerStyles.accountHeading}>
-                  <span>帳號</span>
+                  <span>{t('帳號', 'Account')}</span>
                   <button type="button" onClick={closeAccount} aria-label="關閉帳號選單">
                     <svg
                       viewBox="0 0 24 24"
@@ -355,7 +362,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                     }}
                   >
                     <CampusIcon name="profile" size={18} />
-                    我的帳號
+                    {t('我的帳號', 'My account')}
                     <CampusIcon name="arrow" size={16} />
                   </Link>
                 )}
@@ -431,7 +438,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 )
               }
             >
-              登入
+              {t('登入', 'Sign in')}
             </LoginLink>
           ) : null}
         </div>
@@ -451,7 +458,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 }
               >
                 <CampusIcon name={destination.icon} size={17} />
-                <span className={headerStyles.navLabel}>{destination.label}</span>
+                <span className={headerStyles.navLabel}>{t(destination.label, {today: 'Today', study: 'Study', life: 'Explore', connect: 'Community', me: 'Profile'}[destination.id])}</span>
                 <NavigationLinkFeedback label={destination.label} />
               </Link>
             ))}

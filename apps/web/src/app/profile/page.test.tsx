@@ -152,10 +152,6 @@ it('preserves the browsing campus on school records, student card, library and s
     [/圖書館/, '/library', {}],
     ['編輯個人資料', '/settings', { section: 'account' }],
     ['管理學校帳號', '/settings', { section: 'account' }],
-    [/通知偏好/, '/settings', { section: 'notifications' }],
-    [/外觀與閱讀/, '/settings', { section: 'appearance' }],
-    [/隱私與資料/, '/settings', { section: 'privacy' }],
-    [/所有設定/, '/settings', {}],
   ];
   for (const [name, pathname, extra] of destinations) {
     const target = linkUrl(name);
@@ -180,7 +176,7 @@ it('preserves the selected campus for Google-only feedback, imports and public c
   state.params = new URLSearchParams('schoolId=pu&campus=pu&token=secret');
   renderScopedProfile();
   await waitFor(() => expect(state.signInOptions).toHaveBeenLastCalledWith('pu', true));
-  for (const name of [/課堂成績與回饋/, /匯入成績/, '前往跨校交流', /平台服務權限/]) {
+  for (const name of [/課堂成績與回饋/, /匯入成績/, '前往跨校交流']) {
     const target = linkUrl(name);
     expect(target.searchParams.get('schoolId')).toBe('pu');
     expect(target.searchParams.get('campus')).toBe('pu');
@@ -204,7 +200,7 @@ it.each(['all', 'personal'])('cleans the %s campus scope before service navigati
     returnUrl: '/profile?campus=all',
     campus: 'all',
   });
-  for (const name of [/數位學生證/, /我的課表/, /圖書館/, /所有設定/]) {
+  for (const name of [/數位學生證/, /我的課表/, /圖書館/]) {
     expect(Object.fromEntries(linkUrl(name).searchParams)).toEqual({ campus: 'all' });
   }
   expect(Object.fromEntries(linkUrl(/匯入成績/).searchParams)).toEqual({ kind: 'grades', campus: 'all' });
@@ -394,7 +390,6 @@ it('leads with the account summary, then the student card, connected accounts an
   const personal = screen.getByRole('region', { name: '個人資料' });
   const card = screen.getByRole('link', { name: /數位學生證/ });
   const connections = screen.getByRole('region', { name: '帳號與連線' });
-  const preferences = screen.getByRole('region', { name: '偏好與權限' });
   expect(card.getAttribute('href')).toBe('/student-card');
   expect(card.textContent).toContain('開啟卡片');
   expect(personal.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -405,11 +400,8 @@ it('leads with the account summary, then the student card, connected accounts an
     'nuni 帳號未登入用 Google 登入平台服務',
     '學校帳號已登入管理學校帳號',
   ]);
-  // Settings are list rows, not buttons.
-  for (const link of within(preferences).getAllByRole('link')) {
-    expect(link.className).not.toContain('btn');
-  }
-  expect(within(preferences).getByRole('link', { name: '所有設定' }).getAttribute('href')).toBe('/settings');
+  expect(screen.queryByRole('region', { name: '偏好與權限' })).toBeNull();
+
 });
 
 it('reports the Google row from the live session state, never as signed in while unconfirmed', () => {
@@ -450,9 +442,6 @@ it('offers Google users their actual services without sending them to school-onl
   expect(screen.queryByRole('link', { name: /我的社群頁/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /學分規劃/ })).toBeNull();
   expect(within(services).getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain('/grades?tab=semester');
-  const preferences = screen.getByRole('region', { name: '偏好與權限' });
-  expect(within(preferences).getByRole('link', { name: /^助理權限$/ }).getAttribute('href')).toBe('/settings?section=assistant');
-  expect(within(preferences).getByRole('link', { name: /平台服務權限/ }).getAttribute('href')).toBe('/settings?section=platform');
   expect(screen.queryByRole('link', { name: /通知偏好/ })).toBeNull();
   await waitFor(() => expect(browserRequest).toHaveBeenCalledWith('memberships', 'a'));
   expect(state.read).not.toHaveBeenCalled();
@@ -489,7 +478,6 @@ it('lets visitors use personal tools and appearance before choosing the unified 
   expect(screen.getByRole('link', { name: '登入帳號' }).getAttribute('href')).toBe('/login?returnUrl=%2Fprofile');
   expect(screen.getByRole('link', { name: /我的課表/ }).getAttribute('href')).toBe('/timetable');
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
-  expect(screen.getByRole('link', { name: /外觀與閱讀/ }).getAttribute('href')).toBe('/settings?section=appearance');
   expect(screen.queryByRole('link', { name: /^助理權限$/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /平台服務權限/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /我的社群頁/ })).toBeNull();

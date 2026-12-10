@@ -551,7 +551,7 @@ it('keeps the running conversation and draft across route and filter changes', a
   expect(document.getElementById(ASSISTANT_WORKSPACE_ID)?.hidden).toBe(true);
   expect(state.unmounts).toBe(0);
   await act(async () => state.resolveReplies[0]('已核對課程位置'));
-  await openWorkspace('接續任務');
+  await openWorkspace('頁首助理');
   expect(screen.getByText('已核對課程位置')).toBeTruthy();
   expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe(
     '查詢後接著安排時間',
@@ -559,7 +559,7 @@ it('keeps the running conversation and draft across route and filter changes', a
   state.search = 'campus=pu&query=圖書館';
   view.rerender(tree());
   expect(document.getElementById(ASSISTANT_WORKSPACE_ID)?.hidden).toBe(true);
-  await openWorkspace('接續任務');
+  await openWorkspace('頁首助理');
   expect(screen.getByText('已核對課程位置')).toBeTruthy();
   expect(state.mounts).toBe(1);
   expect(state.unmounts).toBe(0);
@@ -573,7 +573,7 @@ it('collapses and resumes without losing the selected work context or in-flight 
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
   expect(document.activeElement).toBe(screen.getByRole('button', { name: '授課助理' }));
   await act(async () => state.resolveReplies[0]('授課概況已讀取'));
-  await openWorkspace('接續任務');
+  await openWorkspace('頁首助理');
   expect(screen.getByText('授課概況已讀取')).toBeTruthy();
   expect(screen.getByText('teacher')).toBeTruthy();
   expect(state.mounts).toBe(1);
@@ -816,7 +816,7 @@ it('animates only the opening, and is hidden and inert as soon as it collapses',
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
   expect(panel.hidden).toBe(true);
   expect(panel.hasAttribute('inert')).toBe(true);
-  await openWorkspace('接續任務');
+  await openWorkspace('頁首助理');
   expect(panel.hidden).toBe(false);
   expect(panel.hasAttribute('inert')).toBe(false);
   expect(panel.className).toMatch(/wsEntering/);
@@ -965,7 +965,7 @@ it('keeps drafts in memory without writing localStorage or sessionStorage', asyn
   const field = await openWorkspace();
   fireEvent.change(field, { target: { value: '不儲存到瀏覽器資料庫' } });
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
-  await openWorkspace('接續任務');
+  await openWorkspace('頁首助理');
   expect(storageWrite).not.toHaveBeenCalled();
 });
 
@@ -1031,7 +1031,8 @@ it('surfaces a verified followthrough before the first chat and closes only curr
   vi.stubGlobal('fetch', fetcher);
   try {
     render(tree());
-    const attention = await screen.findByRole('button', { name: '1 件事需留意' });
+    await waitFor(() => expect(state.workspace?.attentionCount).toBe(1));
+    const attention = screen.getByRole('button', { name: '頁首助理' });
     expect(state.mounts).toBe(0);
     fireEvent.click(attention);
     await screen.findByRole('textbox', { name: '助理輸入' });

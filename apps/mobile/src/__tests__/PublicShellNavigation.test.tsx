@@ -229,8 +229,8 @@ test('每個分頁顯示能用的公開內容，需要學校的分頁改顯示�
 
   fireEvent.press(view.getByTestId('public-tab-訊息'));
   const connect = await view.findByTestId('public-connect');
-  expect(within(connect).getByTestId('school-connection-card')).toBeTruthy();
-  expect(within(connect).getByTestId('school-connect-start')).toBeTruthy();
+  expect(within(connect).getByTestId('public-connect-board')).toBeTruthy();
+  expect(within(connect).getByTestId('public-connect-dms')).toBeTruthy();
 
   fireEvent.press(view.getByTestId('public-tab-我的'));
   const me = await view.findByTestId('login-landing');
@@ -282,7 +282,7 @@ test('尚未開放學校登入的學校只說明現況並提供匯入，不顯�
   mockBrowsingSchoolId = 'nthu';
   const { view, navigation } = renderShell();
   await view.findByTestId('public-today');
-  fireEvent.press(view.getByTestId('public-tab-訊息'));
+  fireEvent.press(view.getByTestId('public-tab-學習'));
   const card = await view.findByTestId('school-connection-card');
   expect(within(card).getByText(/國立清華大學目前尚未開放學校帳號登入/)).toBeTruthy();
   expect(within(card).queryByTestId('school-connect-start')).toBeNull();
@@ -308,7 +308,7 @@ test('帳號還原中只顯示確認中，不先要求登入', async () => {
   mockSchoolAuth = { ...mockSchoolAuth, loading: true, profileLoading: true };
   const { view } = renderShell();
   await view.findByTestId('public-today');
-  fireEvent.press(view.getByTestId('public-tab-訊息'));
+  fireEvent.press(view.getByTestId('public-tab-學習'));
   const card = await view.findByTestId('school-connection-card');
   expect(within(card).getByText('正在確認學校連線…')).toBeTruthy();
   expect(within(card).queryByTestId('school-connect-start')).toBeNull();

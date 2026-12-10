@@ -127,7 +127,7 @@ it('filters by selected school without granting membership or retaining the old 
   mocks.school = 'school-b';
   view.rerender(<SocialWorkspace />);
   expect(screen.queryByText(post.text)).toBeNull();
-  expect(screen.getByText('選校只會篩選公開看板，不會取得校籍或校務權限。')).toBeTruthy();
+  expect(screen.queryByText('選校只會篩選公開看板，不會取得校籍或校務權限。')).toBeNull();
   expect(
     screen.getByText('目前範圍還沒有公開看板。可以切換校園，或選擇「不限校園」。'),
   ).toBeTruthy();

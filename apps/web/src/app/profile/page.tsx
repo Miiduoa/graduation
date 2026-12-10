@@ -257,19 +257,6 @@ export default function ProfilePage() {
     ]),
     { href: '/library', label: '圖書館' },
   ];
-  const preferences: PersonalService[] = [
-    ...(hasSchoolAccount || hasCourseAccount ? [
-      { href: '/settings?section=assistant', label: '助理權限' },
-    ] : []),
-    ...(hasCourseAccount ? [
-      { href: '/settings?section=platform', label: '平台服務權限' },
-    ] : []),
-    ...(hasSchoolAccount ? [
-      { href: '/settings?section=notifications', label: '通知偏好' },
-    ] : []),
-    { href: '/settings?section=appearance', label: '外觀與閱讀' },
-    { href: '/settings?section=privacy', label: '隱私與資料' },
-  ];
   let googleRow: { state: string; tone: Tone; action?: ReactNode };
   if (nuni.pendingLogout) googleRow = { state: '正在登出', tone: 'pending' };
   else if (nuni.loading) googleRow = { state: '正在確認…', tone: 'pending' };
@@ -406,13 +393,6 @@ export default function ProfilePage() {
           </section>
         </div>
         <div className={styles.sideStack}>
-          <section id="profile-preferences" className={styles.section} aria-labelledby="profile-preferences-title">
-            <h2 id="profile-preferences-title" className={styles.sectionTitle}>偏好與權限</h2>
-            <div className={styles.links}>
-              {preferences.map((service) => <PersonalServiceLink key={service.href} service={service} navigationSearch={campusSearch} />)}
-              <PersonalServiceLink service={{ href: '/settings', label: '所有設定' }} navigationSearch={campusSearch} />
-            </div>
-          </section>
           <section className={styles.section} aria-labelledby="personal-services">
             <h2 id="personal-services" className={styles.sectionTitle}>常用入口</h2>
             <div className={styles.links}>

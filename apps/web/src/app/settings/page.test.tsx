@@ -860,9 +860,8 @@ it('shows usable Google write permissions directly instead of disabled school sw
   await waitFor(() => expect((screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement).disabled).toBe(false));
   expect(state.read).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '平台權限' }));
-  expect(screen.getByRole('heading', { name: '平台服務權限' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '設定助理權限' }));
-  expect(new URL(window.location.href).searchParams.get('section')).toBe('assistant');
+  expect(screen.getByRole('heading', { name: '平台權限' })).toBeTruthy();
+  expect(new URL(window.location.href).searchParams.get('section')).toBe('platform');
   await waitFor(() => expect((screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement).disabled).toBe(false));
 });
 

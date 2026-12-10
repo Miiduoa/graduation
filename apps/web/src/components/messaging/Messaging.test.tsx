@@ -187,16 +187,16 @@ it('uses the authenticated account and real directory content instead of demo ro
 it('logged-out visitors do not subscribe to private data', async () => {
   account.user = null;
   render(<MessagesPage />);
-  await screen.findByText('登入後查看訊息');
+  await screen.findByText('登入後開啟收件匣');
   expect(screen.getByRole('heading', { name: '通知' })).toBeTruthy();
   expect(watchMessagingSession).not.toHaveBeenCalled();
   expect(watchAccountNotifications).not.toHaveBeenCalled();
   expect(screen.getByRole('link', { name: '通知' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: '訊息' }).getAttribute('aria-current')).toBeNull();
-  expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')).toBe(
     '/login?reconnect=school&returnUrl=%2Fmessages',
   );
-  expect(screen.getByText(/Google 平台登入不會自動連結校內帳號/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 nuni' })).toBeTruthy();
 });
 
 it('keeps the current section clear and allows recovery from an empty conversation search', async () => {
@@ -1099,7 +1099,7 @@ it('opens only the verified campus inbox and preserves unread intent through sch
     account.user = null;
     const page = render(<MessagesPage />);
     const login = new URL(
-      screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!,
+      screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')!,
       window.location.origin,
     );
     expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&campus=ntu');

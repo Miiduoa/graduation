@@ -19,7 +19,10 @@ import {
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { schoolLoginHref } from '@/lib/navigation';
+import { PlatformInbox } from './PlatformInbox';
+import { useOptionalNuniSession } from '@/features/nuni/Session';
+import { useWebLanguage } from '@/lib/useWebLanguage';
+import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { notificationInboxView } from '@/lib/notificationInboxNavigation';
 import { subscribeServiceListQuery } from '@/lib/serviceListNavigation';
 import { findSchoolById } from '@campus/shared/src/schools';
@@ -155,7 +158,14 @@ export function MessagingShell({
   children: (session: MessagingSession) => ReactNode;
 }) {
   const { user, loading } = useAuth();
-  const campusSearch = useCampusNavigationSearch(useSearchParams());
+  const params = useSearchParams();
+  const campusSearch = useCampusNavigationSearch(params);
+  const platform = useOptionalNuniSession();
+  const t = useWebLanguage();
+  const inboxPath = section === 'notifications' ? '/messages' : '/dms';
+  const listPage = !returnUrl || returnUrl.split('?')[0] === inboxPath;
+  const platformBox = listPage && (!user || params?.get('inbox') === 'platform');
+  const platformReady = platform?.session && !platform.pendingLogout && !platform.error && !platform.loading;
   const uid = !loading ? (user?.uid ?? '') : '';
   const subscribe = useCallback(
     (receive: (session: MessagingSession) => void, fail: (reason: MessagingFailure) => void) => {
@@ -175,14 +185,25 @@ export function MessagingShell({
       <div className={styles.stack}>
         <nav className={styles.tabs} aria-label="訊息導覽">
           <Link href={campusServiceHref('/dms', campusSearch)} aria-current={section === 'conversations' ? 'page' : undefined}>
-            訊息
+            {t('訊息', 'Messages')}
           </Link>
           <Link href={campusServiceHref('/messages', campusSearch)} aria-current={section === 'notifications' ? 'page' : undefined}>
-            通知
+            {t('通知', 'Notifications')}
           </Link>
         </nav>
-        {loading ? (
+        {listPage && user && platformReady && <Link href={campusServiceHref(platformBox ? inboxPath : inboxPath + '?inbox=platform', campusSearch)}>
+          {platformBox ? t('查看校內收件匣', 'School inbox') : t('查看平台收件匣', 'Platform inbox')}
+        </Link>}
+        {loading || (platformBox && platform?.loading) ? (
           <StateNotice status="loading" retry={retry} />
+        ) : platformBox && platformReady && platform?.session ? (
+          <PlatformInbox key={platform.session.context + inboxPath} context={platform.session.context} notifications={section === 'notifications'} />
+        ) : platformBox ? (
+          <div className={styles.notice}>
+            <h2>{t('登入後開啟收件匣', 'Sign in to open your inbox')}</h2>
+            <Link className={styles.primary} href={loginHref(campusServiceHref(returnUrl ?? inboxPath, campusSearch))}>{t('登入 nuni', 'Sign in to Nuni')}</Link>
+            <Link className={styles.button} href={schoolLoginHref(campusServiceHref(returnUrl ?? inboxPath, campusSearch))}>{t('使用校內收件匣', 'Use school inbox')}</Link>
+          </div>
         ) : !uid ? (
           <section className={styles.notice}>
             <h2>登入後查看訊息</h2>

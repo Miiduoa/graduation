@@ -43,7 +43,6 @@ import {
   type AssistantWorkspaceEntryRequest,
   type AssistantWorkspaceEntryHandler,
 } from './AssistantWorkspaceContext';
-import { CampusIcon } from './CampusIcon';
 import styles from './AssistantWorkspace.module.css';
 
 const TodayCampusEntry = lazy(async () => ({
@@ -568,6 +567,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     () => ({
       open: state.open,
       hasStarted: state.hasStarted,
+      attentionCount: attentionCount + awarenessAttention,
       paused,
       draft: paused ? '' : state.draft,
       setDraft,
@@ -582,6 +582,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [
       state.open,
       state.hasStarted,
+      attentionCount,
+      awarenessAttention,
       state.draft,
       paused,
       setDraft,
@@ -810,28 +812,6 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                   </div>
                 </section>,
                 portalHost,
-              )}
-            {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0) &&
-              !state.open &&
-              !pagePresentation && (
-                <button
-                  type="button"
-                  className={styles.wsResume}
-                  data-assistant-workspace-trigger
-                  aria-controls={ASSISTANT_WORKSPACE_ID}
-                  aria-expanded={false}
-                  disabled={paused}
-                  onClick={() => openWorkspace()}
-                >
-                  <CampusIcon name="social" size={20} />
-                  <span>
-                    {awarenessAttention > 0
-                      ? '有新的助理提醒'
-                      : attentionCount > 0
-                        ? `${attentionCount} 件事需留意`
-                        : '接續任務'}
-                  </span>
-                </button>
               )}
           </AssistantWorkspacePageHostContext.Provider>
         </AssistantFollowthroughContext.Provider>

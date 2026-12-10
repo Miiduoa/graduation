@@ -12,7 +12,7 @@ export function LanguageSettingsScreen({ navigation }: Props) {
   const { language, setLanguage, t } = useI18n();
   return (
     <AIDetailScreen title={t.settings.language} onBack={() => navigation?.goBack?.()}>
-      <AICard title="介面語言">
+      <AICard title={language === 'en' ? 'Display language' : t.settings.language}>
         <View style={{ gap: theme.space.sm }}>
           {LANGUAGE_OPTIONS.map((option) => {
             const selected = language === option.code;
@@ -61,9 +61,9 @@ export function LanguageSettingsScreen({ navigation }: Props) {
           })}
         </View>
       </AICard>
-      <AICard title="翻譯範圍">
+      <AICard title={language === 'en' ? 'Course and campus content' : '翻譯範圍'}>
         <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-          選擇會套用至已提供翻譯的介面。尚未翻譯的頁面仍會顯示繁體中文；課程、公告與活動內容維持發布時的語言。
+          {language === 'en' ? 'Course materials, announcements and posts use the language chosen by their authors.' : '選擇會套用至已提供翻譯的介面。課程、公告與活動內容維持發布時的語言。'}
         </Text>
       </AICard>
     </AIDetailScreen>

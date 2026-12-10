@@ -1006,3 +1006,11 @@
     display: none;
   }
 }
+
+@media (max-width: 480px) {
+  .header .account > a[aria-label],
+  .header .account > .voiceTrigger {
+    min-width: 44px;
+    padding-inline: 6px;
+  }
+}

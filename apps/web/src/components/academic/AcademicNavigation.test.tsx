@@ -55,6 +55,7 @@ function destination(label: string) {
 }
 
 const enabledLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
   TRONCLASS_SECTION.label,
@@ -63,6 +64,7 @@ const enabledLabels = [
 ];
 
 const defaultLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
   TRONCLASS_SECTION.label,
@@ -223,7 +225,7 @@ describe('academic strip visibility', () => {
     observed: Element[];
     disconnect: ReturnType<typeof vi.fn>;
   }> = [];
-  const linkWidths = [60, 110, 60, 96, 82, 96, 110, 138];
+  const linkWidths = [88, 60, 110, 60, 96, 82, 96, 110, 138];
 
   function bounds(left: number, width: number): DOMRect {
     return {
@@ -345,7 +347,7 @@ describe('academic strip visibility', () => {
     const view = renderShell();
     const observer = observers[0];
     expect(observer.observed).toContain(strip());
-    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(8);
+    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(linkWidths.length);
     textScale = 2;
     act(() => observer.update());
     expectVisible(screen.getByRole('link', { name: '行事曆' }));

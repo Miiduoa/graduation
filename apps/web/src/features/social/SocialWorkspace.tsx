@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { SiteShell } from '@/components/SiteShell';
-import { SchoolSelector } from '@/components/SchoolSelector';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { Button } from '@/components/ui/Button';
 import { Select, Textarea } from '@/components/ui/Input';
@@ -44,7 +44,8 @@ function parseAction(value: unknown) {
   return row;
 }
 
-export function SocialWorkspace() {
+export function SocialWorkspace({ boardHome = false }: { boardHome?: boolean }) {
+  const t = useWebLanguage();
   const auth = useNuniSession();
   const params = useSearchParams();
   const schools = useSelectedSchool();
@@ -53,12 +54,17 @@ export function SocialWorkspace() {
   if (campus && (campus === 'all' || /^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/.test(campus)))
     browseQuery.set('campus', campus);
   // Only this page and its browsing preference survive sign-in; URL return targets are ignored.
-  const returnUrl = `/social${browseQuery.size ? `?${browseQuery}` : ''}`;
-  const loginHref = `/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`;
+  const returnUrl = `${boardHome ? '/connect' : '/social'}${browseQuery.size ? `?${browseQuery}` : ''}`;
+  const loginHref = `${boardHome ? '/login' : '/classroom/login'}?returnUrl=${encodeURIComponent(returnUrl)}`;
   return (
-    <SiteShell title="跨校公開交流">
+    <SiteShell title={boardHome ? t('交流', 'Community') : t('跨校公開交流', 'Campus board')}>
+      {boardHome && <nav className={styles.tabs} aria-label={t('交流工具', 'Community tools')}>
+        <Link className={styles.tabLink} href={'/dms?' + browseQuery}>{t('訊息', 'Messages')}</Link>
+        <Link className={styles.tabLink} href={'/messages?' + browseQuery}>{t('通知', 'Notifications')}</Link>
+      </nav>}
       {auth.session ? (
         <Workspace
+          boardHome={boardHome}
           key={`${auth.session.platformAccountId}:${auth.session.context}`}
           context={auth.session.context}
           suspended={auth.loading || auth.pendingLogout}
@@ -68,14 +74,14 @@ export function SocialWorkspace() {
         <p role="status">正在確認登入狀態…</p>
       ) : (
         <section className={styles.panel}>
-          <h2>登入後參與公開交流</h2>
+          <h2>{t('登入後參與公開交流', 'Sign in to join the campus board')}</h2>
           <p>{auth.error || `使用 ${ACCOUNT_TERMS.platformAccount}，閱讀與發表跨校公開貼文。`}</p>
           <div className={styles.actions}>
             <Link className={styles.link} href={loginHref}>
-              登入帳號
+              {t('登入帳號', 'Sign in')}
             </Link>
             <Link className={styles.link} href="/community">
-              前往校內交流
+              {t('前往校內交流', 'School community')}
             </Link>
             {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
           </div>
@@ -86,14 +92,17 @@ export function SocialWorkspace() {
 }
 
 function Workspace({
+  boardHome,
   context,
   suspended,
   loginHref,
 }: {
+  boardHome: boolean;
   context: string;
   suspended: boolean;
   loginHref: string;
 }) {
+  const t = useWebLanguage();
   const [expired, setExpired] = useState(false);
   const onExpired = useCallback(() => setExpired(true), []);
   const client = { context, enabled: !suspended && !expired, onExpired };
@@ -129,7 +138,7 @@ function Workspace({
             aria-pressed={tab === 'feed'}
             onClick={() => setTab('feed')}
           >
-            公開動態
+            {t('公開動態', 'Board feed')}
           </button>
           <button
             type="button"
@@ -137,15 +146,17 @@ function Workspace({
             aria-pressed={tab === 'safety'}
             onClick={() => setTab('safety')}
           >
-            封鎖與檢舉
+            {t('封鎖與檢舉', 'Blocks and reports')}
           </button>
           <Link className={styles.tabLink} href="/community">
-            校內交流
+            {t('校內交流', 'School community')}
           </Link>
         </nav>
         {tab === 'feed' ? (
-          <div className={styles.layout}>
+          <div className={styles.stack}>
             <div className={styles.stack}>
+              <details className={styles.composePanel} open={boardHome ? undefined : true}>
+                <summary>{t('發起討論', 'Start a discussion')}</summary>
               <Composer
                 {...client}
                 boards={visibleBoards}
@@ -154,6 +165,7 @@ function Workspace({
                 onRetry={boards.reload}
                 onSaved={() => setRevision((value) => value + 1)}
               />
+              </details>
               <Feed
                 key={`${filter}:${revision}`}
                 {...client}
@@ -161,22 +173,7 @@ function Workspace({
                 onChanged={() => setRevision((value) => value + 1)}
               />
             </div>
-            <aside className={styles.rail}>
-              <section className={styles.railSection}>
-                <h2>看看其他校園</h2>
-                <SchoolSelector />
-                <p className={styles.muted}>選校只會篩選公開看板，不會取得校籍或校務權限。</p>
-              </section>
-              <section className={styles.railSection}>
-                <h2>公開發表前</h2>
-                <p className={styles.muted}>
-                  這裡的內容可由不同校園的帳號閱讀。不要分享學號、電話或他人的私人資料。
-                </p>
-                <p className={styles.muted}>
-                  這裡分享你主動公開的貼文。校內交流仍保留原本的學校權限。
-                </p>
-              </section>
-            </aside>
+
           </div>
         ) : (
           <Safety {...client} />
@@ -200,6 +197,7 @@ function Composer({
   onRetry: () => void;
   onSaved: () => void;
 }) {
+  const t = useWebLanguage();
   const [boardKey, setBoardKey] = useState(''),
     [text, setText] = useState(''),
     [success, setSuccess] = useState('');
@@ -209,7 +207,7 @@ function Composer({
   );
   return (
     <section className={styles.panel}>
-      <h2>分享近況或提出問題</h2>
+      <h2>{t('分享近況或提出問題', 'Start a discussion')}</h2>
       {loading ? (
         <p role="status">正在載入公開看板…</p>
       ) : error ? (
@@ -217,7 +215,7 @@ function Composer({
           <p role="alert" className={styles.error}>
             {error}
           </p>
-          <Button onClick={onRetry}>重新載入看板</Button>
+          <Button onClick={onRetry}>{t('重新載入看板', 'Reload boards')}</Button>
         </>
       ) : boards.length === 0 ? (
         <p className={styles.muted}>目前範圍還沒有公開看板。可以切換校園，或選擇「不限校園」。</p>
@@ -305,6 +303,7 @@ function Feed({
   onChanged,
   ...client
 }: Client & { filter: string; onChanged: () => void }) {
+  const t = useWebLanguage();
   const [cursor, setCursor] = useState<string | null>(null);
   const [earlier, setEarlier] = useState<PublicPost[]>([]);
   const path = `feed${filter}${cursor ? `${filter ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''}`;
@@ -319,7 +318,7 @@ function Feed({
   return (
     <section className={styles.stack} aria-label="公開貼文">
       <div className={styles.feedHeader}>
-        <h2>最新公開動態</h2>
+        <h2>{t('最新公開動態', 'Latest posts')}</h2>
         <Button variant="ghost" onClick={onChanged} disabled={resource.loading}>
           更新動態
         </Button>
@@ -343,13 +342,13 @@ function Feed({
             {resource.error}
           </p>
           <div className={styles.actions}>
-            <Button onClick={resource.reload}>重新載入動態</Button>
+            <Button onClick={resource.reload}>{t('重新載入動態', 'Reload feed')}</Button>
           </div>
         </div>
       )}
       {resource.value && items.length === 0 && (
         <div className={styles.emptyStream}>
-          <h3>還沒有公開貼文</h3>
+          <h3>{t('還沒有公開貼文', 'No posts yet')}</h3>
           <p className={styles.muted}>有適合跨校分享的消息或問題，可以選一個公開看板開始交流。</p>
         </div>
       )}

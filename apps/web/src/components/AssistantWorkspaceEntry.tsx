@@ -23,6 +23,7 @@ import { GUIDE_STARTERS } from '@/features/guide/starters';
 import { queueGuideQuestion } from '@/features/guide/session';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import styles from './AssistantWorkspaceEntry.module.css';
 
 const GUEST_STARTERS = GUIDE_STARTERS;
@@ -77,6 +78,7 @@ export function AssistantWorkspaceEntry({
   ref?: Ref<TodayAssistantHandle>;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const t = useWebLanguage();
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
@@ -100,6 +102,10 @@ export function AssistantWorkspaceEntry({
     : workflow.id === 'student'
       ? studentStarters(workflow.suggestions, signals)
       : workflow.suggestions.slice(0, 3);
+  const starterText = (text: string) => t(text, ({
+    '現在哪裡有東西吃': 'Where can I eat now?', '圖書館怎麼走': 'How do I get to the library?',
+    '下一班公車': 'When is the next bus?', '今天有什麼課': 'What classes do I have today?',
+  } as Record<string, string>)[text] ?? text);
   const open = () => {
     if (workspace.paused) return;
     // A visitor's question is answered right away from public campus data.
@@ -148,9 +154,10 @@ export function AssistantWorkspaceEntry({
 
   return (
     <section className={styles.entry} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className={styles.srOnly}>
-        問 nuni
+      <h2 id={`${id}-title`} className={styles.entryTitle}>
+        {t('問 nuni', 'Ask Nuni')}
       </h2>
+      <p className={styles.entryPurpose}>{t('用一句話問校園 AI 助理，例如「幫我排今天的讀書計畫」。', 'Ask your campus AI assistant a question, such as “Help me plan my study day.”')}</p>
       <form
         className={styles.composer}
         aria-label="開始校園任務"
@@ -170,7 +177,7 @@ export function AssistantWorkspaceEntry({
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
-          placeholder={placeholder}
+          placeholder={t(placeholder, 'What would you like help with?')}
           aria-describedby={`${id}-hint`}
           aria-keyshortcuts="/"
           enterKeyHint="send"
@@ -196,7 +203,7 @@ export function AssistantWorkspaceEntry({
           aria-expanded={workspace.open}
         >
           <span className={styles.submitLabel}>
-            {workspace.hasStarted ? '接續任務' : '開啟助理'}
+            {t('開啟助理', 'Open assistant')}
           </span>
           <CampusIcon name="arrow" size={18} />
         </button>
@@ -206,7 +213,7 @@ export function AssistantWorkspaceEntry({
           {hint}
         </p>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>
-          探索用法
+          {t('探索用法', 'Explore examples')}
         </Link>
       </div>
       <div className={styles.suggestionSlot}>
@@ -234,7 +241,7 @@ export function AssistantWorkspaceEntry({
                   field.current?.focus({ preventScroll: true });
                 }}
               >
-                {text}
+                {starterText(text)}
               </button>
             ))}
           </div>

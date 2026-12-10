@@ -422,9 +422,9 @@ async def check_guest_mixed_shortcuts(page, report, config):
     await home.fill(prompt)
     journey['steps'].append('enter mixed task')
     # The guest workspace has already been opened and minimized above, so
-    # the home composer now offers continuation, not the first-open action.
+    # The same home action reopens the existing conversation.
     composer = page.get_by_role('form', name='開始校園任務', exact=True)
-    await composer.get_by_role('button', name='接續任務', exact=True).click()
+    await composer.get_by_role('button', name='開啟助理', exact=True).click()
     journey['steps'].append('open campus guide answer')
     panel = page.get_by_role('region', name='校園助理', exact=True)
     field = panel.get_by_role('textbox', name='問校園助理', exact=True)
@@ -712,7 +712,7 @@ async def run_scenario(browser, origin, config):
         await expect(home_input).to_have_value('接著保留這個草稿')
         await page.get_by_role('link').filter(has_text='合成課務待辦').first.click()
         await expect(page.get_by_role('region', name='合成目的地頁面')).to_be_visible()
-        await page.get_by_role('button', name='接續任務', exact=True).click()
+        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
         await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
         await expect(field).to_have_value('接著保留這個草稿')
         await panel.get_by_role('button', name='收合', exact=True).click()

@@ -1754,7 +1754,7 @@ async def check_assistant_return_journey(page):
     await no_overflow(page)
     await page.screenshot(path=str(OUT / 'assistant-home-shared-draft-mobile.png'), full_page=True, animations='disabled')
     await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role(
-        'button', name='接續任務', exact=True,
+        'button', name='開啟助理', exact=True,
     ).click()
     await expect(workspace).to_be_visible()
     await expect(field).to_be_focused()

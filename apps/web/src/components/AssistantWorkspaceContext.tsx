@@ -33,6 +33,7 @@ export function useAssistantWorkspaceHandoff(enabled: boolean, handler: Assistan
 export interface AssistantWorkspace {
   open: boolean;
   hasStarted: boolean;
+  attentionCount?: number;
   paused: boolean;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;

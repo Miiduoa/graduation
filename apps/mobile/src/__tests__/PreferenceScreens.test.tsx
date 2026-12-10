@@ -316,6 +316,6 @@ test('language choices use the actual saved language and explain the available t
   );
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('@app_language', 'en');
   expect(view.getByText('Language')).toBeTruthy();
-  expect(view.getByText(/尚未翻譯的頁面仍會顯示繁體中文/)).toBeTruthy();
+  expect(view.getByText(/language chosen by their authors/)).toBeTruthy();
   expect(view.queryByText(/志工翻譯|翻譯貢獻者/)).toBeNull();
 });

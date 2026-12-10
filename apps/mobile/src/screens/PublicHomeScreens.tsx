@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -7,6 +7,7 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { getPublicSchoolInfo } from '@campus/shared/src/publicSchoolInfo';
 import { getSchoolTronClassEntry } from '@campus/shared/src/schoolLearningPlatforms';
 import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { useI18n } from '../i18n';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
@@ -300,6 +301,7 @@ type HomeProps<Route extends keyof PreAuthStackParamList> = NativeStackScreenPro
 /** 「今天」：今天的課表、個人行事曆與公開公告活動。 */
 export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome'>) {
   const s = useThemeStyleSheet(createStyles);
+  const { language } = useI18n();
   const { platform, ready: platformReady } = usePlatformReady();
   const { school, selectionReady, hasSchool } = useBrowsingSchool();
   const session = platform.session;
@@ -319,7 +321,11 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
         <View style={s.control}>
           <SchoolBrowsingControl compact />
         </View>
-        <PageHeading title="今天" />
+        <PageHeading title={language === 'en' ? 'Today' : '今天'} />
+        <View style={s.list}>
+          <Row title={language === 'en' ? 'Ask Nuni' : '問 nuni'} testID="public-today-ask" onPress={() => safeNavigate(navigation, platformReady ? 'NuniTimetableAssistant' : 'AIChat')} />
+          <Row title={language === 'en' ? 'Settings' : '設定'} testID="public-today-settings" onPress={() => safeNavigate(navigation, 'DeviceSettings')} />
+        </View>
         {!platformReady ? (
           <View style={s.notice} testID="public-today-account">
             <Text
@@ -432,7 +438,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
             {platformReady ? (
               <Row
                 testID="public-learn-assistant"
-                title="課表助理"
+                title="課業助理"
                 detail="問今天的課與作業"
                 divider
                 onPress={() => safeNavigate(navigation, 'NuniTimetableAssistant')}
@@ -487,11 +493,19 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
 /** 「交流」：訊息、通知、群組與社群都需要學校連線；公開公告與活動仍可查看。 */
 export function PublicConnectHomeScreen({ navigation }: HomeProps<'PublicConnectHome'>) {
   const s = useThemeStyleSheet(createStyles);
+  const { language } = useI18n();
+  const english = language === 'en';
+  const open = (path: string) => Linking.openURL('https://nuni.tw' + path).catch(() =>
+    Alert.alert(english ? 'Could not open the page' : '無法開啟頁面'));
   return (
-    <SafeAreaView testID="public-connect" edges={['top', 'left', 'right']} style={s.page}>
+    <SafeAreaView testID="public-connect"  edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
-        <PageHeading title="交流" />
-        <SchoolConnectionCard navigation={navigation} feature="訊息、通知、群組與校園社群" />
+        <PageHeading title={english ? 'Community' : '交流'} />
+        <View style={s.list}>
+          <Row testID="public-connect-board" title={english ? 'Campus board' : '交流看板'} onPress={() => void open('/connect')} />
+          <Row testID="public-connect-dms" title={english ? 'Platform messages' : '平台訊息'} onPress={() => void open('/dms?inbox=platform')} />
+          <Row testID="public-connect-notifications" title={english ? 'Notifications' : '通知'} onPress={() => void open('/messages?inbox=platform')} />
+        </View>
         <View style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>
             不必登入也能看
