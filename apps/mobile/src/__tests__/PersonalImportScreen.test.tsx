@@ -1069,7 +1069,7 @@ function readyAi() {
   mockAiAvailability = {
     status: 'ready',
     title: '本機 AI 已就緒',
-    detail: '使用已啟用的 Qwen2.5 模型。',
+    detail: '使用已啟用的本機模型。',
   };
 }
 

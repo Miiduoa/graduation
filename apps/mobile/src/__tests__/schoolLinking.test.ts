@@ -5,6 +5,22 @@ import { preAuthLinking } from '../app/preAuthLinking';
 jest.unmock('@react-navigation/native');
 jest.mock('expo-linking', () => ({ createURL: () => 'campus://' }));
 
+/** 走到底層堆疊目前畫面的名稱（穿過助理→校園、我的→訊息等巢狀堆疊）。 */
+function leafName(state: any): string | undefined {
+  const routes = state?.routes;
+  if (!routes?.length) return undefined;
+  const current = routes[state.index ?? routes.length - 1];
+  return current?.state ? leafName(current.state) : current?.name;
+}
+
+/** 走到底層堆疊最後一條路由的名稱（深層連結解析的末端）。 */
+function deepLastName(state: any): string | undefined {
+  const routes = state?.routes;
+  if (!routes?.length) return undefined;
+  const last = routes[routes.length - 1];
+  return last?.state ? deepLastName(last.state) : last?.name;
+}
+
 const exchangePaths = [
   ['community', 'CampusSocialScreen', undefined],
   ['board/board-1', 'BoardDetail', { boardId: 'board-1' }],
@@ -15,14 +31,16 @@ const exchangePaths = [
   ['notifications', 'Notifications', undefined],
 ] as const;
 
-test.each(exchangePaths)('既有 %s 路徑開啟交流並可返回收件匣', (path, screen, params) => {
+test.each(exchangePaths)('既有 %s 路徑開啟「我的」內的交流並可返回收件匣', (path, screen, params) => {
   const state = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(state).toBeDefined();
   const tab = state!.routes[0];
-  expect(tab.name).toBe('訊息');
-  expect(tab.state?.routes.map((route) => route.name)).toEqual(['Inbox', screen]);
-  expect(tab.state?.index).toBe(1);
-  expect(tab.state?.routes[1].params).toEqual(params);
+  expect(tab.name).toBe('我的');
+  // 我的 → 訊息巢狀堆疊：[Inbox, screen]，可返回收件匣。
+  const messages = tab.state?.routes.find((route: any) => route.name === '訊息');
+  expect(messages?.state?.routes.map((route: any) => route.name)).toEqual(['Inbox', screen]);
+  expect(messages?.state?.index).toBe(1);
+  expect(messages?.state?.routes[1].params).toEqual(params);
   // The tab ownership changes without changing any previously shared URI path.
   expect(getPathFromState(state!, schoolLinking.config)).toBe(`/${path}`);
 });
@@ -32,7 +50,8 @@ test('發文深層連結保留看板參數，且不誤解成 postId=new 或公�
     'post/new?boardId=campus-board&boardName=%E6%A0%A1%E5%9C%92%E6%9D%BF',
     schoolLinking.config,
   );
-  const route = state?.routes[0].state?.routes[1];
+  const messages = state?.routes[0].state?.routes.find((route: any) => route.name === '訊息');
+  const route = messages?.state?.routes[1];
   expect(route?.name).toBe('PostCompose');
   expect(route?.params).toEqual({ boardId: 'campus-board', boardName: '校園板' });
 });
@@ -46,25 +65,33 @@ test.each([
   ['announcement/notice-1', 'Today', '公告詳情'],
   ['event/event-1', 'Today', '活動詳情'],
   ['personal-timetable', '學習', 'PersonalTimetable'],
-  ['map', '校園', 'Map'],
+  ['map', '助理', 'MapV2'],
   ['profile', '我的', 'MeHome'],
   ['notification-settings', '我的', 'NotificationSettings'],
   ['sso-login', '我的', 'SSOLogin'],
 ] as const)('其餘既有 %s 路徑保持原本分區', (path, tabName, screen) => {
   const state = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(state?.routes[0].name).toBe(tabName);
-  const stack = state?.routes[0].state;
-  expect(stack?.routes[stack.index ?? 0].name).toBe(screen);
+  expect(leafName(state)).toBe(screen);
 });
 
 test('同一個職涯連結在學校容器返回探索，在訪客容器返回公開入口', () => {
   const path = 'career?schoolId=ncku';
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(school?.routes[0]).toMatchObject({
-    name: '校園',
+    name: '助理',
     state: {
       index: 1,
-      routes: [{ name: 'Explore' }, { name: 'Career', params: { schoolId: 'ncku' } }],
+      routes: [
+        { name: 'AIChat' },
+        {
+          name: '校園',
+          state: {
+            index: 1,
+            routes: [{ name: 'Explore' }, { name: 'Career', params: { schoolId: 'ncku' } }],
+          },
+        },
+      ],
     },
   });
   expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
@@ -103,10 +130,20 @@ test.each([
 ] as const)('社團連結 %s 可返回探索，訪客不會取得學校社團入口', (path, screen, params) => {
   const state = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(state?.routes[0]).toMatchObject({
-    name: '校園',
-    state: { index: 1, routes: [{ name: 'Explore' }, { name: screen }] },
+    name: '助理',
+    state: {
+      index: 1,
+      routes: [
+        { name: 'AIChat' },
+        {
+          name: '校園',
+          state: { index: 1, routes: [{ name: 'Explore' }, { name: screen }] },
+        },
+      ],
+    },
   });
-  expect(state?.routes[0].state?.routes[1].params).toEqual(params);
+  const campus = state?.routes[0].state?.routes.find((route: any) => route.name === '校園');
+  expect(campus?.state?.routes[1].params).toEqual(params);
   expect(getPathFromState(state!, schoolLinking.config)).toBe(`/${path}`);
   expect(preAuthLinking.getStateFromPath?.(path, preAuthLinking.config)).toBeUndefined();
 });
@@ -128,12 +165,21 @@ test('抽出配置後，舊店家入口仍只保留校園提示並轉平台餐�
 
 test('探索使用相同公開路徑，舊campus生活頁與地圖路徑仍可開啟', () => {
   const school = schoolLinking.getStateFromPath?.('explore', schoolLinking.config);
-  expect(school?.routes[0]).toMatchObject({ name: '校園', state: { routes: [{ name: 'Explore' }] } });
+  expect(school?.routes[0]).toMatchObject({
+    name: '助理',
+    state: {
+      index: 1,
+      routes: [
+        { name: 'AIChat' },
+        { name: '校園', state: { routes: [{ name: 'Explore' }] } },
+      ],
+    },
+  });
   expect(getPathFromState(school!, schoolLinking.config)).toBe('/explore');
   const guest = preAuthLinking.getStateFromPath?.('explore', preAuthLinking.config);
   expect(guest).toMatchObject({ index: 1, routes: [{ name: 'LoginLanding' }, { name: 'Explore' }] });
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe('/explore');
   const legacy = schoolLinking.getStateFromPath?.('campus', schoolLinking.config);
-  expect(legacy?.routes[0].state?.routes.at(-1)?.name).toBe('CampusHome');
+  expect(deepLastName(legacy)).toBe('CampusHome');
   expect(getPathFromState(legacy!, schoolLinking.config)).toBe('/campus');
 });

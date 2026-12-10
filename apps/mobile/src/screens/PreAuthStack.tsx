@@ -126,6 +126,8 @@ export function PreAuthStack() {
         getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
         options={{ title: '校園助理', headerShown: false }}
       />
+      {/* 未登入訪客的公開地圖：MapV2 的同一元件在登入後堆疊；訪客堆疊保留 Map 路由
+          作為唯一公開地圖入口（2026-12 第二階段僅移除登入後堆疊內重複的 Map 舊路由）。 */}
       <Stack.Screen name="Map" component={GoogleMapsLikeScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="Library"

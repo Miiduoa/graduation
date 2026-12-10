@@ -1,5 +1,5 @@
-/** 已刪或已改名的路由：未處理的導覽 silent 轉到現行畫面，不再彈 alert。 */
-export type DeprecatedRouteRedirect = { tab: string; screen: string };
+/** 已刪或已改名的路由：未處理的導覽 silent 轉到現行畫面，不再彈 alert。nest 為巢狀堆疊名稱（例如助理分頁內的「校園」）。 */
+export type DeprecatedRouteRedirect = { tab: string; screen: string; nest?: string };
 
 export const DEPRECATED_ROUTE_REDIRECT: Record<string, DeprecatedRouteRedirect> = {
   AcademicStack: { tab: '學習', screen: 'CoursesHome' },
@@ -24,8 +24,8 @@ export const DEPRECATED_ROUTE_REDIRECT: Record<string, DeprecatedRouteRedirect> 
   LifeRequests: { tab: 'Today', screen: 'TodayHome' },
   Clubs: { tab: 'Today', screen: 'TodayHome' },
   Career: { tab: 'Today', screen: 'TodayHome' },
-  Dormitory: { tab: '校園', screen: 'Dormitory' },
-  DormitoryScreen: { tab: '校園', screen: 'Dormitory' },
+  Dormitory: { tab: '助理', nest: '校園', screen: 'Dormitory' },
+  DormitoryScreen: { tab: '助理', nest: '校園', screen: 'Dormitory' },
   SmartDashboard: { tab: 'Today', screen: 'TodayHome' },
   CourseHubV2: { tab: 'Today', screen: 'TodayHome' },
   CourseMaterialsV2: { tab: 'Today', screen: 'TodayHome' },

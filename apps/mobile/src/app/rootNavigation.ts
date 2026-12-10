@@ -15,12 +15,88 @@ import {
 
 type NestedStackParams = NavigatorScreenParams<ParamListBase> | undefined;
 
+/**
+ * 巢狀堆疊的畫面清單（僅供深層連結型別推斷，params 以執行期為準）。
+ * 必須列出 schoolLinking config 內的每一個畫面，否則該畫面的 initialRouteName
+ * 會被推斷為 never。params 統一放寬為 Record，畫面各自驗證。
+ */
+export type CampusStackParamList = {
+  Explore: Record<string, unknown> | undefined;
+  CampusHome: Record<string, unknown> | undefined;
+  MapV2: Record<string, unknown> | undefined;
+  PoiDetail: Record<string, unknown> | undefined;
+  AccessibleRoute: Record<string, unknown> | undefined;
+  BusSchedule: Record<string, unknown> | undefined;
+  餐廳總覽: Record<string, unknown> | undefined;
+  MenuDetail: Record<string, unknown> | undefined;
+  Ordering: Record<string, unknown> | undefined;
+  MenuSubscription: Record<string, unknown> | undefined;
+  Library: Record<string, unknown> | undefined;
+  Dormitory: Record<string, unknown> | undefined;
+  Career: Record<string, unknown> | undefined;
+  Clubs: Record<string, unknown> | undefined;
+  ClubDetail: Record<string, unknown> | undefined;
+  SchoolInfo: Record<string, unknown> | undefined;
+  Health: Record<string, unknown> | undefined;
+  PrintService: Record<string, unknown> | undefined;
+  LostFound: Record<string, unknown> | undefined;
+  PlatformLostFound: Record<string, unknown> | undefined;
+  LostFoundDetail: Record<string, unknown> | undefined;
+  LostFoundPost: Record<string, unknown> | undefined;
+  Payment: Record<string, unknown> | undefined;
+};
+
+export type MessagesStackParamList = {
+  CampusSocialScreen: Record<string, unknown> | undefined;
+  BoardDetail: Record<string, unknown> | undefined;
+  PostCompose: Record<string, unknown> | undefined;
+  StoryCompose: Record<string, unknown> | undefined;
+  PostDetail: Record<string, unknown> | undefined;
+  CreatorProfile: Record<string, unknown> | undefined;
+  Notifications: Record<string, unknown> | undefined;
+  Inbox: Record<string, unknown> | undefined;
+  MessagesHome: Record<string, unknown> | undefined;
+  Groups: Record<string, unknown> | undefined;
+  GroupDetail: Record<string, unknown> | undefined;
+  GroupPost: Record<string, unknown> | undefined;
+  GroupAssignments: Record<string, unknown> | undefined;
+  AssignmentDetail: Record<string, unknown> | undefined;
+  Dms: Record<string, unknown> | undefined;
+  FriendSearch: Record<string, unknown> | undefined;
+  FriendsManage: Record<string, unknown> | undefined;
+  FollowingLists: Record<string, unknown> | undefined;
+  Chat: Record<string, unknown> | undefined;
+  AdminCourseVerify: Record<string, unknown> | undefined;
+};
+
+/** 助理分頁：AIChat 為首頁，校園服務為巢狀堆疊（MapStack）。 */
+export type AssistantTabParamList = {
+  AIChat: Record<string, unknown> | undefined;
+  校園: NavigatorScreenParams<CampusStackParamList>;
+};
+
+/** 我的分頁：MeHome 為首頁，訊息為巢狀堆疊（MessagesStack）。 */
+export type MeTabParamList = {
+  MeHome: Record<string, unknown> | undefined;
+  Settings: Record<string, unknown> | undefined;
+  NotificationSettings: Record<string, unknown> | undefined;
+  ProfileEdit: Record<string, unknown> | undefined;
+  QRCode: Record<string, unknown> | undefined;
+  StudentCard: Record<string, unknown> | undefined;
+  GlobalSearch: Record<string, unknown> | undefined;
+  Achievements: Record<string, unknown> | undefined;
+  DataExport: Record<string, unknown> | undefined;
+  AccountDeletion: Record<string, unknown> | undefined;
+  SSOLogin: Record<string, unknown> | undefined;
+  NuniWorkspace: Record<string, unknown> | undefined;
+  訊息: NavigatorScreenParams<MessagesStackParamList>;
+};
+
 export type RootTabParamList = {
   Today: NestedStackParams;
+  助理: NavigatorScreenParams<AssistantTabParamList>;
   學習: NestedStackParams;
-  校園: NestedStackParams;
-  訊息: NestedStackParams;
-  我的: NestedStackParams;
+  我的: NavigatorScreenParams<MeTabParamList>;
 };
 
 export type RootTabName = keyof RootTabParamList;
@@ -98,12 +174,40 @@ export function rootNavigateNested(
   });
 }
 
+/**
+ * 根 Tab → 巢狀 Stack → 某一 screen：例如「我的」分頁內的「訊息」巢狀堆疊、
+ * 「助理」分頁內的「校園」巢狀堆疊。
+ */
+export function rootNavigateNested2(
+  tab: RootTabName,
+  outer: string,
+  screen: string,
+  params?: Record<string, unknown>,
+) {
+  return dispatchWhenReady(() => {
+    const innerPayload =
+      params !== undefined && Object.keys(params).length > 0
+        ? { screen, params, initial: false }
+        : { screen, initial: false };
+    // outer 指向的是巢狀堆疊（例如「訊息」「校園」），不是葉子畫面：若該堆疊已存在，
+    // 必須回到它而不是再疊一個。React Navigation v7 的 NAVIGATE 預設不會回到已存在
+    // 但非目前的 route（沒有 pop 時一律 push），因此這裡在外層 params 帶 pop: true；
+    // 巢狀 builder 會把它轉成外層 NAVIGATE 的 pop，內層葉子畫面仍維持 push 新實例。
+    rootNavigationRef.dispatch(
+      CommonActions.navigate({
+        name: tab as any,
+        params: { screen: outer, params: innerPayload, initial: false, pop: true } as any,
+      }),
+    );
+  });
+}
+
 /** 「我的」隱藏 Tab 內的 MeStack route */
 export function rootNavigateMeScreen(screen: string, screenParams?: Record<string, unknown>) {
   return rootNavigateNested('我的', screen, screenParams);
 }
 
-/** 交流 → 校園社群；Today 內的舊路由繼續支援既有程式導覽。 */
+/** 「我的」內的訊息巢狀堆疊 → 校園社群；Today 內的舊路由繼續支援既有程式導覽。 */
 export function rootNavigateCampusCommunity() {
-  return rootNavigateNested('訊息', 'CampusSocialScreen');
+  return rootNavigateNested2('我的', '訊息', 'CampusSocialScreen');
 }

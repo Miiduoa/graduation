@@ -23,14 +23,15 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
-// Messages used by tabsWithMessages; the bar itself is tested in isolation from permissions.
+// The unread-messages badge lives on the 我的 tab; the bar itself is tested in isolation from permissions.
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ tabs: [] }) }));
 jest.mock('../hooks/useUnreadMessagingCount', () => ({ useUnreadMessagingCount: () => 0 }));
 
 const TABS: CampusTabItem[] = [
   { key: 'Today', label: '今天', icon: 'ic_tab_today' },
   { key: '學習', label: '課務', icon: 'ic_tab_study' },
-  { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
+  { key: '助理', label: '助理', icon: 'ic_ai_sparkles' },
+  { key: '我的', label: '我的', icon: 'ic_profile' },
 ];
 
 function makeProps(index: number, options: { prevent?: boolean } = {}) {
@@ -99,12 +100,12 @@ test('the production Today route keeps testID tab-Today rather than a Chinese la
 test('names unread messages in the tab and caps the badge at 99+', () => {
   const { props } = makeProps(0);
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={120} />);
-  expect(view.getByRole('tab', { name: '交流，120 則未讀訊息' })).toBeTruthy();
+  expect(view.getByRole('tab', { name: '我的，120 則未讀訊息' })).toBeTruthy();
   expect(view.getByTestId('tab-unread-badge')).toBeTruthy();
   expect(view.getByText('99+')).toBeTruthy();
 
   view.rerender(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
-  expect(view.getByRole('tab', { name: '交流' })).toBeTruthy();
+  expect(view.getByRole('tab', { name: '我的' })).toBeTruthy();
   expect(view.queryByTestId('tab-unread-badge')).toBeNull();
 });
 
@@ -185,7 +186,7 @@ test('renders only tabs the role can use', () => {
   );
   expect(view.queryByTestId('tab-學習')).toBeNull();
   expect(view.queryByTestId('tab-Today')).toBeTruthy();
-  expect(view.getAllByRole('tab')).toHaveLength(2);
+  expect(view.getAllByRole('tab')).toHaveLength(3);
   expect(view.queryByText('課務', { exact: true })).toBeNull();
 });
 

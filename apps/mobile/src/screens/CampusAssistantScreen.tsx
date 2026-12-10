@@ -97,8 +97,8 @@ import type {
   CampusAgentWriteTool,
 } from '../features/campusAssistantActions';
 import { CampusAgentActionReview } from './CampusAgentActionReview';
-import { CampusAnnouncementRows } from './CampusAnnouncementRows';
 import { CampusSenseDashboard } from './CampusSenseDashboard';
+import { CampusAnnouncementRows } from './CampusAnnouncementRows';
 import { CampusEvidencePlanCard } from './CampusEvidencePlanCard';
 import { CampusPlanComparisonCard } from './CampusPlanComparisonCard';
 import {
@@ -1758,12 +1758,6 @@ function AssistantConversation({
                 AI。
               </Text>
               <AIButton
-                label={deviceStatus?.ready ? '管理手機 AI 模型' : '下載／管理免費 AI 模型'}
-                variant="ghost"
-                disabled={busy || syncBusy}
-                onPress={() => openServiceRoute('AIModelManager')}
-              />
-              <AIButton
                 label="重新檢查模型狀態"
                 variant="ghost"
                 disabled={busy || syncBusy}
@@ -1785,6 +1779,8 @@ function AssistantConversation({
         snapshot={sense}
         isCurrent={current}
       />
+      {/* CampusSenseDashboard 暫留：它是助理首頁的同步／簡報入口（「同步我的校園資料」「今日重點」
+          「未來七天」），不是獨立的開發畫面；要下導覽需先重做同步入口，本版本先保留。 */}
       {mode === 'device' ? (
         <CampusSenseDashboard
           snapshot={currentSense}

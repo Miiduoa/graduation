@@ -54,49 +54,36 @@ const recommendedOnDeviceModelId =
   Platform.OS === 'ios' &&
   typeof Device.totalMemory === 'number' &&
   Device.totalMemory >= 6 * 1024 * 1024 * 1024
-    ? 'qwen2.5-3b'
-    : 'qwen2.5-0.5b';
+    ? 'llama-3.2-3b'
+    : 'smollm2-1.7b';
 
 const MODEL_INFO: ModelInfo[] = [
   // ── 輕量級 ──
   {
-    id: 'qwen2.5-0.5b',
-    name: 'Qwen2.5 隨身 AI',
-    description: '輕量中文模型，適合日常問答、文字整理。下載後可完全離線運算；複雜推理建議改用進階模型。',
-    sizeLabel: '約 398 MB',
-    sizeBytes: MODEL_REGISTRY['qwen2.5-0.5b'].modelSize,
+    id: 'smollm2-1.7b',
+    name: 'SmolLM2 隨身 AI',
+    description: '輕量開源模型，適合日常問答、文字整理。下載後可完全離線運算；複雜推理建議改用進階模型。',
+    sizeLabel: '約 1.1 GB',
+    sizeBytes: MODEL_REGISTRY['smollm2-1.7b'].modelSize,
     quality: '輕量',
     qualityStars: 2,
     speedStars: 5,
     recommended: true,
-    features: ['免付費 API', '離線問答', '中文對話', '手機本地處理'],
+    features: ['免付費 API', '離線問答', '手機本地處理', '最省空間'],
     badge: '首次安裝推薦',
-  },
-  {
-    id: 'smollm2-1.7b',
-    name: 'SmolLM2 輕量版',
-    description: '舊版輕量模型，適合英文簡單對話；中文建議優先選 Qwen2.5',
-    sizeLabel: '1.1 GB',
-    sizeBytes: 1_100_000_000,
-    quality: '輕量',
-    qualityStars: 2,
-    speedStars: 5,
-    recommended: false,
-    features: ['基本問答', '校園資訊', '快速回覆'],
-    badge: '最省空間',
   },
   // ── 標準級 ──
   {
-    id: 'qwen2.5-3b',
-    name: 'Qwen2.5 標準版',
-    description: '中英文表現優秀，空間與品質最佳平衡',
-    sizeLabel: '2.1 GB',
-    sizeBytes: 2_100_000_000,
+    id: 'llama-3.2-3b',
+    name: 'Llama 3.2 標準版',
+    description: '3B 參數，空間與品質最佳平衡',
+    sizeLabel: '2.0 GB',
+    sizeBytes: MODEL_REGISTRY['llama-3.2-3b'].modelSize,
     quality: '標準',
     qualityStars: 3,
     speedStars: 4,
     recommended: false,
-    features: ['中英文雙語', '工具使用', '多輪對話'],
+    features: ['多輪對話', '工具使用', '長文整理'],
   },
   {
     id: 'phi-3.5-mini',
@@ -112,16 +99,16 @@ const MODEL_INFO: ModelInfo[] = [
   },
   // ── 進階級 (7B) ──
   {
-    id: 'qwen2.5-7b',
-    name: 'Qwen2.5 進階版',
-    description: '7B 參數，中英文理解與生成能力大幅提升，Agent 代理執行更準確',
-    sizeLabel: '4.7 GB',
-    sizeBytes: 4_680_000_000,
+    id: 'llama-3.1-8b',
+    name: 'Llama 3.1 進階版',
+    description: '8B 參數，理解與生成能力大幅提升，Agent 代理執行更準確',
+    sizeLabel: '4.9 GB',
+    sizeBytes: MODEL_REGISTRY['llama-3.1-8b'].modelSize,
     quality: '完整',
     qualityStars: 5,
     speedStars: 2,
     recommended: false,
-    features: ['中文推理', '進階對話', '長文整理', '工具理解'],
+    features: ['進階推理', '進階對話', '長文整理', '工具理解'],
     badge: '高記憶體裝置',
   },
   {

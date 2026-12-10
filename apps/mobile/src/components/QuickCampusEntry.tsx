@@ -556,23 +556,7 @@ function ScopedQuickCampusEntry({
           <Text accessibilityRole="alert" style={{ ...typography.bodySmall, color: textColor }}>
             {deviceErrors[askError] || '暫時無法回答，請再試一次。'}
           </Text>
-          {askError === 'model-required' && onOpenAssistantRoute && (
-            <ActionPressable
-              accessibilityRole="button"
-              onPress={() => onOpenAssistantRoute('AIModelManager')}
-              pressScale={1}
-              style={({ pressed }) => ({
-                alignSelf: 'flex-start',
-                minHeight: 44,
-                justifyContent: 'center',
-                opacity: pressed ? 0.6 : 1,
-              })}
-            >
-              <Text style={{ color: colors.accent, ...typography.bodySmall }}>
-                管理手機 AI 模型
-              </Text>
-            </ActionPressable>
-          )}
+          {/* 裝置模型管理（AIModelManager）已於 2026-12 第二階段下導覽。 */}
         </View>
       )}
       {!!phrase && signedIn && !asking && (

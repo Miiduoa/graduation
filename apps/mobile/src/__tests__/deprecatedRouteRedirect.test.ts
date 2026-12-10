@@ -11,6 +11,10 @@ test.each(['Clubs', 'Career'])(
 );
 
 test.each(['DormitoryScreen', 'Dormitory'])('%s redirects to the registered campus dormitory', (route) => {
-  expect(resolveDeprecatedRouteRedirect(route)).toEqual({ tab: '校園', screen: 'Dormitory' });
+  expect(resolveDeprecatedRouteRedirect(route)).toEqual({
+    tab: '助理',
+    nest: '校園',
+    screen: 'Dormitory',
+  });
   expect(resolveDeprecatedRouteRedirect('CampusHome')).toBeUndefined();
 });

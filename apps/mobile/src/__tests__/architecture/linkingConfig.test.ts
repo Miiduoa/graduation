@@ -21,16 +21,25 @@ function registeredPaths(
 }
 
 describe('navigation linking config', () => {
-  it('registers the dormitory deep link in the school-session campus tab', () => {
+  it('registers the dormitory deep link in the assistant nested campus stack', () => {
     expect(
       schoolLinking.getStateFromPath?.('dormitory?schoolId=pu', schoolLinking.config),
     ).toMatchObject({
       routes: [
         {
-          name: '校園',
+          name: '助理',
           state: {
             index: 1,
-            routes: [{ name: 'Explore' }, { name: 'Dormitory', params: { schoolId: 'pu' } }],
+            routes: [
+              { name: 'AIChat' },
+              {
+                name: '校園',
+                state: {
+                  index: 1,
+                  routes: [{ name: 'Explore' }, { name: 'Dormitory', params: { schoolId: 'pu' } }],
+                },
+              },
+            ],
           },
         },
       ],

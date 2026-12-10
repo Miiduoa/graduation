@@ -29,6 +29,7 @@ import {
 } from './publicNavigation';
 import {
   rootNavigateNested,
+  rootNavigateNested2,
   rootNavigationRef,
   isSchoolNavigationReady,
   subscribeSchoolNavigationReady,
@@ -157,7 +158,7 @@ export function DormNotificationHandoff({
       !isSchoolNavigationReady()
     )
       return;
-    if (rootNavigateNested('訊息', 'Notifications')) finish(item);
+    if (rootNavigateNested2('我的', '訊息', 'Notifications')) finish(item);
   };
   useEffect(() => {
     setReadError(false);
@@ -173,12 +174,12 @@ export function DormNotificationHandoff({
           return;
         }
         const opened = owned
-          ? rootNavigateNested('校園', 'Dormitory', {
+          ? rootNavigateNested2('助理', '校園', 'Dormitory', {
               notificationView: 'announcements',
               sourceSchoolId: pending.data.schoolId,
               dormAnnouncementId: pending.data.dormAnnouncementId,
             })
-          : rootNavigateNested('訊息', 'Notifications');
+          : rootNavigateNested2('我的', '訊息', 'Notifications');
         if (opened) finish(pending);
         else setReadError(true);
       })

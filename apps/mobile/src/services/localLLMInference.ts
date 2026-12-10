@@ -4,12 +4,12 @@
  * 使用 llama.rn (llama.cpp React Native binding) 在裝置端運行 GGUF 模型
  * 完全不依賴任何外部 API，所有推理在本地完成。
  *
- * 支援模型：
- *  - Qwen2.5-7B-Instruct (Q4_K_M) — 進階模型，中英文最強 (~4.7GB)
+ * 支援模型（皆為非中國大陸來源之開源模型）：
+ *  - Llama-3.1-8B-Instruct (Q4_K_M) — 進階模型，推理能力強 (~4.9GB)
  *  - Mistral-7B-Instruct-v0.3 (Q4_K_M) — 進階備選，推理能力頂尖 (~4.4GB)
- *  - Qwen2.5-3B-Instruct (Q4_K_M) — 主力模型，中英文優秀
+ *  - Llama-3.2-3B-Instruct (Q4_K_M) — 主力模型 (~2.0GB)
  *  - Phi-3.5-mini-instruct (Q4_K_M) — 備用，推理能力強
- *  - SmolLM2-1.7B-Instruct (Q4_K_M) — 輕量備用
+ *  - SmolLM2-1.7B-Instruct (Q4_K_M) — 輕量預設 (~1.1GB)
  *
  * 核心功能：
  *  1. 模型下載 + 快取管理
@@ -107,28 +107,28 @@ export interface LLMRuntimeAvailability {
 
 export const MODEL_REGISTRY: Record<string, LLMConfig> = {
   // 低門檻、可在一般手機上試用的免費 GGUF（下載後只在裝置端推論）
-  'qwen2.5-0.5b': {
-    modelId: 'qwen2.5-0.5b',
+  'smollm2-1.7b': {
+    modelId: 'smollm2-1.7b',
     modelUrl:
-      'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
-    modelFileName: 'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
-    modelSize: 398_000_000,
+      'https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf',
+    modelFileName: 'smollm2-1.7b-instruct-q4_k_m.gguf',
+    modelSize: 1_100_000_000, // ~1.1GB
     contextLength: 2048,
-    maxTokens: 512,
-    temperature: 0.45,
+    maxTokens: 1024,
+    temperature: 0.7,
     topP: 0.9,
-    topK: 30,
-    repeatPenalty: 1.12,
+    topK: 40,
+    repeatPenalty: 1.1,
     threads: 4,
     gpuLayers: 99,
   },
-  // ── 進階模型 (~4-5GB) — 7B 參數級 ──
-  'qwen2.5-7b': {
-    modelId: 'qwen2.5-7b',
+  // ── 進階模型 (~4-5GB) — 8B 參數級 ──
+  'llama-3.1-8b': {
+    modelId: 'llama-3.1-8b',
     modelUrl:
-      'https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf',
-    modelFileName: 'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
-    modelSize: 4_680_000_000, // ~4.68GB
+      'https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
+    modelFileName: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
+    modelSize: 4_920_000_000, // ~4.92GB
     contextLength: 4096,
     maxTokens: 2048,
     temperature: 0.7,
@@ -154,12 +154,12 @@ export const MODEL_REGISTRY: Record<string, LLMConfig> = {
     gpuLayers: 99,
   },
   // ── 標準模型 (~1-2.5GB) — 3B 參數級 ──
-  'qwen2.5-3b': {
-    modelId: 'qwen2.5-3b',
+  'llama-3.2-3b': {
+    modelId: 'llama-3.2-3b',
     modelUrl:
-      'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
-    modelFileName: 'qwen2.5-3b-instruct-q4_k_m.gguf',
-    modelSize: 2_100_000_000, // ~2.1GB
+      'https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf',
+    modelFileName: 'Llama-3.2-3B-Instruct-Q4_K_M.gguf',
+    modelSize: 2_020_000_000, // ~2.02GB
     contextLength: 4096,
     maxTokens: 2048,
     temperature: 0.7,
@@ -184,21 +184,6 @@ export const MODEL_REGISTRY: Record<string, LLMConfig> = {
     threads: 4,
     gpuLayers: 99,
   },
-  'smollm2-1.7b': {
-    modelId: 'smollm2-1.7b',
-    modelUrl:
-      'https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf',
-    modelFileName: 'smollm2-1.7b-instruct-q4_k_m.gguf',
-    modelSize: 1_100_000_000, // ~1.1GB
-    contextLength: 2048,
-    maxTokens: 1024,
-    temperature: 0.7,
-    topP: 0.9,
-    topK: 40,
-    repeatPenalty: 1.1,
-    threads: 4,
-    gpuLayers: 99,
-  },
 };
 
 function readExpoExtra(): Record<string, unknown> {
@@ -215,7 +200,7 @@ export function getDefaultLocalLlmModelId(): string {
   if (fromExtra && MODEL_REGISTRY[fromExtra]) return fromExtra;
   const fromEnv = String(process.env.EXPO_PUBLIC_LOCAL_LLM_MODEL ?? '').trim();
   if (fromEnv && MODEL_REGISTRY[fromEnv]) return fromEnv;
-  return 'qwen2.5-0.5b';
+  return 'smollm2-1.7b';
 }
 
 // Storage keys
@@ -375,7 +360,7 @@ class LocalLLMEngine {
   // 輕量 GGUF 需要較嚴格的檔案長度驗證，避免下載錯誤頁或截斷檔被標成完成。
   private isCompleteModelFile(config: LLMConfig, size: unknown): boolean {
     if (typeof size !== 'number' || !Number.isFinite(size)) return false;
-    const tolerance = config.modelId === 'qwen2.5-0.5b' ? 0.97 : 0.9;
+    const tolerance = 0.9;
     return size >= config.modelSize * tolerance;
   }
 
@@ -710,7 +695,7 @@ class LocalLLMEngine {
 
   /**
    * 將對話格式化為模型能理解的 prompt
-   * 使用 ChatML 格式 (Qwen2.5 / Phi-3.5 / SmolLM2 均支援)
+   * 依載入的模型選擇提示詞模板（Llama / ChatML / Phi / Mistral）
    */
   private formatPrompt(messages: LLMMessage[]): string {
     return formatLocalModelChat(messages, this.config?.modelId);

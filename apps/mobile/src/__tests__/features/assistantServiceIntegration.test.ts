@@ -27,7 +27,7 @@ jest.mock('../../services/localLLMInference', () => ({
     getState: jest.fn(() => ({ status: 'idle' })),
     loadModel: jest.fn(), generate: jest.fn(),
   },
-  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 
 const accountId = 'pa_11111111-1111-4111-8111-111111111111';
@@ -291,8 +291,8 @@ test.each(['device', 'campus'] as const)(
       localLLM.getRuntimeAvailability.mockReturnValueOnce({ available: true });
       localLLM.isModelDownloaded.mockResolvedValueOnce(true);
       localLLM.getState
-        .mockReturnValueOnce({ status: 'ready', modelId: 'qwen2.5-0.5b' })
-        .mockReturnValueOnce({ status: 'ready', modelId: 'qwen2.5-0.5b' });
+        .mockReturnValueOnce({ status: 'ready', modelId: 'smollm2-1.7b' })
+        .mockReturnValueOnce({ status: 'ready', modelId: 'smollm2-1.7b' });
       // Exercise both model entry points: tool selection, then ordinary chat.
       mockCollect.mockResolvedValueOnce({ ownerUid: 'A', schoolId: 'pu', schoolName: '靜宜大學',
         checkedAt: new Date().toISOString(),

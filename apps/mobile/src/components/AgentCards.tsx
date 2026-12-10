@@ -110,7 +110,7 @@ function RouteCard({ payload }: { payload: any }) {
     <TouchableOpacity
       style={styles.routeCard}
       onPress={() =>
-        nav.navigate('GoogleMapsLike', { fromPoiId: from.id, toPoiId: to.id, autoStart: true })
+        nav.navigate('MapV2', { fromPoiId: from.id, toPoiId: to.id, autoStart: true })
       }
       activeOpacity={0.85}
     >
@@ -156,7 +156,7 @@ function PoiListCard({ payload }: { payload: any }) {
         <TouchableOpacity
           key={p.id}
           style={styles.poiRow}
-          onPress={() => nav.navigate('GoogleMapsLike', { focusPoiId: p.id })}
+          onPress={() => nav.navigate('MapV2', { focusPoiId: p.id })}
         >
           <Text style={styles.poiName}>
             {p.name}

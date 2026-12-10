@@ -8,6 +8,7 @@ import {
   rootNavigateCampusCommunity,
   rootNavigateMeScreen,
   rootNavigateNested,
+  rootNavigateNested2,
 } from '../app/rootNavigation';
 
 const mockSignOut = jest.fn();
@@ -39,6 +40,7 @@ jest.mock('../hooks/usePermissions', () => ({
 jest.mock('../app/rootNavigation', () => ({
   rootNavigate: jest.fn(),
   rootNavigateNested: jest.fn(),
+  rootNavigateNested2: jest.fn(),
   rootNavigateMeScreen: jest.fn(),
   rootNavigateCampusCommunity: jest.fn(),
 }));
@@ -108,6 +110,7 @@ function expectNoNavigation() {
   for (const navigate of [
     rootNavigate,
     rootNavigateNested,
+    rootNavigateNested2,
     rootNavigateMeScreen,
     rootNavigateCampusCommunity,
   ]) {
@@ -162,10 +165,10 @@ test('waits for the close animation, then performs only the first selected desti
 });
 
 test.each([
-  ['通知中心，3 則未讀通知', rootNavigateNested, ['訊息', 'Notifications']],
+  ['通知中心，3 則未讀通知', rootNavigateNested2, ['我的', '訊息', 'Notifications']],
   ['我的課表', rootNavigateNested, ['學習', 'PersonalTimetable']],
-  ['找人', rootNavigateNested, ['訊息', 'FriendSearch']],
-  ['訊息', rootNavigate, ['訊息']],
+  ['找人', rootNavigateNested2, ['我的', '訊息', 'FriendSearch']],
+  ['訊息', rootNavigateNested, ['我的', '訊息']],
   ['校園社群 · 動態／看板／即時／學伴', rootNavigateCampusCommunity, []],
 ] as const)('keeps the exact destination for %s after closing', (label, navigate, args) => {
   const view = openDrawer();

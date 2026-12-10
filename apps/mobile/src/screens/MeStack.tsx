@@ -14,10 +14,6 @@ import NotificationsAiFirstScreen from './NotificationsAiFirstScreen';
 import { QRCodeScreen } from './QRCodeScreen';
 import { GlobalSearchScreen } from './GlobalSearchScreen';
 import { WidgetPreviewScreen } from './WidgetPreviewScreen';
-import { CampusGardenScreen } from './CampusGardenScreen';
-import CompanionScreen from './CompanionScreen';
-import CompanionCollectionScreen from './CompanionCollectionScreen';
-import ConstellationScreen from './ConstellationScreen';
 import DataFlowDebugScreen from './DataFlowDebugScreen';
 import { AdminDashboardScreen } from './AdminDashboardScreen';
 import ShopDockScreen from './ShopDockScreen';
@@ -37,7 +33,7 @@ import { FeedbackScreen } from './FeedbackScreen';
 import { HelpScreen } from './HelpScreen';
 import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
-import AIModelManagerScreen from './AIModelManagerScreen';
+import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useStackScreenOptions } from '../ui/navigationTheme';
@@ -253,22 +249,8 @@ export function MeStack() {
         component={GuardedAchievementsAiFirst}
         options={{ title: '成就與積分', headerShown: false }}
       />
-      <Stack.Screen
-        name="CampusGarden"
-        component={CampusGardenScreen}
-        options={{ title: '校園園地' }}
-      />
-      <Stack.Screen name="Companion" component={CompanionScreen} options={{ title: '校園精靈' }} />
-      <Stack.Screen
-        name="CompanionCollection"
-        component={CompanionCollectionScreen}
-        options={{ title: '我的收藏' }}
-      />
-      <Stack.Screen
-        name="Constellation"
-        component={ConstellationScreen}
-        options={{ title: '校園星圖' }}
-      />
+      {/* 以下畫面已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪：
+          CampusGarden / Companion / CompanionCollection / Constellation。 */}
       {__DEV__ ? (
         <Stack.Screen
           name="DataFlowDebug"
@@ -294,11 +276,6 @@ export function MeStack() {
         options={{ headerShown: false }}
       />
 
-      <Stack.Screen
-        name="AIModelManager"
-        component={AIModelManagerScreen}
-        options={{ title: '裝置模型' }}
-      />
       <Stack.Screen
         name="Settings"
         component={SettingsAiFirstScreen}
@@ -362,6 +339,12 @@ export function MeStack() {
         name="AdminCourseVerify"
         component={GuardedAdminCourseVerify}
         options={{ title: '課程認證' }}
+      />
+      {/* 訊息收進「我的」：分頁收斂後，私訊／群組／社群與通知走此巢狀堆疊 */}
+      <Stack.Screen
+        name="訊息"
+        component={MessagesStack}
+        options={{ title: '訊息', headerShown: false }}
       />
     </Stack.Navigator>
   );

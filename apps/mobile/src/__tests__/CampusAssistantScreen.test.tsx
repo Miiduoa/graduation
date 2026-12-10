@@ -71,7 +71,7 @@ jest.mock('../features/campusAssistant', () => ({
   getOnDeviceAssistantReadiness: jest.fn(async () => ({
     available: true,
     ready: false,
-    modelId: 'qwen2.5-0.5b',
+    modelId: 'smollm2-1.7b',
     reason: '尚未下載免費模型',
   })),
 }));
@@ -476,10 +476,10 @@ test('assistant offers the existing service directly instead of inventing a tran
   const view = render(<CampusAssistantScreen navigation={{ navigate }} />);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '圖書館怎麼走');
   fireEvent.press(view.getByText('前往校園地圖'));
-  expect(navigate).toHaveBeenCalledWith('校園', {
+  expect(navigate).toHaveBeenCalledWith('助理', {
+    screen: '校園',
+    params: { screen: 'MapV2', params: undefined, initial: false },
     initial: false,
-    screen: 'MapV2',
-    params: undefined,
   });
   expect(request).not.toHaveBeenCalled();
 });
@@ -576,10 +576,10 @@ test('a server proposal requires review and a second explicit tap before writing
   ).toBeTruthy();
   expect(view.queryByText('確認並執行')).toBeNull();
   fireEvent.press(view.getByText('開啟服務頁核對紀錄'));
-  expect(navigate).toHaveBeenCalledWith('校園', {
+  expect(navigate).toHaveBeenCalledWith('助理', {
+    screen: '校園',
+    params: { screen: 'Dormitory', params: undefined, initial: false },
     initial: false,
-    screen: 'Dormitory',
-    params: undefined,
   });
 });
 
@@ -666,9 +666,9 @@ test('the campus chat confirms the chosen washing cancellation and opens its act
   );
   expect(view.getByText('洗衣預約已取消')).toBeTruthy();
   fireEvent.press(view.getByText('開啟服務頁核對紀錄'));
-  expect(navigate).toHaveBeenCalledWith('校園', {
-    screen: 'Dormitory',
-    params: undefined,
+  expect(navigate).toHaveBeenCalledWith('助理', {
+    screen: '校園',
+    params: { screen: 'Dormitory', params: undefined, initial: false },
     initial: false,
   });
 });
@@ -2004,12 +2004,14 @@ test('a missing nuni timetable opens the public import screen; unrelated questio
   expect(view.queryByText('查看公車')).toBeNull();
 });
 
-test('the general assistant keeps its model tools and masks the Firebase timetable while a nuni account is active', async () => {
+test('the general assistant keeps its model status check and masks the Firebase timetable while a nuni account is active', async () => {
   setPlatformFixture('student-b');
   const view = render(<CampusAssistantScreen route={{ name: 'CampusAssistant' }} />);
   expect(view.queryByText('現在有課嗎？')).toBeNull();
   openCampusTools(view);
-  expect(view.getByText('下載／管理免費 AI 模型')).toBeTruthy();
+  // 裝置模型管理入口（AIModelManager）已於 2026-12 第二階段下導覽；工具區僅保留狀態檢查。
+  expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
+  expect(view.getByText('重新檢查模型狀態')).toBeTruthy();
   expect(getOnDeviceAssistantReadiness).toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
 });
