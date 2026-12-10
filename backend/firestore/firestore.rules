@@ -87,18 +87,6 @@ service cloud.firestore {
       return isSignedIn() && hasActiveSchoolMembership(schoolId);
     }
 
-    // Story access requires a server-bound campus profile. A leftover
-    // school membership must not authorize a deleted account, and a
-    // client-rebuilt student profile cannot stamp schoolId / primarySchoolId.
-    function isCanonicalStoryMember(schoolId) {
-      return isSchoolMember(schoolId)
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('schoolId', '') == schoolId
-          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('primarySchoolId', '') == schoolId
-        );
-    }
-
     function hasAnyServiceRole(schoolId, uid) {
       return exists(/databases/$(database)/documents/schools/$(schoolId)/serviceRoles/$(uid))
         && get(/databases/$(database)/documents/schools/$(schoolId)/serviceRoles/$(uid)).data.status == 'active'
@@ -157,72 +145,6 @@ service cloud.firestore {
         && !value.matches('.*\\p{Cc}.*');
     }
 
-    function isOptionalStorefrontUrl(value) {
-      return value is string && (value == '' || isHttpsStorefrontUrl(value));
-    }
-
-    function cafeteriaStorefrontUrlsAllowed() {
-      return (!('websiteUrl' in request.resource.data) || isOptionalStorefrontUrl(request.resource.data.websiteUrl))
-        && (!('orderingUrl' in request.resource.data) || isOptionalStorefrontUrl(request.resource.data.orderingUrl));
-    }
-
-    function creatorCardValid(schoolId, uid) {
-      let data = request.resource.data;
-      return data.keys().hasAll(['schoolId', 'ownerUid', 'headline', 'bio', 'linkUrl', 'updatedAt'])
-        && data.keys().hasOnly(['schoolId', 'ownerUid', 'headline', 'bio', 'linkUrl', 'pinnedPostId', 'updatedAt'])
-        && data.schoolId == schoolId
-        && data.ownerUid == uid
-        && (
-          data.get('pinnedPostId', '') == ''
-          || (
-            data.get('pinnedPostId', '') is string
-            && data.get('pinnedPostId', '').size() <= 128
-            && data.get('pinnedPostId', '').matches('^[A-Za-z0-9_-]{1,128}$')
-          )
-        )
-        && data.headline is string
-        && data.headline.size() <= 64
-        && data.bio is string
-        && data.bio.size() <= 220
-        && data.linkUrl is string
-        && data.linkUrl.size() <= 512
-        && (data.linkUrl == '' || isHttpsStorefrontUrl(data.linkUrl))
-        && data.updatedAt == request.time;
-    }
-
-    function creatorPinTargetValid(schoolId, uid, postId) {
-      return postId == ''
-        || (
-          postId is string
-          && postId.size() <= 128
-          && postId.matches('^[A-Za-z0-9_-]{1,128}$')
-          && exists(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId))
-          && get(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId)).data.get('authorUid', '') == uid
-          && get(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId)).data.get('anonymous', true) == false
-          && get(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId)).data.get('schoolId', '') == schoolId
-        );
-    }
-
-    function creatorHighlightPostSigned(schoolId, uid, postId) {
-      let postPath = /databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId);
-      return postId is string
-        && postId.matches('^[A-Za-z0-9_-]{1,128}$')
-        && exists(postPath)
-        && get(postPath).data.get('schoolId', '') == schoolId
-        && get(postPath).data.get('authorUid', '') == uid
-        && get(postPath).data.get('anonymous', true) == false;
-    }
-
-    function creatorHighlightValid(schoolId, uid) {
-      let data = request.resource.data;
-      return data.keys().hasAll(['schoolId', 'ownerUid', 'postId', 'updatedAt'])
-        && data.keys().hasOnly(['schoolId', 'ownerUid', 'postId', 'updatedAt'])
-        && data.schoolId == schoolId
-        && data.ownerUid == uid
-        && data.updatedAt == request.time
-        && creatorHighlightPostSigned(schoolId, uid, data.postId);
-    }
-
     function isActiveGroupMember(groupId) {
       return isSignedIn()
         && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.status == 'active'
@@ -237,15 +159,6 @@ service cloud.firestore {
 
     function canManageGroup(groupId) {
       return isActiveGroupMember(groupId) && hasGroupManagerRole(groupId);
-    }
-
-    // An active old-school membership alone must not permit access after transfer.
-    function isCurrentSchoolMember(schoolId) {
-      return schoolId is string
-        && schoolId.size() > 0
-        && isSchoolMember(schoolId)
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('schoolId', '') == schoolId;
     }
 
     // Prefer an explicit primary school for transfer students. Legacy accounts
@@ -281,57 +194,11 @@ service cloud.firestore {
         );
     }
 
-    // Reactions use emoji -> [uid] on existing mobile and web clients.
-    // Check every supported emoji independently: an active member may only
-    // append/remove their own UID, never rewrite a peer's acknowledgement.
-    function onlyOwnReactionEmoji(before, after, emoji) {
-      let uid = request.auth.uid;
-      let oldVotes = before.get(emoji, []);
-      let newVotes = after.get(emoji, []);
-      return oldVotes is list && newVotes is list
-        && (
-          newVotes == oldVotes
-          || (!(uid in oldVotes) && newVotes == oldVotes.concat([uid]))
-          || (uid in oldVotes && newVotes == oldVotes.removeAll([uid]))
-        );
-    }
-
-    function onlyOwnMessageReaction() {
-      let uid = request.auth.uid;
-      let before = resource.data.get('reactions', {});
-      let after = request.resource.data.get('reactions', {});
-      let changed = after.diff(before).affectedKeys();
-      return before is map && after is map
-        && (
-          // Older clients use UID -> emoji. Preserve their current contract,
-          // but never allow one member to modify another UID's value.
-          (changed.hasOnly([uid]) && (
-            !(uid in after) || (
-              after[uid] is string && after[uid].size() > 0 && after[uid].size() <= 32
-            )
-          ))
-          // Newer clients use emoji -> [UID]. No peer UID may be changed.
-          || (
-            changed.hasOnly(['👍', '❤️', '😂', '😆', '🎉', '😢'])
-            && (!changed.hasAny(['👍']) || onlyOwnReactionEmoji(before, after, '👍'))
-            && (!changed.hasAny(['❤️']) || onlyOwnReactionEmoji(before, after, '❤️'))
-            && (!changed.hasAny(['😂']) || onlyOwnReactionEmoji(before, after, '😂'))
-            && (!changed.hasAny(['😆']) || onlyOwnReactionEmoji(before, after, '😆'))
-            && (!changed.hasAny(['🎉']) || onlyOwnReactionEmoji(before, after, '🎉'))
-            && (!changed.hasAny(['😢']) || onlyOwnReactionEmoji(before, after, '😢'))
-          )
-        );
-    }
-
     // 使用者自己個人資料上的名字；邀請和找人代號顯示的名字只能用這個，不能自己填
     function profileName(uid) {
       return exists(/databases/$(database)/documents/users/$(uid))
         ? get(/databases/$(database)/documents/users/$(uid)).data.get('displayName', '')
         : '';
-    }
-
-    function friendshipInvolves(authUid) {
-      return resource.data.fromUid == authUid || resource.data.toUid == authUid;
     }
 
     function acceptedFriendsWith(otherUid, schoolId) {
@@ -364,23 +231,6 @@ service cloud.firestore {
         );
     }
 
-    /* Campus anonymous: public doc must omit authorUid */
-    function campusPostCreatesOk(schoolId) {
-      let post = request.resource.data;
-      return post.schoolId == schoolId
-        && post.boardId is string
-        && post.createdAt != null
-        && post.title is string
-        && post.get('likes', 0) == 0 && post.get('likedBy', []) == []
-        && (
-          (post.anonymous == true && !('authorUid' in post) && post.aliasSnapshot is string)
-          || (
-            post.anonymous == false
-            && post.authorUid == request.auth.uid
-          )
-        );
-    }
-
     function changesOnlyOwnVote(before, after, oldCount, newCount) {
       let uid = request.auth.uid;
       return before is list && after is list && oldCount is int && newCount is int && newCount >= 0
@@ -388,44 +238,9 @@ service cloud.firestore {
           || (uid in before && after == before.removeAll([uid]) && newCount == oldCount - 1));
     }
 
-    function campusPostCommentCountNum(d) {
-      return (d.keys().hasAll(['commentCount']) && d.commentCount is int) ? d.commentCount : 0;
-    }
-
-    /**
-     * 一般成員僅可加減自己的 heart：likes／likedBy／updatedAt 三欄，且愛心數與陣列長度同步變動。
-     */
-    function campusPostLikeReactionOk() {
-      let before = resource.data;
-      let after = request.resource.data;
-      return after.diff(before).affectedKeys().hasOnly(['likes', 'likedBy', 'updatedAt'])
-        && changesOnlyOwnVote(before.get('likedBy', []), after.likedBy, before.get('likes', 0), after.likes);
-    }
-
-    /**
-     * 新增留言時遞增 commentCount（無法綁死與 replies 同一筆，僅限制單步 +1，降低濫刷成本）。
-     */
-    function campusPostCommentBumpOk() {
-      let before = resource.data;
-      let after = request.resource.data;
-      let diff = after.diff(before).affectedKeys();
-      return diff.hasOnly(['commentCount', 'updatedAt'])
-        && campusPostCommentCountNum(after) == campusPostCommentCountNum(before) + 1;
-    }
-
     function canReadGroupPost(postId) {
       return exists(/databases/$(database)/documents/groupPosts/$(postId))
         && isActiveGroupMember(get(/databases/$(database)/documents/groupPosts/$(postId)).data.groupId);
-    }
-
-    function canReadAssignment(assignmentId) {
-      return exists(/databases/$(database)/documents/assignments/$(assignmentId))
-        && isActiveGroupMember(get(/databases/$(database)/documents/assignments/$(assignmentId)).data.groupId);
-    }
-
-    function canManageAssignment(assignmentId) {
-      return exists(/databases/$(database)/documents/assignments/$(assignmentId))
-        && canManageGroup(get(/databases/$(database)/documents/assignments/$(assignmentId)).data.groupId);
     }
 
     function submissionOwnerId(data, submissionId) {
@@ -436,186 +251,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == submissionOwnerId(data, submissionId);
     }
 
-    function acceptsStudentSubmission(groupId, assignmentId) {
-      let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
-      let due = assignment.get('dueAt', null);
-      return assignment.get('published', true) != false
-        && !(assignment.get('status', '') in [
-          'draft', 'closed', 'scheduled', 'pending', 'unpublished',
-          'archived', 'cancelled', 'canceled', 'deleted'
-        ])
-        && (due == null || assignment.get('allowLateSubmission', false) == true
-          || (due is timestamp && request.time <= due)
-          || (due is string && request.time <= timestamp.value(due)));
-    }
-
-    // Payload only; both write call sites first require isActiveGroupMember.
-    function validStudentSubmission(groupId, assignmentId, submissionId) {
-      let data = request.resource.data;
-      return submissionId == request.auth.uid
-        && data.userId == request.auth.uid
-        && data.groupId == groupId
-        && data.assignmentId == assignmentId
-        && data.status == 'submitted'
-        && data.content is string && data.content.size() <= 20000
-        && (data.content.size() > 0 || data.get('attachments', []).size() > 0 || data.get('answers', {}).size() > 0)
-        && data.get('answers', {}) is map
-        && data.get('answers', {}).size() <= 100
-        && data.get('attachments', []) is list
-        && data.get('attachments', []).size() <= 20
-        && data.submittedAt == request.time
-        && data.updatedAt == request.time
-        && acceptsStudentSubmission(groupId, assignmentId);
-    }
-
     function isAssignedReviewer(groupId, assignmentId, submissionId, data) {
       return isSignedIn()
         && exists(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/peerReviews/$(request.auth.uid))
         && get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/peerReviews/$(request.auth.uid)).data.submissionOwnerId
           == submissionOwnerId(data, submissionId);
-    }
-
-    function canReadSubmissionDoc(groupId, assignmentId, submissionId, data) {
-      // The only call site already requires active group/school membership.
-      return hasGroupManagerRole(groupId)
-        || request.auth.uid == submissionOwnerId(data, submissionId)
-        || get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/peerReviews/$(request.auth.uid)).data.submissionOwnerId
-          == submissionOwnerId(data, submissionId);
-    }
-
-
-    // Course answers remain immutable after submission. Teachers may change grades,
-    // but never a student's response, owner, or submission timestamp.
-    // These grade payload validators require an active group/school membership
-    // and the group manager role; the outer gate verifies the session only once.
-    function validFirstPublishedGrade(groupId, assignmentId, studentId) {
-      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
-      let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
-      let before = resource.data;
-      let after = request.resource.data;
-      return group.get('type', '') == 'course'
-        && assignment.get('type', '') == 'assignment'
-        && assignment.get('points', 0) is number
-        && assignment.get('points', 0) > 0
-        && before.get('userId', '') == studentId
-        && before.get('submittedAt', null) != null
-        && before.get('gradePublished', false) != true
-        && after.diff(before).affectedKeys().hasOnly([
-          'gradeScore', 'gradeFeedback', 'gradePublished',
-          'gradePublishedBy', 'gradePublishedAt'
-        ])
-        && after.get('gradePublished', false) == true
-        && after.get('gradeScore', -1) is number
-        && after.gradeScore >= 0
-        && after.gradeScore <= assignment.points
-        && after.get('gradeFeedback', '') is string
-        && after.get('gradeFeedback', '').size() <= 4000
-        && after.get('gradePublishedBy', '') == request.auth.uid
-        && after.get('gradePublishedAt', null) == request.time;
-    }
-
-    // Earlier clients write a provisional grade/feedback pair. Keep the first
-    // write compatible while disallowing silent revisions and answer edits.
-    function validFirstLegacyGrade(groupId, assignmentId, studentId) {
-      let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
-      let before = resource.data;
-      let after = request.resource.data;
-      return before.get('userId', '') == studentId
-        && before.get('submittedAt', null) != null
-        && before.get('gradePublished', false) != true
-        && before.get('grade', null) == null
-        && after.diff(before).affectedKeys().hasOnly(['grade', 'feedback'])
-        && after.get('grade', -1) is number
-        && after.grade >= 0
-        && after.grade <= 1000
-        && (assignment.get('points', null) == null
-          || (assignment.get('points', null) is number && after.grade <= assignment.points))
-        && after.get('feedback', '') is string
-        && after.get('feedback', '').size() <= 4000;
-    }
-
-    function changesPublishedGrade() {
-      return resource.data.get('gradePublished', false) == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'gradeScore', 'gradeFeedback', 'gradePublished', 'gradePublishedBy',
-          'gradePublishedAt', 'gradeRevisionId', 'gradeRevisionCount',
-          'gradeRevisedAt', 'gradeRevisionReason'
-        ]);
-    }
-
-    function validGradeCorrection(groupId, assignmentId, studentId) {
-      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
-      let before = resource.data;
-      let after = request.resource.data;
-      let revisionId = after.get('gradeRevisionId', '');
-      let revisionPath = /databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)/gradeRevisions/$(revisionId);
-      let revision = getAfter(revisionPath).data;
-      return group.get('type', '') == 'course'
-        && revisionId is string && revisionId.size() >= 10 && revisionId.size() <= 150
-        && revisionId != before.get('gradeRevisionId', '')
-        && after.diff(before).affectedKeys().hasOnly([
-          'gradeScore', 'gradeFeedback', 'gradePublishedBy', 'gradePublishedAt',
-          'gradeRevisionId', 'gradeRevisionCount', 'gradeRevisedAt', 'gradeRevisionReason'
-        ])
-        && after.gradePublished == true
-        && after.gradeScore is number && after.gradeScore >= 0
-        && after.gradeFeedback is string && after.gradeFeedback.size() <= 4000
-        && after.gradePublishedBy == request.auth.uid
-        && after.gradePublishedAt == request.time
-        && after.gradeRevisedAt == request.time
-        && after.gradeRevisionCount == before.get('gradeRevisionCount', 0) + 1
-        && after.gradeRevisionReason is string
-        && after.gradeRevisionReason.size() >= 5
-        && after.gradeRevisionReason.size() <= 500
-        && (after.gradeScore != before.get('gradeScore', null)
-          || after.gradeFeedback != before.get('gradeFeedback', ''))
-        && revision.changedBy == request.auth.uid
-        && revision.changedAt == request.time
-        && revision.beforeScore == before.get('gradeScore', null)
-        && revision.afterScore == after.gradeScore
-        && revision.beforeFeedback == before.get('gradeFeedback', '')
-        && revision.afterFeedback == after.gradeFeedback
-        && revision.reason == after.gradeRevisionReason
-        && revision.revision == after.gradeRevisionCount;
-    }
-
-    function validGradeRevisionLog(groupId, assignmentId, studentId, revisionId) {
-      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
-      let previous = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)).data;
-      let after = getAfter(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)).data;
-      let change = request.resource.data;
-      return group.get('type', '') == 'course'
-        && previous.get('gradePublished', false) == true
-        && after.get('gradePublished', false) == true
-        && change.keys().hasAll([
-          'beforeScore', 'afterScore', 'beforeFeedback', 'afterFeedback',
-          'reason', 'changedBy', 'changedAt', 'revision'
-        ])
-        && change.keys().hasOnly([
-          'beforeScore', 'afterScore', 'beforeFeedback', 'afterFeedback',
-          'reason', 'changedBy', 'changedAt', 'revision'
-        ])
-        && change.changedBy == request.auth.uid
-        && change.changedAt == request.time
-        && change.reason is string && change.reason.size() >= 5
-        && change.reason.size() <= 500
-        && change.beforeScore == previous.get('gradeScore', null)
-        && change.afterScore == after.get('gradeScore', null)
-        && change.beforeFeedback == previous.get('gradeFeedback', '')
-        && change.afterFeedback == after.get('gradeFeedback', '')
-        && after.get('gradeRevisionId', '') == revisionId
-        && after.get('gradeRevisionReason', '') == change.reason
-        && after.get('gradeRevisedAt', null) == request.time
-        && after.get('gradePublishedAt', null) == request.time
-        && after.get('gradePublishedBy', '') == request.auth.uid
-        && after.get('gradeRevisionCount', 0) == change.revision
-        && change.revision == previous.get('gradeRevisionCount', 0) + 1;
-    }
-
-    function canReadPeerReviewDoc(groupId, assignmentId, reviewerId, data) {
-      return canManageGroup(groupId)
-        || (isSignedIn() && reviewerId == request.auth.uid)
-        || (isSignedIn() && data.submissionOwnerId == request.auth.uid && data.submittedAt != null);
     }
 
     // AI server-side metadata logs are written by Admin SDK only.
@@ -636,6 +276,42 @@ service cloud.firestore {
       // Creator cards contain only explicitly published social fields.
       // Private account and directory fields are never copied into this document.
       match /creatorProfiles/{uid} {
+        function creatorCardValid(schoolId, uid) {
+          let data = request.resource.data;
+          return data.keys().hasAll(['schoolId', 'ownerUid', 'headline', 'bio', 'linkUrl', 'updatedAt'])
+            && data.keys().hasOnly(['schoolId', 'ownerUid', 'headline', 'bio', 'linkUrl', 'pinnedPostId', 'updatedAt'])
+            && data.schoolId == schoolId
+            && data.ownerUid == uid
+            && (
+              data.get('pinnedPostId', '') == ''
+              || (
+                data.get('pinnedPostId', '') is string
+                && data.get('pinnedPostId', '').size() <= 128
+                && data.get('pinnedPostId', '').matches('^[A-Za-z0-9_-]{1,128}$')
+              )
+            )
+            && data.headline is string
+            && data.headline.size() <= 64
+            && data.bio is string
+            && data.bio.size() <= 220
+            && data.linkUrl is string
+            && data.linkUrl.size() <= 512
+            && (data.linkUrl == '' || isHttpsStorefrontUrl(data.linkUrl))
+            && data.updatedAt == request.time;
+        }
+        function creatorPinTargetValid(schoolId, uid, postId) {
+          return postId == ''
+            || (
+              postId is string
+              && postId.size() <= 128
+              && postId.matches('^[A-Za-z0-9_-]{1,128}$')
+              && exists(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId))
+              && get(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId)).data.get('authorUid', '') == uid
+              && get(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId)).data.get('anonymous', true) == false
+              && get(/databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId)).data.get('schoolId', '') == schoolId
+            );
+        }
+
         allow get: if isSchoolMember(schoolId);
         allow list: if false;
         allow create: if isSelf(uid) && isSchoolMember(schoolId)
@@ -655,6 +331,25 @@ service cloud.firestore {
 
       // Only a member's own signed post can be featured. Owners may unfeature after revocation.
       match /creatorHighlights/{uid} {
+        function creatorHighlightPostSigned(schoolId, uid, postId) {
+          let postPath = /databases/$(database)/documents/schools/$(schoolId)/campusPosts/$(postId);
+          return postId is string
+            && postId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && exists(postPath)
+            && get(postPath).data.get('schoolId', '') == schoolId
+            && get(postPath).data.get('authorUid', '') == uid
+            && get(postPath).data.get('anonymous', true) == false;
+        }
+        function creatorHighlightValid(schoolId, uid) {
+          let data = request.resource.data;
+          return data.keys().hasAll(['schoolId', 'ownerUid', 'postId', 'updatedAt'])
+            && data.keys().hasOnly(['schoolId', 'ownerUid', 'postId', 'updatedAt'])
+            && data.schoolId == schoolId
+            && data.ownerUid == uid
+            && data.updatedAt == request.time
+            && creatorHighlightPostSigned(schoolId, uid, data.postId);
+        }
+
         allow get: if isSelf(uid)
           || (isSchoolMember(schoolId) && (
             resource == null
@@ -696,6 +391,14 @@ service cloud.firestore {
       }
 
       match /cafeterias/{cafeteriaId} {
+        function isOptionalStorefrontUrl(value) {
+          return value is string && (value == '' || isHttpsStorefrontUrl(value));
+        }
+        function cafeteriaStorefrontUrlsAllowed() {
+          return (!('websiteUrl' in request.resource.data) || isOptionalStorefrontUrl(request.resource.data.websiteUrl))
+            && (!('orderingUrl' in request.resource.data) || isOptionalStorefrontUrl(request.resource.data.orderingUrl));
+        }
+
         allow read: if true;
         // Governance changes use the audited callables; merchants edit only their storefront.
         allow create, delete: if false;
@@ -1050,6 +753,45 @@ service cloud.firestore {
       }
 
       match /campusPosts/{postId} {
+        /* Campus anonymous: public doc must omit authorUid */
+        function campusPostCreatesOk(schoolId) {
+          let post = request.resource.data;
+          return post.schoolId == schoolId
+            && post.boardId is string
+            && post.createdAt != null
+            && post.title is string
+            && post.get('likes', 0) == 0 && post.get('likedBy', []) == []
+            && (
+              (post.anonymous == true && !('authorUid' in post) && post.aliasSnapshot is string)
+              || (
+                post.anonymous == false
+                && post.authorUid == request.auth.uid
+              )
+            );
+        }
+        function campusPostCommentCountNum(d) {
+          return (d.keys().hasAll(['commentCount']) && d.commentCount is int) ? d.commentCount : 0;
+        }
+        /**
+         * 一般成員僅可加減自己的 heart：likes／likedBy／updatedAt 三欄，且愛心數與陣列長度同步變動。
+         */
+        function campusPostLikeReactionOk() {
+          let before = resource.data;
+          let after = request.resource.data;
+          return after.diff(before).affectedKeys().hasOnly(['likes', 'likedBy', 'updatedAt'])
+            && changesOnlyOwnVote(before.get('likedBy', []), after.likedBy, before.get('likes', 0), after.likes);
+        }
+        /**
+         * 新增留言時遞增 commentCount（無法綁死與 replies 同一筆，僅限制單步 +1，降低濫刷成本）。
+         */
+        function campusPostCommentBumpOk() {
+          let before = resource.data;
+          let after = request.resource.data;
+          let diff = after.diff(before).affectedKeys();
+          return diff.hasOnly(['commentCount', 'updatedAt'])
+            && campusPostCommentCountNum(after) == campusPostCommentCountNum(before) + 1;
+        }
+
         allow read: if isSchoolMember(schoolId);
         allow create: if isSchoolMember(schoolId) && campusPostCreatesOk(schoolId);
         allow update: if isSchoolMember(schoolId)
@@ -1123,6 +865,48 @@ service cloud.firestore {
 
     // Conversations (DMs and group chats)
     match /conversations/{conversationId} {
+      // Reactions use emoji -> [uid] on existing mobile and web clients.
+      // Check every supported emoji independently: an active member may only
+      // append/remove their own UID, never rewrite a peer's acknowledgement.
+      function onlyOwnReactionEmoji(before, after, emoji) {
+        let uid = request.auth.uid;
+        let oldVotes = before.get(emoji, []);
+        let newVotes = after.get(emoji, []);
+        return oldVotes is list && newVotes is list
+          && (
+            newVotes == oldVotes
+            || (!(uid in oldVotes) && newVotes == oldVotes.concat([uid]))
+            || (uid in oldVotes && newVotes == oldVotes.removeAll([uid]))
+          );
+      }
+
+      function onlyOwnMessageReaction() {
+        let uid = request.auth.uid;
+        let before = resource.data.get('reactions', {});
+        let after = request.resource.data.get('reactions', {});
+        let changed = after.diff(before).affectedKeys();
+        return before is map && after is map
+          && (
+            // Older clients use UID -> emoji. Preserve their current contract,
+            // but never allow one member to modify another UID's value.
+            (changed.hasOnly([uid]) && (
+              !(uid in after) || (
+                after[uid] is string && after[uid].size() > 0 && after[uid].size() <= 32
+              )
+            ))
+            // Newer clients use emoji -> [UID]. No peer UID may be changed.
+            || (
+              changed.hasOnly(['👍', '❤️', '😂', '😆', '🎉', '😢'])
+              && (!changed.hasAny(['👍']) || onlyOwnReactionEmoji(before, after, '👍'))
+              && (!changed.hasAny(['❤️']) || onlyOwnReactionEmoji(before, after, '❤️'))
+              && (!changed.hasAny(['😂']) || onlyOwnReactionEmoji(before, after, '😂'))
+              && (!changed.hasAny(['😆']) || onlyOwnReactionEmoji(before, after, '😆'))
+              && (!changed.hasAny(['🎉']) || onlyOwnReactionEmoji(before, after, '🎉'))
+              && (!changed.hasAny(['😢']) || onlyOwnReactionEmoji(before, after, '😢'))
+            )
+          );
+      }
+
       // Presence/read/typing maps contain one key per participant. A normal
       // client may touch only its own key, using atomic field-path updates;
       // replacing a peer's value (or the whole map) is not an acknowledgement.
@@ -1548,6 +1332,172 @@ service cloud.firestore {
       }
 
       match /assignments/{assignmentId} {
+        function acceptsStudentSubmission(groupId, assignmentId) {
+          let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
+          let due = assignment.get('dueAt', null);
+          return assignment.get('published', true) != false
+            && !(assignment.get('status', '') in [
+              'draft', 'closed', 'scheduled', 'pending', 'unpublished',
+              'archived', 'cancelled', 'canceled', 'deleted'
+            ])
+            && (due == null || assignment.get('allowLateSubmission', false) == true
+              || (due is timestamp && request.time <= due)
+              || (due is string && request.time <= timestamp.value(due)));
+        }
+        // Payload only; both write call sites first require isActiveGroupMember.
+        function validStudentSubmission(groupId, assignmentId, submissionId) {
+          let data = request.resource.data;
+          return submissionId == request.auth.uid
+            && data.userId == request.auth.uid
+            && data.groupId == groupId
+            && data.assignmentId == assignmentId
+            && data.status == 'submitted'
+            && data.content is string && data.content.size() <= 20000
+            && (data.content.size() > 0 || data.get('attachments', []).size() > 0 || data.get('answers', {}).size() > 0)
+            && data.get('answers', {}) is map
+            && data.get('answers', {}).size() <= 100
+            && data.get('attachments', []) is list
+            && data.get('attachments', []).size() <= 20
+            && data.submittedAt == request.time
+            && data.updatedAt == request.time
+            && acceptsStudentSubmission(groupId, assignmentId);
+        }
+        function canReadSubmissionDoc(groupId, assignmentId, submissionId, data) {
+          // The only call site already requires active group/school membership.
+          return hasGroupManagerRole(groupId)
+            || request.auth.uid == submissionOwnerId(data, submissionId)
+            || get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/peerReviews/$(request.auth.uid)).data.submissionOwnerId
+              == submissionOwnerId(data, submissionId);
+        }
+        // Course answers remain immutable after submission. Teachers may change grades,
+        // but never a student's response, owner, or submission timestamp.
+        // These grade payload validators require an active group/school membership
+        // and the group manager role; the outer gate verifies the session only once.
+        function validFirstPublishedGrade(groupId, assignmentId, studentId) {
+          let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+          let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
+          let before = resource.data;
+          let after = request.resource.data;
+          return group.get('type', '') == 'course'
+            && assignment.get('type', '') == 'assignment'
+            && assignment.get('points', 0) is number
+            && assignment.get('points', 0) > 0
+            && before.get('userId', '') == studentId
+            && before.get('submittedAt', null) != null
+            && before.get('gradePublished', false) != true
+            && after.diff(before).affectedKeys().hasOnly([
+              'gradeScore', 'gradeFeedback', 'gradePublished',
+              'gradePublishedBy', 'gradePublishedAt'
+            ])
+            && after.get('gradePublished', false) == true
+            && after.get('gradeScore', -1) is number
+            && after.gradeScore >= 0
+            && after.gradeScore <= assignment.points
+            && after.get('gradeFeedback', '') is string
+            && after.get('gradeFeedback', '').size() <= 4000
+            && after.get('gradePublishedBy', '') == request.auth.uid
+            && after.get('gradePublishedAt', null) == request.time;
+        }
+        // Earlier clients write a provisional grade/feedback pair. Keep the first
+        // write compatible while disallowing silent revisions and answer edits.
+        function validFirstLegacyGrade(groupId, assignmentId, studentId) {
+          let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
+          let before = resource.data;
+          let after = request.resource.data;
+          return before.get('userId', '') == studentId
+            && before.get('submittedAt', null) != null
+            && before.get('gradePublished', false) != true
+            && before.get('grade', null) == null
+            && after.diff(before).affectedKeys().hasOnly(['grade', 'feedback'])
+            && after.get('grade', -1) is number
+            && after.grade >= 0
+            && after.grade <= 1000
+            && (assignment.get('points', null) == null
+              || (assignment.get('points', null) is number && after.grade <= assignment.points))
+            && after.get('feedback', '') is string
+            && after.get('feedback', '').size() <= 4000;
+        }
+        function changesPublishedGrade() {
+          return resource.data.get('gradePublished', false) == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'gradeScore', 'gradeFeedback', 'gradePublished', 'gradePublishedBy',
+              'gradePublishedAt', 'gradeRevisionId', 'gradeRevisionCount',
+              'gradeRevisedAt', 'gradeRevisionReason'
+            ]);
+        }
+        function validGradeCorrection(groupId, assignmentId, studentId) {
+          let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+          let before = resource.data;
+          let after = request.resource.data;
+          let revisionId = after.get('gradeRevisionId', '');
+          let revisionPath = /databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)/gradeRevisions/$(revisionId);
+          let revision = getAfter(revisionPath).data;
+          return group.get('type', '') == 'course'
+            && revisionId is string && revisionId.size() >= 10 && revisionId.size() <= 150
+            && revisionId != before.get('gradeRevisionId', '')
+            && after.diff(before).affectedKeys().hasOnly([
+              'gradeScore', 'gradeFeedback', 'gradePublishedBy', 'gradePublishedAt',
+              'gradeRevisionId', 'gradeRevisionCount', 'gradeRevisedAt', 'gradeRevisionReason'
+            ])
+            && after.gradePublished == true
+            && after.gradeScore is number && after.gradeScore >= 0
+            && after.gradeFeedback is string && after.gradeFeedback.size() <= 4000
+            && after.gradePublishedBy == request.auth.uid
+            && after.gradePublishedAt == request.time
+            && after.gradeRevisedAt == request.time
+            && after.gradeRevisionCount == before.get('gradeRevisionCount', 0) + 1
+            && after.gradeRevisionReason is string
+            && after.gradeRevisionReason.size() >= 5
+            && after.gradeRevisionReason.size() <= 500
+            && (after.gradeScore != before.get('gradeScore', null)
+              || after.gradeFeedback != before.get('gradeFeedback', ''))
+            && revision.changedBy == request.auth.uid
+            && revision.changedAt == request.time
+            && revision.beforeScore == before.get('gradeScore', null)
+            && revision.afterScore == after.gradeScore
+            && revision.beforeFeedback == before.get('gradeFeedback', '')
+            && revision.afterFeedback == after.gradeFeedback
+            && revision.reason == after.gradeRevisionReason
+            && revision.revision == after.gradeRevisionCount;
+        }
+        function validGradeRevisionLog(groupId, assignmentId, studentId, revisionId) {
+          let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+          let previous = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)).data;
+          let after = getAfter(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)).data;
+          let change = request.resource.data;
+          return group.get('type', '') == 'course'
+            && previous.get('gradePublished', false) == true
+            && after.get('gradePublished', false) == true
+            && change.keys().hasAll([
+              'beforeScore', 'afterScore', 'beforeFeedback', 'afterFeedback',
+              'reason', 'changedBy', 'changedAt', 'revision'
+            ])
+            && change.keys().hasOnly([
+              'beforeScore', 'afterScore', 'beforeFeedback', 'afterFeedback',
+              'reason', 'changedBy', 'changedAt', 'revision'
+            ])
+            && change.changedBy == request.auth.uid
+            && change.changedAt == request.time
+            && change.reason is string && change.reason.size() >= 5
+            && change.reason.size() <= 500
+            && change.beforeScore == previous.get('gradeScore', null)
+            && change.afterScore == after.get('gradeScore', null)
+            && change.beforeFeedback == previous.get('gradeFeedback', '')
+            && change.afterFeedback == after.get('gradeFeedback', '')
+            && after.get('gradeRevisionId', '') == revisionId
+            && after.get('gradeRevisionReason', '') == change.reason
+            && after.get('gradeRevisedAt', null) == request.time
+            && after.get('gradePublishedAt', null) == request.time
+            && after.get('gradePublishedBy', '') == request.auth.uid
+            && after.get('gradeRevisionCount', 0) == change.revision
+            && change.revision == previous.get('gradeRevisionCount', 0) + 1;
+        }
+        function canReadPeerReviewDoc(groupId, assignmentId, reviewerId, data) {
+          return canManageGroup(groupId)
+            || (isSignedIn() && reviewerId == request.auth.uid)
+            || (isSignedIn() && data.submissionOwnerId == request.auth.uid && data.submittedAt != null);
+        }
+
         allow read: if isActiveGroupMember(groupId);
         allow create: if canManageGroup(groupId);
         // Published text assignments can only be edited by their author.
@@ -2172,6 +2122,10 @@ service cloud.firestore {
     }
 
     match /friendships/{friendshipId} {
+      function friendshipInvolves(authUid) {
+        return resource.data.fromUid == authUid || resource.data.toUid == authUid;
+      }
+
       allow read: if isSignedIn()
         && friendshipInvolves(request.auth.uid)
         && isSchoolMember(resource.data.schoolId);
@@ -2291,37 +2245,41 @@ service cloud.firestore {
       allow write: if hasRole(schoolId, 'admin');
     }
 
-    // 申訴的那門課，這位老師有沒有教
-    function teachesAppealCourse(appeal) {
-      return isSchoolMember(appeal.schoolId)
-        && appeal.get('offeringId', '') is string
-        && appeal.get('offeringId', '').size() > 0
-        && exists(/databases/$(database)/documents/schools/$(appeal.schoolId)/courseTeachers/$(appeal.offeringId))
-        && request.auth.uid in get(/databases/$(database)/documents/schools/$(appeal.schoolId)/courseTeachers/$(appeal.offeringId)).data.get('teacherUids', []);
-    }
-
-    // 送申訴的課一定要在該校課表裡：優先看 school-scoped 文件；僅在 canonical 不存在時才讀 legacy，且 schoolId 必須完全一致
-    function appealCourseInOwnTimetable(appeal) {
-      let scopedPath = /databases/$(database)/documents/users/$(request.auth.uid)/schools/$(appeal.schoolId)/personalTimetable/current;
-      let legacyPath = /databases/$(database)/documents/users/$(request.auth.uid)/personalTimetable/current;
-      return (
-        (
-          exists(scopedPath)
-          && get(scopedPath).data.get('schoolId', '') == appeal.schoolId
-          && appeal.courseId in get(scopedPath).data.get('courseIds', [])
-          && appeal.offeringId in get(scopedPath).data.get('offeringIds', [])
-        )
-        || (
-          !exists(scopedPath)
-          && exists(legacyPath)
-          && get(legacyPath).data.get('schoolId', '') == appeal.schoolId
-          && appeal.courseId in get(legacyPath).data.get('courseIds', [])
-          && appeal.offeringId in get(legacyPath).data.get('offeringIds', [])
-        )
-      );
-    }
-
     match /courseAppeals/{appealId} {
+      // 申訴的那門課，這位老師有沒有教
+      function teachesAppealCourse(appeal) {
+        return isSchoolMember(appeal.schoolId)
+          && appeal.get('offeringId', '') is string
+          && appeal.get('offeringId', '').size() > 0
+          && exists(/databases/$(database)/documents/schools/$(appeal.schoolId)/courseTeachers/$(appeal.offeringId))
+          && request.auth.uid in get(/databases/$(database)/documents/schools/$(appeal.schoolId)/courseTeachers/$(appeal.offeringId)).data.get('teacherUids', []);
+      }
+
+      // 送申訴的課一定要在該校課表裡：優先看 school-scoped 文件；僅在 canonical 不存在時才讀 legacy，且 schoolId 必須完全一致
+      function appealCourseInOwnTimetable(appeal) {
+        let scopedPath = /databases/$(database)/documents/users/$(request.auth.uid)/schools/$(appeal.schoolId)/personalTimetable/current;
+        let legacyPath = /databases/$(database)/documents/users/$(request.auth.uid)/personalTimetable/current;
+        return (
+          (
+            exists(scopedPath)
+            && get(scopedPath).data.get('schoolId', '') == appeal.schoolId
+            && appeal.courseId in get(scopedPath).data.get('courseIds', [])
+            && appeal.offeringId in get(scopedPath).data.get('offeringIds', [])
+          )
+          || (
+            !exists(scopedPath)
+            && exists(legacyPath)
+            && get(legacyPath).data.get('schoolId', '') == appeal.schoolId
+            && appeal.courseId in get(legacyPath).data.get('courseIds', [])
+            && appeal.offeringId in get(legacyPath).data.get('offeringIds', [])
+          )
+        );
+      }
+
+      function appealInProgress() {
+        return resource.data.status in ['pending', 'reviewing'];
+      }
+
       allow read: if isSignedIn() && (
         resource.data.studentUid == request.auth.uid
         || teachesAppealCourse(resource.data)
@@ -2353,7 +2311,7 @@ service cloud.firestore {
         || (
           (teachesAppealCourse(resource.data) || hasRole(resource.data.schoolId, 'admin'))
           // 只能處理仍在進行中的申訴：學生已撤回或已有決定的，不能被舊清單覆寫。
-          && resource.data.status in ['pending', 'reviewing']
+          && appealInProgress()
           && request.resource.data.status in ['reviewing', 'approved', 'rejected']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'teacherNote', 'decidedAt', 'decidedBy', 'updatedAt'])
           && request.resource.data.get('teacherNote', '') is string
@@ -2387,6 +2345,26 @@ service cloud.firestore {
     }
 
     match /campusStories/{storyId} {
+      // Story access requires a server-bound campus profile. A leftover
+      // school membership must not authorize a deleted account, and a
+      // client-rebuilt student profile cannot stamp schoolId / primarySchoolId.
+      function isCanonicalStoryMember(schoolId) {
+        return isSchoolMember(schoolId)
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('schoolId', '') == schoolId
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('primarySchoolId', '') == schoolId
+          );
+      }
+      // An active old-school membership alone must not permit access after transfer.
+      function isCurrentSchoolMember(schoolId) {
+        return schoolId is string
+          && schoolId.size() > 0
+          && isSchoolMember(schoolId)
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('schoolId', '') == schoolId;
+      }
+
       // Both document lookups and queries must exclude expired content.
       // Query callers constrain expiresAt ahead of request.time so Firestore
       // can prove the read is safe without inspecting each returned document.
@@ -2565,6 +2543,15 @@ service cloud.firestore {
 
     // Assignments (global collection)
     match /assignments/{docId} {
+      function canReadAssignment(assignmentId) {
+        return exists(/databases/$(database)/documents/assignments/$(assignmentId))
+          && isActiveGroupMember(get(/databases/$(database)/documents/assignments/$(assignmentId)).data.groupId);
+      }
+      function canManageAssignment(assignmentId) {
+        return exists(/databases/$(database)/documents/assignments/$(assignmentId))
+          && canManageGroup(get(/databases/$(database)/documents/assignments/$(assignmentId)).data.groupId);
+      }
+
       allow read: if isActiveGroupMember(resource.data.groupId);
       allow write: if false;
     }
