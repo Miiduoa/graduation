@@ -219,7 +219,7 @@ describe('同意與是否出現下載', () => {
 
   it('同意畫面一次講完下載事實', () => {
     expect(AGENT_DOWNLOAD_FACTS).toBe(
-      '約 2.8 GB、會占這台裝置空間、建議用 Wi-Fi、只排先後不改課名與時間',
+      '約 1.9 GB、會占這台裝置空間、建議用 Wi-Fi、只排先後不改課名與時間',
     );
     expect(AGENT_DOWNLOAD_NOTE).toContain(AGENT_DOWNLOAD_FACTS);
     expect(AGENT_DOWNLOAD_NOTE).toContain('下載中可取消');

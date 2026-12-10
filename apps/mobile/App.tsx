@@ -65,8 +65,7 @@ import { ConflictResolutionModal } from './src/ui/ConflictResolutionModal';
 
 import { HomeStack } from './src/screens/HomeStack';
 import { LearnStack } from './src/screens/LearnStack';
-import { MapStack } from './src/screens/MapStack';
-import { MessagesStack } from './src/screens/MessagesStack';
+import { AssistantStack } from './src/screens/AssistantStack';
 import { MeStack } from './src/screens/MeStack';
 import { PublicTabNavigator } from './src/screens/PublicTabNavigator';
 import { ShellTabMemoryProvider, useShellTabMemory } from './src/app/shellTabMemory';
@@ -92,6 +91,7 @@ import {
   markSchoolNavigationReady,
   markSchoolNavigationUnready,
   rootNavigateNested,
+  rootNavigateNested2,
   rootNavigationRef,
   type RootTabParamList,
 } from './src/app/rootNavigation';
@@ -111,22 +111,21 @@ import { navigateToCourseScreen } from './src/utils/courseNavigation';
 import { initCrossModuleConnections } from './src/services/crossModuleConnector';
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
-import { resolveDeprecatedRouteRedirect } from './src/app/deprecatedRouteRedirect';
+import { resolveDeprecatedNavigation } from './src/app/deprecatedRouteRedirect';
 import { CampusTabBar } from './src/app/CampusTabBar';
-import { tabsWithMessages } from './src/app/tabsWithMessages';
 import { getTabsForRole, type AppRole } from './src/services/permissions';
 import { AppErrorBoundary } from './src/app/AppErrorBoundary';
 import { TokenExpiredModal } from './src/app/TokenExpiredModal';
 
 /**
- * 主導覽：今天｜課務｜生活｜交流｜我的。
+ * 主導覽：今天｜助理｜課務｜我的。
  * 導覽名稱與網頁一致，既有 route key 保持相容。
  */
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
 type TabKey = keyof RootTabParamList;
 
-const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '校園', '學習', '訊息', '我的'];
+const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '助理', '學習', '我的'];
 function shellTabForSchoolRoute(name: string | undefined): TabKey | null {
   return SCHOOL_TAB_KEYS.find((tab) => tab === name) ?? null;
 }
@@ -312,7 +311,8 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * 主導覽：今天｜探索｜課務｜交流｜我的（沿用所有既有 route key）。
+ * 主導覽：今天｜助理｜課務｜我的（沿用所有既有 route key）。
+ * 校園探索由助理開啟、訊息收進「我的」，兩者皆以巢狀堆疊保留。
  */
 function AppTabNavigator() {
   const memory = useShellTabMemory();
@@ -331,9 +331,8 @@ function AppTabNavigator() {
       })}
     >
       <Tab.Screen name="Today" component={HomeStack} />
-      <Tab.Screen name="校園" component={MapStack} />
+      <Tab.Screen name="助理" component={AssistantStack} />
       <Tab.Screen name="學習" component={LearnStack} />
-      <Tab.Screen name="訊息" component={MessagesStack} />
       <Tab.Screen name="我的" component={MeStack} />
     </Tab.Navigator>
   );
@@ -433,7 +432,7 @@ function SchoolNavigation() {
         isTeachingRole: authTeachingRef.current,
       });
       if (!ok) {
-        rootNavigateNested('訊息', 'AssignmentDetail', {
+        rootNavigateNested2('我的', '訊息', 'AssignmentDetail', {
           groupId: parsedAssignment.groupId,
           assignmentId: parsedAssignment.assignmentId,
         });
@@ -484,7 +483,7 @@ function SchoolNavigation() {
                 isTeachingRole: authTeachingRef.current,
               });
               if (!ok) {
-                rootNavigateNested('訊息', 'AssignmentDetail', {
+                rootNavigateNested2('我的', '訊息', 'AssignmentDetail', {
                   groupId: parsedAssignment.groupId,
                   assignmentId: parsedAssignment.assignmentId,
                 });
@@ -558,10 +557,22 @@ function SchoolNavigation() {
 
           // 已被改名 / 整合的 deprecated route：silent 自動 redirect，不再彈 alert
           // （例如 AcademicStack 在 4+1 改版已整合進 LearnStack）
-          const redirect = resolveDeprecatedRouteRedirect(targetName);
+          const redirect = resolveDeprecatedNavigation(
+            targetName,
+            payload?.params as Record<string, unknown> | undefined,
+          );
           if (redirect) {
             try {
-              rootNavigateNested(redirect.tab as any, redirect.screen);
+              if (redirect.nest) {
+                rootNavigateNested2(
+                  redirect.tab as any,
+                  redirect.nest,
+                  redirect.screen,
+                  redirect.params,
+                );
+              } else {
+                rootNavigateNested(redirect.tab as any, redirect.screen, redirect.params);
+              }
             } catch {
               /* swallow */
             }
@@ -579,15 +590,15 @@ function SchoolNavigation() {
             AcademicInsights: '學習',
             AcademicOverview: '學習',
             LearningAnalytics: '學習',
-            GroupDetail: '訊息',
-            Groups: '訊息',
-            Chat: '訊息',
-            Inbox: '訊息',
-            FriendsManage: '訊息',
-            餐廳總覽: '校園',
-            MenuDetail: '校園',
-            Map: '校園',
-            BusSchedule: '校園',
+            GroupDetail: '我的',
+            Groups: '我的',
+            Chat: '我的',
+            Inbox: '我的',
+            FriendsManage: '我的',
+            餐廳總覽: '助理',
+            MenuDetail: '助理',
+            Map: '助理',
+            BusSchedule: '助理',
             公告總覽: 'Today',
             活動總覽: 'Today',
             SmartCalendarScreen: 'Today',
@@ -603,11 +614,11 @@ function SchoolNavigation() {
               { text: '取消', style: 'cancel' },
               hint
                 ? {
-                    // Name the tab the way the tab bar shows it (今天／探索／課務／交流).
+                    // Name the tab the way the tab bar shows it (今天／助理／課務／我的).
                     text: `前往${
-                      tabsWithMessages(
-                        getTabsForRole((authRoleRef.current ?? 'student') as AppRole),
-                      ).find((tab) => tab.key === hint)?.label ?? '今天'
+                      getTabsForRole((authRoleRef.current ?? 'student') as AppRole).find(
+                        (tab) => tab.key === hint,
+                      )?.label ?? '今天'
                     }`,
                     onPress: () => {
                       try {

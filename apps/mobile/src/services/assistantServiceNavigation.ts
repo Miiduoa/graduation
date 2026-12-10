@@ -43,7 +43,7 @@ const platformPersonalRoutes: Partial<Record<AssistantServiceId, string>> = {
   import: 'PersonalImport',
 };
 const publicRoutes: Partial<Record<AssistantServiceId, readonly string[]>> = {
-  map: ['MapV2', 'Map'],
+  map: ['MapV2'],
   bus: ['BusV2', 'BusSchedule'],
 };
 

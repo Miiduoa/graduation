@@ -8,7 +8,8 @@
  *   3. 找不到 → 顯示明確 fallback Alert，不會 silent
  */
 import { Alert } from 'react-native';
-import { isRouteRegistered, resolveTabForRoute } from './routeRegistry';
+import { resolveDeprecatedNavigation } from '../app/deprecatedRouteRedirect';
+import { isRouteRegistered, resolveNestForRoute, resolveTabForRoute } from './routeRegistry';
 
 export interface SafeNavigateOptions {
   /** 首次開啟跨分頁堆疊時，從首頁或目的頁開始；不重設已開啟的堆疊。 */
@@ -22,7 +23,22 @@ export interface SafeNavigateOptions {
 }
 
 // Re-export 給其他模組使用
-export { isRouteRegistered, resolveTabForRoute, ROUTE_TO_TAB } from './routeRegistry';
+export { isRouteRegistered, resolveNestForRoute, resolveTabForRoute, ROUTE_TO_TAB } from './routeRegistry';
+
+/** 依巢狀對照組成跨分頁導覽參數：巢狀 route 需多帶一層 screen。 */
+function crossTabParams(
+  route: string,
+  params: Record<string, unknown> | undefined,
+  initial: boolean,
+): Record<string, unknown> {
+  const nest = resolveNestForRoute(route);
+  if (!nest) return { screen: route, params, initial };
+  return {
+    screen: nest,
+    params: { screen: route, params, initial },
+    initial,
+  };
+}
 
 export function safeNavigate(
   navigation:
@@ -52,7 +68,7 @@ export function safeNavigate(
     return false;
   }
 
-  // Step 1: 試試當前 stack（最快）
+  // Step 1: 試試當前 stack（最快）。訪客 PreAuth 仍註冊 Map，不可先改寫成 MapV2。
   if (isRouteRegistered(navigation, route)) {
     try {
       navigate(route, params);
@@ -62,18 +78,38 @@ export function safeNavigate(
     }
   }
 
+  const initial = options.crossTabInitialRoute === 'destination';
+
+  // Step 1b: 未再掛在現行 navigator 的舊路由（Map、ARNavigation、CampusGame…）。
+  // Clubs / Career / Dormitory 仍在 ROUTE_TO_TAB，不可被 deprecated 表蓋掉。
+  const deprecated = resolveDeprecatedNavigation(route, params);
+  if (deprecated && !resolveTabForRoute(route)) {
+    try {
+      navigate(
+        deprecated.tab,
+        deprecated.nest
+          ? {
+              screen: deprecated.nest,
+              params: { screen: deprecated.screen, params: deprecated.params, initial },
+              initial,
+            }
+          : { screen: deprecated.screen, params: deprecated.params, initial },
+      );
+      return true;
+    } catch {
+      /* fall through */
+    }
+  }
+
   // Step 2: route 不在當前 navigator → 看 routeRegistry 找 tab
   const targetTab = resolveTabForRoute(route);
   if (targetTab) {
     try {
       // navigate('TabName', { screen: 'RouteName', params: {...} })
+      // 巢狀 route（例如助理分頁內的校園堆疊）需多帶一層 screen 參數。
       // 預設保留分頁首頁；明確的往返任務可讓首次返回直接回到來源。
       // 兩種模式都沿用已存在的 stack，不重設其路由、參數或返回順序。
-      navigate(targetTab, {
-        screen: route,
-        params,
-        initial: options.crossTabInitialRoute === 'destination',
-      });
+      navigate(targetTab, crossTabParams(route, params, initial));
       return true;
     } catch {
       // fallback
@@ -85,11 +121,14 @@ export function safeNavigate(
     const fbTab = resolveTabForRoute(options.fallbackRoute);
     try {
       if (fbTab) {
-        navigate(fbTab, {
-          screen: options.fallbackRoute,
-          params: options.fallbackParams,
-          initial: options.crossTabInitialRoute === 'destination',
-        });
+        navigate(
+          fbTab,
+          crossTabParams(
+            options.fallbackRoute,
+            options.fallbackParams,
+            options.crossTabInitialRoute === 'destination',
+          ),
+        );
       } else {
         navigate(options.fallbackRoute, options.fallbackParams);
       }

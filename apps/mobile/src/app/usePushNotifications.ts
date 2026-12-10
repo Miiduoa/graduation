@@ -7,7 +7,7 @@ import {
   syncPushTokenForUser,
 } from '../services/notifications';
 
-import { isSchoolNavigationReady, rootNavigateNested, subscribeSchoolNavigationReady } from './rootNavigation';
+import { isSchoolNavigationReady, rootNavigateNested, rootNavigateNested2, subscribeSchoolNavigationReady } from './rootNavigation';
 import { applyNotificationDestination } from '../utils/applyNotificationDestination';
 import { resolveNotificationDestination } from '../utils/notificationDestination';
 import { personalReminderCategory } from '../services/personalReminderPayload';
@@ -44,7 +44,7 @@ export function navigateFromNotificationData(
   // A "nuni 注意到" alarm is opened by AgentNotificationTapBridge; it never lands on 訊息.
   if (isAgentNotificationData(rawData)) return false;
   if (isDormAnnouncementData(rawData)) {
-    rootNavigateNested('訊息', 'Notifications');
+    rootNavigateNested2('我的', '訊息', 'Notifications');
     return false;
   }
   const destination = resolveNotificationDestination(
@@ -52,7 +52,7 @@ export function navigateFromNotificationData(
     { role: profileRole, schoolId, uid },
   );
   if (!destination.ok) {
-    rootNavigateNested('訊息', 'Notifications');
+    rootNavigateNested2('我的', '訊息', 'Notifications');
     return false;
   }
   return applyNotificationDestination(destination, { role: profileRole });

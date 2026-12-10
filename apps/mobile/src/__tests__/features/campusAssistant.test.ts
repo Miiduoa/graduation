@@ -26,12 +26,12 @@ jest.mock('../../services/localLLMInference', () => ({
     getRuntimeAvailability: jest.fn(() => ({ available: true })),
     getSavedModelId: jest.fn(async () => null),
     isModelDownloaded: jest.fn(async () => true),
-    getDownloadedModels: jest.fn(async () => ['qwen2.5-0.5b']),
-    getState: jest.fn(() => ({ status: 'ready', modelId: 'qwen2.5-0.5b' })),
+    getDownloadedModels: jest.fn(async () => ['smollm2-1.7b']),
+    getState: jest.fn(() => ({ status: 'ready', modelId: 'smollm2-1.7b' })),
     loadModel: jest.fn(async () => true),
     generate: jest.fn(async () => ({ content: ' 已依照本機資訊整理建議 ', tokensGenerated: 15 })),
   },
-  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 jest.mock('../../services/onDeviceSchoolContext', () => ({
   collectOnDeviceSchoolContext: jest.fn(async ({ schoolId, uid }: { schoolId: string; uid: string }) => ({
@@ -55,10 +55,10 @@ beforeEach(() => {
   mockUid = 'A';
   mockFake = false;
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-0.5b' });
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'smollm2-1.7b' });
   jest.mocked(localLLM.getSavedModelId).mockResolvedValue(null);
   jest.mocked(localLLM.isModelDownloaded).mockResolvedValue(true);
-  jest.mocked(localLLM.getDownloadedModels).mockResolvedValue(['qwen2.5-0.5b']);
+  jest.mocked(localLLM.getDownloadedModels).mockResolvedValue(['smollm2-1.7b']);
   jest.mocked(localLLM.loadModel).mockResolvedValue(true);
   jest.mocked(localLLM.generate).mockResolvedValue({ content: '已依照本機資訊整理建議', tokensGenerated: 15 });
   mockCallable.mockResolvedValue({
@@ -347,7 +347,7 @@ test('offline timetable read works without downloading a GGUF and never invokes 
 test.each(['generating', 'loading', 'downloading'])(
   'does not reload a shared native LLM context while %s',
   async (status) => {
-    jest.mocked(localLLM.getState).mockReturnValue({ status, modelId: 'qwen2.5-0.5b' });
+    jest.mocked(localLLM.getState).mockReturnValue({ status, modelId: 'smollm2-1.7b' });
     await expect(askCampusAssistant({
       ...input(), mode: 'device',
       messages: [{ role: 'user', content: '幫我規劃複習進度' }],
