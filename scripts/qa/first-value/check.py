@@ -122,9 +122,10 @@ async def shortcuts(page, campus, report):
     nav = page.get_by_role('navigation', name='常用校園服務', exact=True)
     await expect(nav).to_have_count(1)
     anchors = nav.get_by_role('link')
-    await expect(anchors).to_have_count(4)
+    await expect(anchors).to_have_count(5)
+    await expect(anchors.nth(0)).to_have_text('全部校園服務')
     observed = []
-    for index, path in enumerate(('/map', '/bus', '/cafeteria', '/library')):
+    for index, path in enumerate(('/life', '/map', '/bus', '/cafeteria', '/library')):
         href = await anchors.nth(index).get_attribute('href')
         destination = urlparse(href)
         query = parse_qs(destination.query)

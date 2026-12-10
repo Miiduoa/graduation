@@ -130,7 +130,7 @@ async def no_overflow(page):
 async def check_primary_navigation(page, active, campus='pu'):
     navigation = page.get_by_role('navigation', name='主要導覽')
     destinations = [
-        ('今天', '/'), ('探索', '/explore'), ('課務', '/timetable'),
+        ('今天', '/'), ('探索', '/explore'), ('課務', '/classroom'),
         ('交流', '/connect'), ('我的', '/profile'),
     ]
     await expect(navigation.get_by_role('link')).to_have_count(len(destinations))
@@ -1127,10 +1127,10 @@ async def check_unsigned_today(page, campus='pu'):
         # second copy of them.
         await expect(today.get_by_role('navigation', name='常用校園服務')).to_have_count(1)
         quick_services = welcome.get_by_role('navigation', name='常用校園服務')
-        await expect(quick_services.get_by_role('link')).to_have_count(4)
+        await expect(quick_services.get_by_role('link')).to_have_count(5)
         for link, expected_path in zip(
             await quick_services.get_by_role('link').all(),
-            ['/map', '/bus', '/cafeteria', '/library'],
+            ['/life', '/map', '/bus', '/cafeteria', '/library'],
             strict=True,
         ):
             destination = urlparse(await link.get_attribute('href'))
@@ -1971,15 +1971,17 @@ async def main():
             )
             starter = overview.get_by_role('link', name='匯入我的課表', exact=True)
             await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nthu')
-            search = page.get_by_role('searchbox', name='搜尋校園服務', exact=True)
-            await search.fill('失物招領')
-            await search.press('Enter')
-            await page.wait_for_url('**/search?**')
+            directory = overview.get_by_role('link', name='全部校園服務', exact=True)
+            await expect(directory).to_have_attribute(
+                'href', '/life?schoolId=nthu&campus=nthu&school=NTHU'
+            )
+            await directory.click()
+            await page.wait_for_url('**/life?**')
+            assert urlparse(page.url).path == '/life', page.url
             assert parse_qs(urlparse(page.url).query) == {
-                'school': ['NTHU'], 'schoolId': ['nthu'], 'campus': ['nthu'], 'q': ['失物招領'],
+                'school': ['NTHU'], 'schoolId': ['nthu'], 'campus': ['nthu'],
             }, page.url
-            await expect(page.locator('#service-search')).to_have_value('失物招領')
-            results.append('guest selects a school on the home page and opens the service directory with the original query and campus')
+            results.append('guest selects a school on the home page and opens the campus directory with only that campus')
             await goto_path(page, '/?campus=pu')
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')
