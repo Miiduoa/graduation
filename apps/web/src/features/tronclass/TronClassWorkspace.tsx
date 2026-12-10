@@ -666,7 +666,7 @@ function ConnectedWorkspace({
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
   const [indexError, setIndexError] = useState('');
   const [directoryNotice, setDirectoryNotice] = useState('');
-  const [indexLoading, setIndexLoading] = useState(true);
+  const [indexLoading, setIndexLoading] = useState(!campusOverview);
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [draftError, setDraftError] = useState('');

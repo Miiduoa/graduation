@@ -142,7 +142,8 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
           throw new NuniError(415, 'INVALID_REQUEST');
         const value = record(await boundedJson(request, 4096));
-        const account = canonicalizePuCampusAccount(value.account);
+        const enteredAccount = typeof value.account === 'string' ? value.account.trim() : '';
+        const account = canonicalizePuCampusAccount(enteredAccount);
         if (Object.keys(value).sort().join(',') !== 'account,consent,password,schoolId' ||
             value.schoolId !== 'pu' || !account || value.consent !== true ||
             typeof value.password !== 'string' || !value.password || value.password.length > 1024)
@@ -152,7 +153,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         await deps.rateLimit(request, account);
         signal.throwIfAborted();
         const result = await deps.signIn({
-          mode: 'sign-in', schoolId: 'pu', account, password: value.password, consent: true,
+          mode: 'sign-in', schoolId: 'pu', account: enteredAccount, password: value.password, consent: true,
         }, { signal });
         staged = result.session;
         if (!validSession(staged, deps.now(), 180_000) || !ACCOUNT.test(result.platformAccountId) ||

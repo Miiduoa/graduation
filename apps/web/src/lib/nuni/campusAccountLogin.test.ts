@@ -85,7 +85,7 @@ describe('native campus account entry', () => {
   const native = (headers: Record<string, string> = {}) => new NextRequest('https://nuni.tw/auth/platform/campus/native', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-nuni-native': 'campus-login', ...headers },
-    body: JSON.stringify({ schoolId: 'pu', account: '410000001', password: 'fixture', consent: true }),
+    body: JSON.stringify({ schoolId: 'pu', account: 's410000001', password: 'fixture', consent: true }),
   });
   it('delivers a verified platform session without installing a browser cookie', async () => {
     const f = fixture();
@@ -93,7 +93,8 @@ describe('native campus account entry', () => {
     expect(response.status).toBe(200);
     expect(response.headers.has('set-cookie')).toBe(false);
     expect(await response.json()).toMatchObject({ sessionHandle: handle, platformAccountId: accountId });
-    expect(f.deps.rateLimit).toHaveBeenCalledOnce();
+    expect(f.deps.rateLimit).toHaveBeenCalledWith(expect.anything(), '410000001');
+    expect(f.deps.signIn).toHaveBeenCalledWith(expect.objectContaining({ account: 's410000001' }), expect.anything());
     expect(f.deps.deliverSession).toHaveBeenCalledOnce();
   });
   it.each(['cookie', 'origin', 'authorization', 'sec-fetch-site'])('rejects browser or mixed credentials before sign-in (%s)', async header => {

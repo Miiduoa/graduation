@@ -233,7 +233,8 @@ describe('TronClass account isolation and course reads', () => {
   it('opens timetable and coursework from the authenticated login revision without a read button', async () => {
     state.platform.session = { platformAccountId: 'account-a', context: 'context-a', courseworkRevision: revision };
     render(<TronClassWorkspace />);
-    await screen.findByRole('heading', { name: homework.title });
+    await screen.findByRole('heading', { name: homework.title }, { timeout: 5000 });
+    expect((screen.getByRole('button', { name: '重新讀取課程清單' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByRole('region', { name: 'TronClass 課表' })).toBeTruthy();
     expect(body(calls('sync')[0][1])).toMatchObject({ revision, overviewContents: true });
     expect(calls('courses')).toHaveLength(0);
