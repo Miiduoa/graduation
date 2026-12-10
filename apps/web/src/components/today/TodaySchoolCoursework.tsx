@@ -2,13 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
 import styles from './TodaySchoolCoursework.module.css';
 
-type Props = TronClassCourseworkOptions;
+type Props = TronClassCourseworkOptions & {
+  coursework?: ReturnType<typeof useTronClassCoursework>;
+  /** Confirmed pending work is already in the unified home timeline. */
+  integrated?: boolean;
+};
 const workspaceHref = '/tronclass?campus=pu';
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
@@ -19,8 +23,9 @@ function formatDate(value: string) {
   return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '時間待確認';
 }
 /** Platform bindings are independent of Firebase school sessions. Never fall back between them. */
-export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated }: Props) {
+export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated, coursework, integrated }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
+  if (coursework) return <CourseworkView {...coursework} integrated={integrated} />;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
     accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
 }
@@ -29,6 +34,10 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
   accountId: string; context: string; onSessionInvalidated?: () => void;
 }) {
   const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated });
+  return <CourseworkView view={view} load={load} />;
+}
+
+function CourseworkView({ view, load, integrated }: ReturnType<typeof useTronClassCoursework> & { integrated?: boolean }) {
   const busy = view.phase === 'checking' || view.phase === 'reading';
   return (
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
@@ -54,12 +63,12 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
           {!view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
         </div>
       ) : null}
-      {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} />}
+      {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} integrated={integrated} />}
     </section>
   );
 }
 
-function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
+function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapshot; integrated?: boolean }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const nextDeadline = snapshot.homework.reduce((next, item) => {
@@ -87,40 +96,39 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
           {snapshot.errors.length > 10 && <p>另有 {snapshot.errors.length - 10} 項資料尚未完整讀取。</p>}
         </details>}
       </div>}
-      <HomeworkList title="已確認待交" items={pending} now={now} />
-      {pending.length === 0 && <p className={styles.meta}>{incomplete
+      {!integrated && <HomeworkList title="已確認待交" items={pending} now={now} revision={snapshot.revision} />}
+      {!integrated && pending.length === 0 && <p className={styles.meta}>{incomplete
         ? '待辦仍需核對，請查看校方原始課程。'
         : overdue.length > 0 ? `另有 ${overdue.length} 份未交作業已過截止，請展開下方清單核對。`
           : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
       {unknown.length > 0 && <><p className={styles.meta}>下列作業的繳交狀態尚未確認，請開啟原作業核對。</p>
-        <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
-      {overdue.length > 0 && <details className={styles.overdue}>
+        <HomeworkList title="繳交狀態待確認" items={unknown} now={now} revision={snapshot.revision} /></>}
+      {!integrated && overdue.length > 0 && <details className={styles.overdue}>
         <summary>已過截止 <span>{overdue.length}</span></summary>
         <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；是否仍可補交，請開啟校方原作業確認。</p>
-        <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
+        <HomeworkList title="截止已過的未交作業" items={overdue} now={now} revision={snapshot.revision} />
       </details>}
-      {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
-      <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；作業要求與最新繳交狀態以校方頁面為準。</p>
+      {!integrated && submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
     </div>
   );
 }
 
-function HomeworkList({ title, items, now }: { title: string; items: TronClassHomeworkItem[]; now: number }) {
+function HomeworkList({ title, items, now, revision }: { title: string; items: TronClassHomeworkItem[]; now: number; revision: string }) {
   const [expanded, setExpanded] = useState(false);
   const sorted = [...items].sort((a, b) => compareTronClassHomework(a, b, now));
   const visible = expanded ? sorted : sorted.slice(0, 4);
   return <div className={styles.group}>
     <h3>{title} <span>{items.length}</span></h3>
     {items.length > 0 && <ul className={styles.list}>{visible.map(item => <li key={`${item.courseId}:${item.id}`}>
-      <a className={styles.row} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`查看原作業：${item.title}`}>
+      <Link className={styles.row} href={buildTronClassWorkHref({ courseId: item.courseId, homeworkId: item.id, revision }) ?? workspaceHref}
+        prefetch={false} aria-label={`處理作業：${item.title}`}>
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>{item.courseName}</span>
         <span className={styles.meta}>{item.deadline
           ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
           : item.deadlineLabel || '截止時間待確認'}</span>
-        <span className={styles.link}>查看原作業 ↗</span>
-      </a>
+        <span className={styles.link}>處理作業</span>
+      </Link>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

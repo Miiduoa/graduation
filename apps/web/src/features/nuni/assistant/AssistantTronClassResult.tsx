@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTronClassAuthorityError, type TronClassAgentClient, type TronClassAgentQuestion } from '@/lib/tronClassAgentClient';
 import type { TronClassAgentAction } from '@/lib/tronClassAgentTypes';
 import { tronClassErrorMessage, tronClassUploadKey, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { TronClassAgentAccess } from '@/features/tronclass/TronClassAgentAccess';
 import { TronClassAssignment } from '@/features/tronclass/TronClassAssignment';
 import { SourceLink, tronClassTime } from '@/features/tronclass/TronClassSource';
@@ -82,6 +83,8 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
       {showHomework && !!snapshot?.homework.length && <ul className={styles.items} aria-label="TronClass 作業">
         {snapshot.homework.map(homework => {
           const action = result.actions.find(action => action.kind === 'prepare_homework' && action.courseId === homework.courseId && action.homeworkId === homework.id);
+          const workHref = !inactive && !pending ? buildTronClassWorkHref({ courseId: homework.courseId,
+            homeworkId: homework.id, revision: result.revision }) : null;
           return <li key={`${homework.courseId}:${homework.id}`}>
             <h4>{homework.title}</h4>
             <p className={styles.meta}>{homework.courseName} · {homework.deadline ? `${tronClassTime(homework.deadline)} 截止` : homework.deadlineLabel || '未提供截止時間'}</p>
@@ -89,6 +92,7 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
             {homework.description && <details><summary>作業要求</summary><p className={styles.literal}>{homework.description}</p></details>}
             {action && <button className="btn" disabled={pending || inactive}
               onClick={() => onAsk({ question: '幫我準備 TronClass 作業', courseId: homework.courseId, homeworkId: homework.id, revision: result.revision })}>準備 {homework.title}</button>}
+            {workHref && <Link className="btn" href={workHref} aria-label={`繼續處理 ${homework.title}`}>繼續處理</Link>}
           </li>;
         })}
       </ul>}

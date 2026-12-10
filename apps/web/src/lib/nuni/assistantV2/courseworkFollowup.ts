@@ -4,8 +4,8 @@ import {
 } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
 import { authenticateCourseworkFollowup, eventInterval, eventRecord } from './actions';
-import { courseworkStudyWindows, readCourseworkStudySource, studyGuardForTask } from './courseworkStudy';
-import { canonical, type Adapter, type Binding, type Ledger } from './contracts';
+import { courseworkIdentity, courseworkStudyWindows, readCourseworkStudySource, studyGuardForTask } from './courseworkStudy';
+import { canonical, fail, type Adapter, type Binding, type Ledger } from './contracts';
 import { operationSignal } from './operation';
 import { validateEventProposal } from './tools';
 
@@ -23,7 +23,8 @@ export async function readCourseworkFollowup(input: {
   const started = Date.now();
   const currentTime = () => input.now + Math.max(0, Date.now() - started);
   const guard = proof.studyGuard;
-  const task = guard ? { workspaceId: guard.workspaceId, taskId: guard.taskId, kind: guard.kind } : null;
+  const task = guard ? courseworkIdentity(guard) : null;
+  if (task?.source === 'tronclass' && input.binding.schoolId !== 'pu') return fail('FORBIDDEN_SCOPE', 403);
   let source: AssistantCourseworkFollowup['source'] = null;
   let calendar: AssistantCourseworkFollowup['calendar'] = 'unavailable';
   const result = (status: AssistantCourseworkFollowup['status'], checkedAt = currentTime()) => parseAssistantCourseworkFollowup({

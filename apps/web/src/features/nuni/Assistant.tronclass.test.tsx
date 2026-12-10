@@ -71,6 +71,8 @@ it('answers in the existing conversation without cloud consent and keeps private
   expect(screen.getByText('尚未確認繳交狀態')).toBeTruthy();
   expect(screen.queryByText('尚未繳交')).toBeNull();
   expect(screen.queryByRole('link', { name: '外送所有資料' })).toBeNull();
+  expect(screen.getByRole('link', { name: '繼續處理 私人期中報告' }).getAttribute('href'))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
   expect(cloudBodies).toEqual([]);
   expect(fetch.mock.calls.find(([url]) => url === '/api/tronclass/agent')?.[1]?.headers).toMatchObject({ 'X-Campus-Session': state.context });
@@ -161,6 +163,7 @@ it('keeps automatic supplements on the first successful binding of the compound 
   fireEvent.click(await screen.findByRole('checkbox'));
   await ask(compoundQuestion);
   expect(await screen.findByText('TronClass 連線已變更，請重新查詢。')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '繼續處理 私人期中報告' })).toBeNull();
   expect(calls).toEqual([
     { action: 'ask', question: announcement, compoundQuestion },
     { action: 'ask', question: homework, compoundQuestion, revision },

@@ -19,6 +19,8 @@ import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
+import { useTodayCoursework } from '@/lib/useTodayCoursework';
+import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
 
@@ -101,6 +103,20 @@ export default function HomePage() {
     setOpenAssistantScope(null);
   }
 
+  const refreshSchoolSession = useCallback(() => { void refreshSession(); }, [refreshSession]);
+  const schoolCoursework = useTodayCoursework({
+    session: platformSession,
+    schoolId: schoolCourseworkCampusId,
+    paused: blocked || sessionLoading,
+    onSessionInvalidated: refreshSchoolSession,
+  });
+  const schoolTasks = useMemo(
+    () => platformSession && schoolCourseworkCampusId === 'pu' && !blocked && !sessionLoading
+      ? tronClassTodayAgentTasks(schoolCoursework.view, now?.getTime() ?? NaN) : [],
+    [schoolCoursework.view, platformSession, schoolCourseworkCampusId, blocked, sessionLoading, now],
+  );
+
+
   const teaching = data?.courses.filter((course) => teachingRoles.includes(course.role)) ?? [];
   const studying = data?.courses.filter((course) => !teachingRoles.includes(course.role)) ?? [];
 
@@ -118,6 +134,7 @@ export default function HomePage() {
       Boolean(teaching.length) &&
       !studying.length &&
       !data?.tasks.length &&
+      !schoolTasks.length &&
       (!failed || presentationReady);
     if (!presentationReady || presentation.teacherOnly !== nextTeacherOnly) {
       setPresentation({ owner, teacherOnly: nextTeacherOnly });
@@ -125,18 +142,26 @@ export default function HomePage() {
   }
   const teacherOnly = presentationReady && presentation.teacherOnly;
 
+
   // Each to-do keeps the source it was read from, so Today can label it when
   // sources are mixed. Removed to-dos leave through the list's own exit animation.
   const nuniTasks = rows.nuni?.data?.tasks;
   const todos = useMemo<TodayWorkItem[]>(() => {
     const fromNuni = new Set(nuniTasks ?? []);
-    return (data?.tasks ?? []).flatMap((task) =>
+    const existing = (data?.tasks ?? []).flatMap((task) =>
       todayTodosFromHomeTasks([task]).map((todo) => ({
         ...todo,
         source: fromNuni.has(task) ? ('nuni' as const) : ('school' as const),
       })),
     );
-  }, [data, nuniTasks]);
+    return [...existing, ...schoolTasks.flatMap(task => todayTodosFromHomeTasks([task]).map(todo => ({
+      ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
+    })))];
+  }, [data, nuniTasks, schoolTasks]);
+  const agentTasks = useMemo(() => [
+    ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
+    ...schoolTasks,
+  ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
   const refreshing = loading && Boolean(data);
 
   const assistant = (
@@ -162,12 +187,15 @@ export default function HomePage() {
       compact
       context={platformSession.context}
       accountId={platformSession.accountId}
-      tasks={rows.nuni?.data?.tasks ?? []}
+      tasks={agentTasks}
       now={now}
-      loading={!rows.nuni || rows.nuni.loading}
-      error={rows.nuni?.error ?? undefined}
-      partialError={rows.nuni?.data?.tasksError || undefined}
-      onRetry={() => retrySource('nuni')}
+      loading={!agentTasks.length && (!rows.nuni || rows.nuni.loading ||
+        schoolCoursework.view.phase === 'checking' || schoolCoursework.view.phase === 'reading')}
+      error={!schoolTasks.length ? rows.nuni?.error ?? undefined : undefined}
+      partialError={[rows.nuni?.data?.tasksError, schoolTasks.length && rows.nuni?.error,
+        schoolCoursework.view.phase === 'error' && schoolCoursework.view.message,
+        schoolCoursework.view.snapshot?.partial && '部分校方作業仍待核對。'].filter(Boolean).join(' ') || undefined}
+      onRetry={() => { retrySource('nuni'); void schoolCoursework.load(schoolCoursework.view.phase === 'ready'); }}
     />
   ) : null;
 
@@ -271,7 +299,9 @@ export default function HomePage() {
               <TodaySchoolCoursework
                 session={platformSession}
                 schoolId={schoolCourseworkCampusId}
-                onSessionInvalidated={() => void refreshSession()}
+                coursework={schoolCoursework}
+                integrated
+                onSessionInvalidated={refreshSchoolSession}
               />
             ) : null
           }
@@ -281,15 +311,15 @@ export default function HomePage() {
           unsigned={!signedIn}
           skeleton={busy}
           refreshing={refreshing}
-          courseDataResolved={courseDataResolved}
+          courseDataResolved={courseDataResolved || schoolCoursework.view.phase === 'ready'}
           todos={todos}
           todosError={error || data?.tasksError || ''}
-          lmsUnconnected={lmsUnconnected}
+          lmsUnconnected={lmsUnconnected && !schoolCoursework.view.connection?.connected}
           onRetryTodos={retryIncompleteSources}
         />
       )}
       {blocked && assistant}
-      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
+      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && !schoolCoursework.view.connection?.connected ? (
         <p className={styles.todayNotice}>
           <Link className="btn" href="/tronclass">
             連接 TronClass

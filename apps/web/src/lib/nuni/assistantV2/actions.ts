@@ -1,7 +1,7 @@
 import { operationSignal } from './operation';
 import { cartArgs, foodCardArgs, priceCart } from './food';
 import { parseGradingGuard, verifyGradingGuard, type GradingGuard } from './gradingQueueGuard';
-import { courseworkStudyGuard, verifyCourseworkStudyGuard } from './courseworkStudy';
+import { assertCourseworkSourceCurrent, courseworkStudyGuard, verifyCourseworkStudyGuard } from './courseworkStudy';
 import { courseworkRecoveryGuard, courseworkRecoveryId, verifyCourseworkRecoveryCalendar,
   type CourseworkRecoveryGuard } from './courseworkRecovery';
 import { parsePublicEventGuard, type PublicEventGuard } from './publicEvent';
@@ -649,6 +649,7 @@ export async function confirm(
     if (p.pickupGuard)
       await verifyFoodPickupGuard(adapter, binding, p.pickupGuard, event, currentTime());
     await requireAssistantPermission(adapter, 'createPersonalEvent');
+    if (p.studyGuard) await assertCourseworkSourceCurrent(adapter, p.studyGuard);
     const writeTime = currentTime();
     verifyCard(binding, raw, secret, writeTime);
     const [start] = eventInterval(event);

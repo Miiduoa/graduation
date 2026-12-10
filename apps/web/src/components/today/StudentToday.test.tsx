@@ -191,7 +191,7 @@ it('keeps the first-screen workspace draft mounted while the day finishes loadin
   expect((draft as HTMLInputElement).value).toBe('下一堂課在哪裡？');
 });
 
-it('keeps one task entry before the day and continues existing arrangements after it without remounting', () => {
+it('keeps the actionable task ahead of the day without remounting an existing arrangement', () => {
   const onResume = vi.fn();
   const agent = (
     <button type="button" onClick={onResume}>
@@ -209,8 +209,8 @@ it('keeps one task entry before the day and continues existing arrangements afte
     screen.getByRole('textbox', { name: '聊天' }).compareDocumentPosition(planner) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(planner.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByRole('region', { name: '安排與工作區' }).contains(button)).toBe(true);
+  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByTestId('today-assistance').contains(button)).toBe(true);
   fireEvent.click(button);
   expect(onResume).toHaveBeenCalledOnce();
 });
@@ -245,7 +245,7 @@ it('keeps the task entry before the day and existing arrangements before optiona
   expect((conversation as HTMLInputElement).value).toBe('接著幫我找教室');
 });
 
-it('keeps class and school deadlines ahead of notifications and optional tools in reading order', () => {
+it('puts an actionable arrangement before the timeline, with notifications and workspaces later', () => {
   view({
     classes: [klass()],
     todos: [todo()],
@@ -264,10 +264,10 @@ it('keeps class and school deadlines ahead of notifications and optional tools i
   });
   const readingOrder = [
     screen.getByRole('textbox', { name: '詢問助理' }),
+    screen.getByRole('button', { name: '找作業準備時間' }),
     screen.getByTestId('today-unified-flow'),
     screen.getByRole('region', { name: '校方作業' }),
     screen.getByTestId('today-notifications'),
-    screen.getByRole('button', { name: '找作業準備時間' }),
     screen.getByRole('navigation', { name: '我的工作區' }),
     screen.getByRole('navigation', { name: '常用校園服務' }),
   ];
