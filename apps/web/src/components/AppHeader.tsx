@@ -273,6 +273,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             type="button"
             className={headerStyles.voiceTrigger}
             aria-label={workspace?.open ? t('收合校園助理', 'Minimize Nuni') : t('開啟校園助理', 'Ask Nuni')}
+            // ui-gate: allow-helper-copy — screen readers announce the reminder count on the single assistant trigger.
             aria-description={workspace?.attentionCount ? t(`${workspace.attentionCount} 件事需留意`, `${workspace.attentionCount} assistant reminders`) : undefined}
             data-assistant-workspace-trigger={workspace ? true : undefined}
             aria-controls={
