@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { rootNavigateNested } from '../../app/rootNavigation';
+import { isFirebaseMockMode } from '../../firebase';
+import { isDemoUid } from '../../services/demoSession';
 import {
   buddyContactAccess,
   buddyContactFailureMessage,
+  buddyMemberSearchRoute,
   resolveBuddyChatRoute,
 } from '../../services/studyBuddyContact';
 import type { BuddyMatch } from '../../services/studyBuddyEngine';
@@ -22,8 +25,11 @@ type Attempt =
   | { scope: string; status: 'error'; message: string };
 
 /**
- * 學伴卡片上的「聯絡學伴」。先向私訊服務確認，確認後直接進入對話畫面；
- * 配對資料沒有對應的 App 帳號時停用並說明原因。
+ * 學伴卡片上的聯絡方式。
+ *  - 配對帶有 App 帳號：「聯絡學伴」先向私訊服務確認，確認後直接進入對話畫面。
+ *  - 名冊同學（沒有 App 帳號）：不放按不下去的「聯絡學伴」，說明原因，
+ *    並提供「用名字尋找這位同學」開啟同校成員搜尋，由使用者自己確認是不是本人。
+ *  - 示範資料、未登入等其他情況：「聯絡學伴」停用並說明原因。
  */
 export function BuddyContactButton({ match }: { match: BuddyMatch }) {
   const s = useThemeStyleSheet(createStyles);
@@ -75,6 +81,34 @@ export function BuddyContactButton({ match }: { match: BuddyMatch }) {
   const failure = current?.status === 'error' ? current.message : null;
   const blocked = access.allowed === false ? access.reason : null;
   const notice = blocked ?? failure;
+  // 名冊同學沒有帳號可對應。示範模式與示範帳號沒有連接學校通訊錄，沒登入也不能搜尋，
+  // 這些情況搜尋找不到人，就不提供。
+  const viewerUid = auth.user?.uid;
+  const searchRoute =
+    !viewerUid || isFirebaseMockMode() || isDemoUid(viewerUid)
+      ? null
+      : buddyMemberSearchRoute(match);
+  const rosterOnly = !match.accountUid && !match.isSample;
+
+  if (rosterOnly) {
+    return (
+      <View style={s.wrap}>
+        <Text style={s.notice}>{blocked}</Text>
+        {searchRoute ? (
+          <Button
+            text="用名字尋找這位同學"
+            accessibilityLabel={`用名字在同校成員裡尋找 ${match.displayName}`}
+            kind="secondary"
+            icon="search-outline"
+            fullWidth
+            onPress={() => {
+              rootNavigateNested('訊息', 'FriendSearch', searchRoute);
+            }}
+          />
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View style={s.wrap}>
