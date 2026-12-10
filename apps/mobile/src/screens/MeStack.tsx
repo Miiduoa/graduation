@@ -132,8 +132,6 @@ function CreditAuditMeBlockedScreen({
         >
           目前身份為{' '}
           <Text style={{ fontWeight: '700', color: theme.colors.text }}>{roleLabel}</Text>。
-          學分試算是學生個人選課與畢業進度規劃工具 —
-          教師/職員請使用「教學工作台」,系主任/管理員請使用「管理後台」。
         </Text>
         <Pressable
           onPress={() => navigation?.goBack?.()}

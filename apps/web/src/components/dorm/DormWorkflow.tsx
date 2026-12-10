@@ -441,6 +441,8 @@ export function DormWorkflow({
     setBusy(true);
     setNotice('');
     const token = generation.current;
+    const changingLeave = data.action === 'withdrawLeave' || data.action === 'decideLeave';
+    let leaveConfirmed = false;
     let publicationConfirmed = false;
     try {
       const send = () => call<DormAnnouncementReceipt & {
@@ -460,6 +462,7 @@ export function DormWorkflow({
           )
         : await send();
       if (!isCurrent()) return;
+      leaveConfirmed = changingLeave;
       if (!result.pendingRecipients) done?.();
       setNotice(
         result.updated !== undefined
@@ -474,9 +477,15 @@ export function DormWorkflow({
       );
       await refresh();
     } catch (error) {
-      if (token === generation.current)
+      if (token !== generation.current) return;
+      if (leaveConfirmed) {
+        setNotice('外宿紀錄已更新，請重新整理以讀取最新狀態。');
+      } else {
         setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
           : error instanceof Error ? error.message : '操作失敗，請重試。');
+        // A resident and reviewer can act on the same pending request from different screens.
+        if (changingLeave) await refresh().catch(() => {});
+      }
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -613,6 +622,8 @@ export function DormWorkflow({
           {DORM_LEAVE_LABELS[h.status]} · {formatDormWorkflowTime(h.at)}
         </Label>
       ))}
+      {config.enabled && !staff && r.status === 'pending' &&
+        button('撤回外宿申請', { action: 'withdrawLeave', id: r.id })}
       {staff && r.status === 'pending' && (
         <>
           {button('核可外宿', { action: 'decideLeave', id: r.id, status: 'approved' })}
@@ -815,6 +826,7 @@ export function DormWorkflow({
           <Box>
             <Btn label="包裹" disabled={!config.packages} onPress={() => setTab('packages')} />
             <Btn label="報修" disabled={!config.repairs} onPress={() => setTab('repairs')} />
+            {config.repairs && <Btn label="外宿審核" onPress={() => setTab('leaves')} />}
             <Btn label="住宿生" disabled={!config.packages} onPress={() => setTab('residents')} />
           </Box>
           {tab === 'repairs' && config.repairs && (
@@ -828,9 +840,16 @@ export function DormWorkflow({
                   {rows.repairs.filter((r) => r.dormStatus === status).map((r) => ticket(r, true))}
                 </Box>
               ))}
-              <Label strong>外宿卡審核</Label>
-              {rows.leaves.map((r) => leave(r, true))}
             </>
+          )}
+          {tab === 'leaves' && config.repairs && (
+            <Box>
+              <Label strong>外宿卡審核</Label>
+              {rowsLoaded && !rowsError && rows.leaves.length === 0 && (
+                <Label>{includeHistory ? '目前沒有外宿紀錄。' : '目前沒有待審外宿申請。'}</Label>
+              )}
+              {rows.leaves.map((r) => leave(r, true))}
+            </Box>
           )}
           {tab === 'packages' && config.packages && (
             <>

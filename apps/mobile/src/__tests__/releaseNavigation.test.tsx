@@ -1125,7 +1125,10 @@ test.each([
   mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role === 'vendor' ? 'staff' : role };
   const { view } = await mount(HomeStack);
   if (role === 'teacher') expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
-  else if (role === 'admin') expect(view.getByText('管理公告與活動')).toBeTruthy();
+  else if (role === 'admin') {
+    expect(view.queryByText('管理公告與活動')).toBeNull();
+    expect(view.getByText('開啟校園服務')).toBeTruthy();
+  }
   else if (role === 'vendor') {
     expect(view.getByText('這個帳號尚未獲指派門市')).toBeTruthy();
     expect(view.getByText('前往店家進駐與門市管理')).toBeTruthy();
@@ -1217,8 +1220,9 @@ test('the explicit teaching deep link still opens teaching work directly', async
 
 test.each([
   ['club_officer', 'club_officer', '我的社團', 'Clubs'],
-  ['principal', 'department_head', '查看教學待辦', 'TeachingHub'],
-  ['department', 'department_head', '校方聯絡窗口', 'SchoolInfo'],
+  ['principal', 'department_head', '查看校方公告', '公告總覽'],
+  ['department', 'department_head', '查詢開課與課綱', 'CourseCatalog'],
+  ['department_head', 'department_head', '查詢開課與課綱', 'CourseCatalog'],
   ['school', 'admin', '管理公告與活動', 'AdminDashboard'],
   ['alumni', 'alumni', '查看校園活動', '活動總覽'],
   ['guest', 'guest', '查看校方公告', '公告總覽'],
@@ -1227,11 +1231,25 @@ test.each([
   mockAuth.profile = { ...mockAuth.profile, role, roleGroup };
   mockAuth.isAdmin = role === 'school';
   const { view, navigation, onUnhandledAction } = await mountRootTabs();
+  if (role === 'principal' || role === 'department') {
+    expect(view.getByRole('header', { name: role === 'principal' ? '校務工作' : '系所工作' })).toBeTruthy();
+    expect(view.queryByText('查看教學待辦')).toBeNull();
+  }
   fireEvent.press(view.getByText(action));
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe(destination));
   if (role === 'club_officer') {
     expect(navigation.getCurrentRoute()?.params).toEqual({ initialSegment: 'mine' });
   }
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test.each(['staff', 'department', 'principal'])('school-assigned %s editor opens management from Today', async (role) => {
+  mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role === 'staff' ? 'staff' : 'department_head' };
+  mockAuth.isEditor = true;
+  const { view, navigation, onUnhandledAction } = await mountRootTabs();
+  fireEvent.press(view.getByText('管理公告與活動'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('AdminDashboard'));
+  expect(view.getByText('AdminDashboardScreen')).toBeTruthy();
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 

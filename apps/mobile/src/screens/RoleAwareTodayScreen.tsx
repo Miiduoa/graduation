@@ -20,6 +20,7 @@ import {
   ROLE_DAILY_ACTIONS,
   type RoleWorkspaceAction,
 } from '../services/roleWorkspaceFlow';
+import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
 import { safeNavigate } from '../utils/safeNavigate';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { WorkspaceStart } from '../components/WorkspaceStart';
@@ -39,7 +40,7 @@ function RoleWorkflow({
   const auth = useAuth();
   const [dailyOpen, setDailyOpen] = useState(false);
   const animateNext = useAnimateNextLayout();
-  const flow = roleWorkspaceFlow(role);
+  const flow = roleWorkspaceFlow(role, auth.profile?.role, canManageSchoolContent(auth));
   const open = (action: RoleWorkspaceAction) => safeNavigate(navigation, action.route, action.params);
   const daily = ROLE_DAILY_ACTIONS.filter(
     (action) =>
