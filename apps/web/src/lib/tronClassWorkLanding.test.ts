@@ -45,4 +45,28 @@ describe('TronClass exact coursework navigation', () => {
     expect(parseTronClassWorkLanding(search)).toEqual(target);
     expect(buildTronClassWorkHref(parseTronClassWorkLanding(search)!)).toBe(href);
   });
+
+  it('round trips only the opaque draft handoff identifier alongside the exact target', () => {
+    const draftHandoff = '11111111-1111-4111-8111-111111111111';
+    const result = buildTronClassWorkHref({ ...target, draftHandoff });
+    expect(result).toBe(href + '&draftHandoff=' + draftHandoff);
+    expect(parseTronClassWorkLanding(new URL(result!, 'https://nuni.tw').searchParams))
+      .toEqual({ ...target, draftHandoff });
+  });
+
+  it.each(['', 'draft-content', '11111111-1111-4111-8111-11111111111',
+    '11111111-1111-1111-8111-111111111111', 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA',
+    'https://evil.test/draft'])('rejects an invalid handoff identifier %s', draftHandoff => {
+    expect(buildTronClassWorkHref({ ...target, draftHandoff })).toBeNull();
+    const search = new URL(href, 'https://nuni.tw').searchParams;
+    search.set('draftHandoff', draftHandoff);
+    expect(parseTronClassWorkLanding(search)).toBeNull();
+  });
+
+  it('rejects duplicate handoff identifiers', () => {
+    const search = new URL(href, 'https://nuni.tw').searchParams;
+    search.append('draftHandoff', '11111111-1111-4111-8111-111111111111');
+    search.append('draftHandoff', '22222222-2222-4222-8222-222222222222');
+    expect(parseTronClassWorkLanding(search)).toBeNull();
+  });
 });

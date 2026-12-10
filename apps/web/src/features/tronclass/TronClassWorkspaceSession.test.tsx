@@ -4,6 +4,8 @@ import { NuniSessionProvider } from '@/features/nuni/Session';
 import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, invalidateTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { TronClassWorkspace } from './TronClassWorkspace';
+import * as draftHandoffs from '@/lib/tronClassDraftHandoff';
+import type { TronClassWorkLanding } from '@/lib/tronClassWorkLanding';
 
 const auth = vi.hoisted(() => ({
   user: null as { uid: string; getIdToken: () => Promise<string> } | null,
@@ -53,6 +55,17 @@ function body(init?: RequestInit): Record<string, unknown> {
   return typeof init?.body === 'string' ? JSON.parse(init.body) : {};
 }
 const fetchMock = vi.fn<typeof fetch>();
+const handoffIds: string[] = [];
+function handoff() {
+  const scope = { owner: `platform:${PRINCIPAL.platformAccountId}`, context: CONTEXT, campus: 'pu' as const,
+    revision: REVISION, courseId: 12, homeworkId: 51 };
+  const draft = { courseId: 12, homeworkId: 51, content: PRIVATE_TEXT,
+    files: [new File(['original private file'], PRIVATE_FILE, { type: 'text/plain' })] };
+  const id = draftHandoffs.createTronClassDraftHandoff(scope, draft);
+  handoffIds.push(id);
+  return { id, scope, draft, landing: { campus: 'pu' as const, revision: REVISION, courseId: 12, homeworkId: 51,
+    draftHandoff: id } };
+}
 
 function fixture() {
   const state = { revision: REVISION, studentKey: STUDENT_KEY };
@@ -80,7 +93,9 @@ function fixture() {
 const calls = (action: string) => fetchMock.mock.calls.filter(([, init]) => body(init).action === action);
 const mutations = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT' ||
   ['upload', 'submit'].includes(String(body(init).action)));
-function view() { return render(<NuniSessionProvider><TronClassWorkspace /></NuniSessionProvider>); }
+function view(workLanding?: TronClassWorkLanding) {
+  return render(<NuniSessionProvider><TronClassWorkspace workLanding={workLanding} /></NuniSessionProvider>);
+}
 async function editDraft() {
   fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
   fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
@@ -101,11 +116,101 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  for (const id of handoffIds.splice(0)) draftHandoffs.discardTronClassDraftHandoff(id);
   clearTronClassSnapshotContinuity();
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 
 describe('TronClass real platform-session refresh', () => {
+  it('leaves the handoff unconsumed when another consumer invalidates the binding during its fresh prepare', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(STAMP));
+    const f = fixture(), incoming = handoff(), pending = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    f.preparations.push(pending.promise);
+    view(incoming.landing);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    await act(async () => {
+      invalidateTronClassSnapshot(SNAPSHOT_SCOPE);
+      pending.resolve(json(preparation()));
+    });
+    expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
+    expect(screen.queryByText(PRIVATE_FILE)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(draftHandoffs.readTronClassDraftHandoff(incoming.id, incoming.scope)).not.toBeNull();
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it('keeps an unacknowledged handoff hidden through session refresh and rechecks the same context before restoring it', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(STAMP));
+    const f = fixture(), incoming = handoff();
+    const oldPrepare = deferred<Response>(), nextSession = deferred<Response>(), nextStatus = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    f.preparations.push(oldPrepare.promise);
+    view(incoming.landing);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    const statusesBeforeRefresh = calls('status').length;
+    f.sessions.push(nextSession.promise);
+    f.statuses.push(nextStatus.promise);
+    await refresh();
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    await act(async () => oldPrepare.resolve(json(preparation())));
+    expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
+    expect(screen.queryByText(PRIVATE_FILE)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(draftHandoffs.readTronClassDraftHandoff(incoming.id, incoming.scope)).not.toBeNull();
+    await act(async () => nextSession.resolve(json(PRINCIPAL)));
+    await waitFor(() => expect(calls('status').length).toBeGreaterThan(statusesBeforeRefresh));
+    expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
+    await act(async () => nextStatus.resolve(json(connection())));
+    await screen.findByDisplayValue(PRIVATE_TEXT);
+    expect(screen.getByText(PRIVATE_FILE)).toBeTruthy();
+    expect(calls('sync')).toHaveLength(2);
+    expect(calls('prepare')).toHaveLength(2);
+    expect(acknowledge).toHaveBeenCalledExactlyOnceWith(incoming.id, incoming.scope);
+    expect(mutations()).toHaveLength(0);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    { ...PRINCIPAL, context: 'c'.repeat(43) },
+    { ...PRINCIPAL, platformAccountId: 'pa_00000000-0000-4000-8000-000000000002' },
+  ])('does not apply a late handoff preparation after the verified platform scope changes: %j', async principal => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(STAMP));
+    const f = fixture(), incoming = handoff(), oldPrepare = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    f.preparations.push(oldPrepare.promise);
+    view(incoming.landing);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    f.sessions.push(Promise.resolve(json(principal)));
+    await refresh();
+    await screen.findByText('這份草稿交接已失效，請返回助理重新帶入。');
+    await act(async () => oldPrepare.resolve(json(preparation())));
+    expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
+    expect(screen.queryByText(PRIVATE_FILE)).toBeNull();
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it('does not reinterpret a handoff as a recoverable local draft after the same school student receives a new binding revision', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(STAMP));
+    const f = fixture(), incoming = handoff(), oldPrepare = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    f.preparations.push(oldPrepare.promise);
+    view(incoming.landing);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    f.state.revision = 'e'.repeat(32);
+    await refresh();
+    await screen.findByText('這個作業入口的學校連接已更新，請從目前課程重新選擇作業。');
+    await act(async () => oldPrepare.resolve(json(preparation())));
+    expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
+    expect(screen.queryByText(PRIVATE_FILE)).toBeNull();
+    expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(mutations()).toHaveLength(0);
+  });
+
   it('seals private coursework and draft files immediately when another consumer invalidates the binding', async () => {
     const f = fixture();
     view();

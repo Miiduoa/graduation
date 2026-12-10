@@ -111,6 +111,10 @@ export function TronClassAssignment({
   prepareOnly = false,
   initialDraft,
   onDraftChange,
+  onContinueDraft,
+  continueDraftDisabled = false,
+  canRestoreDraft,
+  onDraftRestored,
 }: {
   client: AssignmentClient;
   revision: string;
@@ -125,6 +129,12 @@ export function TronClassAssignment({
   /** Only the enclosing verified school identity may supply a draft. */
   initialDraft?: TronClassLocalDraft;
   onDraftChange?: (draft: TronClassLocalDraft | null) => void;
+  /** Explicit local handoff only; this never grants Agent submission authority. */
+  onContinueDraft?: (draft: TronClassLocalDraft) => void;
+  continueDraftDisabled?: boolean;
+  /** Recheck a handoff after the fresh prepare, before exposing its contents. */
+  canRestoreDraft?: (draft: TronClassLocalDraft) => boolean;
+  onDraftRestored?: (draft: TronClassLocalDraft) => void;
 }) {
   const fieldId = useId();
   const [preparation, setPreparation] = useState<TronClassPreparation | null>(null);
@@ -135,6 +145,8 @@ export function TronClassAssignment({
   const [content, setContent] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
   const [phase, setPhase] = useState<Phase>('editing');
+  const currentPhase = useRef<Phase>(phase);
+  currentPhase.current = phase;
   const [confirmed, setConfirmed] = useState(false);
   const confirmedScope = useRef<string | null>(null);
   const [receipt, setReceipt] = useState<TronClassSubmissionReceipt | null>(null);
@@ -146,6 +158,7 @@ export function TronClassAssignment({
   const [draftRecovered, setDraftRecovered] = useState(false);
   const draftToRestore = useRef(!prepareOnly && initialDraft &&
     sameTronClassDraftScope(initialDraft, homework.courseId, homework.id) ? initialDraft : null);
+  const draftOrigin = useRef({ owner, revision, courseId: homework.courseId, homeworkId: homework.id });
   const [awaitingDraftRecovery, setAwaitingDraftRecovery] = useState(!prepareOnly && !!initialDraft &&
     sameTronClassDraftScope(initialDraft, homework.courseId, homework.id));
   const alive = useRef(true);
@@ -154,10 +167,12 @@ export function TronClassAssignment({
   const activeScope = useRef({ client, owner, revision, courseId: homework.courseId, homeworkId: homework.id });
   activeScope.current = { client, owner, revision, courseId: homework.courseId, homeworkId: homework.id };
   const title = useRef<HTMLHeadingElement>(null);
-  const callbacks = useRef({ onConnectionChanged, onBusy, onSubmitted, onDraftChange });
+  const callbacks = useRef({ onConnectionChanged, onBusy, onSubmitted, onDraftChange,
+    canRestoreDraft, onDraftRestored });
   useEffect(() => {
-    callbacks.current = { onConnectionChanged, onBusy, onSubmitted, onDraftChange };
-  }, [onConnectionChanged, onBusy, onSubmitted, onDraftChange]);
+    callbacks.current = { onConnectionChanged, onBusy, onSubmitted, onDraftChange,
+      canRestoreDraft, onDraftRestored };
+  }, [onConnectionChanged, onBusy, onSubmitted, onDraftChange, canRestoreDraft, onDraftRestored]);
   const storageKey = pendingKey(owner, homework.courseId, homework.id);
   const working = phase === 'uploading' || phase === 'submitting' || checking || cancelling;
   const completed = phase === 'submitted' || phase === 'confirmed';
@@ -242,9 +257,14 @@ export function TronClassAssignment({
 
   useEffect(() => {
     let current = true;
+    const expected = { client, owner, revision, courseId: homework.courseId, homeworkId: homework.id };
+    const preparingOperation = operation.current;
+    const sameScope = () => current && alive.current && activeScope.current.client === expected.client &&
+      activeScope.current.owner === expected.owner && activeScope.current.revision === expected.revision &&
+      activeScope.current.courseId === expected.courseId && activeScope.current.homeworkId === expected.homeworkId;
     void client.prepare(homework.courseId, homework.id, revision).then(
       (value) => {
-        if (!current) return;
+        if (!sameScope()) return;
         if (
           value.revision !== revision ||
           value.courseId !== homework.courseId ||
@@ -256,17 +276,33 @@ export function TronClassAssignment({
         setPreparation(value);
         const draft = draftToRestore.current;
         if (draft) {
+          // A new handoff cannot be mistaken for an earlier, unresolved school
+          // submission. Reopen or explicitly retry after the original operation.
+          if ((callbacks.current.canRestoreDraft || callbacks.current.onDraftRestored) &&
+              (preparingOperation || operation.current || currentPhase.current !== 'editing')) {
+            setPrepareError('這份作業有先前的繳交需要核對，帶入的草稿尚未接手。請先核對原操作，再重新開啟草稿。');
+            setPreparing(false);
+            return;
+          }
+          const origin = draftOrigin.current;
+          if (origin.owner !== owner || origin.revision !== revision || origin.courseId !== homework.courseId ||
+              origin.homeworkId !== homework.id || callbacks.current.canRestoreDraft?.(draft) === false) {
+            setPrepareError('這份草稿交接已失效，請返回助理重新帶入。');
+            setPreparing(false);
+            return;
+          }
           draftToRestore.current = null;
           setContent(draft.content);
           setFiles(draft.files.map((file) => ({ id: crypto.randomUUID(), file, status: 'ready' })));
           setDraftRecovered(true);
           setAwaitingDraftRecovery(false);
+          callbacks.current.onDraftRestored?.(draft);
         }
         setPrepareError('');
         setPreparing(false);
       },
       (reason) => {
-        if (!current) return;
+        if (!sameScope()) return;
         if (connectionChanged(reason)) {
           callbacks.current.onConnectionChanged(reason);
           return;
@@ -280,7 +316,7 @@ export function TronClassAssignment({
     return () => {
       current = false;
     };
-  }, [client, homework.courseId, homework.id, revision, prepareEpoch]);
+  }, [client, owner, homework.courseId, homework.id, revision, prepareEpoch]);
 
   function rememberLocalDraft(nextContent: string, nextFiles: Attachment[]) {
     if (prepareOnly) return;
@@ -358,6 +394,23 @@ export function TronClassAssignment({
     setError('');
     setConfirmed(false);
     setPhase('preview');
+  }
+
+  function continueDraft() {
+    if (!prepareOnly || !onContinueDraft || continueDraftDisabled || working || preparing ||
+        prepareError || !restored || awaitingDraftRecovery || !alive.current) return;
+    const issue = validatePayload();
+    if (issue) {
+      setError(issue);
+      return;
+    }
+    try {
+      onContinueDraft({ courseId: homework.courseId, homeworkId: homework.id, content,
+        files: files.map(({ file }) => file) });
+      setError('');
+    } catch {
+      setError('目前無法帶入草稿，文字與附件仍保留。請再試一次。');
+    }
   }
 
   function acceptResult(value: TronClassSubmissionResult, expected: Readonly<OperationScope>) {
@@ -673,7 +726,7 @@ export function TronClassAssignment({
             {displayTitle}
           </h2>
         </div>
-        <button className={styles.textButton} disabled={working} onClick={onClose}>
+        <button className={styles.textButton} disabled={working || (prepareOnly && continueDraftDisabled)} onClick={onClose}>
           {prepareOnly ? '關閉作業準備' : '返回作業清單'}
         </button>
       </div>
@@ -740,7 +793,9 @@ export function TronClassAssignment({
           <p>{preparation?.blockedReason || (limits.confirmed
             ? '目前無法確認這份作業是否接受直接繳交。'
             : '尚未確認這份作業的繳交規則。')}</p>
-          <p>可以先整理內容與附件，再開啟原作業完成繳交。</p>
+          <p>{prepareOnly && onContinueDraft
+            ? '整理完成後，選擇「帶著草稿繼續處理」前往 nuni 作業頁。'
+            : '可以先整理內容與附件，再開啟原作業完成繳交。'}</p>
         </div>
       )}
       {previous && !completed && (
@@ -796,7 +851,7 @@ export function TronClassAssignment({
         <>
           {phase === 'editing' ? (
             <div className={styles.form}>
-              {limits.confirmed && <p className={styles.muted}>
+              {limits.confirmed && !(prepareOnly && onContinueDraft) && <p className={styles.muted}>
                 {!submissionAllowed ? '目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。' : limits.allowsText
                   ? canAddAttachments ? '目前可在 nuni 以文字與附件繳交。' : '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
                   : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。' : 'nuni 目前未開放這份作業的繳交方式。'}
@@ -806,7 +861,7 @@ export function TronClassAssignment({
                 <textarea
                   id={`${fieldId}-answer`}
                   value={content}
-                  disabled={awaitingDraftRecovery}
+                  disabled={awaitingDraftRecovery || (prepareOnly && continueDraftDisabled)}
                   maxLength={20000}
                   rows={9}
                   placeholder="在這裡整理要繳交的內容…"
@@ -824,7 +879,7 @@ export function TronClassAssignment({
                   id={`${fieldId}-attachments`}
                   type="file"
                   multiple
-                  disabled={awaitingDraftRecovery || !canAddAttachments}
+                  disabled={awaitingDraftRecovery || !canAddAttachments || (prepareOnly && continueDraftDisabled)}
                   accept={limits.contentTypes.length ? limits.contentTypes.join(',') : undefined}
                   onChange={(event) => {
                     addFiles(event.target.files);
@@ -880,6 +935,7 @@ export function TronClassAssignment({
                     <button
                       className={styles.textButton}
                       aria-label={`移除 ${item.file.name}`}
+                      disabled={prepareOnly && continueDraftDisabled}
                       onClick={() => {
                         operation.current = null;
                         const remaining = files.filter((file) => file.id !== item.id)
@@ -895,7 +951,7 @@ export function TronClassAssignment({
               ))}
             </ul>
           )}
-          {phase === 'preview' && (
+          {phase === 'preview' && (!prepareOnly || !onContinueDraft) && (
             <label className={styles.confirm}>
               <input
                 type="checkbox"
@@ -914,6 +970,12 @@ export function TronClassAssignment({
             返回作業清單會保留本頁的文字與附件。離開或重新整理本頁會清除草稿。
           </p>}
           <div className={styles.actions}>
+            {prepareOnly && onContinueDraft && <button className="btn primary"
+              disabled={continueDraftDisabled || working || preparing || !!prepareError || !restored ||
+                awaitingDraftRecovery || (!content.trim() && !files.length)}
+              onClick={continueDraft}>
+              帶著草稿繼續處理
+            </button>}
             {phase === 'editing' && !prepareOnly && <button className="btn"
               disabled={working || awaitingDraftRecovery || (!content && !files.length)}
               onClick={() => {
@@ -926,12 +988,13 @@ export function TronClassAssignment({
                 setCopyMessage('已清除本頁草稿。');
               }}>丟棄本頁草稿</button>}
             {phase === 'editing' ? (
-              <button className="btn primary" disabled={!restored || awaitingDraftRecovery} onClick={preview}>
+              <button className={prepareOnly && onContinueDraft ? 'btn' : 'btn primary'}
+                disabled={!restored || awaitingDraftRecovery || (prepareOnly && continueDraftDisabled)} onClick={preview}>
                 預覽繳交內容
               </button>
             ) : (
               <>
-                <button
+                {(!prepareOnly || !onContinueDraft) && <button
                   className="btn primary"
                   disabled={prepareOnly || working || !confirmed || !submissionAllowed || preparing}
                   onClick={() => void submit()}
@@ -941,8 +1004,8 @@ export function TronClassAssignment({
                     : phase === 'submitting'
                       ? '正在繳交…'
                       : '確認送出到 TronClass'}
-                </button>
-                <button className="btn" disabled={working} onClick={() => setPhase('editing')}>
+                </button>}
+                <button className="btn" disabled={working || (prepareOnly && continueDraftDisabled)} onClick={() => setPhase('editing')}>
                   返回編輯
                 </button>
               </>
