@@ -8,13 +8,13 @@ import { RELAY_TARGET_HEADER, type FetchLike } from './puEdgeRelay';
 import { createTronClassAttendanceTransport, type TronClassAttendanceRequest } from './tronClassAttendanceTransport';
 
 const ORIGIN = 'https://tronclass.pu.edu.tw';
-const path = '/api/timetable_rollcalls?course_ids=101&rollcall_date=2026-12-11';
-const read: TronClassAttendanceRequest = { method: 'GET', path };
+const schoolPath = '/api/timetable_rollcalls?course_ids=101&rollcall_date=2026-12-11';
+const read: TronClassAttendanceRequest = { method: 'GET', schoolPath };
 const number: TronClassAttendanceRequest = {
-  method: 'PUT', path: '/api/rollcall/202/answer_number_rollcall', body: { numberCode: '0123' },
+  method: 'PUT', schoolPath: '/api/rollcall/202/answer_number_rollcall', body: { numberCode: '0123' },
 };
 const self: TronClassAttendanceRequest = {
-  method: 'PUT', path: '/api/rollcall/202/answer_self_registration_rollcall', body: {},
+  method: 'PUT', schoolPath: '/api/rollcall/202/answer_self_registration_rollcall', body: {},
 };
 const binding: TronClassBoundSession = {
   schoolId: 'pu', revision: 'a'.repeat(32), account: '410000001', userId: 303, userName: null,
@@ -42,7 +42,7 @@ describe('fixed school attendance requests', () => {
   it('reads the exact course and date with server-owned school cookies', async () => {
     const f = fixture();
     expect(await f.request(binding, read)).toEqual({ rollcalls: [] });
-    expect(f.fetch).toHaveBeenCalledExactlyOnceWith(`${ORIGIN}${path}`, expect.objectContaining({
+    expect(f.fetch).toHaveBeenCalledExactlyOnceWith(`${ORIGIN}${schoolPath}`, expect.objectContaining({
       method: 'GET', redirect: 'manual', cache: 'no-store', credentials: 'omit', signal: expect.any(AbortSignal),
     }));
     const options = f.fetch.mock.calls[0][1]!;
@@ -55,13 +55,13 @@ describe('fixed school attendance requests', () => {
     expect(options.body).toBeUndefined();
   });
 
-  it.each([number, self])('sends exactly one $path PUT without automatic retries', async input => {
+  it.each([number, self])('sends exactly one $schoolPath PUT without automatic retries', async input => {
     const f = fixture();
     f.fetch.mockResolvedValue(json({ accepted: true }));
     expect(await f.request(binding, input)).toEqual({ accepted: true });
     expect(f.fetch).toHaveBeenCalledOnce();
     const [url, init] = f.fetch.mock.calls[0];
-    expect(url).toBe(`${ORIGIN}${input.path}`);
+    expect(url).toBe(`${ORIGIN}${input.schoolPath}`);
     expect(init?.method).toBe('PUT');
     expect(init?.body).toBe(JSON.stringify(input.body));
     expect(new Headers(init?.headers).get('x-xsrf-token')).toBe('synthetic-xsrf');
@@ -78,16 +78,16 @@ describe('fixed school attendance requests', () => {
   it('only reads history belonging to the bound student', async () => {
     const f = fixture();
     const ownPath = '/api/course/101/student/303/rollcalls?page=2&page_size=50';
-    await f.request(binding, { method: 'GET', path: ownPath });
+    await f.request(binding, { method: 'GET', schoolPath: ownPath });
     expect(f.fetch).toHaveBeenCalledWith(`${ORIGIN}${ownPath}`, expect.any(Object));
     f.fetch.mockClear();
-    await expect(f.request(binding, { method: 'GET', path: ownPath.replace('/303/', '/304/') }))
+    await expect(f.request(binding, { method: 'GET', schoolPath: ownPath.replace('/303/', '/304/') }))
       .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
     expect(f.fetch).not.toHaveBeenCalled();
   });
 
   it.each([
-    `${ORIGIN}${path}`, `//other.invalid${path}`, `${path}&student_id=304`, `${path}#fragment`,
+    `${ORIGIN}${schoolPath}`, `//other.invalid${schoolPath}`, `${schoolPath}&student_id=304`, `${schoolPath}#fragment`,
     '/api/timetable_rollcalls?course_ids=101,102&rollcall_date=2026-12-11',
     '/api/timetable_rollcalls?rollcall_date=2026-12-11&course_ids=101',
     '/api/timetable_rollcalls?course_ids=01&rollcall_date=2026-12-11',
@@ -100,13 +100,15 @@ describe('fixed school attendance requests', () => {
     '/api/profile', '/api/rollcall/202/answer_number_rollcall',
   ])('rejects an unapproved read path before any network request: %s', async invalidPath => {
     const f = fixture();
-    await expect(f.request(binding, { method: 'GET', path: invalidPath })).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    await expect(f.request(binding, { method: 'GET', schoolPath: invalidPath })).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
     expect(f.fetch).not.toHaveBeenCalled();
   });
 
   it.each([
     { ...number, method: 'POST' },
-    { ...number, path: '/api/rollcall/202/answer_number_rollcall?course_id=101' },
+    { ...number, schoolPath: '/api/rollcall/202/answer_number_rollcall?course_id=101' },
+    { ...number, path: number.schoolPath },
+    { method: 'GET', path: schoolPath },
     { ...number, body: { numberCode: 1234 } },
     { ...number, body: { numberCode: '123' } },
     { ...number, body: { numberCode: '12345' } },
@@ -172,7 +174,7 @@ describe('bounded and sanitized school responses', () => {
     }
   });
 
-  it.each([
+  it.each<Record<string, string>>([
     { 'Content-Type': 'text/html' },
     { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
     { 'Content-Type': 'application/json', 'Content-Length': String(1024 * 1024 + 1) },
@@ -301,7 +303,7 @@ describe('production direct socket bounds', () => {
     expect(await pending).toEqual({ accepted: true });
     expect(f.start).toHaveBeenCalledOnce();
     expect(f.start).toHaveBeenCalledWith(expect.objectContaining({ hostname: 'tronclass.pu.edu.tw', family: 4,
-      method: 'PUT', path: number.path, headers: expect.objectContaining({ 'content-length': '21' }),
+      method: 'PUT', path: number.schoolPath, headers: expect.objectContaining({ 'content-length': '21' }),
     }), expect.any(Function));
     expect(f.request.write).toHaveBeenCalledExactlyOnceWith('{"numberCode":"0123"}');
     expect(f.request.end).toHaveBeenCalledOnce();
@@ -375,7 +377,7 @@ describe('configured campus relay', () => {
     expect(await createTronClassAttendanceTransport()(binding, number)).toEqual({ accepted: true });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(target, expect.objectContaining({ method: 'PUT', redirect: 'manual' }));
     const options = fetch.mock.calls[0][1]!;
-    expect(new Headers(options.headers).get(RELAY_TARGET_HEADER)).toBe(`${ORIGIN}${number.path}`);
+    expect(new Headers(options.headers).get(RELAY_TARGET_HEADER)).toBe(`${ORIGIN}${number.schoolPath}`);
     expect(new TextDecoder().decode(options.body as ArrayBuffer)).toBe('{"numberCode":"0123"}');
     const logged = JSON.stringify(log.mock.calls);
     expect(logged).not.toContain('0123');

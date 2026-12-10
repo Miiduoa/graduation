@@ -129,7 +129,7 @@ describe('read and check in service', () => {
     const result = await f.service.read(OWNER, scope);
     expect(result).toMatchObject({ source: 'tronclass', schoolId: 'pu', ...scope, sessions: [expect.objectContaining({ canCheckIn: true })] });
     expect(f.transport).toHaveBeenCalledWith(expect.objectContaining({ userId: 303 }), {
-      method: 'GET', path: '/api/timetable_rollcalls?course_ids=101&rollcall_date=2026-12-11',
+      method: 'GET', schoolPath: '/api/timetable_rollcalls?course_ids=101&rollcall_date=2026-12-11',
     }, expect.any(AbortSignal));
     expect(f.puts()).toHaveLength(0);
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
@@ -139,7 +139,7 @@ describe('read and check in service', () => {
     const f = fixture();
     const result = await f.service.checkIn(OWNER, input);
     expect(f.puts()).toHaveLength(1);
-    expect(f.puts()[0][1]).toEqual({ method: 'PUT', path: '/api/rollcall/202/answer_number_rollcall', body: { numberCode: '0123' } });
+    expect(f.puts()[0][1]).toEqual({ method: 'PUT', schoolPath: '/api/rollcall/202/answer_number_rollcall', body: { numberCode: '0123' } });
     expect(f.transport.mock.calls.map(([, request]) => request.method)).toEqual(['GET', 'PUT', 'GET']);
     expect(result).toMatchObject({ ...scope, rollcallId: 202, outcome: 'confirmed', snapshot: { sessions: [expect.objectContaining({ status: 'present' })] } });
     expect(JSON.stringify(result)).not.toContain('0123');
@@ -156,7 +156,7 @@ describe('read and check in service', () => {
     expect(await f.service.checkIn(OWNER, {
       ...scope, rollcallId: 202, method: 'self_registration', confirmed: true,
     })).toMatchObject({ outcome: 'confirmed' });
-    expect(f.puts()[0][1]).toEqual({ method: 'PUT', path: '/api/rollcall/202/answer_self_registration_rollcall', body: {} });
+    expect(f.puts()[0][1]).toEqual({ method: 'PUT', schoolPath: '/api/rollcall/202/answer_self_registration_rollcall', body: {} });
   });
 
   it.each(['123', '12345', '１２３４', '12a4', 1234, null, undefined])('rejects invalid number input %j before contacting school', async numberCode => {
@@ -292,11 +292,11 @@ describe('read and check in service', () => {
     const f = fixture();
     f.deps.now = () => Date.parse('2026-12-10T17:30:00Z');
     f.changeBinding({ expiresAt: '2026-12-12T00:00:00.000Z' });
-    f.transport.mockImplementation(async (_binding, request) => request.path.endsWith('2026-12-10') ? envelope() : present());
+    f.transport.mockImplementation(async (_binding, request) => request.schoolPath.endsWith('2026-12-10') ? envelope() : present());
     const service = createTronClassAttendanceService(f.deps);
     const result = await service.read(OWNER, scope);
     expect(result.sessions).toEqual([expect.objectContaining({ status: 'unknown', canCheckIn: false })]);
-    expect(f.transport.mock.calls.map(([, request]) => request.path)).toEqual([
+    expect(f.transport.mock.calls.map(([, request]) => request.schoolPath)).toEqual([
       '/api/timetable_rollcalls?course_ids=101&rollcall_date=2026-12-10',
       '/api/timetable_rollcalls?course_ids=101&rollcall_date=2026-12-11',
     ]);

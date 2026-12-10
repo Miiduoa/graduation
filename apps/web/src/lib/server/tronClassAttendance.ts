@@ -175,7 +175,7 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
       for (const day of days) {
         await check();
         const value = await wait(transport(binding, { method: 'GET',
-          path: `/api/timetable_rollcalls?course_ids=${input.courseId}&rollcall_date=${day}` }, controller.signal));
+          schoolPath: `/api/timetable_rollcalls?course_ids=${input.courseId}&rollcall_date=${day}` }, controller.signal));
         await check();
         for (const session of normalizeTronClassAttendance(value, input, binding.userId, now())) {
           const previous = sessions.get(session.id);
@@ -222,7 +222,7 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
       let writeError: unknown;
       try {
         await wait(transport(binding, { method: 'PUT',
-          path: `/api/rollcall/${answer.rollcallId}/${answer.method === 'number' ? 'answer_number_rollcall' : 'answer_self_registration_rollcall'}`,
+          schoolPath: `/api/rollcall/${answer.rollcallId}/${answer.method === 'number' ? 'answer_number_rollcall' : 'answer_self_registration_rollcall'}`,
           body: answer.method === 'number' ? { numberCode: answer.numberCode } : {} }, controller.signal));
       } catch (error) { writeError = error; }
       // One dispatch only. Even after a lost response, query the same person's source record.

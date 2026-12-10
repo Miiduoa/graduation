@@ -41,8 +41,8 @@ describe('account-scoped attendance decoder', () => {
 
   it.each([
     { number_code: '0123' }, { student_id: 404 }, { cookies: {} }, { courseId: 999 },
-    { title: '' }, { method: ['number'] }, { method: { toString: () => 'number' } },
-    { status: ['pending'] }, { status: { toString: () => 'pending' } }, { status: 'invented' },
+    { title: '' }, { method: ['number'] }, { method: { toString: (): string => 'number' } },
+    { status: ['pending'] }, { status: { toString: (): string => 'pending' } }, { status: 'invented' },
     { endsAt: '2026-02-30T04:00:00.000Z' }, { startedAt: undefined }, { blockedReason: undefined },
   ])('rejects private fields and invalid session types %j', changes => {
     expect(parseTronClassAttendanceSnapshot(withRow(changes), scope)).toBeNull();

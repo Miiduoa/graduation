@@ -26,7 +26,8 @@ const CODES: Record<string, number> = {
 
 export type TronClassAttendanceRequest = {
   method: 'GET' | 'PUT';
-  path: string;
+  /** School-origin API path, never a nuni navigation or application route. */
+  schoolPath: string;
   body?: Record<string, unknown>;
 };
 
@@ -44,34 +45,34 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 /** Only paths observed in the school's own attendance client are accepted. */
-function checkedRequest(input: TronClassAttendanceRequest, userId?: number): { path: string; method: 'GET' | 'PUT'; body?: string } {
-  if (!record(input) || Object.keys(input).some(key => !['method', 'path', 'body'].includes(key)) ||
-      typeof input.path !== 'string' || input.path.length > 200) invalid();
+function checkedRequest(input: TronClassAttendanceRequest, userId?: number): { schoolPath: string; method: 'GET' | 'PUT'; body?: string } {
+  if (!record(input) || Object.keys(input).some(key => !['method', 'schoolPath', 'body'].includes(key)) ||
+      typeof input.schoolPath !== 'string' || input.schoolPath.length > 200) invalid();
   if (input.method === 'GET') {
     if (input.body !== undefined) invalid();
-    const timetable = TIMETABLE.exec(input.path);
+    const timetable = TIMETABLE.exec(input.schoolPath);
     if (timetable) {
       if (!positiveId(Number(timetable[1]))) invalid();
       const instant = Date.parse(`${timetable[2]}T00:00:00.000Z`);
       if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 10) !== timetable[2]) invalid();
     } else {
-      const history = HISTORY.exec(input.path);
+      const history = HISTORY.exec(input.schoolPath);
       if (!history || !history.slice(1).every(value => positiveId(Number(value))) ||
           (userId !== undefined && Number(history[2]) !== userId)) invalid();
     }
-    return { method: 'GET', path: input.path };
+    return { method: 'GET', schoolPath: input.schoolPath };
   }
   if (input.method !== 'PUT') invalid();
-  const answer = ANSWER.exec(input.path);
+  const answer = ANSWER.exec(input.schoolPath);
   if (!answer || !positiveId(Number(answer[1])) || !record(input.body)) invalid();
   const keys = Object.keys(input.body);
   if (answer[2] === 'self_registration') {
     if (keys.length !== 0) invalid();
-    return { method: 'PUT', path: input.path, body: '{}' };
+    return { method: 'PUT', schoolPath: input.schoolPath, body: '{}' };
   }
   if (keys.length !== 1 || keys[0] !== 'numberCode' || typeof input.body.numberCode !== 'string' ||
       !/^\d{4}$/.test(input.body.numberCode)) invalid();
-  return { method: 'PUT', path: input.path, body: JSON.stringify({ numberCode: input.body.numberCode }) };
+  return { method: 'PUT', schoolPath: input.schoolPath, body: JSON.stringify({ numberCode: input.body.numberCode }) };
 }
 
 function expectedLength(headers: Headers): number | null {
@@ -102,7 +103,7 @@ function boundedDirectFetch(): FetchLike {
         if (typeof init.body !== 'string' || Buffer.byteLength(init.body, 'utf8') > 128) invalid();
         try { body = JSON.parse(init.body); } catch { invalid(); }
       }
-      checked = checkedRequest({ method: init.method as 'GET' | 'PUT', path: target.pathname + target.search,
+      checked = checkedRequest({ method: init.method as 'GET' | 'PUT', schoolPath: target.pathname + target.search,
         ...(body === undefined ? {} : { body: body as Record<string, unknown> }) });
     } catch { reject(error('TRONCLASS_INVALID_INPUT')); return; }
     if (init.signal?.aborted) { reject(timeout()); return; }
@@ -124,7 +125,7 @@ function boundedDirectFetch(): FetchLike {
       new Headers(init.headers).forEach((value, key) => { headers[key] = value; });
       if (checked.body !== undefined) headers['content-length'] = String(Buffer.byteLength(checked.body, 'utf8'));
       request = https.request({ protocol: 'https:', hostname: 'tronclass.pu.edu.tw', servername: 'tronclass.pu.edu.tw',
-        family: 4, method: checked.method, path: checked.path, headers }, (upstream: IncomingMessage) => {
+        family: 4, method: checked.method, path: checked.schoolPath, headers }, (upstream: IncomingMessage) => {
         upstream.on('error', () => finish(unavailable()));
         upstream.on('aborted', () => finish(unavailable()));
         upstream.on('close', () => { if (!settled) finish(unavailable()); });
@@ -213,8 +214,8 @@ export function createTronClassAttendanceTransport(options: { fetch?: FetchLike 
         headers.delete('Content-Type');
         headers.delete('X-XSRF-TOKEN');
       }
-      const url = `${ORIGIN}${checked.path}`;
-      response = await wait(Promise.resolve().then(() => {
+      const url = `${ORIGIN}${checked.schoolPath}`;
+      response = await wait<Response>(Promise.resolve().then(() => {
         active();
         return fetchSchool(url, { method: checked.method, redirect: 'manual', cache: 'no-store', credentials: 'omit',
           signal: controller.signal, headers, ...(checked.body === undefined ? {} : { body: checked.body }) });

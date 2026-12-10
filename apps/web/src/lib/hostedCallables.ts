@@ -26,6 +26,9 @@ export const HOSTED_WEB_CALLABLES = [
   'getMyTronClassLms',
   'clearPuCampusSessions',
   'ensureCampusStoryBinding',
+  'listCourseVerifications',
+  'decideCourseVerification',
+  'listTeacherAppeals',
 ] as const;
 
 export const LEAVE_WEB_CALLABLES = [
