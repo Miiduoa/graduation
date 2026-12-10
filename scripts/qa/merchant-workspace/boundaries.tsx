@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+export { resolveBrowseQuerySchoolId } from '../../../apps/web/src/components/SelectedSchoolProvider.tsx';
 import { NuniError } from '../../../packages/shared/src/nuni';
 import type { NuniMerchantWorkspaceDetail } from '../../../packages/shared/src/nuniMerchantOperations';
 import type {

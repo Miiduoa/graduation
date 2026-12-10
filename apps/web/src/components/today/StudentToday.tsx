@@ -135,6 +135,7 @@ export function StudentToday(props: Props) {
   // offer setup after both sources have settled, without displacing known work.
   const showSignedInSetup =
     !props.unsigned &&
+    !props.schoolTimetable &&
     (!props.refreshing || props.courseDataResolved === true) &&
     !props.todosError &&
     props.classes.length === 0 &&
@@ -172,7 +173,7 @@ export function StudentToday(props: Props) {
     buildCampusNavigationSearch(new URL(props.timetableHref, 'https://campus.local').searchParams);
 
   const heroFocus = focus.kind === 'none' ? null : focus;
-  const signedInWithoutFocus = !heroFocus && !props.unsigned && !props.unplacedCount;
+  const signedInWithoutFocus = !heroFocus && !props.unsigned && !props.unplacedCount && !props.schoolTimetable;
   // Until every source has answered once, the card holds its place with a
   // plain "still checking" line instead of a summary that could be wrong.
   const confirming =
@@ -213,6 +214,7 @@ export function StudentToday(props: Props) {
         />
       )}
       <TodayClassList
+        schoolTimetable={props.schoolTimetable}
         showTimetableLink={!props.nextDay}
         unplacedCount={props.unplacedCount ?? 0}
         classes={classes}
@@ -276,7 +278,6 @@ export function StudentToday(props: Props) {
           {props.assistant}
         </TodayAssistantContext.Provider>
       </div>
-      {props.schoolTimetable}
       {showWelcome && (
         <div data-testid={showSignedInSetup ? 'next-action' : undefined}>
           <TodayWelcome
@@ -453,6 +454,7 @@ function TodayStatus({
 }
 
 function TodayClassList({
+  schoolTimetable,
   showTimetableLink,
   unplacedCount,
   classes,
@@ -464,6 +466,7 @@ function TodayClassList({
   timetableHref,
   timetableSchoolId,
 }: {
+  schoolTimetable?: ReactNode;
   showTimetableLink: boolean;
   unplacedCount: number;
   classes: TodayClass[];
@@ -476,6 +479,8 @@ function TodayClassList({
   timetableHref: string;
   timetableSchoolId?: string | null;
 }) {
+  // Free-form school times stay as supplied; they do not establish today's meetings.
+  const schoolOnly = !!schoolTimetable && (status !== 'ready' || classes.length === 0);
   return (
     <section
       className={styles.section}
@@ -485,7 +490,7 @@ function TodayClassList({
     >
       <div className={styles.sectionHeading}>
         <h2 id="today-class-title" className={styles.sectionTitle}>
-          {TODAY_FLOW_CLASS_TITLE}
+          {schoolOnly ? '課表' : TODAY_FLOW_CLASS_TITLE}
         </h2>
         {status === 'ready' && showTimetableLink && (
           <Link className={styles.sectionLink} href={timetableHref}>
@@ -493,7 +498,7 @@ function TodayClassList({
           </Link>
         )}
       </div>
-      {status === 'loading' ? (
+      {schoolOnly ? schoolTimetable : status === 'loading' ? (
         <SkeletonRows count={2} />
       ) : status === 'error' ? (
         <div className={styles.stateRow}>
@@ -531,8 +536,20 @@ function TodayClassList({
           timetableSchoolId={timetableSchoolId}
         />
       )}
+      {schoolOnly && status === 'error' && (
+        <div className={styles.stateRow}>
+          <p role="alert">個人課表暫時無法讀取。</p>
+          <button type="button" className={styles.retry} onClick={onRetry}>重新讀取個人課表</button>
+        </div>
+      )}
       {status === 'ready' && unplacedCount > 0 && (
         <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
+      )}
+      {schoolTimetable && !schoolOnly && (
+        <details>
+          <summary>本學期課程</summary>
+          {schoolTimetable}
+        </details>
       )}
     </section>
   );

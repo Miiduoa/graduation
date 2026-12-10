@@ -213,6 +213,8 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(props.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
   expect(props.schoolId).toBe('pu');
   expect(props.onSessionInvalidated).toBeTypeOf('function');
+  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].schoolCoursework).toMatchObject({ source: 'tronclass',
+    tasks: [{ id: '51', courseId: '12', href: '/classroom/school/12?campus=pu&homework=51' }], loading: false });
   act(() => props.onSessionInvalidated?.());
   expect(state.refresh).toHaveBeenCalledTimes(1);
   state.session = null;

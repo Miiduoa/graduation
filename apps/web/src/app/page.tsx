@@ -159,6 +159,9 @@ export default function HomePage() {
       context={platformSession.context}
       accountId={platformSession.accountId}
       tasks={rows.nuni?.data?.tasks ?? []}
+      schoolCoursework={schoolCourseworkCampusId ? { source: 'tronclass', tasks: rows.tronclass?.data?.tasks ?? [],
+        loading: !rows.tronclass || rows.tronclass.loading,
+        error: rows.tronclass?.error || rows.tronclass?.data?.tasksError || undefined } : undefined}
       now={now}
       loading={!rows.nuni || rows.nuni.loading}
       error={rows.nuni?.error ?? undefined}
@@ -264,7 +267,7 @@ export default function HomePage() {
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <TronClassTimetable /> : null}
+            ? <TronClassTimetable embedded /> : null}
           now={now}
           updatedAt={updatedAt}
           signedIn={signedIn}

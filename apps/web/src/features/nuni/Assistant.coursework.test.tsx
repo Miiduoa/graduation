@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { Assistant, Conversation } from './Assistant';
 import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
+import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 
 const state = vi.hoisted(() => ({ accountId: 'alice', context: 'a'.repeat(43), schoolId: 'pu' }));
 vi.mock('./Session', () => ({
@@ -85,6 +86,99 @@ function InlineAssistant() {
   return <Conversation context={state.context} accountId={state.accountId} schoolId={state.schoolId}
     cloudEnabled={false} inlineDraft={{ text, setText }} />;
 }
+
+it('keeps a school source link through a location follow-up, without a nuni plan, and retires it when the binding changes', async () => {
+  const source = { source: 'tronclass' as const, schoolId: 'pu' as const, revision: 'a'.repeat(32),
+    workspaceId: '12', taskId: '51', kind: 'assignment' as const, title: '校方期末報告', courseTitle: '資料庫' };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValueOnce({ kind: 'personal',
+    content: '校方期末報告今天截止。', serviceIds: ['classroom'], sourceCoursework: source,
+    courseworkSources: [source], courseworkTargets: [],
+    schoolCoursework: { revision: source.revision, grantVersion: 'b'.repeat(32), fetchedAt: new Date().toISOString() },
+  });
+  render(<InlineAssistant />);
+  const send = async (text: string) => {
+    fireEvent.change(await screen.findByLabelText('問題'), { target: { value: text } });
+    fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  };
+  await send('我有哪些未交作業？');
+  expect((await screen.findByRole('link', { name: '查看作業 · 校方期末報告' })).getAttribute('href'))
+    .toBe('/classroom/school/12?campus=pu&homework=51');
+  expect(screen.queryByRole('button', { name: /安排30分鐘/ })).toBeNull();
+  await send('那這份要去哪裡交？');
+  await screen.findByText(/的「校方期末報告」，就能查看/);
+  expect(screen.getAllByRole('link', { name: '查看作業 · 校方期末報告' })).toHaveLength(2);
+  expect(fetch).not.toHaveBeenCalled();
+  await send('幫這份作業找半小時');
+  const unsupported = await screen.findByText('這份學校作業目前還不能直接建立準備安排。你可以先查看作業，或在行事曆新增讀書時段。');
+  expect(within(unsupported.closest('article')!).getByRole('link', { name: '查看作業 · 校方期末報告' }).getAttribute('href'))
+    .toBe('/classroom/school/12?campus=pu&homework=51');
+  expect(within(unsupported.closest('article')!).getByRole('link', { name: '開啟個人行事曆' })).toBeTruthy();
+  expect(fetch).not.toHaveBeenCalled();
+  act(() => invalidateTronClassSnapshot({ kind: 'platform', accountId: state.accountId,
+    context: state.context, schoolId: 'pu' }));
+  expect(screen.queryByText('校方期末報告今天截止。')).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業 · 校方期末報告' })).toBeNull();
+  await send('幫這份作業找半小時');
+  await screen.findByText('請先查詢未交作業，或從剛才的作業清單選擇一份，再幫你找 30 分鐘的準備空堂。');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('does not silently choose the only nuni planning target when the prior answer also contained school work', async () => {
+  const school = { source: 'tronclass' as const, schoolId: 'pu' as const, revision: 'a'.repeat(32),
+    workspaceId: '12', taskId: '51', kind: 'assignment' as const, title: '校方期末報告', courseTitle: '校方課程' };
+  const nuni = { ...target, workspaceId: 'cw_11111111-1111-4111-8111-111111111111' };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValueOnce({ kind: 'personal',
+    content: '兩個課程來源各有一份作業。', serviceIds: ['classroom'], courseworkSources: [school, nuni],
+    courseworkTargets: [nuni], schoolCoursework: { revision: school.revision,
+      grantVersion: 'b'.repeat(32), fetchedAt: new Date().toISOString() } });
+  render(<InlineAssistant />);
+  const send = async (value: string) => {
+    fireEvent.change(await screen.findByLabelText('問題'), { target: { value } });
+    fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  };
+  await send('我有哪些未交作業？');
+  await screen.findByText('兩個課程來源各有一份作業。');
+  await send('幫這份作業找半小時');
+  const choose = await screen.findByText('請先選擇要處理的作業。學校作業可先開啟查看，或在行事曆新增讀書時段。');
+  expect(within(choose.closest('article')!).getByRole('link', { name: '查看作業 · 校方期末報告' })).toBeTruthy();
+  expect(within(choose.closest('article')!).getByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' })).toBeTruthy();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('ignores a delayed school summary after connection invalidation', async () => {
+  let finish!: (value: Awaited<ReturnType<typeof answerAssistantPersonalQuestion>>) => void;
+  vi.mocked(answerAssistantPersonalQuestion).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<InlineAssistant />);
+  fireEvent.change(await screen.findByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+  fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  act(() => invalidateTronClassSnapshot({ kind: 'platform', accountId: state.accountId,
+    context: state.context, schoolId: 'pu' }));
+  await act(async () => finish({ kind: 'personal', content: '舊綁定的私密作業', serviceIds: [] }));
+  expect(screen.queryByText('舊綁定的私密作業')).toBeNull();
+});
+
+it('retires earlier school links when the next generic read cannot verify its grant or connection', async () => {
+  const source = { source: 'tronclass' as const, schoolId: 'pu' as const, revision: 'a'.repeat(32),
+    workspaceId: '12', taskId: '51', kind: 'assignment' as const, title: '校方期末報告', courseTitle: '資料庫' };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValueOnce({ kind: 'personal',
+    content: '校方期末報告尚未繳交。', serviceIds: ['classroom'], sourceCoursework: source,
+    schoolCoursework: { revision: source.revision, grantVersion: 'b'.repeat(32), fetchedAt: new Date().toISOString() },
+  }).mockResolvedValueOnce({ kind: 'personal', content: '學校課程權限尚未確認。', serviceIds: ['classroom'],
+    schoolCourseworkUnavailable: true });
+  render(<InlineAssistant />);
+  const ask = async () => {
+    fireEvent.change(await screen.findByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+    fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  };
+  await ask();
+  await screen.findByRole('link', { name: '查看作業 · 校方期末報告' });
+  await ask();
+  await screen.findByText('學校課程權限尚未確認。');
+  expect(screen.queryByRole('link', { name: '查看作業 · 校方期末報告' })).toBeNull();
+  expect(screen.queryByText('校方期末報告尚未繳交。')).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it.each(['standalone', 'inline'])('answers the today priority suggestion in %s without a provider or model consent', async mode => {
   render(mode === 'standalone' ? <Assistant cloudEnabled={false} /> : <InlineAssistant />);

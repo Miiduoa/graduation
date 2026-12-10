@@ -288,7 +288,8 @@ window.fetch = async (input, init) => {
     } : {
       revision, fetchedAt: new Date().toISOString(), partial: tronClassPartial,
       courses: [{ id: 81, name: '合成資料庫課程', code: 'QA-81', teachers: [],
-        semester: '合成學期', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/81' }],
+        semester: '合成學期', status: 'ongoing', courseRole: 'student',
+        href: 'https://tronclass.pu.edu.tw/course/81' }],
       homework: tronClassPartial ? [] : [{ id: 91, courseId: 81, courseName: '合成資料庫課程',
         title: `${state.uid} 的合成校方作業`, deadline: '2028-01-18T15:59:00Z',
         deadlineLabel: '2028/1/18 23:59', submitted: false, description: '明示合成資料',

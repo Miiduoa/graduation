@@ -452,14 +452,12 @@ export function StudyAgenda({
         </>
       )}
       {!reading &&
-        !error &&
-        data &&
-        !shown.some(item => item.source === 'school') &&
+        (data || schoolSnapshot) &&
         (filter === 'all' || filter === 'pending' || filter === 'soon' || filter === 'overdue') && (
           <StudyDeadlineExport
             conflictSources={conflictSources ?? localConflictSources}
-            key={`${membershipKey}:${selectedCourse}:${filter}:${epoch}`}
-            tasks={shown.flatMap(item => item.source === 'nuni' ? [item.task] : [])}
+            key={`${membershipKey}:${schoolSnapshot?.revision ?? 'none'}:${selectedCourse}:${filter}:${epoch}`}
+            tasks={shown}
             partial={partial}
             retry={refreshAgenda}
           />

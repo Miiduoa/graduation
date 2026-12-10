@@ -69,6 +69,7 @@ import {
   calendarCourseDeadlinesOnDate,
   calendarDeadlinesFromLmsTasks,
   calendarDeadlinesFromTronClassSnapshot,
+  calendarTronClassCoverage,
   loadNuniCalendarDeadlines,
   mergeCalendarCourseDeadlines,
   type CalendarDeadlineRead,
@@ -352,48 +353,38 @@ const schoolReadTime = new Intl.DateTimeFormat('zh-TW', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
-function TronClassCalendarSource({ coursework, undated }: {
+function SchoolCourseworkStatus({ coursework, coverage }: {
   coursework: ReturnType<typeof useTronClassCoursework>;
-  undated: number;
+  coverage: ReturnType<typeof calendarTronClassCoverage>;
 }) {
-  const { view, load } = coursework;
+  const { view } = coursework;
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const snapshot = view.snapshot;
   const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
   if (view.phase === 'disabled') return null;
+  const message = view.message === '顯示上次讀取的課務，可重新讀取以更新。' ? '' : view.message;
+  if (!busy && !message && coverage.complete) return null;
   return (
-    <div className={styles.source} role="region" aria-label="靜宜玩課雲期限" aria-busy={busy}>
-      <h3>靜宜玩課雲</h3>
-      {view.connection && <p className={styles.note}>已連接：{view.connection.userName || view.connection.account}
-        {view.connection.userName && view.connection.account ? `（${view.connection.account}）` : ''}</p>}
-      {view.message && <p className={styles.note} role={view.phase === 'error' ? 'alert' : undefined}>{view.message}</p>}
-      {busy && <p role="status">{view.phase === 'checking' ? '正在確認玩課雲連接…' : '正在讀取玩課雲期限…'}</p>}
+    <div role="region" aria-label="學校課務狀態" aria-busy={busy}>
+      {message && <p role={view.phase === 'error' ? 'alert' : 'status'}>{message}</p>}
+      {busy && <p role="status">{view.phase === 'checking' ? '正在確認學校帳號…' : '正在更新學校課務…'}</p>}
       {view.phase === 'ready' && !snapshot && (
-        <p className={styles.note}>尚未讀取玩課雲期限，請按下「讀取玩課雲期限」。首頁或課程頁已讀取的資料，也會在確認同一帳號後顯示。</p>
+        <p role="status">學校課務尚未讀取，請按「更新課務」。</p>
       )}
       {snapshot && <>
-        <p className={styles.note}>來源：靜宜大學玩課雲 · 擷取於{' '}
-          <time dateTime={snapshot.fetchedAt}>{Number.isFinite(readTime) ? schoolReadTime.format(readTime) : '時間待確認'}</time>（台灣時間）
-          · 涵蓋這次回傳的 {snapshot.courses.length} 門課程</p>
-        {(snapshot.partial || snapshot.errors.length > 0) && (
-          <p role="status">玩課雲只讀到部分課程資料，目前無法確認所有校方期限。請重新讀取或前往原始課程核對。</p>
+        {message && Number.isFinite(readTime) && <p>上次更新：{' '}
+          <time dateTime={snapshot.fetchedAt}>{schoolReadTime.format(readTime)}</time></p>}
+        {coverage.incomplete && (
+          <p role="status">部分學校課務尚未取得，請更新課務。</p>
         )}
-        {undated > 0 && <p className={styles.note}>另有 {undated} 份作業的截止日期尚未確認，未列入日期清單；請到玩課雲課程核對。</p>}
-        <p className={styles.note}>以下保留校方作業的繳交狀態；已繳交的作業也會顯示原截止日期。</p>
+        {coverage.unconfirmedCourses > 0 && <p role="status">{coverage.unconfirmedCourses} 門課的修課或授課身分尚未確認。</p>}
+        {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}
       </>}
-      <div className={styles.actions}>
-        {(view.phase === 'ready' || view.phase === 'reading') && view.connection && (
-          <button type="button" className="btn" disabled={busy} onClick={() => void load(true)}>
-            {view.phase === 'reading' ? '正在讀取玩課雲期限…' : snapshot ? '更新玩課雲期限' : '讀取玩課雲期限'}
-          </button>
-        )}
-        {view.phase === 'error' && (
-          <button type="button" className="btn" onClick={() => void load(false)}>重新確認玩課雲連接</button>
-        )}
-        <Link className="btn" href="/tronclass?campus=pu">
-          {view.phase === 'disconnected' ? view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲' : '前往玩課雲課程'}
+      {view.phase === 'disconnected' && (
+        <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
+          {view.reconnect ? '重新登入學校帳號' : '登入學校帳號'}
         </Link>
-      </div>
+      )}
     </div>
   );
 }
@@ -437,9 +428,8 @@ function PersonalCalendarWorkspace({
   const tronClassSnapshot = tronClassEnabled ? tronClass.view.snapshot : null;
   const tronClassDeadlines = useMemo(() =>
     calendarDeadlinesFromTronClassSnapshot(tronClassSnapshot), [tronClassSnapshot]);
-  const tronClassUndated = Math.max(0, (tronClassSnapshot?.homework.length ?? 0) - tronClassDeadlines.length);
-  const tronClassComplete = !tronClassEnabled || !!tronClassSnapshot &&
-    !tronClassSnapshot.partial && tronClassSnapshot.errors.length === 0 && tronClassUndated === 0;
+  const tronClassCoverage = useMemo(() => calendarTronClassCoverage(tronClassSnapshot), [tronClassSnapshot]);
+  const tronClassComplete = !tronClassEnabled || tronClassCoverage.complete;
   const schoolSearch = buildCampusNavigationSearch(
     null,
     scope.schoolId === 'personal' ? null : { id: scope.schoolId },
@@ -479,6 +469,14 @@ function PersonalCalendarWorkspace({
       ? dues
       : null;
   const dueStatus = currentDues?.attempt === dueRetry ? currentDues.status : 'loading';
+  const schoolBusy = tronClassEnabled && (tronClass.view.phase === 'checking' || tronClass.view.phase === 'reading');
+  const deadlinesBusy = dueStatus === 'loading' || schoolBusy;
+  const deadlinesFailed = dueStatus === 'partial' || dueStatus === 'error' ||
+    tronClassEnabled && tronClass.view.phase === 'error';
+  const refreshDeadlines = () => {
+    setDueRetry(value => value + 1);
+    if (tronClassEnabled) void tronClass.load(tronClass.view.phase === 'ready');
+  };
   useEffect(() => {
     if (paused || authLoading || nuniLoading || (!uid && !nuniAccountId)) return;
     let active = true;
@@ -1474,15 +1472,17 @@ function PersonalCalendarWorkspace({
       >
         <div className={styles.heading}>
           <h2 id="calendar-due-title">{CALENDAR_DUE_TITLE}</h2>
-          <Link className="btn" href={todayHref}>
-            回今天看期限
-          </Link>
+          <div className={styles.actions}>
+            {signedIn && <button type="button" className="btn" disabled={deadlinesBusy || paused || authLoading || nuniLoading}
+              onClick={refreshDeadlines}>
+              {deadlinesBusy ? '更新中…' : deadlinesFailed ? '重新讀取期限' : '更新課務'}
+            </button>}
+            <Link className="btn" href={campusServiceHref('/classroom', schoolSearch)}>查看課堂</Link>
+          </div>
         </div>
-        {tronClassEnabled && <TronClassCalendarSource coursework={tronClass}
-          undated={tronClassUndated} />}
+        {tronClassEnabled && <SchoolCourseworkStatus coursework={tronClass} coverage={tronClassCoverage} />}
         {isProvidenceSchoolId(scope.schoolId) && !nuniAccountId && user?.uid && (
-          <p className={styles.note}>此頁目前顯示校園 LMS／匯入的期限；玩課雲期限需以 nuni 帳號連接後讀取。{' '}
-            <Link href="/classroom?campus=pu">查看課程</Link>
+          <p><Link href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">登入學校帳號</Link>{' '}以查看學校課務。
           </p>
         )}
         {!signedIn && !authLoading && !nuniLoading ? (
@@ -1498,11 +1498,8 @@ function PersonalCalendarWorkspace({
                 ? CALENDAR_DUE_LOAD_ERROR
                 : `${currentDues?.unavailable.join('、')}的期限尚未全部載入。`}
             </p>
-            <button type="button" className="btn" onClick={() => setDueRetry((n) => n + 1)}>
-              重新讀取期限
-            </button>
           </>
-        ) : visibleDues.length === 0 && tronClassComplete ? (
+        ) : visibleDues.length === 0 && tronClassComplete && !schoolBusy ? (
           <p className={styles.empty}>
             {selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
             <Link href={todayHref}>回今天</Link>

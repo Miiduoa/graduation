@@ -59,6 +59,15 @@ it('keeps school courses available when the nuni directory fails', async () => {
   await screen.findByRole('alert');
   expect(screen.getByRole('link', { name: /學校資料庫/ })).toBeTruthy();
   expect(screen.getByRole('searchbox')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
+});
+
+it('offers the shared material search for an account with school courses and no nuni courses', async () => {
+  state.list.mockResolvedValue([]);
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /學校資料庫/ });
+  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '先加入你的第一門課' })).toBeNull();
 });
 
 it('removes invalidated school data immediately while retaining the independent nuni directory', async () => {

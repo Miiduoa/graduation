@@ -447,13 +447,13 @@ export function WorkspaceList({
               查看收藏的教材
             </Link>
           </section>
-          {items && items.length > 0 && (
+          {directory.length > 0 && (
             <section className={styles.sidePanel}>
               <div className={styles.sideTitle}>
                 <CampusIcon name="search" size={20} />
                 <h2>找教材</h2>
               </div>
-              <CourseMaterialSearch key={membershipKey} compact context={context} />
+              <CourseMaterialSearch key={membershipKey} compact context={context} schoolCoursework={schoolCoursework?.view} />
             </section>
           )}
           <section className={styles.sidePanel} id="course-entry">

@@ -456,10 +456,30 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
 
 it('shows the school schedule without asking the student to import a first personal timetable', () => {
   view({ timetableStatus: 'empty', lmsUnconnected: true,
-    schoolTimetable: <section aria-label="TronClass 課表">資料庫設計（週二 10:00）</section> });
-  expect(screen.getByRole('region', { name: 'TronClass 課表' }).textContent).toContain('資料庫設計');
+    schoolTimetable: <p>資料庫設計（週二 10:00）</p> });
+  const timetable = within(screen.getByTestId('today-classes'));
+  expect(timetable.getByText('資料庫設計（週二 10:00）')).toBeTruthy();
+  expect(timetable.getByRole('heading', { name: '課表' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'TronClass 課表' })).toBeNull();
+  expect(screen.queryByText('今天沒有排課。')).toBeNull();
   expect(screen.queryByRole('heading', { name: '建立第一份課表' })).toBeNull();
   expect(screen.queryByRole('link', { name: '匯入我的課表' })).toBeNull();
+});
+
+it('does not infer no classes today from an empty personal schedule while school times are unplaced', () => {
+  view({ timetableStatus: 'ready', classes: [], todos: [], schoolTimetable: <p>資料庫設計：上課時間待確認</p> });
+  expect(within(screen.getByTestId('today-classes')).getByText('資料庫設計：上課時間待確認')).toBeTruthy();
+  expect(screen.queryByText('今天沒有排課。')).toBeNull();
+  expect(screen.queryByRole('heading', { name: '今日課表' })).toBeNull();
+});
+
+it('keeps school times visible while allowing an unavailable personal timetable to recover', () => {
+  const retry = vi.fn();
+  view({ timetableStatus: 'error', onRetryTimetable: retry, schoolTimetable: <p>資料庫設計（週二 10:00）</p> });
+  expect(within(screen.getByTestId('today-classes')).getByText('資料庫設計（週二 10:00）')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('個人課表暫時無法讀取');
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取個人課表' }));
+  expect(retry).toHaveBeenCalledTimes(1);
 });
 
 it('keeps course information when only the personal timetable needs setup', () => {

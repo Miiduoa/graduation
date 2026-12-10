@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
 import {
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -115,7 +116,9 @@ import {
   prepareAccountDemoAssistant,
 } from '@/lib/accountDemoAssistant';
 import { answerAssistantLocally, localScheduleFollowup } from '@/lib/assistantLocalActions';
-import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
+import { answerAssistantPersonalQuestion, personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { subscribeTronClassConnectionSettled, subscribeTronClassSnapshotInvalidation } from '@/lib/tronClassSnapshotContinuity';
 import {
   assistantCourseworkSourcePath,
   courseworkLocationQuestion,
@@ -785,22 +788,33 @@ function V2Conversation({
         setError('行程結果已核對，待核對清單暫時無法更新；再次開啟時只會查核，不會重複建立。');
     }
   }
-  function invalidateTronClassAuthority(currentRequest?: AbortController) {
+  const invalidateTronClassAuthority = useCallback((currentRequest?: AbortController) => {
     tronClassAuthorityEpoch.current += 1;
     if (tronClassAskRequest.current !== currentRequest) tronClassAskRequest.current?.abort();
     setTurns((previous) =>
       previous.map((item) =>
-        item.tronClass ? { ...item, tronClass: { ...item.tronClass, inactive: true } } : item,
+        item.tronClass ? { ...item, tronClass: { ...item.tronClass, inactive: true } }
+          : item.reply.local?.schoolCoursework ? { ...item, reply: {
+            answer: '學校課程連線或權限已更新，請重新查詢課程與作業。', steps: [], cards: [], dataRead: true,
+          } } : item,
       ),
     );
-  }
+  }, []);
+  useEffect(() => {
+    if (!isProvidenceSchoolId(schoolId)) return;
+    const scope = { kind: 'platform' as const, accountId, context, schoolId: 'pu' as const };
+    const invalidate = () => invalidateTronClassAuthority();
+    const releaseSnapshot = subscribeTronClassSnapshotInvalidation(scope, invalidate);
+    const releaseConnection = subscribeTronClassConnectionSettled(scope, invalidate);
+    return () => { releaseSnapshot(); releaseConnection(); };
+  }, [accountId, context, schoolId, invalidateTronClassAuthority]);
   // 情境因資格確認或失去資格而改變時，與手動切換一樣停止原情境的 TronClass 查詢。
   const appliedTaskProfile = useRef(taskProfile);
   useEffect(() => {
     if (appliedTaskProfile.current === taskProfile) return;
     appliedTaskProfile.current = taskProfile;
     invalidateTronClassAuthority();
-  }, [taskProfile]);
+  }, [taskProfile, invalidateTronClassAuthority]);
   function taskRetryForTurn(turn: V2Turn) {
     const retry = parseAssistantTaskRetry(turn.reply.taskRetry, turn.reply.taskPlan);
     if (!retry) return null;
@@ -1313,7 +1327,9 @@ function V2Conversation({
       const previous = turns.at(-1)?.reply.local;
       const candidate = previous?.kind === 'personal' ? previous.sourceCoursework : undefined;
       const source =
-        candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate)
+        candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate) &&
+        (candidate.source !== 'tronclass' || (isProvidenceSchoolId(schoolId) &&
+          candidate.revision === previous?.schoolCoursework?.revision))
           ? candidate
           : undefined;
       const courseworkTargets = source
@@ -1343,6 +1359,8 @@ function V2Conversation({
               serviceIds: source ? [] : ['classroom'],
               sourceCoursework: source,
               courseworkTargets,
+              ...(source?.source === 'tronclass' && previous?.schoolCoursework
+                ? { schoolCoursework: previous.schoolCoursework } : {}),
             },
           },
         },
@@ -1499,6 +1517,24 @@ function V2Conversation({
     const studyDate = followup?.date ?? contextTurn?.reply.courseworkDate;
     let studySelection = selection;
     if (followup) {
+      const local = contextTurn?.reply.local;
+      const sources = local?.sourceCoursework ? [local.sourceCoursework]
+        : Array.isArray(local?.courseworkSources) && local.courseworkSources.length <= 12 ? local.courseworkSources : [];
+      const schoolSources = sources.filter(source => source?.source === 'tronclass' &&
+        source.revision === local?.schoolCoursework?.revision && assistantCourseworkSourcePath(source));
+      if (isProvidenceSchoolId(schoolId) && schoolSources.length) {
+        const content = sources.length === 1
+          ? '這份學校作業目前還不能直接建立準備安排。你可以先查看作業，或在行事曆新增讀書時段。'
+          : '請先選擇要處理的作業。學校作業可先開啟查看，或在行事曆新增讀書時段。';
+        setTurns(previous => [...previous, { question: current, taskProfile, reply: {
+          answer: content, steps: [], cards: [], dataRead: true, courseworkTargets: targets, courseworkDate: studyDate,
+          local: { kind: 'personal', content, serviceIds: ['calendar'], courseworkSources: sources,
+            sourceCoursework: sources.length === 1 ? sources[0] : undefined, schoolCoursework: local?.schoolCoursework },
+        } }]);
+        setQuestion('');
+        setError('');
+        return;
+      }
       if (targets.length !== 1) {
         const content = targets.length
           ? '要替哪一份安排？請選下方作業或測驗，我會重新核對來源與時段，再列出確認內容。'
@@ -1579,6 +1615,9 @@ function V2Conversation({
       return;
     }
     const personalRead = !publicCompound && !studySelection && !foodPickup && readRoute?.personal;
+    const personalIntent = personalRead ? personalAssistantReadIntent(current) : null;
+    const localSchoolRead = isProvidenceSchoolId(schoolId) &&
+      (personalIntent?.kind === 'coursework' || personalIntent?.kind === 'today-priority');
     const followthroughRead =
       taskProfile === 'student' &&
       !tronClass &&
@@ -1598,7 +1637,7 @@ function V2Conversation({
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
-    if (tronClass) tronClassAskRequest.current = pendingAsk;
+    if (tronClass || localSchoolRead) tronClassAskRequest.current = pendingAsk;
     const scopeSignal = controller.current!.signal;
     const abortForScope = () => pendingAsk.abort();
     if (scopeSignal.aborted) pendingAsk.abort();
@@ -1779,8 +1818,20 @@ function V2Conversation({
             fallbackOnMissing: ready && consent,
           }),
         );
-        if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
+        if (pendingAsk.signal.aborted || scopeSignal.aborted ||
+          (localSchoolRead && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
         if (direct) {
+          if (direct.schoolCourseworkUnavailable) {
+            invalidateTronClassAuthority(pendingAsk);
+            tronClassObservedGrant.current = null;
+          }
+          if (direct.schoolCoursework) {
+            const binding = direct.schoolCoursework;
+            const observed = tronClassObservedGrant.current;
+            if (observed && (observed.revision !== binding.revision || observed.version !== binding.grantVersion))
+              invalidateTronClassAuthority(pendingAsk);
+            tronClassObservedGrant.current = { revision: binding.revision, version: binding.grantVersion };
+          }
           setTurns((previous) => [
             ...previous,
             {
@@ -1900,6 +1951,10 @@ function V2Conversation({
       setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
       if (tronClass && tronClassEpoch !== tronClassAuthorityEpoch.current) return;
+      if (localSchoolRead && !pendingAsk.signal.aborted && !scopeSignal.aborted) {
+        invalidateTronClassAuthority(pendingAsk);
+        tronClassObservedGrant.current = null;
+      }
       if (!controller.current?.signal.aborted) {
         setError(
           pendingAsk.signal.aborted

@@ -93,3 +93,43 @@ it('does not claim completion when the independent course directory is incomplet
   expect(await screen.findByRole('heading', { name: '已載入的項目中沒有符合的待辦' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '目前沒有待完成的項目' })).toBeNull();
 });
+
+it('offers one deadline export for both sources and resets selections when changing course scope', async () => {
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole('button', { name: '匯出未繳期限 ICS' }));
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('checkbox', { name: /靜宜大學 TronClass.*學校待交作業/ }));
+  fireEvent.click(screen.getByRole('button', { name: '預覽已選 1 項' }));
+  expect(screen.getByLabelText('期限匯出預覽').textContent).toContain('學校待交作業');
+  fireEvent.change(screen.getByRole('combobox', { name: '待辦課程' }), { target: { value: 'school:pu:41' } });
+  expect(screen.queryByRole('button', { name: '下載 ICS' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: '匯出未繳期限 ICS' }));
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByRole('checkbox', { name: /學校待交作業/ })).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: /平台待交作業/ })).toBeNull();
+});
+
+it('allows an explicitly partial school export when the independent nuni agenda fails', async () => {
+  state.load.mockRejectedValue(new Error('unavailable'));
+  render(<Harness />);
+  await screen.findByRole('alert');
+  fireEvent.click(await screen.findByRole('button', { name: '匯出未繳期限 ICS' }));
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(screen.getByRole('checkbox', { name: /學校待交作業/ })).toBeTruthy();
+  expect(screen.getByText(/部分課程讀取失敗或達到來源上限/)).toBeTruthy();
+});
+
+it('clears export choices and preview when the school binding revision changes', async () => {
+  const workspaces = [workspace];
+  const view = render(<StudyAgenda workspaces={workspaces} schoolSnapshot={snapshot} filter="pending" onFilter={vi.fn()} context="" />);
+  fireEvent.click(await screen.findByRole('button', { name: '匯出未繳期限 ICS' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /學校待交作業/ }));
+  fireEvent.click(screen.getByRole('button', { name: '預覽已選 1 項' }));
+  view.rerender(<StudyAgenda workspaces={workspaces} schoolSnapshot={{ ...snapshot, revision: 'b'.repeat(32) }} filter="pending" onFilter={vi.fn()} context="" />);
+  expect(screen.queryByRole('button', { name: '下載 ICS' })).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '匯出未繳期限 ICS' }));
+  expect(screen.getByRole('button', { name: '預覽已選 0 項' }).hasAttribute('disabled')).toBe(true);
+  expect((screen.getByRole('checkbox', { name: /學校待交作業/ }) as HTMLInputElement).checked).toBe(false);
+});

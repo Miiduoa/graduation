@@ -12,6 +12,7 @@ import { isAssistantCalendarActionReady } from '@/features/nuni/assistant/execut
 import type { V2ActionStates, V2Card, V2Reply } from '@/features/nuni/assistant/types';
 import type { HomeTask } from '@/lib/homeOverview';
 import { textId } from '@/lib/courseWorkLanding';
+import { courseTaskHref } from '@/lib/todayCourseWork';
 import styles from './TodayAgentPanel.module.css';
 
 export const COURSEWORK_PREVIEW_WINDOW_MS = 7 * 86_400_000;
@@ -20,6 +21,7 @@ export type TodayAgentPanelProps = {
   /** Today already displays the task list; keep its planning picker secondary. */
   compact?: boolean;
   tasks: HomeTask[];
+  schoolCoursework?: { source: 'tronclass'; tasks: readonly HomeTask[]; loading: boolean; error?: string };
   now: Date | null;
   loading?: boolean;
   error?: string;
@@ -212,6 +214,14 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     ? unique.filter((task) => !taskFollowups.has(todayAgentTaskKey(task)))
     : unique;
   const tasks = candidates.slice(0, 3);
+  const schoolTasks = (props.schoolCoursework?.tasks ?? []).flatMap(task => {
+    const href = courseTaskHref(task);
+    return href.startsWith('/classroom/school/') ? [{ task, href,
+      due: task.dueAt ? parseTaipeiInstant(task.dueAt) : null }] : [];
+  }).sort((first, second) => (first.due ?? -Infinity) - (second.due ?? -Infinity));
+  const firstDue = tasks[0]?.dueAt ? parseTaipeiInstant(tasks[0].dueAt) : null;
+  const schoolPriority = props.compact && !props.reply && props.pending !== 'plan'
+    ? schoolTasks.find(item => item.due === null || firstDue === null || item.due <= firstDue) : undefined;
   const visibleKeys = new Set(waiting || props.compact ? [] : tasks.map(todayAgentTaskKey));
   const otherFollowups = followups.filter((row) => {
     const key = followupTaskKey(row);
@@ -262,7 +272,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
   const compacted = cards.length - detailedCards.length;
   const showReply = props.reply && (!calendarOnly || !cards.length || detailedCards.length > 0);
 
-  if (props.compact && !waiting && !props.error && !tasks.length && !props.reply &&
+  if (props.compact && !waiting && !props.error && !tasks.length && !schoolPriority && !props.reply &&
       !followups.length && !props.pending && !tracking && !unresolved) return null;
 
   // A recovered or manually selected preview belongs only to its original task.
@@ -271,7 +281,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     ? candidates.find(task => todayAgentTaskKey(task) === props.selectedTaskId)
     : undefined;
   const candidate = props.reply || props.pending === 'plan' ? selected : tasks[0];
-  const brief = props.compact && !waiting && !tracking && !attentionCount
+  const brief = props.compact && !waiting && !tracking && !attentionCount && !schoolPriority
     ? upcomingCourseworkBrief(candidate, clock)
     : null;
 
@@ -322,7 +332,12 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         </div>
         <Link className={styles.settings} href="/settings?section=assistant">代辦權限</Link>
       </header>
-      {brief ? <div className={styles.brief} role="group" aria-label="近期截止提醒">
+      {schoolPriority ? <div className={styles.brief}>
+        <Link prefetch={false} href={schoolPriority.href}>查看作業 · {schoolPriority.task.title}</Link>
+        {schoolPriority.task.dueAt && schoolPriority.due !== null && <p>
+          <time dateTime={schoolPriority.task.dueAt}>{formatTaipeiDateTime(schoolPriority.task.dueAt, { seconds: false })}</time> 截止
+        </p>}
+      </div> : brief ? <div className={styles.brief} role="group" aria-label="近期截止提醒">
         <h3>{brief.task.title}</h3>
         <p>「{brief.task.courseName}」的{brief.kind}{brief.task.kind === 'quiz' ? '待作答' : '待繳交'}，七天內截止。</p>
         <p><time dateTime={brief.dueAt}>{formatTaipeiDateTime(brief.dueAt, { seconds: false })}</time> 截止（台北時間）</p>

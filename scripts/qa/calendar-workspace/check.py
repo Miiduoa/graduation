@@ -349,38 +349,52 @@ async def inspect_layout(page, stage, report):
 
 async def check_tronclass(page, report, capture):
     due = page.get_by_test_id('calendar-due')
-    source = page.get_by_role('region', name='靜宜玩課雲期限', exact=True)
+    source = page.get_by_role('region', name='學校課務狀態', exact=True)
     title = 'synthetic-calendar-one 的合成校方作業'
     row = due.locator('li').filter(has=page.get_by_role('heading', name=title, exact=True))
     empty = due.get_by_text(re.compile(r'這(?:段期間|天)沒有作業或測驗截止'))
-    await expect(source.get_by_role('button', name='讀取玩課雲期限', exact=True)).to_be_enabled()
-    await expect(source).to_contain_text('尚未讀取玩課雲期限')
+    refresh = due.get_by_role('button', name='更新課務', exact=True)
+    classroom = due.get_by_role('link', name='查看課堂', exact=True)
+    classroom_href = '/classroom?schoolId=pu&campus=pu&school=PU'
+    await expect(refresh).to_be_enabled()
+    await expect(source).to_contain_text('學校課務尚未讀取')
+    await expect(page.get_by_role('region', name='靜宜玩課雲期限', exact=True)).to_have_count(0)
+    await expect(page.get_by_role('button', name=re.compile(r'(?:讀取|更新)玩課雲期限'))).to_have_count(0)
+    await expect(classroom).to_have_attribute('href', classroom_href)
     await expect(empty).to_have_count(0)
     assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 0
     report['checks'].append('A real hook status check does not sync school data or claim there are no deadlines before explicit read')
     await choose_date(page, '2028-01-18')
-    await source.get_by_role('button', name='讀取玩課雲期限', exact=True).click()
+    await refresh.click()
     await expect(row).to_have_count(1)
     await expect(row).to_contain_text('尚未繳交')
     await expect(row).to_contain_text('靜宜玩課雲')
     await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
-    await expect(source.locator('time')).to_have_attribute('datetime', '2028-01-01T04:00:00.000Z')
-    await expect(row.get_by_role('link', name=f'查看原作業：{title}', exact=True)).to_have_attribute(
-        'href', 'https://tronclass.pu.edu.tw/course/81/content#/activity/91')
-    report['checks'].append('The production client decoder, hook and calendar show the school deadline, pending state, source read time and canonical original-assignment URL')
+    await expect(source).to_have_count(0)
+    assignment = row.get_by_role('link', name=f'查看作業：{title}', exact=True)
+    assignment_href = '/classroom/school/81?campus=pu&homework=91'
+    await expect(assignment).to_have_attribute('href', assignment_href)
+    await assignment.focus()
+    await page.keyboard.press('Enter')
+    assert await page.evaluate('window.__calendarQA.snapshot().navigations.at(-1)') == assignment_href
+    await classroom.focus()
+    await page.keyboard.press('Enter')
+    assert await page.evaluate('window.__calendarQA.snapshot().navigations.at(-1)') == classroom_href
+    report['checks'].append('The production decoder, hook and calendar show the student deadline in the common list; assignment and classroom links activate with Enter and preserve internal destinations')
+    report['checks'].append('A successful school read removes the transient school status region and does not restore a separate provider panel')
     await capture('school-deadline')
 
     await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:01:00+08:00'))
     await page.evaluate('window.__calendarQA.setTronClassPartial(true)')
-    await source.get_by_role('button', name='更新玩課雲期限', exact=True).click()
-    await expect(source).to_contain_text('玩課雲只讀到部分課程資料')
+    await refresh.click()
+    await expect(source).to_contain_text('部分學校課務尚未取得')
     await expect(row).to_have_count(0)
     await expect(empty).to_have_count(0)
     report['checks'].append('A newer partial response retains an explicit incompleteness warning and never becomes a no-deadlines claim')
     await capture('partial-school-read')
     await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:02:00+08:00'))
     await page.evaluate('window.__calendarQA.setTronClassPartial(false)')
-    await source.get_by_role('button', name='更新玩課雲期限', exact=True).click()
+    await refresh.click()
     await expect(row).to_have_count(1)
     await page.get_by_role('button', name='切換合成校園', exact=True).click()
     await expect(source).to_have_count(0)
@@ -391,7 +405,8 @@ async def check_tronclass(page, report, capture):
     assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 3
     report['checks'].append('Leaving the school hides private rows; returning restores the same verified cached snapshot without another school sync')
     await page.get_by_role('button', name='切換合成帳號', exact=True).click()
-    await expect(source.get_by_role('button', name='讀取玩課雲期限', exact=True)).to_be_enabled()
+    await expect(refresh).to_be_enabled()
+    await expect(source).to_contain_text('學校課務尚未讀取')
     await expect(page.get_by_role('heading', name=title, exact=True)).to_have_count(0)
     await expect(empty).to_have_count(0)
     assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 3
