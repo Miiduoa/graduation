@@ -10,6 +10,7 @@ import type { TronClassBoundSession } from './tronClassBinding';
 import type { TronClassSchoolIdentity } from './tronClassSchoolIdentity';
 import type { TronClassActor } from './tronClassIntegrationAuth';
 import { verifyTronClassSchoolIdentity } from './tronClassSchoolIdentity';
+import { assertTronClassPlatformOwner } from './tronClassPlatformOwner';
 import { isTronClassSchoolSessionGrantCurrent, readTronClassSchoolSessionClaims } from '@campus/shared/src/tronClassSchoolSessionGrant';
 
 vi.mock('server-only', () => ({}));
@@ -26,7 +27,7 @@ const GRANT_PATH = `_tronClassSchoolGrants/${GRANT}`;
 const IDENTITY_PATH = `_tronClassSchoolIdentities/${UID}`;
 const SOURCE_PATH = `_tronClassSchoolSubjects/${SOURCE}`;
 
-function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase' } = {}) {
+function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase'; store?: ReturnType<typeof createMemoryGroupStore> } = {}) {
   const ownerKey = options.ownerKey ?? OWNER;
   const provider = options.provider ?? 'platform';
   const bound: TronClassBoundSession = {
@@ -37,12 +38,11 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase' 
     schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', subject: '44', account: '410000001',
     role: 'student', studentId: '410000001', displayName: '同學甲',
   };
-  const store = createMemoryGroupStore([
-    [`_tronClassBindings/${hash(ownerKey)}`, {
+  const store = options.store ?? createMemoryGroupStore([]);
+  store.docs.set(`_tronClassBindings/${hash(ownerKey)}`, {
       ownerKey, schoolId: 'pu', state: 'connected', revision: REVISION,
       account: bound.account, userId: 44, expiresAt: NOW + 60_000,
-    }],
-  ]);
+  });
   const authenticate = vi.fn(async (): Promise<TronClassActor> => ({ ownerKey, provider }));
   const requireBinding = vi.fn(async () => bound);
   const assertCurrent = vi.fn(async () => {
@@ -51,9 +51,10 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase' 
   });
   const refreshCookies = vi.fn<(_ownerKey: string, _bound: TronClassBoundSession, _cookies: Readonly<Record<string, string>>) => Promise<void>>(async () => {});
   const verifyIdentity = vi.fn<typeof verifyTronClassSchoolIdentity>(async () => identity);
+  const verifyOwner = vi.fn<typeof assertTronClassPlatformOwner>(async () => {});
   const mint = vi.fn<(_uid: string, _claims: Record<string, string>) => Promise<string>>(async () => 'fixture-custom-token');
   const dependencies = {
-    db: store.db, authenticate, bindings: { requireBinding, assertCurrent, refreshCookies }, verifyIdentity, mint,
+    db: store.db, authenticate, bindings: { requireBinding, assertCurrent, refreshCookies }, verifyIdentity, verifyOwner, mint,
     now: () => NOW, rateLimit: vi.fn(),
   };
   const request = (input: unknown = { expectedRevision: REVISION }, signal?: AbortSignal, url = 'https://nuni.tw/api/tronclass/school-session') =>
@@ -61,7 +62,7 @@ function setup(options: { ownerKey?: string; provider?: 'platform' | 'firebase' 
       method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw' },
       body: JSON.stringify(input), signal,
     }), dependencies);
-  return { store, bound, identity, dependencies, authenticate, requireBinding, assertCurrent, refreshCookies, verifyIdentity, mint, request };
+  return { store, bound, identity, dependencies, authenticate, requireBinding, assertCurrent, refreshCookies, verifyIdentity, verifyOwner, mint, request };
 }
 
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
@@ -89,13 +90,18 @@ describe('TronClass verified school session', () => {
       uid: UID, ownerKey: OWNER, sourceUserId: 44, role: 'student', studentId: '410000001',
       bindingRevision: REVISION, state: 'active', verifiedAt: new Date(NOW), expiresAt: new Date(NOW + 86_400_000),
     });
-    expect(test.store.docs.get(IDENTITY_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, ownerKey: OWNER });
-    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, ownerKey: OWNER });
+    expect(test.store.docs.get(IDENTITY_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
     expect(test.mint).toHaveBeenCalledWith(UID, {
       schoolId: 'pu', role: 'student', campusCardStudentId: '410000001', schoolIdentitySource: 'tronclass',
       tronClassOwnerKey: OWNER, tronClassGrantId: GRANT, bindingRevision: REVISION,
       schoolIdentityExpiresAt: String(NOW + 86_400_000),
+      schoolIdentityAuthorityVersion: '2',
     });
+    expect(test.verifyOwner).toHaveBeenCalledTimes(2);
+    expect(test.verifyOwner).toHaveBeenNthCalledWith(1, expect.any(NextRequest), { ownerKey: OWNER, provider: 'platform' }, '44');
+    expect(test.store.docs.get(GRANT_PATH)?.authorityVersion).toBe('2');
+    expect((test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants as Record<string, Record<string, unknown>>)[GRANT].authorityVersion).toBe('2');
     const claims = test.mint.mock.calls[0][1];
     expect(cardIdentity({ ...claims, uid: UID, firebase: { sign_in_provider: 'custom' }, auth_time: NOW / 1000 }, 'pu', NOW))
       .toEqual({ schoolId: 'pu', studentId: '410000001' });
@@ -202,7 +208,7 @@ describe('TronClass verified school session', () => {
     const first = setup();
     expect((await first.request()).status).toBe(200);
     const claimed = first.store.docs.get(SOURCE_PATH);
-    expect(claimed).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, ownerKey: OWNER });
+    expect(claimed).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
     const second = setup({ ownerKey: 'platform:pa_other' });
     second.store.docs.set(SOURCE_PATH, { ...claimed });
     second.store.docs.set(IDENTITY_PATH, { ...first.store.docs.get(IDENTITY_PATH) });
@@ -212,6 +218,158 @@ describe('TronClass verified school session', () => {
     expect(second.mint).not.toHaveBeenCalled();
     expect(second.store.docs.get(SOURCE_PATH)).toEqual(claimed);
     expect(second.store.docs.has(`_tronClassSchoolGrants/${hash('platform:pa_other')}`)).toBe(false);
+  });
+
+  it.each(['platform-first', 'firebase-first'])('keeps independent school login and canonical platform ownership separate: %s', async order => {
+    const platform = setup();
+    const firebase = setup({ ownerKey: `firebase:${UID}`, provider: 'firebase', store: platform.store });
+    const first = order === 'platform-first' ? platform : firebase;
+    const second = order === 'platform-first' ? firebase : platform;
+    expect((await first.request()).status).toBe(200);
+    expect((await second.request()).status).toBe(200);
+    expect((await first.request()).status).toBe(200);
+    expect(platform.store.docs.get(IDENTITY_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
+    expect(platform.store.docs.get(SOURCE_PATH)).toEqual(platform.store.docs.get(IDENTITY_PATH));
+    expect(firebase.verifyOwner).not.toHaveBeenCalled();
+    expect(platform.verifyOwner).toHaveBeenCalled();
+    expect([...platform.store.docs.keys()].filter(path => path.startsWith('users/'))).toEqual([`users/${UID}`]);
+    expect(platform.store.docs.get(`_tronClassSchoolGrants/${hash(`firebase:${UID}`)}`)?.ownerKey).toBe(`firebase:${UID}`);
+    expect(platform.store.docs.get(GRANT_PATH)?.ownerKey).toBe(OWNER);
+  });
+
+  it.each([undefined, OWNER, `firebase:${UID}`])('upgrades consistent historical mappings only after canonical proof (%s)', async legacyOwner => {
+    const test = setup();
+    const row = { uid: UID, schoolId: 'pu', sourceKey: SOURCE, ...(legacyOwner ? { ownerKey: legacyOwner } : {}) };
+    test.store.docs.set(IDENTITY_PATH, row); test.store.docs.set(SOURCE_PATH, row);
+    test.verifyOwner.mockImplementation(async () => {
+      if (test.verifyOwner.mock.calls.length === 1) expect(test.store.docs.get(SOURCE_PATH)).toEqual(row);
+    });
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual({ uid: UID, schoolId: 'pu', sourceKey: SOURCE, platformOwnerKey: OWNER });
+  });
+
+  it.each([
+    { ownerKey: 'platform:pa_00000000-0000-4000-8000-000000000002' },
+    { platformOwnerKey: 'platform:pa_00000000-0000-4000-8000-000000000002' },
+    { ownerKey: 'firebase:pu-another-person' }, { ownerKey: null }, { platformOwnerKey: null },
+    { ownerKey: 123 }, { platformOwnerKey: 'invalid' },
+  ])('preserves conflicting or malformed history for explicit reconciliation (%o)', async owner => {
+    const test = setup();
+    const row = { uid: UID, schoolId: 'pu', sourceKey: SOURCE, ...owner };
+    test.store.docs.set(SOURCE_PATH, row);
+    expect((await test.request()).status).toBe(409);
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual(row);
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('does not have an independent Firebase login convert an unverified legacy platform owner into canonical proof', async () => {
+    const test = setup({ ownerKey: `firebase:${UID}`, provider: 'firebase' });
+    const row = { uid: UID, schoolId: 'pu', sourceKey: SOURCE, ownerKey: OWNER };
+    test.store.docs.set(SOURCE_PATH, row);
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(SOURCE_PATH)).toEqual(row);
+    expect(test.store.docs.get(IDENTITY_PATH)).toEqual(row);
+    expect(test.verifyOwner).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 409, 503])('does not grant authority when the canonical owner lookup rejects (%s)', async status => {
+    const test = setup();
+    test.store.docs.set(SOURCE_PATH, { uid: UID, schoolId: 'pu', sourceKey: SOURCE });
+    const before = [...test.store.docs];
+    test.verifyOwner.mockRejectedValue(new NuniError(status, 'TRONCLASS_AUTH_UNAVAILABLE'));
+    expect((await test.request()).status).toBe(status);
+    expect([...test.store.docs]).toEqual(before);
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('does not deliver a token when canonical ownership is revoked during signing', async () => {
+    const test = setup();
+    test.verifyOwner.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new NuniError(409, 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT'));
+    const response = await test.request();
+    expect(response.status).toBe(409);
+    expect(test.mint).toHaveBeenCalledOnce();
+    expect(test.verifyOwner).toHaveBeenCalledTimes(2);
+    expect(await response.text()).not.toContain('fixture-custom-token');
+    expect(test.store.docs.get(GRANT_PATH)?.state).toBe('revoked');
+    expect(test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants).not.toHaveProperty(GRANT);
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)?.tronClassSchoolGrants).not.toHaveProperty(GRANT);
+  });
+
+  it('invalidates previously issued v2 claims when the current renewal discovers a canonical revocation', async () => {
+    const test = setup();
+    expect((await test.request()).status).toBe(200);
+    const oldClaims = readTronClassSchoolSessionClaims({ ...test.mint.mock.calls[0][1], uid: UID, firebase: { sign_in_provider: 'custom' } })!;
+    expect(isTronClassSchoolSessionGrantCurrent(oldClaims, test.store.docs.get(GRANT_PATH), test.store.docs.get(BINDING_PATH), NOW + 1)).toBe(true);
+    test.verifyOwner.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new NuniError(401, 'SIGN_IN_REQUIRED'));
+    test.mint.mockImplementationOnce(async () => {
+      for (const path of [`users/${UID}`, `schools/pu/members/${UID}`]) {
+        const profile = test.store.docs.get(path)!;
+        profile.tronClassSchoolGrants = { ...profile.tronClassSchoolGrants as object, unrelated: { ownerKey: `firebase:${UID}` } };
+      }
+      return 'never-deliver';
+    });
+    expect((await test.request()).status).toBe(401);
+    expect(isTronClassSchoolSessionGrantCurrent(oldClaims, test.store.docs.get(GRANT_PATH), test.store.docs.get(BINDING_PATH), NOW + 1)).toBe(false);
+    expect(test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants).toEqual({ unrelated: { ownerKey: `firebase:${UID}` } });
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)?.tronClassSchoolGrants).toEqual({ unrelated: { ownerKey: `firebase:${UID}` } });
+    expect(test.store.docs.get(SOURCE_PATH)?.platformOwnerKey).toBe(OWNER);
+  });
+
+  it.each([401, 403, 409])('revokes the observed earlier issuance when the initial authority read rejects (%s)', async status => {
+    const test = setup();
+    expect((await test.request()).status).toBe(200);
+    const previous = readTronClassSchoolSessionClaims({ ...test.mint.mock.calls[0][1], uid: UID, firebase: { sign_in_provider: 'custom' } })!;
+    test.verifyOwner.mockRejectedValueOnce(new NuniError(status, 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT'));
+    expect((await test.request()).status).toBe(status);
+    expect(test.mint).toHaveBeenCalledOnce();
+    expect(isTronClassSchoolSessionGrantCurrent(previous, test.store.docs.get(GRANT_PATH), test.store.docs.get(BINDING_PATH), NOW + 1)).toBe(false);
+    expect(test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants).not.toHaveProperty(GRANT);
+  });
+
+  it('does not let a late rejected request revoke a newer independently verified issuance', async () => {
+    const test = setup();
+    let release!: () => void;
+    let signing!: () => void;
+    const paused = new Promise<void>(resolve => { release = resolve; });
+    const ready = new Promise<void>(resolve => { signing = resolve; });
+    test.mint.mockImplementationOnce(async () => { signing(); await paused; return 'older-never-deliver'; });
+    test.verifyOwner.mockImplementation(async () => {
+      if (test.verifyOwner.mock.calls.length === 4) throw new NuniError(401, 'SIGN_IN_REQUIRED');
+    });
+    const older = test.request();
+    await ready;
+    const olderId = test.store.docs.get(GRANT_PATH)?.issuanceId;
+    expect((await test.request()).status).toBe(200);
+    const newerId = test.store.docs.get(GRANT_PATH)?.issuanceId;
+    expect(newerId).not.toBe(olderId);
+    release();
+    const rejected = await older;
+    expect(rejected.status).toBe(401);
+    expect(await rejected.text()).not.toContain('older-never-deliver');
+    expect(test.store.docs.get(GRANT_PATH)).toMatchObject({ state: 'active', issuanceId: newerId });
+    const claims = readTronClassSchoolSessionClaims({ ...test.mint.mock.calls[1][1], uid: UID, firebase: { sign_in_provider: 'custom' } })!;
+    expect(isTronClassSchoolSessionGrantCurrent(claims, test.store.docs.get(GRANT_PATH), test.store.docs.get(BINDING_PATH), NOW + 1)).toBe(true);
+    expect((test.store.docs.get(`users/${UID}`)?.tronClassSchoolGrants as Record<string, Record<string, unknown>>)[GRANT].issuanceId).toBe(newerId);
+  });
+
+  it('does not erase a valid existing session on a temporary authority service failure', async () => {
+    const test = setup();
+    expect((await test.request()).status).toBe(200);
+    const previous = readTronClassSchoolSessionClaims({ ...test.mint.mock.calls[0][1], uid: UID, firebase: { sign_in_provider: 'custom' } })!;
+    test.verifyOwner.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE'));
+    expect((await test.request()).status).toBe(503);
+    expect(isTronClassSchoolSessionGrantCurrent(previous, test.store.docs.get(GRANT_PATH), test.store.docs.get(BINDING_PATH), NOW + 1)).toBe(true);
+  });
+
+  it('starts a new verified lifetime instead of inheriting an unverified historical grant', async () => {
+    const test = setup();
+    test.store.docs.set(GRANT_PATH, {
+      uid: UID, ownerKey: OWNER, sourceUserId: 44, state: 'active', bindingRevision: REVISION,
+      verifiedAt: new Date(NOW + 30_000), expiresAt: new Date(NOW + 30_000 + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS),
+    });
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(GRANT_PATH)).toMatchObject({ authorityVersion: '2', verifiedAt: new Date(NOW), expiresAt: new Date(NOW + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS) });
   });
 
   it('does not silently replace an unrelated Firebase account', async () => {

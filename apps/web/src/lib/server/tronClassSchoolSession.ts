@@ -1,12 +1,14 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
+import { TRONCLASS_SCHOOL_AUTHORITY_VERSION } from '@campus/shared/src/tronClassSchoolSessionGrant';
 import { boundedJson } from '../nuni/server';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 import { getFirebaseAdmin, readServiceAccountSigner } from './firebaseAdmin';
 import { signFirebaseCustomToken } from './firebaseCustomToken';
 import { authenticateTronClassActor, type TronClassActor } from './tronClassIntegrationAuth';
+import { assertTronClassPlatformOwner } from './tronClassPlatformOwner';
 import { createTronClassBindingService, type TronClassBoundSession } from './tronClassBinding';
 import { verifyTronClassSchoolIdentity, type TronClassSchoolIdentity } from './tronClassSchoolIdentity';
 import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
@@ -27,6 +29,7 @@ export type TronClassSchoolSessionDependencies = {
   authenticate?: typeof authenticateTronClassActor;
   bindings?: Bindings;
   verifyIdentity?: typeof verifyTronClassSchoolIdentity;
+  verifyOwner?: typeof assertTronClassPlatformOwner;
   db?: SchoolLoginFirestore;
   mint?: Mint;
   now?: () => number;
@@ -59,6 +62,53 @@ function schoolAccount(identity: TronClassSchoolIdentity) {
     : { uid: buildPuTeacherUid(account), email: buildPuTeacherEmail(account), studentId: null };
 }
 
+const platformOwnerPattern = /^platform:pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Keep the canonical school UID separate from platform credential ownership.
+ * Only the SQL-confirmed platform actor may establish platformOwnerKey.
+ * An independent school login can use the same UID without claiming that owner.
+ * Conflicting legacy platform records require reconciliation, never first-writer adoption.
+ */
+function identityRecord(
+  records: Array<Record<string, unknown> | null>,
+  uid: string,
+  sourceKey: string,
+  actor: TronClassActor,
+): Record<string, unknown> {
+  let platformOwnerKey: string | undefined;
+  let legacyPlatformOwner: string | undefined;
+  for (const record of records) {
+    if (!record) continue;
+    if (record.uid !== uid || record.schoolId !== 'pu' || record.sourceKey !== sourceKey) conflict();
+    if (Object.hasOwn(record, 'platformOwnerKey')) {
+      const owner = record.platformOwnerKey;
+      if (typeof owner !== 'string' || !platformOwnerPattern.test(owner) ||
+          (platformOwnerKey && platformOwnerKey !== owner)) conflict();
+      platformOwnerKey = owner;
+    }
+    if (Object.hasOwn(record, 'ownerKey')) {
+      const owner = record.ownerKey;
+      if (owner === `firebase:${uid}`) continue;
+      if (typeof owner !== 'string' || !platformOwnerPattern.test(owner) ||
+          (legacyPlatformOwner && legacyPlatformOwner !== owner)) conflict();
+      legacyPlatformOwner = owner;
+    }
+  }
+  if (platformOwnerKey && legacyPlatformOwner && platformOwnerKey !== legacyPlatformOwner) conflict();
+  if (actor.provider === 'platform') {
+    if (!platformOwnerPattern.test(actor.ownerKey) ||
+        (platformOwnerKey && platformOwnerKey !== actor.ownerKey) ||
+        (legacyPlatformOwner && legacyPlatformOwner !== actor.ownerKey)) conflict();
+    platformOwnerKey = actor.ownerKey;
+    legacyPlatformOwner = undefined;
+  }
+  return {
+    uid, schoolId: 'pu', sourceKey,
+    ...(platformOwnerKey ? { platformOwnerKey } : {}),
+    ...(legacyPlatformOwner ? { ownerKey: legacyPlatformOwner } : {}),
+  };
+}
+
 /** The source and owner are read only from the authenticated server transports. */
 async function writeSchoolIdentity(
   db: SchoolLoginFirestore,
@@ -78,6 +128,7 @@ async function writeSchoolIdentity(
   const grantRef = db.doc(`_tronClassSchoolGrants/${grantId}`);
   const identityRef = db.doc(`_tronClassSchoolIdentities/${account.uid}`);
   const sourceRef = db.doc(`_tronClassSchoolSubjects/${sourceKey}`);
+  const issuanceId = randomUUID();
   let committedWindow = { verifiedAt, expiresAt: verifiedAt + TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS };
 
   // Run the existing profile/membership writer inside the same transaction as
@@ -95,16 +146,10 @@ async function writeSchoolIdentity(
           current.state !== 'connected' || current.revision !== bound.revision ||
           current.userId !== bound.userId || typeof current.expiresAt !== 'number' ||
           current.expiresAt <= verifiedAt || canonicalizePuCampusAccount(current.account) !== identity.account) changed();
-      if (previousIdentity.exists && (previousIdentity.data().uid !== account.uid ||
-          previousIdentity.data().sourceKey !== sourceKey || previousIdentity.data().schoolId !== 'pu' ||
-          (typeof previousIdentity.data().ownerKey === 'string' && previousIdentity.data().ownerKey !== actor.ownerKey))) {
-        conflict();
-      }
-      if (previousSource.exists && (previousSource.data().uid !== account.uid ||
-          previousSource.data().sourceKey !== sourceKey || previousSource.data().schoolId !== 'pu' ||
-          (typeof previousSource.data().ownerKey === 'string' && previousSource.data().ownerKey !== actor.ownerKey))) {
-        conflict();
-      }
+      const canonicalIdentity = identityRecord([
+        previousIdentity.exists ? previousIdentity.data() : null,
+        previousSource.exists ? previousSource.data() : null,
+      ], account.uid, sourceKey, actor);
       // Reconnects may refresh this same person. Replacing the school account on
       // an existing platform owner requires an explicit unlink/migration flow.
       if (previousGrant.exists && (previousGrant.data().uid !== account.uid ||
@@ -114,7 +159,8 @@ async function writeSchoolIdentity(
       const prior = previousGrant.exists ? previousGrant.data() : null;
       const priorVerifiedAt = timestampMillis(prior?.verifiedAt);
       const priorExpiresAt = timestampMillis(prior?.expiresAt);
-      const newestVerifiedAt = prior?.state === 'active' && prior.bindingRevision === bound.revision &&
+      const newestVerifiedAt = prior?.state === 'active' && prior.authorityVersion === TRONCLASS_SCHOOL_AUTHORITY_VERSION &&
+        prior.bindingRevision === bound.revision &&
         Number.isSafeInteger(priorVerifiedAt) && Number.isSafeInteger(priorExpiresAt) &&
         priorExpiresAt > priorVerifiedAt && priorExpiresAt - priorVerifiedAt <= TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS
         ? Math.max(verifiedAt, priorVerifiedAt) : verifiedAt;
@@ -122,14 +168,15 @@ async function writeSchoolIdentity(
       cancelled(signal);
       const result = await work(tx);
       cancelled(signal);
-      const identityRecord = { uid: account.uid, schoolId: 'pu', sourceKey, ownerKey: actor.ownerKey };
-      tx.set(identityRef, identityRecord);
-      tx.set(sourceRef, identityRecord);
+      tx.set(identityRef, canonicalIdentity);
+      tx.set(sourceRef, canonicalIdentity);
       // The grant has its own lifetime. Ordinary LMS cookie expiration does not
       // erase an already verified school identity; an unlink/closure tombstone
       // still revokes this grant immediately through the shared auth checks.
       const role = identity.role;
       const mirror = {
+        authorityVersion: TRONCLASS_SCHOOL_AUTHORITY_VERSION,
+        issuanceId,
         bindingRevision: bound.revision, expiresAt: new Date(expiresAt), role,
         studentId: account.studentId, ownerKey: actor.ownerKey,
       };
@@ -137,6 +184,8 @@ async function writeSchoolIdentity(
       tx.set(db.doc(`schools/pu/members/${account.uid}`), { tronClassSchoolGrants: { [grantId]: mirror } }, { merge: true });
       tx.set(grantRef, {
         uid: account.uid, ownerKey: actor.ownerKey, schoolId: 'pu',
+        authorityVersion: TRONCLASS_SCHOOL_AUTHORITY_VERSION,
+        issuanceId,
         sourceUserId: bound.userId, role, studentId: account.studentId,
         bindingRevision: bound.revision, state: 'active',
         verifiedAt: new Date(newestVerifiedAt), expiresAt: new Date(expiresAt),
@@ -160,7 +209,61 @@ async function writeSchoolIdentity(
       ...(account.studentId ? { studentId: account.studentId } : {}),
     },
   });
-  return { ...account, role: identity.role, grantId, ...committedWindow };
+  return { ...account, role: identity.role, grantId, issuanceId, ...committedWindow };
+}
+
+/** A definitive rejection after signing also invalidates already issued tokens.
+ * Compare this request's generation so a late failure cannot revoke a newer,
+ * independently verified renewal. Keep unrelated owners and profile data intact.
+ */
+async function revokeRejectedIssuance(
+  db: SchoolLoginFirestore,
+  actor: TronClassActor,
+  school: { uid: string; grantId: string; issuanceId: string },
+  revokedAt: number,
+): Promise<void> {
+  await db.runTransaction(async tx => {
+    const grantRef = db.doc(`_tronClassSchoolGrants/${school.grantId}`);
+    const snapshot = await tx.get(grantRef);
+    const grant = snapshot.exists ? snapshot.data() : null;
+    if (!grant || grant.uid !== school.uid || grant.ownerKey !== actor.ownerKey ||
+        grant.issuanceId !== school.issuanceId || grant.authorityVersion !== TRONCLASS_SCHOOL_AUTHORITY_VERSION) return;
+    const refs = [db.doc(`users/${school.uid}`), db.doc(`schools/pu/members/${school.uid}`)];
+    const profiles = await Promise.all(refs.map(ref => tx.get(ref)));
+    const previousExpiry = timestampMillis(grant.expiresAt);
+    tx.set(grantRef, { ...grant, state: 'revoked', revokedAt: new Date(revokedAt),
+      expiresAt: new Date(Number.isFinite(previousExpiry) ? Math.min(previousExpiry, revokedAt) : revokedAt) });
+    profiles.forEach((profile, index) => {
+      const data = profile.exists ? profile.data() : null;
+      const value = data?.tronClassSchoolGrants;
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+      const grants = value as Record<string, unknown>;
+      const mirror = grants[school.grantId];
+      if (!mirror || typeof mirror !== 'object' || !('issuanceId' in mirror) ||
+          !('ownerKey' in mirror) || mirror.issuanceId !== school.issuanceId || mirror.ownerKey !== actor.ownerKey) return;
+      const remaining = { ...grants };
+      delete remaining[school.grantId];
+      tx.update(refs[index], { tronClassSchoolGrants: remaining });
+    });
+  });
+}
+
+async function previousOwnedIssuance(
+  db: SchoolLoginFirestore,
+  actor: TronClassActor,
+  bound: TronClassBoundSession,
+): Promise<{ uid: string; grantId: string; issuanceId: string } | null> {
+  const grantId = hash(actor.ownerKey);
+  return db.runTransaction(async tx => {
+    const snapshot = await tx.get(db.doc(`_tronClassSchoolGrants/${grantId}`));
+    const grant = snapshot.exists ? snapshot.data() : null;
+    if (!grant || grant.ownerKey !== actor.ownerKey || grant.sourceUserId !== bound.userId ||
+        grant.bindingRevision !== bound.revision || grant.schoolId !== 'pu' ||
+        grant.authorityVersion !== TRONCLASS_SCHOOL_AUTHORITY_VERSION ||
+        typeof grant.uid !== 'string' || !/^[^\s/\x00-\x1f\x7f]{1,128}$/.test(grant.uid) ||
+        typeof grant.issuanceId !== 'string' || !/^[0-9a-f-]{36}$/.test(grant.issuanceId)) return null;
+    return { uid: grant.uid, grantId, issuanceId: grant.issuanceId };
+  });
 }
 
 function response(status: number, value: unknown): Response {
@@ -224,28 +327,49 @@ export async function handleTronClassSchoolSession(
     }
     const freshActor = await authenticate(request);
     if (freshActor.ownerKey !== actor.ownerKey || freshActor.provider !== actor.provider) changed();
+    const verifyOwner = dependencies.verifyOwner ?? assertTronClassPlatformOwner;
+    if (actor.provider === 'platform') {
+      const previous = await previousOwnedIssuance(db, actor, bound);
+      try {
+        await verifyOwner(request, actor, identity.subject);
+      } catch (error) {
+        if (previous && error instanceof NuniError && [401, 403, 409].includes(error.status)) {
+          await revokeRejectedIssuance(db, actor, previous, (dependencies.now ?? Date.now)());
+        }
+        throw error;
+      }
+    }
     await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
     if (identity.updatedCookies) await bindings.refreshCookies(actor.ownerKey, bound, identity.updatedCookies);
     cancelled(request.signal);
     const verifiedAt = (dependencies.now ?? Date.now)();
     const school = await writeSchoolIdentity(db, actor, bound, identity, verifiedAt, request.signal);
-    cancelled(request.signal);
-    const customToken = await mint(school.uid, {
-      schoolId: 'pu', role: school.role,
-      schoolIdentitySource: 'tronclass', tronClassOwnerKey: actor.ownerKey,
-      tronClassGrantId: school.grantId, bindingRevision: bound.revision,
-      schoolIdentityExpiresAt: String(school.expiresAt),
-      ...(school.role === 'student' && school.studentId ? { campusCardStudentId: school.studentId } : {}),
-    });
-    cancelled(request.signal);
-    await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
-    const finalActor = await authenticate(request);
-    if (finalActor.ownerKey !== actor.ownerKey || finalActor.provider !== actor.provider) changed();
-    cancelled(request.signal);
-    return response(200, {
-      schoolId: 'pu', uid: school.uid, role: school.role, customToken,
-      bindingRevision: bound.revision, verifiedAt: school.verifiedAt, expiresAt: school.expiresAt,
-    });
+    try {
+      cancelled(request.signal);
+      const customToken = await mint(school.uid, {
+        schoolId: 'pu', role: school.role,
+        schoolIdentitySource: 'tronclass', tronClassOwnerKey: actor.ownerKey,
+        schoolIdentityAuthorityVersion: TRONCLASS_SCHOOL_AUTHORITY_VERSION,
+        tronClassGrantId: school.grantId, bindingRevision: bound.revision,
+        schoolIdentityExpiresAt: String(school.expiresAt),
+        ...(school.role === 'student' && school.studentId ? { campusCardStudentId: school.studentId } : {}),
+      });
+      cancelled(request.signal);
+      await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
+      const finalActor = await authenticate(request);
+      if (finalActor.ownerKey !== actor.ownerKey || finalActor.provider !== actor.provider) changed();
+      if (actor.provider === 'platform') await verifyOwner(request, actor, identity.subject);
+      cancelled(request.signal);
+      return response(200, {
+        schoolId: 'pu', uid: school.uid, role: school.role, customToken,
+        bindingRevision: bound.revision, verifiedAt: school.verifiedAt, expiresAt: school.expiresAt,
+      });
+    } catch (error) {
+      if (error instanceof NuniError && [401, 403, 409].includes(error.status)) {
+        await revokeRejectedIssuance(db, actor, school, (dependencies.now ?? Date.now)());
+      }
+      throw error;
+    }
   } catch (error) {
     if (error instanceof NuniError) return response(error.status, {
       error: error.code,

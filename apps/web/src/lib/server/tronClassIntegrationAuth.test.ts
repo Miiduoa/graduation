@@ -51,6 +51,44 @@ describe('TronClass actor resolution', () => {
     expect(verifyPlatformSession).not.toHaveBeenCalled();
   });
 
+  it('does not promote a platform-derived school token into an independent Firebase owner', async () => {
+    const { dependencies, verifyIdToken, doc, verifyPlatformSession } = setup();
+    verifyIdToken.mockResolvedValue({
+      uid: 'pu-410123456', schoolId: 'pu', role: 'student', campusCardStudentId: '410123456',
+      schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2',
+      tronClassOwnerKey: `platform:${principal.platformAccountId}`, tronClassGrantId: 'a'.repeat(64),
+      bindingRevision: 'b'.repeat(32), schoolIdentityExpiresAt: String(Date.now() + 60_000),
+      firebase: { sign_in_provider: 'custom' },
+    });
+    const req = request(); req.headers.set('Authorization', 'Bearer derived-token');
+    await expect(authenticateTronClassActor(req, dependencies)).rejects.toMatchObject({ status: 401, code: 'SIGN_IN_REQUIRED' });
+    expect(doc).not.toHaveBeenCalled();
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the independently authenticated canonical Firebase owner usable', async () => {
+    const { dependencies, verifyIdToken } = setup();
+    verifyIdToken.mockResolvedValue({
+      uid: 'pu-410123456', schoolId: 'pu', role: 'student', campusCardStudentId: '410123456',
+      schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2',
+      tronClassOwnerKey: 'firebase:pu-410123456', tronClassGrantId: 'a'.repeat(64),
+      bindingRevision: 'b'.repeat(32), schoolIdentityExpiresAt: String(Date.now() + 60_000),
+      firebase: { sign_in_provider: 'custom' },
+    });
+    expect(await authenticateTronClassActor(request('firebase'), dependencies))
+      .toEqual({ ownerKey: 'firebase:pu-410123456', provider: 'firebase' });
+  });
+
+  it.each([
+    { schoolIdentityAuthorityVersion: '2' }, { schoolIdentitySource: 'tronclass' },
+    { tronClassOwnerKey: 'firebase:pu-410123456' }, { schoolIdentityAuthorityVersion: 2 },
+  ])('rejects partial bridge markers without using another login: %o', async markers => {
+    const { dependencies, verifyIdToken, verifyPlatformSession } = setup();
+    verifyIdToken.mockResolvedValue({ uid: 'pu-410123456', ...markers });
+    await expect(authenticateTronClassActor(request('firebase'), dependencies)).rejects.toMatchObject({ status: 401 });
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+  });
+
   it.each(['', 'Basic token', 'Platform invalid', 'Bearer a b'])('rejects malformed explicit authorization without using the browser account: %s', async (header) => {
     const { dependencies, verifyPlatformSession, verifyIdToken } = setup();
     const req = request();

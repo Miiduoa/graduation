@@ -50,7 +50,7 @@ async function admittedSchool() {
   mocks.school.user = {
     uid: 'pu-410000001',
     getIdTokenResult: async () => ({ claims: {
-      schoolId: 'pu', schoolIdentitySource: 'tronclass', role: 'student',
+      schoolId: 'pu', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', role: 'student',
       tronClassOwnerKey: ownerKey, tronClassGrantId: sha256(ownerKey),
       bindingRevision: 'a'.repeat(32), schoolIdentityExpiresAt: String(Date.now() + 60_000),
     } }),

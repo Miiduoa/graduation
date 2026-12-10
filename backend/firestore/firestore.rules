@@ -4,7 +4,7 @@ service cloud.firestore {
 
     function hasTronClassSchoolClaims() {
       return request.auth.token.keys().hasAny([
-        'schoolIdentitySource', 'tronClassOwnerKey', 'tronClassGrantId',
+        'schoolIdentitySource', 'schoolIdentityAuthorityVersion', 'tronClassOwnerKey', 'tronClassGrantId',
         'bindingRevision', 'schoolIdentityExpiresAt'
       ]);
     }
@@ -14,6 +14,7 @@ service cloud.firestore {
       // Mandatory fields use direct access: absent/wrong-type fields deny the
       // request without spending the rules expression budget on fallback maps.
       return token.schoolIdentitySource == 'tronclass'
+        && token.schoolIdentityAuthorityVersion == '2'
         && token.firebase.sign_in_provider == 'custom'
         && token.tronClassGrantId.matches('[0-9a-f]{64}')
         && token.tronClassOwnerKey.size() <= 200
@@ -35,6 +36,7 @@ service cloud.firestore {
       let bindingPath = /databases/$(database)/documents/_tronClassBindings/$(token.tronClassGrantId);
       let binding = exists(bindingPath) ? get(bindingPath).data : {};
       return grant.state == 'active'
+        && grant.authorityVersion == '2'
         && grant.uid == request.auth.uid
         && grant.ownerKey == token.tronClassOwnerKey
         && grant.schoolId == token.schoolId

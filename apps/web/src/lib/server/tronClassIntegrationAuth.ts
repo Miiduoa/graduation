@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NuniError, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import { hasTronClassSchoolSessionClaims, readTronClassSchoolSessionClaims } from '@campus/shared/src/tronClassSchoolSessionGrant';
 import {
   platformRequest, publicOrigin, readPlatformAuthorization, requireSameOrigin, requireSession,
   type PlatformSession,
@@ -47,6 +48,14 @@ export async function authenticateTronClassActor(
       ? identity.firebase as Record<string, unknown> : {};
     if (typeof identity.uid !== 'string' || !/^[^\s/\x00-\x1f\x7f]{1,128}$/.test(identity.uid) ||
       firebase.sign_in_provider === 'anonymous') throw new NuniError(401, 'SIGN_IN_REQUIRED');
+    if (hasTronClassSchoolSessionClaims(identity)) {
+      const school = readTronClassSchoolSessionClaims(identity);
+      // A token derived from a platform account cannot become an independent
+      // Firebase owner and escape the platform account's unlink/closure fence.
+      if (!school || school.tronClassOwnerKey !== `firebase:${identity.uid}`) {
+        throw new NuniError(401, 'SIGN_IN_REQUIRED');
+      }
+    }
     let profile: Record<string, unknown> | undefined;
     try { profile = (await admin.db.doc(`users/${identity.uid}`).get()).data(); }
     catch { throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE'); }

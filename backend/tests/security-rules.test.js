@@ -83,14 +83,14 @@ async function verifiedSchoolClaims(uid, role = 'student') {
   await seedFirestore(async db => {
     await db.doc(`_tronClassSchoolGrants/${grantId}`).set({
       uid, ownerKey, schoolId: 'pu', sourceUserId: 51, role, studentId,
-      bindingRevision, verifiedAt, expiresAt, state: 'active',
+      bindingRevision, verifiedAt, expiresAt, state: 'active', authorityVersion: '2',
     });
     await db.doc(`_tronClassBindings/${grantId}`).set({
       ownerKey, schoolId: 'pu', userId: 51, revision: bindingRevision, state: 'connected',
     });
   });
   return {
-    schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey, tronClassGrantId: grantId,
+    schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: ownerKey, tronClassGrantId: grantId,
     bindingRevision, schoolId: 'pu', role, schoolIdentityExpiresAt: String(expiresAt.getTime()),
     firebase: { sign_in_provider: 'custom' }, ...(studentId ? { campusCardStudentId: studentId } : {}),
   };
@@ -127,14 +127,14 @@ describe('TronClass school identity admission', () => {
     const verifiedAt = new Date(Date.now() - 1000);
     const expiresAt = new Date(Date.now() + 3_600_000);
     const claims = {
-      schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey, tronClassGrantId: grantId,
+      schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: ownerKey, tronClassGrantId: grantId,
       bindingRevision: revision, schoolId: 'pu', role: 'student', campusCardStudentId: '123456789',
       schoolIdentityExpiresAt: String(expiresAt.getTime()), firebase: { sign_in_provider: 'custom' },
     };
-    const grant = { uid: 'alice', ownerKey, schoolId: 'pu', sourceUserId: 51, role: 'student',
+    const grant = { authorityVersion: '2', uid: 'alice', ownerKey, schoolId: 'pu', sourceUserId: 51, role: 'student',
       studentId: '123456789', bindingRevision: revision, verifiedAt, expiresAt, state: 'active' };
     const binding = { ownerKey, schoolId: 'pu', userId: 51, revision, state: 'connected', expiresAt: Date.now() - 1 };
-    const mirror = { ownerKey, bindingRevision: revision, role: 'student', studentId: '123456789', expiresAt };
+    const mirror = { authorityVersion: '2', ownerKey, bindingRevision: revision, role: 'student', studentId: '123456789', expiresAt };
     return { grantId, claims, grant, binding, mirrors: { [grantId]: mirror } };
   }
 
@@ -191,13 +191,60 @@ describe('TronClass school identity admission', () => {
     const f = fixture();
     await seed(f);
     for (const claims of [
-      { schoolIdentitySource: 'other' }, { tronClassOwnerKey: f.claims.tronClassOwnerKey },
+      { schoolIdentitySource: 'other' }, { schoolIdentityAuthorityVersion: '2' }, { tronClassOwnerKey: f.claims.tronClassOwnerKey },
       { bindingRevision: f.claims.bindingRevision }, { schoolIdentityExpiresAt: 'invalid' },
       { ...f.claims, schoolIdentityExpiresAt: String(Date.now() - 1) },
       { ...f.claims, tronClassOwnerKey: 123 }, { ...f.claims, bindingRevision: null },
       { ...f.claims, role: [] }, { ...f.claims, campusCardStudentId: 123456789 },
       { ...f.claims, schoolIdentityExpiresAt: Date.now() + 3_600_000 },
     ]) await assertFails(testEnv.authenticatedContext('alice', claims).firestore().doc('users/alice').get());
+  });
+
+  test('old signed authority versions remain denied after the canonical grant and mirrors are renewed', async () => {
+    const f = fixture();
+    await seed(f);
+    const file = 'temp/alice/authority.pdf';
+    await testEnv.withSecurityRulesDisabled(async context => context.storage().ref(file).putString('private fixture', 'raw', {
+      contentType: 'application/pdf', customMetadata: { ownerUid: 'alice' },
+    }));
+    for (const version of [undefined, null, '1', 2, '3']) {
+      const oldClaims = { ...f.claims };
+      if (version === undefined) delete oldClaims.schoolIdentityAuthorityVersion;
+      else oldClaims.schoolIdentityAuthorityVersion = version;
+      const context = testEnv.authenticatedContext('alice', oldClaims);
+      await assertFails(context.firestore().doc('users/alice').get());
+      await assertFails(context.storage().ref(file).getMetadata());
+      await assertFails(uploadString(context.storage().ref(file), 'legacy write', 'application/pdf'));
+    }
+    const current = testEnv.authenticatedContext('alice', f.claims);
+    await assertSucceeds(current.firestore().doc('users/alice').get());
+    await assertSucceeds(current.storage().ref(file).getMetadata());
+    await assertSucceeds(testEnv.authenticatedContext('alice').firestore().doc('users/alice').get());
+    await assertSucceeds(testEnv.authenticatedContext('alice').storage().ref(file).getMetadata());
+  });
+
+  test('current signed tokens cannot use older authority grants or profile and membership mirrors', async () => {
+    const file = 'temp/alice/authority.pdf';
+    await testEnv.withSecurityRulesDisabled(async context => context.storage().ref(file).putString('private fixture', 'raw', {
+      contentType: 'application/pdf', customMetadata: { ownerUid: 'alice' },
+    }));
+    for (const version of [undefined, null, '1', 2]) {
+      const f = fixture();
+      if (version === undefined) {
+        delete f.grant.authorityVersion;
+        delete f.mirrors[f.grantId].authorityVersion;
+      } else {
+        f.grant.authorityVersion = version;
+        f.mirrors[f.grantId].authorityVersion = version;
+      }
+      await seed(f);
+      const context = testEnv.authenticatedContext('alice', f.claims);
+      await assertFails(context.firestore().doc('users/alice').get());
+      await assertFails(context.storage().ref(file).getMetadata());
+      await assertFails(uploadString(context.storage().ref(file), 'legacy mirror write', 'application/pdf'));
+      await assertSucceeds(testEnv.authenticatedContext('alice').firestore().doc('users/alice').get());
+      await assertSucceeds(testEnv.authenticatedContext('alice').storage().ref(file).getMetadata());
+    }
   });
 
   test('derived students can publish and edit group posts and submit coursework within the expression budget', async () => {
