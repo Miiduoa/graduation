@@ -170,11 +170,33 @@ tags:
     direction: DOWN
     centerElement: true
 - runFlow: ../helpers/select-nthu.yaml
+# Manual import, staff entries and the demo sit behind the 更多入口 disclosure.
+# Require the whole row on screen (not just its top edge) before tapping, so iOS
+# does not aim below the window. school-import-start is not on the guest home
+# surface until this disclosure is open.
 - scrollUntilVisible:
     element:
-      id: school-import-start
+      id: login-more-entries
     direction: DOWN
-    centerElement: true
+    visibilityPercentage: 100
+    timeout: 30000
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-import-start
+          commands:
+            - tapOn:
+                id: login-more-entries
+                enabled: true
+      - scrollUntilVisible:
+          element:
+            id: school-import-start
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
 - assertVisible:
     id: school-import-start
 # Never assume an unavailable school provider can authenticate a student.

@@ -262,7 +262,7 @@ export function NuniSignIn({
     <section className={styles.method} aria-labelledby="platform-sign-in-title">
       <div className={styles.heading}>
         <h2 id="platform-sign-in-title">
-          {platformReady ? `你的 ${ACCOUNT_TERMS.platformAccount}` : '用 Google 帳號登入'}
+          {platformReady ? `你的 ${ACCOUNT_TERMS.platformAccount}` : `登入 ${ACCOUNT_TERMS.platformAccount}`}
         </h2>
         <p>{purpose}</p>
       </div>
