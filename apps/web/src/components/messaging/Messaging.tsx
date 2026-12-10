@@ -164,7 +164,9 @@ export function MessagingShell({
   const t = useWebLanguage();
   const inboxPath = section === 'notifications' ? '/messages' : '/dms';
   const listPage = !returnUrl || returnUrl.split('?')[0] === inboxPath;
-  const platformBox = listPage && (!user || params?.get('inbox') === 'platform');
+  const explicitPlatformInbox = listPage && params?.get('inbox') === 'platform';
+  const platformBox = listPage && (!user || explicitPlatformInbox);
+  const inboxQuery = explicitPlatformInbox ? '?inbox=platform' : '';
   const platformReady = platform?.session && !platform.pendingLogout && !platform.error && !platform.loading;
   const uid = !loading ? (user?.uid ?? '') : '';
   const subscribe = useCallback(
@@ -184,10 +186,10 @@ export function MessagingShell({
     >
       <div className={styles.stack}>
         <nav className={styles.tabs} aria-label="訊息導覽">
-          <Link href={campusServiceHref('/dms', campusSearch)} aria-current={section === 'conversations' ? 'page' : undefined}>
+          <Link href={campusServiceHref('/dms' + inboxQuery, campusSearch)} aria-current={section === 'conversations' ? 'page' : undefined}>
             {t('訊息', 'Messages')}
           </Link>
-          <Link href={campusServiceHref('/messages', campusSearch)} aria-current={section === 'notifications' ? 'page' : undefined}>
+          <Link href={campusServiceHref('/messages' + inboxQuery, campusSearch)} aria-current={section === 'notifications' ? 'page' : undefined}>
             {t('通知', 'Notifications')}
           </Link>
         </nav>

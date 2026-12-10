@@ -34,6 +34,22 @@ vi.mock('next/navigation', async (original) => ({
   ...await original<typeof import('next/navigation')>(),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+const platformAccount = vi.hoisted(() => ({
+  session: null as { context: string } | null,
+}));
+vi.mock('@/features/nuni/Session', async (original) => ({
+  ...await original<typeof import('@/features/nuni/Session')>(),
+  useOptionalNuniSession: () => platformAccount.session
+    ? { session: platformAccount.session, loading: false, pendingLogout: false, error: '' }
+    : null,
+}));
+vi.mock('./PlatformInbox', () => ({
+  PlatformInbox: ({ context, notifications }: { context: string; notifications: boolean }) => (
+    <div data-testid="platform-inbox" data-context={context}>
+      {notifications ? '平台通知' : '平台訊息'}
+    </div>
+  ),
+}));
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account }));
 vi.mock('@/lib/firebase', () => ({ getAuth: () => ({ currentUser: account.user }) }));
 vi.mock('@/components/SiteShell', () => ({
@@ -139,6 +155,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   account.user = { uid: 'alice' };
   account.loading = false;
+  platformAccount.session = null;
   vi.mocked(watchMessagingSession).mockImplementation((uid, receive) => {
     receive({ uid, schoolId: 'pu' });
     return vi.fn();
@@ -197,6 +214,46 @@ it('logged-out visitors do not subscribe to private data', async () => {
     '/login?reconnect=school&returnUrl=%2Fmessages',
   );
   expect(screen.getByRole('link', { name: '登入 nuni' })).toBeTruthy();
+});
+
+it.each([
+  ['/dms', '通知', '/messages', '平台訊息', '平台通知'],
+  ['/messages', '訊息', '/dms', '平台通知', '平台訊息'],
+] as const)('keeps the explicit platform inbox when switching from %s', async (
+  source, tab, destination, initialContent, nextContent,
+) => {
+  const originalUrl = window.location.pathname + window.location.search + window.location.hash;
+  platformAccount.session = { context: 'platform-context' };
+  window.history.replaceState(null, '', source + '?inbox=platform&campus=pu&unrelated=old');
+  try {
+    const view = render(source === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    expect(screen.getByTestId('platform-inbox').textContent).toBe(initialContent);
+    const href = screen.getByRole('link', { name: tab }).getAttribute('href')!;
+    const next = new URL(href, window.location.origin);
+    expect(next.pathname).toBe(destination);
+    expect(next.searchParams.get('inbox')).toBe('platform');
+    expect(next.searchParams.get('campus')).toBe('pu');
+    expect(next.searchParams.has('unrelated')).toBe(false);
+
+    window.history.replaceState(null, '', href);
+    view.rerender(destination === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    expect(screen.getByTestId('platform-inbox').textContent).toBe(nextContent);
+    expect(screen.getByTestId('platform-inbox').getAttribute('data-context')).toBe('platform-context');
+    expect(watchPrivateConversations).not.toHaveBeenCalled();
+    expect(watchAccountNotifications).not.toHaveBeenCalled();
+
+    const schoolHref = screen.getByRole('link', { name: '查看校內收件匣' }).getAttribute('href')!;
+    expect(new URL(schoolHref, window.location.origin).searchParams.has('inbox')).toBe(false);
+    window.history.replaceState(null, '', schoolHref);
+    view.rerender(destination === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    await waitFor(() => expect(screen.queryByTestId('platform-inbox')).toBeNull());
+    const otherTab = screen.getByRole('link', { name: destination === '/dms' ? '通知' : '訊息' });
+    expect(new URL(otherTab.getAttribute('href')!, window.location.origin).searchParams.has('inbox')).toBe(false);
+    await waitFor(() => expect(destination === '/dms' ? watchPrivateConversations : watchAccountNotifications).toHaveBeenCalled());
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+    platformAccount.session = null;
+  }
 });
 
 it('keeps the current section clear and allows recovery from an empty conversation search', async () => {
