@@ -16,6 +16,7 @@ import { PublicSourceNotice } from '@/components/PublicSourceNotice';
 import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './schoolInfo.module.css';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 export default function SchoolInfoPage(props: {
   searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string }>;
@@ -43,9 +44,10 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
               ? '確認校園後，即可查看該校公開聯絡資訊。'
               : failed
                 ? '校園目錄讀取失敗，請在頁首重新取得目錄。'
-                : '從頁首選擇校園，即可查看該校公開的聯絡與來源資訊。'}
+                : '選好學校，即可查看該校公開的聯絡與來源資訊。'}
           </p>
         </section>
+        {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
     );
   }
