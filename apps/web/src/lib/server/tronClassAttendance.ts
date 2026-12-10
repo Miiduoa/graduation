@@ -170,6 +170,12 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
       }
       if (controller.signal.aborted) throw new NuniError(504, 'TRONCLASS_READ_TIMEOUT');
     };
+    // A failed authorization check must not be treated as an ordinary readback failure.
+    let snapshotAccessFailed = false;
+    const checkSnapshotAccess = async () => {
+      try { await check(); }
+      catch (error) { snapshotAccessFailed = true; throw error; }
+    };
     const readSnapshot = async (): Promise<TronClassAttendanceSnapshot> => {
       const at = now();
       if (!Number.isFinite(at)) invalidSource();
@@ -177,10 +183,10 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
       const days = readDays ??= [...new Set([new Date(at).toISOString().slice(0, 10), new Date(at + 8 * 3600_000).toISOString().slice(0, 10)])];
       const sessions = new Map<number, TronClassAttendanceSession>();
       for (const day of days) {
-        await check();
+        await checkSnapshotAccess();
         const value = await wait(transport(binding, { method: 'GET',
           schoolPath: `/api/timetable_rollcalls?course_ids=${input.courseId}&rollcall_date=${day}` }, controller.signal));
-        await check();
+        await checkSnapshotAccess();
         for (const session of normalizeTronClassAttendance(value, input, binding.userId, now())) {
           const previous = sessions.get(session.id);
           // A concurrent change across date reads cannot grant a check-in or a receipt.
@@ -255,7 +261,7 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
       let after: TronClassAttendanceSnapshot | null = null;
       try { after = await readSnapshot(); }
       catch (error) {
-        if (error instanceof NuniError && [401, 403, 409].includes(error.status)) throw error;
+        if (snapshotAccessFailed || (error instanceof NuniError && [401, 403, 409].includes(error.status))) throw error;
       }
       const outcome = result(after);
       if (outcome.outcome !== 'confirmed' && writeError instanceof NuniError &&

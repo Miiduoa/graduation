@@ -220,6 +220,26 @@ describe('read and check in service', () => {
     expect(f.puts()).toHaveLength(1);
   });
 
+  it('rejects an unavailable actor authorization check after the school readback, without a second PUT', async () => {
+    const f = fixture();
+    f.assertActor.mockImplementation(async () => {
+      if (f.transport.mock.calls.length === 3) throw new NuniError(503, 'AUTHORIZATION_UNAVAILABLE');
+    });
+    await expect(f.service.checkIn(OWNER, input)).rejects.toMatchObject({ status: 503, code: 'AUTHORIZATION_UNAVAILABLE' });
+    expect(f.transport.mock.calls.map(([, request]) => request.method)).toEqual(['GET', 'PUT', 'GET']);
+    expect(f.puts()).toHaveLength(1);
+  });
+
+  it('does not swallow an unexpected binding store failure after the school readback', async () => {
+    const f = fixture();
+    f.bindings.assertCurrent.mockImplementation(async () => {
+      if (f.transport.mock.calls.length === 3) throw new Error('Binding store unavailable');
+    });
+    await expect(f.service.checkIn(OWNER, input)).rejects.toThrow('Binding store unavailable');
+    expect(f.transport.mock.calls.map(([, request]) => request.method)).toEqual(['GET', 'PUT', 'GET']);
+    expect(f.puts()).toHaveLength(1);
+  });
+
   it('returns an explicit rejected-code failure after checking that no attendance was recorded', async () => {
     const f = fixture();
     f.transport.mockImplementation(async (_binding, request) => {
