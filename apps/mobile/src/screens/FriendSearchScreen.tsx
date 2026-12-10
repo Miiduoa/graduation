@@ -25,6 +25,9 @@ import { RelationshipButtons } from '../components/RelationshipButtons';
 import { PeerFollowButton } from '../components/PeerFollowButton';
 import { getFriendshipBetween, type Friendship } from '../services/friends';
 
+/** 搜尋框的字數上限。 */
+const SEARCH_MAX_LENGTH = 128;
+
 type RowProps = {
   profile: SchoolDirectoryProfile;
   friendship: Friendship | null | undefined;
@@ -45,7 +48,8 @@ function FriendshipRow(props: RowProps) {
     onFriendshipChange,
   } = props;
 
-  const label = profile.displayName ?? profile.uid.slice(0, 8);
+  // 帳號 ID 不顯示在列表上：學校帳號的 ID 帶有學號。
+  const label = profile.displayName?.trim() || '未設定名稱的成員';
   const sub = [profile.roleLabel, profile.department].filter(Boolean).join(' · ');
 
   return (
@@ -53,9 +57,6 @@ function FriendshipRow(props: RowProps) {
       <View style={{ flex: 1 }}>
         <Text style={styles.cardTitle}>{label}</Text>
         {!!sub && <Text style={styles.cardSub}>{sub}</Text>}
-        <Text style={styles.uidHint} numberOfLines={1}>
-          {profile.uid}
-        </Text>
       </View>
       <PeerFollowButton myUid={myUid} peerUid={profile.uid} compact />
       <RelationshipButtons
@@ -76,6 +77,15 @@ export function FriendSearchScreen(props: any) {
   const auth = useAuth();
   const { school } = useSchool();
   const myUid = auth.user?.uid ?? '';
+  // 從學伴卡片帶過來的名字只給帶入當下的帳號與學校用；之後換了帳號或學校就不再帶入，
+  // 免得拿這所學校名冊上的名字去查另一所學校的成員。每次重新帶入都重新記一次。
+  const params = props?.route?.params;
+  const scope = JSON.stringify([myUid, school?.id ?? '']);
+  const prefill = useRef<{ params: unknown; scope: string; serial: number } | null>(null);
+  if (myUid && school?.id && prefill.current?.params !== params) {
+    prefill.current = { params, scope, serial: (prefill.current?.serial ?? 0) + 1 };
+  }
+  const initialQuery = prefill.current?.scope === scope ? params?.initialQuery : undefined;
   if (auth.loading) {
     return (
       <Screen>
@@ -102,6 +112,8 @@ export function FriendSearchScreen(props: any) {
       schoolId={school?.id ?? ''}
       navigation={props?.navigation}
       presetUid={props?.route?.params?.presetUid}
+      initialQuery={initialQuery}
+      initialQuerySerial={prefill.current?.serial ?? 0}
     />
   );
 }
@@ -111,11 +123,17 @@ function FriendSearchContent({
   schoolId,
   navigation: nav,
   presetUid,
+  initialQuery,
+  initialQuerySerial,
 }: {
   myUid: string;
   schoolId: string;
   navigation: any;
   presetUid?: string;
+  /** 開啟時先帶入的名字（例如學伴卡片上的名冊姓名）。 */
+  initialQuery?: unknown;
+  /** 每帶入一次就加一；同一個名字再帶入一次時，搜尋框也會重新填上。 */
+  initialQuerySerial: number;
 }) {
   const styles = useThemeStyleSheet(createStyles);
 
@@ -140,6 +158,8 @@ function FriendSearchContent({
   const results = result.query === searchQuery ? result.rows : [];
   const error = result.query === searchQuery ? result.error : '';
   const searching = searchQuery !== debounced || loading;
+  const prefilledName =
+    typeof initialQuery === 'string' ? initialQuery.trim().slice(0, SEARCH_MAX_LENGTH) : '';
 
   useEffect(() => {
     mounted.current = true;
@@ -159,6 +179,10 @@ function FriendSearchContent({
       setText(presetUid.trim());
     }
   }, [presetUid]);
+
+  useEffect(() => {
+    if (prefilledName) setText(prefilledName);
+  }, [prefilledName, initialQuerySerial]);
 
   useEffect(() => {
     nav?.setOptions?.({ title: '尋找同校成員' });
@@ -238,7 +262,7 @@ function FriendSearchContent({
               onChangeText={setText}
               accessibilityLabel="搜尋同校成員"
               placeholder="輸入名字開頭，或貼上對方帳號 ID"
-              maxLength={128}
+              maxLength={SEARCH_MAX_LENGTH}
               placeholderTextColor={theme.colors.muted}
               style={styles.input}
               autoCapitalize="none"
@@ -287,6 +311,14 @@ function FriendSearchContent({
             data={results}
             keyExtractor={(item) => item.uid}
             contentContainerStyle={{ paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24, gap: 10 }}
+            ListHeaderComponent={
+              // 帶入的名字只是搜尋條件：名字開頭相同的人都會列出來，不代表就是那位同學。
+              prefilledName && searchQuery === prefilledName && results.length > 0 ? (
+                <Text style={styles.resultNote}>
+                  以下是名字開頭相同的同校成員。名稱是成員自己設定的，不一定是你要找的那位同學，請確認後再聯絡。
+                </Text>
+              ) : null
+            }
             ListEmptyComponent={
               <View style={{ paddingVertical: 40 }}>
                 <Text style={styles.help}>
@@ -294,7 +326,9 @@ function FriendSearchContent({
                     ? '請先選擇學校。'
                     : !searchQuery
                       ? '輸入名字開頭或帳號 ID，尋找想加的朋友。'
-                      : '找不到符合的成員。請確認名字或帳號 ID，對方也可能尚未開啟搜尋。'}
+                      : prefilledName && searchQuery === prefilledName
+                        ? `找不到名字開頭是「${prefilledName}」的同校成員。對方可能還沒有使用這個 App，或在 App 裡用了不同的名稱。`
+                        : '找不到符合的成員。請確認名字或帳號 ID，對方也可能尚未開啟搜尋。'}
                 </Text>
               </View>
             }
@@ -331,6 +365,7 @@ const createStyles = () =>
     },
     input: { flex: 1, color: theme.colors.text, fontSize: 15 },
     hint: { color: theme.colors.muted, fontSize: 12, marginTop: 8 },
+    resultNote: { color: theme.colors.muted, fontSize: 12, lineHeight: 18, marginHorizontal: 16 },
     card: {
       marginHorizontal: 16,
       padding: 14,
@@ -341,7 +376,6 @@ const createStyles = () =>
     },
     cardTitle: { fontSize: 16, fontWeight: '700', color: theme.colors.text },
     cardSub: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
-    uidHint: { fontSize: 11, color: theme.colors.muted, marginTop: 6 },
     help: { color: theme.colors.muted, textAlign: 'center', fontSize: 14 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
     retry: { marginTop: 16, paddingHorizontal: 20, paddingVertical: 12 },
