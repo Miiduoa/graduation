@@ -13,7 +13,14 @@ function requireViewer(viewerUid: string, signal?: AbortSignal) {
 
 /** POST a hosted nuni-web callable. Permission checks stay in the existing callers and handlers. */
 export async function postNuniWebFn<Input, Output>(
-  name: 'listGroupDiscussionPage' | 'dormWorkflow' | 'prepareDmConversation' | 'sendDmText' | 'replyToCampusStory',
+  name:
+    | 'listGroupDiscussionPage'
+    | 'dormWorkflow'
+    | 'prepareDmConversation'
+    | 'sendDmText'
+    | 'replyToCampusStory'
+    | 'listCourseVerifications'
+    | 'decideCourseVerification',
   data: Input,
   viewerUid: string,
   signal?: AbortSignal,
@@ -41,7 +48,10 @@ export async function postNuniWebFn<Input, Output>(
   if (name === 'dormWorkflow') requireViewer(viewerUid, signal);
   if (!response.ok || body.error) {
     const status = String(body.error?.status || 'internal').toLowerCase().replaceAll('_', '-');
-    throw Object.assign(new Error(body.error?.message || '目前無法使用。'), { code: `functions/${status}` });
+    throw Object.assign(new Error(body.error?.message || '目前無法使用。'), {
+      code: `functions/${status}`,
+      details: body.error?.details,
+    });
   }
   return body.result as Output;
 }
