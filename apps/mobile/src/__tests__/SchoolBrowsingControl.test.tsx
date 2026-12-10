@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal } from 'react-native';
+import { Modal, StyleSheet } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { fetchSchoolDirectory } from '../services/schoolDirectory';
@@ -77,7 +77,14 @@ test('the masthead pill names the campus, opens the same picker, and ticks only 
   const pill = view.getByTestId('school-picker-open');
   expect(pill.props.accessibilityLabel).toBe('目前瀏覽埔里學院，選擇其他學校');
   expect(view.getByText('埔里學院')).toBeTruthy();
+  const restStyle = StyleSheet.flatten(
+    typeof pill.props.style === 'function' ? pill.props.style({ pressed: false }) : pill.props.style,
+  );
+  expect(restStyle.minHeight).toBeGreaterThanOrEqual(44);
+  expect(restStyle.transform).toBeUndefined();
+  expect(pill.props.hitSlop).toEqual({ top: 8, bottom: 8, left: 4, right: 12 });
   fireEvent.press(pill);
+  expect(await view.findByTestId('school-picker-search')).toBeTruthy();
   await view.findByText('5 所學校');
   expect(view.getByLabelText('5 所學校，點選後切換公開資訊')).toBeTruthy();
   expect(view.getByLabelText('搜尋學校').props.accessibilityHint).toBe(

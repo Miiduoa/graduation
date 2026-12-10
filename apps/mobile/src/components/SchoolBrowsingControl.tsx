@@ -27,7 +27,6 @@ import { fetchSchoolDirectory } from '../services/schoolDirectory';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useHaptics } from '../ui/haptics';
-import { ActionPressable } from '../ui/interactive/ActionPressable';
 
 export function SchoolBrowsingControl({
   compact = false,
@@ -302,13 +301,15 @@ export function SchoolBrowsingControl({
   if (variant === 'masthead') {
     return (
       <>
-        <ActionPressable
+        {/* Pressable, not ActionPressable: a native-driver scale transform makes iOS
+            hit-testing miss this 44pt control after a scroll (Maestro hideKeyboard). */}
+        <Pressable
           accessibilityRole="button"
           accessible
           collapsable={false}
           testID="school-picker-open"
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
-          hitSlop={{ top: 4, bottom: 4 }}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 12 }}
           onPress={openPicker}
           style={({ pressed }) => [s.mastheadChoice, pressed && s.mastheadPressed]}
         >
@@ -317,7 +318,7 @@ export function SchoolBrowsingControl({
             {school.id ? school.name : '選擇學校'}
           </Text>
           <Ionicons name="chevron-down" size={14} color={theme.colors.textSecondary} />
-        </ActionPressable>
+        </Pressable>
         {sheet}
       </>
     );
@@ -375,7 +376,8 @@ const createStyles = () =>
     },
     compactSchoolName: { fontSize: 14, lineHeight: 22, flex: 1 },
     mastheadChoice: {
-      minHeight: 36,
+      minHeight: 44,
+      alignSelf: 'stretch',
       maxWidth: 240,
       flexShrink: 1,
       flexDirection: 'row',

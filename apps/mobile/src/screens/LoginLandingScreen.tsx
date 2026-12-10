@@ -607,6 +607,7 @@ const createStyles = () =>
       backgroundColor: theme.colors.bg,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.border,
+      pointerEvents: 'box-none',
     },
     masthead: {
       width: '100%',
@@ -618,6 +619,7 @@ const createStyles = () =>
       justifyContent: 'space-between',
       gap: theme.space.sm,
       paddingHorizontal: theme.layout.screenHorizontalPadding,
+      pointerEvents: 'box-none',
     },
     brand: {
       color: theme.colors.text,
