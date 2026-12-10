@@ -17,7 +17,7 @@ import {
 import {
   apiOrigin, boundedJson, equalSecret, errorResponse, fetchJson, HANDLE, jsonResponse, openCookie,
   readSession, requireSameOrigin, requireSession, revokeSession,
-  SESSION_COOKIE, setCookie, type PlatformSession,
+  COURSEWORK_SESSION_COOKIE, SESSION_COOKIE, sessionContext, setCookie, type PlatformSession,
 } from './server';
 
 export const CAMPUS_ACCOUNT_PAGE = '/auth/platform/campus';
@@ -209,10 +209,24 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const lms = lmsStatus(result.lms);
         const returnUrl = platformDestination(value.returnUrl as string | undefined);
         if (existing) {
-          if (result.session.sessionHandle !== existing.sessionHandle)
+          if (result.session.sessionHandle !== existing.sessionHandle || result.created !== false ||
+              await deps.validateSession(existing, signal) !== result.platformAccountId)
             throw new NuniError(409, 'SESSION_CHANGED');
-          // Linking never replaces the existing session cookie, even if another tab changes accounts.
-          return jsonResponse({ linked: true, returnUrl, lms });
+          signal.throwIfAborted();
+          if (!validSession(existing, deps.now(), 31 * 86400_000))
+            throw new NuniError(401, 'SIGN_IN_REQUIRED');
+          const response = jsonResponse({ linked: true, returnUrl, lms });
+          if (result.lms.status === 'connected') {
+            if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))
+              throw new NuniError(502, 'INVALID_RESPONSE');
+            // This proof comes only from the trusted, same-account campus login.
+            // A late link response cannot replace another tab's platform login.
+            setCookie(response, COURSEWORK_SESSION_COOKIE, {
+              context: sessionContext(existing), schoolId: 'pu', revision: result.lms.revision,
+              expiresAt: existing.expiresAt,
+            }, existing.expiresAt);
+          }
+          return response;
         }
         const issuedAt = deps.now();
         const expiresAt = issuedAt + CAMPUS_LOGIN_HANDOFF_TTL_MS;

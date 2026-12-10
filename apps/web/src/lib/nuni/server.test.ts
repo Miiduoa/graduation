@@ -7,6 +7,7 @@ import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { handleNuni } from './api';
 import { finishGoogle, startGoogle } from './oauth';
 import {
+  COURSEWORK_SESSION_COOKIE,
   LOGIN_COOKIE,
   SESSION_COOKIE,
   boundedJson,
@@ -15,6 +16,7 @@ import {
   openCookie,
   nuniEnabled,
   publicOrigin,
+  readSession,
   sealCookie,
   sessionContext,
 } from './server';
@@ -517,6 +519,56 @@ describe('Nuni browser session boundary', () => {
     expect(openCookie(SESSION_COOKIE, sealed)).toMatchObject(value);
     expect(openCookie(LOGIN_COOKIE, sealed)).toBeNull();
     expect(openCookie(SESSION_COOKIE, `${sealed.slice(0, 8)}!${sealed.slice(9)}`)).toBeNull();
+  });
+  it.each([
+    { schoolId: 'ntu' }, { context: 'z'.repeat(43) }, { expiresAt: 0 },
+    { expiresAt: Date.now() + 31 * 86400_000 }, { revision: 'invalid' }, { revision: undefined },
+  ])('ignores coursework metadata outside the original session scope (%j)', change => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision: 'b'.repeat(32),
+      expiresAt: value.expiresAt, ...change };
+    expect(readSession(request('api/nuni/session', { cookie:
+      `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}; ` +
+      `${COURSEWORK_SESSION_COOKIE}=${sealCookie(COURSEWORK_SESSION_COOKIE, coursework)}` }))).toEqual(value);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it.each(['missing', 'expired', 'pending-logout', 'changed'])('cannot restore or replace a %s login with coursework metadata', kind => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision: 'b'.repeat(32), expiresAt: value.expiresAt };
+    const current = { ...value,
+      ...(kind === 'expired' ? { expiresAt: Date.now() - 1 } : {}),
+      ...(kind === 'pending-logout' ? { pendingLogout: true as const } : {}),
+      ...(kind === 'changed' ? { sessionHandle: 'ps_' + 'z'.repeat(43) } : {}),
+    };
+    const actual = readSession(request('api/nuni/session', { cookie:
+      (kind === 'missing' ? '' : `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, current)}; `) +
+      `${COURSEWORK_SESSION_COOKIE}=${sealCookie(COURSEWORK_SESSION_COOKIE, coursework)}` }));
+    expect(actual).toEqual(kind === 'missing' || kind === 'expired' ? null : current);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('keeps the original coursework revision when companion metadata is unsealed or tampered', () => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision: 'b'.repeat(32), expiresAt: value.expiresAt };
+    const sealed = sealCookie(COURSEWORK_SESSION_COOKIE, coursework);
+    for (const candidate of [JSON.stringify(coursework), sealCookie(SESSION_COOKIE, coursework),
+      `${sealed.slice(0, 8)}!${sealed.slice(9)}`]) {
+      expect(readSession(request('api/nuni/session', { cookie:
+        `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}; ${COURSEWORK_SESSION_COOKIE}=${candidate}` }))).toEqual(value);
+    }
+  });
+  it('returns refreshed coursework through the session API without changing its principal, authority or login cookie', async () => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const revision = 'b'.repeat(32);
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision, expiresAt: value.expiresAt };
+    fetcher.mockResolvedValueOnce(response({ authenticated: true, platformAccountId: account, isPlatformOperator: false }));
+    const result = await handleNuni(request('api/nuni/session', { cookie:
+      `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}; ` +
+      `${COURSEWORK_SESSION_COOKIE}=${sealCookie(COURSEWORK_SESSION_COOKIE, coursework)}` }), ['session']);
+    expect(await result.json()).toEqual({ authenticated: true, platformAccountId: account,
+      isPlatformOperator: false, context: sessionContext(value), courseworkRevision: revision });
+    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://api.nuni.tw/v1/auth/platform/sessions/current',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: `Platform ${value.sessionHandle}` }) }));
   });
   it('never uses request Host or forwarded headers to allow an external write', async () => {
     const value = session();

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, type NextResponse } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createCampusAccountLoginRoutes, CAMPUS_ACCOUNT_PAGE, CAMPUS_LOGIN_COOKIE } from './campusAccountLogin';
-import { openCookie, sealCookie, SESSION_COOKIE, sessionContext, type PlatformSession } from './server';
+import { COURSEWORK_SESSION_COOKIE, openCookie, readSession, sealCookie, SESSION_COOKIE, sessionContext, type PlatformSession } from './server';
 import { LoginRateLimitError, LoginRateStoreError } from '../server/loginRateLimit';
+import type { TronClassCampusSignInResult } from '../server/tronClassCampusSignIn';
 
 vi.mock('../server/tronClassCampusSignIn', () => ({
   getTronClassCampusLoginCapability: vi.fn(async () => ({ available: false, schoolId: 'pu', provider: 'tronclass' })),
@@ -16,6 +17,7 @@ const state = 'b'.repeat(43);
 const browserFlow = 'f'.repeat(43);
 const handle = 'ps_' + 'a'.repeat(43);
 const accountId = 'pa_11111111-1111-4111-8111-111111111111';
+const courseworkRevision = 'c'.repeat(32);
 const session = (): PlatformSession => ({ sessionHandle: handle, expiresAt: Date.now() + 180_000 });
 const body = () => ({ schoolId: 'pu', account: 's123456789', password: 'fixture-password', consent: true,
   mode: 'sign-in', returnUrl: '/tronclass', browserFlow });
@@ -43,8 +45,8 @@ function fixture() {
   const latest = new Map<string, string>();
   const deps = {
     capability: vi.fn(async () => ({ available: true, schoolId: 'pu' as const, provider: 'tronclass' as const })),
-    signIn: vi.fn(async () => ({ session: session(), platformAccountId: accountId, created: true,
-      lms: { status: 'connected' as const, revision: 'fixture-revision' } })),
+    signIn: vi.fn(async (): Promise<TronClassCampusSignInResult> => ({ session: session(), platformAccountId: accountId, created: true,
+      lms: { status: 'connected', revision: courseworkRevision } })),
     rateLimit: vi.fn(async () => {}),
     beginHandoff: vi.fn(async (flow: string, value: string) => { latest.set(flow, value); }),
     createHandoff: vi.fn(async () => {}),
@@ -154,6 +156,7 @@ describe('campus account browser entry', () => {
     { account: 'untrusted@elsewhere.invalid' }, { account: [] }, { password: '' },
     { password: 'a'.repeat(1025) }, { platformAccountId: accountId }, { roles: ['teacher'] },
     { browserFlow: undefined }, { browserFlow: 'short' },
+    { courseworkRevision }, { grant: { readCourseData: true } },
   ])('rejects invalid values and browser-supplied identity claims: %j', async (change) => {
     const f = fixture();
     const result = await f.start(request('start', { ...body(), ...change }));
@@ -176,11 +179,12 @@ describe('campus account browser entry', () => {
     expect(f.deps.signIn).not.toHaveBeenCalled();
   });
 
-  it('requires current session context for explicit linking and keeps that cookie unchanged', async () => {
+  it.each([undefined, 'd'.repeat(32)])('updates linked coursework for the same session without replacing its login cookie (%s)', async (previousRevision) => {
     const f = fixture();
-    const existing = { ...session(), expiresAt: Date.now() + 30 * 86400_000 };
+    const existing = { ...session(), expiresAt: Date.now() + 30 * 86400_000,
+      ...(previousRevision ? { courseworkRevision: previousRevision } : {}) };
     f.deps.signIn.mockResolvedValueOnce({ session: existing, platformAccountId: accountId, created: false,
-      lms: { status: 'connected', revision: 'current' } });
+      lms: { status: 'connected', revision: courseworkRevision } });
     const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
       cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
     }));
@@ -188,9 +192,82 @@ describe('campus account browser entry', () => {
     expect(await result.json()).toEqual({ linked: true, returnUrl: '/tronclass', lms: { status: 'connected' } });
     expect(f.deps.signIn).toHaveBeenCalledWith(expect.objectContaining({ mode: 'link-existing' }),
       expect.objectContaining({ existingSession: existing }));
-    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(f.deps.validateSession).toHaveBeenCalledExactlyOnceWith(existing, expect.any(AbortSignal));
+    expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
+    const coursework = result.cookies.get(COURSEWORK_SESSION_COOKIE);
+    expect(coursework).toMatchObject({ httpOnly: true, sameSite: 'lax', path: '/' });
+    expect(coursework?.maxAge).toBeLessThanOrEqual(30 * 86400);
+    expect(openCookie(COURSEWORK_SESSION_COOKIE, coursework?.value)).toEqual({ v: 1,
+      context: sessionContext(existing), schoolId: 'pu', revision: courseworkRevision, expiresAt: existing.expiresAt });
+    const refreshed = readSession(request('start', {}, { cookies:
+      `${packed(SESSION_COOKIE, existing)}; ${COURSEWORK_SESSION_COOKIE}=${coursework?.value}` }));
+    expect(refreshed).toEqual({ ...existing, courseworkRevision });
+    expect(sessionContext(refreshed!)).toBe(sessionContext(existing));
     expect(f.deps.createHandoff).not.toHaveBeenCalled();
     expect(f.deps.deliverSession).not.toHaveBeenCalled();
+    expect(f.deps.revoke).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late linking result for a different platform session without replacing that account', async () => {
+    const f = fixture();
+    const existing = { ...session(), courseworkRevision: 'd'.repeat(32) };
+    f.deps.signIn.mockResolvedValueOnce({ session: existing, platformAccountId: accountId, created: false,
+      lms: { status: 'connected', revision: courseworkRevision } });
+    const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
+      cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
+    }));
+    const other = { ...session(), sessionHandle: 'ps_' + 'z'.repeat(43), courseworkRevision: 'e'.repeat(32) };
+    const actual = readSession(request('start', {}, { cookies: `${packed(SESSION_COOKIE, other)}; ` +
+      `${COURSEWORK_SESSION_COOKIE}=${result.cookies.get(COURSEWORK_SESSION_COOKIE)?.value}` }));
+    expect(actual).toEqual(other);
+    expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
+  });
+
+  it('keeps valid coursework metadata when trusted campus login could not finish the LMS binding', async () => {
+    const f = fixture();
+    const existing = { ...session(), courseworkRevision: 'd'.repeat(32) };
+    f.deps.signIn.mockResolvedValueOnce({ session: existing, platformAccountId: accountId, created: false,
+      lms: { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' } });
+    const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
+      cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
+    }));
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ linked: true, lms: { status: 'needs-connection' } });
+    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(f.deps.deliverSession).not.toHaveBeenCalled();
+    expect(f.deps.revoke).not.toHaveBeenCalled();
+  });
+
+  it.each(['new-account', 'other-account', 'invalid-revision'])('rejects untrusted linking results before updating coursework (%s)', async kind => {
+    const f = fixture();
+    const existing = { ...session(), courseworkRevision: 'd'.repeat(32) };
+    f.deps.signIn.mockResolvedValueOnce({ session: existing,
+      platformAccountId: kind === 'other-account' ? 'pa_22222222-2222-4222-8222-222222222222' : accountId,
+      created: kind === 'new-account', lms: { status: 'connected',
+        revision: kind === 'invalid-revision' ? 'untrusted' : courseworkRevision } });
+    const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
+      cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
+    }));
+    expect(result.status).toBe(kind === 'invalid-revision' ? 502 : 409);
+    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(f.deps.revoke).not.toHaveBeenCalled();
+  });
+
+  it('does not extend or restore a session that expires during the linking request', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const existing = { ...session(), expiresAt: Date.now() + 1000 };
+    f.deps.signIn.mockResolvedValueOnce({ session: existing, platformAccountId: accountId, created: false,
+      lms: { status: 'connected', revision: courseworkRevision } });
+    f.deps.validateSession.mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 2000);
+      return accountId;
+    });
+    const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
+      cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
+    }));
+    expect(result.status).toBe(401);
+    expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).not.toHaveBeenCalled();
   });
 

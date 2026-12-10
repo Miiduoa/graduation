@@ -136,3 +136,57 @@ it.each([
 ])('rejects a foreign destination or wrong account flow: %s', (path) => {
   expect(platformDestination(path)).toBe('/classroom');
 });
+
+it.each([
+  '/classroom/school/41',
+  '/classroom/school/41?campus=pu&homework=7',
+  '/classroom/school/41?campus=tw-pu&tab=homework&homework=7#homework-7',
+  '/classroom/school/41?school=pu&schoolId=tw-pu&campus=pu&tab=materials',
+  '/classroom/school/9007199254740991?campus=pu&homework=9007199254740991',
+  ...['homework', 'announcements', 'materials', 'activities', 'exams', 'grades'].map(
+    tab => `/classroom/school/41?campus=pu&tab=${tab}`,
+  ),
+])('preserves a validated school course destination through platform login: %s', (path) => {
+  expect(platformDestination(path)).toBe(path);
+});
+
+it.each([
+  '/classroom/school',
+  '/classroom/school/0?campus=pu',
+  '/classroom/school/-1?campus=pu',
+  '/classroom/school/041?campus=pu',
+  '/classroom/school/41.0?campus=pu',
+  '/classroom/school/4e1?campus=pu',
+  '/classroom/school/9007199254740992?campus=pu',
+  '/classroom/school/private?campus=pu',
+  '/classroom/school/41/?campus=pu',
+  '/classroom/school/41/private?campus=pu',
+  '/classroom/school/40/../41?campus=pu',
+  '/classroom/school/40/%2e%2e/41?campus=pu',
+  '/classroom/school/%34%31?campus=pu',
+  '/classroom/school%2f41?campus=pu',
+  '/classroom/school/41?campus=nthu',
+  '/classroom/school/41?campus=all',
+  '/classroom/school/41?campus=personal',
+  '/classroom/school/41?campus=',
+  '/classroom/school/41?campus=pu&schoolId=nthu',
+  '/classroom/school/41?campus=pu&school=nthu',
+  '/classroom/school/41?campus=pu&campus=nthu',
+  '/classroom/school/41?campus=nthu&campus=pu',
+  '/classroom/school/41?campus=pu&campus=pu',
+  '/classroom/school/41?campus=pu&%63ampus=nthu',
+  '/classroom/school/41?campus=pu&homework=0',
+  '/classroom/school/41?campus=pu&homework=-1',
+  '/classroom/school/41?campus=pu&homework=07',
+  '/classroom/school/41?campus=pu&homework=7.0',
+  '/classroom/school/41?campus=pu&homework=9007199254740992',
+  '/classroom/school/41?campus=pu&homework=',
+  '/classroom/school/41?campus=pu&homework=7&homework=8',
+  '/classroom/school/41?campus=pu&homework=7&%68omework=8',
+  '/classroom/school/41?campus=pu&tab=materials&homework=7',
+  '/classroom/school/41?campus=pu&tab=private',
+  '/classroom/school/41?campus=pu&tab=homework&tab=materials',
+  '/classroom/school/41?campus=pu&q=' + 'a'.repeat(1300),
+])('rejects an invalid or ambiguous school course destination: %s', (path) => {
+  expect(platformDestination(path)).toBe('/classroom');
+});

@@ -253,6 +253,21 @@ describe('campus account entry boundaries', () => {
     );
   });
 
+  it('preserves a school course and homework through sign-in start and completion', async () => {
+    const returnUrl = '/classroom/school/41?campus=pu&homework=7';
+    mocks.fetch
+      .mockResolvedValueOnce(response(started()))
+      .mockResolvedValueOnce(response(completed({ returnUrl, lms: { status: 'connected' } })));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(returnUrl));
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).returnUrl).toBe(returnUrl);
+    expect(mocks.fetch.mock.calls[1][0]).toBe('/auth/platform/campus/complete');
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('only announces connected coursework when the server explicitly reports it', async () => {
     signedIn();
     mocks.fetch.mockResolvedValue(
@@ -273,6 +288,8 @@ describe('campus account entry boundaries', () => {
     '//other.example.test',
     '/auth/platform/campus/start',
     '/login',
+    '/classroom/school/41?campus=nthu&homework=7',
+    '/classroom/school/41?campus=pu&homework=7&homework=8',
   ])('sanitizes initial destination %s before submitting', (returnUrl) => {
     mocks.fetch.mockReturnValue(pending<Response>().promise);
     render(entry({ returnUrl }));
@@ -315,6 +332,8 @@ describe('campus account entry boundaries', () => {
     '/\\other.example.test',
     '/auth/platform/campus',
     '/login',
+    '/classroom/school/41?campus=nthu&homework=7',
+    '/classroom/school/41?campus=pu&homework=7&homework=8',
   ])('does not navigate to an unsafe completion destination %s', async (returnUrl) => {
     mocks.fetch
       .mockResolvedValueOnce(response(started()))

@@ -1537,6 +1537,23 @@ it('offers TronClass when the confirmed campus uses the internal Providence id',
     .toBe('/timetable?campus=tw-pu');
 });
 
+it.each([
+  '/classroom/school/41?campus=pu&homework=7',
+  '/classroom/school/41?campus=pu&tab=materials',
+])('offers both platform login methods without losing the school course destination %s', destination => {
+  state.user = null;
+  state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  const campus = screen.getByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const target = new URL(campus.getAttribute('href')!, 'https://nuni.tw');
+  expect(target.pathname).toBe('/auth/platform/campus');
+  expect(target.searchParams.get('returnUrl')).toBe(destination);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
+  expect(screen.queryByRole('heading', { name: '確認你的學校帳號' })).toBeNull();
+});
+
 it.each(['/admin', '/school/admin', '/merchant'])('retains the existing account entry for %s', (destination) => {
   state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
   state.selectedSchoolId = 'pu';
