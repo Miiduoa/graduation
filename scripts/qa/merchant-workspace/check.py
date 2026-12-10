@@ -294,7 +294,7 @@ async def verify_invalid_and_sign_in(page, origin, report):
     report["checks"].append("Incomplete/ambiguous selectors issue no merchant request; an unknown location never falls back to another store")
 
     await page.goto(origin + ACTIVE + "&account=guest&role=admin&pickupToken=fixture-only")
-    await expect(page.get_by_role("heading", name="用 Google 帳號登入", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", name="登入 nuni 帳號", exact=True)).to_be_visible()
     form = page.locator('form[action^="/auth/platform/start?"]')
     await expect(form).to_be_visible()
     action = await form.get_attribute("action")

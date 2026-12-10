@@ -73,7 +73,7 @@ it('finds a service without an assistant example and keeps the current campus', 
     name: '失物招領',
   });
   expect(document.getElementById(result.getAttribute('aria-describedby')!)?.textContent).toMatch(
-    /Google 帳號/,
+    /nuni 帳號/,
   );
   expect(result.getAttribute('href')).toBe('/lost-found?campus=pu');
   expect(screen.queryByRole('heading', { name: '換個關鍵字試試看' })).toBeNull();

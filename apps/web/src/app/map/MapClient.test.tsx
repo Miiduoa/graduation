@@ -153,7 +153,7 @@ it.each(['coordinates', 'building', 'floor', 'unchanged'] as const)('revalidates
     const link = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(link.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus');
   };
-  expect(loginFocus('用 Google 帳號收藏')).toBeNull();
+  expect(loginFocus('用 nuni 帳號收藏')).toBeNull();
   expect(loginFocus('查看學校帳號的既有收藏')).toBeNull();
   const replacement = { ...original,
     ...(change === 'coordinates' ? { lat: original.lat + 0.002 } : {}),
@@ -165,14 +165,14 @@ it.each(['coordinates', 'building', 'floor', 'unchanged'] as const)('revalidates
     expect(google()).toBeNull();
     expect(apple()).toBeNull();
     expect(screen.getByText(/已停用地點導航/)).toBeTruthy();
-    const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+    const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
     expect(new URL(login.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '查看' + replacement.name }));
   }
   expect(screen.queryByText(/已停用地點導航/)).toBeNull();
   expect(new URL(google()!.getAttribute('href')!).searchParams.get('destination')).toBe(replacement.lat + ',' + replacement.lng);
   expect(new URL(apple()!.getAttribute('href')!).searchParams.get('daddr')).toBe(replacement.lat + ',' + replacement.lng);
-  expect(loginFocus('用 Google 帳號收藏')).toBe(replacement.id);
+  expect(loginFocus('用 nuni 帳號收藏')).toBe(replacement.id);
   expect(loginFocus('查看學校帳號的既有收藏')).toBe(replacement.id);
 });
 
@@ -430,7 +430,7 @@ it('does not guess unknown building codes and preserves the classroom through an
   expect(within(result).getByText(/目前地點資料無法確認/)).toBeTruthy();
   expect(within(result).getByRole('link', { name: '核對校方地圖' }).getAttribute('href')).toMatch(/^https:\/\//);
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('pu-library');
-  const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+  const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(back.searchParams.get('query')).toBe('ZZ303');
   expect(back.searchParams.get('focus')).toBe('pu-library');
@@ -507,7 +507,7 @@ it('supersedes the previous URL focus when a corrected classroom is confirmed, w
   const detail = within(screen.getByRole('region', { name: '地點詳情' }));
   expect(new URL(detail.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!).searchParams.get('destination'))
     .toBe(`${map().selected.lat},${map().selected.lng}`);
-  const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+  const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(back.searchParams.get('query')).toBe('PH303');
   expect(back.searchParams.get('focus')).toBe('pu-zhugu');
@@ -817,7 +817,7 @@ it.each([
     const mapState = () => JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
     expect(mapState().selected).toBeNull();
     expect(screen.queryByRole('region', { name: '地點詳情' })).toBeNull();
-    const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+    const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
     const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
     expect(back.searchParams.has('focus')).toBe(false);
     expect(back.searchParams.get('query')).toBe(query);
@@ -902,7 +902,7 @@ it('never replaces a missing explicit focus with the classroom guess, including 
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected).toBeNull();
   expect(screen.getByText('找不到連結指定的地點，請搜尋地點名稱。')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
-  const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+  const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(back.searchParams.get('focus')).toBe('pu-library');
   expect(back.searchParams.get('query')).toBe('主顧303');
@@ -925,7 +925,7 @@ it.each(['missing', 'duplicate'] as const)('recovers an unavailable focus link w
     : '連結指定的地點識別碼重複，無法確認位置。')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
   const loginFocus = () => {
-    const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+    const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
     return new URL(login.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus');
   };
   expect(loginFocus()).toBe(focus);
@@ -1147,7 +1147,7 @@ it('provides keyboard-operable search, categories, selection and reset', async (
   ).toEqual(['library']);
   fireEvent.click(screen.getByRole('button', { name: '查看蓋夏圖書館' }));
   expect(screen.getByRole('link', { name: '從目前位置導航' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '用 Google 帳號收藏' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '用 nuni 帳號收藏' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '收藏蓋夏圖書館' })).toBeNull();
   fireEvent.change(input, { target: { value: '不存在' } });
   const reset = screen.getByRole('button', { name: '清除搜尋條件' });
@@ -1179,7 +1179,7 @@ it.each(['origin', 'destination'] as const)('warns before login would discard a 
     query={endpoint === 'destination' ? 'PH303' : undefined} />);
   await sourceSettled();
   const loginLinks = () => [
-    screen.getByRole('link', { name: '用 Google 帳號收藏' }),
+    screen.getByRole('link', { name: '用 nuni 帳號收藏' }),
     screen.getByRole('link', { name: '查看學校帳號的既有收藏' }),
   ];
   const notice = () => screen.queryByText(/目前的步行規劃無法保留至登入後/);
@@ -1220,10 +1220,10 @@ it('offers Google favorites and keeps an explicit school flow for existing cloud
   expect(login.searchParams.get('returnUrl')).toBe(
     '/map?schoolId=pu&route=gate%2Clibrary&focus=library#directions',
   );
-  const google = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+  const google = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   expect(google.searchParams.has('reconnect')).toBe(false);
   expect(google.searchParams.get('returnUrl')).toBe(login.searchParams.get('returnUrl'));
-  expect(screen.getByText(/登入 Google 後可在此裝置收藏地點/)).toBeTruthy();
+  expect(screen.getByText(/登入 nuni 帳號後可在此裝置收藏地點/)).toBeTruthy();
   expect(screen.getByRole('link', { name: '從目前位置導航' })).toBeTruthy();
   expect(loadMapFavorites).not.toHaveBeenCalled();
   expect(setMapFavorite).not.toHaveBeenCalled();
@@ -1357,7 +1357,7 @@ it.each(['origin', 'destination', 'origin-building', 'destination-floor', 'uncha
   fireEvent.click(screen.getByRole('button', { name: '設為終點' }));
   expect(screen.getByRole('region', { name: '步行導航' })).toBeTruthy();
 
-  const provisionalLogin = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+  const provisionalLogin = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   expect(new URL(provisionalLogin.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('route')).toBeNull();
   expect(screen.getByText(/若登入或重新連結帳號，需重新選擇路線/)).toBeTruthy();
 
@@ -1367,7 +1367,7 @@ it.each(['origin', 'destination', 'origin-building', 'destination-floor', 'uncha
     { ...destination, lat: destination.lat + (changed === 'destination' ? 0.002 : 0),
       ...(changed === 'destination-floor' ? { floor: '測試用變更樓層' } : {}) },
   ]));
-  const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+  const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const returned = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   if (changed === 'unchanged') {
     expect(screen.getByRole('region', { name: '步行導航' })).toBeTruthy();
@@ -1481,7 +1481,7 @@ it.each(['pu', 'tw-pu'])('keeps both login returns in sync with manually changed
   state.user = null;
   render(<MapClient school={school} route="gate,library" focus="library" />);
   await sourceSettled();
-  const returnRoutes = () => ['用 Google 帳號收藏', '查看學校帳號的既有收藏'].map((name) => {
+  const returnRoutes = () => ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map((name) => {
     const login = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
     expect(destination.searchParams.get('schoolId')).toBe(school);
@@ -1531,7 +1531,7 @@ it('keeps an untouched deep-link route in login returns when the official source
   render(<MapClient school="pu" route="gate,library" />);
   await sourceSettled();
   expect(screen.getByRole('button', { name: '重新讀取地點資料' })).toBeTruthy();
-  const routes = ['用 Google 帳號收藏', '查看學校帳號的既有收藏'].map((name) => {
+  const routes = ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map((name) => {
     const login = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(login.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('route');
   });
@@ -1544,7 +1544,7 @@ it('preserves a pending untouched route link but drops it when the source cannot
   vi.mocked(loadMapLocations).mockReturnValueOnce(source.promise);
   render(<MapClient school="pu" route="gate,unknown" />);
   const returnRoute = () => {
-    const login = new URL(screen.getByRole('link', { name: '用 Google 帳號收藏' }).getAttribute('href')!, window.location.origin);
+    const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
     return new URL(login.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('route');
   };
   expect(returnRoute()).toBe('gate,unknown');
@@ -2017,13 +2017,13 @@ it('does not restore a manually chosen provisional route across login after sour
   fireEvent.click(screen.getByRole('button', { name: '查看' + destination.name }));
   fireEvent.click(screen.getByRole('button', { name: '設為終點' }));
   await sourceSettled();
-  const returnRoutes = () => ['用 Google 帳號收藏', '查看學校帳號的既有收藏'].map(name => {
+  const returnRoutes = () => ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map(name => {
     const link = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(link.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('route');
   });
   expect(screen.getByRole('region', { name: '步行導航' })).toBeTruthy();
   expect(returnRoutes()).toEqual([null, null]);
-  const returnFocuses = () => ['用 Google 帳號收藏', '查看學校帳號的既有收藏'].map(name => {
+  const returnFocuses = () => ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map(name => {
     const link = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(link.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus');
   });

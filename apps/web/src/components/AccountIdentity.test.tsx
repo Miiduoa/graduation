@@ -84,9 +84,36 @@ it('lists each role on its own line and links teaching to the course, not /teach
       .getByRole('link', { name: '測試餐坊／第一門市 · 主校區 · 暫停接單' })
       .getAttribute('href'),
   ).toBe('/merchant/workspace?tenant=school-one&location=loc-1');
-  expect(screen.getByRole('link', { name: '林家麵 · 已送出' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '林家麵／第二門市 · 已送出' }).getAttribute('href')).toBe(
     '/merchant/workspace',
   );
+});
+
+it('keeps two applications with the same brand and progress as separate lines without key collisions', async () => {
+  const second = {
+    ...application,
+    applicationId: 'fma_22222222-2222-4222-8222-222222222222',
+    locationName: '第三門市',
+  };
+  const sameName = { ...application, applicationId: 'fma_33333333-3333-4333-8333-333333333333' };
+  request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [] };
+    if (path === 'merchant-applications') return { applications: [application, second, sameName] };
+    if (path === 'merchant-workspaces') return { workspaces: [] };
+    throw new Error(path);
+  });
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    render(<AccountIdentity context="ctx-a" accountId="pa_33333333-3333-4333-8333-333333333333" />);
+    expect(await screen.findByRole('link', { name: '林家麵／第三門市 · 已送出' })).toBeTruthy();
+    // 同品牌、同門市名稱、同進度的兩筆申請仍各自一行。
+    expect(screen.getAllByRole('link', { name: '林家麵／第二門市 · 已送出' })).toHaveLength(2);
+    expect(
+      errors.mock.calls.some((call) => String(call[0]).includes('same key')),
+    ).toBe(false);
+  } finally {
+    errors.mockRestore();
+  }
 });
 
 it('links stores with the same brand and campus to their own location, including after a reorder', async () => {
@@ -257,7 +284,7 @@ it('shows concurrent teaching, merchant and platform responsibilities without ch
   expect(screen.getByRole('link', { name: /1 筆申請需要補件/ }).getAttribute('href')).toBe(
     '/merchant/workspace',
   );
-  expect(screen.getByRole('link', { name: /進入平台工作台/ }).getAttribute('href')).toBe('/admin');
+  expect(screen.getByRole('link', { name: /開啟平台管理/ }).getAttribute('href')).toBe('/admin');
   expect(screen.queryByRole('link', { name: '申請店家進駐' })).toBeNull();
 });
 
@@ -276,7 +303,7 @@ it('shows school staff the way to their school page from the home work list', as
       schools={[{ tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' }]}
     />,
   );
-  const work = await screen.findByRole('region', { name: '學校工作' });
+  const work = await screen.findByRole('region', { name: '學校管理工作' });
   const only = within(work).getByRole('link', { name: /第一學校/ });
   expect(only.getAttribute('href')).toBe('/school/admin');
   expect(only.textContent).toContain('學校管理員');
@@ -292,7 +319,7 @@ it('shows school staff the way to their school page from the home work list', as
       ]}
     />,
   );
-  const both = within(screen.getByRole('region', { name: '學校工作' }));
+  const both = within(screen.getByRole('region', { name: '學校管理工作' }));
   expect(both.getByRole('link', { name: /第一學校/ }).getAttribute('href')).toBe(
     '/school/admin?tenantId=school-one',
   );
@@ -362,7 +389,7 @@ it('removes old work destinations immediately when the account changes, includin
     />,
   );
   expect(screen.queryByRole('link', { name: /設計專題/ })).toBeNull();
-  expect(screen.queryByRole('link', { name: /進入平台工作台/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
   view.rerender(
     <AccountIdentity
       variant="home"

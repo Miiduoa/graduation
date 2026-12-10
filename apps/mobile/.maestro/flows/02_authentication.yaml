@@ -41,6 +41,10 @@ tags: [smoke, auth]
     id: maestro-emulator-login
 - assertNotVisible:
     id: maestro-login-error
+# 學校殼層保留登入前所在的分頁（登入入口在「我的」），先切回「今天」再確認學生首頁。
+- tapOn:
+    id: tab-Today
+    enabled: true
 - extendedWaitUntil:
     visible:
       id: student-today
@@ -92,14 +96,16 @@ tags: [smoke, auth]
 # and its content are absent; this does not replace either landing assertion.
 - takeScreenshot: signed_out_before_private_link
 # A stale school deep link after logout must not restore private navigation.
+# 公開殼層把學校專屬連結改成「連接學校帳號」說明，不帶連結參數，也不顯示群組內容。
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://groups
 - extendedWaitUntil:
     visible:
-      id: login-landing
+      id: school-connection-required
     timeout: 20000
+- assertVisible: '連接學校帳號'
 - assertNotVisible:
     id: tab-Today
 - assertNotVisible:

@@ -231,7 +231,7 @@ async def account_scenario(browser, origin, width, theme, reports, empty=False):
                 'href', '/merchant/workspace?tenant=qa-campus&location=qa-operating')
             await expect(merchant.get_by_role('link', name='查看申請進度（1）', exact=True)).to_have_attribute(
                 'href', '/merchant/workspace?view=applications#merchant-applications-title')
-            await expect(page.get_by_role('link', name='進入平台工作台 →', exact=True)).to_have_attribute('href', '/admin')
+            await expect(page.get_by_role('link', name='開啟平台管理 →', exact=True)).to_have_attribute('href', '/admin')
             scenario.checked('Teaching/merchant/platform destinations match confirmed synthetic roles and retain exact course IDs')
         await scenario.layout('recovered')
         await scenario.finish()
@@ -328,9 +328,12 @@ async def merchant_scenario(browser, origin, width, theme, reports):
 
         await page.get_by_role('link', name='返回我的門市', exact=True).click()
         await page.get_by_role('link', name='申請新門市', exact=True).click()
-        await expect(page.get_by_role('heading', name='這個帳號已有進駐申請', exact=True)).to_be_visible()
+        # 測試帳號有一筆待補件申請：先引導回覆原申請，不直接開新申請表單。
+        await expect(page.get_by_role('heading', name='你有 1 筆申請需要補件', exact=True)).to_be_visible()
+        await expect(page.get_by_role('link', name='查看審核說明', exact=True)).to_have_attribute(
+            'href', '/merchant/workspace?view=applications#merchant-applications-title')
         await expect(page.get_by_label('申請場域', exact=True)).to_have_count(0)
-        await page.get_by_role('button', name='申請另一間門市', exact=True).click()
+        await page.get_by_role('button', name='申請不同地點的門市', exact=True).click()
         await page.get_by_role('combobox', name='申請場域', exact=True).select_option('qa-campus')
         await page.get_by_role('combobox', name='校區／營運區域', exact=True).select_option('north')
         await page.get_by_label('對外品牌名稱', exact=True).fill('另一間門市的未送出草稿')

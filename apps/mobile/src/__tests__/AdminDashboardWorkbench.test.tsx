@@ -244,6 +244,15 @@ test('reload all does not claim immediate success', async () => {
   expect(Alert.alert).not.toHaveBeenCalledWith('成功', '資料已重新載入');
 });
 
+test('school admins open course verification from the overview with production data', async () => {
+  // 課程認證已改走伺服器端 callable，入口不再只限示範資料模式。
+  const navigate = jest.fn();
+  const view = render(<AdminDashboardScreen navigation={{ navigate }} />);
+  await waitFor(() => expect(getDocs).toHaveBeenCalled());
+  fireEvent.press(view.getByText('課程認證'));
+  expect(navigate).toHaveBeenCalledWith('AdminCourseVerify');
+});
+
 test('content editors publish announcements and events without querying school administration', async () => {
   mockIsAdmin = false;
   mockIsEditor = true;

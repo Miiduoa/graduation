@@ -24,6 +24,7 @@ import {
   usableSchoolProviders,
   type DiscoveredSchool,
 } from './legacyLogin';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './accountEntry.module.css';
 
 type Busy =
@@ -227,7 +228,7 @@ export function AccountEntry() {
         <p className={styles.note}>
           {schoolOnly
             ? '校方人員請用學校核發的帳號登入。承辦權限由校方指派。'
-            : '有校園帳號可以向學校驗證身分。店家、課班成員也可以用自己的 Google 帳號註冊或登入。'}
+            : `有校園帳號可以向學校驗證身分。店家、課班成員也可以用 Google 登入自己的 ${ACCOUNT_TERMS.platformAccount}，第一次登入會建立帳號。`}
         </p>
         <section className={styles.actions} aria-label="登入方式">
           <button

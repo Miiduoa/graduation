@@ -12,6 +12,7 @@ import {
   withPersonalImportSyncLock,
   type PersonalImportScope,
 } from './personalImports';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 
 export type ImportSyncIdentity = { platformAccountId: string; context: string };
 export type ImportSyncStatus = {
@@ -59,7 +60,7 @@ export async function setPersonalImportSyncEnabled(
   active: () => boolean,
 ) {
   if (!scope.owner.startsWith('platform:') || scope.schoolId === 'personal')
-    throw new Error('請登入平台帳號並選擇校園後再同步。');
+    throw new Error(`請登入 ${ACCOUNT_TERMS.platformAccount}並選擇校園後再同步。`);
   if (!active()) throw new Error('帳號或校園已切換，這次同步已停止。');
   // Invalidate a request still reading before it can upload. A write already sent may
   // finish on the server; the next opt-in reconciles that acknowledgement safely.

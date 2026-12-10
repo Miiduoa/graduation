@@ -1,11 +1,12 @@
 import Link from 'next/link';
+import { ACCOUNT_TERMS, SCHOOL_STAFF_SIGN_IN_PATH } from '@campus/shared/src/accountWork';
 import styles from './AccountRoleLinks.module.css';
 
 export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean }) {
   return (
-    <details className={styles.roles} aria-label="其他身分與工作入口">
+    <details className={styles.roles} aria-label={ACCOUNT_TERMS.workAccessGuide}>
       <summary className={styles.summary}>
-        <strong>其他身分與工作入口</strong>
+        <strong>{ACCOUNT_TERMS.workAccessGuide}</strong>
         <svg
           viewBox="0 0 20 20"
           width="18"
@@ -36,7 +37,7 @@ export function AccountRoleLinks({ showSchool = false }: { showSchool?: boolean 
           </li>
           {showSchool && (
             <li>
-              <Link href="/auth/account?method=school">校方人員登入</Link>
+              <Link href={SCHOOL_STAFF_SIGN_IN_PATH}>校方人員登入</Link>
             </li>
           )}
           <li>

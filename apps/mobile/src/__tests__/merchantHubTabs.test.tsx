@@ -22,7 +22,9 @@ jest.mock('../services/merchant', () => ({
 jest.mock('../state/auth', () => ({
   useAuth: () => ({
     user: { uid: 'shop-a' },
+    // 個人資料必須屬於目前登入的帳號，門市指派才算確認完成。
     profile: {
+      uid: 'shop-a',
       role: 'vendor',
       displayName: '店員',
       merchantAssignments: [

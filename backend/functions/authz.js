@@ -1,4 +1,6 @@
 const { HttpsError } = require('firebase-functions/v2/https');
+// 有效 membership 的唯一規則（與 Firestore 規則、Web、App 相同）：status 必須明確為 'active'。
+const { isActiveSchoolMembership } = require('./generated/shared/schoolMembership');
 
 const SERVICE_ROLE_DOMAINS = ['orders', 'repairs', 'packages', 'printing', 'health'];
 
@@ -125,7 +127,8 @@ function createAuthzHelpers(db) {
     if (!membershipDoc.exists) return null;
 
     const membership = membershipDoc.data() || {};
-    if (membership.status && membership.status !== 'active') {
+    // 沒有 status 的舊資料也視為無效，與 Firestore 規則一致。
+    if (!isActiveSchoolMembership(membership, schoolId)) {
       return null;
     }
 
@@ -175,11 +178,7 @@ function createAuthzHelpers(db) {
       ? await transaction.getAll(membershipRef, accountRef)
       : await Promise.all([membershipRef.get(), accountRef.get()]);
     const membership = membershipDoc.exists ? membershipDoc.data() : null;
-    if (
-      !membership ||
-      membership.role !== 'admin' ||
-      (membership.status && membership.status !== 'active')
-    ) {
+    if (!isActiveSchoolMembership(membership, schoolId) || membership.role !== 'admin') {
       throw new HttpsError('permission-denied', 'School administrator access required');
     }
     const account = accountDoc.exists ? accountDoc.data() : {};
@@ -258,6 +257,7 @@ module.exports = {
   createAuthzHelpers,
   hasActiveCafeteriaOperator,
   hasServiceDomainAccess,
+  isActiveSchoolMembership,
   normalizeCafeteriaOperatorRecord,
   normalizeServiceRoleRecord,
   resolveDirectoryRoleLabel,
