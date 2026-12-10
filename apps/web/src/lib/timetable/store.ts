@@ -632,12 +632,35 @@ export type TeacherAppealRow = {
  * courses 為 null 代表是管理者、看的是全校。
  */
 export async function listTeacherAppeals(schoolId: string) {
-  const call = httpsCallable<
-    { schoolId: string },
-    { courses: string[] | null; rows: TeacherAppealRow[] }
-  >(getFunctionsInstance(), 'listTeacherAppeals');
-  const { data } = await call({ schoolId });
-  return data;
+  const user = getAuth()?.currentUser;
+  if (!isFirebaseConfigured() || !user) {
+    throw Object.assign(new Error('請先登入。'), { code: 'functions/unauthenticated' });
+  }
+  const idToken = await user.getIdToken();
+  const response = await fetch(getCloudFunctionUrl('listTeacherAppeals'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ data: { schoolId } }),
+    cache: 'no-store',
+  });
+  const payload = (await response.json()) as {
+    error?: { status?: unknown; message?: unknown };
+    result?: { courses: string[] | null; rows: TeacherAppealRow[] };
+  };
+  if (!response.ok || payload.error) {
+    const status =
+      payload.error && typeof payload.error === 'object' ? String(payload.error.status || '') : '';
+    const message =
+      payload.error && typeof payload.error === 'object' ? String(payload.error.message || '') : '';
+    throw Object.assign(new Error(message || '目前無法讀取課程申訴。'), {
+      code: `functions/${status.toLowerCase().replaceAll('_', '-') || 'internal'}`,
+    });
+  }
+  const result = payload.result;
+  if (!result || !Array.isArray(result.rows)) {
+    throw new Error('目前無法讀取課程申訴。');
+  }
+  return result;
 }
 
 export async function decideCourseAppeal(
