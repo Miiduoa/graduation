@@ -475,10 +475,9 @@ function LoginForm({
           kind="unavailable"
           size="inline"
           headingLevel={3}
-          title="使用個人課表"
-          description="這個校園目前無法連線校務系統。你可以先匯入本學期課表。"
+          title="學校帳號登入目前未開放"
+          description="暫時無法連線這項服務。你原本要開啟的頁面已保留。"
         />
-        <Link className="btn" href={href('/import?kind=timetable')}>{t('匯入課表', 'Import timetable')}</Link>
       </div>
     );
   } else {
