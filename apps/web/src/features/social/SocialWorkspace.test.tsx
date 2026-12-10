@@ -86,6 +86,22 @@ it('returns a guest to public exchange with the selected school after signing in
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
+it('opens the Community tab board through the shared login instead of classroom login', () => {
+  mocks.authenticated = false;
+  mocks.school = 'school-a';
+  render(<SocialWorkspace boardHome />);
+  expect(screen.getByRole('link', { name: '訊息' }).getAttribute('href')).toBe(
+    '/dms?campus=school-a',
+  );
+  expect(screen.getByRole('link', { name: '通知' }).getAttribute('href')).toBe(
+    '/messages?campus=school-a',
+  );
+  expect(screen.getByRole('link', { name: '登入帳號' }).getAttribute('href')).toBe(
+    '/login?returnUrl=%2Fconnect%3Fcampus%3Dschool-a',
+  );
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
 it('preserves an explicit all-campus URL instead of restoring a saved school', () => {
   mocks.authenticated = false;
   mocks.school = 'school-a';

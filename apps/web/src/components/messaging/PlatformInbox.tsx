@@ -33,6 +33,8 @@ export function PlatformInbox({
       const res = await fetch('/api/platform-inbox' + (id ? '?thread=' + id : ''), {
         method: input ? 'POST' : 'GET',
         cache: 'no-store',
+        credentials: 'same-origin',
+        redirect: 'error',
         signal,
         headers: {
           'X-Campus-Session': context,

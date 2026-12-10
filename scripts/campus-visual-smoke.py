@@ -1335,6 +1335,40 @@ async def visit_fresh_directory(page, journey):
         'A fresh directory visit must retain the document and its existing history state'
 
 
+async def check_connect_board(page, guest=True):
+    await expect(page.get_by_role('heading', name='交流', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', name='找人與聊天', exact=True)).to_have_count(0)
+    await expect(page.locator('#connect-service-results')).to_have_count(0)
+    tools = page.get_by_role('navigation', name='交流工具')
+    await expect(tools.get_by_role('link', name='訊息', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/dms(?:\?|$)')
+    )
+    await expect(tools.get_by_role('link', name='通知', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/messages(?:\?|$)')
+    )
+    if guest:
+        await expect(page.get_by_role('heading', name='登入後參與公開交流', exact=True)).to_be_visible()
+    await check_primary_navigation(page, '交流')
+
+
+async def check_connect_board_history(page):
+    await goto_path(page, '/?campus=pu')
+    await visit_fresh_directory(page, 'connect')
+    await check_connect_board(page)
+    tools = page.get_by_role('navigation', name='交流工具')
+    messages = tools.get_by_role('link', name='訊息', exact=True)
+    board_url = page.url
+    await messages.click()
+    await page.wait_for_url(lambda value: urlparse(value).path == '/dms')
+    await page.go_back(wait_until='domcontentloaded')
+    await page.wait_for_url(board_url)
+    await check_connect_board(page)
+    await page.go_forward(wait_until='domcontentloaded')
+    await page.wait_for_url(lambda value: urlparse(value).path == '/dms')
+    await visit_fresh_directory(page, 'connect')
+    await check_connect_board(page)
+
+
 async def check_directory_keyboard_return(page, journey, group, query, service_path, title):
     """Real Next Back/Forward restores the selected result, not just its filters."""
     label = '生活' if journey == 'life' else '交流'
@@ -1840,20 +1874,12 @@ async def main():
                 results.append(f'home reflows at {width}px')
 
                 await goto_path(page, '/connect?campus=pu')
-                await expect(page.get_by_role('heading', name='交流', exact=True)).to_be_visible()
-                await expect(page.get_by_role('heading', name='找人與聊天', exact=True)).to_be_visible()
-                await expect(page.locator('#connect-service-results').get_by_role(
-                    'link', name='訊息', exact=True
-                )).to_have_attribute('href', re.compile(r'^/dms\?'))
-                await expect(page.locator('#connect-service-results').get_by_role(
-                    'link', name='通知', exact=True
-                )).to_have_attribute('href', re.compile(r'^/messages\?'))
-                await check_primary_navigation(page, '交流')
+                await check_connect_board(page)
                 await no_overflow(page)
                 await page.screenshot(path=str(OUT / f'connect-{label}.png'), full_page=True, animations='disabled')
                 if width <= 760:
                     await check_mobile_navigation(page)
-                results.append(f'connect directory separates notifications and conversations at {width}px')
+                results.append(f'connect board opens discussion tools and inbox links at {width}px')
 
                 await goto_path(page, '/life?campus=pu')
                 await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
@@ -1903,8 +1929,8 @@ async def main():
             await page.set_viewport_size({'width': 390, 'height': 844})
             await check_directory_keyboard_return(page, 'life', '校園資源', '借書', '/library', '圖書館')
             results.append('life directory Back and Forward restore the result and keyboard position without affecting a fresh visit')
-            await check_directory_keyboard_return(page, 'connect', '找人與聊天', '好友', '/friends', '找人')
-            results.append('connect directory Back and Forward restore the result and keyboard position without affecting a fresh visit')
+            await check_connect_board_history(page)
+            results.append('connect board Back and Forward restore the discussion home without the retired directory')
             await check_directory_child_return(page)
             results.append('returning to a directory child restores its disclosure and focus only in the original history entry')
             await check_career_directory_return(page)
@@ -2306,18 +2332,19 @@ async def main():
                 ('/school-info?campus=pu', {'campus': 'pu'}),
                 ('/events?campus=nthu', {'campus': 'nthu'}),
                 ('/life?campus=pu&group=resources&q=%E5%80%9F%E6%9B%B8#life-service-results', {'campus': 'pu'}),
-                ('/connect?campus=pu&group=people&q=%E8%A8%8A%E6%81%AF#connect-service-results', {'campus': 'pu'}),
+                ('/connect?campus=pu', {'campus': 'pu'}),
             ]:
                 await follow_account_return(signed_page, target, school_context=school_context)
                 await no_overflow(signed_page)
                 returned = urlparse(target)
-                if returned.path in ['/life', '/connect']:
+                if returned.path == '/life':
                     query = parse_qs(returned.query)
                     await expect(signed_page.get_by_role('searchbox', name='快速找服務')).to_have_value(query['q'][0])
-                    group = '校園資源' if returned.path == '/life' else '找人與聊天'
-                    await expect(signed_page.get_by_role('button', name=group, exact=True)).to_have_attribute(
+                    await expect(signed_page.get_by_role('button', name='校園資源', exact=True)).to_have_attribute(
                         'aria-pressed', 'true'
                     )
+                if returned.path == '/connect':
+                    await check_connect_board(signed_page, guest=False)
             results.append('account return navigation preserves campus, tabs, directory search and category, and anchor position')
             await follow_account_return(
                 signed_page,
