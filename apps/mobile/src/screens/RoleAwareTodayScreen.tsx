@@ -35,7 +35,7 @@ function RoleWorkflow({
   children?: React.ReactNode;
 }) {
   const s = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const auth = useAuth();
   const [dailyOpen, setDailyOpen] = useState(false);
   const animateNext = useAnimateNextLayout();

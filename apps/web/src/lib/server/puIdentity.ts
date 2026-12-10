@@ -37,6 +37,16 @@ export function isPuTeacherAccount(account: string): boolean {
   return TEACHER_ACCOUNT.test(account);
 }
 
+/** Compare supported PU login identifiers; the account spelling grants no campus role. */
+export function canonicalizePuCampusAccount(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 128) return null;
+  const account = value.trim().toLowerCase();
+  const student = canonicalizePuStudentId(account);
+  if (student) return student;
+  const local = account.replace(/@pu\.edu\.tw$/, '');
+  return !local.includes('@') && isPuTeacherAccount(local) ? local : null;
+}
+
 /**
  * e 校園登入表單的 uid 沒有 maxlength 或 pattern，官方說明帳號欄只填靜宜帳號、不要加
  * @pu.edu.tw。有 s 前綴時先送小寫 s＋數字；否則先送數字。帳密錯誤時可再試另一種一次。

@@ -20,6 +20,7 @@ import {
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { schoolRoleHints, type SchoolRole } from '@/lib/schoolRoles';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { SchoolSessionOwnerContext } from '@/components/SchoolSessionOwnerContext';
 
 type Session = NuniPrincipal & {
   context: string;
@@ -309,7 +310,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
   const value = useMemo(() => ({ store, refresh, logout }), [store, refresh, logout]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return <Context.Provider value={value}><SchoolSessionOwner>{children}</SchoolSessionOwner></Context.Provider>;
 }
 
 const absentStore = createSessionStore({
@@ -336,4 +337,11 @@ export function useNuniSession() {
   if (!value) throw new Error('NuniSessionProvider is required');
   const state = useSessionState(value.store);
   return { ...state, refresh: value.refresh, logout: value.logout };
+}
+
+function SchoolSessionOwner({ children }: { children: ReactNode }) {
+  const { session, loading, error, pendingLogout } = useNuniSession();
+  const key = session && !loading && !error && !pendingLogout
+    ? JSON.stringify([session.platformAccountId, session.context]) : null;
+  return <SchoolSessionOwnerContext.Provider value={key}>{children}</SchoolSessionOwnerContext.Provider>;
 }

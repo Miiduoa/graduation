@@ -76,3 +76,10 @@ export function membershipReceiptMessage(receipt: NuniMembershipReceipt): string
   if (receipt.created) return '申請已收件，等待學校驗證。送出申請不會授予學生、教師或管理權限。';
   return `這所學校已有資格紀錄：${membershipStateLabel(receipt.state)}。未建立重複申請；如需更正，請聯絡該校管理者。`;
 }
+
+/** Presentation guard only: never grants or changes a school role or membership. */
+export function existingSchoolAccountRequestMessage(input: NuniMembershipRequest, verifiedPuAccount: boolean): string | null {
+  return verifiedPuAccount && input.claimedEmail.endsWith('@pu.edu.tw')
+    ? '你的靜宜學校帳號已透過 TronClass 驗證，不需要再次申請。'
+    : null;
+}

@@ -1,4 +1,5 @@
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import { TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
 import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
@@ -136,17 +137,17 @@ export async function nuniPublicRequest(path: string, signal?: AbortSignal): Pro
   );
 }
 
-function nuniBffFailure(value: unknown, status: number): never {
+function nuniBffFailure(value: unknown, status: number, schoolSession: boolean): never {
   const record = nuniRecord(value);
   const failure = typeof record.error === 'object' && record.error ? record.error : record;
   const code = typeof record.error === 'string' ? record.error : nuniRecord(failure).code;
-  throw new NuniError(
-    status,
-    typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code) ? code : 'REQUEST_FAILED',
-  );
+  const safeCode = typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code) ? code : 'REQUEST_FAILED';
+  throw schoolSession
+    ? new TronClassSchoolSessionError(status, safeCode, record.schoolVerified)
+    : new NuniError(status, safeCode);
 }
 
-async function parseNuniBffJson(response: Response): Promise<unknown> {
+async function parseNuniBffJson(response: Response, schoolSession = false): Promise<unknown> {
   const text = await response.text();
   if (text.length > 2_000_000) throw new NuniError(502, 'INVALID_RESPONSE');
   let value: unknown;
@@ -155,7 +156,7 @@ async function parseNuniBffJson(response: Response): Promise<unknown> {
   } catch {
     throw new NuniError(response.ok ? 502 : response.status, 'INVALID_RESPONSE');
   }
-  if (!response.ok) nuniBffFailure(value, response.status);
+  if (!response.ok) nuniBffFailure(value, response.status, schoolSession);
   return value;
 }
 
@@ -172,6 +173,10 @@ export async function nuniBffRequest(
       !/^[a-z0-9][a-z0-9-]{0,79}$/.test(query.schoolId ?? '') || query.schoolId === 'personal'))
     throw new NuniError(400, 'INVALID_REQUEST');
   const tronClass = path === 'tronclass';
+  const schoolSession = path === 'tronclass/school-session';
+  if (schoolSession && (!input || Object.keys(input).length !== 1 ||
+    typeof input.expectedRevision !== 'string' || !/^[a-f0-9]{32}$/.test(input.expectedRevision)))
+    throw new NuniError(400, 'INVALID_REQUEST');
   if (
     tronClass &&
     (!input || !['status', 'connect', 'disconnect', 'courses', 'sync', 'prepare', 'submit', 'reconcile', 'cancel-preparation'].includes(String(input.action)))
@@ -181,7 +186,8 @@ export async function nuniBffRequest(
   return withWakeRetry(
     async (attemptSignal) => {
       try {
-        const endpoint = tronClass ? 'https://nuni.tw/api/tronclass'
+        const endpoint = schoolSession ? 'https://nuni.tw/api/tronclass/school-session'
+          : tronClass ? 'https://nuni.tw/api/tronclass'
           : `https://nuni.tw/api/nuni/${path}${query ? '?' + new URLSearchParams(query).toString() : ''}`;
         if (tronClass && input?.action === 'connect') {
           // The school password leaves the device only through the redirect-safe native transport.
@@ -208,19 +214,19 @@ export async function nuniBffRequest(
           },
           ...(input ? { body: JSON.stringify(input) } : {}),
         });
-        return await parseNuniBffJson(response);
+        return await parseNuniBffJson(response, schoolSession);
       } catch (error) {
         if (error instanceof NuniError) throw error;
         throw new NuniError(0, signal?.aborted ? 'REQUEST_CANCELLED' : 'NETWORK_ERROR');
       }
     },
     {
-      timeoutMs: tronClass
+      timeoutMs: schoolSession ? 30_000 : tronClass
         ? (['connect', 'disconnect'].includes(String(input?.action)) ? 90000 : 60000)
         : Math.max(12000, WAKE_REQUEST_TIMEOUT_MS),
       externalSignal: signal,
       // A mutation may have committed before a timeout; only reads can wake-retry.
-      retry: tronClass
+      retry: schoolSession ? false : tronClass
         ? ['status', 'courses', 'sync', 'prepare', 'reconcile'].includes(String(input?.action))
         : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },

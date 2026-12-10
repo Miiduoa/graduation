@@ -19,6 +19,7 @@ import {
   endSavedCampusPlansSignOutCleanup,
 } from '../services/savedCampusPlans';
 import { NuniDraftScopeProvider, NuniDraftScopeStore } from './nuniDrafts';
+import { SchoolSessionOwnerContext } from './schoolSessionOwner';
 
 const KEY = 'campus-one.nuni.native-session.v1';
 type Auth = NativeNuniState &
@@ -105,7 +106,10 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
         recognizeImportImage: controller.recognizeImportImage,
       }}
     >
-      <NuniDraftScopeProvider store={drafts.current}>{children}</NuniDraftScopeProvider>
+      <SchoolSessionOwnerContext.Provider value={state.session && !state.loading && !state.error && !state.pendingLogout
+        ? JSON.stringify([state.session.platformAccountId, state.session.context]) : null}>
+        <NuniDraftScopeProvider store={drafts.current}>{children}</NuniDraftScopeProvider>
+      </SchoolSessionOwnerContext.Provider>
     </Context.Provider>
   );
 }
