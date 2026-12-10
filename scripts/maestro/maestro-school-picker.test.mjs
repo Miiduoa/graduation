@@ -6,7 +6,7 @@ const flow = readFileSync(new URL('../../apps/mobile/.maestro/helpers/select-pu.
 const steps = flow.split(/\n(?=- )/);
 const probes = steps.filter(step => step.startsWith('- repeat:'));
 
-// 訪客登入頁在五分頁殼層裡，底部分頁列佔住畫面下緣。不帶起點的 swipe 從
+// 訪客登入頁在四分頁殼層裡，底部分頁列佔住畫面下緣。不帶起點的 swipe 從
 // y≈0.9 起手會按在分頁列上而不捲動，所以登入頁的探測都要從捲動區內起手。
 function assertLandingSwipe(step, direction) {
   assert.match(step, new RegExp('- swipe:\\n\\s+from:\\n\\s+id: login-landing-scroll\\n\\s+direction: ' + direction));
