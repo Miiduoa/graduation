@@ -3112,7 +3112,7 @@ function AssistantConversation({
                 />
               )}
               {message.tool === 'agent-device' ? (
-                <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
+                <Text style={{ color: aiTokens.text, fontSize: 12, marginTop: 10 }}>
                   nuni 注意到 · 只用這支手機上的資料 · 沒有傳到雲端
                 </Text>
               ) : message.tool === 'saved-academics' && message.academicRead ? (

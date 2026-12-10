@@ -19,16 +19,40 @@
 }
 
 .status,
-.hint,
-.lead {
+.meta,
+.copy {
   margin: 0;
   font-size: 0.875rem;
   line-height: 1.65;
 }
 
 .status,
-.hint {
+.meta {
   color: var(--muted);
+}
+
+.copy {
+  color: var(--text);
+}
+
+.where {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.where > summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 14px 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.where > .copy {
+  padding: 0 16px 16px;
 }
 
 .section {
@@ -157,8 +181,7 @@
   overflow-wrap: anywhere;
 }
 
-.item small {
-  color: var(--muted);
+.item .meta {
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
@@ -210,6 +233,7 @@
 }
 
 .section > summary:focus-visible,
+.where > summary:focus-visible,
 .linkButton:focus-visible,
 .toggle:focus-visible,
 .field input:focus-visible,

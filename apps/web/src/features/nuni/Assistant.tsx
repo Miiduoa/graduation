@@ -1332,7 +1332,7 @@ function V2Conversation({
         let text = answer;
         if (awareness.kind === 'memories' && deviceMemories.length)
           text +=
-            '\n\n這台裝置另外記下的（不會同步到其他裝置）：\n' +
+            '\n\n這台裝置另外記下的（只在這台裝置本機）：\n' +
             deviceMemories
               .slice(-20)
               .map((memory) => '• ' + memory.text)

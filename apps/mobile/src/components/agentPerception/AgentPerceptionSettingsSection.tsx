@@ -16,6 +16,7 @@ import { AIChip } from '../../ui/aiFirst';
 import { ActionPressable } from '../../ui/interactive/ActionPressable';
 import { theme } from '../../ui/theme';
 import { useThemeStyleSheet } from '../../ui/useThemeStyleSheet';
+import { DisclosureChevron } from '../DisclosureChevron';
 import { agentCoverageReachText, agentCoverageStatusText } from './AgentNoticedCard';
 
 const LEAD_MINUTES = [5, 10, 15, 20, 30, 45, 60];
@@ -29,7 +30,7 @@ export const AGENT_SETTINGS_TITLE = 'nuni 注意到（只在這支手機）';
  * copy names the one sign-out that clears it and the control that clears it at any other time.
  */
 export const AGENT_SETTINGS_PRIVACY =
-  '資料只存在這支手機，不會上傳。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。';
+  '資料只保存在這支手機本機。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。';
 
 type Styles = ReturnType<typeof createStyles>;
 type QuietEnd = 'start' | 'end';
@@ -69,7 +70,7 @@ function ToggleRow({
     >
       <View style={s.rowText}>
         <Text style={s.rowTitle}>{label}</Text>
-        <Text style={s.hint}>{hint}</Text>
+        <Text style={s.meta}>{hint}</Text>
       </View>
       <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none">
         <Switch
@@ -132,7 +133,10 @@ function Group({
         style={s.groupHead}
       >
         <Text style={s.groupTitle}>{title}</Text>
-        {count ? <Text style={s.hint}>{count}</Text> : null}
+        <View style={s.groupHeadMeta}>
+          {count ? <Text style={s.meta}>{count}</Text> : null}
+          <DisclosureChevron expanded={open} color={theme.colors.textSecondary} size={16} />
+        </View>
       </ActionPressable>
       {open ? <View style={s.groupBody}>{children}</View> : null}
     </View>
@@ -207,13 +211,15 @@ export function AgentPerceptionSettingsSection() {
         </Text>
         <Text style={s.status}>{off ? '已關閉' : `正在留意 ${seeing} 種資料`}</Text>
       </View>
-      <Text style={s.lead}>{AGENT_SETTINGS_PRIVACY}</Text>
-      <Text style={s.lead}>
-        開著時，nuni 會在 App
-        開著的期間留意你的課表、行事曆、作業、通知和你交代的事，有值得注意的變化就先告訴你。App
-        關著時不會留意新的變化，下次打開才會看到；開啟系統通知後，已經知道的事會先排好，App
-        關著也會照時間送達。
-      </Text>
+      <Group s={s} title="這份資料存在哪裡" initiallyOpen>
+        <Text style={s.copy}>{AGENT_SETTINGS_PRIVACY}</Text>
+        <Text style={s.copy}>
+          開著時，nuni 會在 App
+          開著的期間留意你的課表、行事曆、作業、通知和你交代的事，有值得注意的變化就先告訴你。App
+          關著時不會留意新的變化，下次打開才會看到；開啟系統通知後，已經知道的事會先排好，App
+          關著也會照時間送達。
+        </Text>
+      </Group>
       <ToggleRow
         s={s}
         label="持續留意"
@@ -256,7 +262,7 @@ export function AgentPerceptionSettingsSection() {
         {permission === 'denied' || notice ? (
           <View style={s.noticeBox}>
             {notice ? (
-              <Text accessibilityLiveRegion="polite" style={s.hint}>
+              <Text accessibilityLiveRegion="polite" style={s.meta}>
                 {notice}
               </Text>
             ) : null}
@@ -298,7 +304,7 @@ export function AgentPerceptionSettingsSection() {
               : '';
             return (
               <View key={end} style={s.time}>
-                <Text style={s.hint}>{label}</Text>
+                <Text style={s.meta}>{label}</Text>
                 <TextInput
                   accessibilityLabel={`勿擾${label}時間`}
                   accessibilityHint={error || '24 小時制，例如 22:30'}
@@ -312,7 +318,7 @@ export function AgentPerceptionSettingsSection() {
                   maxLength={5}
                   style={[s.input, error ? s.inputError : null]}
                 />
-                {error ? <Text style={[s.hint, s.danger]}>{error}</Text> : null}
+                {error ? <Text style={[s.meta, s.danger]}>{error}</Text> : null}
               </View>
             );
           })}
@@ -320,7 +326,7 @@ export function AgentPerceptionSettingsSection() {
       </Group>
 
       <Group s={s} title="要主動提醒哪些事">
-        <Text style={s.hint}>
+        <Text style={s.meta}>
           關掉的類型不會主動跳出來，但打開 nuni 注意到時仍會列出。你自己設定的提醒一律照常。
         </Text>
         {AGENT_INSIGHT_GROUPS.map((group) => {
@@ -349,7 +355,7 @@ export function AgentPerceptionSettingsSection() {
         <ToggleRow
           s={s}
           label="從對話記住我說的事"
-          hint="你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容不會自動記。"
+          hint="你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容要你親口交代才會記。"
           value={settings.learn}
           onChange={(learn) => update({ learn })}
         />
@@ -365,7 +371,7 @@ export function AgentPerceptionSettingsSection() {
 
       <Group s={s} title="記得的事" count={`${state.memories.length} 件`}>
         {state.memories.length === 0 ? (
-          <Text style={s.hint}>
+          <Text style={s.meta}>
             還沒有。可以對 nuni 說「記住：我對花生過敏」，或在對話中自然提到。
           </Text>
         ) : (
@@ -374,7 +380,7 @@ export function AgentPerceptionSettingsSection() {
               <View key={memory.id} style={s.item}>
                 <View style={s.rowText}>
                   <Text style={s.rowTitle}>{memory.text}</Text>
-                  <Text style={s.hint}>
+                  <Text style={s.meta}>
                     {MEMORY_LABELS[memory.kind]}・
                     {memory.source === 'told' ? '你要我記住的' : '從對話記下的'}・
                     {agentWhen(memory.updatedAt, now)}
@@ -399,7 +405,7 @@ export function AgentPerceptionSettingsSection() {
         count={`${state.watches.length} 個留意・${reminders.length} 個提醒`}
       >
         {state.watches.length === 0 && reminders.length === 0 ? (
-          <Text style={s.hint}>
+          <Text style={s.meta}>
             還沒有。可以對 nuni 說「幫我留意獎學金的公告」或「明天早上八點提醒我帶報告」。
           </Text>
         ) : null}
@@ -407,7 +413,7 @@ export function AgentPerceptionSettingsSection() {
           <View key={watch.id} style={s.item}>
             <View style={s.rowText}>
               <Text style={s.rowTitle}>{watch.text}</Text>
-              <Text style={s.hint}>
+              <Text style={s.meta}>
                 {describeAgentWatch(watch)}
                 {watch.lastHitAt ? `・上次有消息 ${agentWhen(watch.lastHitAt, now)}` : ''}
               </Text>
@@ -424,7 +430,7 @@ export function AgentPerceptionSettingsSection() {
           <View key={reminder.id} style={s.item}>
             <View style={s.rowText}>
               <Text style={s.rowTitle}>{agentReminderTextAt(reminder, now)}</Text>
-              <Text style={s.hint}>
+              <Text style={s.meta}>
                 {agentWhen(reminder.at, now)}
                 {reminder.repeat ? `・${agentReminderRepeatLabel(reminder.repeat)}重複` : ''}
               </Text>
@@ -441,13 +447,13 @@ export function AgentPerceptionSettingsSection() {
 
       <Group s={s} title="看得到的資料">
         {perception.coverage.length === 0 ? (
-          <Text style={s.hint}>{off ? '持續留意關閉時不讀取任何資料。' : '還沒有讀到資料。'}</Text>
+          <Text style={s.meta}>{off ? '持續留意關閉時不讀取任何資料。' : '還沒有讀到資料。'}</Text>
         ) : (
           perception.coverage.map((line) => (
             <View key={line.domain} style={s.item}>
               <View style={s.rowText}>
                 <Text style={s.rowTitle}>{line.label}</Text>
-                <Text style={s.hint}>
+                <Text style={s.meta}>
                   {line.status === 'ready'
                     ? `${line.count} 項`
                     : line.status === 'partial'
@@ -462,7 +468,7 @@ export function AgentPerceptionSettingsSection() {
             </View>
           ))
         )}
-        <Text style={s.hint}>
+        <Text style={s.meta}>
           課表、行事曆與宿舍筆記讀的是這支手機上的資料；作業與通知用你目前登入的學校帳號讀取，和「今天」頁看到的相同：作業與測驗只列出七天內截止、還沒繳交的項目。
         </Text>
         <TextButton
@@ -485,7 +491,7 @@ const createStyles = () =>
     heading: { gap: 2 },
     title: { color: theme.colors.text, fontSize: 17, lineHeight: 24, fontWeight: '700' },
     status: { color: theme.colors.accent, fontSize: 13, lineHeight: 19, fontWeight: '600' },
-    lead: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 20 },
+    copy: { color: theme.colors.text, fontSize: 13, lineHeight: 20 },
     toggleRow: {
       minHeight: 44,
       flexDirection: 'row',
@@ -495,7 +501,8 @@ const createStyles = () =>
     },
     rowText: { flex: 1, minWidth: 0, gap: 2 },
     rowTitle: { color: theme.colors.text, fontSize: 15, lineHeight: 21, fontWeight: '600' },
-    hint: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 19 },
+    meta: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 19 },
+    groupHeadMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
     disabled: { opacity: 0.52 },
     group: {
       borderRadius: theme.radius.md,

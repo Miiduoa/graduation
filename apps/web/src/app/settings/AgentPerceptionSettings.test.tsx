@@ -41,7 +41,8 @@ it('renders nothing where the attention layer is not mounted or has not looked y
 it('says plainly where the data lives and that nothing is reminded once the browser is closed', () => {
   renderSettings(devicePerception(noticedMind()).value);
   const panel = screen.getByRole('region', { name: '這台裝置上的持續留意' });
-  expect(within(panel).getByText(/內容只存在這台裝置，不會上傳；瀏覽器關閉後不會提醒。/)).toBeTruthy();
+  expect(within(panel).getByText('這份資料存在哪裡')).toBeTruthy();
+  expect(within(panel).getByText(/內容只保存在這個瀏覽器本機；關閉分頁後就不再提醒。/)).toBeTruthy();
   expect(within(panel).getByText('正在留意 2 種資料')).toBeTruthy();
   expect(panel.textContent).not.toMatch(/為你推薦|智慧|AI 幫你/);
 });

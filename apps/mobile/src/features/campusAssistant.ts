@@ -370,7 +370,7 @@ export async function askCampusAssistant(input: {
       : named?.unsure.length ? `\n這支手機上記下的內容有 ${named.unsure.length} 筆相近（「${named.unsure.slice(0, 5).join('」、「')}」${
         named.unsure.length > 5 ? '等' : ''}），沒有刪除；要刪的話，請說出其中一筆的完整內容。` : '';
     return { ...result, source: 'device',
-      ...(memories ? { content: `${result.content}\n\n這支手機上另外記得（不會同步到其他裝置）：${memories}` } : {}),
+      ...(memories ? { content: `${result.content}\n\n這支手機上另外記得（只在這支手機本機）：${memories}` } : {}),
       ...(alsoCleared ? { content: `${result.content}${alsoCleared}` } : {}),
       ...(alsoForgot ? { content: `${result.content}${alsoForgot}` } : {}) };
   }

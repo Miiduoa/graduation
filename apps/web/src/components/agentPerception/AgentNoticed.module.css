@@ -293,7 +293,7 @@
   overflow-wrap: anywhere;
 }
 
-.rows small {
+.rows .meta {
   color: var(--muted);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;

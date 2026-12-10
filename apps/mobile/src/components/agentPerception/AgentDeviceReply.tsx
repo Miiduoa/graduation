@@ -56,7 +56,7 @@ export function AgentDeviceReply({
         </View>
       )}
       {undone && (
-        <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 20 }}>
+        <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text, fontSize: 13, lineHeight: 20 }}>
           已取消，這件事不會被記住。
         </Text>
       )}

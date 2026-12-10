@@ -236,7 +236,7 @@ describe('the account memory and the phone', () => {
     const listed = await ask('你記得我什麼', platform);
     expect(listed.tool).toBe('agent-awareness');
     expect(listed.content).toContain('完成專題');
-    expect(listed.content).toContain('這支手機上另外記得（不會同步到其他裝置）：住在宿舍');
+    expect(listed.content).toContain('這支手機上另外記得（只在這支手機本機）：住在宿舍');
     await ask('記住：我是資工系', platform);
     expect(awareness.mutate).toHaveBeenCalledTimes(1);
     expect(perception.ask).not.toHaveBeenCalled();

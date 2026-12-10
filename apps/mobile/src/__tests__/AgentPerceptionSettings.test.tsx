@@ -203,8 +203,9 @@ test('says what is true on a phone: data stays here and goes with the school sig
   expect(screen.getByText(AGENT_SETTINGS_PRIVACY)).toBeTruthy();
   // The one sign-out that wipes it, and the control that wipes it at any other time (a nuni
   // account's sign-out leaves that account's copy on the phone).
+  expect(screen.getByRole('button', { name: '這份資料存在哪裡' })).toBeTruthy();
   expect(AGENT_SETTINGS_PRIVACY).toBe(
-    '資料只存在這支手機，不會上傳。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。',
+    '資料只保存在這支手機本機。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。',
   );
   expect(screen.getByRole('button', { name: '清除這支手機上的 nuni 注意到' })).toBeTruthy();
   expect(screen.getByText(/App 關著時不會留意新的變化，下次打開才會看到/)).toBeTruthy();

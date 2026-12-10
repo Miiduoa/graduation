@@ -415,7 +415,7 @@ export function AgentNoticed({
                       <li key={watch.id}>
                         <span>
                           <strong>{watch.text}</strong>
-                          <small>{describeAgentWatch(watch)}</small>
+                          <span className={styles.meta}>{describeAgentWatch(watch)}</span>
                         </span>
                         <button
                           type="button"
@@ -440,10 +440,10 @@ export function AgentNoticed({
                       <li key={reminder.id}>
                         <span>
                           <strong>{agentReminderTextAt(reminder, now)}</strong>
-                          <small>
+                          <span className={styles.meta}>
                             {agentWhen(reminder.at, now)}
                             {reminder.repeat ? `・${agentReminderRepeatLabel(reminder.repeat)}重複` : ''}
-                          </small>
+                          </span>
                         </span>
                         <button
                           type="button"
@@ -475,7 +475,7 @@ export function AgentNoticed({
                     .map((line) => `${line.label}（${line.status === 'unavailable' ? '暫時讀不到' : line.status === 'off' ? '已關閉' : '尚未連結'}）`)
                     .join('、')}。`}
               </p>
-              <p className={styles.reason}>只在這個瀏覽器開著時留意，內容只存在這台裝置。</p>
+              <p className={styles.reason}>只在這個瀏覽器開著時留意，內容只保存在這個瀏覽器本機。</p>
               {/* Honest about what a pause holds back: reminders the user set still go off (see pickAgentNudge). */}
               <p className={styles.reason}>暫停只停下 nuni 主動提起的事；你自己設的提醒仍會照時間出現。</p>
               <div className={styles.actions}>

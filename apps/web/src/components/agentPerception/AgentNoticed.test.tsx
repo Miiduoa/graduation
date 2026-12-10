@@ -745,7 +745,7 @@ describe('AgentNoticed: what the user asked it to do, and what it can see', () =
     show(perception());
     expect(screen.getByText(/這台裝置上的課表、作業與測驗（部分）。/)).toBeTruthy();
     expect(screen.getByText(/還看不到：公告（暫時讀不到）、訂單（尚未連結）。/)).toBeTruthy();
-    expect(screen.getByText('只在這個瀏覽器開著時留意，內容只存在這台裝置。')).toBeTruthy();
+    expect(screen.getByText('只在這個瀏覽器開著時留意，內容只保存在這個瀏覽器本機。')).toBeTruthy();
   });
 
   it('says plainly when it has read nothing yet', () => {

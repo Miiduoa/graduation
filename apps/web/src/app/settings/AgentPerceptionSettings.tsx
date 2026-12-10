@@ -63,10 +63,13 @@ export function AgentPerceptionSettings() {
         <h3 id="agent-perception-settings-title">這台裝置上的持續留意</h3>
         <span className={styles.status}>{off ? '已關閉' : `正在留意 ${perception.coverage.filter((line) => line.status === 'ready' || line.status === 'partial').length} 種資料`}</span>
       </div>
-      <p className={styles.lead}>
-        開著時，nuni 會在這個瀏覽器開著的期間留意你的課表、行事曆、待繳、通知和你交代的事，有值得注意的變化就先告訴你。
-        內容只存在這台裝置，不會上傳；瀏覽器關閉後不會提醒。
-      </p>
+      <details className={styles.where} open>
+        <summary>這份資料存在哪裡</summary>
+        <p className={styles.copy}>
+          開著時，nuni 會在這個瀏覽器開著的期間留意你的課表、行事曆、待繳、通知和你交代的事，有值得注意的變化就先告訴你。
+          內容只保存在這個瀏覽器本機；關閉分頁後就不再提醒。
+        </p>
+      </details>
       {row(
         'agent-perception-enabled',
         '持續留意',
@@ -171,7 +174,7 @@ export function AgentPerceptionSettings() {
       <details className={styles.section}>
         <summary>要主動提醒哪些事</summary>
         <div className={styles.content}>
-          <p className={styles.hint}>關掉的類型不會主動跳出來，但打開助理時仍會列出。你自己設定的提醒一律照常。</p>
+          <p className={styles.meta}>關掉的類型不會主動跳出來，但打開助理時仍會列出。你自己設定的提醒一律照常。</p>
           {AGENT_INSIGHT_GROUPS.map((group) => {
             const muted = group.kinds.every((kind) => settings.mutedKinds.includes(kind));
             return (
@@ -200,7 +203,7 @@ export function AgentPerceptionSettings() {
           {row(
             'agent-perception-learn',
             '從對話記住我說的事',
-            '你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容不會自動記。',
+            '你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容要你親口交代才會記。',
             settings.learn,
             (learn) => perception.updateSettings({ learn }),
           )}
@@ -221,7 +224,7 @@ export function AgentPerceptionSettings() {
         </summary>
         <div className={styles.content}>
           {state.memories.length === 0 ? (
-            <p className={styles.hint}>還沒有。可以對助理說「記住：我對花生過敏」，或在對話中自然提到。</p>
+            <p className={styles.meta}>還沒有。可以對助理說「記住：我對花生過敏」，或在對話中自然提到。</p>
           ) : (
             <>
               <ul className={styles.items}>
@@ -229,10 +232,10 @@ export function AgentPerceptionSettings() {
                   <li key={memory.id} className={styles.item}>
                     <span>
                       <strong>{memory.text}</strong>
-                      <small>
+                      <span className={styles.meta}>
                         {MEMORY_LABELS[memory.kind]}・{memory.source === 'told' ? '你要我記住的' : '從對話記下的'}・
                         {agentWhen(memory.updatedAt, now)}
-                      </small>
+                      </span>
                     </span>
                     <button type="button" className={styles.linkButton} onClick={() => perception.forget([memory.id])} aria-label={`忘記：${memory.text}`}>
                       忘記
@@ -256,7 +259,7 @@ export function AgentPerceptionSettings() {
         </summary>
         <div className={styles.content}>
           {state.watches.length === 0 && reminders.length === 0 && (
-            <p className={styles.hint}>還沒有。可以對助理說「幫我留意獎學金的公告」或「明天早上八點提醒我帶報告」。</p>
+            <p className={styles.meta}>還沒有。可以對助理說「幫我留意獎學金的公告」或「明天早上八點提醒我帶報告」。</p>
           )}
           {state.watches.length > 0 && (
             <ul className={styles.items} aria-label="正在留意">
@@ -264,10 +267,10 @@ export function AgentPerceptionSettings() {
                 <li key={watch.id} className={styles.item}>
                   <span>
                     <strong>{watch.text}</strong>
-                    <small>
+                    <span className={styles.meta}>
                       {describeAgentWatch(watch)}
                       {watch.lastHitAt ? `・上次有消息 ${agentWhen(watch.lastHitAt, now)}` : ''}
-                    </small>
+                    </span>
                   </span>
                   <button type="button" className={styles.linkButton} onClick={() => perception.unwatch([watch.id])} aria-label={`不再留意：${watch.text}`}>
                     不再留意
@@ -282,10 +285,10 @@ export function AgentPerceptionSettings() {
                 <li key={reminder.id} className={styles.item}>
                   <span>
                     <strong>{agentReminderTextAt(reminder, now)}</strong>
-                    <small>
+                    <span className={styles.meta}>
                       {agentWhen(reminder.at, now)}
                       {reminder.repeat ? `・${agentReminderRepeatLabel(reminder.repeat)}重複` : ''}
-                    </small>
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -305,14 +308,14 @@ export function AgentPerceptionSettings() {
         <summary>看得到的資料</summary>
         <div className={styles.content}>
           {perception.coverage.length === 0 ? (
-            <p className={styles.hint}>{off ? '持續留意關閉時不讀取任何資料。' : '還沒有讀到資料。'}</p>
+            <p className={styles.meta}>{off ? '持續留意關閉時不讀取任何資料。' : '還沒有讀到資料。'}</p>
           ) : (
             <ul className={styles.items}>
               {perception.coverage.map((line) => (
                 <li key={line.domain} className={styles.item}>
                   <span>
                     <strong>{line.label}</strong>
-                    <small>
+                    <span className={styles.meta}>
                       {line.status === 'ready'
                         ? `${line.count} 項`
                         : line.status === 'partial'
@@ -323,13 +326,13 @@ export function AgentPerceptionSettings() {
                               ? '已關閉'
                               : '尚未連結'}
                       {line.checkedAt && (line.status === 'ready' || line.status === 'partial') ? `・${agentWhen(line.checkedAt, now)} 讀取` : ''}
-                    </small>
+                    </span>
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <p className={styles.hint}>
+          <p className={styles.meta}>
             課表、行事曆與宿舍筆記讀的是這台裝置上的資料；作業、成績回饋與通知用你目前的登入讀取，和「今日」頁看到的相同。
           </p>
           <button type="button" className={styles.linkButton} onClick={() => perception.refresh()}>
