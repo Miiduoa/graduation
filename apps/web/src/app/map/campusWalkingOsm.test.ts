@@ -275,7 +275,9 @@ describe('OSM campus walking discovery (not routing approval)', () => {
   it.each([
     'access:forward:conditional', 'access:backward:conditional',
     'foot:forward:conditional', 'foot:backward:conditional', 'oneway:foot:conditional',
-  ])('requires audit for directional conditional access (%s)', key => {
+    'oneway:conditional', 'access:foot:conditional',
+    'access:foot:forward:conditional', 'oneway:foot:forward:conditional',
+  ])('keeps conditional access non-routable (%s)', key => {
     for (const source of ['way', 'from', 'to']) {
       for (const value of ['no @ (Su)', '']) {
         const tags = { [key]: value };
@@ -289,6 +291,17 @@ describe('OSM campus walking discovery (not routing approval)', () => {
       }
     }
   });
+
+  it.each(['maxspeed:conditional', 'bicycle:conditional', 'cycleway:left:conditional'])(
+    'does not treat unrelated conditional tags as pedestrian access (%s)', key => {
+      const data = parse({ ...payload(), elements: [
+        node(1, 10.001, 20.001), node(2, 10.001, 20.002),
+        way(101, [1, 2], { [key]: 'no @ (Su)' }),
+      ] })!;
+      expect(data.graph.edges[0]?.access).toBe('unknown');
+      expect(findCampusWalkingRoute(data.graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+    },
+  );
 
   it('retains a non-approved candidate when area and barrier are explicitly absent or negative', () => {
     const data = parse({ ...payload(), elements: [
