@@ -307,10 +307,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       try {
         await bindings.assertCurrent(ownerKey, revision, boundUserId);
       } catch (error) {
-        // Abort sibling reads immediately when any identity check observes a replacement.
-        // Do not wait for the enclosing Promise.all to propagate the conflict.
-        if (error instanceof NuniError && error.status === 409) throw stop(error);
-        throw error;
+        // A failed binding check is never an ordinary partial school-feed error.
+        // Abort siblings even when the session expires or its store is unavailable.
+        throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
       }
       active();
     };

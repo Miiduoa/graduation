@@ -658,6 +658,33 @@ describe('independent TronClass source', () => {
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'), 401, 'TRONCLASS_RECONNECT_REQUIRED'],
+    [new NuniError(503, 'TRONCLASS_UNAVAILABLE'), 503, 'TRONCLASS_UNAVAILABLE'],
+    [new Error('binding store unavailable'), 503, 'TRONCLASS_SOURCE_UNAVAILABLE'],
+  ] as const)('cancels sibling private feeds when a binding check fails (%s)', async (failure, status, code) => {
+    const { reader, bindings, source } = setup();
+    let afterUpcoming = false;
+    let checksAfterUpcoming = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    bindings.assertCurrent.mockImplementation(async () => {
+      // The shared check passes, then one of the parallel checks fails.
+      // Other checks appear healthy; they must not dispatch private feeds.
+      if (afterUpcoming && ++checksAfterUpcoming === 2) throw failure;
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    })).rejects.toMatchObject({ status, code });
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
   it('rejects an Agent read rather than returning partial coursework when consent is revoked before upcoming courses', async () => {
     const { reader, source } = setup();
     const assertGrant = vi.fn(async () => {})
