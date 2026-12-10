@@ -1267,34 +1267,24 @@ async def check_deep_link_login_scope(page, preference, *, student_card=False):
 
 
 async def check_student_card_login_scope(page, preference, saved_school):
-    """A school-only card keeps its PU task and school method through guest login."""
+    """A PU student-card deep link keeps its campus despite a different saved school.
+
+    This production smoke leaves school student-id login closed, so the card page
+    must not send the visitor into that method.
+    """
     target = '/student-card?campus=pu'
-    expected = {
-        'returnUrl': [target], 'campus': ['pu'], 'reconnect': ['school'],
-    }
     await goto_path(page, target)
     await expect(page.get_by_role('heading', level=1, name='數位學生證', exact=True)).to_be_visible()
     await wait_for_campus_header(page, 'pu', '靜宜大學')
     await expect(page.locator('header summary[aria-label^="切換校園："]')).to_contain_text('靜宜大學')
-    sign_in = page.get_by_role('link', name='登入學校帳號', exact=True)
-    await expect(sign_in).to_be_visible()
-    destination = urlparse(await sign_in.get_attribute('href'))
-    assert destination.path == '/login'
-    assert parse_qs(destination.query, keep_blank_values=True) == expected
-    assert not destination.fragment
-    await sign_in.focus()
-    await sign_in.press('Enter')
-    await page.wait_for_url(lambda value: urlparse(value).path == '/login')
-    await expect(page.get_by_role('heading', level=1, name='連線學校帳號', exact=True)).to_be_visible()
-    assert parse_qs(urlparse(page.url).query, keep_blank_values=True) == expected
-    assert not urlparse(page.url).fragment
-    school = page.locator('details[aria-label="學校帳號登入"]')
-    await expect(school).to_have_js_property('open', True)
-    await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).to_have_value('pu')
-    closed = school.get_by_role('status')
-    await expect(closed.get_by_role('heading', name='學校帳號登入目前未開放', exact=True)).to_be_visible()
-    await expect(closed).to_contain_text('暫時無法連線這項服務。你原本要開啟的頁面已保留。')
-    await expect(school.get_by_label('學號', exact=True)).to_have_count(0)
+    assert urlparse(page.url).path == '/student-card'
+    assert parse_qs(urlparse(page.url).query).get('campus') == ['pu']
+    await expect(page.get_by_text(
+        '目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。', exact=True
+    )).to_be_visible()
+    await expect(page.get_by_role('link', name='登入學校帳號', exact=True)).to_have_count(0)
+    await expect(page.get_by_role('link', name='開啟校方學生證服務', exact=True)).to_be_visible()
+    await expect(page.get_by_label('學號', exact=True)).to_have_count(0)
     assert await page.evaluate(
         'key => JSON.parse(localStorage.getItem(key))', 'campus.browse-school.v1:guest'
     ) == {'schoolId': saved_school}
@@ -1310,23 +1300,28 @@ async def visit_fresh_directory(page, journey):
     await wait_for_campus_header(page, 'pu', '靜宜大學')
     document_start = await page.evaluate('performance.timeOrigin')
     if journey == 'life':
-        # Explore owns the primary tab. The real desktop workspace still links
-        # to the life directory: use that Next link so a fresh visit cannot pass
-        # merely because a document reload cleared the directory's memory.
-        viewport = page.viewport_size
-        try:
-            await page.set_viewport_size({'width': 1440, 'height': 1000})
-            link = page.get_by_role('navigation', name='工作工具', exact=True).get_by_role(
+        # Explore owns the primary tab. The life directory is no longer in the
+        # shell (docs/WEB_SHELL_ENTRANCES.md): home「全部校園服務」 is the
+        # documented Next link. Use that so a fresh visit cannot pass merely
+        # because a document reload cleared the directory's memory.
+        await expect(
+            page.get_by_role('navigation', name='工作工具', exact=True).get_by_role(
                 'link', name='校園生活', exact=True
             )
-            await expect(link).to_be_visible()
-            destination = urlparse(await link.get_attribute('href'))
-            assert destination.path == '/life'
-            assert parse_qs(destination.query).get('campus') == ['pu']
-            await link.click()
-            await page.wait_for_url(lambda value: urlparse(value).path == '/life')
-        finally:
-            await page.set_viewport_size(viewport)
+        ).to_have_count(0)
+        if urlparse(page.url).path != '/':
+            await navigation.get_by_role('link', name='今天', exact=True).click()
+            await page.wait_for_url(lambda value: urlparse(value).path == '/')
+        await expect(page.get_by_test_id('student-today').get_by_test_id('today-skeleton')).to_have_count(0)
+        link = page.get_by_role('navigation', name='常用校園服務', exact=True).get_by_role(
+            'link', name='全部校園服務', exact=True
+        )
+        await expect(link).to_be_visible()
+        destination = urlparse(await link.get_attribute('href'))
+        assert destination.path == '/life'
+        assert parse_qs(destination.query).get('campus') == ['pu']
+        await link.click()
+        await page.wait_for_url(lambda value: urlparse(value).path == '/life')
     else:
         assert journey == 'connect', journey
         await navigation.get_by_role('link', name='交流', exact=True).click()
