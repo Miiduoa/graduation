@@ -2067,9 +2067,16 @@ async def main():
             await expect(settings_nav.get_by_role('button', name='外觀', exact=True)).to_have_attribute(
                 'aria-current', 'page'
             )
-            await expect(page.get_by_role('navigation', name='主要導覽').get_by_role(
-                'link', name='我的', exact=True
-            )).to_have_attribute('aria-current', 'page')
+            # Settings has its own header destination, not the profile tab.
+            settings_link = page.get_by_role('banner').get_by_role('link', name='設定', exact=True)
+            await expect(settings_link).to_be_visible()
+            await expect(settings_link).to_have_attribute('aria-current', 'page')
+            settings_destination = urlparse(await settings_link.get_attribute('href'))
+            assert settings_destination.path == '/settings'
+            assert parse_qs(settings_destination.query).get('campus') == ['pu']
+            await expect(page.get_by_role('navigation', name='主要導覽').locator(
+                'a[aria-current="page"]'
+            )).to_have_count(0)
             await no_overflow(page)
             await page.screenshot(path=str(OUT / 'settings-mobile.png'), full_page=True, animations='disabled')
             await settings_nav.get_by_role('button', name='隱私', exact=True).click()
