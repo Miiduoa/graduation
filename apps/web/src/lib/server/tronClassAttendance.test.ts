@@ -316,6 +316,29 @@ describe('read and check in service', () => {
     ]);
   });
 
+  it.each(['read', 'checkIn'] as const)('closes an earlier date session that expires during the next date read (%s)', async action => {
+    const f = fixture();
+    let clock = Date.parse('2026-12-10T17:30:00Z');
+    f.changeBinding({ expiresAt: '2026-12-12T00:00:00.000Z' });
+    f.transport.mockImplementation(async (_binding, request) => {
+      if (request.schoolPath.endsWith('2026-12-10')) {
+        return envelope({ rollcall_time: '2026-12-10T17:25:00Z', end_time: '2026-12-10T17:31:00Z' });
+      }
+      clock = Date.parse('2026-12-10T17:31:00Z');
+      return { rollcalls: [] };
+    });
+    const service = createTronClassAttendanceService({ ...f.deps, now: () => clock });
+    if (action === 'read') {
+      expect(await service.read(OWNER, scope)).toMatchObject({
+        fetchedAt: '2026-12-10T17:31:00.000Z',
+        sessions: [expect.objectContaining({ status: 'pending', isOpen: false, canCheckIn: false })],
+      });
+    } else {
+      await expect(service.checkIn(OWNER, input)).rejects.toMatchObject({ code: 'TRONCLASS_ATTENDANCE_BLOCKED' });
+    }
+    expect(f.puts()).toHaveLength(0);
+  });
+
   it('does not write for an unsupported method or for a changed method', async () => {
     const f = fixture();
     f.transport.mockResolvedValue(envelope({ type: 'self_registration', is_number: false }));

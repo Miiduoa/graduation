@@ -189,8 +189,23 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
             : session);
         }
       }
+      const fetchedAt = now();
+      if (!Number.isFinite(fetchedAt)) invalidSource();
+      // An earlier date response can expire while the next date is being read.
+      // Only close a previously open session; never reopen it from elapsed time.
+      const currentSessions = [...sessions.values()].map(session => {
+        if (!session.isOpen) return session;
+        const notStarted = session.startedAt !== null && Date.parse(session.startedAt) > fetchedAt;
+        const expired = session.endsAt !== null && Date.parse(session.endsAt) <= fetchedAt;
+        if (!notStarted && !expired) return session;
+        return {
+          ...session, isOpen: false, canCheckIn: false,
+          blockedReason: isTronClassAttendanceConfirmed(session.status) ? null
+            : notStarted ? '這次點名尚未開始。' : '這次點名已停止接受簽到。',
+        };
+      });
       return { source: 'tronclass', schoolId: 'pu', courseId: input.courseId, revision: input.revision,
-        fetchedAt: new Date(now()).toISOString(), sessions: [...sessions.values()].sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || b.id - a.id) };
+        fetchedAt: new Date(fetchedAt).toISOString(), sessions: currentSessions.sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || b.id - a.id) };
     };
     const result = (snapshot: TronClassAttendanceSnapshot | null): TronClassAttendanceCheckInResult => ({
       source: 'tronclass', schoolId: 'pu', courseId: input.courseId, revision: input.revision, rollcallId: answer!.rollcallId,
