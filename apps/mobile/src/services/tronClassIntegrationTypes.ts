@@ -52,6 +52,26 @@ export type TronClassSnapshot = {
   }[];
   partial: boolean;
 };
+/** One course announcement from the all-course announcement read; school text is plain data. */
+export type TronClassAnnouncement = {
+  id: string;
+  courseId: number;
+  courseName: string;
+  title: string;
+  content: string;
+  publishedAt: string | null;
+  href: string;
+  source: 'course' | 'activity';
+};
+/** Recent announcements across the student's courses, newest first; kept in memory only. */
+export type TronClassAnnouncementDigest = {
+  kind: 'announcements';
+  revision: string;
+  fetchedAt: string;
+  announcements: TronClassAnnouncement[];
+  errors: { courseId: number | null; area: 'courses' | 'announcements'; message: string }[];
+  partial: boolean;
+};
 export type TronClassReceipt = {
   id: string;
   courseId: number;

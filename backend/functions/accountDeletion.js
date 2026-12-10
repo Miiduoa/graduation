@@ -3,7 +3,7 @@ const { HttpsError } = require('firebase-functions/v2/https');
 const { assertPrivacyRequestOwner } = require('./userDataExport');
 const { releaseDeletedUserEventRegistration } = require('./eventRegistration');
 const { closeCampusStoryAccess } = require('./campusStoryAccessBinding');
-const { closeTronClassOwner } = require('./tronClassAccountLifecycle');
+const { closeTronClassOwner, clearTronClassSchoolAccount } = require('./tronClassAccountLifecycle');
 
 const PAGE_SIZE = 200;
 // Account closure removes access and private account data. These shared records
@@ -204,6 +204,7 @@ function createDeleteUserAccountHandler({
       ![...uid].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
     )
       await closeTronClassOwner({ db, ownerKey: `firebase:${uid}`, now: () => currentTime });
+    await clearTronClassSchoolAccount({ db, uid, scanPages, now: () => currentTime });
     // Isolated dorm cleanup: revoke dorm authority and erase new private records.
     await require('./dormAccountDeletion').clearDormAccountData({ db, uid, scanPages });
 
