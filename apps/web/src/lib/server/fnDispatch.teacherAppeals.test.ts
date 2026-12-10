@@ -150,6 +150,54 @@ it('refuses an inactive school membership', async () => {
   expect((await res.json()).error.status).toBe('PERMISSION_DENIED');
 });
 
+it('lets a teacher list only appeals for their assigned offerings', async () => {
+  const { runtime: deps } = runtime({
+    uid: 'teacher',
+    store: seedStore([
+      ['schools/pu/courseTeachers/資料庫｜王老師', { teacherUids: ['teacher'] }],
+      [
+        'courseAppeals/appeal-other',
+        {
+          schoolId: 'pu',
+          offeringId: '英文｜陳老師',
+          courseName: '英文',
+          title: '他課申訴',
+          body: '不應出現',
+          status: 'pending',
+          teacherNote: '',
+          studentUid: 'student-1',
+          createdAt: new Date('2026-11-02T00:00:00.000Z'),
+          updatedAt: new Date('2026-11-02T00:00:00.000Z'),
+        },
+      ],
+    ]),
+  });
+  const res = await dispatchFnRequest(
+    'listTeacherAppeals',
+    request({
+      body: { data: { schoolId: 'pu' } },
+      headers: { Authorization: 'Bearer valid-token' },
+    }),
+    deps,
+  );
+  expect(res.status).toBe(200);
+  const payload = await res.json();
+  expect(payload).toMatchObject({
+    result: {
+      courses: ['資料庫（王老師）'],
+      rows: [
+        {
+          id: 'appeal-1',
+          courseName: '資料庫',
+          title: '成績申訴',
+        },
+      ],
+    },
+  });
+  expect(payload.result.rows).toHaveLength(1);
+  expect(payload.result.rows.map((row: { id: string }) => row.id)).not.toContain('appeal-other');
+});
+
 it('lists school appeals for an active admin', async () => {
   const { runtime: deps } = runtime();
   const res = await dispatchFnRequest(

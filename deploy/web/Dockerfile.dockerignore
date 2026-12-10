@@ -28,6 +28,9 @@
 !backend/functions/tronClassScraper.js
 !backend/functions/tronClassAccountLifecycle.js
 !backend/functions/campusStoryAccessBinding.js
+!backend/functions/courseVerification.js
+!backend/functions/teacherAppeals.js
+!backend/functions/accountLifecycle.js
 !backend/functions/campusAnnouncements/
 !backend/functions/campusAnnouncements/catalog.js
 !backend/functions/lib/

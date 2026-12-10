@@ -227,6 +227,48 @@ it('lets an active admin approve a course verification', async () => {
   });
 });
 
+it('rejects a cross-school groupId as course-not-found without writing', async () => {
+  const { runtime: deps, store } = runtime({
+    store: seedStore([
+      [
+        'groups/course-ntu',
+        {
+          schoolId: 'ntu',
+          type: 'course',
+          name: '他校課程',
+          createdBy: 'x',
+          verification: { status: 'unverified' },
+        },
+      ],
+    ]),
+  });
+  const before = structuredClone(store.docs.get('groups/course-ntu'));
+  const res = await dispatchFnRequest(
+    'decideCourseVerification',
+    request('decideCourseVerification', {
+      body: {
+        data: {
+          schoolId: 'pu',
+          groupId: 'course-ntu',
+          decision: 'approve',
+          expectedStatus: 'unverified',
+        },
+      },
+      headers: { Authorization: 'Bearer valid-token' },
+    }),
+    deps,
+  );
+  expect(res.status).toBe(404);
+  expect(await res.json()).toEqual({
+    error: {
+      status: 'NOT_FOUND',
+      message: '找不到這門課，可能已刪除或不屬於本校。',
+      details: { reason: 'course-not-found' },
+    },
+  });
+  expect(store.docs.get('groups/course-ntu')).toEqual(before);
+});
+
 it('rejects malformed decideCourseVerification input before writing', async () => {
   const { runtime: deps, store } = runtime();
   const before = structuredClone(store.docs.get('groups/course-1'));
