@@ -54,13 +54,14 @@ it('搜尋與分類留在目前網址，保留校園與學期，但不滲入服�
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   search.focus();
   fireEvent.change(search, { target: { value: '借書' } });
-  fireEvent.click(screen.getByRole('checkbox', { name: '只看免登入服務' }));
+  fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
+  search.focus();
 
   const current = new URL(window.location.href);
   expect(current.pathname).toBe('/life');
   expect(current.hash).toBe('#services');
   expect(current.searchParams.get('q')).toBe('借書');
-  expect(current.searchParams.get('access')).toBe('public');
+  expect(current.searchParams.get('group')).toBe('resources');
   expect(current.searchParams.get('term')).toBe('115-1');
   expect(current.searchParams.get('schoolId')).toBe('pu');
   expect(replace).toHaveBeenCalledTimes(2);
@@ -85,7 +86,7 @@ it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新�
   fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '借書' },
   });
-  fireEvent.click(screen.getByRole('checkbox', { name: '只看免登入服務' }));
+  fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
   const savedUrl = window.location.href;
   first.unmount();
 
@@ -93,9 +94,9 @@ it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新�
   const restored = render(<LifePage />);
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   expect((search as HTMLInputElement).value).toBe('借書');
-  expect(String((screen.getByRole('checkbox', { name: '只看免登入服務' }) as HTMLInputElement).checked)).toBe('true');
+  expect(screen.getByRole('button', { name: '校園資源' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getAllByRole('link')).toHaveLength(1);
-  const publicFilter = screen.getByRole('checkbox', { name: '只看免登入服務' });
+  const publicFilter = screen.getByRole('button', { name: '校園資源' });
   publicFilter.focus();
 
   navigation.search = '?q=公車&group=travel&campus=nthu';
@@ -114,7 +115,7 @@ it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新�
   window.history.replaceState(window.history.state, '', savedUrl);
   restored.rerender(<LifePage />);
   expect((search as HTMLInputElement).value).toBe('借書');
-  expect(String((screen.getByRole('checkbox', { name: '只看免登入服務' }) as HTMLInputElement).checked)).toBe('true');
+  expect(publicFilter.getAttribute('aria-pressed')).toBe('true');
   expect(document.activeElement).toBe(publicFilter);
 });
 
@@ -126,7 +127,7 @@ it('網址中的分類只接受生活頁分類，過長查詢與控制字元會�
   expect((search as HTMLInputElement).value).toBe('書'.repeat(80));
   expect(screen.getByRole('button', { name: '全部' }).getAttribute('aria-pressed')).toBe('true');
 
-  fireEvent.click(screen.getByRole('button', { name: '顯示全部服務' }));
+  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
   const current = new URL(window.location.href);
   expect(current.searchParams.has('q')).toBe(false);
   expect(current.searchParams.has('category')).toBe(false);
@@ -213,7 +214,7 @@ it('組字期間收到真正的校園網址切換時，採用新校園的查詢�
   window.history.replaceState(null, '', `/life${navigation.search}`);
   view.rerender(<LifePage />);
   expect((search as HTMLInputElement).value).toBe('搭車');
-  expect(String((screen.getByRole('checkbox', { name: '只看免登入服務' }) as HTMLInputElement).checked)).toBe('true');
+  expect(screen.getByRole('button', { name: '移除免登入限制' })).toBeTruthy();
   const destination = new URL(
     screen.getByRole('link', { name: /公車/ }).getAttribute('href')!,
     window.location.href,

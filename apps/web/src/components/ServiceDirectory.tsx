@@ -108,13 +108,18 @@ function focusServiceRow(directory: HTMLElement | null, serviceHref: string) {
   return target;
 }
 
+function serviceAccessDescription(service: CampusService) {
+  const { access, notes } = directoryServiceStatus(service);
+  const parts = [...notes, access].filter(Boolean);
+  return parts.length ? parts.join('，') : undefined;
+}
+
 function ServiceRow({
   service,
   scope,
   schoolLmsEnabled,
   tronClassConnectEnabled,
   showChildren,
-  recommended,
   publicOnly,
   onVisit,
   grouped,
@@ -124,50 +129,40 @@ function ServiceRow({
   schoolLmsEnabled: boolean;
   tronClassConnectEnabled: boolean;
   showChildren: boolean;
-  recommended: boolean;
   publicOnly: boolean;
   onVisit: (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
   grouped: boolean;
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
-  const { access, notes } = directoryServiceStatus(service);
-  const statusIds = [
-    ...notes.map((_, index) => `${id}-note-${index}`),
-    `${id}-access`,
-  ];
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
       )
     : [];
+  const access = serviceAccessDescription(service);
+  const accessId = `${id}-access`;
   return (
-    <li className={styles.serviceRow} data-recommended={recommended || undefined}>
+    <li className={styles.serviceRow}>
       <Link
         className={styles.service}
         href={campusServiceHref(service.href, scope)}
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={statusIds.join(' ')}
+        aria-describedby={access ? accessId : undefined}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
         </span>
         <div className={styles.serviceBody}>
-          <div className={styles.serviceTitle}>
-            <Heading id={`${id}-name`}>{service.name}</Heading>
-            {recommended && <span className={styles.recommended}>從這裡開始</span>}
-          </div>
+          <Heading id={`${id}-name`}>{service.name}</Heading>
+          {access ? (
+            <small id={accessId} className={styles.srOnly}>
+              {access}
+            </small>
+          ) : null}
         </div>
-        <span className={styles.access}>
-          {notes.map((note, index) => (
-            <span key={note} id={`${id}-note-${index}`}>
-              {note}
-            </span>
-          ))}
-          <span id={`${id}-access`}>{access}</span>
-        </span>
         <CampusIcon name="arrow" size={18} />
         <NavigationLinkFeedback label={service.name} />
       </Link>
@@ -177,21 +172,26 @@ function ServiceRow({
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
-            {children.map((child, index) => {
-              const status = directoryServiceStatus(child);
-              const parts = [...status.notes, status.access];
-              const statusId = `${id}-child-${index}`;
+            {children.map((child) => {
+              const childKey = child.href.replace(/[^a-z0-9]+/gi, '-');
+              const childAccess = serviceAccessDescription(child);
+              const childNameId = `${id}-child-${childKey}-name`;
+              const childAccessId = `${id}-child-${childKey}-access`;
               return (
                 <li key={child.href}>
                   <Link
                     href={campusServiceHref(child.href, scope)}
                     data-service-href={child.href}
                     onClick={(event) => onVisit(event, child.href)}
-                    aria-label={child.name}
-                    aria-describedby={statusId}
+                    aria-labelledby={childNameId}
+                    aria-describedby={childAccess ? childAccessId : undefined}
                   >
-                    <span>{child.name}</span>
-                    <small id={statusId}>{parts.join(' · ')}</small>
+                    <span id={childNameId}>{child.name}</span>
+                    {childAccess ? (
+                      <small id={childAccessId} className={styles.srOnly}>
+                        {childAccess}
+                      </small>
+                    ) : null}
                     <CampusIcon name="arrow" size={16} />
                     <NavigationLinkFeedback label={child.name} />
                   </Link>
@@ -207,8 +207,6 @@ function ServiceRow({
 
 export function ServiceDirectory({
   journey,
-  introduction,
-  recommendedHref,
 }: {
   journey: ServiceJourney;
   introduction?: string;
@@ -224,7 +222,6 @@ export function ServiceDirectory({
   const composing = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const allCategories = useRef<HTMLButtonElement>(null);
-  const publicFilter = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const directory = useRef<HTMLDivElement>(null);
   const historyReturn = useSyncExternalStore(
@@ -270,12 +267,6 @@ export function ServiceDirectory({
   }, [journey]);
   const groups = SERVICE_JOURNEY_GROUPS[journey];
   const matches = journeyServices(journey, filters, schoolLmsEnabled, tronClassConnectEnabled);
-  const allGroupMatches = journeyServices(
-    journey,
-    { ...filters, group: 'all' },
-    schoolLmsEnabled,
-    tronClassConnectEnabled,
-  );
   const filtering = Boolean(filters.query.trim() || filters.group !== 'all' || filters.publicOnly);
   const searching = Boolean(filters.query.trim());
   const resultsId = `${journey}-service-results`;
@@ -432,7 +423,7 @@ export function ServiceDirectory({
       allCategories.current?.focus();
     } else {
       updateFilters({ ...filters, publicOnly: false });
-      publicFilter.current?.focus();
+      search.current?.focus();
     }
   }
 
@@ -446,7 +437,6 @@ export function ServiceDirectory({
           schoolLmsEnabled={schoolLmsEnabled}
           tronClassConnectEnabled={tronClassConnectEnabled}
           showChildren={!searching}
-          recommended={!filtering && recommendedHref === service.href}
           publicOnly={Boolean(filters.publicOnly)}
           onVisit={rememberReturn}
           grouped={grouped}
@@ -457,7 +447,6 @@ export function ServiceDirectory({
 
   return (
     <div ref={directory} className={styles.directory}>
-      {introduction && <p className={styles.introduction}>{introduction}</p>}
       <div className={styles.finder}>
         <form
           role="search"
@@ -520,15 +509,6 @@ export function ServiceDirectory({
                 </button>
               )}
             </div>
-            <button
-              type="submit"
-              className={styles.searchSubmit}
-              aria-controls={resultsId}
-              aria-label="查看結果"
-            >
-              <CampusIcon name="search" size={19} />
-              <span>查看結果</span>
-            </button>
           </div>
         </form>
         <div className={styles.filterBar}>
@@ -543,27 +523,10 @@ export function ServiceDirectory({
                 aria-controls={resultsId}
                 onClick={() => updateFilters({ ...filters, group: group.id })}
               >
-                <span>{group.label}</span>
-                <span className={styles.categoryCount} aria-hidden="true">
-                  {group.id === 'all'
-                    ? allGroupMatches.length
-                    : allGroupMatches.filter(
-                        (service) => serviceJourneyGroup(journey, service) === group.id,
-                      ).length}
-                </span>
+                {group.label}
               </button>
             ))}
           </div>
-          <label className={styles.publicFilter}>
-            <input
-              ref={publicFilter}
-              type="checkbox"
-              checked={Boolean(filters.publicOnly)}
-              onChange={(event) => updateFilters({ ...filters, publicOnly: event.target.checked })}
-              aria-controls={resultsId}
-            />
-            只看免登入服務
-          </label>
         </div>
         {filtering && (
           <div className={styles.activeFilters} role="group" aria-label="目前篩選條件">
@@ -717,11 +680,6 @@ export function ServiceDirectorySkeleton({ label }: { label: string }) {
               <Skeleton key={key} width={`${width}rem`} height="36px" borderRadius="var(--radius-pill)" />
             ))}
           </span>
-          {/* The 「只看免登入服務」 switch, which wraps below the chips on phones. */}
-          <span className={styles.publicFilter}>
-            <Skeleton width="20px" height="20px" borderRadius="var(--radius-sm)" />
-            <Skeleton width="6.5rem" height="0.875rem" />
-          </span>
         </span>
       </div>
       <div className={styles.groups} aria-hidden="true">
@@ -736,7 +694,6 @@ export function ServiceDirectorySkeleton({ label }: { label: string }) {
                 <span key={row} className={`${styles.serviceRow} ${styles.skeletonRow}`}>
                   <Skeleton width="24px" height="24px" borderRadius="var(--radius-sm)" />
                   <Skeleton width="min(9rem, 50%)" height="1rem" />
-                  <Skeleton width="4.5rem" height="0.75rem" />
                 </span>
               ))}
             </span>

@@ -362,9 +362,16 @@ async def check_explore_return(page, report):
         phase_started = now
 
     await search.fill('地圖')
-    card = page.locator('[data-experience-return="campus-map"]')
+    # Example rows open the assistant; the public map itself is listed under 服務.
+    card = page.get_by_role('region', name='服務', exact=True).locator('a[data-experience-return="/map"]')
     await expect(card).to_be_visible()
-    await expect(page.get_by_role('status').filter(has_text='1 個助理範例')).to_be_visible()
+    # Scope to Explore's results summary: QuickCampusEntry also exposes a
+    # role=status that contains「找到」（srOnly「找到 N 個服務入口。」）.
+    await expect(
+        page.get_by_role('region', name='搜尋探索內容', exact=True)
+        .get_by_role('status')
+        .filter(has_text='找到')
+    ).to_be_visible()
     journey['steps'].append('filter experiences')
     record_phase('filter')
 
