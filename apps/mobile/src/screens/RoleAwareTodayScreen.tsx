@@ -40,7 +40,7 @@ function RoleWorkflow({
   const [dailyOpen, setDailyOpen] = useState(false);
   const animateNext = useAnimateNextLayout();
   const flow = roleWorkspaceFlow(role);
-  const open = (action: RoleWorkspaceAction) => safeNavigate(navigation, action.route);
+  const open = (action: RoleWorkspaceAction) => safeNavigate(navigation, action.route, action.params);
   const daily = ROLE_DAILY_ACTIONS.filter(
     (action) =>
       action.route !== flow.primary.route && !flow.next.some((next) => next.route === action.route),

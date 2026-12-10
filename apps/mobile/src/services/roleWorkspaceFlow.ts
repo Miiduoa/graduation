@@ -3,6 +3,7 @@ import type { ResolvedDashboardRole } from './dashboardRole';
 export type RoleWorkspaceAction = {
   label: string;
   route: string;
+  params?: { initialSegment: 'mine' };
 };
 
 type RoleWorkspaceFlow = {
@@ -39,7 +40,7 @@ export function roleWorkspaceFlow(role: ResolvedDashboardRole): RoleWorkspaceFlo
     case 'club_officer':
       return {
         title: '社團與課務',
-        primary: { label: '開啟我的群組', route: 'Groups' },
+        primary: { label: '我的社團', route: 'Clubs', params: { initialSegment: 'mine' } },
         next: [
           { label: '處理我的課務', route: 'LearnHome' },
           events,

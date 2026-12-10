@@ -1180,10 +1180,10 @@ test.each(['student', 'staff', 'alumni', 'guest'])(
   },
 );
 
-test.each(['teacher', 'ta'])(
+test.each(['teacher', 'professor', 'ta'])(
   '%s learning tab defaults to teaching and can switch to their own enrolled coursework',
   async (role) => {
-    mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role };
+    mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role === 'professor' ? 'teacher' : role };
     const { view } = await mount(LearnStack);
     expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
     expect(view.getByRole('tab', { name: '授課' }).props.accessibilityState.selected).toBe(true);
@@ -1213,6 +1213,26 @@ test('the explicit teaching deep link still opens teaching work directly', async
   fireEvent.press(view.getByRole('tab', { name: '修課' }));
   act(() => navigation.navigate('TeachingHub'));
   expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
+});
+
+test.each([
+  ['club_officer', 'club_officer', '我的社團', 'Clubs'],
+  ['principal', 'department_head', '查看教學待辦', 'TeachingHub'],
+  ['department', 'department_head', '校方聯絡窗口', 'SchoolInfo'],
+  ['school', 'admin', '管理公告與活動', 'AdminDashboard'],
+  ['alumni', 'alumni', '查看校園活動', '活動總覽'],
+  ['guest', 'guest', '查看校方公告', '公告總覽'],
+  ['parent', '', '查看校方公告', '公告總覽'],
+])('%s opens its daily task from Today', async (role, roleGroup, action, destination) => {
+  mockAuth.profile = { ...mockAuth.profile, role, roleGroup };
+  mockAuth.isAdmin = role === 'school';
+  const { view, navigation, onUnhandledAction } = await mountRootTabs();
+  fireEvent.press(view.getByText(action));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe(destination));
+  if (role === 'club_officer') {
+    expect(navigation.getCurrentRoute()?.params).toEqual({ initialSegment: 'mine' });
+  }
+  expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
 test('club officer can resume personal coursework from the work landing', async () => {
