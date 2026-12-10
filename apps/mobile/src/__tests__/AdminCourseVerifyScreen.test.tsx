@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { httpsCallable } from 'firebase/functions';
+import { postNuniWebFn } from '../services/nuniWebFn';
 import { AdminCourseVerifyScreen } from '../screens/AdminCourseVerifyScreen';
 import {
   courseVerificationEntryAvailable,
@@ -22,11 +22,13 @@ jest.mock('../state/school', () => ({
 }));
 jest.mock('../firebase', () => ({
   getDb: () => mockDb,
-  getFunctionsInstance: () => ({}),
+  getAuthInstance: () => ({
+    currentUser: { uid: 'admin-a', getIdToken: async () => 'token' },
+  }),
   isFirebaseMockMode: () => mockMockMode,
 }));
-jest.mock('firebase/functions', () => ({
-  httpsCallable: jest.fn((_functions: unknown, name: string) => mockCallables[name]),
+jest.mock('../services/nuniWebFn', () => ({
+  postNuniWebFn: jest.fn((name: string, data: unknown) => mockCallables[name](data)),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../services/memberDirectory', () => ({
@@ -66,10 +68,14 @@ beforeEach(() => {
   mockMockMode = false;
   mockAuth.isAdmin = true;
   mockCallables.listCourseVerifications.mockResolvedValue({
-    data: { courses: [course('course-1', '資料庫系統'), course('course-2', '作業系統')], truncated: false },
+    courses: [course('course-1', '資料庫系統'), course('course-2', '作業系統')],
+    truncated: false,
   });
   mockCallables.decideCourseVerification.mockResolvedValue({
-    data: { success: true, groupId: 'course-1', status: 'verified_teacher', alreadyDecided: false },
+    success: true,
+    groupId: 'course-1',
+    status: 'verified_teacher',
+    alreadyDecided: false,
   });
 });
 
@@ -101,6 +107,10 @@ test('each server reason has its own explanation and unknown failures do not lea
   expect(new Set(messages).size).toBe(cases.length);
   expect(courseVerificationErrorMessage(callableError('unauthenticated'))).toMatch(/重新登入/);
   expect(courseVerificationErrorMessage(callableError('unavailable'))).toMatch(/連不上伺服器/);
+  expect(courseVerificationErrorMessage(callableError('not-found'))).toBe(
+    '課程認證暫時無法處理，請稍後再試。',
+  );
+  expect(courseVerificationErrorMessage(callableError('not-found'))).not.toMatch(/找不到這門課/);
   const unknown = courseVerificationErrorMessage(callableError('internal'));
   expect(unknown).toBe('課程認證暫時無法處理，請稍後再試。');
   expect(unknown).not.toContain('internal message');
@@ -109,7 +119,7 @@ test('each server reason has its own explanation and unknown failures do not lea
 test('lists courses through the callable and approves with the status the admin saw', async () => {
   const view = render(<AdminCourseVerifyScreen />);
   await view.findByText('資料庫系統');
-  expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'listCourseVerifications');
+  expect(postNuniWebFn).toHaveBeenCalledWith('listCourseVerifications', { schoolId: 'pu' }, 'admin-a');
   expect(mockCallables.listCourseVerifications).toHaveBeenCalledWith({ schoolId: 'pu' });
   expect(view.queryByText(/加入代碼/)).toBeNull();
   expect(view.queryByText(/admin@example\.test/)).toBeNull();
@@ -153,7 +163,7 @@ test('batch approval reports every course that was not approved', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockCallables.decideCourseVerification.mockImplementation(async ({ groupId }) => {
     if (groupId === 'course-2') throw callableError('permission-denied', 'self-review-forbidden');
-    return { data: { success: true, groupId, status: 'verified_teacher', alreadyDecided: false } };
+    return { success: true, groupId, status: 'verified_teacher', alreadyDecided: false };
   });
   const view = render(<AdminCourseVerifyScreen />);
   await view.findByText('資料庫系統');
