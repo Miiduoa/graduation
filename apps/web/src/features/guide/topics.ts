@@ -2,7 +2,7 @@ import { findCampusPlaces } from './places';
 import type { GuideTopic } from './types';
 
 const RULES: ReadonlyArray<readonly [GuideTopic, RegExp]> = [
-  ['private', /作業|成績|學分|gpa|點名|出席紀錄|請假|繳費|學雜費|我的通知|未讀|訊息|私訊|訂單|密碼|學生證/i],
+  ['private', /作業|成績|學分|gpa|點名|出席紀錄|請假|繳費|學雜費|我的通知|未讀|訊息|私訊|訂單|密碼|學生證|\b(?:assignments?|grades?|notifications?|homework)\b/i],
   ['schedule', /課表|(?:什麼|哪些|幾堂|幾節|有沒有|還有|有)課|下一?堂|上課嗎|幾點(?:上|下)課|\b(?:timetable|classes|next class|my schedule)\b/i],
   ['dining', /吃|餐|飯|便當|麵|宵夜|消夜|下午茶|早點|點心|甜點|小吃|飲料|飲品|手搖|奶茶|豆漿|咖啡|喝|餓|美食|菜單|便利商店|超商|漢堡|三明治|吐司|蛋餅|鬆餅|薯條|沙拉|鍋貼|素食|蔬食|全素|蛋奶素|\b(?:eat|food|meal|breakfast|brunch|lunch|dinner|coffee|drinks?|restaurants?|cafeteria|canteen|hungry)\b/i],
   ['library', /圖書館|圖館|館藏|借書|還書|找書|續借|自習|讀書|唸書|念書|k書|\blibrar(?:y|ies)\b|\bstudy\b/i],
@@ -10,7 +10,7 @@ const RULES: ReadonlyArray<readonly [GuideTopic, RegExp]> = [
   ['events', /活動|社團|講座|演講|比賽|展覽|工作坊|營隊|市集/],
   ['announcements', /公告|最新消息|停課|放假|校曆|行事曆|期中考|期末考|考試週|開學|寒假|暑假|春假|連假|補假|補課|校慶|畢業典禮|加退選/],
   ['school', /電話|地址|校址|官網|網站|聯絡方式|怎麼聯絡/],
-  ['help', /你(?:會|能|可以)(?:做|幫我?)?(?:什麼|甚麼)|(?:能|可以)(?:問|做)(?:什麼|甚麼)|怎麼用|有(?:什麼|哪些)功能|使用說明/],
+  ['help', /你(?:會|能|可以)(?:做|幫我?)?(?:什麼|甚麼)|(?:能|可以)(?:問|做)(?:什麼|甚麼)|怎麼用|有(?:什麼|哪些)功能|使用說明|what can (?:you|i) (?:do|ask)|how (?:do i use this|can you help)/i],
 ];
 
 const GREETING = /^(?:嗨|哈囉|你好|您好|hi|hello|hey|安安|早安|午安|晚安|在嗎)[\s!！~～,，。.]*$/i;

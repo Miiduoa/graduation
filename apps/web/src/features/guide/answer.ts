@@ -25,7 +25,7 @@ import {
   type TransitResult,
 } from '@/lib/transit';
 import { campusBusStops, campusPlaceCategories, findCampusPlaces } from './places';
-import { GUIDE_STARTERS } from './starters';
+import { GUIDE_STARTERS, guideLookupQuestion } from './starters';
 import { asksWhere, detectGuideTopics, isThanks, topicNeedsSchool } from './topics';
 import type {
   GuideAnswer,
@@ -70,6 +70,7 @@ export type GuideLoaders = {
 };
 
 export type GuideContext = {
+  language?: string;
   schoolId: string | null;
   schoolName: string;
   /** Campus query string appended to in-app links, without the leading "?". */
@@ -700,10 +701,13 @@ function takesBackLibrary(question: string, actions: readonly ServiceAction[]): 
  * timetable. Nothing here reads an account; private topics return a sign-in step.
  */
 export async function answerGuideQuestion(question: string, ctx: GuideContext): Promise<GuideAnswer> {
-  const asked = question.trim().slice(0, 1000);
-  if (!asked) return { blocks: [text(HELP_TEXT)], followups: [...GUIDE_STARTERS] };
+  const asked = guideLookupQuestion(question.trim().slice(0, 1000));
+  const english = ctx.language === 'en-US';
+  const help = english ? 'Ask me about campus dining, directions, buses, the library or the timetable saved on this device. Sign in for assignments and grades.' : HELP_TEXT;
+  const privateReason = english ? 'Sign in to see your assignments, grades and notifications.' : '作業、成績、通知這些個人資料，登入後才看得到。';
+  if (!asked) return { blocks: [text(help)], followups: [...GUIDE_STARTERS] };
   if (isThanks(asked)) {
-    return { blocks: [text('不客氣，還想知道什麼可以直接問我。')], followups: [...GUIDE_STARTERS] };
+    return { blocks: [text(english ? 'You’re welcome. What else would you like to know?' : '不客氣，還想知道什麼可以直接問我。')], followups: [...GUIDE_STARTERS] };
   }
 
   if (ctx.schoolId) {
@@ -728,8 +732,8 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
     const priv = topics.includes('private');
     return {
       blocks: [
-        ...(priv ? [{ kind: 'signin' as const, reason: '作業、成績、通知這些個人資料，登入後才看得到。' }] : []),
-        text('先告訴我你的學校，我就直接回答這一題。'),
+        ...(priv ? [{ kind: 'signin' as const, reason: privateReason }] : []),
+        text(english ? 'Choose your campus so I can look this up.' : '先告訴我你的學校，我就直接回答這一題。'),
         { kind: 'choose-school' },
       ],
       followups: [],
@@ -742,13 +746,13 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
     if (ctx.signal.aborted) break;
     switch (topic) {
       case 'greeting':
-        blocks.push(text(`嗨，我是 nuni。${HELP_TEXT}`));
+        blocks.push(text(english ? `Hi, I’m Nuni. ${help}` : `嗨，我是 nuni。${help}`));
         break;
       case 'help':
-        blocks.push(text(HELP_TEXT));
+        blocks.push(text(help));
         break;
       case 'private':
-        blocks.push({ kind: 'signin', reason: '作業、成績、通知這些個人資料，登入後才看得到。' });
+        blocks.push({ kind: 'signin', reason: privateReason });
         break;
       case 'schedule':
         blocks.push(...(await answerSchedule(asked, ctx)));

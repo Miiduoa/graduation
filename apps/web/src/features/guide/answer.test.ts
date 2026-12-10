@@ -630,3 +630,20 @@ it('does not suggest the question that was just asked', async () => {
   expect(answer.followups).not.toContain('100 元以內吃什麼');
   expect(answer.followups).toContain('哪裡有咖啡');
 });
+
+it('answers English help and waits for a campus before looking up an English starter', async () => {
+  const guest = context({ schoolId: null, language: 'en-US' });
+  const help = await answerGuideQuestion('What can you do?', guest);
+  expect(texts(help)).toContain('Ask me about campus dining');
+  const prompt = await answerGuideQuestion('How do I get to the library?', guest);
+  expect(texts(prompt)).toContain('Choose your campus');
+  expect(prompt.needsSchool).toBe(true);
+  expect(guest.loaders.courses).not.toHaveBeenCalled();
+});
+
+it('looks up the same campus places from translated follow-up buttons', async () => {
+  const english = await answerGuideQuestion('Where can I make photocopies?', context({ language: 'en-US' }));
+  const chinese = await answerGuideQuestion('哪裡可以影印', context());
+  expect(cards(english).length).toBeGreaterThan(0);
+  expect(cards(english).map((place) => place.id)).toEqual(cards(chinese).map((place) => place.id));
+});
