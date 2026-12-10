@@ -719,6 +719,7 @@ test('a user explicitly syncs authorized context before it reaches local inferen
       senseSnapshot: snapshot,
     }),
   );
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/先前主動同步的授權摘要/)).toBeTruthy();
   openCampusTools(view);
   fireEvent.press(view.getByText('清除本次校園摘要'));
@@ -790,6 +791,7 @@ test('one-tap daily brief senses authorized sources and synthesizes on the phone
     }),
   );
   expect(view.getByText('下一步：先核對資料庫作業')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/先前主動同步的授權摘要/)).toBeTruthy();
 });
 
