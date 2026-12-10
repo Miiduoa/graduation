@@ -146,6 +146,14 @@ jest.mock('../screens/AccountDeletionScreen', () => {
     AccountDeletionScreen: () => React.createElement(Text, null, 'AccountDeletionScreen'),
   };
 });
+jest.mock('../screens/BlockedUsersScreen', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    BlockedUsersScreen: () => React.createElement(Text, null, 'BlockedUsersScreen'),
+  };
+});
 jest.mock('../screens/AchievementsAiFirstScreen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -1287,6 +1295,11 @@ test.each([['MerchantHub', '這個帳號尚未獲指派門市']])(
     expect(view.getByText(new RegExp(explanation))).toBeTruthy();
   },
 );
+test('the blocked people list that Settings opens is a real Me route', async () => {
+  const { view, navigation } = await mount(MeStack);
+  act(() => navigation.navigate('BlockedUsers'));
+  expect(view.getByText('BlockedUsersScreen')).toBeTruthy();
+});
 test('Notifications mounts the live inbox instead of hardcoded samples', async () => {
   const { view, navigation } = await mount(MeStack);
   act(() => navigation.navigate('Notifications'));

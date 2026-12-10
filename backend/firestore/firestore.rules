@@ -2156,7 +2156,10 @@ service cloud.firestore {
     // 封鎖：一人一筆，只有封鎖的人自己看得到、能解除；不會動到原本的好友邀請
     match /friendBlocks/{blockId} {
       allow get, delete: if isSignedIn() && resource.data.blockerUid == request.auth.uid;
-      allow list: if false;
+      // 查詢只能查自己記下的封鎖（條件要帶 blockerUid 等於自己）。
+      // 用文件編號去讀「沒封鎖的人」會因為文件不存在而被拒絕，分不出是沒封鎖還是讀取失敗，
+      // 所以「我有沒有封鎖這個人」也走查詢：沒封鎖就是查無資料。被封鎖的人查不到是誰封鎖他。
+      allow list: if isSignedIn() && resource.data.blockerUid == request.auth.uid;
       allow create: if isSignedIn()
         && request.resource.data.keys().hasOnly(['schoolId', 'blockerUid', 'blockedUid', 'createdAt'])
         && request.resource.data.blockerUid == request.auth.uid

@@ -8048,6 +8048,37 @@ test('the seven-day wait cannot be skipped by blocking, deleting or unblocking',
   await assertSucceeds(ann.doc(id).set(invite));
 });
 
+test('只有封鎖的人查得到自己記下的封鎖，被封鎖的人查不到是誰封鎖他', async () => {
+  await seedFirestore(async (db) => {
+    for (const [blockerUid, blockedUid] of [['ann', 'cat'], ['ann', 'dan'], ['eve', 'cat']])
+      await db.doc(`friendBlocks/${blockerUid}_${blockedUid}`).set({ schoolId: 'pu', blockerUid, blockedUid });
+  });
+  const ann = testEnv.authenticatedContext('ann').firestore().collection('friendBlocks');
+  const cat = testEnv.authenticatedContext('cat').firestore().collection('friendBlocks');
+  const ids = (snapshot) => snapshot.docs.map((doc) => doc.id).sort();
+
+  // 封鎖的人可以列出自己全部的封鎖，也可以查自己有沒有封鎖某個人
+  assert.deepEqual(ids(await assertSucceeds(ann.where('blockerUid', '==', 'ann').get())), ['ann_cat', 'ann_dan']);
+  const one = ann.where('blockerUid', '==', 'ann').where('blockedUid', '==', 'cat').limit(1);
+  assert.deepEqual(ids(await assertSucceeds(one.get())), ['ann_cat']);
+  // 沒封鎖的人是「查無資料」而不是被拒絕，畫面才分得出沒封鎖和讀取失敗
+  const none = ann.where('blockerUid', '==', 'ann').where('blockedUid', '==', 'zoe').limit(1);
+  assert.equal((await assertSucceeds(none.get())).empty, true);
+  // 用文件編號讀不存在的封鎖仍然會被拒絕，所以手機端不能靠這個判斷
+  await assertFails(testEnv.authenticatedContext('ann').firestore().doc('friendBlocks/ann_zoe').get());
+
+  // 被封鎖的人查不到誰封鎖了他，也不能借別人的身分查
+  await assertFails(cat.where('blockedUid', '==', 'cat').get());
+  await assertFails(cat.where('blockerUid', '==', 'ann').get());
+  await assertFails(cat.where('blockerUid', '==', 'ann').where('blockedUid', '==', 'cat').get());
+  assert.equal((await assertSucceeds(cat.where('blockerUid', '==', 'cat').get())).empty, true);
+  // 不帶「是我封鎖的」條件、或沒登入，都不能列
+  await assertFails(ann.get());
+  await assertFails(
+    testEnv.unauthenticatedContext().firestore().collection('friendBlocks').where('blockerUid', '==', 'ann').get(),
+  );
+});
+
 test('線上點餐關著時，學生或店員也不能直接在資料庫寫出訂單或號碼', async () => {
   await seedFirestore(async (db) => {
     await db.doc('users/alice').set({ schoolId: 'pu', role: 'student' });

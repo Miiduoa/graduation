@@ -261,6 +261,12 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
               onPress={go('ProfileEdit')}
             />
             <AIRow
+              testID="settings-blocked-users"
+              title="已封鎖的對象"
+              hint="查看你封鎖的人，或移除封鎖"
+              onPress={go('BlockedUsers')}
+            />
+            <AIRow
               testID="settings-export-data"
               title="匯出我的資料"
               onPress={go('DataExport')}
