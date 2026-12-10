@@ -658,6 +658,49 @@ describe('independent TronClass source', () => {
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
 
+  it('rejects an Agent read rather than returning partial coursework when consent is revoked before upcoming courses', async () => {
+    const { reader, source } = setup();
+    const assertGrant = vi.fn(async () => {})
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'));
+    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status: 403, code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
+  it('cancels sibling Agent private feeds when one observes revoked consent', async () => {
+    const { reader, source } = setup();
+    let afterUpcoming = false;
+    let grantChecks = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    const assertGrant = vi.fn(async () => {
+      if (afterUpcoming && ++grantChecks === 1) {
+        throw new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED');
+      }
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    }, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status: 403, code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('fails closed if an Agent grant cannot be checked', async () => {
+    const { reader, source } = setup();
+    const assertGrant = vi.fn(async () => { throw new Error('grant store unavailable'); });
+    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status: 503, code: 'TRONCLASS_AGENT_UNAVAILABLE' });
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  });
+
   it('rechecks the bound student identity on every school request', async () => {
     const { reader, bindings } = setup();
     await reader('platform:pa_fixture');
