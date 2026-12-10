@@ -493,9 +493,15 @@ export function QuickCampusEntry({
             </p>
           )}
           {!canInterpret && !serviceIntent && !publicIntent &&
-            ((!campusReady && selection?.catalogStatus === 'error') || account.status === 'error') && (
+            ((!campusReady && selection?.catalogStatus === 'error') ||
+              account.status === 'error' ||
+              (campusReady && account.status === 'guest')) && (
             <p className={styles.hint}>
-              {account.status === 'error' ? '暫時無法確認帳號。' : '暫時無法確認校園。'}
+              {account.status === 'error'
+                ? '暫時無法確認帳號。'
+                : !campusReady && selection?.catalogStatus === 'error'
+                  ? '暫時無法確認校園。'
+                  : '目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'}
             </p>
           )}
           {publicAnswer ||
@@ -567,7 +573,7 @@ export function QuickCampusEntry({
               campusReady &&
               (canUseAssistant || account.status === 'guest') ? (
               <Link href={assistantHref} onClick={navigateQuick}>
-                {account.status === 'guest' ? '登入後詢問助理' : '詢問校園助理'}
+                詢問校園助理
               </Link>
             ) : null}
             <button type="button" onClick={startOver}>

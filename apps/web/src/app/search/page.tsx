@@ -64,6 +64,8 @@ function ServiceDirectory() {
   const { uid, platformAudience } = account;
   const campusReady = !selection || (!selection.loading && selection.catalogStatus === 'ready');
   const canInterpret = account.canInterpret && campusReady;
+  // A visitor's question is answered on their device, so asking needs no account.
+  const visitorCanAsk = campusReady && account.status === 'guest';
   const canRemember = account.canRemember && campusReady;
   const searchInput = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -574,6 +576,11 @@ function ServiceDirectory() {
               {account.status === 'error' ? '暫時無法確認帳號。' : '暫時無法確認校園。'}
             </p>
           )}
+          {campusReady && account.status === 'guest' && term && (
+            <p className={styles.voiceHelp}>
+              輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給校園助理，不用登入。
+            </p>
+          )}
           {term && (canInterpret || (campusReady && account.canUseAssistant)) && (
             <div className={styles.assistantActions}>
               {canInterpret && (
@@ -727,10 +734,23 @@ function ServiceDirectory() {
                 {suggested.length
                   ? '你可以先使用上方推薦的入口，或調整關鍵字繼續找。'
                   : '試試「課表」或「公車」等關鍵字，也可以清除篩選，查看所有服務。'}
+                {term && visitorCanAsk && '這裡找的是服務入口；整句的問題可以直接問校園助理。'}
               </p>
-              <button type="button" className="btn primary" onClick={resetFilters}>
-                查看所有服務
-              </button>
+              <div className={styles.assistantActions}>
+                <button type="button" className="btn primary" onClick={resetFilters}>
+                  查看所有服務
+                </button>
+                {term && visitorCanAsk && (
+                  <Link
+                    className={styles.assistantLink}
+                    href={assistantHref}
+                    data-search-return-kind="assistant"
+                    onNavigate={() => rememberLeaving(assistantHref, 'assistant')}
+                  >
+                    問校園助理
+                  </Link>
+                )}
+              </div>
             </section>
           )}
         </div>

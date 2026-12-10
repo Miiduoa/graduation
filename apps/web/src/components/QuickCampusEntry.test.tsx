@@ -344,6 +344,9 @@ it('never exposes a previous AI answer after a transcript change or logout', asy
   expect(
     screen.queryByText('目前顯示服務捷徑；登入 Google 或學校帳號後，可使用校園助理。'),
   ).toBeNull();
+  expect(
+    screen.getByText('目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'),
+  ).toBeTruthy();
 });
 
 it('does not claim AI understanding if the provider is unavailable', async () => {

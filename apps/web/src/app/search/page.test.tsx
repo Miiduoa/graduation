@@ -186,7 +186,11 @@ it('combines category filters with keyword search and restores all services afte
 it('offers a recovery action when a query has no matching service', () => {
   render(<SearchPage />);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '無此服务' } });
-  expect(screen.queryAllByRole('link')).toHaveLength(0);
+  // No service matches, so the only way onward is to ask the question itself.
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: '問校園助理' }).getAttribute('href')).toBe(
+    `/ai-assistant?q=${encodeURIComponent('無此服务')}`,
+  );
   expect(screen.getByRole('heading', { name: '沒有符合的服務' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '查看所有服務' }));
   expandDirectory();
@@ -610,12 +614,38 @@ it('sends a Google account search to the full assistant with its original reques
 });
 
 it('describes guest voice input as service search and does not run school analysis', () => {
+  window.history.replaceState({}, '', '/search?campus=pu&schoolId=pu&token=private');
   render(<SearchPage />);
   fireEvent.click(screen.getByRole('button', { name: '模擬語音輸入' }));
   expect(interpretCampusRequest).not.toHaveBeenCalled();
   expect(screen.queryByRole('link', { name: '交給校園助理' })).toBeNull();
   expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '用 AI 理解需求' })).toBeNull();
   expect(screen.queryByText(/登入 Google 或學校帳號後，可使用校園助理/)).toBeNull();
+  expect(screen.getByText(/找不到時可以把整句問題交給校園助理，不用登入/)).toBeTruthy();
+  // A spoken sentence matches no service name; the visitor can still ask it as a question.
+  const url = new URL(
+    screen.getByRole('link', { name: '問校園助理' }).getAttribute('href')!,
+    'https://campus.example',
+  );
+  expect(url.pathname).toBe('/ai-assistant');
+  expect(url.searchParams.get('q')).toBe('明天沒有課，我想讀書再吃飯');
+  expect(url.searchParams.get('campus')).toBe('pu');
+  expect(url.searchParams.get('schoolId')).toBe('pu');
+  expect(url.searchParams.has('token')).toBe(false);
+});
+
+it('keeps a visitor keyword search to its results and offers the assistant only when nothing matches', () => {
+  render(<SearchPage />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '公車' } });
+  expect(screen.getByRole('link', { name: /^公車/ })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '問校園助理' })).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '公車幾點來' } });
+  expect(screen.getByRole('link', { name: '問校園助理' }).getAttribute('href')).toBe(
+    `/ai-assistant?q=${encodeURIComponent('公車幾點來')}`,
+  );
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  expect(screen.queryByRole('link', { name: '問校園助理' })).toBeNull();
 });
 
 it.each(['school-loading', 'school-error', 'platform-loading', 'platform-error', 'signing-out'])(

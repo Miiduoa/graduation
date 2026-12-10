@@ -19,11 +19,13 @@ import {
 import { useAuth } from './AuthGuard';
 import { CampusIcon } from './CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { GUIDE_STARTERS } from '@/features/guide/starters';
+import { queueGuideQuestion } from '@/features/guide/session';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
 import styles from './AssistantWorkspaceEntry.module.css';
 
-const GUEST_STARTERS = ['找圖書館', '查公車', '找校園活動'];
+const GUEST_STARTERS = GUIDE_STARTERS;
 
 /**
  * Student starters that fit what Today already knows. They only prefill the
@@ -86,8 +88,9 @@ export function AssistantWorkspaceEntry({
   const signals = useTodayAssistantSignals();
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
-  const placeholder =
-    personal && workflow.id === 'teacher'
+  const placeholder = workspace.guest
+    ? '例如：100 元以內吃什麼？'
+    : personal && workflow.id === 'teacher'
       ? TEACHING_REVIEW_PLAN_PROMPT
       : personal && workflow.id !== 'student'
         ? workflow.placeholder
@@ -98,7 +101,14 @@ export function AssistantWorkspaceEntry({
       ? studentStarters(workflow.suggestions, signals)
       : workflow.suggestions.slice(0, 3);
   const open = () => {
-    if (!workspace.paused) workspace.openWorkspace({ workContext: preferredWorkContext });
+    if (workspace.paused) return;
+    // A visitor's question is answered right away from public campus data.
+    // A signed-in draft is only carried into the assistant, never sent here.
+    if (workspace.guest && workspace.draft.trim()) {
+      queueGuideQuestion(workspace.draft);
+      workspace.setDraft('');
+    }
+    workspace.openWorkspace({ workContext: preferredWorkContext });
   };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
   useEffect(() => {
@@ -130,9 +140,11 @@ export function AssistantWorkspaceEntry({
 
   const hint = workspace.paused
     ? '正在確認登入與校園…'
-    : personal
-      ? ''
-      : '個人課務需要登入；現在可先找公開服務。';
+    : workspace.guest
+      ? '不用登入，校園的事直接問'
+      : personal
+        ? ''
+        : '個人課務需要登入；現在可先找公開服務。';
 
   return (
     <section className={styles.entry} aria-labelledby={`${id}-title`}>
@@ -213,6 +225,11 @@ export function AssistantWorkspaceEntry({
                 key={text}
                 type="button"
                 onClick={() => {
+                  if (workspace.guest) {
+                    queueGuideQuestion(text);
+                    workspace.openWorkspace({ workContext: preferredWorkContext });
+                    return;
+                  }
                   workspace.setDraft(text);
                   field.current?.focus({ preventScroll: true });
                 }}
