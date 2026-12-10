@@ -7,6 +7,7 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { useTronClassIntegrationEnabled } from '@/components/SchoolLmsReadonlyProvider';
 import { SiteShell } from '@/components/SiteShell';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { AccountDemoStudentCard } from './AccountDemoStudentCard';
@@ -101,6 +102,8 @@ export function StudentCardPage() {
     readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
   const awaitingStudentRole = !!platformSession && !!verified && verified.schoolId === schoolId &&
     verified.scopeKey === JSON.stringify([platformSession.platformAccountId, platformSession.context]);
+  const tronClassEnabled = useTronClassIntegrationEnabled();
+  const canConnectTronClass = tronClassEnabled && schoolId === 'pu' && !!platformSession;
   const settingsHref = campusServiceHref(
     '/settings?section=account',
     buildCampusNavigationSearch(null, school.selectedSchool, ready),
@@ -113,9 +116,11 @@ export function StudentCardPage() {
           <p>使用學校帳號登入後，可查看個人資料並取得學號驗證碼。</p>
           <Link
             className={styles.button}
-            href={schoolLoginHref('/student-card?campus=' + schoolId)}
+            href={canConnectTronClass
+              ? '/tronclass?campus=pu&from=student-card'
+              : schoolLoginHref('/student-card?campus=' + schoolId)}
           >
-            登入學校帳號
+            {canConnectTronClass ? '使用 TronClass 驗證學校帳號' : '登入學校帳號'}
           </Link>
         </>
       )}

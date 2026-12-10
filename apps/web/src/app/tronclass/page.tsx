@@ -4,6 +4,9 @@ import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'TronClass · nuni' };
 
-export default function TronClassPage() {
-  return <TronClassWorkspace googleManagementEnabled={googleAccountManagementEnabled()} />;
+export default async function TronClassPage({ searchParams }: {
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
+  const fromStudentCard = (await searchParams).from === 'student-card';
+  return <TronClassWorkspace googleManagementEnabled={googleAccountManagementEnabled()} fromStudentCard={fromStudentCard} />;
 }

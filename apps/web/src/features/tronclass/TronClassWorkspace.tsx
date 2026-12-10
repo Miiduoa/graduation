@@ -64,7 +64,11 @@ function verifiedStudentKey(connection: TronClassConnection | null): string | nu
     /^[a-f0-9]{64}$/.test(connection.studentKey) ? connection.studentKey : null;
 }
 
-export function TronClassWorkspace({ googleManagementEnabled = false }: { googleManagementEnabled?: boolean }) {
+export function TronClassWorkspace({ googleManagementEnabled = false, fromStudentCard = false }: {
+  googleManagementEnabled?: boolean;
+  fromStudentCard?: boolean;
+}) {
+  const workspaceHref = fromStudentCard ? '/tronclass?campus=pu&from=student-card' : '/tronclass';
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
   const firebase = useAuth();
@@ -115,8 +119,8 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
     >
       <div className={styles.workspace}>
         <nav className={styles.workspaceLinks} aria-label="課程與帳號">
-          <Link className={styles.back} href="/classroom">
-            返回課程空間
+          <Link className={styles.back} href={fromStudentCard ? '/student-card?campus=pu' : '/classroom'}>
+            {fromStudentCard ? '返回數位學生證' : '返回課程空間'}
           </Link>
           {ready && platformSession && googleManagementEnabled && (
             <a className={styles.back} href="/auth/platform/link/google" target="_blank" rel="noopener noreferrer">
@@ -137,7 +141,7 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
                     : platform?.error || '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
                 </p>
                 <div className={styles.actions}>
-                  <Link className="btn primary" href="/classroom/login?returnUrl=%2Ftronclass">
+                  <Link className="btn primary" href={`/classroom/login?returnUrl=${encodeURIComponent(workspaceHref)}`}>
                     登入 nuni
                   </Link>
                   {platform?.error && (
