@@ -608,6 +608,30 @@ describe('independent TronClass source', () => {
     expect(result.courses).toHaveLength(1);
   });
 
+  it('checks each direct private feed before dispatching it after a shared course check', async () => {
+    const { reader, bindings, source } = setup();
+    let afterUpcoming = false;
+    let checksAfterUpcoming = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    bindings.assertCurrent.mockImplementation(async (_owner, _revision, userId) => {
+      expect(userId).toBe(binding.userId);
+      if (afterUpcoming && ++checksAfterUpcoming > 1) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
   it('rechecks the bound student identity on every school request', async () => {
     const { reader, bindings } = setup();
     await reader('platform:pa_fixture');
