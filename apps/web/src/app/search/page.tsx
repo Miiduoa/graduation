@@ -612,7 +612,12 @@ function ServiceDirectory() {
               <h2 ref={resultsHeading} tabIndex={-1} className={styles.resultTitle}>
                 {term || category !== 'all' ? '搜尋結果' : '服務目錄'}
               </h2>
-              <p role="status" aria-live="polite" aria-atomic="true">
+              <p
+                className={term || category !== 'all' ? undefined : styles.srOnly}
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              >
                 找到 {directoryCount} 項服務
               </p>
             </div>
