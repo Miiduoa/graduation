@@ -284,14 +284,14 @@ export function useTronClassCoursework({ session, schoolId, paused, automaticall
       const remaining = getTronClassSnapshotRemainingMs(snapshotScope, displayedSnapshot);
       if (remaining === null) {
         const current = currentView.current;
-        // A newer same-binding snapshot is a hint, not proof of authorization.
-        // Recheck status before adopting it, without issuing a school data read
-        // or interrupting an explicit refresh already in progress.
+        // Recheck the binding before adopting a newer snapshot or refreshing
+        // an expired snapshot in an automatically loaded workspace.
         const shouldRecheck = current.phase === 'ready' && !request.current &&
           document.visibilityState !== 'hidden' &&
-          readTronClassSnapshot(snapshotScope, displayedConnection) !== null;
+          (autoRead.current || readTronClassSnapshot(snapshotScope, displayedConnection) !== null);
         publish({ ...current, snapshot: null,
-          message: current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });
+          message: autoRead.current && shouldRecheck ? ''
+            : current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });
         if (shouldRecheck) void load(false);
         return;
       }

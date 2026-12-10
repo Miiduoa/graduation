@@ -52,6 +52,12 @@ jest.mock('../state/nuniSession', () => ({
     pendingLogout: false,
   }),
 }));
+// The platform course-workspace tests use their own request fixtures. The external
+// course schedule and its account lifecycle are exercised in TronClassTimetableCourses.test.
+jest.mock('../components/TronClassTimetableCourses', () => ({
+  TronClassTimetableCourses: ({ schoolId }: { schoolId: string }) =>
+    require('react').createElement(require('react-native').View, { testID: `tronclass-timetable-${schoolId}` }),
+}));
 // Course UI tests have no resolved local import scope; conflict coverage lives in StudyAgenda tests.
 jest.mock('../state/personalImportScope', () => ({ usePersonalImportScope: () => null }));
 jest.mock('../state/theme', () => ({ useTheme: () => require('../ui/theme').theme }));
@@ -196,6 +202,7 @@ it('opens the selected same-title assignment from the Google-account workspace w
   });
   const view = render(<NuniWorkspaceScreen />);
   expect(view.getByRole('tab', { name: '課程', selected: true })).toBeTruthy();
+  expect(view.getByTestId('tronclass-timetable-pu')).toBeTruthy();
   const toggle = await view.findByRole('button', { name: '問課業助理' });
   mockRequest.mockClear();
   const originalFetch = global.fetch;

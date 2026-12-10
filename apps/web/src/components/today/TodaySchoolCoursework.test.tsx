@@ -80,6 +80,20 @@ it('starts coursework if the workspace becomes available during initial binding 
   expect(api.sync).toHaveBeenCalledTimes(1);
 });
 
+it('refreshes an expired automatic overview while the verified workspace is visible', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  api.status.mockImplementation(async () => connection({ expiresAt: null }));
+  api.courses.mockResolvedValue({ courses: [], errors: [], partial: false });
+  api.sync.mockImplementation(async () => snapshot({ fetchedAt: new Date(Date.now()).toISOString() }));
+  render(<TronClassConnectProvider enabled={true}>{element()}</TronClassConnectProvider>);
+  await act(async () => {});
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
+  await act(async () => { vi.advanceTimersByTime(60_000); });
+  expect(api.sync).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+});
+
 it('cancels automatic directory and homework reads when the active account changes', async () => {
   let finish!: (result: unknown) => void;
   api.courses.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
