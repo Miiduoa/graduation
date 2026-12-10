@@ -12,6 +12,7 @@ import {
 import type { RootTabName } from './rootNavigation';
 import { schoolLinking } from './schoolLinking';
 import { rewriteLegacyShopsPath } from './legacyShopsPath';
+import { rewriteDeprecatedCampusPath } from './deprecatedCampusPath';
 import { isReservedMaestroHarnessUrl } from './maestroHarnessLink';
 import { parseStudentCardDeepLink } from './studentCardDeepLink';
 
@@ -39,6 +40,7 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
   },
   PublicExplore: {
     Explore: 'explore',
+    AIChat: 'assistant',
     Map: 'map',
     Library: 'library',
     LibraryCatalog: 'library/catalog',
@@ -61,7 +63,6 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
       },
     },
   },
-  PublicConnect: {},
   PublicMe: {
     StudentCard: 'student-card',
     NuniWorkspace: 'campus-one',
@@ -77,7 +78,7 @@ const publicShellScreens = Object.fromEntries(
 ) as NonNullable<LinkingOptions<PublicTabParamList>['config']>['screens'];
 
 /** 學校殼層各分頁的首頁；公開殼層改開同一分頁的公開首頁。 */
-const SCHOOL_TAB_HOMES = new Set(['TodayHome', 'LearnHome', 'Explore', 'Inbox', 'MeHome']);
+const SCHOOL_TAB_HOMES = new Set(['TodayHome', 'LearnHome', 'AIChat', 'MeHome']);
 
 /** 學校專屬頁面在「連接學校帳號」說明裡的名稱；只用這份固定對照，不採用連結內的任何文字。 */
 const SCHOOL_FEATURE_LABELS: Record<string, string> = {
@@ -123,6 +124,7 @@ const SCHOOL_FEATURE_LABELS: Record<string, string> = {
   PostDetail: '校園社群貼文',
   CreatorProfile: '校園個人頁',
   Notifications: '通知',
+  Inbox: '訊息',
   MessagesHome: '訊息',
   Groups: '群組',
   GroupDetail: '群組',
@@ -143,6 +145,7 @@ const SCHOOL_FEATURE_LABELS: Record<string, string> = {
   CampusGarden: '校園花園',
   DataExport: '資料匯出',
   AccountDeletion: '刪除學校帳號資料',
+  ServiceTickets: '設施與工單',
 };
 
 type LinkState = ReturnType<typeof getStateFromPath>;
@@ -151,14 +154,20 @@ type LinkState = ReturnType<typeof getStateFromPath>;
  * 公開殼層收到學校專屬連結（例如通知裡的群組或成績）時，不開啟任何學校頁面，
  * 也不帶連結參數；改在同一個分頁顯示「連接學校帳號」說明，而不是什麼都不做。
  */
+function leafRouteName(state: { routes?: Array<{ name: string; state?: { routes?: Array<{ name: string; state?: unknown }> } }> } | undefined): string | undefined {
+  const routes = state?.routes;
+  if (!routes?.length) return undefined;
+  const last = routes[routes.length - 1];
+  return last.state ? leafRouteName(last.state as typeof state) : last.name;
+}
+
 function schoolOnlyLinkState(path: string): LinkState {
   const school = getStateFromPath(path, schoolLinking.config);
   const tabRoute = school?.routes[school.routes.length - 1];
   if (!tabRoute) return undefined;
   const tab = publicTabForShellTab(tabRoute.name as RootTabName);
   const home = publicTabHome(tab);
-  const nested = tabRoute.state;
-  const leaf = nested?.routes[nested.routes.length - 1]?.name;
+  const leaf = leafRouteName(tabRoute.state);
   if (!leaf || SCHOOL_TAB_HOMES.has(leaf)) {
     return { routes: [{ name: tab, state: { routes: [{ name: home }] } }] } as LinkState;
   }
@@ -178,12 +187,12 @@ function schoolOnlyLinkState(path: string): LinkState {
   } as LinkState;
 }
 
-/** 訪客與 nuni 帳號使用的公開五分頁殼層（PublicTabNavigator）的連結設定。 */
+/** 訪客與 nuni 帳號使用的公開四分頁殼層（PublicTabNavigator）的連結設定。 */
 export const preAuthLinking: LinkingOptions<PublicTabParamList> = {
   prefixes: [Linking.createURL('/'), 'campus://'],
   config: { screens: publicShellScreens },
   getStateFromPath: (path, options) => {
-    const rewritten = rewriteLegacyShopsPath(path);
+    const rewritten = rewriteDeprecatedCampusPath(rewriteLegacyShopsPath(path));
     return getStateFromPath(rewritten, options) ?? schoolOnlyLinkState(rewritten);
   },
   getInitialURL: () => initialPublicURL(),

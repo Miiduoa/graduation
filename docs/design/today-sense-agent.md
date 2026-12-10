@@ -141,7 +141,7 @@ Gemini Nano（上節，2026-10-08）把隱私與離線放在端側，能力不�
 
 **模型接通後才可以多的：** 對已經算出的卡判斷先後，並用程式鎖住的課名／時間組出「為什麼先做」。仍須預覽確認；不可跳過權限分級。沒有模型、拒絕下載或輸出驗不過時行為與現在相同。
 
-裝置端模型見 [today-sense-on-device-model.md](./today-sense-on-device-model.md)。結論：**Web 接 Qwen3-4B，只做排序。** 自由改寫已淘汰。0.6B／1.7B 排序不比規則聰明。公告抽取未過 span 驗證，不接。模型不得自行判斷截止或寫回。
+裝置端模型見 [today-sense-on-device-model.md](./today-sense-on-device-model.md)。結論：**Web 接 Llama-3.2-3B，只做排序。** 自由改寫已淘汰。0.6B／1.7B 排序不比規則聰明。公告抽取未過 span 驗證，不接。模型不得自行判斷截止或寫回。
 
 ---
 

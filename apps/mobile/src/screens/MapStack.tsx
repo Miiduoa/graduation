@@ -3,7 +3,6 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { CampusHubScreen } from './CampusHubScreen';
 import { ExploreScreen } from './ExploreScreen';
-import { ARNavigationScreen } from './ARNavigationScreen';
 import { AccessibleRouteScreen } from './AccessibleRouteScreen';
 import { OnBusModeScreen } from './OnBusModeScreen';
 import { GoogleMapsLikeScreen } from './GoogleMapsLikeScreen';
@@ -55,12 +54,8 @@ export function MapStack() {
         component={CampusHubScreen}
         options={{ title: '全部校園服務', headerShown: false }}
       />
-      {/* Map 保留為舊連結的相容入口。 */}
-      <Stack.Screen
-        name="Map"
-        component={GoogleMapsLikeScreen}
-        options={{ title: '校園地圖', headerShown: false }}
-      />
+      {/* Map 舊路由與 ARNavigation 已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪；
+          唯一保留的地圖是 MapV2（GoogleMapsLikeScreen）。 */}
       <Stack.Screen
         name="MapV2"
         component={GoogleMapsLikeScreen}
@@ -70,11 +65,6 @@ export function MapStack() {
         name="PoiDetail"
         component={PoiDetailAiFirstScreen}
         options={{ title: '點位詳情', headerShown: false }}
-      />
-      <Stack.Screen
-        name="ARNavigation"
-        component={ARNavigationScreen}
-        options={{ title: 'AR 導航' }}
       />
       <Stack.Screen
         name="AccessibleRoute"

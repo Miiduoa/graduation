@@ -1,5 +1,6 @@
 import type { UserRole } from '../data/types';
 import { resolveCourseHubTarget } from './courseHubRoute';
+import { resolveNestForRoute } from './routeRegistry';
 
 export type CourseNavigationRole = UserRole | 'guest' | 'department' | null | undefined;
 
@@ -14,14 +15,15 @@ export type NavigationTarget = {
 };
 
 /**
- * 新導航 (4+1) 的 Tab 名稱集合。所有舊名都會被映射到這 5 個之一。
+ * 新導航的 Tab 名稱集合。所有舊名都會被映射到這 4 個之一。
  */
-const NEW_TAB_NAMES = new Set(['Today', '學習', '校園', '訊息', '我的']);
+const NEW_TAB_NAMES = new Set(['Today', '助理', '學習', '我的']);
 
 /**
  * 舊 Tab → 新 Tab 的映射：
  *   課程/教學/服務/審核/管理 → 學習
- *   收件匣 → 訊息
+ *   收件匣／訊息 → 我的（訊息收進「我的」內的巢狀堆疊）
+ *   校園 → 助理（校園服務由助理開啟）
  *   其他維持
  */
 export function migrateTabName(name: string | null | undefined): string {
@@ -30,7 +32,8 @@ export function migrateTabName(name: string | null | undefined): string {
   if (name === '課程' || name === '教學' || name === '服務' || name === '審核' || name === '管理') {
     return '學習';
   }
-  if (name === '收件匣') return '訊息';
+  if (name === '收件匣' || name === '訊息') return '我的';
+  if (name === '校園') return '助理';
   return name;
 }
 
@@ -133,6 +136,18 @@ export function navigateToTarget(
   if (target.screen) {
     // 首次從首頁、通知或推播開啟子頁時，保留目的分頁首頁作為返回位置。
     // 已存在的堆疊仍沿用原 route keys、參數與返回順序；不 reset 使用中的課程。
+    // 巢狀 route（例如「我的」內的訊息堆疊）需多帶一層 screen 參數。
+    const nest = resolveNestForRoute(target.screen);
+    if (nest) {
+      navigation.navigate(tab, {
+        screen: nest,
+        params: target.params
+          ? { screen: target.screen, params: target.params, initial: false }
+          : { screen: target.screen, initial: false },
+        initial: false,
+      });
+      return;
+    }
     navigation.navigate(
       tab,
       target.params

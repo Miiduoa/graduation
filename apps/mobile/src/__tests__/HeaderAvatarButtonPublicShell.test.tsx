@@ -29,7 +29,7 @@ afterEach(() => {
 
 // 公開殼層沒有掛抽屜：頭像不能再是按了沒反應的按鈕，也不能把抽屜狀態設成開啟。
 test('公開殼層的頭像改去「我的」分頁，不打開不存在的抽屜', () => {
-  mockRouteNames = ['PublicToday', 'PublicExplore', 'PublicLearn', 'PublicConnect', 'PublicMe'];
+  mockRouteNames = ['PublicToday', 'PublicExplore', 'PublicLearn', 'PublicMe'];
   const view = render(
     <View>
       <HeaderAvatarButton />
