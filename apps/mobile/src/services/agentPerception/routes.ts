@@ -4,22 +4,26 @@
  * recorded with the same paths the web records.
  *
  * Route names are copied from the navigators, never imported from a screen:
- * - tabs: AppTabNavigator in apps/mobile/App.tsx (Today, 校園, 學習, 訊息, 我的);
- * - screens: src/screens/HomeStack.tsx (Today), MapStack.tsx (校園),
- *   LearnStack.tsx (學習), MessagesStack.tsx (訊息), MeStack.tsx (我的), and
- *   PreAuthStack.tsx for the public navigation.
+ * - tabs: AppTabNavigator in apps/mobile/App.tsx (Today, 助理, 學習, 我的);
+ * - screens: src/screens/HomeStack.tsx (Today), AssistantStack.tsx (助理) with
+ *   nested MapStack as 「校園」, LearnStack.tsx (學習), MeStack.tsx (我的) with
+ *   nested MessagesStack as 「訊息」, and PreAuthStack.tsx for the public
+ *   navigation. Campus and messages screens are not root tabs: school navigation
+ *   carries nest so callers use rootNavigateNested2('助理','校園',...) /
+ *   rootNavigateNested2('我的','訊息',...).
  * The mapping follows VERIFIED_SERVICE_ROUTES in CampusAssistantScreen.tsx.
  * A test reads those files and checks every name below exists there.
  */
-export type AgentTabName = 'Today' | '校園' | '學習' | '訊息' | '我的';
+export type AgentTabName = 'Today' | '助理' | '學習' | '我的';
+export type AgentNestName = '校園' | '訊息';
 
 export type AgentRoute =
-  | { nav: 'school'; tab: AgentTabName; screen: string; params?: Record<string, unknown> }
+  | { nav: 'school'; tab: AgentTabName; nest?: AgentNestName; screen: string; params?: Record<string, unknown> }
   | { nav: 'public'; screen: string; params?: Record<string, unknown> };
 
 export type AgentRouteContext = { nav: 'school' | 'public'; schoolId: string };
 
-type Target = { tab: AgentTabName; screen: string; publicScreen: string | null };
+type Target = { tab: AgentTabName; nest?: AgentNestName; screen: string; publicScreen: string | null };
 
 /** The "nuni 注意到" screen (the list, then its settings), registered in MeStack and PreAuthStack under this name. */
 export const AGENT_SETTINGS_SCREEN = 'AgentPerceptionSettings';
@@ -37,17 +41,17 @@ const TARGETS: Readonly<Record<string, Target>> = {
   calendar: { tab: '學習', screen: 'PersonalCalendar', publicScreen: 'PersonalCalendar' },
   announcements: { tab: 'Today', screen: '公告總覽', publicScreen: '公告總覽' },
   events: { tab: 'Today', screen: '活動總覽', publicScreen: '活動總覽' },
-  dormitory: { tab: '校園', screen: 'Dormitory', publicScreen: 'Dormitory' },
+  dormitory: { tab: '助理', nest: '校園', screen: 'Dormitory', publicScreen: 'Dormitory' },
   classroom: { tab: '學習', screen: 'CoursesHome', publicScreen: null },
   grades: { tab: '學習', screen: 'Grades', publicScreen: null },
-  messages: { tab: '訊息', screen: 'Notifications', publicScreen: null },
-  dms: { tab: '訊息', screen: 'Dms', publicScreen: null },
-  library: { tab: '校園', screen: 'Library', publicScreen: 'Library' },
-  bus: { tab: '校園', screen: 'BusV2', publicScreen: 'BusSchedule' },
-  map: { tab: '校園', screen: 'MapV2', publicScreen: 'Map' },
-  food: { tab: '校園', screen: '餐廳總覽', publicScreen: null },
-  cafeteria: { tab: '校園', screen: '餐廳總覽', publicScreen: null },
-  orders: { tab: '校園', screen: 'StudentOrders', publicScreen: null },
+  messages: { tab: '我的', nest: '訊息', screen: 'Notifications', publicScreen: null },
+  dms: { tab: '我的', nest: '訊息', screen: 'Dms', publicScreen: null },
+  library: { tab: '助理', nest: '校園', screen: 'Library', publicScreen: 'Library' },
+  bus: { tab: '助理', nest: '校園', screen: 'BusV2', publicScreen: 'BusSchedule' },
+  map: { tab: '助理', nest: '校園', screen: 'MapV2', publicScreen: 'Map' },
+  food: { tab: '助理', nest: '校園', screen: '餐廳總覽', publicScreen: null },
+  cafeteria: { tab: '助理', nest: '校園', screen: '餐廳總覽', publicScreen: null },
+  orders: { tab: '助理', nest: '校園', screen: 'StudentOrders', publicScreen: null },
   settings: { tab: '我的', screen: 'Settings', publicScreen: null },
   today: { tab: 'Today', screen: 'TodayHome', publicScreen: null },
 };
@@ -56,6 +60,16 @@ function fallback(ctx: AgentRouteContext): AgentRoute {
   return ctx?.nav === 'public'
     ? { nav: 'public', screen: AGENT_PUBLIC_FALLBACK }
     : { nav: 'school', tab: AGENT_SCHOOL_FALLBACK.tab, screen: AGENT_SCHOOL_FALLBACK.screen };
+}
+
+function schoolPage(target: Target, screen: string, params?: Record<string, unknown>): AgentRoute {
+  return {
+    nav: 'school',
+    tab: target.tab,
+    ...(target.nest ? { nest: target.nest } : {}),
+    screen,
+    ...(params ? { params } : {}),
+  };
 }
 
 function decoded(segment: string): string | null {
@@ -102,7 +116,7 @@ function pageFor(href: string | null | undefined, ctx: AgentRouteContext): Agent
     if (!publicScreen) return null;
     return params ? { nav: 'public', screen: publicScreen, params } : { nav: 'public', screen: publicScreen };
   }
-  return params ? { nav: 'school', tab: target.tab, screen, params } : { nav: 'school', tab: target.tab, screen };
+  return schoolPage(target, screen, params);
 }
 
 /** The phone screen for an engine link; one with no page of its own here lands on the fallback. */

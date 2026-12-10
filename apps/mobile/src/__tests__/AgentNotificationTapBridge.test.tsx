@@ -7,6 +7,7 @@ const mockLive: Array<(response: Response) => void> = [];
 const mockLast: { value: Response | null } = { value: null };
 const mockClear = jest.fn(async () => undefined);
 const mockRootNavigateNested = jest.fn();
+const mockRootNavigateNested2 = jest.fn();
 const mockPublicNavigate = jest.fn();
 const mockReady = { school: true, public: false };
 const mockSchoolListeners = new Set<() => void>();
@@ -23,6 +24,7 @@ jest.mock('../services/notifications', () => ({
 jest.mock('../app/rootNavigation', () => ({
   isSchoolNavigationReady: () => mockReady.school,
   rootNavigateNested: (...args: unknown[]) => mockRootNavigateNested(...args),
+  rootNavigateNested2: (...args: unknown[]) => mockRootNavigateNested2(...args),
   subscribeSchoolNavigationReady: (listener: () => void) => {
     mockSchoolListeners.add(listener);
     return () => mockSchoolListeners.delete(listener);
@@ -101,8 +103,29 @@ test('a cold-start tap waits until the mind is ready, then opens the page and th
   view.update(ready);
   await settle();
   expect(mockRootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalTimetable', undefined);
+  expect(mockRootNavigateNested2).not.toHaveBeenCalled();
   expect(ready.open).toHaveBeenCalledWith('class:class:calc');
   expect(mockClear).toHaveBeenCalledTimes(1);
+});
+
+test('a campus tap opens through 助理 then 校園', async () => {
+  mockLast.value = agentTap('nuni-agent.campus', agentMindScopeKey(me), '/dormitory', 'dorm:1');
+  const ctx = value();
+  mount(ctx);
+  await settle();
+  expect(mockRootNavigateNested2).toHaveBeenCalledWith('助理', '校園', 'Dormitory', undefined);
+  expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  expect(ctx.open).toHaveBeenCalledWith('dorm:1');
+});
+
+test('a messages tap opens through 我的 then 訊息', async () => {
+  mockLast.value = agentTap('nuni-agent.inbox', agentMindScopeKey(me), '/messages', 'inbox:1');
+  const ctx = value();
+  mount(ctx);
+  await settle();
+  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications', undefined);
+  expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  expect(ctx.open).toHaveBeenCalledWith('inbox:1');
 });
 
 test('a tap waits for a navigation to be mounted, and uses the public one when that is the one there', async () => {

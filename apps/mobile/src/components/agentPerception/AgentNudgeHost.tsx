@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { rootNavigateNested } from '../../app/rootNavigation';
+import { rootNavigateNested, rootNavigateNested2 } from '../../app/rootNavigation';
 import { agentHrefOpens, agentPathForRoute, agentRouteForHref, type AgentRoute } from '../../services/agentPerception/routes';
 import { useAgentPerceptionVisit } from '../../state/agentPerception';
 import { useOptionalAgentPerception } from '../../state/agentPerceptionContext';
@@ -23,7 +23,10 @@ type NavigationRef = {
 
 function go(route: AgentRoute, navigationRef: NavigationRef) {
   try {
-    if (route.nav === 'school') rootNavigateNested(route.tab, route.screen, route.params);
+    if (route.nav === 'school') {
+      if (route.nest) rootNavigateNested2(route.tab, route.nest, route.screen, route.params);
+      else rootNavigateNested(route.tab, route.screen, route.params);
+    }
     else if (navigationRef.isReady()) (navigationRef.navigate as unknown as (screen: string, params?: object) => void)?.(route.screen, route.params);
   } catch {
     // Navigation is best-effort; the note still closes.

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { isSchoolNavigationReady, rootNavigateNested, subscribeSchoolNavigationReady } from '../../app/rootNavigation';
+import { isSchoolNavigationReady, rootNavigateNested, rootNavigateNested2, subscribeSchoolNavigationReady } from '../../app/rootNavigation';
 import { isPublicNavigationReady, publicNavigationRef, subscribePublicNavigationReady } from '../../app/publicNavigation';
 import {
   addNotificationResponseReceivedListener,
@@ -86,7 +86,10 @@ export function AgentNotificationTapBridge(): null {
       handledKey = key;
       const route = agentRouteForHref(data.href, { nav, schoolId: identity.schoolId });
       try {
-        if (route.nav === 'school') rootNavigateNested(route.tab, route.screen, route.params);
+        if (route.nav === 'school') {
+          if (route.nest) rootNavigateNested2(route.tab, route.nest, route.screen, route.params);
+          else rootNavigateNested(route.tab, route.screen, route.params);
+        }
         else (publicNavigationRef.navigate as (screen: string, params?: object) => void)(route.screen, route.params);
       } catch {
         // Navigation is best-effort; the insight is still marked as opened.

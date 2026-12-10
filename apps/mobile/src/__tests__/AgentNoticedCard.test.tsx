@@ -18,13 +18,14 @@ import {
 import { createAgentWatch } from '@campus/shared/src/agentWatch';
 import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
 import { AgentPerceptionContext, type AgentPerceptionValue } from '../state/agentPerceptionContext';
-import { rootNavigateNested } from '../app/rootNavigation';
+import { rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
 import { applyTheme } from '../ui/theme';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('../app/rootNavigation', () => ({
   rootNavigateNested: jest.fn(() => true),
+  rootNavigateNested2: jest.fn(() => true),
   isSchoolNavigationReady: jest.fn(() => true),
 }));
 
@@ -342,6 +343,7 @@ describe('AgentNoticedCard: the list of things worth attention', () => {
     expect(value.open).toHaveBeenCalledTimes(1);
     expect(value.open).toHaveBeenCalledWith('ins_due');
     expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalTimetable', undefined);
+    expect(rootNavigateNested2).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByRole('button', { name: '知道了：圖書館延長開放' }));
     expect(value.act).toHaveBeenLastCalledWith({ type: 'dismiss', id: 'ins_fyi' });
@@ -366,6 +368,21 @@ describe('AgentNoticedCard: the list of things worth attention', () => {
       perception({ active: [insight('rem', { kind: 'reminder', href: null, title: '帶報告' })] }),
     );
     expect(screen.queryByRole('button', { name: '開啟：帶報告' })).toBeNull();
+  });
+
+  test('opens a campus link through 助理 then 校園, and a messages link through 我的 then 訊息', () => {
+    const records = [
+      insight('ins_dorm', { title: '洗衣機好了', href: '/dormitory' }),
+      insight('ins_inbox', { title: '未讀通知', href: '/messages' }),
+    ];
+    const value = perception({ active: records });
+    show(value);
+
+    fireEvent.press(screen.getByRole('button', { name: '開啟：洗衣機好了' }));
+    expect(rootNavigateNested2).toHaveBeenCalledWith('助理', '校園', 'Dormitory', undefined);
+    fireEvent.press(screen.getByRole('button', { name: '開啟：未讀通知' }));
+    expect(rootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications', undefined);
+    expect(rootNavigateNested).not.toHaveBeenCalled();
   });
 
   test('in the public navigation, a link opens the public screen through the navigator around the card', () => {

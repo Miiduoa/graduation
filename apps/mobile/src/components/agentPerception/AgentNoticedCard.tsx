@@ -11,7 +11,7 @@ import {
   upcomingAgentReminders,
 } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
-import { isSchoolNavigationReady, rootNavigateNested } from '../../app/rootNavigation';
+import { isSchoolNavigationReady, rootNavigateNested, rootNavigateNested2 } from '../../app/rootNavigation';
 import {
   AGENT_SETTINGS_SCREEN,
   agentHrefOpens,
@@ -291,7 +291,10 @@ export function AgentNoticedCard({
       return;
     }
     const route = agentRouteForHref(href, routeContext);
-    if (route.nav === 'school') rootNavigateNested(route.tab, route.screen, route.params);
+    if (route.nav === 'school') {
+      if (route.nest) rootNavigateNested2(route.tab, route.nest, route.screen, route.params);
+      else rootNavigateNested(route.tab, route.screen, route.params);
+    }
     else navigation?.navigate?.(route.screen, route.params);
   };
 

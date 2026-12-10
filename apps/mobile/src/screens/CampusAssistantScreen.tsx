@@ -96,7 +96,7 @@ import { agentDevicePort } from '../services/agentPerception/chatRoute';
 import { AGENT_GUEST_OWNER } from '../services/agentPerception/identity';
 import { agentHrefOpens, agentRouteForHref, type AgentRoute } from '../services/agentPerception/routes';
 import type { AgentDevicePort } from '../services/agentPerception/types';
-import { isSchoolNavigationReady, rootNavigateNested } from '../app/rootNavigation';
+import { isSchoolNavigationReady, rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
 import { AgentDeviceReply } from '../components/agentPerception/AgentDeviceReply';
 import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
 import {
@@ -923,6 +923,7 @@ function AssistantConversation({
   /** Opens a screen named by an engine link, in this conversation's own navigation. */
   const openAgentRoute = (route: AgentRoute) => openWithContinuation(() => {
     if (route.nav === 'public') return safeNavigate(navigation, route.screen, route.params);
+    if (route.nest) return rootNavigateNested2(route.tab, route.nest, route.screen, route.params);
     const nested = { screen: route.screen, initial: false, ...(route.params ? { params: route.params } : {}) };
     if (typeof navigation?.navigate === 'function') {
       try {
