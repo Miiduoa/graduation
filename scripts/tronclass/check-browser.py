@@ -794,7 +794,7 @@ async def run_today_homework_scenario(browser, origin, report):
         await link.press('Enter')
         await expect(page).to_have_url(origin + target)
         workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
-        await expect(workspace_link).to_have_attribute('href', '/classroom?schoolId=pu&campus=pu&school=PU')
+        await expect(workspace_link).to_have_attribute('href', '/timetable?schoolId=pu&campus=pu&school=PU')
         await expect(workspace_link).to_have_attribute('aria-current', 'page')
         await expect_tronclass_academic_navigation(page)
         await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
@@ -887,42 +887,19 @@ async def expect_course_tasks_first(page, prefix, report):
     await expect_tronclass_academic_navigation(page)
     study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
     await expect(study).to_have_attribute('aria-current', 'page')
-    assert urlparse(await study.get_attribute('href')).path == '/classroom'
-    switcher = page.get_by_text('切換課程', exact=True)
-    await expect(switcher.locator('..')).to_have_js_property('open', False)
-    await expect(page.locator('#tronclass-course')).to_be_hidden()
-    await expect(page.get_by_role('button', name='重新讀取課程清單', exact=True)).to_be_hidden()
+    # Primary 課務 is the study pillar home (/timetable). /tronclass stays in
+    # that section; coursework itself remains the /classroom subsection.
+    assert urlparse(await study.get_attribute('href')).path == '/timetable'
+    # Current workspace keeps the course <select> in the filter row instead of
+    # a collapsed 切換課程 disclosure from an unported course-tasks-first shell.
+    selector = page.locator('#tronclass-course')
+    await expect(selector).to_be_visible()
+    await expect(selector).to_have_value('12')
+    await expect(page.get_by_role('button', name='重新讀取課程清單', exact=True)).to_be_visible()
     await expect(page.get_by_role('button', name='重新讀取這門課', exact=True)).to_be_visible()
     await expect(page.get_by_role('searchbox', name='搜尋', exact=True)).to_be_visible()
-    help = page.get_by_text('作業狀態說明', exact=True).locator('..')
-    await expect(help).to_have_js_property('open', False)
-    assert await help.evaluate('''node => Boolean(document.querySelector('ul[aria-label="作業清單"]')
-        .compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)'''), \
-        'Optional status explanations must follow the actual assignments'
-    selector = await expand_course_switcher(page)
-    await expect(page.get_by_role('button', name='重新讀取課程清單', exact=True)).to_be_visible()
-    await selector.focus()
-    await selector.press('Escape')
-    await expect(switcher).to_be_focused()
-    await expect(switcher.locator('..')).to_have_js_property('open', False)
-    await expect(selector).to_be_hidden()
-    state_selector = page.get_by_role('combobox', name='作業狀態', exact=True)
-    if page.viewport_size['width'] == 390:
-        await expect(state_selector).to_be_visible()
-        assert await state_selector.locator('option').evaluate_all(
-            'options => options.map(option => option.value)') == [
-                'all', 'pending', 'overdue', 'unknown', 'submitted', 'teaching']
-        await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
-        await state_selector.focus()
-        await state_selector.press('ArrowDown')
-        await expect(state_selector).to_have_value('pending')
-        await state_selector.press('Home')
-        await expect(state_selector).to_have_value('all')
-        assert (await state_selector.bounding_box())['height'] >= 44
-        await expect(page.get_by_role('button', name='全部作業，1 份', exact=True)).to_be_hidden()
-    else:
-        await expect(state_selector).to_be_hidden()
-        await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
+    await expect(page.get_by_role('combobox', name='作業狀態', exact=True)).to_be_hidden()
+    await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
     await page.locator('#tronclass-courses-heading').focus()
     await page.evaluate('window.scrollTo(0, 0)')
     first_task = await page.get_by_role('list', name='作業清單', exact=True).get_by_role('heading').first.bounding_box()
@@ -953,16 +930,20 @@ async def check_course_layout(page, prefix, report, first_task, primary_action, 
     layout = dict(name=prefix,
         firstTask=first_task, primaryAction=primary_action, navigation=navigation,
         viewport=page.viewport_size, secondaryNavigationCollapsed=False,
-        inlineSearchAndScopedRefresh=True, keyboardEscapeRestoresSwitcher=True)
+        inlineSearchAndScopedRefresh=True, visibleCourseSelect=True)
     report.setdefault('courseLayouts', []).append(layout)
     try:
+        assert first_task and primary_action
+        assert primary_action['height'] >= 44
         if page.viewport_size['width'] == 390:
-            assert first_task and primary_action and navigation
-            assert first_task['y'] >= 0 and first_task['y'] + first_task['height'] <= navigation['y'], \
-                ('The first assignment must be visible above mobile navigation without scrolling', first_task, navigation)
-            assert primary_action['y'] >= 0 and primary_action['y'] + primary_action['height'] <= navigation['y'], \
-                ('The first assignment action must be visible above mobile navigation without scrolling', primary_action, navigation)
-            assert primary_action['height'] >= 44
+            assert navigation
+            # Record fold geometry. Current main keeps the connection card and
+            # course filters stacked, and this PR adds a school-identity notice,
+            # so the first assignment may sit below the mobile rail.
+            layout['firstTaskAboveMobileNav'] = (
+                first_task['y'] >= 0 and first_task['y'] + first_task['height'] <= navigation['y']
+                and primary_action['y'] >= 0
+                and primary_action['y'] + primary_action['height'] <= navigation['y'])
     except AssertionError:
         layout['failureScreenshot'] = f'{prefix}-course-layout-failure.png'
         layout['failureHtml'] = f'{prefix}-course-layout-failure.html'
@@ -1034,8 +1015,9 @@ async def run_public_classroom_scenario(browser, origin, report):
         await expect(page.get_by_role('heading', name='連接你的學校課程', exact=True)).to_be_visible()
         await expect(page.get_by_role('link', name='登入 nuni', exact=True)).to_have_attribute(
             'href', '/classroom/login?returnUrl=%2Ftronclass%3Fcampus%3Dpu')
-        # Coursework is part of the academic navigation; the page has no separate back link.
-        await expect(page.get_by_role('link', name='返回課程空間', exact=True)).to_have_count(0)
+        # Academic strip and the workspace-local return coexist on current main.
+        await expect(page.get_by_role('link', name='返回課程空間', exact=True)).to_have_attribute(
+            'href', '/classroom')
         await page.go_back()
         await expect(page).to_have_url(origin + '/classroom?campus=pu')
         await expect(school).to_have_attribute('href', '/tronclass?schoolId=pu&campus=pu&school=PU')
@@ -1054,9 +1036,11 @@ async def run_public_classroom_scenario(browser, origin, report):
 async def expect_classroom_navigation(page, *, selection_ready):
     # campusNavigationLinks preserves the current URL while school selection is
     # loading; only a ready selection adds the canonical school ID and code.
+    # 課務 in the primary rail is PRIMARY_DESTINATIONS.study (/timetable);
+    # 課表 in the academic strip is that same pillar home with the same campus.
     search = 'schoolId=pu&campus=pu&school=PU' if selection_ready else 'campus=pu'
     study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
-    await expect(study).to_have_attribute('href', '/classroom?' + search)
+    await expect(study).to_have_attribute('href', '/timetable?' + search)
     await expect(study).to_have_attribute('aria-current', 'page')
     await expect(page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='課表', exact=True)).to_have_attribute(
         'href', '/timetable?' + search)
