@@ -13,9 +13,7 @@ export default async function PrivacyRequestsPage({ searchParams }: {
 }) {
   const preset = getPrivacyRequestPreset(await searchParams ?? {});
   return (
-    <SiteShell title="個人資料申請" subtitle={preset.right === 'delete'
-      ? '先確認要刪除哪些資料，再核對並自行寄出申請信。'
-      : '選擇要處理的資料，準備一封可以自行核對與寄出的信。'}>
+    <SiteShell title="個人資料申請">
       <PrivacyRequestForm key={`${preset.right}:${preset.scope}`} initialRequest={preset} />
     </SiteShell>
   );

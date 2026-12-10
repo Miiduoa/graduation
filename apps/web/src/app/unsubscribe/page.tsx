@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function UnsubscribePage() {
   return (
-    <SiteShell title="通知與行銷退訂" subtitle="依照訊息來源選擇取消方式；取消這個瀏覽器的推播不需要登入。">
+    <SiteShell title="通知與行銷退訂">
       <article className={styles.document}>
         <section>
           <h2>這個瀏覽器的推播</h2>
@@ -32,7 +32,7 @@ export default function UnsubscribePage() {
             或直接寫信至 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>，主旨寫「行銷訊息退訂」。不需要登入，也不需要提供證件或密碼。
           </p>
           <MarketingUnsubscribeDraft />
-          <p>開啟郵件草稿不代表已提出退訂，請核對後自行寄出。帳號安全或完成你要求的交易所需通知，與行銷訊息分開處理。</p>
+          <p>開啟郵件草稿只準備信件；請核對後自行寄出，退訂在寄出後才提出。帳號安全或完成你要求的交易所需通知，與行銷訊息分開處理。</p>
         </section>
         <section>
           <h2>其他需要處理的事項</h2>

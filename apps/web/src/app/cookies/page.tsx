@@ -70,11 +70,7 @@ const sections: PolicySection[] = [
 ];
 export default function CookiesPage() {
   return (
-    <PolicyDocument
-      title="Cookie 政策與儲存設定"
-      subtitle="目前只使用提供功能所需的儲存，你可以隨時回來查看。"
-      sections={sections}
-    >
+    <PolicyDocument title="Cookie 政策與儲存設定" sections={sections}>
       <CookiePreferences />
     </PolicyDocument>
   );

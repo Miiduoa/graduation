@@ -45,7 +45,7 @@ const sections: PolicySection[] = [
     title: '圖片、品牌與上傳內容',
     content: (
       <p>
-        學校、店家及其他品牌標識的權利由各權利人保有。使用者或店家提供的照片與附件，應具有分享權限；出現在本服務不代表開放其他人任意下載、轉售或再次發布。個別圖像的來源與授權應依該素材紀錄判斷。
+        學校、店家及其他品牌標識的權利由各權利人保有。使用者或店家提供的照片與附件，應具有分享權限；出現在本服務未授權其他人任意下載、轉售或再次發布。個別圖像的來源與授權應依該素材紀錄判斷。
       </p>
     ),
   },
@@ -65,10 +65,6 @@ const sections: PolicySection[] = [
 ];
 export default function LicensesPage() {
   return (
-    <PolicyDocument
-      title="素材與授權"
-      subtitle="保留來源、尊重原有權利，讓需要查核的人找得到依據。"
-      sections={sections}
-    />
+    <PolicyDocument title="素材與授權" sections={sections} />
   );
 }

@@ -46,7 +46,7 @@ const sections: PolicySection[] = [
     title: '學校事務',
     content: (
       <p>
-        正式成績、選課、學籍、請假核准與原校方作業紀錄，仍以學校校務系統與各處室為準。若問題出在 nuni
+        正式成績、選課、學籍、請假核准與原校方作業紀錄，由學校校務系統與各處室處理。若問題出在 nuni
         顯示或同步，可以聯絡我們查核；需更動正式校務紀錄時，請向課程教師或負責處室提出。
       </p>
     ),
@@ -54,10 +54,6 @@ const sections: PolicySection[] = [
 ];
 export default function SupportPage() {
   return (
-    <PolicyDocument
-      title="支援"
-      subtitle="把問題交到正確的管道，也只提供處理所需的資訊。"
-      sections={sections}
-    />
+    <PolicyDocument title="支援" sections={sections} />
   );
 }

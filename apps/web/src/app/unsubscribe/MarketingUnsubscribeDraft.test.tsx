@@ -34,7 +34,7 @@ it('copies the visible draft without uploading, persisting or claiming the user 
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('退訂信已複製'));
   const visibleDraft = screen.getByRole('textbox', { name: '可複製的行銷退訂信' }) as HTMLTextAreaElement;
   expect(writeText).toHaveBeenCalledWith(visibleDraft.value);
-  expect(screen.getByRole('status').textContent).toContain('不代表已提出退訂');
+  expect(screen.getByRole('status').textContent).toContain('退訂在寄出後才提出');
   expect(fetch).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
 });
@@ -62,6 +62,6 @@ it('keeps the copy route available after trying to open a mail app without claim
   mailLink.addEventListener('click', (event) => event.preventDefault());
   fireEvent.click(mailLink);
   expect(screen.getByRole('status').textContent).toContain('已嘗試開啟郵件程式');
-  expect(screen.getByRole('status').textContent).toContain('不代表已提出退訂');
+  expect(screen.getByRole('status').textContent).toContain('退訂在寄出後才提出');
   expect(screen.getByRole('button', { name: '複製退訂信' })).toBeTruthy();
 });

@@ -14,7 +14,7 @@ export function PolicyDocument({
   children,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   sections: readonly PolicySection[];
   children?: ReactNode;
 }) {

@@ -24,7 +24,7 @@ const sections: PolicySection[] = [
     title: '店家訂單與付款',
     content: (
       <p>
-        到店付款訂單的送出回執，不代表款項已支付或店家已接單。餐點價格、供應與取消條件以確認訂購時的店家資訊為準；外部店家網站完成的交易，請向該收款店家提出退款。若爭議涉及
+        到店付款訂單的送出回執，只記錄訂單已送出；款項尚未支付，店家也尚未接單。餐點價格、供應與取消條件依確認訂購時顯示的店家資訊處理；外部店家網站完成的交易，請向該收款店家提出退款。若爭議涉及
         nuni 顯示的內容、重複送單或錯誤紀錄，也可聯絡我們協助查核。
       </p>
     ),
@@ -57,7 +57,7 @@ const sections: PolicySection[] = [
         <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('訂單與退款查詢')}`}>
           {SUPPORT_EMAIL}
         </a>
-        。請遮住與查核無關的個資，不提供完整卡號、驗證碼或密碼。核對收款與交易狀態前，寄信不代表退款已核准或款項已退回。
+        。請遮住與查核無關的個資，不提供完整卡號、驗證碼或密碼。核對收款與交易狀態前，寄信只啟動查核；退款須在核對完成後才核准或退回。
       </p>
     ),
   },
@@ -79,10 +79,6 @@ const sections: PolicySection[] = [
 ];
 export default function RefundsPage() {
   return (
-    <PolicyDocument
-      title="退款政策"
-      subtitle="先確認誰收款、付了多少，再依交易內容提出取消或退款。"
-      sections={sections}
-    />
+    <PolicyDocument title="退款政策" sections={sections} />
   );
 }

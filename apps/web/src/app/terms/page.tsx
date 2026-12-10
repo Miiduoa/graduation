@@ -16,7 +16,7 @@ const sections: PolicySection[] = [
         {SERVICE_OPERATOR} 提供校園資訊、課務整理、AI 助理及依帳號權限開放的功能。團隊資訊見{' '}
         <Link href="/about">營運資訊</Link>
         。可使用的服務依學校、帳號、裝置版本與頁面所示狀態而定；nuni
-        並非學校機關，選擇學校不代表已取得校籍驗證。
+        並非學校機關，選擇學校只指定資料來源，尚未完成校籍驗證。
       </p>
     ),
   },
@@ -57,7 +57,7 @@ const sections: PolicySection[] = [
     content: (
       <p>
         你保有自己內容原有的權利，並應具有上傳及分享的權限。為提供你選擇的服務，nuni
-        得在該功能必要範圍內保存、處理及顯示內容給有權使用的對象。這不代表授權任何人任意轉售或公開你的私人資料。涉及侵權或不當公開時，可透過{' '}
+        得在該功能必要範圍內保存、處理及顯示內容給有權使用的對象。該授權範圍不包括任意轉售或公開你的私人資料。涉及侵權或不當公開時，可透過{' '}
         <Link href="/support">支援</Link> 提供頁面位置與必要說明；第三方素材資訊見{' '}
         <Link href="/licenses">素材與授權</Link>。
       </p>
@@ -81,7 +81,7 @@ const sections: PolicySection[] = [
       <p>
         功能可能因來源異動、維護或資訊安全需要調整；涉及使用者權益的重要條件會在相關入口說明。若發現帳號遭濫用，可能限制相關功能以保護資料，並提供聯絡處理管道。你可停止使用、解除可用的帳號連結或提出{' '}
         <Link href="/privacy/requests">資料處理申請</Link>
-        ；停止使用本身不會自動刪除雲端或外部帳號的資料。
+        ；停止使用後，雲端與外部帳號的資料仍會保留，需另行提出刪除申請。
       </p>
     ),
   },
@@ -98,10 +98,6 @@ const sections: PolicySection[] = [
 ];
 export default function TermsPage() {
   return (
-    <PolicyDocument
-      title="服務條款"
-      subtitle="使用哪些服務、確認哪些操作，以及遇到問題時如何處理。"
-      sections={sections}
-    />
+    <PolicyDocument title="服務條款" sections={sections} />
   );
 }

@@ -49,18 +49,14 @@ const sections: PolicySection[] = [
     content: (
       <p>
         學校處理正式校務，店家處理其販售商品與收款；nuni
-        提供功能整合及資訊入口。個別學校或店家的名稱出現在頁面，不代表對 nuni
-        全部服務提供背書。可用功能與資料來源請依各頁的具體說明判斷。
+        提供功能整合及資訊入口。個別學校或店家的名稱出現在頁面，只標示該項資料來源；學校或店家未對
+        nuni 全部服務提供背書。可用功能與資料來源請依各頁的具體說明判斷。
       </p>
     ),
   },
 ];
 export default function AboutPage() {
   return (
-    <PolicyDocument
-      title="營運資訊"
-      subtitle="服務由誰維護、如何聯絡，以及目前公開的營運資料。"
-      sections={sections}
-    />
+    <PolicyDocument title="營運資訊" sections={sections} />
   );
 }
