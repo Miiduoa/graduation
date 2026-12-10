@@ -105,6 +105,8 @@ describe('source projection', () => {
     ['finished', { status: 'finished' }, 'absent'],
     ['expired', { end_time: '2026-12-11T04:00:00Z' }, 'pending'],
     ['invalid deadline', { end_time: '2026-02-30T04:00:00Z' }, 'pending'],
+    ['future start', { rollcall_time: '2026-12-11T04:01:00Z' }, 'pending'],
+    ['invalid start', { rollcall_time: '2026-02-30T04:00:00Z' }, 'pending'],
     ['unknown phase', { status: 'unrecognized_source_phase' }, 'unknown'],
   ])('does not allow signing a %s session', (_name, overrides, expectedStatus) => {
     const [session] = normalizeTronClassAttendance(envelope(overrides), scope, 303, NOW);
@@ -171,6 +173,18 @@ describe('read and check in service', () => {
     await expect(f.service.checkIn(OWNER, { ...input, confirmed: false } as unknown as TronClassAttendanceCheckInInput)).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
     await expect(f.service.checkIn(OWNER, { ...input, method: 'self_registration' })).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
     expect(f.transport).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch a PUT when the attendance window closes during final authorization', async () => {
+    const f = fixture();
+    let clock = NOW;
+    let checksAfterRead = 0;
+    f.assertActor.mockImplementation(async () => {
+      if (f.transport.mock.calls.length > 0 && ++checksAfterRead === 2) clock = NOW + 10 * 60_000;
+    });
+    const service = createTronClassAttendanceService({ ...f.deps, now: () => clock });
+    await expect(service.checkIn(OWNER, input)).rejects.toMatchObject({ code: 'TRONCLASS_ATTENDANCE_BLOCKED' });
+    expect(f.puts()).toHaveLength(0);
   });
 
   it('does not check in an already present student again', async () => {

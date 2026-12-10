@@ -90,12 +90,16 @@ export function normalizeTronClassAttendance(
     const startedAt = sourceInstant(row.rollcall_time);
     const endsAt = sourceInstant(row.end_time);
     const invalidEnd = row.end_time !== undefined && row.end_time !== null && row.end_time !== '' && !endsAt;
-    const isOpen = row.status === 'in_progress' && !invalidEnd && (!endsAt || Date.parse(endsAt) > now);
+    const invalidStart = row.rollcall_time !== undefined && row.rollcall_time !== null && row.rollcall_time !== '' && !startedAt;
+    const notStarted = startedAt !== null && Date.parse(startedAt) > now;
+    const isOpen = row.status === 'in_progress' && !invalidStart && !notStarted && !invalidEnd && (!endsAt || Date.parse(endsAt) > now);
     const status = attendanceStatus(own, row.status);
     const canCheckIn = isOpen && own?.status === 'absent' && ['number', 'self_registration'].includes(attendanceMethod);
     let blockedReason: string | null = null;
     if (!canCheckIn && !isTronClassAttendanceConfirmed(status)) {
-      blockedReason = invalidEnd ? '點名截止時間無法確認，請重新整理。'
+      blockedReason = invalidStart ? '點名開始時間無法確認，請重新整理。'
+        : notStarted ? '這次點名尚未開始。'
+        : invalidEnd ? '點名截止時間無法確認，請重新整理。'
         : status === 'unknown' ? '尚未取得本人的點名狀態，請重新整理。'
         : !isOpen ? '這次點名已停止接受簽到。'
         : attendanceMethod === 'qr' ? '這次使用 QR 點名，站內掃碼尚未開放。'
@@ -219,6 +223,12 @@ export function createTronClassAttendanceService(dependencies: TronClassAttendan
       if (isTronClassAttendanceConfirmed(selected.status)) return result(before);
       if (!selected.canCheckIn || selected.method !== answer.method) throw new NuniError(409, 'TRONCLASS_ATTENDANCE_BLOCKED');
       await check();
+      // Authorization may take long enough for the previously read window to close.
+      const writeAt = now();
+      if (!Number.isFinite(writeAt) || (selected.startedAt && Date.parse(selected.startedAt) > writeAt) ||
+        (selected.endsAt && Date.parse(selected.endsAt) <= writeAt)) {
+        throw new NuniError(409, 'TRONCLASS_ATTENDANCE_BLOCKED');
+      }
       let writeError: unknown;
       try {
         await wait(transport(binding, { method: 'PUT',
