@@ -201,6 +201,55 @@ describe('read and check in service', () => {
     expect(f.puts()).toHaveLength(1);
   });
 
+  it('keeps one unresolved rollcall independent from another explicitly submitted rollcall', async () => {
+    const f = fixture();
+    let secondAnswered = false;
+    f.transport.mockImplementation(async (_binding, request) => {
+      if (request.method === 'PUT') {
+        if (request.schoolPath === '/api/rollcall/203/answer_number_rollcall') secondAnswered = true;
+        return {};
+      }
+      return { rollcalls: [
+        rollcall(),
+        rollcall({ id: 203, student_rollcalls: [{ student_id: 303, status: secondAnswered ? 'on_call' : 'absent' }] }),
+      ] };
+    });
+
+    expect(await f.service.checkIn(OWNER, input)).toMatchObject({ rollcallId: 202, outcome: 'unknown' });
+    const result = await f.service.checkIn(OWNER, { ...input, rollcallId: 203, numberCode: '0042' });
+    expect(result).toMatchObject({ rollcallId: 203, outcome: 'confirmed' });
+    expect(result.snapshot?.sessions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 202, title: '課堂點名', status: 'pending' }),
+      expect.objectContaining({ id: 203, title: '課堂點名', status: 'present' }),
+    ]));
+    expect(f.puts().map(([, request]) => request)).toEqual([
+      { method: 'PUT', schoolPath: '/api/rollcall/202/answer_number_rollcall', body: { numberCode: '0123' } },
+      { method: 'PUT', schoolPath: '/api/rollcall/203/answer_number_rollcall', body: { numberCode: '0042' } },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/0123|0042|PRIVATE/);
+  });
+
+  it.each(['pending', 'missing'] as const)('does not use another confirmed rollcall as a receipt for a %s target', async (targetState) => {
+    const f = fixture();
+    let wrote = false;
+    f.transport.mockImplementation(async (_binding, request) => {
+      if (request.method === 'PUT') { wrote = true; return {}; }
+      return { rollcalls: [
+        rollcall({ student_rollcalls: [{ student_id: 303, status: 'on_call' }] }),
+        ...(!wrote || targetState === 'pending' ? [rollcall({ id: 203 })] : []),
+      ] };
+    });
+    const result = await f.service.checkIn(OWNER, { ...input, rollcallId: 203 });
+    expect(result).toMatchObject({ rollcallId: 203, outcome: 'unknown' });
+    expect(result.snapshot?.sessions.find(session => session.id === 202)?.status).toBe('present');
+    expect(result.snapshot?.sessions.find(session => session.id === 203)?.status)
+      .toBe(targetState === 'pending' ? 'pending' : undefined);
+    expect(f.puts()).toHaveLength(1);
+    expect(f.puts()[0][1]).toEqual({
+      method: 'PUT', schoolPath: '/api/rollcall/203/answer_number_rollcall', body: { numberCode: '0123' },
+    });
+  });
+
   it('can confirm after a lost write response using only a readback, without another PUT', async () => {
     const f = fixture();
     let wrote = false;

@@ -80,6 +80,14 @@ GET /api/course/{courseId}/student/{boundStudentId}/rollcalls?page=1&page_size=1
 
 來源取 `rollcalls`；已觀察使用 `title`、`student_rollcall_id`、`status`、`student_status`、`student_status_detail`、`scored`。此處 `status` 是較細的學生考勤值，例如 `on_call_fine`、`on_call_arrive_late`；它與課表回應外層的場次 `status` 不同。此端點有分頁參數，不能將單頁冒稱完整學期紀錄。
 
+同日再次核對相同版本的 module `926483`，確認以下界線：
+
+- 官方這條讀取固定要求 `page=1&page_size=10`，並未在該回應路徑消費可靠的總頁數或下一頁標記。`page_size` 是請求值，不能據此證明上游實際總筆數或一定只回傳十筆。
+- PU／CITYU 分支對已回傳陣列按 `title` 升冪排序；沒有伺服器排序參數可證明第一頁就是最新資料。因此未來若實作有限範圍的歷史，應標示第一頁，不稱為「最近十筆」。
+- `title` 可是一般文字。官方只有在日期解析成功時才改寫顯示名稱；該歷史流程沒有使用獨立的簽到時間，不能由名稱推造本人簽到時間或時區。
+- `student_rollcall_id` 是個別學生紀錄識別碼，尚無證據可與當日場次 `rollcall.id` 相等或互換。不能靠相同數字、名稱或日期推定未知寫入已完成。
+- `scored` 在官方以 truthy 方式篩選；細項考勤值與缺席折算另有設定。未確認完整來源與計分規則前，單頁資料不足以計算學期出席率或總缺席次數。
+
 module `427373` 另有 `GET /api/course/{courseId}/rollcalls`（`rollcalls` envelope）、`GET /api/rollcall/{id}/student_rollcalls`（含 `student_rollcalls` 的場次物件）、`GET /api/course/{courseId}/rollcall-score`。這些方法也服務教師畫面；存在路徑不等於學生應取得全班資料或教師權限。本人簽到應使用已確認的本人課表來源與本人投影。
 
 ## 教師操作的公開程式證據

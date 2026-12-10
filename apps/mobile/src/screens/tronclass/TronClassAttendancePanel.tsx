@@ -26,8 +26,54 @@ function deadlinePassed(session: TronClassAttendanceSession, now: number): boole
   return session.endsAt !== null && Date.parse(session.endsAt) <= now;
 }
 type RetryEligibility = Pick<TronClassAttendanceSession, 'id' | 'method' | 'endsAt'>;
-function retryMatches(retry: RetryEligibility | null, session: TronClassAttendanceSession): boolean {
+type AttemptSession = RetryEligibility & Pick<TronClassAttendanceSession, 'title' | 'startedAt'>;
+type RollcallAttempt = {
+  session: AttemptSession;
+  state: 'unknown' | 'rejected' | 'confirmed';
+  retry: RetryEligibility | null;
+  error: string;
+  notice: string;
+};
+type Attempts = Record<number, RollcallAttempt>;
+const unknownNotice = '校方結果尚未確認，請重新查詢。';
+function retryMatches(retry: RetryEligibility | null, session: RetryEligibility): boolean {
   return retry?.id === session.id && retry.method === session.method && retry.endsAt === session.endsAt;
+}
+function attemptSession(session: TronClassAttendanceSession): AttemptSession {
+  return { id: session.id, title: session.title, method: session.method,
+    startedAt: session.startedAt, endsAt: session.endsAt };
+}
+function reconcileAttempts(
+  attempts: Attempts, snapshot: TronClassAttendanceSnapshot, manual: boolean, now: number, skipId?: number,
+): Attempts {
+  const next: Attempts = {};
+  for (const [key, attempt] of Object.entries(attempts)) {
+    const id = Number(key);
+    if (id === skipId) { next[id] = attempt; continue; }
+    const own = snapshot.sessions.find((session) => session.id === id);
+    if (!own) {
+      if (attempt.state !== 'confirmed') next[id] = { ...attempt, retry: null };
+      continue;
+    }
+    if (isTronClassAttendanceConfirmed(own.status)) {
+      next[id] = { ...attempt, state: 'confirmed', retry: null, error: '', notice: '簽到完成。' };
+      continue;
+    }
+    // A newer authoritative record may contain a teacher's correction.
+    if (attempt.state === 'confirmed') continue;
+    if (attempt.state === 'rejected') {
+      if (!manual) next[id] = { ...attempt, retry: null };
+      continue;
+    }
+    if (!own.isOpen && own.status !== 'unknown' && own.status !== 'pending') continue;
+    const eligible = (manual || retryMatches(attempt.session, own)) && own.status === 'pending' && own.isOpen &&
+      own.canCheckIn && !deadlinePassed(own, now);
+    next[id] = { ...attempt, session: manual && eligible ? attemptSession(own) : attempt.session,
+      error: manual ? '' : attempt.error, notice: unknownNotice,
+      retry: eligible ? manual ? { id, method: own.method, endsAt: own.endsAt }
+        : retryMatches(attempt.retry, own) ? attempt.retry : null : null };
+  }
+  return next;
 }
 const time = (value: string) => new Date(value).toLocaleString('zh-TW', {
   timeZone: 'Asia/Taipei', hour12: false,
@@ -41,27 +87,35 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
   useThemeVersion();
   const navigation = React.useContext(NavigationContext);
   const [snapshot, setSnapshot] = useState<TronClassAttendanceSnapshot | null>(null);
+  const snapshotRef = useRef<TronClassAttendanceSnapshot | null>(null);
   const [codes, setCodes] = useState<Record<number, string>>({});
-  const [phase, setPhase] = useState<'loading' | 'ready' | 'sending' | 'unknown' | 'blocked'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'sending' | 'blocked'>('loading');
   const [reading, setReading] = useState(false);
   const [now, setNow] = useState(0);
-  const [retryRollcall, setRetryRollcall] = useState<RetryEligibility | null>(null);
+  const [attempts, setAttempts] = useState<Attempts>({});
+  const attemptsRef = useRef<Attempts>({});
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const locked = useRef(false);
   const operation = useRef<'read' | 'write' | null>(null);
   const foreground = useRef(false);
   const retired = useRef(false);
-  const pendingRollcall = useRef<number | null>(null);
-  const requiresManualRefresh = useRef(false);
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clock = useRef<{ server: number; elapsed: number } | null>(null);
   const connectionChanged = useRef(onConnectionChanged);
   useLayoutEffect(() => {
     connectionChanged.current = onConnectionChanged;
   }, [onConnectionChanged]);
+  const updateAttempts = useCallback((update: (previous: Attempts) => Attempts) => {
+    const next = update(attemptsRef.current);
+    attemptsRef.current = next;
+    setAttempts(next);
+  }, []);
+  const clearRetries = useCallback(() => {
+    updateAttempts((previous) => Object.fromEntries(Object.entries(previous)
+      .map(([id, attempt]) => [id, { ...attempt, retry: null }])));
+  }, [updateAttempts]);
   const revoked = useCallback((reason: unknown) => {
     if (tronClassConnectionLost(reason) || (reason instanceof NuniError &&
       ['TRONCLASS_COURSE_ACCESS_DENIED', 'TRONCLASS_COURSE_NOT_FOUND'].includes(reason.code))) {
@@ -70,12 +124,10 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       request.current?.abort();
       locked.current = false;
       operation.current = null;
-      pendingRollcall.current = null;
-      requiresManualRefresh.current = false;
+      updateAttempts(() => ({}));
+      snapshotRef.current = null;
       setSnapshot(null);
       setCodes({});
-      setRetryRollcall(null);
-      setNotice('');
       setReading(false);
       setPhase('blocked');
       setError(nativeTronClassError(reason));
@@ -83,7 +135,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       return true;
     }
     return false;
-  }, []);
+  }, [updateAttempts]);
 
   const sourceNow = useCallback(() => {
     const anchor = clock.current;
@@ -94,10 +146,20 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
     const at = Math.max(Date.parse(value.fetchedAt), sourceNow());
     clock.current = { server: at, elapsed: performance.now() };
     setNow(at);
+    const previousSnapshot = snapshotRef.current;
+    const attemptsAtRead = attemptsRef.current;
+    snapshotRef.current = value;
     setSnapshot(value);
     setCodes((previous) => Object.fromEntries(value.sessions
       .filter((session) => session.canCheckIn && session.isOpen && session.method === 'number' && !deadlinePassed(session, at))
-      .map((session) => [session.id, previous[session.id] ?? ''])));
+      .map((session) => {
+        const prior = previousSnapshot?.sessions.find((row) => row.id === session.id);
+        const attempt = attemptsAtRead[session.id];
+        const sameVersion = prior && retryMatches(prior, session);
+        const allowed = !attempt || attempt.state === 'confirmed' ||
+          (attempt.state === 'unknown' && retryMatches(attempt.retry, session));
+        return [session.id, sameVersion && allowed ? previous[session.id] ?? '' : ''];
+      })));
   }, [sourceNow]);
 
   const refresh = useCallback(async (mode: 'initial' | 'manual' | 'automatic' = 'manual') => {
@@ -110,55 +172,35 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
     request.current = controller;
     setReading(true);
     if (mode === 'initial') {
+      snapshotRef.current = null;
       setSnapshot(null);
       setCodes({});
-      setRetryRollcall(null);
+      updateAttempts(() => ({}));
+      setError('');
       setPhase('loading');
     }
     if (mode === 'manual') {
       setPhase('loading');
       setError('');
-      if (pendingRollcall.current === null) setNotice('');
-      else {
-        setCodes({});
-        setRetryRollcall(null);
-      }
+      const attemptsBeforeRead = attemptsRef.current;
+      setCodes((previous) => Object.fromEntries(Object.entries(previous)
+        .map(([id, code]) => [id, attemptsBeforeRead[Number(id)]?.state === 'unknown' ? '' : code])));
+      clearRetries();
     }
     try {
       const value = await client.attendance({ courseId, revision }, controller.signal);
       if (controller.signal.aborted || run !== generation.current) return;
       acceptSnapshot(value);
-      if (mode === 'manual') requiresManualRefresh.current = false;
-      if (!requiresManualRefresh.current) setError('');
-      const pending = pendingRollcall.current;
-      const own = value.sessions.find((session) => session.id === pending);
-      if (own && isTronClassAttendanceConfirmed(own.status)) {
-        pendingRollcall.current = null;
-        setRetryRollcall(null);
-        setNotice('簽到完成。');
-        setPhase('ready');
-      } else if (own && !own.isOpen && own.status !== 'unknown' && own.status !== 'pending') {
-        pendingRollcall.current = null;
-        setRetryRollcall(null);
-        setNotice('');
-        setPhase('ready');
-      } else if (pending !== null) {
-        const eligible = own?.status === 'pending' && own.isOpen && own.canCheckIn && !deadlinePassed(own, sourceNow());
-        setRetryRollcall((previous) => {
-          if (!eligible || !own) return null;
-          if (mode === 'manual') return { id: own.id, method: own.method, endsAt: own.endsAt };
-          return retryMatches(previous, own) ? previous : null;
-        });
-        setNotice('校方結果尚未確認，請重新查詢。');
-        setPhase('unknown');
-      } else setPhase(requiresManualRefresh.current ? 'blocked' : 'ready');
+      updateAttempts((previous) => reconcileAttempts(previous, value, mode === 'manual', sourceNow()));
+      setError('');
+      setPhase('ready');
     } catch (reason) {
       if (controller.signal.aborted || run !== generation.current) return;
       if (!revoked(reason)) {
         setError(nativeTronClassError(reason));
         setCodes({});
-        setRetryRollcall(null);
-        setPhase(pendingRollcall.current === null ? 'blocked' : 'unknown');
+        clearRetries();
+        setPhase('blocked');
       }
     } finally {
       if (!controller.signal.aborted && run === generation.current) {
@@ -167,7 +209,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
         setReading(false);
       }
     }
-  }, [acceptSnapshot, client, courseId, revision, revoked, sourceNow]);
+  }, [acceptSnapshot, clearRetries, client, courseId, revision, revoked, sourceNow, updateAttempts]);
 
   useEffect(() => {
     const generationRef = generation;
@@ -197,7 +239,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
         if (expiryTimer.current !== null) clearTimeout(expiryTimer.current);
         expiryTimer.current = null;
         setCodes({});
-        setRetryRollcall(null);
+        clearRetries();
         if (operation.current === 'read') {
           ++generation.current;
           request.current?.abort();
@@ -222,7 +264,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       onFocus?.();
       onBlur?.();
     };
-  }, [navigation, refresh, sourceNow]);
+  }, [clearRetries, navigation, refresh, sourceNow]);
 
   useEffect(() => {
     if (!foreground.current) return;
@@ -232,9 +274,14 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       .map((session) => Date.parse(session.endsAt!)));
     if (!Number.isFinite(deadline)) return;
     const timer = setTimeout(() => {
-      setNow(sourceNow());
-      setRetryRollcall(null);
-      setCodes({});
+      const at = sourceNow();
+      setNow(at);
+      updateAttempts((previous) => Object.fromEntries(Object.entries(previous).map(([id, attempt]) =>
+        [id, attempt.retry?.endsAt !== null && attempt.retry?.endsAt !== undefined && Date.parse(attempt.retry.endsAt) <= at
+          ? { ...attempt, retry: null } : attempt])));
+      setCodes((previous) => Object.fromEntries((snapshotRef.current?.sessions ?? [])
+        .filter((session) => session.canCheckIn && session.isOpen && !deadlinePassed(session, at))
+        .map((session) => [session.id, previous[session.id] ?? ''])));
       if (foreground.current) void refresh('automatic');
     }, Math.min(Math.max(0, deadline - sourceNow()) + 1, 2_147_483_647));
     expiry.current = timer;
@@ -242,15 +289,19 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       clearTimeout(timer);
       if (expiry.current === timer) expiry.current = null;
     };
-  }, [now, refresh, snapshot, sourceNow]);
+  }, [now, refresh, snapshot, sourceNow, updateAttempts]);
 
   async function checkIn(session: TronClassAttendanceSession) {
-    const allowed = phase === 'ready' || (phase === 'unknown' && retryMatches(retryRollcall, session));
+    const attempt = attemptsRef.current[session.id];
+    const allowed = phase === 'ready' && (!attempt || attempt.state === 'confirmed' ||
+      (attempt.state === 'unknown' && retryMatches(attempt.retry, session) && retryMatches(attempt.session, session)));
     if (locked.current || retired.current || !foreground.current || !allowed || !session.canCheckIn || !session.isOpen ||
       !['number', 'self_registration'].includes(session.method)) return;
     if (deadlinePassed(session, sourceNow())) {
       setNow(sourceNow());
-      setRetryRollcall(null);
+      updateAttempts((previous) => previous[session.id]
+        ? { ...previous, [session.id]: { ...previous[session.id], retry: null } } : previous);
+      setCodes((previous) => ({ ...previous, [session.id]: '' }));
       void refresh('automatic');
       return;
     }
@@ -258,15 +309,15 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
     if (session.method === 'number' && !/^\d{4}$/.test(numberCode)) return;
     locked.current = true;
     operation.current = 'write';
-    pendingRollcall.current = session.id;
-    setRetryRollcall(null);
+    const submitted: RollcallAttempt = { session: attemptSession(session), state: 'unknown', retry: null,
+      error: '', notice: '' };
+    updateAttempts((previous) => ({ ...previous, [session.id]: submitted }));
     const run = ++generation.current;
     const controller = new AbortController();
     request.current = controller;
     setPhase('sending');
     setError('');
-    setNotice('');
-    setCodes({});
+    setCodes((previous) => ({ ...previous, [session.id]: '' }));
     try {
       const result = await client.checkInAttendance({ courseId, revision, rollcallId: session.id,
         method: session.method as 'number' | 'self_registration',
@@ -275,19 +326,31 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       const confirmed = result.outcome === 'confirmed' && result.snapshot?.sessions.some((row) =>
         row.id === session.id && isTronClassAttendanceConfirmed(row.status));
       if (result.snapshot) acceptSnapshot(result.snapshot);
-      else setSnapshot(null);
-      if (confirmed) pendingRollcall.current = null;
-      setPhase(confirmed ? 'ready' : 'unknown');
-      setNotice(confirmed ? '簽到完成。' : '校方結果尚未確認，請重新查詢。');
+      else {
+        snapshotRef.current = null;
+        setSnapshot(null);
+        setCodes({});
+        clearRetries();
+      }
+      updateAttempts((previous) => ({
+        ...(result.snapshot ? reconcileAttempts(previous, result.snapshot, false, sourceNow(), session.id) : previous),
+        [session.id]: { ...submitted, state: confirmed ? 'confirmed' : 'unknown',
+          notice: confirmed ? '簽到完成。' : unknownNotice },
+      }));
+      setPhase(result.snapshot ? 'ready' : 'blocked');
     } catch (reason) {
       if (controller.signal.aborted || run !== generation.current) return;
       if (!revoked(reason)) {
-        setError(nativeTronClassError(reason));
         const rejected = reason instanceof NuniError && rejectedCodes.has(reason.code);
-        if (rejected) pendingRollcall.current = null;
-        requiresManualRefresh.current = rejected;
-        setNotice(rejected ? '' : '校方結果尚未確認，請重新查詢。');
-        setPhase(rejected ? 'blocked' : 'unknown');
+        if (!rejected) {
+          setCodes({});
+          clearRetries();
+        }
+        updateAttempts((previous) => ({ ...previous, [session.id]: {
+          ...submitted, state: rejected ? 'rejected' : 'unknown', error: nativeTronClassError(reason),
+          notice: rejected ? '' : unknownNotice,
+        } }));
+        setPhase(rejected ? 'ready' : 'blocked');
       }
     } finally {
       if (!controller.signal.aborted && run === generation.current) {
@@ -298,27 +361,34 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
   }
 
   const busy = phase === 'loading' || phase === 'sending';
+  const hasUnknown = Object.values(attempts).some((attempt) => attempt.state === 'unknown');
+  const missingAttempts = Object.values(attempts).filter((attempt) => attempt.state !== 'confirmed' &&
+    !snapshot?.sessions.some((session) => session.id === attempt.session.id));
   const body = { color: aiTokens.text, lineHeight: 23, marginBottom: 12 };
   return <AICard title="TronClass 點名">
-    <AIButton label={phase === 'unknown' ? '重新確認點名結果' : '重新整理點名'} variant="ghost"
+    <AIButton label={hasUnknown ? '重新確認點名結果' : '重新整理點名'} variant="ghost"
       disabled={busy || reading} onPress={() => void refresh()} />
     {error ? <Text accessibilityRole="alert" style={{ ...body, color: aiTokens.danger }}>{error}</Text> : null}
-    {notice ? <Text accessibilityLiveRegion="polite" style={body}>{notice}</Text> : null}
     {busy ? <View style={{ paddingVertical: 16 }}>
       <ActivityIndicator accessibilityLabel={phase === 'sending' ? '正在送出並確認簽到' : '正在讀取點名'} />
       <Text style={body}>{phase === 'sending' ? '正在送出並確認簽到…' : '正在讀取點名…'}</Text>
     </View> : null}
-    {snapshot?.sessions.length === 0 ? <Text style={body}>今天沒有點名紀錄。</Text> : null}
+    {snapshot?.sessions.length === 0 && missingAttempts.length === 0 ? <Text style={body}>今天沒有點名紀錄。</Text> : null}
     {snapshot?.sessions.map((session) => {
       const expired = deadlinePassed(session, now);
-      const retry = phase === 'unknown' && retryMatches(retryRollcall, session);
-      const canCheckIn = (phase === 'ready' || retry) && session.canCheckIn && session.isOpen && !expired &&
+      const attempt = attempts[session.id];
+      const retry = attempt?.state === 'unknown' && retryMatches(attempt.retry, session) && retryMatches(attempt.session, session);
+      const canCheckIn = phase === 'ready' && (!attempt || attempt.state === 'confirmed' || retry) &&
+        session.canCheckIn && session.isOpen && !expired &&
         (session.method === 'number' || session.method === 'self_registration');
-      return <View key={session.id} style={{ paddingVertical: 18, borderTopWidth: 1, borderTopColor: aiTokens.border }}>
+      return <View key={session.id} testID={`tronclass-rollcall-${session.id}`}
+        style={{ paddingVertical: 18, borderTopWidth: 1, borderTopColor: aiTokens.border }}>
         <Text accessibilityRole="header" style={{ ...body, fontWeight: '600', fontSize: 17 }}>{session.title}</Text>
         <Text style={body}>{expired && session.status === 'pending' ? '簽到期限已到' : statusLabels[session.status]}</Text>
         {session.startedAt ? <Text style={body}>{time(session.startedAt)}</Text> : null}
         {session.endsAt ? <Text style={body}>{time(session.endsAt)} 截止</Text> : null}
+        {attempt?.error ? <Text accessibilityRole="alert" style={{ ...body, color: aiTokens.danger }}>{attempt.error}</Text> : null}
+        {attempt?.notice ? <Text accessibilityLiveRegion="polite" style={body}>{attempt.notice}</Text> : null}
         {canCheckIn ? <View>
           {session.method === 'number' ? <>
             <Text style={body}>點名碼</Text>
@@ -337,5 +407,12 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
         </View> : session.blockedReason ? <Text style={body}>{session.blockedReason}</Text> : null}
       </View>;
     })}
+    {missingAttempts.map((attempt) => <View key={attempt.session.id} testID={`tronclass-rollcall-${attempt.session.id}`}
+      style={{ paddingVertical: 18, borderTopWidth: 1, borderTopColor: aiTokens.border }}>
+      <Text accessibilityRole="header" style={{ ...body, fontWeight: '600', fontSize: 17 }}>{attempt.session.title}</Text>
+      {attempt.session.startedAt ? <Text style={body}>{time(attempt.session.startedAt)}</Text> : null}
+      {attempt.error ? <Text accessibilityRole="alert" style={{ ...body, color: aiTokens.danger }}>{attempt.error}</Text> : null}
+      {attempt.notice ? <Text accessibilityLiveRegion="polite" style={body}>{attempt.notice}</Text> : null}
+    </View>)}
   </AICard>;
 }
