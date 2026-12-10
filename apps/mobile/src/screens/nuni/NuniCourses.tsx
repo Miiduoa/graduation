@@ -2441,7 +2441,7 @@ function ActivityCard({
         </View>
         <Copy>
           {item.dueAt ? `參考期限：${time(item.dueAt)}` : '未設定參考期限'} ·{' '}
-          {/* 封存課程不再收件；項目本身的 open 狀態不代表仍可繳交。 */}
+          {/* 封存課程不再收件；open 狀態仍可能已不可繳交。 */}
           {!active ? '課程已封存' : item.state === 'open' ? '開放繳交' : '已停止收件'}
         </Copy>
         <Button
@@ -3074,7 +3074,7 @@ function CoursePublishing({
         <Copy>
           {tab === 'materials'
             ? '發布後本課程成員就能查看。單元可留空，留空會列在未分類。'
-            : `發布後本課程成員就能查看。單元與參考期限可留空；參考期限不會自動停止收件，需要結束${tab === 'assignments' ? '繳交' : '作答'}時，請在${kind}內選擇「停止收件」。`}
+            : `發布後本課程成員就能查看。單元與參考期限可留空；參考期限到期後仍須手動停止收件，需要結束${tab === 'assignments' ? '繳交' : '作答'}時，請在${kind}內選擇「停止收件」。`}
         </Copy>
         {units.loading ? <Copy>正在讀取單元…</Copy> : null}
         {!units.loading && units.error ? (

@@ -504,8 +504,8 @@ export function AdminCourseVerifyScreen() {
             </View>
 
             {truncated && (
-              <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 10 }}>
-                本校課程超過 200 門，目前只列出其中 200 門。
+              <Text style={{ color: theme.colors.text, fontSize: 12, marginTop: 10 }}>
+                目前列出 200 門
               </Text>
             )}
 
@@ -713,7 +713,10 @@ export function AdminCourseVerifyScreen() {
                           style={{ marginTop: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}
                         >
                           <Ionicons name="information-circle-outline" size={16} color="#FF9500" />
-                          <Text style={{ flex: 1, color: theme.colors.muted, fontSize: 12, lineHeight: 18 }}>
+                          <Text
+                            accessibilityRole="alert"
+                            style={{ flex: 1, color: theme.colors.warning, fontSize: 12, lineHeight: 18 }}
+                          >
                             這門課已有多位成員。只要有建立者以外的成員加入，系統就不會接受直接認證；請先與建立者確認課程來源，或拒絕認證。
                           </Text>
                         </View>

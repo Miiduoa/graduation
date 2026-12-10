@@ -67,16 +67,13 @@ function SchoolAccountWork() {
       {!schoolConnectionLoading && !uid && (
         <section aria-labelledby="school-account-connection">
           <h2 id="school-account-connection" className={styles.school}>校方工作</h2>
-          <p className={styles.note}>
-            課務申訴與校園公告等校方工作，依{ACCOUNT_TERMS.schoolConnection}確認本校成員資格；只登入校方帳號不會開啟這些工作。
-          </p>
           <Link className="btn" href={SCHOOL_STAFF_SIGN_IN_PATH}>校方人員登入</Link>
         </section>
       )}
       <section aria-labelledby="school-account-nuni">
         <h2 id="school-account-nuni" className={styles.school}>{ACCOUNT_TERMS.platformAccount}</h2>
         {nuni.loading ? (
-          <p className={styles.note} role="status">正在確認 {ACCOUNT_TERMS.platformAccount}…</p>
+          <p role="status">正在確認 {ACCOUNT_TERMS.platformAccount}…</p>
         ) : nuni.pendingLogout ? (
           <>
             <p className={styles.error} role="alert">{ACCOUNT_TERMS.platformAccount}上次登出尚未完成。</p>
@@ -92,16 +89,9 @@ function SchoolAccountWork() {
             </button>
           </>
         ) : nuniSession ? (
-          <p className={styles.note}>
-            已登入 {ACCOUNT_TERMS.platformAccount}。授課、店家與平台管理工作依這個帳號確認；它和校方帳號分開管理。
-          </p>
+          <p>已登入 {ACCOUNT_TERMS.platformAccount}。</p>
         ) : (
-          <>
-            <p className={styles.note}>
-              授課、店家與平台管理工作依 {ACCOUNT_TERMS.platformAccount}確認。{ACCOUNT_TERMS.platformAccountHint}它和校方帳號分開管理，登入後不會合併。
-            </p>
-            <Link className="btn primary" href={NUNI_SIGN_IN_HREF}>{ACCOUNT_TERMS.platformAccountSignIn}</Link>
-          </>
+          <Link className="btn primary" href={NUNI_SIGN_IN_HREF}>{ACCOUNT_TERMS.platformAccountSignIn}</Link>
         )}
       </section>
       <AccountRoleLinks />

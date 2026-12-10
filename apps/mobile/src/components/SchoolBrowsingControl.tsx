@@ -27,7 +27,6 @@ import { fetchSchoolDirectory } from '../services/schoolDirectory';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useHaptics } from '../ui/haptics';
-import { ActionPressable } from '../ui/interactive/ActionPressable';
 
 export function SchoolBrowsingControl({
   compact = false,
@@ -113,13 +112,6 @@ export function SchoolBrowsingControl({
             {closeControl}
           </View>
         )}
-        {!compactSearch && (
-          <Text style={s.pickerNote}>
-            {destination
-              ? `選擇學校後，直接開啟該校的${destination.title}。`
-              : '切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。'}
-          </Text>
-        )}
         <View style={compactSearch && s.compactSearchBar}>
           <View
             style={[
@@ -132,6 +124,11 @@ export function SchoolBrowsingControl({
               testID="school-picker-search"
               ref={searchInput}
               accessibilityLabel="搜尋學校"
+              accessibilityHint={
+                destination
+                  ? `選擇學校後，直接開啟該校的${destination.title}。`
+                  : '切換公開校園資訊，已登入的學校帳號與個人資料權限會維持原設定。'
+              }
               placeholder="搜尋學校名稱或代碼"
               placeholderTextColor={theme.colors.muted}
               value={query}
@@ -188,8 +185,16 @@ export function SchoolBrowsingControl({
           </View>
         ) : (
           <View style={s.results}>
-            <Text accessibilityLiveRegion="polite" style={s.resultCaption}>
-              {matches.length} 所學校{compactSearch ? '' : ' · 點選後切換公開資訊'}
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={
+                compactSearch
+                  ? `${matches.length} 所學校`
+                  : `${matches.length} 所學校，點選後切換公開資訊`
+              }
+              style={s.resultCaption}
+            >
+              {matches.length} 所學校
             </Text>
             <FlatList
               ref={resultsList}
@@ -296,13 +301,15 @@ export function SchoolBrowsingControl({
   if (variant === 'masthead') {
     return (
       <>
-        <ActionPressable
+        {/* Pressable, not ActionPressable: a native-driver scale transform makes iOS
+            hit-testing miss this 44pt control after a scroll (Maestro hideKeyboard). */}
+        <Pressable
           accessibilityRole="button"
           accessible
           collapsable={false}
           testID="school-picker-open"
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
-          hitSlop={{ top: 4, bottom: 4 }}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 12 }}
           onPress={openPicker}
           style={({ pressed }) => [s.mastheadChoice, pressed && s.mastheadPressed]}
         >
@@ -311,7 +318,7 @@ export function SchoolBrowsingControl({
             {school.id ? school.name : '選擇學校'}
           </Text>
           <Ionicons name="chevron-down" size={14} color={theme.colors.textSecondary} />
-        </ActionPressable>
+        </Pressable>
         {sheet}
       </>
     );
@@ -320,17 +327,17 @@ export function SchoolBrowsingControl({
   return (
     <>
       <View style={compact ? s.compactBrowsing : s.browsing}>
-        {!compact ? (
-          <Text accessibilityRole="header" style={s.eyebrow}>
-            瀏覽校園
-          </Text>
-        ) : null}
         <Pressable
           accessibilityRole="button"
           accessible
           collapsable={false}
           testID="school-picker-open"
           accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
+          accessibilityHint={
+            compact
+              ? undefined
+              : '切換後，公開校園資訊會依學校更新。已登入的帳號、課班資格及校務資料權限不會跟著改變。'
+          }
           onPress={openPicker}
           style={({ pressed }) => [
             s.schoolChoice,
@@ -345,11 +352,6 @@ export function SchoolBrowsingControl({
             {school.id ? (compact ? '切換' : '選擇其他學校') : '搜尋學校'}
           </Text>
         </Pressable>
-        {!compact ? (
-          <Text style={s.browsingNote}>
-            切換後，公開校園資訊會依學校更新。已登入的帳號、課班資格及校務資料權限不會跟著改變。
-          </Text>
-        ) : null}
       </View>
       {sheet}
     </>
@@ -374,7 +376,8 @@ const createStyles = () =>
     },
     compactSchoolName: { fontSize: 14, lineHeight: 22, flex: 1 },
     mastheadChoice: {
-      minHeight: 36,
+      minHeight: 44,
+      alignSelf: 'stretch',
       maxWidth: 240,
       flexShrink: 1,
       flexDirection: 'row',

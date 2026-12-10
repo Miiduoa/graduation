@@ -296,10 +296,8 @@ export function MerchantHubScreen({
   if (assignmentStatus === 'checking') {
     return (
       <Screen>
-        <AnimatedCard title="商家接單" subtitle="正在確認門市指派…">
-          <Text style={{ color: theme.colors.muted, lineHeight: 20 }}>
-            確認完成前不會顯示訂單或開放接單。
-          </Text>
+        <AnimatedCard title="商家接單">
+          <Text>正在確認門市指派…</Text>
         </AnimatedCard>
       </Screen>
     );
@@ -308,10 +306,8 @@ export function MerchantHubScreen({
   if (assignmentStatus === 'error') {
     return (
       <Screen>
-        <AnimatedCard title="商家接單" subtitle="目前無法確認門市指派">
-          <Text accessibilityRole="alert" style={{ color: theme.colors.muted, lineHeight: 20 }}>
-            {own.error}
-          </Text>
+        <AnimatedCard title="商家接單">
+          <Text accessibilityRole="alert">{own.error}</Text>
           <Button text="重新載入門市指派" onPress={own.retry} />
         </AnimatedCard>
       </Screen>

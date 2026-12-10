@@ -1187,7 +1187,7 @@ function MapContent({
         )}
         {platformAccountId && (
           <div className={styles.note}>
-            <p>{ACCOUNT_TERMS.platformAccount}的地點收藏保存在此裝置的瀏覽器，依帳號與學校分開；換裝置不會自動同步。</p>
+            <p>{ACCOUNT_TERMS.platformAccount}的地點收藏保存在此裝置的瀏覽器，依帳號與學校分開。</p>
             {(favorites.ids.size > 0 || favorites.status === 'error') && (
               <button className="btn" disabled={Boolean(pending)} onClick={() => void clearDeviceFavorites()}>
                 清除此裝置的本校收藏

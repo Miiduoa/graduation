@@ -61,37 +61,35 @@ function ServiceMenuLink({
   service,
   href,
   currentService,
-  id,
   secondary,
   onClose,
 }: {
   service: CampusService & { note?: string };
   href: string;
   currentService?: string;
-  id: string;
   secondary?: boolean;
   onClose: (href: string) => void;
 }) {
+  const statusId = useId();
+  const foodClosed = service.href === '/food' && !isWebOnlineOrderingEnabled();
   return (
     <Link
       data-service-link
       href={href}
       aria-label={service.name}
       className={secondary ? styles.secondaryService : undefined}
-      aria-describedby={
-        service.href === '/food' && !isWebOnlineOrderingEnabled() ? `${id}-food-status` : undefined
-      }
+      aria-describedby={foodClosed ? statusId : undefined}
       aria-current={currentService === service.href ? 'page' : undefined}
       onClick={(event) => {
         if (isCurrentTabNavigationClick(event, event.currentTarget)) onClose(href);
       }}
     >
-      <span className={styles.serviceName}>
-        {service.name}
-        {service.href === '/food' && !isWebOnlineOrderingEnabled() ? (
-          <small id={`${id}-food-status`}>{ONLINE_ORDERING_OFF_TEXT}</small>
-        ) : null}
-      </span>
+      <span className={styles.serviceName}>{service.name}</span>
+      {foodClosed ? (
+        <small id={statusId} className={styles.srOnly}>
+          {ONLINE_ORDERING_OFF_TEXT}
+        </small>
+      ) : null}
       <span aria-hidden="true">→</span>
     </Link>
   );
@@ -248,7 +246,6 @@ export function CampusServiceMenu() {
           service={service}
           href={href(service.href)}
           currentService={currentService}
-          id={id}
           onClose={persistAndClose}
         />
         {children.length > 0 && (
@@ -270,7 +267,6 @@ export function CampusServiceMenu() {
                 service={child}
                 href={href(child.href)}
                 currentService={currentService}
-                id={id}
                 secondary
                 onClose={persistAndClose}
               />
@@ -405,7 +401,7 @@ export function CampusServiceMenu() {
                 maxLength={100}
                 value={query}
                 placeholder="課表、借書、公車…"
-                aria-describedby="service-search-help"
+                aria-describedby={`${id}-search-help`}
                 aria-controls={`${id}-results`}
                 onCompositionStart={() => {
                   composing.current = true;
@@ -461,7 +457,7 @@ export function CampusServiceMenu() {
               查看結果
             </button>
           </form>
-          <p id="service-search-help" className={styles.searchHint}>
+          <p id={`${id}-search-help`} className={styles.srOnly}>
             輸入服務名稱或想做的事，按 Enter 查看結果。
           </p>
           <div className={styles.filters} role="group" aria-label="快速篩選服務">

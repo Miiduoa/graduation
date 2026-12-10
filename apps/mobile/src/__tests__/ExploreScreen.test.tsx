@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
 import { theme } from '../ui/theme';
@@ -50,6 +50,12 @@ test('campus users can still reach the full existing services directory', () => 
 test('a guest can explore with no school selected and prefill a question without signing in', () => {
   mockSchoolId = '';
   const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.press(view.getByLabelText('選擇用法情境：學生與個人'));
+  fireEvent.press(view.getByLabelText('用法情境：全部情境'));
+  expect(view.getByLabelText('試著問 nuni：下一堂課的教室與時間').props.accessibilityHint).toMatch(
+    /^學生與個人。/,
+  );
+  expect(view.getByLabelText('試著問 nuni：查看授課進度').props.accessibilityHint).toMatch(/^教師。/);
   fireEvent.press(view.getByLabelText('試著問 nuni：下一堂課的教室與時間'));
   expect(navigation.navigate).toHaveBeenCalledWith('AIChat', expect.objectContaining({ prompt: '下一堂課在哪裡', taskProfile: 'student' }));
 });
@@ -78,14 +84,11 @@ test('filters recover from an empty result and clear when the campus changes', (
   expect(view.getByLabelText('搜尋校園服務與 nuni 用法').props.value).toBe('');
 });
 
-test('direct native services keep the current app campus and web fallbacks explicitly carry the chosen campus', () => {
-  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+test('example rows only start a question, without a service link under each row', () => {
   const view = render(<ExploreScreen navigation={navigation} />);
-  fireEvent.press(view.getByLabelText('開啟圖書館，查圖書館館藏'));
-  expect(navigation.navigate).toHaveBeenCalledWith('Library', undefined);
-  fireEvent.press(view.getByLabelText('開啟校園活動網頁，查近期活動'));
-  expect(open).toHaveBeenCalledWith('https://nuni.tw/events?schoolId=pu');
-  open.mockRestore();
+  expect(view.queryByLabelText('開啟圖書館，查圖書館館藏')).toBeNull();
+  expect(view.queryByLabelText('開啟校園活動網頁，查近期活動')).toBeNull();
+  expect(view.getByLabelText('試著問 nuni：查圖書館館藏')).toBeTruthy();
 });
 
 
@@ -162,11 +165,10 @@ test('who you ask as sits behind one disclosure pill in the same row as the cate
     .toMatchObject({ selected: true });
 });
 
-test('a web-only related service is marked as leaving the app without changing its name', () => {
+test('example rows stay name-only while the service grid still opens native destinations', () => {
   const view = render(<ExploreScreen navigation={navigation} />);
-  const link = view.getByLabelText('開啟校園活動網頁，查近期活動');
-  expect(link.props.accessibilityRole).toBe('link');
-  expect(link.props.accessibilityHint).toBe('在瀏覽器開啟');
-  expect(view.queryByText(/（網頁）/)).toBeNull();
-  expect(view.getAllByText('↗').length).toBeGreaterThan(0);
+  fireEvent.press(view.getByRole('button', { name: '查看全部校園服務' }));
+  expect(view.getByRole('button', { name: '開啟失物招領' })).toBeTruthy();
+  expect(view.queryByLabelText('開啟校園活動網頁，查近期活動')).toBeNull();
+  expect(view.queryByText('相關服務')).toBeNull();
 });

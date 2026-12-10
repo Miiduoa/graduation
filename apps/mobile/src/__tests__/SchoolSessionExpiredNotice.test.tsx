@@ -36,8 +36,8 @@ describe('學校連線過期提示', () => {
 
     const view = render(<SchoolSessionExpiredNotice auth={schoolAuth()} />);
     expect(view.getByText('學校連線已過期')).toBeTruthy();
-    expect(view.getByText(/課表、成績等學校資料已先鎖住/)).toBeTruthy();
-    expect(view.getByText(/nuni 帳號與公開服務不受影響/)).toBeTruthy();
+    expect(view.getByText('學校資料已鎖住')).toBeTruthy();
+    expect(view.queryByText(/nuni 帳號與公開服務不受影響/)).toBeNull();
   });
 
   test.each([

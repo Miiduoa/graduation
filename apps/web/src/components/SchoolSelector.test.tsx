@@ -86,7 +86,18 @@ it('keeps an unavailable URL campus visibly unresolved until the visitor makes a
 describe('school selector usability', () => {
   it('supports full-width input and reports the number of actual matches', () => {
     render(<SchoolSelector />);
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ＰＵ' } });
+    const search = screen.getByRole('searchbox', { name: '搜尋校園' });
+    const purposeId = search
+      .getAttribute('aria-describedby')
+      ?.split(' ')
+      .find((id) => document.getElementById(id)?.textContent?.includes('選擇想瀏覽的校園'));
+    const purpose = document.getElementById(purposeId!);
+    expect(purpose?.textContent).toContain('切換校園不會更換帳號');
+    expect(purpose?.className).toMatch(/srOnly/);
+    expect(screen.getByRole('combobox', { name: '瀏覽校園' }).getAttribute('aria-describedby')).toContain(
+      purposeId,
+    );
+    fireEvent.change(search, { target: { value: 'ＰＵ' } });
     expect(screen.getByRole('status').textContent).toBe('找到 1 所校園');
     expect(selection.selectSchool).not.toHaveBeenCalled();
   });

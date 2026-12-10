@@ -162,7 +162,11 @@ it('preserves the browsing campus on school records, student card, library and s
     expect(target.pathname).toBe(pathname);
     expect(Object.fromEntries(target.searchParams)).toEqual({ ...extra, schoolId: 'pu', campus: 'pu', school: 'PU' });
   }
-  expect(screen.getByText(/兩個帳號目前分別管理/)).toBeTruthy();
+  const connections = screen.getByRole('region', { name: '帳號與連線' });
+  const connectionsNote = document.getElementById(connections.getAttribute('aria-describedby')!);
+  expect(connectionsNote?.textContent).toMatch(/兩個帳號目前分別管理/);
+  expect(connectionsNote?.textContent).toMatch(/nuni 帳號/);
+  expect(connectionsNote?.className).toMatch(/srOnly/);
   const googleLogin = linkUrl('用 Google 登入平台服務');
   expect(googleLogin.pathname).toBe('/login');
   expect(Object.fromEntries(googleLogin.searchParams)).toEqual({

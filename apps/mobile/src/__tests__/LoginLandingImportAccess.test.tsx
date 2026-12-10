@@ -279,7 +279,10 @@ it.each(['Map', 'StudentCard'])(
 it('offers student card verification when the selected school has no official card service', async () => {
   mockSchool = { id: 'ntu', name: '國立臺灣大學' };
   const view = await landing();
-  expect(view.getByText('出示學生證，或核對對方的校園身分')).toBeTruthy();
+  expect(view.queryByText('出示學生證，或核對對方的校園身分')).toBeNull();
+  expect(view.getByTestId('public-StudentCard').props.accessibilityHint).toBe(
+    '出示學生證，或核對對方的校園身分',
+  );
   await fireEventAsync.press(view.getByTestId('public-StudentCard'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'StudentCard');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
@@ -330,7 +333,10 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
     expect(googleHeading.props.accessibilityLabel).toBe('nuni 帳號');
     expect(view.getByLabelText('nuni 帳號')).toBe(googleHeading);
     expect(view.getByText('nuni 帳號')).toBeTruthy();
-    expect(view.getByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeTruthy();
+    expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
+    expect(view.getByTestId('login-google-account').props.accessibilityHint).toBe(
+      '用 Google 登入，網頁與 App 共用同一個帳號。',
+    );
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
   expect(safeNavigate).toHaveBeenCalledTimes(1);
@@ -498,8 +504,10 @@ describe('我的工作 from confirmed account evidence', () => {
         .map((id) => tree.indexOf(`"testID":"${id}"`));
       expect(order.every((index) => index >= 0)).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
-      expect(view.getByText('資料庫')).toBeTruthy();
-      await fireEventAsync.press(view.getByTestId('account-work-teaching'));
+      const teaching = view.getByTestId('account-work-teaching');
+      expect(teaching.props.accessibilityLabel).toContain('資料庫');
+      expect(view.queryByText('資料庫')).toBeNull();
+      await fireEventAsync.press(teaching);
       expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', {
         tab: 'courses', workspaceId: courseId(1),
       });
@@ -522,8 +530,10 @@ describe('我的工作 from confirmed account evidence', () => {
       ],
     });
     const view = await landing();
-    expect(await view.findByText('2 門授課課程')).toBeTruthy();
-    await fireEventAsync.press(view.getByTestId('account-work-teaching'));
+    const teaching = await view.findByTestId('account-work-teaching');
+    expect(teaching.props.accessibilityLabel).toContain('2 門授課課程');
+    expect(view.queryByText('2 門授課課程')).toBeNull();
+    await fireEventAsync.press(teaching);
     expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'courses' });
   });
 
@@ -532,6 +542,7 @@ describe('我的工作 from confirmed account evidence', () => {
     mockAuth.request = workEvidence({ fail: ['merchant-workspaces'] });
     const view = await landing();
     expect(await view.findByText('暫時查不到你的老師或店家身分')).toBeTruthy();
+    expect(view.queryByText('不影響一般功能，請稍後再試一次')).toBeNull();
     mockAuth.request = workEvidence({ stores: [store] });
     await fireEventAsync.press(view.getByRole('button', { name: '再試一次' }));
     expect(await view.findByTestId('account-work-merchant')).toBeTruthy();

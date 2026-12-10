@@ -322,6 +322,10 @@ async function openNotifications() {
   fireEvent.click(screen.getByRole('button', { name: '通知' }));
   const save = screen.getByRole('button', { name: '儲存通知設定' }) as HTMLButtonElement;
   await waitFor(() => expect(save.disabled).toBe(false));
+  const heading = screen.getByRole('heading', { name: '學校帳號通知' });
+  const description = document.getElementById(heading.getAttribute('aria-describedby')!);
+  expect(description?.textContent).toContain('選擇要接收的內容');
+  expect(description?.className).toMatch(/srOnly/);
   return save;
 }
 
@@ -513,13 +517,29 @@ it('does not confirm a partial receipt whose omitted preference would have its d
 it('shows assistant write permissions defaulting off and can save an enabled toggle', async () => {
   render(<SettingsPage />);
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
-  expect(screen.getByRole('heading', { name: '助理權限' })).toBeTruthy();
-  expect(screen.getByText(/^預設關閉：尚未設定或讀取失敗時，一律不允許寫入/)).toBeTruthy();
+  const assistantHeading = screen.getByRole('heading', { name: '助理權限' });
+  expect(assistantHeading).toBeTruthy();
+  const assistantDescription = document.getElementById(
+    assistantHeading.getAttribute('aria-describedby')!,
+  );
+  expect(assistantDescription?.textContent).toContain('管理記憶');
+  expect(assistantDescription?.className).toMatch(/srOnly/);
+  const defaultOff = document.getElementById('assistant-default-off');
+  expect(defaultOff?.textContent).toMatch(/預設關閉/);
+  expect(defaultOff?.className).toMatch(/srOnly/);
+  expect(screen.getByRole('heading', { name: '校內助理寫入動作' }).getAttribute('aria-describedby')).toBe(
+    'assistant-default-off',
+  );
   expect(screen.getByText('了解更多').closest('details')?.textContent).toContain('直接呼叫也會被擋下');
-  expect(screen.getByText(/涵蓋拆作業待辦、設定提醒/)).toBeTruthy();
-  expect(screen.getByRole('switch', { name: '建立個人待辦與提醒' })).toBeTruthy();
+  const todoSwitch = screen.getByRole('switch', { name: '建立個人待辦與提醒' });
+  const todoHint = document.getElementById(todoSwitch.getAttribute('aria-describedby')!);
+  expect(todoHint?.textContent).toMatch(/涵蓋拆作業待辦、設定提醒/);
+  expect(todoHint?.className).toMatch(/srOnly/);
   expect(screen.getByRole('switch', { name: '存成宿舍報修備忘' })).toBeTruthy();
-  expect(screen.getByText(/確認後只會存成個人備忘，不會送到學校/)).toBeTruthy();
+  const dormSwitch = screen.getByRole('switch', { name: '存成宿舍報修備忘' });
+  const dormHint = document.getElementById(dormSwitch.getAttribute('aria-describedby')!);
+  expect(dormHint?.textContent).toMatch(/確認後只會存成個人備忘/);
+  expect(dormHint?.className).toMatch(/srOnly/);
   const leaveToggle = (await screen.findByRole('switch', {
     name: '送出請假申請',
   })) as HTMLButtonElement;
@@ -673,6 +693,7 @@ it('offers useful account and notification next steps for a course-only account'
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<SettingsPage />);
   expect(screen.getByRole('heading', { name: '一般設定' })).toBeTruthy();
+  expect(screen.queryByText(/不代表你的帳號學籍/)).toBeNull();
   expect(screen.queryByText(/靜宜/)).toBeNull();
   expect(screen.queryByText('目前校園')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
