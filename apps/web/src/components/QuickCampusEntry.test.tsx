@@ -334,7 +334,7 @@ it('never exposes a previous AI answer after a transcript change or logout', asy
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '想安排讀書時間' } });
   expect(screen.queryByText('用 AI 理解這句話')).toBeNull();
   expect(
-    screen.getByText('目前顯示服務捷徑；登入 Google 或學校帳號後，可使用校園助理。'),
+    screen.getByText('目前顯示服務捷徑；整句的問題可以直接問校園助理，不用登入。'),
   ).toBeTruthy();
 });
 

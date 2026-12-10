@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { usePublicNavigationPort } from './usePublicNavigationPort';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 // 使用 dynamic import 並關閉 SSR（Leaflet 需要 browser API）
 const MapClient = dynamic(() => import('./MapClient'), {
@@ -56,16 +57,19 @@ export default function MapPage(props: {
           publicTask={port}
         />
       ) : (
-        <section className="card" role="status">
-          <h2>
-            {status === 'loading'
-              ? '正在讀取校園目錄…'
-              : status === 'error'
-                ? '無法確認所選學校'
-                : '先選擇一所學校'}
-          </h2>
-          <p>選擇校園後才讀取該校的建築與設施，不會沿用上一所學校的地點。</p>
-        </section>
+        <>
+          <section className="card" role="status">
+            <h2>
+              {status === 'loading'
+                ? '正在讀取校園目錄…'
+                : status === 'error'
+                  ? '無法確認所選學校'
+                  : '先選擇一所學校'}
+            </h2>
+            <p>選好學校後才讀取該校的建築與設施，不會沿用上一所學校的地點。</p>
+          </section>
+          {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
+        </>
       )}
 
       {needsSignIn && schoolId && (

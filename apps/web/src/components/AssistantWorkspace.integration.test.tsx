@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { resetGuideSession } from '@/features/guide/session';
 import { AssistantEnabledProvider } from './AssistantEnabledProvider';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import { AppHeader } from './AppHeader';
@@ -25,6 +26,7 @@ const state = vi.hoisted(() => ({
   campusError: false,
   schoolUid: null as string | null,
   retryCatalog: vi.fn(),
+  selectSchool: vi.fn(),
 }));
 vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./AuthGuard', () => ({ useAuth: () => ({ user: state.schoolUid ? { uid: state.schoolUid } : null, loading: false, error: null }) }));
@@ -50,6 +52,8 @@ vi.mock('./SelectedSchoolProvider', () => ({
     catalogStatus: state.campusError ? 'error' : 'ready',
     loading: state.campusLoading,
     onRetryCatalog: state.retryCatalog,
+    schools: [{ id: 'pu', name: '靜宜大學', status: 'open' }],
+    selectSchool: state.selectSchool,
   }),
 }));
 vi.mock('next/navigation', () => ({
@@ -66,6 +70,7 @@ const originalLockDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks
 // Compile the large, lazy assistant module before timing its user interactions.
 beforeAll(async () => {
   await import('@/features/nuni/Assistant');
+  await import('@/features/guide/GuideConversation');
 }, 15000);
 function Fixture() {
   const entry = useRef<TodayAssistantHandle>(null);
@@ -114,6 +119,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   state.retryCatalog.mockReset();
+  state.selectSchool.mockReset();
   window.history.replaceState({}, '', '/');
   fetcher.mockReset().mockImplementation((url) => {
     if (url === '/api/nuni/assistant/capability')
@@ -128,6 +134,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetGuideSession();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   if (originalLockDescriptor) Object.defineProperty(navigator, 'locks', originalLockDescriptor);
@@ -151,7 +158,12 @@ it.each(['unselected', 'loading', 'error'])('offers direct campus recovery witho
   const setup = screen.getByRole('region', { name: '選擇助理使用的校園' });
   expect(screen.queryByRole('button', { name: '開啟目前任務' })).toBeNull();
   expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
-  if (status === 'unselected') expect(within(setup).getByRole('button', { name: '選擇校園' })).toBeTruthy();
+  if (status === 'unselected') {
+    // The campus is chosen right here instead of through the page header.
+    const picker = within(setup).getByRole('group', { name: '先選擇你的學校' });
+    fireEvent.click(within(picker).getByRole('button', { name: '靜宜大學' }));
+    expect(state.selectSchool).toHaveBeenCalledWith('pu');
+  }
   if (status === 'loading') expect(within(setup).getByRole('status').textContent).toContain('正在確認校園');
   if (status === 'error') {
     expect(within(setup).getByRole('alert').textContent).toBe('目前無法確認校園。');
@@ -290,18 +302,22 @@ it('clears drafts when the campus changes and shares a guest request with local 
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('');
   state.context = null;
   view.rerender(<Fixture />);
+  // A visitor's home question is answered from public data, never by the account assistant.
   fireEvent.change(screen.getByLabelText('想完成的事'), { target: { value: '圖書館' } });
   fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
-  const search = await screen.findByRole('searchbox', { name: '想做什麼？' });
-  expect((search as HTMLInputElement).value).toBe('圖書館');
-  fireEvent.change(search, { target: { value: '公車' } });
+  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const field = await within(panel).findByRole('textbox', { name: '問校園助理' });
+  expect(await within(panel).findByRole('link', { name: '圖書館頁面' })).toBeTruthy();
+  expect(field).toHaveProperty('value', '');
+  expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('');
+  // An unsent follow-up is still one shared draft with the home composer.
+  fireEvent.change(field, { target: { value: '公車' } });
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('公車');
   expect(askRequests()).toHaveLength(0);
 });
 
-it.each(['signed-in', 'guest'])('keeps the $audience home question when choosing the first school without submitting it', async (audience) => {
-  if (audience === 'guest') state.context = null;
+it('keeps the signed-in home question when choosing the first school without submitting it', async () => {
   state.school = '';
   state.search = 'campus=all';
   window.history.replaceState({}, '', '/?campus=all');
@@ -314,6 +330,7 @@ it.each(['signed-in', 'guest'])('keeps the $audience home question when choosing
   expect(await within(beforeSelection).findByRole('searchbox', { name: '想做什麼？' })).toHaveProperty(
     'value', '今天想找地方讀書，接著查公車',
   );
+  expect(within(beforeSelection).getByRole('group', { name: '先選擇你的學校' })).toBeTruthy();
   const selectionControl = screen.getByLabelText('頁面筆記');
   selectionControl.focus();
   state.campusLoading = true;
@@ -324,14 +341,43 @@ it.each(['signed-in', 'guest'])('keeps the $audience home question when choosing
   window.history.replaceState({}, '', '/?' + state.search);
   view.rerender(<Fixture />);
   const panel = await screen.findByRole('region', { name: '校園助理' });
-  const input = audience === 'guest'
-    ? await within(panel).findByRole('searchbox', { name: '想做什麼？' })
-    : await within(panel).findByRole('textbox', { name: '問題' });
+  const input = await within(panel).findByRole('textbox', { name: '問題' });
   expect(input).toHaveProperty('value', '今天想找地方讀書，接著查公車');
   expect(screen.getByLabelText('想完成的事')).toHaveProperty('value', '今天想找地方讀書，接著查公車');
   expect(document.activeElement).toBe(selectionControl);
   expect(askRequests()).toHaveLength(0);
-  if (audience === 'signed-in') expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', false);
+  expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', false);
+});
+
+it('asks a visitor for the school inside the conversation, then answers the same question', async () => {
+  state.context = null;
+  state.school = '';
+  state.search = 'campus=all';
+  window.history.replaceState({}, '', '/?campus=all');
+  const view = render(<Fixture />);
+  fireEvent.change(screen.getByLabelText('想完成的事'), { target: { value: '圖書館怎麼走' } });
+  fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
+  const beforeSelection = await screen.findByRole('region', { name: '校園助理' });
+  const picker = await within(beforeSelection).findByRole('group', { name: '選擇你的學校' });
+  expect(within(beforeSelection).getByText('圖書館怎麼走')).toBeTruthy();
+  fireEvent.click(within(picker).getByRole('button', { name: '靜宜大學' }));
+  expect(state.selectSchool).toHaveBeenCalledWith('pu');
+  const selectionControl = screen.getByLabelText('頁面筆記');
+  selectionControl.focus();
+  state.campusLoading = true;
+  view.rerender(<Fixture />);
+  state.campusLoading = false;
+  state.school = 'pu';
+  state.search = 'schoolId=pu&campus=pu';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(<Fixture />);
+  const panel = await screen.findByRole('region', { name: '校園助理' });
+  // The question asked before the campus was known is answered without retyping it.
+  expect(await within(panel).findByText('蓋夏圖書館')).toBeTruthy();
+  expect(within(panel).getByText('圖書館怎麼走')).toBeTruthy();
+  expect(within(panel).queryByRole('group', { name: '選擇你的學校' })).toBeNull();
+  expect(document.activeElement).toBe(selectionControl);
+  expect(askRequests()).toHaveLength(0);
 });
 
 it.each([
@@ -355,8 +401,8 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
   }
   const panel = await screen.findByRole('region', { name: '校園助理' });
-  const field = await within(panel).findByRole('searchbox', { name: '想做什麼？' });
-  if (initialQuestion) await waitFor(() => expect(field).toHaveProperty('value', initialQuestion));
+  const field = await within(panel).findByRole('textbox', { name: '問校園助理' });
+  if (initialQuestion) expect(await within(panel).findByText(initialQuestion)).toBeTruthy();
   fireEvent.change(field, { target: { value: privateDraft } });
   fireEvent.click(within(panel).getByRole('button', { name: '收合' }));
   fireEvent.click(screen.getByRole('button', {
@@ -364,7 +410,7 @@ it.each([
   }));
   expect(field).toHaveProperty('value', privateDraft);
 
-  const link = within(panel).getByRole('link', { name: '登入後，接著詢問校園助理' });
+  const link = within(panel).getByRole('link', { name: '登入帳號' });
   const login = new URL(link.getAttribute('href')!, window.location.origin);
   const returnPath = login.searchParams.get('returnUrl')!;
   const destination = new URL(returnPath, window.location.origin);
@@ -382,17 +428,19 @@ it.each([
   }
   expect(askRequests()).toHaveLength(0);
 
-  // A full-document login return creates a new workspace. Only an existing,
-  // explicit URL question may seed it; the locally edited draft is gone.
+  // A full-document login return creates a new workspace and drops this
+  // document's memory. Only an explicit URL question is asked again.
   view.unmount();
+  resetGuideSession();
   state.pathname = destination.pathname;
   state.search = destination.search.slice(1);
   window.history.replaceState({}, '', returnPath);
   render(<Fixture />);
   const returned = await screen.findByRole('region', { name: '校園助理' });
-  const returnedField = await within(returned).findByRole('searchbox', { name: '想做什麼？' });
-  await waitFor(() => expect(returnedField).toHaveProperty('value', initialQuestion));
-  expect(within(returned).queryByText(`你的問題：${privateDraft}`)).toBeNull();
+  const returnedField = await within(returned).findByRole('textbox', { name: '問校園助理' });
+  expect(returnedField).toHaveProperty('value', '');
+  if (initialQuestion) expect(await within(returned).findByText(initialQuestion)).toBeTruthy();
+  expect(within(returned).queryByText(privateDraft)).toBeNull();
   expect(askRequests()).toHaveLength(0);
   expect(window.location.pathname).toBe(pathname);
   expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
