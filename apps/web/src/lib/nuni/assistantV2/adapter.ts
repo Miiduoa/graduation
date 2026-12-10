@@ -343,12 +343,18 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
         ? { id: receipt.workspaceId, title: receipt.course.title }
         : null;
     },
-    courses: async () => {
+    courses: async (options) => {
       const candidates = (await classes.list()).filter(
         (course) => course.state === 'active' && course.memberRole === 'student',
       );
-      // Keep room for the assignment and quiz requests for each verified course.
-      const limit = Math.floor((12 - apiCalls) / 3);
+      // Discovery needs one scope receipt per course, followed by work only for
+      // the selected course. Bulk coursework reserves both activity reads for
+      // every selected course. Sharing the bulk limit hid all later courses
+      // even when the user only wanted to select one course's materials.
+      const remaining = Math.max(0, 12 - apiCalls);
+      const limit = options?.purpose === 'catalog'
+        ? Math.max(0, remaining - 2)
+        : Math.floor(remaining / 3);
       const access = createCourseAccess(request);
       const checked = await Promise.all(
         candidates.slice(0, limit).map(async ({ id }) => {
@@ -366,6 +372,7 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       return {
         courses: checked.filter((course) => course !== null),
         partial: candidates.length > limit || checked.includes(null),
+        unverifiedCourseCount: candidates.length - checked.filter((course) => course !== null).length,
       };
     },
     work: async (courseId) => {

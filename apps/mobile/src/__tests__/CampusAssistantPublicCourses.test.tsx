@@ -7,6 +7,8 @@ import { CampusAssistantScreen } from '../screens/CampusAssistantScreen';
 import { AIOverlayHost } from '../components/AIOverlayHost';
 
 let mockUid: string | null = 'student-a';
+let mockPlatform: { session: { platformAccountId: string; context: string };
+  isSessionCurrent: (id: string, context: string) => boolean; request: jest.Mock; bffRequest: jest.Mock } | null = null;
 let mockSchool = 'pu';
 let mockRootReady = false;
 let mockPublicReady = false;
@@ -50,7 +52,7 @@ jest.mock('../state/school', () => ({
 }));
 jest.mock('../state/nuniSession', () => ({
   ...jest.requireActual('../state/nuniSession'),
-  useOptionalNuniSession: () => null,
+  useOptionalNuniSession: () => mockPlatform,
 }));
 jest.mock('firebase/functions', () => ({ httpsCallable: jest.fn(() => mockCallable) }));
 jest.mock('../firebase', () => ({
@@ -176,6 +178,7 @@ function deferred<T>() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUid = 'student-a';
+  mockPlatform = null;
   mockSchool = 'pu';
   mockRootReady = false;
   mockPublicReady = false;
@@ -217,6 +220,39 @@ test('one sentence reaches the public API, shows verified courses, and retains s
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('稍後再問下一個問題');
   fireEvent.press(view.getByText('查看校方課程目錄'));
   expect(Linking.openURL).toHaveBeenCalledWith(resolveOfficialCourseQueryLink('nthu')!.url);
+});
+
+test('the nuni global overlay shows actual public course results and preserves the selected campus and account', async () => {
+  mockPlatform = { session: { platformAccountId: 'platform-a', context: 'ctx-a' },
+    isSessionCurrent: (id, context) => id === 'platform-a' && context === 'ctx-a', request: jest.fn(), bffRequest: jest.fn() };
+  mockPublicReady = true;
+  const view = render(<AIOverlayHost />);
+  await ask(view);
+  expect(await view.findByText('資料庫系統')).toBeTruthy();
+  fireEvent.press(view.getByText('開啟完整查課結果'));
+  expect(mockPublicDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'NAVIGATE', payload: {
+    name: 'CourseCatalog', params: { publicSchoolId: 'nthu', filter: { keyword: '資料庫' }, autoSearch: true },
+  } }));
+  expect(mockClose).toHaveBeenCalledTimes(1);
+  expect(mockSchool).toBe('pu');
+  expect(mockPlatform.session.platformAccountId).toBe('platform-a');
+  expect(mockPlatform.request).not.toHaveBeenCalled(); expect(mockPlatform.bffRequest).not.toHaveBeenCalled();
+  expect(localLLM.generate).not.toHaveBeenCalled(); expect(mockCallable).not.toHaveBeenCalled();
+});
+
+test('a previously rendered course result rechecks its registered destination at the time of the tap', async () => {
+  const nav = navigation();
+  const view = render(<CampusAssistantScreen navigation={nav} />);
+  await ask(view);
+  const open = await view.findByText('開啟完整查課結果');
+  nav.getState = () => ({ routeNames: ['AIChat'] });
+  fireEvent.press(open);
+  expect(nav.navigate).not.toHaveBeenCalled();
+  nav.getState = () => ({ routeNames: ['CourseCatalog'] });
+  fireEvent.press(open);
+  expect(nav.navigate).toHaveBeenCalledWith('CourseCatalog', {
+    publicSchoolId: 'nthu', filter: { keyword: '資料庫' }, autoSearch: true,
+  });
 });
 
 test('a source failure offers a retry handoff and never shows an empty success or old courses', async () => {

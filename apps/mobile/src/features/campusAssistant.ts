@@ -17,6 +17,10 @@ import type { CampusEvidencePlan } from '../services/offlineCampusPlanner';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
 
 import { abortableCampusRead } from '../services/abortableCampusRead';
+import {
+  assistantPublicCampusRequest, assistantPublicCampusSummary, readAssistantPublicCampus,
+  type AssistantPublicCampusRead,
+} from '../services/assistantPublicCampusRead';
 import type { PlatformTimetableAccess } from '../services/assistantTimetableSource';
 import type { AnnouncementRead, AssignmentRead, OfflineCampusToolResult } from '../services/offlineCampusTools';
 import {
@@ -53,7 +57,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'public-campus' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -67,6 +71,7 @@ export type CampusAssistantMessage = {
   courseworkRead?: CourseworkRead;
   courseworkList?: CourseworkListRead;
   publicCourseRead?: PublicCourseAssistantRead;
+  publicCampusRead?: AssistantPublicCampusRead;
   libraryDirectory?: { schoolId: string };
   courseworkStudy?: CourseworkStudySelection;
   courseworkStudyCheckedAt?: string;
@@ -169,6 +174,7 @@ export async function askCampusAssistant(input: {
   courseworkStudy?: CourseworkStudySelection;
   announcementRead?: AnnouncementRead;
   publicCourseRead?: PublicCourseAssistantRead;
+  publicCampusRead?: AssistantPublicCampusRead;
   libraryDirectory?: { schoolId: string };
   route?: string;
   proposals?: CampusAgentWriteProposal[];
@@ -188,7 +194,7 @@ export async function askCampusAssistant(input: {
     .filter((message, index, history) => {
       if (index === history.length - 1) return true;
       const publicDirectory = (item?: CampusAssistantMessage) => item?.role === 'assistant' &&
-        (item.tool === 'public-course-catalog' || item.tool === 'library-directory');
+        (item.tool === 'public-course-catalog' || item.tool === 'public-campus' || item.tool === 'library-directory');
       if (publicDirectory(message)) return false;
       const next = history[index + 1];
       return !(message.role === 'user' && publicDirectory(next));
@@ -230,6 +236,36 @@ export async function askCampusAssistant(input: {
       content: library ? `可到${library.name}的官方館藏目錄查詢書名及在架狀態。`
         : '目前的校園名錄還沒有這所學校的官方館藏入口。',
       ...(library && { libraryDirectory: { schoolId: input.scope.schoolId } }),
+    };
+  }
+  const publicCampus = mode === 'device' && !input.courseworkChoice && assistantPublicCampusRequest(original);
+  if (publicCampus) {
+    const read = await readAssistantPublicCampus({ request: publicCampus, schoolId: input.scope.schoolId,
+      isCurrent: () => input.isCurrent() && (!platform || platform.isCurrent()), signal: input.signal,
+    }).catch((error: unknown) => { scopeCheck(input, false); assertNotCancelled(); throw error; });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    return { content: assistantPublicCampusSummary(read), source: 'device', hasActions: false,
+      tool: 'public-campus', publicCampusRead: read };
+  }
+  // Public catalogs remain available after signing into nuni and in every
+  // work context. This reader uses no account credential or private context.
+  if (mode === 'device' && !input.courseworkChoice &&
+      resolvePublicCourseAssistantIntent(question, input.scope.schoolId)) {
+    const publicCourses = await answerPublicCourseQuestion({
+      question, schoolId: input.scope.schoolId, origin: 'mobile',
+      signal: input.signal, isCurrent: () => input.isCurrent() && (!platform || platform.isCurrent()),
+    }).catch((error: unknown) => {
+      scopeCheck(input, false);
+      assertNotCancelled();
+      throw error;
+    });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    if (publicCourses) return {
+      content: publicCourses.content, source: 'device', hasActions: false,
+      tool: 'public-course-catalog',
+      ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
     };
   }
   const review = platform && teacherReviewRequest(original);
@@ -434,26 +470,6 @@ export async function askCampusAssistant(input: {
     const contact = getSchoolContactAnswer(input.scope.schoolId, question, input.schoolName);
     if (contact && !input.courseworkChoice) {
       return { content: contact, source: 'device', hasActions: false, tool: 'school-directory' };
-    }
-    // Public catalog reads need no account, personal timetable or downloaded model.
-    // Keep the platform-account timetable assistant limited to its existing scope.
-    if (!input.platformTimetable && !input.courseworkChoice &&
-        resolvePublicCourseAssistantIntent(question, input.scope.schoolId)) {
-      const publicCourses = await answerPublicCourseQuestion({
-        question, schoolId: input.scope.schoolId, origin: 'mobile',
-        signal: input.signal, isCurrent: input.isCurrent,
-      }).catch((error: unknown) => {
-        scopeCheck(input, false);
-        assertNotCancelled();
-        throw error;
-      });
-      scopeCheck(input, false);
-      assertNotCancelled();
-      if (publicCourses) return {
-        content: publicCourses.content, source: 'device', hasActions: false,
-        tool: 'public-course-catalog',
-        ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
-      };
     }
     const { collectOnDeviceSchoolContext, formatOnDeviceSchoolPrompt } =
       require('../services/onDeviceSchoolContext') as typeof import('../services/onDeviceSchoolContext');

@@ -127,6 +127,9 @@ import {
 } from '../services/savedCampusPlans';
 import { CampusLocalReadResults } from './CampusLocalReadResults';
 import { PublicCourseAssistantReply } from './PublicCourseAssistantReply';
+import { AssistantPublicCampusReply } from './AssistantPublicCampusReply';
+import { assistantPublicCampusRequest } from '../services/assistantPublicCampusRead';
+import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
 import type { CampusEvidencePlan, CampusPlanRoute } from '../services/offlineCampusPlanner';
 import { compareCampusPlans, type CampusPlanComparison } from '../services/campusPlanComparison';
@@ -454,7 +457,9 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user, loading } = useAuth();
   const platform = useOptionalNuniSession();
-  const platformRoute = route?.name === 'NuniTimetableAssistant';
+  // The global overlay and the ordinary assistant tab use AIChat, too. Bind
+  // every entry to the current account instead of requiring a particular route.
+  const platformRoute = route?.name === 'NuniTimetableAssistant' || Boolean(platform?.session);
   useAssistantSessionExpiry(platformRoute ? platform : null);
   const uid =
     loading ||
@@ -818,9 +823,9 @@ function AssistantConversation({
     (activeShortcut?.kind === 'coursework' ||
       (!activeShortcut && !!classCourseworkQuestion(busy ? pendingQuestion : draft, hasClass)));
   const queryingPublicCourses =
-    !platformTimetable &&
     mode === 'device' &&
     resolvePublicCourseAssistantIntent(busy ? pendingQuestion : draft, schoolId)?.kind === 'search';
+  const queryingPublicCampus = mode === 'device' && Boolean(assistantPublicCampusRequest(busy ? pendingQuestion : draft));
   const quickActions = platformTimetable ? [] : getMobileQuickActions(draft);
   const currentSense = validCampusSenseSnapshot(sense, { uid, schoolId });
   const latestSense = useRef(currentSense);
@@ -1259,6 +1264,7 @@ function AssistantConversation({
             courseworkList: reply.courseworkList,
             announcementRead: reply.announcementRead,
             publicCourseRead: reply.publicCourseRead,
+            publicCampusRead: reply.publicCampusRead,
             libraryDirectory: reply.libraryDirectory,
           },
         ]);
@@ -1531,6 +1537,10 @@ function AssistantConversation({
         if (current()) setError('校園已變更，請重新查詢圖書館服務。');
         return;
       }
+      if (reply.publicCampusRead && reply.publicCampusRead.schoolId !== schoolId) {
+        if (current()) setError('校園已變更，請重新查詢公告與活動。');
+        return;
+      }
       if (
         reply.academicRead &&
         (reply.academicRead.owner !== timetableOwner || reply.academicRead.schoolId !== schoolId)
@@ -1566,7 +1576,9 @@ function AssistantConversation({
         setError(
           shortcut?.kind === 'gap'
             ? '已取消空堂查詢。'
-            : platformTimetable
+            : queryingPublicCampus
+              ? '已取消公告與活動查詢。'
+              : platformTimetable
               ? '已取消查詢。'
               : queryingPublicCourses
                 ? '已取消公開課程查詢。'
@@ -1644,6 +1656,7 @@ function AssistantConversation({
             courseworkStudy: reply.courseworkStudy,
             announcementRead: reply.announcementRead,
             publicCourseRead: reply.publicCourseRead,
+            publicCampusRead: reply.publicCampusRead,
             libraryDirectory: reply.libraryDirectory,
             proposals: reply.proposals,
           },
@@ -1657,6 +1670,8 @@ function AssistantConversation({
           setError(
             controller.signal.aborted ? '已取消空堂查詢。' : '暫時無法讀取手機課表，請再試一次。',
           );
+        } else if (queryingPublicCampus) {
+          setError(controller.signal.aborted ? '已取消公告與活動查詢。' : '這次無法完成公告與活動查詢，請再試一次。');
         } else if (platformTimetable) {
           setError(
             controller.signal.aborted ? '已取消查詢。' : '暫時無法取得這次查詢，可以再試一次。',
@@ -1942,6 +1957,8 @@ function AssistantConversation({
                     ? '取消空堂查詢'
                     : queryingPublicCourses
                       ? '取消公開課程查詢'
+                      : queryingPublicCampus
+                        ? '取消公告與活動查詢'
                       : '停止本機回答';
   // The short verb shown on the composer control; the full label stays its spoken name.
   const stopVerb = stopLabel?.startsWith('取消') ? '取消' : '停止';
@@ -1970,6 +1987,8 @@ function AssistantConversation({
                 ? '正在同步校園資料…'
                 : queryingGaps
                   ? '正在查手機課表的空堂…'
+                  : queryingPublicCampus
+                    ? '正在查詢公告與活動…'
                   : mode === 'device'
                     ? '手機正在整理回答…'
                     : '正在查詢校園資料…';
@@ -2453,6 +2472,8 @@ function AssistantConversation({
                                     ? '圖書館服務'
                                     : message.tool === 'public-course-catalog'
                                       ? '公開開課查詢'
+                                      : message.tool === 'public-campus'
+                                        ? undefined
                                       : message.tool === 'school-directory'
                                         ? '學校聯絡資訊'
                                         : message.announcementRead
@@ -2479,16 +2500,31 @@ function AssistantConversation({
                     isCurrent={current}
                   />
                 </View>
-              ) : message.publicCourseRead && !platformTimetable ? (
+              ) : message.publicCampusRead ? (
+                <AssistantPublicCampusReply read={message.publicCampusRead} disabled={busy || syncBusy}
+                  canOpen={(item) => canNavigateToMobileService(navigation,
+                    item.source === 'school-announcement' ? '公告詳情' : '活動詳情')}
+                  onOpen={navigation?.navigate ? (item) => {
+                    const read = message.publicCampusRead;
+                    if (!current() || lock.current || syncLock.current || !read || read.schoolId !== schoolId ||
+                        item.schoolId !== schoolId || !read.sections.some(section => section.items.includes(item))) return;
+                    const route = item.source === 'school-announcement' ? '公告詳情' : '活動詳情';
+                    if (!canNavigateToMobileService(navigation, route)) return;
+                    openServiceRoute(route, { id: item.id, schoolId,
+                      ...(item.source === 'school-announcement' ? { sourceKind: item.source } : { source: item.source }) });
+                  } : undefined}
+                />
+              ) : message.publicCourseRead ? (
                 <PublicCourseAssistantReply
                   read={message.publicCourseRead}
                   content={message.content}
                   disabled={busy || syncBusy}
                   onOpenCatalog={
-                    typeof navigation?.navigate === 'function'
+                    canNavigateToMobileService(navigation, 'CourseCatalog')
                       ? () => {
                           const read = message.publicCourseRead;
-                          if (!current() || lock.current || syncLock.current || !read) return;
+                          if (!current() || lock.current || syncLock.current || !read ||
+                              !canNavigateToMobileService(navigation, 'CourseCatalog')) return;
                           openServiceRoute('CourseCatalog', {
                             publicSchoolId: read.schoolId,
                             filter: { keyword: read.query, ...read.filters },
@@ -2971,6 +3007,7 @@ function AssistantConversation({
                 message.source === 'device' &&
                 message.tool !== 'school-directory' &&
                 message.tool !== 'public-course-catalog' &&
+                message.tool !== 'public-campus' &&
                 !message.savedClassRead &&
                 !message.serviceSelection &&
                 message.tool !== 'calendar-action' &&

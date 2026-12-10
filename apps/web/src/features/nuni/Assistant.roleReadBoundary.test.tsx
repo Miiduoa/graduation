@@ -146,13 +146,23 @@ it.each(['今天有什麼課程', '查我的課表', '今天有什麼課程嗎']
 );
 
 it('keeps the nonstudent personal calendar on its existing scoped reader', async () => {
+  vi.mocked(browserRequest).mockResolvedValueOnce({
+    schoolId: 'pu', revision: 2, updatedAt: '2026-11-18T00:00:00Z',
+    records: [{ id: 'account-event', kind: 'events', title: '本人帳號的個人行程', schoolId: 'pu',
+      academicYear: '', semester: '', date: '2026-11-18', startTime: '20:00', endTime: '21:00',
+      batchId: 'saved', importedAt: '2026-11-18T00:00:00Z',
+      source: { type: 'paste', line: 1, rawText: '' } }],
+  });
   await open('merchant');
   send('查我的行程');
-  await screen.findByText(/本人保存的個人行程/);
+  const answer = await screen.findByText(/本人保存的個人行程/);
+  expect(answer.textContent).toContain('本人帳號的個人行程');
   expect(answerAssistantPersonalQuestion).toHaveBeenCalledExactlyOnceWith('查我的行程', scope,
     expect.objectContaining({ fallbackOnMissing: false }));
   expect(answerAssistantLocally).not.toHaveBeenCalled();
-  noRemoteRead();
+  expect(browserRequest).toHaveBeenCalledExactlyOnceWith('personal-imports/read', 'a'.repeat(43), { schoolId: 'pu' });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/nuni/assistant/capability', expect.any(Object));
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
 });
 
 it('preserves the student local academic read, including supported whitespace', async () => {

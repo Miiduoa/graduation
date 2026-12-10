@@ -221,7 +221,12 @@ export type Adapter = {
     submit(cart: import('./food').FoodCart, mutationId: string): Promise<unknown>;
   };
   ledger(): Promise<Ledger>;
-  courses(): Promise<{ courses: Course[]; partial: boolean }>;
+  courses(options?: { purpose: 'catalog' | 'coursework' }): Promise<{
+    courses: Course[];
+    partial: boolean;
+    /** Candidate sources whose current school scope has not been verified. */
+    unverifiedCourseCount?: number;
+  }>;
   /** A fresh school-scoped student membership check for a specifically selected course. */
   course?(courseId: string): Promise<Course | null>;
   work(courseId: string): Promise<Task[]>;
