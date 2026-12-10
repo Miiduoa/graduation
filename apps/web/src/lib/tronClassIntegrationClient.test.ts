@@ -52,6 +52,18 @@ describe('TronClass client response boundary', () => {
     expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
   });
 
+  it('reads meeting times with the bound timetable request', async () => {
+    const course = { ...courseIndex.courses[0], scheduleText: '週一 10:10–12:00 資訊館' };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ...courseIndex, courses: [course] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    const index = await client.courses(undefined, courseIndex.revision, true);
+    expect(index.courses).toEqual([course]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      action: 'courses', revision: courseIndex.revision, includeSchedule: true,
+    });
+  });
+
   it('sends the source binding revision for a scoped course index request', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'TRONCLASS_BINDING_CHANGED' }), { status: 409 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -65,6 +77,7 @@ describe('TronClass client response boundary', () => {
     { ...courseIndex, homework: [] },
     { ...courseIndex, courses: [...courseIndex.courses, ...courseIndex.courses] },
     { ...courseIndex, courses: [{ ...courseIndex.courses[0], href: 'https://other.test/course/101' }] },
+    { ...courseIndex, courses: [{ ...courseIndex.courses[0], scheduleText: { hour: 9 } }] },
     { ...courseIndex, partial: true },
     { ...courseIndex, partial: true, errors: [{ courseId: 101, area: 'homework', message: '未完成' }] },
   ])('rejects a mislabeled or inconsistent course index: %j', value => {

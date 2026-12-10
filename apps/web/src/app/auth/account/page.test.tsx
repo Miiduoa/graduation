@@ -406,3 +406,12 @@ it('sends a pending school logout to the account recovery action', async () => {
   render(<AccountPage />);
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/account'));
 });
+
+it('offers direct TronClass first on the legacy default account entry', async () => {
+  platform.request.mockResolvedValue({ studentId: false, campusAccountLogin: true });
+  render(<AccountPage />);
+  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入 nuni' });
+  expect(link.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2F');
+  const google = await screen.findByRole('button', { name: '用 Google 繼續' });
+  expect(link.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

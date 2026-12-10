@@ -1,5 +1,4 @@
-/* Google sign-in method: a heading, one purpose line, one primary action and
-   the one honesty-critical sentence. Everything else waits in a disclosure. */
+/* Shared platform sign-in entry. */
 .method {
   display: grid;
   gap: 16px;
@@ -40,6 +39,7 @@
   min-height: 48px;
   min-inline-size: 0;
   align-content: center;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;

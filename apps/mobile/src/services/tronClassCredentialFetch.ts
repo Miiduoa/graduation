@@ -1,7 +1,9 @@
 import { NuniError } from '@campus/shared/src/nuni';
 
-/** The only endpoint that may receive a school password: nuni's own BFF performs the school login. */
+/** Only these nuni BFF routes may receive a school password. */
 export const TRONCLASS_CREDENTIAL_ENDPOINT = 'https://nuni.tw/api/tronclass';
+
+export const NATIVE_CAMPUS_LOGIN_ENDPOINT = 'https://nuni.tw/api/nuni/native/campus-login';
 
 type CredentialRequestInit = {
   signal?: AbortSignal;
@@ -30,7 +32,8 @@ export async function tronClassCredentialFetch(
   endpoint: string,
   init: CredentialRequestInit,
 ): Promise<CredentialResponse> {
-  if (endpoint !== TRONCLASS_CREDENTIAL_ENDPOINT) throw new NuniError(400, 'INVALID_REQUEST');
+  if (endpoint !== TRONCLASS_CREDENTIAL_ENDPOINT && endpoint !== NATIVE_CAMPUS_LOGIN_ENDPOINT)
+    throw new NuniError(400, 'INVALID_REQUEST');
   let nativeFetch: unknown;
   try {
     nativeFetch = (require('expo/fetch') as typeof import('expo/fetch')).fetch;

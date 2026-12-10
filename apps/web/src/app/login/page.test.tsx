@@ -35,6 +35,7 @@ const { replace, signIn, state } = vi.hoisted(() => ({
     user: { uid: 'one' } as { uid: string } | null,
     studentId: false,
     tronClassWorkspace: false,
+    campusAccountLogin: false,
     loading: false,
     optionsLoading: false,
     optionsError: false,
@@ -68,12 +69,14 @@ vi.mock('@/components/NuniSignIn', async (original) => ({
     returnUrl,
     disabled,
     onStart,
+    campusLoginAvailable,
   }: {
+    campusLoginAvailable?: boolean;
     returnUrl: string;
     disabled: boolean;
     onStart: () => boolean;
   }) => (
-    <section data-testid="platform-sign-in" data-return-url={returnUrl}>
+    <section data-testid="platform-sign-in" data-return-url={returnUrl} data-campus-login={campusLoginAvailable}>
       課程與跨校交流
       <button disabled={disabled} onClick={onStart}>
         使用 Google 帳號繼續
@@ -126,6 +129,7 @@ vi.mock('@/lib/signInOptions', async (original) => ({
     google: true,
     studentId: ready && state.studentId && schoolId !== 'ntu',
     tronClassWorkspace: state.tronClassWorkspace,
+    campusAccountLogin: state.campusAccountLogin,
     loading: state.optionsLoading || !ready,
     error: state.optionsError,
     retry: state.retryOptions,
@@ -138,6 +142,7 @@ beforeEach(() => {
   state.user = { uid: 'one' };
   state.studentId = false;
   state.tronClassWorkspace = false;
+  state.campusAccountLogin = false;
   state.loading = false;
   state.optionsLoading = false;
   state.optionsError = false;
@@ -1509,4 +1514,15 @@ it('keeps the development emulator fixture usable while actual PU student login 
     'S0000001', 'campus-test-1234', expect.any(AbortSignal), 'pu',
   ));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/tronclass'));
+});
+
+it('offers TronClass as the first login method when campus sign-in is available', () => {
+  state.params = new URLSearchParams({ campus: 'pu', returnUrl: '/student-card?campus=pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe('/student-card?campus=pu');
 });

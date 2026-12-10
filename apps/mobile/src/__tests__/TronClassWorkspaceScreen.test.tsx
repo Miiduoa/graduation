@@ -259,6 +259,22 @@ async function confirmAndSend(view: ReturnType<typeof render>) {
   fireEvent.press(view.getByRole('button', { name: '確認並繳交至 TronClass' }));
 }
 
+it('shows source schedule text automatically and retains it when returning from the course', async () => {
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'courses'
+    ? Promise.resolve({ kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt,
+      courses: snapshot.courses.map(course => ({ ...course,
+        href: `https://tronclass.pu.edu.tw/course/${course.id}/content`, scheduleText: '週三 10:00 主顧 301' })),
+      errors: [], partial: false })
+    : defaultRequest(path, context, input));
+  const view = render(<TronClassWorkspaceScreen />);
+  expect(await view.findByText(/週三 10:00 主顧 301/)).toBeTruthy();
+  expect(actions('courses')).toEqual([{ action: 'courses', revision, includeSchedule: true }]);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  returnToCourses(view);
+  expect(view.getByText(/週三 10:00 主顧 301/)).toBeTruthy();
+});
+
 it('blocks the workspace before contacting the BFF and returns to the previous screen', async () => {
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const goBack = jest.fn();
@@ -1052,7 +1068,7 @@ it('aborts native login, verifies the binding before retry, and ignores the old 
   await act(async () => finishSecond(connection));
   expect(await view.findByText('已連接 同學 A')).toBeTruthy();
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-  expect(actions('courses')).toEqual([{ action: 'courses', revision }]);
+  expect(actions('courses')).toEqual([{ action: 'courses', revision, includeSchedule: true }]);
   expect(actions('sync')).toHaveLength(0);
 });
 
@@ -1299,7 +1315,7 @@ it.each(['student-a', 'student-b'])(
     expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
     await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-    expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision }]);
+    expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision, includeSchedule: true }]);
     expect(actions('connect')).toHaveLength(1);
   },
 );
@@ -1398,7 +1414,7 @@ it.each(['route-only', 'foreground-before-focus', 'focus-before-foreground'] as 
   expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-  expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision }]);
+  expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision, includeSchedule: true }]);
   view.unmount();
   expect(removeBlur).toHaveBeenCalledTimes(1);
   expect(removeFocus).toHaveBeenCalledTimes(1);

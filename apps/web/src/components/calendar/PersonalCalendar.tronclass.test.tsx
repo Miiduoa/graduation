@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { PersonalCalendar } from './PersonalCalendar';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -94,6 +95,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   clearTronClassSnapshotContinuity();
+});
+
+it('displays homework dates automatically for an enabled, connected TronClass workspace', async () => {
+  render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
+  expect(await screen.findByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(state.sync).toHaveBeenCalledTimes(1);
 });
 
 it('requires an explicit school read and never treats an unread school source as an empty calendar', async () => {

@@ -6,6 +6,8 @@ import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
+import { TronClassCourseList } from '@/components/timetable/TronClassTimetable';
 import styles from './TodaySchoolCoursework.module.css';
 
 type Props = TronClassCourseworkOptions;
@@ -28,9 +30,13 @@ export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInva
 function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
   accountId: string; context: string; onSessionInvalidated?: () => void;
 }) {
-  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated });
+  const automaticallyRead = useTronClassConnectEnabled();
+  const { view, load } = useTronClassCoursework({ session: { accountId, context }, automaticallyRead, schoolId: 'pu', onSessionInvalidated });
+  if (view.phase === 'disabled') return null;
   const busy = view.phase === 'checking' || view.phase === 'reading';
-  return (
+  return (<>
+    {automaticallyRead && view.connection?.revision &&
+      <TronClassCourseList key={view.connection.revision} accountId={accountId} context={context} revision={view.connection.revision} />}
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
         <h2>靜宜玩課雲待辦</h2>
@@ -51,12 +57,12 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
           <button className={styles.button} type="button" disabled={busy} onClick={() => void load(true)}>
             {view.phase === 'reading' ? '正在讀取校方待辦…' : view.snapshot ? '重新讀取校方待辦' : '讀取校方待辦'}
           </button>
-          {!view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
+          {!automaticallyRead && !view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
         </div>
       ) : null}
       {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} />}
     </section>
-  );
+  </>);
 }
 
 function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {

@@ -59,7 +59,7 @@ type Port<U extends SchoolSessionUser> = {
 
 const REVISION = /^[a-f0-9]{32}$/;
 const AUTO_RECHECK_MS = 60_000;
-const SESSION_RENEW_MS = 10 * 60_000;
+const GRANT_RECHECK_MS = 10 * 60_000;
 // A display receipt stays in memory for at most ten minutes and never outlives
 // its binding. Expiration clears the notice too; it does not trigger a retry.
 const ACCOUNT_VERIFICATION_LIFETIME_MS = 10 * 60_000;
@@ -249,26 +249,31 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
         const connection = await scope.status(controller.signal);
         if (!current()) return;
         const revision = connection.revision;
-        // LMS cookies and a verified campus identity have separate lifetimes.
-        // Retention can remove an expired binding; only the live server-owned
-        // grant mirror distinguishes that from a deliberate unlink.
-        if (!connection.account || !revision || !REVISION.test(revision) || !connection.connected ||
-          (connection.expiresAt !== null && !(Date.parse(connection.expiresAt) > Date.now()))) {
-          const retained = await this.retainExisting(scope, connection.account ? revision : null, current);
-          if (!current()) return;
-          if (retained) {
-            this.port.changed({ status: 'ready', message: '' });
-          } else {
-            await this.clearDerived(current);
-            if (current()) this.port.changed({ status: 'idle', message: '' });
-          }
-          return;
-        }
-        if (this.accepted?.key === scope.key && this.accepted.revision === revision &&
-          this.port.currentUser() === this.accepted.user && Date.now() - this.accepted.at < SESSION_RENEW_MS) {
+        const activeBinding = !!connection.account && !!revision && REVISION.test(revision) && connection.connected &&
+          (connection.expiresAt === null || Date.parse(connection.expiresAt) > Date.now());
+        if (activeBinding && this.accepted?.key === scope.key && this.accepted.revision === revision &&
+          this.port.currentUser() === this.accepted.user && this.accepted.expiresAt > Date.now() &&
+          Date.now() - this.accepted.at < GRANT_RECHECK_MS) {
           hide(this.accepted.user.uid, false);
           this.scheduleExpiry(this.accepted.expiresAt);
           this.port.changed({ status: 'ready', message: '' });
+          return;
+        }
+        // A valid campus grant already proves identity. Reopening the app or a new tab
+        // needs the current server mirror, not another request to the school for the same profile.
+        const retained = await this.retainExisting(scope, connection.account ? revision : null, current)
+          .catch(error => {
+            if (!activeBinding) throw error;
+            return false; // The authoritative exchange can still recover a failed mirror read.
+          });
+        if (!current()) return;
+        if (retained) {
+          this.port.changed({ status: 'ready', message: '' });
+          return;
+        }
+        if (!activeBinding) {
+          await this.clearDerived(current);
+          if (current()) this.port.changed({ status: 'idle', message: '' });
           return;
         }
         const bindingExpiresAt = Date.parse(connection.expiresAt ?? '');
@@ -400,8 +405,9 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
       !Number.isSafeInteger(Number(claims.schoolIdentityExpiresAt)) || Number(claims.schoolIdentityExpiresAt) <= Date.now()) return false;
     if (!await this.port.verifyExisting(user) || !current() || this.port.currentUser() !== user) return false;
     const expiresAt = Number(claims.schoolIdentityExpiresAt);
+    if (expiresAt <= Date.now()) return false;
     admittedUsers.set(user, scope.key);
-    this.accepted = { key: scope.key, revision: claims.bindingRevision, at: 0, expiresAt, user };
+    this.accepted = { key: scope.key, revision: claims.bindingRevision, at: Date.now(), expiresAt, user };
     hide(user.uid, false);
     this.scheduleExpiry(expiresAt);
     return true;

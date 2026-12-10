@@ -103,6 +103,13 @@ async function requestSchoolSignInOptions(schoolId: string): Promise<unknown> {
   }
 }
 
+/** TronClass platform sign-in is independent from the legacy student-ID provider. */
+export async function isCampusAccountLoginAvailable(): Promise<boolean> {
+  const options = await requestSchoolSignInOptions(PROVIDENCE_UNIVERSITY_SCHOOL_ID);
+  return !!options && typeof options === 'object' && 'campusAccountLogin' in options &&
+    options.campusAccountLogin === true;
+}
+
 export async function loadSchoolLoginProviderKinds(
   schoolId = PROVIDENCE_UNIVERSITY_SCHOOL_ID,
   { recheckUnavailable = false }: { recheckUnavailable?: boolean } = {},

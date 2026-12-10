@@ -93,7 +93,7 @@ it('hides the nuni TronClass workspace from guests and lists it when the connect
   const service = searchCampusServices('連接 TronClass', 'all', false, true).find(
     (item) => item.href === '/tronclass',
   );
-  expect(service?.name).toBe('連接 TronClass');
+  expect(service?.name).toBe('玩課雲課程');
   expect(service?.access).toBe('platform');
   expect(service?.category).toBe('study');
   expect(service?.parentHref).toBe('/classroom');

@@ -67,7 +67,7 @@ function rethrowSession(error: unknown): void {
   if (classifySchoolReadError(error) === 'session') throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
 }
 
-function parseCourses(raw: unknown): TronClassCourseSummary[] {
+function parseCourses(raw: unknown, includeSchedule: boolean): TronClassCourseSummary[] {
   if (!Array.isArray(raw) || raw.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
   const seen = new Set<number>();
   return raw.map((value) => {
@@ -77,8 +77,10 @@ function parseCourses(raw: unknown): TronClassCourseSummary[] {
     if (!id || !name || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
     seen.add(id);
     const semester = record(row.semester);
+    const scheduleText = includeSchedule ? text(row.classroom_schedule) : '';
     const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
     return {
+      ...(scheduleText ? { scheduleText } : {}),
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
@@ -277,7 +279,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
   const source = dependencies.source ?? tronClassLmsReadonlySource;
   const now = dependencies.now ?? Date.now;
   return async <T>(ownerKey: string, readResult: (context: CourseReadContext) => Promise<T>,
-    signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string): Promise<T> => {
+    signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string, includeSchedule = false): Promise<T> => {
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
     let failure: NuniError | undefined;
@@ -327,11 +329,11 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
         const check = () => checkBinding(binding.revision);
         await check();
-        const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)));
+        const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)), includeSchedule);
         const errors: TronClassCourseIndexError[] = [];
         await check();
         try {
-          const upcoming = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'upcoming' }, readOptions)));
+          const upcoming = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'upcoming' }, readOptions)), includeSchedule);
           const seen = new Set(courses.map((item) => item.id));
           for (const item of upcoming) if (!seen.has(item.id)) { seen.add(item.id); courses.push(item); }
         } catch (error) {
@@ -366,11 +368,11 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
 /** Read only the verified owner's course picker; never starts a homework request. */
 export function createTronClassCourseIndexReader(dependencies: TronClassReaderDependencies = {}) {
   const operation = createTronClassCourseOperation(dependencies);
-  return (ownerKey: string, signal?: AbortSignal, revision?: string): Promise<TronClassCourseIndex> =>
+  return (ownerKey: string, signal?: AbortSignal, revision?: string, includeSchedule = false): Promise<TronClassCourseIndex> =>
     operation(ownerKey, async ({ binding, courses, errors, now }) => ({
       kind: 'course-index' as const, revision: binding.revision,
       fetchedAt: new Date(now()).toISOString(), courses, errors, partial: errors.length > 0,
-    }), signal, undefined, revision);
+    }), signal, undefined, revision, includeSchedule);
 }
 
 export type TronClassSnapshotReadOptions = {

@@ -426,6 +426,15 @@ describe('TronClass account isolation and course reads', () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it('offers a guest direct campus sign-in for the student card without a platform session', () => {
+  state.platform.session = null;
+  render(<TronClassWorkspace fromStudentCard campusLoginAvailable />);
+  const login = screen.getByRole('link', { name: '使用 TronClass 登入 nuni' });
+  const href = new URL(login.getAttribute('href')!, 'https://campus.local');
+  expect(href.pathname).toBe('/auth/platform/campus');
+  expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu&from=student-card');
+});
+
 it('preserves the student card destination through a platform sign-in', () => {
   state.platform.session = null;
   render(<TronClassWorkspace fromStudentCard />);

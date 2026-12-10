@@ -243,7 +243,7 @@ export default function ProfilePage() {
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const services: PersonalService[] = [
     { href: '/timetable', label: '我的課表' },
-    ...(tronClassConnectEnabled ? [{ href: '/tronclass', label: '連接 TronClass' }] : []),
+    ...(tronClassConnectEnabled ? [{ href: '/tronclass', label: '玩課雲課程' }] : []),
     { href: '/events?saved=1', label: '收藏的活動' },
     ...(hasSchoolAccount ? [
       { href: '/community/me', label: '我的社群頁' },

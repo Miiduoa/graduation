@@ -444,7 +444,7 @@ it('offers Google users their actual services without sending them to school-onl
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
   render(<ProfilePage />);
   const services = screen.getByRole('region', { name: '常用入口' });
-  expect(within(services).queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(within(services).queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(within(services).getByRole('link', { name: /課堂成績與回饋/ }).getAttribute('href')).toBe('/grades?tab=feedback');
   expect(within(services).getByRole('link', { name: /匯入成績/ }).getAttribute('href')).toBe('/import?kind=grades');
   expect(screen.queryByRole('link', { name: /我的社群頁/ })).toBeNull();
@@ -466,7 +466,7 @@ it('hides the TronClass connect entry when the workspace is off', () => {
       <ProfilePage />
     </TronClassConnectProvider>,
   );
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
 });
 
 it('shows the TronClass connect entry for an eligible student', () => {
@@ -478,7 +478,7 @@ it('shows the TronClass connect entry for an eligible student', () => {
     </TronClassConnectProvider>,
   );
   const services = screen.getByRole('region', { name: '常用入口' });
-  expect(within(services).getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+  expect(within(services).getByRole('link', { name: '玩課雲課程' }).getAttribute('href')).toBe(
     '/tronclass',
   );
 });
@@ -488,7 +488,7 @@ it('lets visitors use personal tools and appearance before choosing the unified 
   render(<ProfilePage />);
   expect(screen.getByRole('link', { name: '登入帳號' }).getAttribute('href')).toBe('/login?returnUrl=%2Fprofile');
   expect(screen.getByRole('link', { name: /我的課表/ }).getAttribute('href')).toBe('/timetable');
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(screen.getByRole('link', { name: /外觀與閱讀/ }).getAttribute('href')).toBe('/settings?section=appearance');
   expect(screen.queryByRole('link', { name: /^助理權限$/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /平台服務權限/ })).toBeNull();

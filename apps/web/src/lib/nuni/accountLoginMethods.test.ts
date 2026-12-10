@@ -76,6 +76,20 @@ function privateRead(response: Response) {
 }
 
 describe('account login method contract', () => {
+  it('accepts a canonical campus login method without inferring a school role', () => {
+    const campus = { ...inventory, currentMethod: 'tronclass', methods: ['tronclass'] };
+    expect(
+      parseAccountLoginMethods({ ...campus, schoolRole: 'teacher', verifiedStudent: true }),
+    ).toEqual(campus);
+    expect(
+      parseAccountLoginMethods({
+        ...campus,
+        methods: ['tronclass', 'apple', 'google'],
+        googleLink: 'linked',
+      }).methods,
+    ).toEqual(['google', 'apple', 'tronclass']);
+  });
+
   it('projects only supported public fields, without provider identity material', () => {
     expect(
       parseAccountLoginMethods({
@@ -103,6 +117,9 @@ describe('account login method contract', () => {
     { ...inventory, methods: [] },
     { ...inventory, methods: ['apple', 'apple'] },
     { ...inventory, methods: ['apple', 'school'] },
+    { ...inventory, currentMethod: 'tronclass' },
+    { ...inventory, currentMethod: 'tronclass', methods: ['tronclass', 'tronclass'] },
+    { ...inventory, currentMethod: 'tronclass', methods: ['tronclass'], googleLink: 'linked' },
     { ...inventory, methods: ['apple', 'google', 'apple'] },
     { ...inventory, googleLink: true },
     { ...inventory, googleLink: 'linked' },

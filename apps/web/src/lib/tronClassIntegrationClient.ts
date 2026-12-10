@@ -471,7 +471,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
       }, signal),
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
-    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
+    courses: (signal?: AbortSignal, revision?: string, includeSchedule = false) =>
+      request<TronClassCourseIndex>('courses', { revision, ...(includeSchedule ? { includeSchedule: true } : {}) }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
       request<TronClassSnapshot>('sync', { courseId, revision }, signal),
     async downloadMaterial(input: {

@@ -330,7 +330,10 @@ it('keeps the guest account URL, campus query and hash through Google sign-in', 
   expect(form.method).toBe('post');
   expect(new URL(form.action).pathname).toBe('/auth/platform/start');
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(destination);
-  expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
+  expect(mocks.request.mock.calls).toEqual([
+    ['sign-in-options'],
+    ['sign-in-options', undefined, undefined, undefined, { scope: 'school', schoolId: 'pu' }],
+  ]);
   expect(screen.queryByRole('region', { name: '學校資格' })).toBeNull();
   act(() => {
     window.history.replaceState({}, '', '/classroom/account?campus=tw-pu#application');
@@ -375,7 +378,10 @@ it.each(['error', 'pendingLogout'] as const)(
     mocks.loading = false;
     view.rerender(<ClassroomAccountPage />);
     await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
-    expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
+    expect(mocks.request.mock.calls).toEqual([
+    ['sign-in-options'],
+    ['sign-in-options', undefined, undefined, undefined, { scope: 'school', schoolId: 'pu' }],
+  ]);
   },
 );
 

@@ -64,7 +64,8 @@ function verifiedStudentKey(connection: TronClassConnection | null): string | nu
     /^[a-f0-9]{64}$/.test(connection.studentKey) ? connection.studentKey : null;
 }
 
-export function TronClassWorkspace({ googleManagementEnabled = false, fromStudentCard = false }: {
+export function TronClassWorkspace({ googleManagementEnabled = false, fromStudentCard = false, campusLoginAvailable = false }: {
+  campusLoginAvailable?: boolean;
   googleManagementEnabled?: boolean;
   fromStudentCard?: boolean;
 }) {
@@ -138,11 +139,11 @@ export function TronClassWorkspace({ googleManagementEnabled = false, fromStuden
                 <p>
                   {platform?.pendingLogout
                     ? '請先完成登出，再登入要連接課程的帳號。'
-                    : platform?.error || '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
+                    : platform?.error || (campusLoginAvailable ? '使用靜宜玩課雲帳號登入。' : '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。')}
                 </p>
                 <div className={styles.actions}>
-                  <Link className="btn primary" href={`/classroom/login?returnUrl=${encodeURIComponent(workspaceHref)}`}>
-                    登入 nuni
+                  <Link className="btn primary" href={`${campusLoginAvailable ? '/auth/platform/campus' : '/classroom/login'}?returnUrl=${encodeURIComponent(workspaceHref)}`}>
+                    {campusLoginAvailable ? '使用 TronClass 登入 nuni' : '登入 nuni'}
                   </Link>
                   {platform?.error && (
                     <button className="btn" onClick={() => void platform.refresh()}>

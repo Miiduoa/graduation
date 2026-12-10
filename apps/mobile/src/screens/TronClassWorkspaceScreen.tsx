@@ -353,7 +353,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setIndexLoading(true);
     setIndexError('');
     try {
-      const data = await client.courses(value.revision);
+      const data = await client.courses(value.revision, true);
       if (matches() && directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
         setCourseIndex(data);
@@ -393,8 +393,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           acceptedDirectorySequence.current = directoryOrder;
           const errors = value.errors.filter((issue) => issue.area === 'courses' && issue.courseId === null)
             .map((issue) => ({ courseId: null, area: 'courses' as const, message: issue.message }));
-          setCourseIndex({ kind: 'course-index', revision: value.revision, fetchedAt: value.fetchedAt,
-            courses: value.courses, errors, partial: errors.length > 0 });
+          setCourseIndex(previous => {
+            const schedules = new Map(previous?.revision === value.revision
+              ? previous.courses.map(course => [course.id, course.scheduleText] as const) : []);
+            return { kind: 'course-index', revision: value.revision, fetchedAt: value.fetchedAt,
+              courses: value.courses.map(course => ({ ...course, scheduleText: schedules.get(course.id) })),
+              errors, partial: errors.length > 0 };
+          });
           setIndexError('');
         }
       }
@@ -818,7 +823,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     <AIScreen keyboardShouldPersistTaps="handled">
       <AIHero
         title="TronClass 課務"
-        subtitle="獨立連接靜宜大學帳號，在 App 查看課程、整理與核對作業。"
+        subtitle="查看靜宜玩課雲的課程、作業、公告與教材。"
       />
       <AICard
         title={
@@ -837,8 +842,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           </Text>
         ) : null}
         <Text style={copy}>
-          校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
-          並在離頁時清除。連接不會改變你的 nuni 身分。
+          文字草稿會保留在本頁。附件會暫存於 App，離開此頁時清除。
         </Text>
         {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
           <>
@@ -847,7 +851,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                 ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
                 : '這筆連接會儲存在目前登入 App 的帳號。下次請用同一個帳號和登入方式。'}
             </Text>
-            <Text style={copy}>連接後先讀取你的課程清單，再由你選擇要查看的課務。</Text>
+            <Text style={copy}>密碼僅用於本次驗證。驗證成功後會自動顯示你的課程。</Text>
             <TextInput
               accessibilityLabel="TronClass 帳號"
               value={account}
@@ -1032,7 +1036,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               <AIRow
                 key={course.id}
                 title={tronClassCourseLabel(course)}
-                subtitle={[tronClassCourseMeta(course), tronClassCourseStatusLabel(course.status)]
+                subtitle={[course.scheduleText, tronClassCourseMeta(course), tronClassCourseStatusLabel(course.status)]
                   .filter(Boolean).join(' · ')}
                 onPress={() => void selectCourse(course.id)}
               />

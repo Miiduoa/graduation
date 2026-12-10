@@ -29,7 +29,7 @@ import { NuniSignIn } from '@/components/NuniSignIn';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
-import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
 import { useMinuteClock } from '@/lib/useMinuteClock';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -55,9 +55,7 @@ import { ClassroomSessions } from '@/features/platform/ClassroomSessions';
 import { CourseUnitSelect } from './CourseUnitSelect';
 import { selectCourseUnit } from './courseOutline';
 import styles from './NuniApp.module.css';
-import studyStyles from './StudyWorkspace.module.css';
 import workspaceStyles from './CourseWorkspace.module.css';
-import { CampusIcon } from '@/components/CampusIcon';
 import { useCoursePanel, type CoursePanel } from './useCoursePanel';
 import {
   assignmentReferenceTiming,
@@ -103,7 +101,7 @@ function ClassroomSignIn() {
     <CourseSignInPrompt
       headingLevel={1}
       title="登入後查看你的課程"
-      description="用 Google 帳號登入，就能加入課程、查看教材與繳交作業。"
+      description="登入後可查看玩課雲課表、加入 nuni 課程與繳交作業。"
       action={
         <LoginLink
           className="btn primary"
@@ -653,36 +651,6 @@ function AccountMembershipEntry({
   ) : null;
 }
 
-function TronClassEntry({ context }: { context: string }) {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
-      () => { if (!controller.signal.aborted) setVisible(true); },
-      (reason: unknown) => {
-        if (controller.signal.aborted) return;
-        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
-      },
-    );
-    return () => controller.abort();
-  }, [context]);
-
-  // Rendered last in the course list's side column, so its late arrival
-  // never moves the courses or the panels above it.
-  if (!visible) return null;
-  return (
-    <section className={studyStyles.sidePanel}>
-      <div className={studyStyles.sideTitle}>
-        <CampusIcon name="course" size={20} />
-        <h2>連接靜宜大學的玩課雲課程</h2>
-      </div>
-      <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass">
-        連接 TronClass <span aria-hidden="true">→</span>
-      </Link>
-    </section>
-  );
-}
-
 function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const pathname = usePathname() || '/';
   const campusSearch = useCampusNavigationSearch(useSearchParams());
@@ -733,7 +701,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     content = (
       <WorkspaceList
         key={session.context}
-        sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
+        sidebarFooter={<TronClassTimetable />}
       />
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;

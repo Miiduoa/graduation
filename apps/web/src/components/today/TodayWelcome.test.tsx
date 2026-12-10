@@ -151,7 +151,7 @@ it('gives a signed-in account a course entry without asking it to sign in again'
   expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom?campus=ntu',
   );
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看玩課雲課程' })).toBeNull();
   rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
 });
@@ -162,7 +162,7 @@ it('hides the TronClass connect entry when the workspace is off', () => {
       <TodayWelcome unsigned={false} needsCourse importHref={importHref} timetableHref={timetableHref} />
     </TronClassConnectProvider>,
   );
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看玩課雲課程' })).toBeNull();
 });
 
 it('shows the TronClass connect entry for an eligible student', () => {
@@ -171,7 +171,7 @@ it('shows the TronClass connect entry for an eligible student', () => {
       <TodayWelcome unsigned={false} needsCourse importHref={importHref} timetableHref={timetableHref} />
     </TronClassConnectProvider>,
   );
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '查看玩課雲課程' }).getAttribute('href')).toBe(
     '/tronclass?campus=ntu',
   );
 });

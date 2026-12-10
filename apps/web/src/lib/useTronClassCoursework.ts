@@ -18,6 +18,7 @@ export type TronClassCourseworkOptions = {
   session: { accountId: string; context: string } | null;
   schoolId: string | null;
   paused?: boolean;
+  automaticallyRead?: boolean;
   onSessionInvalidated?: () => void;
 };
 
@@ -52,11 +53,10 @@ function checkedSnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
 }
 
 /**
- * One read lifecycle for home and calendar. Only a freshly checked platform
- * binding can restore dated all-course data. External school reads remain an
- * explicit user action; this hook never grants submission or agent permissions.
+ * Verify the platform binding before reading or restoring dated coursework.
+ * Connected workspaces can load automatically on first view and reuse a fresh snapshot.
  */
-export function useTronClassCoursework({ session, schoolId, paused, onSessionInvalidated }: TronClassCourseworkOptions) {
+export function useTronClassCoursework({ session, schoolId, paused, automaticallyRead = false, onSessionInvalidated }: TronClassCourseworkOptions) {
   const accountId = session?.accountId ?? null;
   const context = session?.context ?? null;
   const enabled = !!accountId && !!context && schoolId === 'pu' && !paused;
@@ -79,6 +79,8 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
   const knownRevision = useRef<string | null>(null);
   // A local status read only checks the binding's lifetime, not the upstream cookie.
   const rejectedRevision = useRef<string | null>(null);
+  const autoRead = useRef(automaticallyRead);
+  useLayoutEffect(() => { autoRead.current = automaticallyRead; }, [automaticallyRead]);
   const invalidated = useRef(onSessionInvalidated);
   useLayoutEffect(() => { invalidated.current = onSessionInvalidated; }, [onSessionInvalidated]);
   const publish = useCallback((next: TronClassCourseworkView) => {
@@ -108,7 +110,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     if (!client || !snapshotScope || activeScope.current !== snapshotScope || !mounted.current || request.current ||
       document.visibilityState === 'hidden') return;
     const previous = currentView.current;
-    const expectedRevision = read ? previous.connection?.revision : null;
+    let expectedRevision = read ? previous.connection?.revision : null;
     if (read && (!expectedRevision || previous.phase !== 'ready')) return;
     const controller = new AbortController();
     request.current = controller;
@@ -119,6 +121,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     // Do not expose it or let its timer abort a fresh binding verification.
     let connection: TronClassConnection | null = null;
     let bindingVerified = false;
+    let readingCoursework = read;
     publish({ ...initialView, phase: read ? 'reading' : 'checking' });
     try {
       connection = await client.status(controller.signal);
@@ -140,7 +143,11 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       const remembered = readTronClassSnapshot(snapshotScope, connection);
       const verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
       bindingVerified = true;
-      if (!read || changed || expectedRevision !== connection.revision) {
+      if (!read && autoRead.current && !verifiedSnapshot && !changed) {
+        expectedRevision = connection.revision;
+        readingCoursework = true;
+      }
+      if (!readingCoursework || changed || expectedRevision !== connection.revision) {
         publish({ ...initialView, phase: 'ready', connection, snapshot: verifiedSnapshot,
           message: changed ? '連接的學校帳號已變更，請確認帳號後重新讀取校方待辦。'
             : verifiedSnapshot ? '顯示上次讀取的課務，可重新讀取以更新。' : '' });
@@ -168,7 +175,10 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     } catch (error) {
       if (!active()) return;
       const code = error instanceof TronClassRequestError ? error.code : '';
-      if (code === 'TRONCLASS_RECONNECT_REQUIRED') {
+      if (code === 'TRONCLASS_DISABLED') {
+        invalidateTronClassSnapshot(snapshotScope);
+        publish(disabledView);
+      } else if (code === 'TRONCLASS_RECONNECT_REQUIRED') {
         invalidateTronClassSnapshot(snapshotScope);
         rejectedRevision.current = connection?.revision ?? knownRevision.current;
         publish({ ...initialView, phase: 'disconnected', reconnect: true, message: '校方登入已失效，請重新連接玩課雲。' });
@@ -184,7 +194,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       } else if (code === 'TRONCLASS_SOURCE_MISMATCH') {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: tronClassErrorMessage(error) });
-      } else if (read && bindingVerified && connection && expired(connection)) {
+      } else if (readingCoursework && bindingVerified && connection && expired(connection)) {
         // A delayed network failure can arrive before the expiry timer runs.
         invalidateTronClassSnapshot(snapshotScope);
         rejectedRevision.current = connection.revision;
@@ -196,7 +206,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         let fallback: TronClassSnapshot | null = null;
         // A sibling may have published its first snapshot while this read was
         // in flight. Only a successful status check permits restoring it.
-        if (read && connection && bindingVerified) {
+        if (readingCoursework && connection && bindingVerified) {
           const remembered = readTronClassSnapshot(snapshotScope, connection);
           if (remembered) {
             try {
@@ -208,7 +218,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         }
         // A failed status request leaves only the previous connection object.
         // Do not present it as verified or offer an upstream read until retry.
-        const verifiedRead = read && bindingVerified && connection?.connected;
+        const verifiedRead = readingCoursework && bindingVerified && connection?.connected;
         publish({ ...initialView, phase: verifiedRead ? 'ready' : 'error',
           connection: verifiedRead ? connection : null, snapshot: fallback,
           message: `${tronClassErrorMessage(error)}${fallback ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
@@ -260,7 +270,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       window.removeEventListener('pageshow', recheck);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [load, publish, snapshotScope]);
+  }, [automaticallyRead, load, publish, snapshotScope]);
   // A page left open must not keep displaying a snapshot after the shared
   // cache expires or another mounted consumer invalidates/replaces it.
   const displayedSnapshot = view.snapshot;

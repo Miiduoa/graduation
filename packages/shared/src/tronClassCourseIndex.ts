@@ -5,6 +5,7 @@ export type TronClassCourseSummary = {
   code: string;
   teachers: string[];
   semester: string | null;
+  scheduleText?: string;
   status: string;
   href: string;
 };
@@ -44,10 +45,11 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
   const courses: TronClassCourseSummary[] = [];
   const seen = new Set<number>();
   for (const row of value.courses) {
-    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'status', 'href']) ||
+    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'status', 'href']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
       !text(row.name, 300) || !row.name.trim() || !text(row.code, 100) ||
       !Array.isArray(row.teachers) || row.teachers.length > 30 ||
+      (row.scheduleText !== undefined && !text(row.scheduleText, 300)) ||
       !(row.semester === null || text(row.semester, 100)) || !text(row.status, 40) ||
       row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
     const teachers: string[] = [];
@@ -56,8 +58,12 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       teachers.push(name);
     }
     seen.add(row.id);
-    courses.push({ id: row.id, name: row.name, code: row.code, teachers,
-      semester: typeof row.semester === 'string' ? row.semester : null, status: row.status, href: row.href });
+    courses.push({
+      id: row.id, name: row.name, code: row.code, teachers,
+      semester: typeof row.semester === 'string' ? row.semester : null,
+      ...(typeof row.scheduleText === 'string' ? { scheduleText: row.scheduleText } : {}),
+      status: row.status, href: row.href,
+    });
   }
   const errors: TronClassCourseIndexError[] = [];
   for (const error of value.errors) {
