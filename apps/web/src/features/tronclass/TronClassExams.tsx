@@ -144,26 +144,36 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
           {needle ? '沒有符合搜尋條件的測驗。' : '這門課目前沒有測驗。'}
         </p>}
         <ul className={styles.list} aria-label="測驗清單">
-          {exams.map((item) => (
-            <li className={styles.homeworkRow} key={item.id}>
-              <div className={styles.itemContent}>
-                <p className={styles.eyebrow}>{tronClassExamKindLabel(item)}</p>
-                <h3>{item.title}</h3>
-                <p className={styles.muted}>{period(item)}</p>
-                {canShowPersonalResults && <p className={styles.muted}>{tronClassExamResultLabel(item)}</p>}
-              </div>
-              <div className={styles.rowActions}>
-                <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>
-                {schoolLinksDisabled ? (
-                  <span className={styles.muted}>待重新讀取</span>
-                ) : (
-                  <SourceLink href={item.href}>
-                    {canAnswer && item.window === 'open' && item.attempted !== true ? '到 TronClass 作答' : '在 TronClass 查看'}
-                  </SourceLink>
-                )}
-              </div>
-            </li>
-          ))}
+          {exams.map((item) => {
+            const answerOnSchool = canAnswer && item.window === 'open' && item.attempted !== true;
+            return (
+              <li className={styles.homeworkRow} key={item.id}>
+                <div className={styles.itemContent}>
+                  <p className={styles.eyebrow}>{tronClassExamKindLabel(item)}</p>
+                  <h3>{item.title}</h3>
+                  <p className={styles.muted}>{period(item)}</p>
+                  {canShowPersonalResults && <p className={styles.muted}>{tronClassExamResultLabel(item)}</p>}
+                </div>
+                <div className={styles.rowActions}>
+                  <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>
+                  {schoolLinksDisabled ? (
+                    <span className={styles.muted}>待重新讀取</span>
+                  ) : (
+                    <SourceLink
+                      href={item.href}
+                      label={
+                        answerOnSchool
+                          ? '到 TronClass 作答，nuni 不會代為開始或送出測驗'
+                          : undefined
+                      }
+                    >
+                      {answerOnSchool ? '到 TronClass 作答' : '在 TronClass 查看'}
+                    </SourceLink>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </>}
     </div>

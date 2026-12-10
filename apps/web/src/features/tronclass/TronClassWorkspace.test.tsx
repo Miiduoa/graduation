@@ -245,8 +245,11 @@ describe('TronClass course roles', () => {
       return defaultResponse(url, init);
     });
     render(<TronClassWorkspace />);
-    await screen.findByText('授課教師');
-    expect(screen.getByText('修課學生')).toBeTruthy();
+    const roles = await screen.findByRole('list', { name: '課程清單' });
+    expect(within(roles).getByRole('button', { name: /授課教師/ })).toBeTruthy();
+    expect(within(roles).getByRole('button', { name: /修課學生/ })).toBeTruthy();
+    expect(within(roles).queryByText('授課教師')).toBeNull();
+    expect(within(roles).queryByText('修課學生')).toBeNull();
     await readOverview();
     const teacherLink = await screen.findByRole('link', { name: '前往校方查看授課作業' });
     expect(teacherLink.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
@@ -2017,13 +2020,17 @@ describe('TronClass coursework continuity', () => {
     expect(screen.getByRole('option', { name: '資訊管理 · 115-2 · DB101' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('學期'), { target: { value: '115-2' } });
     expect(within(directory).getAllByRole('button')).toHaveLength(1);
-    expect(within(directory).getByText(/李老師/)).toBeTruthy();
+    expect(within(directory).getByRole('button', { name: /李老師/ })).toBeTruthy();
+    expect(within(directory).queryByText(/李老師/)).toBeNull();
+    expect(within(directory).getByRole('button', { name: /李老師/ }).textContent).toBe('資訊管理→');
     fireEvent.change(screen.getByLabelText('尋找課程'), { target: { value: '王老師' } });
     expect(within(directory).queryByRole('button')).toBeNull();
     expect(calls('sync')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '清除課程篩選' }));
-    fireEvent.click(within(directory).getByRole('button', { name: '開啟 資訊管理 · 115-1 · IM101' }));
+    fireEvent.click(within(directory).getByRole('button', { name: /^開啟 資訊管理 · 115-1 · IM101/ }));
     await screen.findByRole('heading', { name: homework.title });
+    expect(screen.getByText(/115-1 · IM101 · 王老師/)).toBeTruthy();
+    expect(screen.getByText('修課學生')).toBeTruthy();
     expect(screen.queryByRole('list', { name: '課程清單' })).toBeNull();
     expect(screen.queryByText('快速切換課程')).toBeNull();
     expect(screen.getByRole('button', { name: '重新讀取課程清單' }).textContent).toBe('重新讀取課程清單');
@@ -2051,7 +2058,7 @@ describe('TronClass coursework continuity', () => {
 
   it('keeps course content and its refresh visible while secondary navigation stays collapsed and keyboard accessible', async () => {
     render(<TronClassWorkspace />);
-    fireEvent.click(await screen.findByRole('button', { name: '開啟 資訊管理 · 115-1 · IM101' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^開啟 資訊管理 · 115-1 · IM101/ }));
     const work = await screen.findByRole('list', { name: '作業清單' });
     const switcher = screen.getByText('切換課程');
     const details = switcher.closest('details')!;
@@ -2096,7 +2103,7 @@ describe('TronClass coursework continuity', () => {
       ? Promise.resolve(json({ ...snapshot, homework: items.filter((item) => item.courseId === body(init).courseId) }))
       : defaultResponse(url, init));
     render(<TronClassWorkspace />);
-    fireEvent.click(await screen.findByRole('button', { name: '開啟 資訊管理 · 115-1 · IM101' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^開啟 資訊管理 · 115-1 · IM101/ }));
     const list = await screen.findByRole('list', { name: '作業清單' });
     const selector = screen.getByRole('combobox', { name: '作業狀態' }) as HTMLSelectElement;
     expect(within(selector).getAllByRole('option').map((option) => [

@@ -88,6 +88,18 @@ function workspaceAddress(target: TronClassCourseTarget | null) {
   return tronClassWorkspaceHref(target?.courseId, target?.homeworkId, target?.view);
 }
 
+function courseDirectoryAccessName(item: Parameters<typeof tronClassCourseLabel>[0] & {
+  courseRole?: Parameters<typeof tronClassCourseRoleLabel>[0];
+}): string {
+  const teachers = [...new Set(item.teachers.map((name) => name.trim()).filter(Boolean))].join('、');
+  return [
+    `開啟 ${tronClassCourseLabel(item)}`,
+    teachers,
+    tronClassCourseRoleLabel(item.courseRole),
+    tronClassCourseStatusLabel(item.status),
+  ].filter(Boolean).join(' · ');
+}
+
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
 const MAX_LOCAL_DRAFTS = 5;
 type HomeworkFilter = 'all' | TronClassCourseworkState;
@@ -1792,21 +1804,11 @@ function ConnectedWorkspace({
                       className={styles.courseCard}
                       disabled={submissionBusy}
                       onClick={() => selectCourse(String(item.id))}
-                      aria-label={`開啟 ${tronClassCourseLabel(item)}`}
+                      aria-label={courseDirectoryAccessName(item)}
                     >
                       <span className={styles.courseCardTop}>
                         <strong>{item.name}</strong>
-                        {tronClassCourseStatusLabel(item.status) && (
-                          <span className={styles.state}>
-                            {tronClassCourseStatusLabel(item.status)}
-                          </span>
-                        )}
-                      </span>
-                      <span className={styles.courseMeta}>
-                        {tronClassCourseMeta(item) || `課程 ${item.id}`}
-                      </span>
-                      <span className={styles.courseMeta}>
-                        {tronClassCourseRoleLabel(item.courseRole)}
+                        <span aria-hidden="true">→</span>
                       </span>
                     </button>
                   </li>
