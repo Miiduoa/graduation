@@ -21,7 +21,8 @@
 }
 /* The label stays the field's accessible name; the icon and placeholder
    carry the visible cue so the first service starts higher on phones. */
-.searchLabel {
+.searchLabel,
+.srOnly {
   position: absolute;
   width: 1px;
   height: 1px;

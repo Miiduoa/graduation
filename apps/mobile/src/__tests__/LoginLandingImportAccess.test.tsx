@@ -255,7 +255,10 @@ it.each(['Map', 'StudentCard'])(
 it('offers student card verification when the selected school has no official card service', async () => {
   mockSchool = { id: 'ntu', name: '國立臺灣大學' };
   const view = await landing();
-  expect(view.getByText('出示學生證，或核對對方的校園身分')).toBeTruthy();
+  expect(view.queryByText('出示學生證，或核對對方的校園身分')).toBeNull();
+  expect(view.getByTestId('public-StudentCard').props.accessibilityHint).toBe(
+    '出示學生證，或核對對方的校園身分',
+  );
   await fireEventAsync.press(view.getByTestId('public-StudentCard'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'StudentCard');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
@@ -306,7 +309,12 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
     expect(googleHeading.props.accessibilityLabel).toBe('Google 帳號');
     expect(view.getByLabelText('Google 帳號')).toBe(googleHeading);
     expect(view.getByText('Google 帳號')).toBeTruthy();
-    expect(view.getByText('網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。')).toBeTruthy();
+    expect(
+      view.queryByText('網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。'),
+    ).toBeNull();
+    expect(view.getByTestId('login-google-account').props.accessibilityHint).toBe(
+      '網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。',
+    );
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
   expect(safeNavigate).toHaveBeenCalledTimes(1);

@@ -1563,7 +1563,10 @@ test.each([
         row.kind === 'current' ? /資料庫管理.*現在是上課時段/ : /資料庫管理.*30 分鐘內開始上課/,
       ),
     ).toBeVisible();
-    expect(screen.getByText('依據這個帳號在本機儲存的課表')).toBeVisible();
+    expect(screen.queryByText('依據這個帳號在本機儲存的課表')).toBeNull();
+    expect(screen.getByText('nuni 課堂提醒').props.accessibilityHint).toBe(
+      '依據這個帳號在本機儲存的課表',
+    );
     const order = screen.root.findAll(() => true);
     expect(order.indexOf(entry)).toBeLessThan(
       order.indexOf(screen.getByLabelText('想交給 nuni 的事')),
