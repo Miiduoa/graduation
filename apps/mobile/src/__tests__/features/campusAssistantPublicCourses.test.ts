@@ -17,7 +17,7 @@ jest.mock('../../services/localLLMInference', () => ({
     getDownloadedModels: jest.fn(async () => []),
     generate: jest.fn(), loadModel: jest.fn(),
   },
-  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 jest.mock('../../services/onDeviceSchoolContext', () => ({
   collectOnDeviceSchoolContext: jest.fn(async ({ schoolId }: { schoolId: string }) => ({

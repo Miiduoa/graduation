@@ -73,7 +73,7 @@ jest.mock('../../services/localLLMInference', () => ({
     loadModel: jest.fn(),
     generate: jest.fn(),
   },
-  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 
 // The planner, exact-source bridge, slot reader, calendar executor and journal

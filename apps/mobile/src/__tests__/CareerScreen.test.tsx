@@ -135,7 +135,7 @@ test('school-session announcements cross from life to the registered Today stack
     navigate: jest.fn(),
     getState: () => ({ routeNames: ['CampusHome', 'Career'] }),
     getParent: () => ({
-      getState: () => ({ routeNames: ['Today', '學習', '校園', '訊息', '我的'] }),
+      getState: () => ({ routeNames: ['Today', '學習', '助理', '我的'] }),
     }),
   };
   const view = render(<CareerScreen navigation={navigation} />);

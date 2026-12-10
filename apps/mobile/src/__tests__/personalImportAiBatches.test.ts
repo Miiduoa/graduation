@@ -30,8 +30,8 @@ const resultFor = (prompt: string) => {
 beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-3b' });
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-3b');
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'llama-3.2-3b' });
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.2-3b');
   jest.mocked(localLLM.subscribe).mockReturnValue(jest.fn());
   jest.mocked(localLLM.generate).mockImplementation(async (request) => resultFor(request.messages[0].content));
 });
@@ -118,7 +118,7 @@ it('holds the native lock after cancelling a later batch and discards its late r
 
 it('never starts a batch after a model change invalidates the transaction', async () => {
   jest.mocked(localLLM.generate).mockImplementation(async (request) => {
-    jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-7b');
+    jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.1-8b');
     return resultFor(request.messages[0].content);
   });
   const result = await runMobilePersonalImportAi(source, options, new AbortController().signal);

@@ -360,7 +360,10 @@ export function CampusGameScreen() {
 
   const openCampusMap = () => {
     try {
-      navigation.getParent()?.navigate?.('校園', { screen: 'MapV2' });
+      navigation.getParent()?.navigate?.('助理', {
+        screen: '校園',
+        params: { screen: 'MapV2' },
+      });
     } catch {
       /* ignore */
     }
@@ -368,9 +371,12 @@ export function CampusGameScreen() {
 
   const openDmWithFriend = (uid: string) => {
     try {
-      navigation.getParent()?.navigate('訊息' as never, {
-        screen: 'Chat',
-        params: { peerId: uid },
+      navigation.getParent()?.navigate('我的' as never, {
+        screen: '訊息',
+        params: {
+          screen: 'Chat',
+          params: { peerId: uid },
+        },
       } as never);
     } catch {
       /* ignore */

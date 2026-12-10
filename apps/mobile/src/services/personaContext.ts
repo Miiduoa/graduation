@@ -517,7 +517,7 @@ export function getTodayTimeline(
   } else if (story.role === 'guest') {
     items.push(
       { id: 'browse', hhmm: '10:00', category: 'social', icon: 'globe-outline', title: '瀏覽公開公告', detail: '查看校園活動', link: { screen: '公告總覽' } },
-      { id: 'map', hhmm: '11:00', category: 'social', icon: 'map-outline', title: '查看校園地圖', detail: '了解校區動線', link: { screen: 'Map' } },
+      { id: 'map', hhmm: '11:00', category: 'social', icon: 'map-outline', title: '查看校園地圖', detail: '了解校區動線', link: { screen: 'MapV2' } },
       { id: 'food', hhmm: '12:00', category: 'food', icon: 'restaurant-outline', title: '查看餐廳菜單', detail: '逛靜園、至善', link: { screen: 'Cafeteria' } },
       { id: 'bus', hhmm: '14:00', category: 'bus', icon: 'bus-outline', title: '查校園公車', detail: '路線與發車時間', link: { screen: 'BusV2' } },
     );
