@@ -8,6 +8,7 @@ import {
   useContext,
   useCallback,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from 'react';
 import { onAuthStateChanged, User, signOut } from 'firebase/auth';
@@ -18,6 +19,8 @@ import { readLoginReturnParam, sanitizeInternalPath } from '@/lib/navigation';
 import { clearOwnedPuCampusSessions } from '@/lib/clearOwnedPuCampusSessions';
 import { ensureCampusStoryBinding } from '@/lib/campusStoryBinding';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { canReadSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending, readServerHiddenSchoolSessionUsers, readServerSchoolSessionPending, subscribeSchoolSessionVisibility } from '@campus/shared/src/tronClassSchoolSession';
+import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 
 interface AuthState {
   user: User | null;
@@ -34,9 +37,12 @@ const initialAuthState: AuthState = { user: null, loading: true, error: null };
 
 function createAuthStore(initialState: AuthState) {
   let state = initialState;
+  let initialized = !initialState.loading;
   const listeners = new Set<() => void>();
   return {
     getSnapshot: () => state,
+    getReadySnapshot: () => initialized,
+    getServerReadySnapshot: () => !initialState.loading,
     // Each delayed Suspense boundary must hydrate against the server's account-neutral state.
     getServerSnapshot: () => initialState,
     subscribe: (listener: () => void) => {
@@ -47,6 +53,7 @@ function createAuthStore(initialState: AuthState) {
     },
     setState: (next: AuthState | ((previous: AuthState) => AuthState)) => {
       state = typeof next === 'function' ? next(state) : next;
+      initialized ||= !state.loading;
       listeners.forEach((listener) => listener());
     },
   };
@@ -74,14 +81,20 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useAuth(): AuthContextType {
+export function useAuth(): AuthContextType & { authReady: boolean } {
   const context = useContext(AuthContext);
   if (!context) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   const { store, signOutUser, refreshUser } = context;
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  return { ...state, signOutUser, refreshUser };
+  const authReady = useSyncExternalStore(store.subscribe, store.getReadySnapshot, store.getServerReadySnapshot);
+  const hidden = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
+  const pending = useSyncExternalStore(subscribeSchoolSessionVisibility, readSchoolSessionPending, readServerSchoolSessionPending);
+  const scope = useContext(SchoolSessionOwnerContext);
+  if ((state.user && (hidden.includes(state.user.uid) || !canReadSchoolSession(state.user, scope))) || (!state.user && pending))
+    return { ...state, user: null, loading: true, authReady, signOutUser, refreshUser };
+  return { ...state, authReady, signOutUser, refreshUser };
 }
 
 interface AuthProviderProps {
@@ -98,6 +111,7 @@ async function clearTeachingSession() {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [store] = useState(() => createAuthStore(initialAuthState));
   const { setState } = store;
+  const identityGeneration = useRef(0);
 
   useEffect(() => {
     const auth = getAuth();
@@ -112,7 +126,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
     let previousUid: string | null | undefined;
     const unsubscribe = onAuthStateChanged(
       auth,
-      (user) => {
+      async (user) => {
+        const run = ++identityGeneration.current;
+        if (user) {
+          if (store.getSnapshot().user !== user) setState({ user: null, loading: true, error: null });
+          const preparation = prepareSchoolSessionUser(user, () => run === identityGeneration.current && auth.currentUser === user);
+          if (preparation) {
+            await preparation;
+            if (run !== identityGeneration.current || auth.currentUser !== user) return;
+          }
+        }
         const uid = user?.uid ?? null;
         if (previousUid !== uid) {
           // Initial restoration is not an account change and may run after the
@@ -128,6 +151,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (user) void ensureCampusStoryBinding();
       },
       (error) => {
+        ++identityGeneration.current;
         console.error('Auth state change error:', error);
         clearTronClassSnapshotContinuity();
         void clearTeachingSession().catch(() =>
@@ -138,10 +162,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     );
 
     return () => {
+      ++identityGeneration.current;
       unsubscribe();
       clearTronClassSnapshotContinuity();
     };
-  }, [setState]);
+  }, [setState, store]);
 
   const signOutUser = useCallback(async () => {
     const auth = getAuth();
@@ -162,13 +187,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const refreshUser = useCallback(async () => {
     const auth = getAuth();
-    if (!auth?.currentUser) return;
+    const user = auth?.currentUser;
+    if (!auth || !user) return;
+    const run = identityGeneration.current;
+    const current = () => run === identityGeneration.current && auth.currentUser === user;
 
     try {
-      await auth.currentUser.reload();
+      await user.reload();
+      if (!current()) return;
+      await prepareSchoolSessionUser(user, current);
+      if (!current()) return;
       setState((prev) => ({
         ...prev,
-        user: auth.currentUser,
+        user,
       }));
     } catch (error) {
       console.error('Refresh user error:', error);

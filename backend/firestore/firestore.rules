@@ -2,21 +2,89 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function hasTronClassSchoolClaims() {
+      return request.auth.token.keys().hasAny([
+        'schoolIdentitySource', 'tronClassOwnerKey', 'tronClassGrantId',
+        'bindingRevision', 'schoolIdentityExpiresAt'
+      ]);
+    }
+
+    function validTronClassSchoolClaims() {
+      let token = request.auth.token;
+      // Mandatory fields use direct access: absent/wrong-type fields deny the
+      // request without spending the rules expression budget on fallback maps.
+      return token.schoolIdentitySource == 'tronclass'
+        && token.firebase.sign_in_provider == 'custom'
+        && token.tronClassGrantId.matches('[0-9a-f]{64}')
+        && token.tronClassOwnerKey.size() <= 200
+        && token.tronClassOwnerKey.matches('(platform:pa_[A-Za-z0-9_-]+|firebase:[^/[:space:][:cntrl:]]{1,128})')
+        && token.bindingRevision.matches('[0-9a-f]{32}')
+        && token.schoolId == 'pu'
+        && token.role.matches('[a-z][a-z_-]{0,63}')
+        && token.schoolIdentityExpiresAt.matches('[1-9][0-9]{0,15}')
+        && int(token.schoolIdentityExpiresAt) <= 9007199254740991
+        && int(token.schoolIdentityExpiresAt) > request.time.toMillis()
+        && ((token.role == 'student'
+            && token.campusCardStudentId.matches('[0-9]{7,10}'))
+          || (token.role != 'student' && !token.keys().hasAny(['campusCardStudentId'])));
+    }
+
+    function hasCurrentTronClassSchoolGrant() {
+      let token = request.auth.token;
+      let grant = get(/databases/$(database)/documents/_tronClassSchoolGrants/$(token.tronClassGrantId)).data;
+      let bindingPath = /databases/$(database)/documents/_tronClassBindings/$(token.tronClassGrantId);
+      let binding = exists(bindingPath) ? get(bindingPath).data : {};
+      return grant.state == 'active'
+        && grant.uid == request.auth.uid
+        && grant.ownerKey == token.tronClassOwnerKey
+        && grant.schoolId == token.schoolId
+        && grant.role == token.role
+        && grant.bindingRevision == token.bindingRevision
+        && grant.sourceUserId is int && grant.sourceUserId > 0
+        && (token.role != 'student' || grant.studentId == token.campusCardStudentId)
+        && grant.verifiedAt is timestamp
+        && grant.expiresAt is timestamp
+        && grant.verifiedAt <= request.time && grant.expiresAt > request.time
+        && grant.expiresAt > grant.verifiedAt
+        && grant.expiresAt <= grant.verifiedAt + duration.value(24, 'h')
+        && int(token.schoolIdentityExpiresAt) <= grant.expiresAt.toMillis()
+        // Cookie retention can remove this record before the 24-hour identity
+        // expires. Explicit unlink/closure also revoke the authoritative grant.
+        && (!exists(bindingPath) || (binding.state == 'connected'
+        && binding.schoolId == token.schoolId
+        && binding.ownerKey == token.tronClassOwnerKey
+        && binding.revision == token.bindingRevision
+        && binding.userId == grant.sourceUserId));
+    }
+
+    function hasAvailableAccount() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      let account = exists(path) ? get(path).data : {};
+      return account.get('accountDeletionInProgress', false) != true
+        && !(account.get('status', '') in ['deleted', 'disabled', 'suspended', 'inactive']);
+    }
+
     function isSignedIn() {
       return request.auth != null
-        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          || (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountDeletionInProgress', false) != true
-            && !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', '') in ['deleted', 'disabled', 'suspended', 'inactive'])));
+        && (!hasTronClassSchoolClaims()
+          || (validTronClassSchoolClaims() && hasCurrentTronClassSchoolGrant()))
+        && hasAvailableAccount();
     }
 
     function isSelf(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // Membership only. Call after isSignedIn(), including from the group gate,
+    // so complex writes do not repeatedly evaluate the same session grant.
+    function hasActiveSchoolMembership(schoolId) {
+      // A missing required document fails closed; a separate exists() call
+      // needlessly consumes the document-access budget before coursework reads.
+      return get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.status == 'active';
+    }
+
     function isSchoolMember(schoolId) {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid))
-        && get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.status == 'active';
+      return isSignedIn() && hasActiveSchoolMembership(schoolId);
     }
 
     // Story access requires a server-bound campus profile. A leftover
@@ -157,19 +225,18 @@ service cloud.firestore {
 
     function isActiveGroupMember(groupId) {
       return isSignedIn()
-        && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
         && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.status == 'active'
-        && isSchoolMember(get(/databases/$(database)/documents/groups/$(groupId)).data.schoolId);
+        && hasActiveSchoolMembership(get(/databases/$(database)/documents/groups/$(groupId)).data.schoolId);
+    }
+
+    // Role only. Every use also requires isActiveGroupMember(groupId).
+    function hasGroupManagerRole(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role
+        in ['admin', 'owner', 'instructor', 'moderator'];
     }
 
     function canManageGroup(groupId) {
-      return isActiveGroupMember(groupId)
-        && (
-          get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'admin'
-          || get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'owner'
-          || get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'instructor'
-          || get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'moderator'
-        );
+      return isActiveGroupMember(groupId) && hasGroupManagerRole(groupId);
     }
 
     // An active old-school membership alone must not permit access after transfer.
@@ -382,10 +449,10 @@ service cloud.firestore {
           || (due is string && request.time <= timestamp.value(due)));
     }
 
+    // Payload only; both write call sites first require isActiveGroupMember.
     function validStudentSubmission(groupId, assignmentId, submissionId) {
       let data = request.resource.data;
-      return isActiveGroupMember(groupId)
-        && submissionId == request.auth.uid
+      return submissionId == request.auth.uid
         && data.userId == request.auth.uid
         && data.groupId == groupId
         && data.assignmentId == assignmentId
@@ -409,21 +476,24 @@ service cloud.firestore {
     }
 
     function canReadSubmissionDoc(groupId, assignmentId, submissionId, data) {
-      return canManageGroup(groupId)
-        || isSubmissionOwner(data, submissionId)
-        || isAssignedReviewer(groupId, assignmentId, submissionId, data);
+      // The only call site already requires active group/school membership.
+      return hasGroupManagerRole(groupId)
+        || request.auth.uid == submissionOwnerId(data, submissionId)
+        || get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/peerReviews/$(request.auth.uid)).data.submissionOwnerId
+          == submissionOwnerId(data, submissionId);
     }
 
 
     // Course answers remain immutable after submission. Teachers may change grades,
     // but never a student's response, owner, or submission timestamp.
+    // These grade payload validators require an active group/school membership
+    // and the group manager role; the outer gate verifies the session only once.
     function validFirstPublishedGrade(groupId, assignmentId, studentId) {
       let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
       let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
       let before = resource.data;
       let after = request.resource.data;
       return group.get('type', '') == 'course'
-        && isSchoolMember(group.get('schoolId', ''))
         && assignment.get('type', '') == 'assignment'
         && assignment.get('points', 0) is number
         && assignment.get('points', 0) > 0
@@ -447,13 +517,10 @@ service cloud.firestore {
     // Earlier clients write a provisional grade/feedback pair. Keep the first
     // write compatible while disallowing silent revisions and answer edits.
     function validFirstLegacyGrade(groupId, assignmentId, studentId) {
-      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
       let assignment = get(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)).data;
       let before = resource.data;
       let after = request.resource.data;
-      return (group.get('type', '') != 'course'
-          || isSchoolMember(group.get('schoolId', '')))
-        && before.get('userId', '') == studentId
+      return before.get('userId', '') == studentId
         && before.get('submittedAt', null) != null
         && before.get('gradePublished', false) != true
         && before.get('grade', null) == null
@@ -482,8 +549,8 @@ service cloud.firestore {
       let after = request.resource.data;
       let revisionId = after.get('gradeRevisionId', '');
       let revisionPath = /databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)/gradeRevisions/$(revisionId);
+      let revision = getAfter(revisionPath).data;
       return group.get('type', '') == 'course'
-        && isSchoolMember(group.get('schoolId', ''))
         && revisionId is string && revisionId.size() >= 10 && revisionId.size() <= 150
         && revisionId != before.get('gradeRevisionId', '')
         && after.diff(before).affectedKeys().hasOnly([
@@ -502,15 +569,14 @@ service cloud.firestore {
         && after.gradeRevisionReason.size() <= 500
         && (after.gradeScore != before.get('gradeScore', null)
           || after.gradeFeedback != before.get('gradeFeedback', ''))
-        && existsAfter(revisionPath)
-        && getAfter(revisionPath).data.changedBy == request.auth.uid
-        && getAfter(revisionPath).data.changedAt == request.time
-        && getAfter(revisionPath).data.beforeScore == before.get('gradeScore', null)
-        && getAfter(revisionPath).data.afterScore == after.gradeScore
-        && getAfter(revisionPath).data.beforeFeedback == before.get('gradeFeedback', '')
-        && getAfter(revisionPath).data.afterFeedback == after.gradeFeedback
-        && getAfter(revisionPath).data.reason == after.gradeRevisionReason
-        && getAfter(revisionPath).data.revision == after.gradeRevisionCount;
+        && revision.changedBy == request.auth.uid
+        && revision.changedAt == request.time
+        && revision.beforeScore == before.get('gradeScore', null)
+        && revision.afterScore == after.gradeScore
+        && revision.beforeFeedback == before.get('gradeFeedback', '')
+        && revision.afterFeedback == after.gradeFeedback
+        && revision.reason == after.gradeRevisionReason
+        && revision.revision == after.gradeRevisionCount;
     }
 
     function validGradeRevisionLog(groupId, assignmentId, studentId, revisionId) {
@@ -519,7 +585,6 @@ service cloud.firestore {
       let after = getAfter(/databases/$(database)/documents/groups/$(groupId)/assignments/$(assignmentId)/submissions/$(studentId)).data;
       let change = request.resource.data;
       return group.get('type', '') == 'course'
-        && isSchoolMember(group.get('schoolId', ''))
         && previous.get('gradePublished', false) == true
         && after.get('gradePublished', false) == true
         && change.keys().hasAll([
@@ -1226,14 +1291,6 @@ service cloud.firestore {
       }
 
       match /posts/{postId} {
-        function activeAuthor() {
-          return isActiveGroupMember(groupId) && resource.data.authorId == request.auth.uid;
-        }
-
-        function ownsOrdinaryPost() {
-          return activeAuthor() && resource.data.get('kind', 'post') != 'announcement';
-        }
-
         // Apply the same bounded title/body payload as the Web composer at the
         // Firestore SDK boundary. Optional legacy fields remain optional.
         function postTextWithinLimits() {
@@ -1255,11 +1312,11 @@ service cloud.firestore {
         }
 
         allow get: if isActiveGroupMember(groupId)
-          && (canManageGroup(groupId)
+          && (hasGroupManagerRole(groupId)
             || resource.data.get('authorId', '') == request.auth.uid
             || isVisiblePostForReactions());
         allow list: if isActiveGroupMember(groupId)
-          && (canManageGroup(groupId) || isCanonicalVisiblePost());
+          && (hasGroupManagerRole(groupId) || isCanonicalVisiblePost());
         // 助理回覆的狀態（assistantReply）只由伺服器寫
         allow create: if isActiveGroupMember(groupId)
           && postTextWithinLimits()
@@ -1272,7 +1329,7 @@ service cloud.firestore {
           // No member may mint votes while creating a post.
           && request.resource.data.get('likedBy', []) == []
           && request.resource.data.get('likes', 0) == 0
-          && (request.resource.data.kind != 'announcement' || canManageGroup(groupId));
+          && (request.resource.data.kind != 'announcement' || hasGroupManagerRole(groupId));
         // Ordinary members may react to a published post, but only with their
         // own single vote. Content editors cannot forge other members' votes.
         function ownPostVoteOnly() {
@@ -1295,7 +1352,8 @@ service cloud.firestore {
             && resource.data.get('deletedAt', null) == null;
         }
 
-        allow update: if (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'body'])
+        allow update: if isActiveGroupMember(groupId)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'body'])
             || postTextWithinLimits())
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
             'authorId', 'assistantReply', 'isAI', 'generatedBy'
@@ -1303,10 +1361,11 @@ service cloud.firestore {
           && request.resource.data.get('isAI', false) == false
           && request.resource.data.get('authorName', '') != '助理回覆'
           && (
-            (isActiveGroupMember(groupId) && isCanonicalVisiblePost() && ownPostVoteOnly())
+            (isCanonicalVisiblePost() && ownPostVoteOnly())
             || (
-              (canManageGroup(groupId)
-                || (ownsOrdinaryPost()
+              (hasGroupManagerRole(groupId)
+                || (resource.data.authorId == request.auth.uid
+                  && resource.data.get('kind', 'post') != 'announcement'
                   && request.resource.data.get('kind', 'post') != 'announcement'
                   // A moderator's soft deletion cannot be undone by the post author.
                   // Ordinary author edits of active posts remain allowed.
@@ -1326,8 +1385,10 @@ service cloud.firestore {
         // A member cannot erase a post after a moderator has held, archived or
         // withdrawn it. The author may remove an ordinary visible post only;
         // active managers retain the ability to remove held and legacy drafts.
-        allow delete: if canManageGroup(groupId)
-          || (ownsOrdinaryPost() && isVisiblePostForReactions());
+        allow delete: if isActiveGroupMember(groupId)
+          && (hasGroupManagerRole(groupId)
+            || (resource.data.authorId == request.auth.uid
+              && resource.data.get('kind', 'post') != 'announcement' && isVisiblePostForReactions()));
 
         match /comments/{commentId} {
           // Comments are a separate collection path: membership alone must not
@@ -1502,7 +1563,7 @@ service cloud.firestore {
               && resource.data.get('published', false) == true
               && resource.data.get('status', '') == 'published'
               && get(/databases/$(database)/documents/groups/$(groupId)).data.get('type', '') == 'course'
-              && isSchoolMember(get(/databases/$(database)/documents/groups/$(groupId)).data.get('schoolId', ''))
+              // canManageGroup already verifies this course's school membership.
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                 'title', 'description', 'dueAt', 'allowLateSubmission', 'updatedAt', 'lastEditedBy'
               ])
@@ -1528,12 +1589,13 @@ service cloud.firestore {
           allow read: if isActiveGroupMember(groupId)
             && (submissionId == request.auth.uid
               || canReadSubmissionDoc(groupId, assignmentId, submissionId, resource.data));
-          allow create: if validStudentSubmission(groupId, assignmentId, submissionId)
+          allow create: if isActiveGroupMember(groupId)
+            && validStudentSubmission(groupId, assignmentId, submissionId)
             && request.resource.data.keys().hasOnly([
               'userId', 'groupId', 'assignmentId', 'content', 'attachments', 'answers', 'status', 'submittedAt', 'updatedAt'
             ]);
-          allow update: if (
-            canManageGroup(groupId)
+          allow update: if isActiveGroupMember(groupId) && ((
+            hasGroupManagerRole(groupId)
             && (
               validFirstPublishedGrade(groupId, assignmentId, submissionId)
               || validFirstLegacyGrade(groupId, assignmentId, submissionId)
@@ -1542,12 +1604,12 @@ service cloud.firestore {
             )
           ) || (
             validStudentSubmission(groupId, assignmentId, submissionId)
-            && isSubmissionOwner(resource.data, submissionId)
+            && request.auth.uid == submissionOwnerId(resource.data, submissionId)
             && resource.data.get('submittedAt', null) == null
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'userId', 'groupId', 'assignmentId', 'content', 'attachments', 'answers', 'status', 'submittedAt', 'updatedAt'
             ])
-          );
+          ));
           allow delete: if false;
 
           match /gradeRevisions/{revisionId} {
@@ -1688,6 +1750,7 @@ service cloud.firestore {
           'primarySchoolId',
           'profileBoundSchoolId',
           'bindingGeneration',
+          'tronClassSchoolGrants',
           'lastLoginAt',
           'schoolIds',
           'campusStoryBindingHaltAt',
@@ -1711,6 +1774,7 @@ service cloud.firestore {
           'primarySchoolId',
           'profileBoundSchoolId',
           'bindingGeneration',
+          'tronClassSchoolGrants',
           'lastLoginAt',
           'schoolIds',
           'campusStoryBindingHaltAt',
@@ -2653,6 +2717,27 @@ service cloud.firestore {
     }
 
     match /_puTronClassLmsCache/{uid} {
+      allow read, write: if false;
+    }
+
+    match /_tronClassWriteReleases/{courseRelease} {
+      allow read, write: if false;
+    }
+
+    match /_tronClassSchoolGrants/{grantId} {
+      allow read, write: if false;
+    }
+
+    match /_tronClassSchoolIdentities/{uid} {
+      allow read, write: if false;
+    }
+
+    match /_tronClassSchoolSubjects/{subjectId} {
+      allow read, write: if false;
+    }
+
+    // Short-lived campus login delivery state is accessible only by the BFF Admin SDK.
+    match /_campusLoginHandoffs/{handoffId} {
       allow read, write: if false;
     }
 

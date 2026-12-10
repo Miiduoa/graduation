@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppFrame } from './AppFrame';
 import { OfflineBanner } from './OfflineBanner';
+import { SchoolSessionNoticeProvider, useSchoolSessionNoticePublisher } from './SchoolSessionNotice';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 vi.mock('next/navigation', () => ({
@@ -57,6 +59,37 @@ it('keeps the header and the page content as direct children of the shell', () =
   expect(main?.getAttribute('tabindex')).toBe('-1');
   expect(main?.querySelector('h1')?.textContent).toBe('探索');
   expect(main?.contains(shell?.querySelector(':scope > header') ?? null)).toBe(false);
+});
+
+it('presents school identity failures inside the shell after the header without replacing the active task', () => {
+  const retry = vi.fn();
+  function Publisher({ message }: { message: string }) {
+    const publish = useSchoolSessionNoticePublisher();
+    useLayoutEffect(() => publish({ message, retry }), [message, publish]);
+    return null;
+  }
+  const page = (message: string) => <SchoolSessionNoticeProvider>
+    <Publisher message={message} />
+    <AppFrame><input aria-label="草稿" defaultValue="保留我的內容" /></AppFrame>
+  </SchoolSessionNoticeProvider>;
+  const view = render(page('學校帳號已連結，目前尚未取得學生或教師身分。'));
+  const alert = screen.getByRole('alert', { name: '校園身分同步' });
+  const header = screen.getByRole('banner');
+  const main = screen.getByRole('main');
+  expect(alert.closest('[data-workspace-shell="true"]')).toBe(header.parentElement);
+  expect(header.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(alert.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const button = screen.getByRole('button', { name: '重新確認校園身分' });
+  expect(button.textContent).toBe('重新確認');
+  const field = screen.getByRole('textbox', { name: '草稿' });
+  field.focus();
+  view.rerender(page('暫時無法確認校園身分，請重新確認。'));
+  expect(screen.getByText('暫時無法確認校園身分，請重新確認。')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: '草稿' })).toBe(field);
+  expect((field as HTMLInputElement).value).toBe('保留我的內容');
+  expect(document.activeElement).toBe(field);
+  fireEvent.click(button);
+  expect(retry).toHaveBeenCalledTimes(1);
 });
 
 it('keeps an empty live region mounted on initial online load and announces only transitions', () => {

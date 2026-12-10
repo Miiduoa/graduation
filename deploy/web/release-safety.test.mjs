@@ -82,6 +82,7 @@ const schoolReaderSources = [
   'backend/functions/puScraper.js',
   'backend/functions/tronClassScraper.js',
   'backend/functions/tronClassAccountLifecycle.js',
+  'backend/functions/tronClassSchoolGrantLifecycle.js',
   'backend/functions/campusStoryAccessBinding.js',
   'backend/functions/campusAnnouncements/catalog.js',
   'backend/functions/lib/puGradeDocument.js',
