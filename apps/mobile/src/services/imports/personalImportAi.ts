@@ -111,12 +111,12 @@ export function getMobileImportAiAvailability(cloudAvailable = false): MobileImp
     return {
       status: 'missing',
       title: '尚未啟用本機模型',
-      detail: '沒有可用的雲端服務時會改用一般規則整理；也可在模型管理中下載並啟用 Qwen2.5。',
+      detail: '沒有可用的雲端服務時會改用一般規則整理；也可在模型管理中下載並啟用本機模型。',
     };
-  if (!localLLM.getLoadedModelId()?.startsWith('qwen2.5-'))
+  if (!localLLM.getLoadedModelId())
     return {
       status: 'missing',
-      title: '本機備援需要 Qwen2.5 模型',
+      title: '本機備援需要已下載的模型',
       detail: '目前模型不適用於這項整理；沒有可用的雲端服務時會改用一般規則整理。',
     };
   return {
@@ -383,11 +383,14 @@ export async function runMobilePersonalImportAi(
           }
         }
         if (output === undefined) {
+          // 本機推論只能用「偏好模型＝記憶體內模型」的同一個上下文：偏好已改但舊模型
+          // 仍在記憶體時，不得把舊上下文當成偏好模型來授權，改走一般規則。
           const localReady =
             !localUnavailable &&
             localLLM.getRuntimeAvailability().available &&
             localLLM.getState().status === 'ready' &&
-            modelId?.startsWith('qwen2.5-') &&
+            modelId != null &&
+            localLLM.getState().modelId === modelId &&
             localLLM.getLoadedModelId() === modelId;
           if (settled || signal.aborted) return;
           if (!localReady) {
@@ -399,7 +402,7 @@ export async function runMobilePersonalImportAi(
           emit();
           if (settled || signal.aborted) return;
           // The smallest model has a 2,048-token context shared by input and output.
-          const smallContext = modelId === 'qwen2.5-0.5b';
+          const smallContext = modelId === 'smollm2-1.7b';
           const promptTokens = [...item.prompt].reduce(
             (count, char) =>
               count + (/[一-鿿㐀-䶿]/u.test(char) ? 1.5 : /[a-zA-Z]/u.test(char) ? 0.25 : 0.5),

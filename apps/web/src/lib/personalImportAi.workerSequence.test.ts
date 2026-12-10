@@ -19,7 +19,6 @@ const sdk = vi.hoisted(() => {
     model: { generate: vi.fn(), dispose: vi.fn(), generation_config: { eos_token_id: [151645] } },
     AutoProcessor: { from_pretrained: vi.fn() },
     AutoModelForVision2Seq: { from_pretrained: vi.fn() },
-    Qwen3VLForConditionalGeneration: { from_pretrained: vi.fn() },
     RawImage: { fromCanvas: vi.fn() },
   };
 });

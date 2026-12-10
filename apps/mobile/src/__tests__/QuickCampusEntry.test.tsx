@@ -421,7 +421,7 @@ test('stops a pending device answer and preserves the question for retry', async
   expect(input.props.value).toBe('我的課表');
 });
 
-test('retains the question if the model is missing and opens model settings only on request', async () => {
+test('retains the question if the model is missing and no longer offers model settings', async () => {
   jest
     .mocked(askCampusAssistant)
     .mockRejectedValueOnce(new OnDeviceAssistantError('model-required'));
@@ -435,8 +435,8 @@ test('retains the question if the model is missing and opens model settings only
   expect(input.props.value).toBe('幫我準備面試');
   expect(manage).not.toHaveBeenCalled();
   expect(interpret).not.toHaveBeenCalled();
-  fireEvent.press(view.getByText('管理手機 AI 模型'));
-  expect(manage).toHaveBeenCalledWith('AIModelManager');
+  // 裝置模型管理（AIModelManager）已於 2026-12 第二階段下導覽：缺模型時只保留問題，不再提供入口。
+  expect(view.queryByText('管理手機 AI 模型')).toBeNull();
 });
 
 test.each([
