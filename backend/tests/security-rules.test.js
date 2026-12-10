@@ -73,6 +73,29 @@ function campusBoundMembership(schoolId) {
   return { status: 'active', profileBoundSchoolId: schoolId, profileBoundGeneration: 'gen-login' };
 }
 
+async function verifiedSchoolClaims(uid, role = 'student') {
+  const ownerKey = `platform:pa_rules-${uid}`;
+  const grantId = require('node:crypto').createHash('sha256').update(ownerKey).digest('hex');
+  const bindingRevision = 'a'.repeat(32);
+  const verifiedAt = new Date(Date.now() - 1000);
+  const expiresAt = new Date(Date.now() + 3_600_000);
+  const studentId = role === 'student' ? '123456789' : null;
+  await seedFirestore(async db => {
+    await db.doc(`_tronClassSchoolGrants/${grantId}`).set({
+      uid, ownerKey, schoolId: 'pu', sourceUserId: 51, role, studentId,
+      bindingRevision, verifiedAt, expiresAt, state: 'active',
+    });
+    await db.doc(`_tronClassBindings/${grantId}`).set({
+      ownerKey, schoolId: 'pu', userId: 51, revision: bindingRevision, state: 'connected',
+    });
+  });
+  return {
+    schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey, tronClassGrantId: grantId,
+    bindingRevision, schoolId: 'pu', role, schoolIdentityExpiresAt: String(expiresAt.getTime()),
+    firebase: { sign_in_provider: 'custom' }, ...(studentId ? { campusCardStudentId: studentId } : {}),
+  };
+}
+
 function uploadString(ref, value, contentType) {
   return ref.putString(value, 'raw', { contentType });
 }
@@ -94,6 +117,162 @@ after(async () => {
   if (testEnv) {
     await testEnv.cleanup();
   }
+});
+
+describe('TronClass school identity admission', () => {
+  function fixture() {
+    const ownerKey = 'platform:pa_12345678-1234-1234-1234-123456789abc';
+    const grantId = require('node:crypto').createHash('sha256').update(ownerKey).digest('hex');
+    const revision = 'a'.repeat(32);
+    const verifiedAt = new Date(Date.now() - 1000);
+    const expiresAt = new Date(Date.now() + 3_600_000);
+    const claims = {
+      schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey, tronClassGrantId: grantId,
+      bindingRevision: revision, schoolId: 'pu', role: 'student', campusCardStudentId: '123456789',
+      schoolIdentityExpiresAt: String(expiresAt.getTime()), firebase: { sign_in_provider: 'custom' },
+    };
+    const grant = { uid: 'alice', ownerKey, schoolId: 'pu', sourceUserId: 51, role: 'student',
+      studentId: '123456789', bindingRevision: revision, verifiedAt, expiresAt, state: 'active' };
+    const binding = { ownerKey, schoolId: 'pu', userId: 51, revision, state: 'connected', expiresAt: Date.now() - 1 };
+    const mirror = { ownerKey, bindingRevision: revision, role: 'student', studentId: '123456789', expiresAt };
+    return { grantId, claims, grant, binding, mirrors: { [grantId]: mirror } };
+  }
+
+  async function seed(f) {
+    await seedFirestore(async (db) => {
+      await db.doc(`_tronClassSchoolGrants/${f.grantId}`).set(f.grant);
+      await db.doc(`_tronClassBindings/${f.grantId}`).set(f.binding);
+      await db.doc('users/alice').set({ ...campusBoundProfile('pu'), role: 'student', tronClassSchoolGrants: f.mirrors });
+      await db.doc('schools/pu/members/alice').set({ ...campusBoundMembership('pu'), role: 'member', tronClassSchoolGrants: f.mirrors });
+    });
+  }
+
+  test('verified school identity remains usable after coursework cookie expiry and cannot write its authority', async () => {
+    const f = fixture();
+    await seed(f);
+    const db = testEnv.authenticatedContext('alice', f.claims).firestore();
+    await assertSucceeds(db.doc('users/alice').get());
+    await assertSucceeds(db.doc('users/alice').update({ displayName: 'Student' }));
+    await assertFails(db.doc('users/alice').update({ tronClassSchoolGrants: {} }));
+    await assertFails(db.doc('schools/pu/members/alice').update({ status: 'active', tronClassSchoolGrants: {} }));
+    for (const collection of ['_tronClassSchoolGrants', '_tronClassSchoolIdentities', '_tronClassSchoolSubjects']) {
+      await assertFails(db.doc(`${collection}/${f.grantId}`).get());
+      await assertFails(db.doc(`${collection}/${f.grantId}`).set(f.grant));
+    }
+  });
+
+  test('cookie retention may remove the binding while the active identity grant remains valid', async () => {
+    const f = fixture();
+    await seed(f);
+    await seedFirestore(async (db) => db.doc(`_tronClassBindings/${f.grantId}`).delete());
+    const db = testEnv.authenticatedContext('alice', f.claims).firestore();
+    await assertSucceeds(db.doc('users/alice').get());
+    await seedFirestore(async (adminDb) => adminDb.doc(`_tronClassSchoolGrants/${f.grantId}`).update({ state: 'revoked' }));
+    await assertFails(db.doc('users/alice').get());
+  });
+
+  test('unlink, closure, source changes and expired grants revoke only derived Firestore tokens', async () => {
+    for (const patch of [
+      { binding: { state: 'disconnected' } }, { binding: { state: 'closed' } },
+      { binding: { revision: 'b'.repeat(32) } }, { binding: { userId: 52 } },
+      { grant: { uid: 'another-person' } }, { grant: { role: 'teacher' } },
+      { grant: { studentId: '987654321' } }, { grant: { expiresAt: new Date(Date.now() - 1) } },
+    ]) {
+      const f = fixture();
+      f.binding = { ...f.binding, ...patch.binding };
+      f.grant = { ...f.grant, ...patch.grant };
+      await seed(f);
+      await assertFails(testEnv.authenticatedContext('alice', f.claims).firestore().doc('users/alice').get());
+      await assertSucceeds(testEnv.authenticatedContext('alice', { role: 'student', schoolId: 'pu' }).firestore().doc('users/alice').get());
+    }
+  });
+
+  test('partial or expired signed bridge metadata never falls back to an independent login', async () => {
+    const f = fixture();
+    await seed(f);
+    for (const claims of [
+      { schoolIdentitySource: 'other' }, { tronClassOwnerKey: f.claims.tronClassOwnerKey },
+      { bindingRevision: f.claims.bindingRevision }, { schoolIdentityExpiresAt: 'invalid' },
+      { ...f.claims, schoolIdentityExpiresAt: String(Date.now() - 1) },
+      { ...f.claims, tronClassOwnerKey: 123 }, { ...f.claims, bindingRevision: null },
+      { ...f.claims, role: [] }, { ...f.claims, campusCardStudentId: 123456789 },
+      { ...f.claims, schoolIdentityExpiresAt: Date.now() + 3_600_000 },
+    ]) await assertFails(testEnv.authenticatedContext('alice', claims).firestore().doc('users/alice').get());
+  });
+
+  test('derived students can publish and edit group posts and submit coursework within the expression budget', async () => {
+    const f = fixture();
+    await seed(f);
+    await seedFirestore(async db => {
+      await db.doc('groups/bridge-course').set({ schoolId: 'pu', type: 'course' });
+      await db.doc('groups/bridge-course/members/alice').set({ status: 'active', role: 'student' });
+      await db.doc('groups/bridge-course/assignments/work').set({ type: 'assignment', points: 100 });
+    });
+    const db = testEnv.authenticatedContext('alice', f.claims).firestore();
+    const post = db.doc('groups/bridge-course/posts/own-post');
+    await assertSucceeds(post.set({ authorId: 'alice', kind: 'post', title: 'Class question', body: 'Question',
+      published: true, status: 'published', deleted: false, deletedAt: null, likes: 0, likedBy: [] }));
+    await assertSucceeds(post.get());
+    await assertSucceeds(post.update({ body: 'Updated question' }));
+    await assertSucceeds(post.update({ likes: 1, likedBy: ['alice'] }));
+    await assertSucceeds(db.doc('groups/bridge-course/assignments/work/submissions/alice').set({
+      userId: 'alice', groupId: 'bridge-course', assignmentId: 'work', content: 'Answer',
+      status: 'submitted', submittedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await seedFirestore(async adminDb => adminDb.doc(`_tronClassSchoolGrants/${f.grantId}`).update({ state: 'revoked' }));
+    await assertFails(post.get());
+    await assertFails(post.update({ body: 'Revoked session' }));
+    await assertSucceeds(testEnv.authenticatedContext('alice').firestore().doc(post.path).get());
+  });
+
+  test('Storage reuses profile/member mirrors for owner, conversation and story files', async () => {
+    const f = fixture();
+    await seed(f);
+    const files = ['temp/alice/private.pdf', 'conversations/bridge/media/one/private.pdf', 'schools/pu/stories/bridge/image'];
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc('conversations/bridge').set({ memberIds: ['alice', 'bob'] });
+      await context.firestore().doc('campusStories/bridge').set({
+        schoolId: 'pu', authorUid: 'alice', kind: 'image', mediaUrl: 'https://example.test/image', expiresAt: Date.now() + 3_600_000,
+      });
+      for (const file of files) await context.storage().ref(file).putString('private fixture', 'raw', {
+        contentType: file.endsWith('image') ? 'image/jpeg' : 'application/pdf', customMetadata: { ownerUid: 'alice' },
+      });
+    });
+    const derived = testEnv.authenticatedContext('alice', f.claims).storage();
+    for (const file of files) await assertSucceeds(derived.ref(file).getMetadata());
+    await assertSucceeds(uploadString(derived.ref('temp/alice/new.pdf'), 'owned write', 'application/pdf'));
+    // The same unlink transaction removes exactly this grant from the two mirrors.
+    await seedFirestore(async (db) => {
+      await db.doc('users/alice').update({ tronClassSchoolGrants: {} });
+      await db.doc('schools/pu/members/alice').update({ tronClassSchoolGrants: {} });
+      await db.doc(`_tronClassBindings/${f.grantId}`).set({ state: 'disconnected', revision: 'b'.repeat(32) });
+    });
+    for (const file of files) {
+      await assertFails(derived.ref(file).getMetadata());
+      await assertSucceeds(testEnv.authenticatedContext('alice').storage().ref(file).getMetadata());
+    }
+    await assertFails(uploadString(derived.ref('temp/alice/after-unlink.pdf'), 'revoked write', 'application/pdf'));
+  });
+
+  test('Storage school editor paths validate the existing membership mirror without a third document', async () => {
+    const f = fixture();
+    f.claims.role = 'teacher';
+    delete f.claims.campusCardStudentId;
+    f.grant.role = 'teacher';
+    f.grant.studentId = null;
+    f.mirrors[f.grantId].role = 'teacher';
+    f.mirrors[f.grantId].studentId = null;
+    await seed(f);
+    await seedFirestore(async (db) => {
+      await db.doc('schools/pu/members/alice').update({ role: 'editor' });
+      await db.doc('events/bridge').set({ schoolId: 'pu' });
+    });
+    const file = testEnv.authenticatedContext('alice', f.claims).storage().ref('events/bridge/cover.jpg');
+    await assertSucceeds(uploadString(file, 'valid cover', 'image/jpeg'));
+    await seedFirestore(async (db) => db.doc('schools/pu/members/alice').update({ tronClassSchoolGrants: {} }));
+    await assertFails(uploadString(file, 'revoked cover', 'image/jpeg'));
+    await assertSucceeds(uploadString(testEnv.authenticatedContext('alice').storage().ref('events/bridge/cover.jpg'), 'independent login', 'image/jpeg'));
+  });
 });
 
 describe('firestore security rules', () => {
@@ -456,7 +635,7 @@ describe('firestore security rules', () => {
     await assertSucceeds(group.delete());
   });
 
-  test('post authors cannot reopen manager-held publication states or replay a stale edit', async () => {
+  for (const derived of [false, true]) test(`post authors cannot reopen manager-held publication states or replay a stale edit${derived ? ' (TronClass derived)' : ''}`, async () => {
     const groupId = 'publication-boundary';
     const path = (name) => `groups/${groupId}/posts/${name}`;
     await seedFirestore(async (db) => {
@@ -485,10 +664,10 @@ describe('firestore security rules', () => {
         likes: 0, likedBy: [],
       });
     });
-    const alice = testEnv.authenticatedContext('alice').firestore();
-    const bob = testEnv.authenticatedContext('bob').firestore();
-    const charlie = testEnv.authenticatedContext('charlie').firestore();
-    const mallory = testEnv.authenticatedContext('mallory').firestore();
+    const alice = testEnv.authenticatedContext('alice', derived ? await verifiedSchoolClaims('alice') : {}).firestore();
+    const bob = testEnv.authenticatedContext('bob', derived ? await verifiedSchoolClaims('bob', 'teacher') : {}).firestore();
+    const charlie = testEnv.authenticatedContext('charlie', derived ? await verifiedSchoolClaims('charlie') : {}).firestore();
+    const mallory = testEnv.authenticatedContext('mallory', derived ? await verifiedSchoolClaims('mallory') : {}).firestore();
 
     // An author cannot turn old scheduled, withdrawn or archived content public.
     for (const state of ['draft', 'scheduled', 'pending', 'unpublished', 'archived', 'deleted', 'cancelled']) {
@@ -6000,12 +6179,13 @@ describe('course assignment submissions', () => {
     await assertFails(pathTo(alice).get({ source: 'server' }));
   });
 
-  test('author can edit descriptive fields but not points, identity or published status', async () => {
+  for (const derived of [false, true]) test(`author can edit descriptive fields but not points, identity or published status${derived ? ' (TronClass derived)' : ''}`, async () => {
     await seedAssignment({
       type: 'assignment', createdBy: 'teacher', status: 'published',
       description: 'Original', points: 100, allowLateSubmission: false,
     });
-    const teacher = testEnv.authenticatedContext('teacher').firestore();
+    const teacherClaims = derived ? await verifiedSchoolClaims('teacher', 'teacher') : {};
+    const teacher = testEnv.authenticatedContext('teacher', teacherClaims).firestore();
     const ref = teacher.doc('groups/course-1/assignments/work-1');
     await assertSucceeds(ref.update({
       title: 'Updated', description: 'Revised', allowLateSubmission: true,
@@ -6015,6 +6195,12 @@ describe('course assignment submissions', () => {
     await assertFails(ref.update({ published: false }));
     await assertFails(ref.delete());
     await assertFails(ref.update({ createdBy: 'alice' }));
+    if (derived) {
+      await seedFirestore(db => db.doc(`_tronClassSchoolGrants/${teacherClaims.tronClassGrantId}`).update({ state: 'revoked' }));
+      await assertFails(ref.update({
+        title: 'Revoked update', lastEditedBy: 'teacher', updatedAt: serverTimestamp(),
+      }));
+    }
   });
   test('students and other instructors cannot change the original author assignment', async () => {
     await seedAssignment({
@@ -6212,9 +6398,10 @@ describe('course assignment submissions', () => {
     });
     return { batch, revision };
   }
-  test('cross-school teachers can grade until target membership is revoked', async () => {
+  for (const derived of [false, true]) test(`cross-school teachers can grade until target membership is revoked${derived ? ' (TronClass derived)' : ''}`, async () => {
     await seedPublishedGrade();
-    const teacher = testEnv.authenticatedContext('teacher').firestore();
+    const teacherClaims = derived ? await verifiedSchoolClaims('teacher', 'teacher') : {};
+    const teacher = testEnv.authenticatedContext('teacher', teacherClaims).firestore();
     const student = testEnv.authenticatedContext('alice').firestore();
     const root = 'groups/course-1/assignments';
     const initial = teacher.doc(root + '/initial-after-transfer/submissions/bob');
@@ -6253,6 +6440,10 @@ describe('course assignment submissions', () => {
     await assertSucceeds(provisional());
     await assertSucceeds(revise());
     assert.equal((await pathTo(teacher).get()).data().gradeRevisionCount, 1);
+    if (derived) {
+      await seedFirestore(db => db.doc(`_tronClassSchoolGrants/${teacherClaims.tronClassGrantId}`).update({ state: 'revoked' }));
+      await assertFails(pathTo(teacher).get());
+    }
   });
 
   test('teacher grade changes require an atomic immutable audit trail', async () => {

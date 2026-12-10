@@ -3,12 +3,62 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    function hasTronClassSchoolClaims() {
+      return request.auth.token.keys().hasAny([
+        'schoolIdentitySource', 'tronClassOwnerKey', 'tronClassGrantId',
+        'bindingRevision', 'schoolIdentityExpiresAt'
+      ]);
+    }
+
+    function validTronClassSchoolClaims() {
+      let token = request.auth.token;
+      return token.get('schoolIdentitySource', '') == 'tronclass'
+        && token.get('firebase', {}).get('sign_in_provider', '') == 'custom'
+        && token.get('tronClassGrantId', '') is string
+        && token.tronClassGrantId.matches('[0-9a-f]{64}')
+        && token.get('tronClassOwnerKey', '') is string
+        && token.tronClassOwnerKey.size() <= 200
+        && token.tronClassOwnerKey.matches('(platform:pa_[A-Za-z0-9_-]+|firebase:[^/[:space:][:cntrl:]]{1,128})')
+        && token.get('bindingRevision', '') is string
+        && token.bindingRevision.matches('[0-9a-f]{32}')
+        && token.get('schoolId', '') == 'pu'
+        && token.get('role', '') is string && token.role.matches('[a-z][a-z_-]{0,63}')
+        && token.get('schoolIdentityExpiresAt', '') is string
+        && token.schoolIdentityExpiresAt.matches('[1-9][0-9]{0,15}')
+        && int(token.schoolIdentityExpiresAt) <= 9007199254740991
+        && int(token.schoolIdentityExpiresAt) > request.time.toMillis()
+        && ((token.role == 'student'
+            && token.get('campusCardStudentId', '') is string
+            && token.campusCardStudentId.matches('[0-9]{7,10}'))
+          || (token.role != 'student' && !token.keys().hasAny(['campusCardStudentId'])));
+    }
+
+    // Login, unlink and closure stamp/remove this entry in the same transaction
+    // as the source grant/binding. Reuse the profile/member already needed by
+    // each path: Storage permits only two distinct Firestore documents per request.
+    function schoolIdentityAllowed(data) {
+      let token = request.auth.token;
+      let mirror = data.get('tronClassSchoolGrants', {}).get(token.get('tronClassGrantId', ''), {});
+      return !hasTronClassSchoolClaims() || (validTronClassSchoolClaims()
+        && mirror.get('ownerKey', '') == token.tronClassOwnerKey
+        && mirror.get('bindingRevision', '') == token.bindingRevision
+        && mirror.get('role', '') == token.role
+        && (token.role != 'student' || mirror.get('studentId', '') == token.campusCardStudentId)
+        && mirror.get('expiresAt', null) is timestamp
+        && mirror.expiresAt > request.time
+        && int(token.schoolIdentityExpiresAt) <= mirror.expiresAt.toMillis());
+    }
+
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null
+        && (!hasTronClassSchoolClaims() || validTronClassSchoolClaims());
     }
 
     function isActiveAccount() {
       return isAuthenticated()
+        && (!hasTronClassSchoolClaims()
+          || (firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+            && schoolIdentityAllowed(firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data)))
         && (!firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
           || (firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('accountDeletionInProgress', false) != true
             && !(firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('status', '')
@@ -83,6 +133,7 @@ service firebase.storage {
     function hasSchoolEditorRole(schoolId) {
       return isAuthenticated()
         && firestore.exists(/databases/(default)/documents/schools/$(schoolId)/members/$(request.auth.uid))
+        && schoolIdentityAllowed(firestore.get(/databases/(default)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data)
         && (
           firestore.get(/databases/(default)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.role == 'admin'
           || firestore.get(/databases/(default)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.role == 'editor'
@@ -91,7 +142,7 @@ service firebase.storage {
     }
 
     function isGroupMember(groupId) {
-      return isAuthenticated()
+      return isActiveAccount()
         && firestore.exists(/databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid))
         && firestore.get(/databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.status == 'active';
     }
@@ -250,6 +301,7 @@ service firebase.storage {
         // transaction; triggers are backup only.
         let member = firestore.get(/databases/(default)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data;
         return isAuthenticated()
+          && schoolIdentityAllowed(member)
           && member.status == 'active'
           && member.get('profileBoundSchoolId', '') == schoolId
           && member.get('profileBoundGeneration', '') is string

@@ -1,6 +1,7 @@
 'use strict';
 
 const { createHash, randomBytes } = require('node:crypto');
+const { planTronClassSchoolGrantRevocation } = require('./tronClassSchoolGrantLifecycle');
 
 const PAGE_SIZE = 200;
 const BINDINGS = '_tronClassBindings';
@@ -17,22 +18,38 @@ function ownerHash(ownerKey) {
   return createHash('sha256').update(ownerKey).digest('hex');
 }
 
+function referenceFromPath(db, path) {
+  const split = path.lastIndexOf('/');
+  return db.collection(path.slice(0, split)).doc(path.slice(split + 1));
+}
+
 // Every new binding/operation write reads this document in its transaction.
 // A permanent, credential-free marker closes the race with an already running
 // login or upload. Deleting it (including by TTL) would reopen that race.
-async function closeBinding(db, ownerKey, timestamp) {
+async function closeBinding(db, ownerKey, timestamp, expectedSchoolUid) {
   const hashedOwner = ownerHash(ownerKey);
   const reference = db.collection(BINDINGS).doc(hashedOwner);
-  await db.runTransaction(async (transaction) => {
+  return db.runTransaction(async (transaction) => {
     const [snapshot] = await transaction.getAll(reference);
     const current = snapshot.data();
     if (snapshot.exists && current?.ownerKey !== ownerKey && current?.ownerHash !== hashedOwner)
       throw new Error('TronClass owner record mismatch');
-    if (current?.state === 'closed' && current.ownerHash === hashedOwner) return;
-    transaction.set(reference, {
-      schoolId: 'pu', state: 'closed', ownerHash: hashedOwner,
-      revision: randomBytes(16).toString('hex'), updatedAt: timestamp,
+    const revocation = await planTronClassSchoolGrantRevocation({
+      doc: path => referenceFromPath(db, path),
+      read: async ref => (await transaction.getAll(ref))[0],
+      ownerKey, expectedUid: expectedSchoolUid, revokedAt: timestamp,
     });
+    // A school-user cleanup query may have raced with a different identity.
+    // Only close this owner if its grant still belongs to the user being deleted.
+    if (expectedSchoolUid !== undefined && !revocation.grant) return false;
+    if (!(current?.state === 'closed' && current.ownerHash === hashedOwner)) {
+      transaction.set(reference, {
+        schoolId: 'pu', state: 'closed', ownerHash: hashedOwner,
+        revision: randomBytes(16).toString('hex'), updatedAt: timestamp,
+      });
+    }
+    for (const write of revocation.writes) transaction.set(write.ref, write.data);
+    return true;
   });
 }
 
@@ -61,13 +78,15 @@ async function drainOwnedRecords(db, collection, ownerKey, visit) {
  * request parameter. Firebase account deletion calls this after marking the
  * account closed. The external platform closure worker must invoke this same
  * hook with its independently verified platform account ID.
+ * @param {{db: any, ownerKey: string, now?: () => number, expectedSchoolUid?: string}} input
+ * @returns {Promise<void>}
  */
-async function closeTronClassOwner({ db, ownerKey, now = Date.now }) {
+async function closeTronClassOwner({ db, ownerKey, now = Date.now, expectedSchoolUid }) {
   ownerHash(ownerKey);
   const timestamp = Number(now());
   if (!Number.isSafeInteger(timestamp) || timestamp < 0)
     throw new Error('Invalid TronClass closure time');
-  await closeBinding(db, ownerKey, timestamp);
+  if (!(await closeBinding(db, ownerKey, timestamp, expectedSchoolUid))) return;
 
   await drainOwnedRecords(db, LOCKS, ownerKey, (transaction, reference, current) => {
     if (current.state === 'not-sent') {
@@ -89,6 +108,53 @@ async function closeTronClassOwner({ db, ownerKey, now = Date.now }) {
   });
   // Shared school-account login quotas deliberately survive until their short
   // purgeAt. Account deletion must not reset a cross-owner brute-force budget.
+  // Keep the revoked grant until cleanup finishes: a school-user deletion retry
+  // still needs its uid->owner pointer to find a platform owner's private data.
+  const hash = ownerHash(ownerKey);
+  await db.runTransaction(async transaction => {
+    const grantRef = db.collection('_tronClassSchoolGrants').doc(hash);
+    const bindingRef = db.collection(BINDINGS).doc(hash);
+    const [grant, binding] = await transaction.getAll(grantRef, bindingRef);
+    const current = grant.data();
+    const closed = binding.data();
+    if (grant.exists && current?.ownerKey === ownerKey && current.state === 'revoked' &&
+        (expectedSchoolUid === undefined || current.uid === expectedSchoolUid) &&
+        closed?.state === 'closed' && closed.ownerHash === hash) transaction.delete(grantRef);
+  });
 }
 
-module.exports = { closeTronClassOwner };
+/** Called after the canonical school user has been marked unavailable. */
+async function clearTronClassSchoolAccount({ db, uid, scanPages, now = Date.now }) {
+  if (typeof uid !== 'string' || !/^[^\s/]{1,128}$/.test(uid) ||
+      [...uid].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return;
+  await scanPages(db.collection('_tronClassSchoolGrants').where('uid', '==', uid), async document => {
+    const candidate = document.data();
+    let hash;
+    try { hash = ownerHash(candidate?.ownerKey); } catch { return; }
+    if (document.id !== hash || candidate.uid !== uid || candidate.schoolId !== 'pu') return;
+    await closeTronClassOwner({ db, ownerKey: candidate.ownerKey, now, expectedSchoolUid: uid });
+  });
+
+  // Immutable mappings are no longer personal data we need once all grants for
+  // this deleted user have been retired. Never remove another user's mapping.
+  const identityRef = db.collection('_tronClassSchoolIdentities').doc(uid);
+  await scanPages(db.collection('_tronClassSchoolSubjects').where('uid', '==', uid), async document => {
+    await db.runTransaction(async transaction => {
+      const [subject, identity] = await transaction.getAll(document.ref, identityRef);
+      const source = subject.data();
+      const account = identity.data();
+      if (!subject.exists || source?.uid !== uid || source.schoolId !== 'pu' ||
+          source.sourceKey !== document.id || !/^[a-f0-9]{64}$/.test(document.id)) return;
+      if (identity.exists && account?.uid === uid && account.schoolId === 'pu' && account.sourceKey === document.id)
+        transaction.delete(identityRef);
+      transaction.delete(document.ref);
+    });
+  });
+  await db.runTransaction(async transaction => {
+    const [identity] = await transaction.getAll(identityRef);
+    if (identity.exists && identity.data()?.uid === uid && identity.data()?.schoolId === 'pu')
+      transaction.delete(identityRef);
+  });
+}
+
+module.exports = { closeTronClassOwner, clearTronClassSchoolAccount };
