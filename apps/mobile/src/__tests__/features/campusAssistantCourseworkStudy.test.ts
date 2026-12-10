@@ -12,10 +12,10 @@ jest.mock('../../firebase', () => ({
 jest.mock('../../services/localLLMInference', () => ({
   localLLM: {
     getRuntimeAvailability: jest.fn(() => ({ available: true })), getSavedModelId: jest.fn(async () => null),
-    isModelDownloaded: jest.fn(async () => true), getDownloadedModels: jest.fn(async () => ['qwen2.5-0.5b']),
-    getState: jest.fn(() => ({ status: 'ready', modelId: 'qwen2.5-0.5b' })), loadModel: jest.fn(async () => true),
+    isModelDownloaded: jest.fn(async () => true), getDownloadedModels: jest.fn(async () => ['smollm2-1.7b']),
+    getState: jest.fn(() => ({ status: 'ready', modelId: 'smollm2-1.7b' })), loadModel: jest.fn(async () => true),
     generate: jest.fn(async () => ({ content: 'announcement', tokensGenerated: 3 })),
-  }, getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  }, getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 jest.mock('../../services/onDeviceSchoolContext', () => ({
   collectOnDeviceSchoolContext: jest.fn(async () => ({ ownerUid: 'A', checkedAt: new Date().toISOString(),

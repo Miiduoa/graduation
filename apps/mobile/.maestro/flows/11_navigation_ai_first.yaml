@@ -4,16 +4,25 @@ tags: [smoke, navigation]
 ---
 - runFlow: ../helpers/sign-in-student.yaml
 - assertVisible:
+    id: tab-Today
+- assertVisible:
+    id: tab-助理
+- assertVisible:
     id: tab-學習
-- assertVisible:
-    id: tab-校園
-- assertVisible:
-    id: tab-訊息
 - assertVisible:
     id: tab-我的
 - takeScreenshot: navigation_tabs
+# 校園在助理分頁的巢狀 MapStack：先開助理，再用既有 explore 深連結進入探索。
 - tapOn:
-    id: tab-校園
+    id: tab-助理
+- extendedWaitUntil:
+    visible:
+      id: assistant-conversation-scroll
+    timeout: 30000
+- runFlow:
+    file: ../helpers/open-campus-link.yaml
+    env:
+      CAMPUS_LINK: campus://explore
 - extendedWaitUntil:
     visible:
       id: explore-screen
@@ -61,7 +70,11 @@ tags: [smoke, navigation]
 - assertVisible:
     id: tab-Today
 - tapOn:
-    id: tab-校園
+    id: tab-助理
+- runFlow:
+    file: ../helpers/open-campus-link.yaml
+    env:
+      CAMPUS_LINK: campus://explore
 - extendedWaitUntil:
     visible:
       id: explore-screen
@@ -69,8 +82,18 @@ tags: [smoke, navigation]
 - assertNotVisible: '^搜尋課務$'
 - assertVisible:
     id: tab-Today
+# 訊息在我的分頁的巢狀 MessagesStack。先確認「我的」首頁，再進收件匣。
 - tapOn:
-    id: tab-訊息
+    id: tab-我的
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: me-home
+    timeout: 30000
+- runFlow:
+    file: ../helpers/open-campus-link.yaml
+    env:
+      CAMPUS_LINK: campus://inbox
 - extendedWaitUntil:
     visible: '^前往校園社群$'
     timeout: 30000
@@ -78,8 +101,7 @@ tags: [smoke, navigation]
     id: explore-screen
 - assertVisible:
     id: tab-Today
-- tapOn:
-    id: tab-我的
+- back
 - extendedWaitUntil:
     visible:
       id: me-home

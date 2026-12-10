@@ -158,7 +158,7 @@ describe('assistant agent policy', () => {
 
   test('retries Groq 429 with retry-after before returning model output', async () => {
     process.env.GROQ_API_KEY = 'test-key';
-    process.env.GROQ_MODEL = 'qwen/qwen3-32b';
+    process.env.GROQ_MODEL = 'meta-llama/Llama-3.3-70B-Instruct';
     const fetchImpl = jest
       .fn()
       .mockResolvedValueOnce(mockResponse({ ok: false, status: 429, retryAfter: '0.001' }))
@@ -180,7 +180,7 @@ describe('assistant agent policy', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
       provider: 'groq',
-      model: 'qwen/qwen3-32b',
+      model: 'meta-llama/Llama-3.3-70B-Instruct',
       content: '後端模型回答',
       usage: { total_tokens: 12 },
     });
@@ -218,7 +218,7 @@ describe('assistant agent policy', () => {
 
   test('Groq returns tool_calls in body when toolDefs provided', async () => {
     process.env.GROQ_API_KEY = 'test-key';
-    process.env.GROQ_MODEL = 'qwen/qwen3-32b';
+    process.env.GROQ_MODEL = 'meta-llama/Llama-3.3-70B-Instruct';
     const toolCall = {
       id: 'call_1',
       type: 'function',
@@ -346,7 +346,7 @@ describe('assistant agent policy', () => {
 
   test('rejects oversized provider responses before JSON.parse', async () => {
     process.env.GROQ_API_KEY = 'test-key';
-    process.env.GROQ_MODEL = 'qwen/qwen3-32b';
+    process.env.GROQ_MODEL = 'meta-llama/Llama-3.3-70B-Instruct';
     delete process.env.GEMINI_API_KEY;
     delete process.env.GOOGLE_API_KEY;
     delete process.env.OLLAMA_BASE_URL;
@@ -436,7 +436,7 @@ describe('assistant agent policy', () => {
 
   test('Groq non-2xx huge streaming error body stays bounded and cancels', async () => {
     process.env.GROQ_API_KEY = 'groq-key';
-    process.env.GROQ_MODEL = 'qwen/qwen3-32b';
+    process.env.GROQ_MODEL = 'meta-llama/Llama-3.3-70B-Instruct';
     delete process.env.GEMINI_API_KEY;
     delete process.env.GOOGLE_API_KEY;
 
@@ -499,7 +499,7 @@ describe('assistant agent policy', () => {
 
   test('caps tool_calls per round and rejects huge/malformed args before runTool', async () => {
     process.env.GROQ_API_KEY = 'test-key';
-    process.env.GROQ_MODEL = 'qwen/qwen3-32b';
+    process.env.GROQ_MODEL = 'meta-llama/Llama-3.3-70B-Instruct';
 
     const registry = require('./agent/tools/registry');
     const runToolSpy = jest.spyOn(registry, 'runTool').mockResolvedValue({ ok: true });

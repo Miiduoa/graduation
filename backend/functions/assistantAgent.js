@@ -13,7 +13,7 @@ const {
 
 const DEFAULT_PROVIDER_ORDER = ['groq', 'gemini'];
 const OLLAMA_BASE_URL_DEFAULT = 'http://localhost:11434/v1';
-const OLLAMA_DEFAULT_MODEL = 'qwen3:8b';
+const OLLAMA_DEFAULT_MODEL = 'llama3.1:8b';
 const DEFAULT_GROQ_MODEL = 'llama-3.3-70b-versatile';
 const MAX_WEB_SOURCES = 4;
 const WEB_TIMEOUT_MS = 7000;
@@ -946,7 +946,7 @@ async function callAssistantModel({
   const errors = [];
 
   if (Array.isArray(toolDefs) && toolDefs.length > 0) {
-    // Tool-use 路徑：依序嘗試 Groq → Ollama（本機 qwen3 也支援 OpenAI-compat tool_calls）
+    // Tool-use 路徑：依序嘗試 Groq → Ollama（本機 llama3.1 也支援 OpenAI-compat tool_calls）
     if (env('GROQ_API_KEY')) {
       try {
         const result = await callOpenAiCompatChat({
@@ -968,7 +968,7 @@ async function callAssistantModel({
         errors.push({ provider: 'groq', message: error?.message || String(error) });
       }
     }
-    // Ollama fallback（本機免費；qwen3:8b 預設）
+    // Ollama fallback（本機免費；llama3.1:8b 預設）
     try {
       const result = await callOpenAiCompatChat({
         fetchImpl,

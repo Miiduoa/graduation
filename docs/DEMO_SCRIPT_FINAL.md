@@ -274,8 +274,8 @@
 ### Q：「AI 真的有在跑模型嗎？」
 > Demo 中展示的「AI 推薦」由 `aiOrchestrator.ts`、`aiBrain.ts` 等模組驅動，
 > 部分功能（如成績預測、錯題本 Leitner 演算法）使用 packages/shared/lms 下的
-> 純函式引擎。後端 Python 微服務（backend/）跑微調過的 Qwen2.5-7B 處理
-> 開放式對話。
+> 純函式引擎。後端 Python 微服務（backend/）以雲端模型（預設 Groq）處理
+> 開放式對話；本地微調實驗尚未採用任何候選模型。
 
 ### Q：「為什麼用 9 個角色？」
 > 校園生態裡這 9 種人都有需求，但市面上 App 通常只考慮『學生』和『老師』。

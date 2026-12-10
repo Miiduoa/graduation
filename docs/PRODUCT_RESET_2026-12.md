@@ -18,7 +18,7 @@
 | 首頁       | 同一頁有三個輸入框（頁首搜尋、助理、服務搜尋）                          | 不知道該在哪裡打字                                       |
 | 訪客問助理 | 只回服務捷徑，並要求先登入                                              | 第一印象不是「助理」                                     |
 | 文案       | 卡片普遍附免責與「（台灣時間）」                                        | 讀起來像條款，不像助理                                   |
-| 模型       | 雲端課表匯入用的 Qwen 已被 Cloudflare 下架（410）；多處預設中國大陸模型 | 功能壞掉，且違反競賽規範                                 |
+| 模型       | 雲端課表匯入用的中國大陸模型已被 Cloudflare 下架（410）；多處預設中國大陸模型 | 功能壞掉，且違反競賽規範                                 |
 
 ## 原則
 
@@ -38,7 +38,7 @@
 
 ## 第一階段（#1051 基礎面、#1054 首頁與助理）
 
-- [x] 雲端課表匯入改用 Gemma 4，修復 410；Qwen 本機模型預設關閉；AI server 預設改用 gpt-oss。
+- [x] 雲端課表匯入改用 Gemma 4，修復 410；中國大陸本機模型預設關閉；AI server 預設改用 gpt-oss。
 - [x] 根目錄只留工作區設定，專題交付物移到 `docs/archive/`。
 - [x] Web 首頁改為助理優先：問候語＋單一輸入框＋建議問題，移除重複的服務搜尋框；訪客不再看到空白的「首頁偏好」與數位學生證；助理面板不重複要求登入。
 - [x] 助理行程、草稿與比較卡不再逐筆加註「（台灣時間）」。
@@ -53,7 +53,7 @@
 | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `CampusGameScreen`、`CampusGardenScreen`、`CompanionScreen`、`CompanionCollectionScreen`、`ConstellationScreen` | 與三件核心工作無關，增加導覽與維護成本                           |
 | `ARNavigationScreen`、`GoogleMapsLikeScreen`                                                                    | 與校園地圖重複；保留一張地圖                                     |
-| `AIModelManagerScreen`、`localLLMInference` 的 Qwen 模型                                                        | 本機模型以 Qwen 為主，違反競賽規範；改由雲端模型或允許的模型取代 |
+| `AIModelManagerScreen`、`localLLMInference` 的中國大陸模型                                                        | 本機模型以中國大陸模型為主，違反競賽規範；改由雲端模型或允許的模型取代 |
 | `DataFlowDebugScreen`、`CampusSenseDashboard`                                                                   | 開發用畫面，不應出現在正式版                                     |
 | `GradesScreen` 與 `GradesAiFirstScreen` 並存                                                                    | 同一功能兩套實作，留一套                                         |
 
@@ -71,5 +71,5 @@
 
 ## 仍有風險、尚未處理
 
-- 手機本機模型（`apps/mobile/src/services/localLLMInference.ts` 預設 `qwen2.5-0.5b`）、Web「今天排序」裝置端模型（`packages/shared/src/todaySenseAgent.ts`，Qwen3）、訓練與蒸餾腳本仍使用 Qwen。正式版預設不會下載，但比賽展示與口試時不要開啟。
+- 訓練與蒸餾腳本的基底模型更換進行中：`torch_distill.py` 預設已改為 SmolLM2-1.7B-Instruct，`download_base.py` 的固定快照待重新釘選（權重雜湊驗證中）。手機本機模型（預設 `smollm2-1.7b`）與 Web「今天排序」裝置端模型（Llama-3.2-3B）已於 2026-12-10 改用允許的模型。
 - 瀏覽器端課表辨識關閉後，未登入的使用者只能用複製表格或讀檔匯入；登入後可用雲端整理（Gemma 4）。
