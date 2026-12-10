@@ -7,7 +7,7 @@ import {
   isLeaveWebCallable,
   isSchoolLoginWebCallable,
 } from '@/lib/hostedCallables';
-import { callableErrorBody, HttpsError } from './httpsError';
+import { asHostedHttpsError, callableErrorBody, HttpsError } from './httpsError';
 import { isLeaveWebApiServerEnabled } from './leaveWebApiEnabled';
 import { isSchoolStudentIdLoginEnabled } from './schoolStudentIdLoginEnabled';
 import type { CallableRequest } from './groupInviteHandlers';
@@ -153,8 +153,7 @@ async function readJsonBody(request: Request, maxBodyBytes = MAX_BODY_BYTES): Pr
 }
 
 function mapThrownError(error: unknown): HttpsError {
-  if (error instanceof HttpsError) return error;
-  return new HttpsError('internal', 'INTERNAL');
+  return asHostedHttpsError(error);
 }
 
 async function invokeHostedCallable(
@@ -250,6 +249,14 @@ async function invokeHostedCallable(
   if (name === 'ensureCampusStoryBinding') {
     const { createCampusStoryBindingHandler } = await import('./campusStoryBindingHandler');
     return createCampusStoryBindingHandler(db)(request);
+  }
+  if (name === 'listCourseVerifications' || name === 'decideCourseVerification') {
+    const { invokeCourseVerification } = await import('./courseVerificationHandlers');
+    return invokeCourseVerification(name, request, db);
+  }
+  if (name === 'listTeacherAppeals') {
+    const { invokeListTeacherAppeals } = await import('./teacherAppealsHandler');
+    return invokeListTeacherAppeals(request, db);
   }
   throw new HttpsError('not-found', `Unknown function: ${name}`);
 }

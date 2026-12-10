@@ -2,7 +2,9 @@
 
 日期：2026-12-11（台北）
 
-基準 main：`4fb98d4118335535475d32ff64dcda983fdb3a0b`
+初始基準 main：`4fb98d4118335535475d32ff64dcda983fdb3a0b`
+
+發布前整合 main：`279cb1aa33d7257edc14b63bf6222a92153945e3`。保留其課程認證、老師申訴及 hosted callable 更新，沒有直接檔案衝突。
 
 分支：`feat/agent-coursework-and-pickup-20261211`
 
@@ -58,6 +60,10 @@
 | 首頁、StudentToday、Panel、來源映射/hook、共用卡片 | 7 | 276 |
 
 測試採檔案串行以避免多個重型 suite 爭用資源；沒有放寬既有 timeout、跳過失敗測項或只用篩選測項取代完整檔案。新增完整點餐整合測試使用 15 秒上限。
+
+最後重跑曾有確認卡尚在初始非同步更新時就開始角色查詢的偶發失敗。測試 fixture 改為先透過 React `act` 完成立即 mock 回應的更新，再沿用原本的確認按鈕查詢；完整 TodayAgent 92 項再次通過。這項調整沒有修改 production 行為、延長等待時間或弱化 UI／隔離／防重複斷言。
+
+整合 `279cb1aa33d7257edc14b63bf6222a92153945e3` 後，再完整執行首頁、取餐 helper、取餐 component 與 `timetable/store` 四檔回歸，**174 項通過**（67.22 秒）。其中已包含上表的重跑測項，不與 867 項直接相加。
 
 全部針對性測項可從 repository 根目錄重跑：
 
