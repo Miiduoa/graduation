@@ -71,7 +71,9 @@ export function mobileAssistantServiceDestination(
       ? { kind: 'native', route, ...(params && { params }) }
       : null;
   let target: NativeDestination | null = null;
-  if (audience === 'campus') {
+  if (service.id === 'tronclass-attendance') {
+    target = native('TronClassWorkspace', { tab: 'attendance' });
+  } else if (audience === 'campus') {
     target = native(campusRouteOverrides[service.id] ?? service.mobileRoute);
   } else if (audience === 'platform') {
     const tab = platformTabs[service.id];

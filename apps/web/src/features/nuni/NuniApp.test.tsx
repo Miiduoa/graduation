@@ -201,6 +201,10 @@ it('adds the TronClass entry at the end of the side column so it never moves the
   const entry = await within(aside).findByRole('link', { name: '連接 TronClass' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
+  const attendanceEntry = within(aside).getByRole('link', { name: 'TronClass 點名' });
+  expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+  expect(attendanceEntry.textContent).toBe('TronClass 點名');
+  expect(aside.lastElementChild?.contains(attendanceEntry)).toBe(true);
   expect(
     new URL(
       within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
@@ -226,6 +230,7 @@ it.each([
   expect(mocks.tronClassStatus).toHaveBeenCalled();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
   expect(Boolean(within(aside).queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  expect(Boolean(within(aside).queryByRole('link', { name: 'TronClass 點名' }))).toBe(visible);
   expect(
     within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
       name: '連接 TronClass',
@@ -315,7 +320,7 @@ it('keeps the guest course query and linked assignment through Google sign-in', 
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(nextDestination);
 });
 
-it.each(['/admin', '/merchant?application=current#status', '/tronclass'])(
+it.each(['/admin', '/merchant?application=current#status', '/tronclass', '/tronclass?tab=attendance'])(
   'preserves the explicit task destination %s at the shared sign-in page',
   async (destination) => {
     mocks.signedIn = false;
@@ -608,10 +613,38 @@ it('never displays or reads a roster for a student, including a teacher-only pan
   expect(screen.getByRole('tab', { name: '作業' }).getAttribute('aria-selected')).toBe('true');
   expect(mocks.platformFetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('tab', { name: '點名' }));
+  const attendanceEntry = await within(screen.getByRole('tabpanel', { name: '點名' }))
+    .findByRole('link', { name: 'TronClass 點名' });
+  expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+  expect(attendanceEntry.textContent).toBe('TronClass 點名');
+  expect(attendanceEntry.getAttribute('href')).not.toContain(workspaceId);
+  expect(attendanceEntry.getAttribute('href')).not.toContain(mocks.context);
   await screen.findByRole('button', { name: '簽到' });
   expect(mocks.platformFetch.mock.calls.some(([path]) => /\/(members|roster)$/.test(path))).toBe(
     false,
   );
+});
+
+it.each([
+  { state: 'available', code: null, visible: true },
+  { state: 'disabled', code: 'TRONCLASS_DISABLED', visible: false },
+  { state: 'temporarily unavailable', code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
+])('gates the course attendance entry consistently when TronClass is $state', async ({ code, visible }) => {
+  memberRole = 'student';
+  if (code) mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
+  render(<NuniApp />);
+  const attendanceTab = await screen.findByRole('tab', { name: '點名' });
+  expect(mocks.tronClassStatus).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(attendanceTab));
+  await screen.findByRole('button', { name: '簽到' });
+  const entry = within(screen.getByRole('tabpanel', { name: '點名' }))
+    .queryByRole('link', { name: 'TronClass 點名' });
+  expect(Boolean(entry)).toBe(visible);
+  expect(mocks.tronClassStatus).toHaveBeenCalledTimes(1);
+  if (entry) {
+    expect(entry.textContent).toBe('TronClass 點名');
+    expect(entry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+  }
 });
 
 it.each(['owner-teacher', 'co-teacher'])('shows the course roster for %s', async (role) => {

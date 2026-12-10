@@ -98,3 +98,33 @@ node ../../node_modules/vitest/vitest.mjs run \
 瀏覽器 bundle 的 Admin SDK／私鑰標記掃描沒有命中。建置仍記錄 16 則來自本輪未修改之 Agent 監測、檔案來源模組的 Edge Runtime／動態檔案追蹤警告；exit 0 不表示整個專案已無建置警告。
 
 再查官方公開部署後，版本與點名 bundle 未變；仍未取得 QR／雷達的完整學生提交格式。本人歷史模組只明確消費 `rollcalls`，未取得該端點專用的總筆數、頁數與第二頁證據，因此沒有新增虛構的完整學期紀錄或出席率。
+
+## 後續修正：直接點名入口（同日）
+
+本輪接續 PR #1126 的 `c60ff7ff9194a09ffa893b83c8a66315fe304953`，合併 main `b10eb24bd94867e1114c4dcad83365afc4820178`。保留前一版本之後的三項後端修補：送出前重新檢查開始／截止時間、跨日期讀完後關閉已過期場次，以及讓回查時的授權與綁定儲存失敗持續向外傳遞。這三項修補沒有因為新增入口而放寬。
+
+發布前再正常整合遠端 PR head `5c3da55f75d0e9d4ef0860029f648ee3e047e3cf` 及其已合併的 main `d1feef5e1f93e0d52e6b2ba39ba754858c5f285b`，沒有衝突；新增差異僅為既有訓練基底與歷史契約檔案，未改動本輪的 Web／Native／shared 程式與依賴。
+
+使用者可從課程清單、既有點名頁與服務搜尋選擇「TronClass 點名」。入口使用固定 `/tronclass?tab=attendance` 或 Native `TronClassWorkspace` 的受限 `tab: 'attendance'`，不帶 nuni 課程 ID、學生 ID 或綁定 revision。工作區仍先建立目前帳號的連線與校方課程目錄，選取該目錄內的課程後直接顯示點名；登入回程保留這個導覽意圖。
+
+點名入口不需要先取得作業快照，也不會因為已有跨課程作業快取而落入作業總覽。從點名切到作業、公告或教材時，才讀取需要的課務內容。原本 `/tronclass` 的作業流程及 nuni 自建課程的點名繼續保留。目錄更新若明確移除目前選中的課程，會收起該課點名；不完整或較舊的目錄不能逕自推定撤課。
+
+助理的服務目錄新增「TronClass 點名」，明確的「開啟 TronClass 點名」指令可導向同一入口；能力仍記為 `handoff`。導覽、服務搜尋或開啟頁面都不會提交簽到，也不能讓模型指定他人的身分、課程或任意來源網址。數字點名及自主簽到仍由本人在點名頁操作。
+
+本輪的本機測試、精確發布 head 與遠端檢查另記於 PR；前文的舊 head 結果不可直接作為本輪新 head 的驗證。未合併與未取得正式部署 SHA 前，不表示這個入口已在線上可用。
+
+本輪在最終入口程式上完成的本機驗證如下；全部 API fixture 為合成資料，沒有執行真人簽到。
+
+| 驗證 | 結果 |
+| --- | --- |
+| Web 點名 service／transport／route／decoder／client 與服務搜尋 | 6 suites，237 tests 通過 |
+| Web 工作區、nuni 入口與路由 | 203 個唯一 tests 通過；入口 gate 補完後重跑 NuniApp 55 tests，型別修正後再跑受影響的一項既有入口案例 |
+| Native workspace／panel／nuni 點名／登入回程／公開殼層／deep link／助理導航 | 381 個唯一 tests 通過；最終受影響的 workspace 140 與 nuni 點名 22 tests 全數重跑通過 |
+| Shared 助理服務與能力契約 | 98 tests 通過；新增服務只有 `handoff`，不授予點名寫入工具 |
+| 原樣站內連結掃描 | 8 tests 通過，全庫掃描約 13 秒，沒有調整 60 秒上限 |
+| 完整 Native TypeScript | 通過，無診斷 |
+| Web 修改檔案與其相依程式 TypeScript | 通過；使用暫存 include 範圍及 Next 產生的 ambient declarations，沒有更改 repository 的 tsconfig |
+| 完整 Web TypeScript（含全庫測試） | 本機遭環境終止，exit 137，沒有編譯診斷；必須另核對新 head 的遠端 CI，不列為通過 |
+| Shared runtime build、修改檔案 ESLint、diff check | 通過；Web／Native 保留既有 hooks／測試 any warnings，沒有宣稱全專案零 warning |
+
+真實 React Navigation 的測試使用 `Stack.Screen` 提供的 screen navigation 執行入口，再以 container ref 觀察同 route key 與 params；同一已掛載路由可重進點名，普通入口可回作業，沒有 unhandled action。這是測試中的真實導航器，仍不等同原生裝置／模擬器或正式校方驗收。

@@ -126,14 +126,15 @@ test('同一個職涯連結在學校殼層與公開殼層都開在探索分頁�
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
 });
 
-test('TronClass 連結在學校與平台登入容器保留入口與返回路徑', () => {
-  const path = 'tronclass?schoolId=pu';
+test.each([undefined, 'attendance'])('TronClass 連結在學校與平台登入容器保留入口與返回路徑（%s）', (tab) => {
+  const path = `tronclass?schoolId=pu${tab ? '&tab=attendance' : ''}`;
+  const params = { schoolId: 'pu', ...(tab && { tab }) };
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(school?.routes[0]).toMatchObject({
     name: '學習',
     state: {
       index: 1,
-      routes: [{ name: 'LearnHome' }, { name: 'TronClassWorkspace', params: { schoolId: 'pu' } }],
+      routes: [{ name: 'LearnHome' }, { name: 'TronClassWorkspace', params }],
     },
   });
   expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
@@ -143,7 +144,7 @@ test('TronClass 連結在學校與平台登入容器保留入口與返回路徑'
     name: 'PublicLearn',
     state: {
       index: 1,
-      routes: [{ name: 'PublicLearnHome' }, { name: 'TronClassWorkspace', params: { schoolId: 'pu' } }],
+      routes: [{ name: 'PublicLearnHome' }, { name: 'TronClassWorkspace', params }],
     },
   });
   expect(getPathFromState(platform!, preAuthLinking.config)).toBe(`/${path}`);

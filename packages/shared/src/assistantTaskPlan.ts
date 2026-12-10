@@ -55,6 +55,7 @@ const capabilityDescriptions = {
     tools: ['list_courses', 'get_course_work', 'get_due_work', 'get_materials', 'propose_study_plan', 'get_teaching_overview'],
   },
   tronclass: handoff('可開啟靜宜玩課雲連接；連接、選課與同步仍在原頁完成。'),
+  'tronclass-attendance': handoff('可開啟 TronClass 點名並選擇本人課程，簽到由本人在點名頁操作。'),
   'material-bookmarks': handoff('可開啟教材收藏；本助理尚未讀取裝置收藏或代替收藏。'),
   calendar: {
     modes: ['read', 'prepare'],
