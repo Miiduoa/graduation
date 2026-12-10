@@ -2,6 +2,7 @@ import { getStateFromPath, type LinkingOptions, type PathConfig } from '@react-n
 import * as Linking from 'expo-linking';
 import type { AssistantTabParamList, MeTabParamList, RootTabParamList } from './rootNavigation';
 import { rewriteLegacyShopsPath } from './legacyShopsPath';
+import { rewriteDeprecatedCampusPath } from './deprecatedCampusPath';
 import { isReservedMaestroHarnessUrl } from './maestroHarnessLink';
 
 /**
@@ -60,6 +61,7 @@ const meLinking: PathConfig<MeTabParamList> = {
     Achievements: 'achievements',
     DataExport: 'data-export',
     AccountDeletion: 'account-deletion',
+    BlockedUsers: 'blocked-users',
     SSOLogin: 'sso-login',
     NuniWorkspace: 'campus-one',
     訊息: {
@@ -142,7 +144,8 @@ export const schoolLinking: LinkingOptions<RootTabParamList> = {
       我的: meLinking,
     },
   },
-  getStateFromPath: (path, options) => getStateFromPath(rewriteLegacyShopsPath(path), options),
+  getStateFromPath: (path, options) =>
+    getStateFromPath(rewriteDeprecatedCampusPath(rewriteLegacyShopsPath(path)), options),
   getInitialURL: async () => {
     const url = await Linking.getInitialURL();
     return isReservedMaestroHarnessUrl(url) ? null : url;

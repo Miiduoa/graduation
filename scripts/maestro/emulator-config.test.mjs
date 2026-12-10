@@ -89,16 +89,25 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   for (const file of files) {
     const yaml = readFileSync(file, 'utf8');
     assert.doesNotMatch(yaml, /id: tab-今天/);
+    assert.doesNotMatch(yaml, /id: tab-校園/);
+    assert.doesNotMatch(yaml, /id: tab-訊息/);
   }
   const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
   const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
   assert.match(helper, /id: tab-Today/);
   assert.match(nav, /id: tab-Today/);
+  assert.match(nav, /id: tab-助理/);
+  assert.match(nav, /id: tab-我的/);
+  assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
+  assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
   assert.match(helper, /runFlow: open-emulator-login.yaml/);
   assert.match(
     readFileSync('apps/mobile/.maestro/flows/12_campus_hub_and_social.yaml', 'utf8'),
     /sign-in-student.yaml/,
   );
+  const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
+  assert.match(me, /id: tab-助理/);
+  assert.match(me, /CAMPUS_LINK: campus:\/\/explore/);
 });
 
 test('profile load retries Firestore offline and Maestro never holds the launch view over the overlay', () => {

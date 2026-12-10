@@ -103,7 +103,7 @@ import { navigateToCourseScreen } from './src/utils/courseNavigation';
 import { initCrossModuleConnections } from './src/services/crossModuleConnector';
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
-import { resolveDeprecatedRouteRedirect } from './src/app/deprecatedRouteRedirect';
+import { resolveDeprecatedNavigation } from './src/app/deprecatedRouteRedirect';
 import { CampusTabBar } from './src/app/CampusTabBar';
 import { getTabsForRole, type AppRole } from './src/services/permissions';
 import { AppErrorBoundary } from './src/app/AppErrorBoundary';
@@ -524,13 +524,21 @@ function SchoolNavigation() {
 
           // 已被改名 / 整合的 deprecated route：silent 自動 redirect，不再彈 alert
           // （例如 AcademicStack 在 4+1 改版已整合進 LearnStack）
-          const redirect = resolveDeprecatedRouteRedirect(targetName);
+          const redirect = resolveDeprecatedNavigation(
+            targetName,
+            payload?.params as Record<string, unknown> | undefined,
+          );
           if (redirect) {
             try {
               if (redirect.nest) {
-                rootNavigateNested2(redirect.tab as any, redirect.nest, redirect.screen);
+                rootNavigateNested2(
+                  redirect.tab as any,
+                  redirect.nest,
+                  redirect.screen,
+                  redirect.params,
+                );
               } else {
-                rootNavigateNested(redirect.tab as any, redirect.screen);
+                rootNavigateNested(redirect.tab as any, redirect.screen, redirect.params);
               }
             } catch {
               /* swallow */

@@ -1,5 +1,28 @@
 /** 已刪或已改名的路由：未處理的導覽 silent 轉到現行畫面，不再彈 alert。nest 為巢狀堆疊名稱（例如助理分頁內的「校園」）。 */
-export type DeprecatedRouteRedirect = { tab: string; screen: string; nest?: string };
+export type DeprecatedRouteRedirect = {
+  tab: string;
+  screen: string;
+  nest?: string;
+  mapParams?: (params?: Record<string, unknown>) => Record<string, unknown> | undefined;
+};
+
+function passParams(params?: Record<string, unknown>): Record<string, unknown> | undefined {
+  return params;
+}
+
+function arNavigationParams(params?: Record<string, unknown>): Record<string, unknown> | undefined {
+  const destinationId =
+    typeof params?.destinationId === 'string' && params.destinationId.trim()
+      ? params.destinationId.trim()
+      : undefined;
+  if (!destinationId) return params;
+  return {
+    ...params,
+    focusPoiId: destinationId,
+    toPoiId: destinationId,
+    poiId: destinationId,
+  };
+}
 
 export const DEPRECATED_ROUTE_REDIRECT: Record<string, DeprecatedRouteRedirect> = {
   AcademicStack: { tab: '學習', screen: 'CoursesHome' },
@@ -44,10 +67,39 @@ export const DEPRECATED_ROUTE_REDIRECT: Record<string, DeprecatedRouteRedirect> 
   PostLoginDebug: { tab: 'Today', screen: 'TodayHome' },
   ThemePreview: { tab: 'Today', screen: 'TodayHome' },
   WidgetPreview: { tab: 'Today', screen: 'TodayHome' },
+  // 2026-12 分頁收斂後下導覽的畫面：舊 navigate / 深連結改走現行替代。
+  Map: { tab: '助理', nest: '校園', screen: 'MapV2', mapParams: passParams },
+  ARNavigation: {
+    tab: '助理',
+    nest: '校園',
+    screen: 'MapV2',
+    mapParams: arNavigationParams,
+  },
+  CampusGame: { tab: 'Today', screen: 'TodayHome' },
+  CampusGarden: { tab: '我的', screen: 'Achievements' },
+  Companion: { tab: '我的', screen: 'Achievements' },
+  CompanionCollection: { tab: '我的', screen: 'Achievements' },
+  Constellation: { tab: '我的', screen: 'Achievements' },
+  AIModelManager: { tab: '我的', screen: 'Settings' },
 };
 
 export function resolveDeprecatedRouteRedirect(
   routeName: string,
 ): DeprecatedRouteRedirect | undefined {
   return DEPRECATED_ROUTE_REDIRECT[routeName];
+}
+
+/** 把舊路由名稱與參數轉成現行分頁／巢狀畫面，供 safeNavigate 與未處理導覽使用。 */
+export function resolveDeprecatedNavigation(
+  routeName: string,
+  params?: Record<string, unknown>,
+): { tab: string; screen: string; nest?: string; params?: Record<string, unknown> } | undefined {
+  const redirect = DEPRECATED_ROUTE_REDIRECT[routeName];
+  if (!redirect) return undefined;
+  return {
+    tab: redirect.tab,
+    screen: redirect.screen,
+    nest: redirect.nest,
+    params: redirect.mapParams ? redirect.mapParams(params) : params,
+  };
 }

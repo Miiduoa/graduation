@@ -183,3 +183,42 @@ test('探索使用相同公開路徑，舊campus生活頁與地圖路徑仍可�
   expect(deepLastName(legacy)).toBe('CampusHome');
   expect(getPathFromState(legacy!, schoolLinking.config)).toBe('/campus');
 });
+
+test('舊 campus-game 深連結改開今天', () => {
+  const state = schoolLinking.getStateFromPath?.('home/campus-game', schoolLinking.config);
+  expect(state?.routes[0].name).toBe('Today');
+  expect(leafName(state)).toBe('TodayHome');
+});
+
+test('舊 AR 導航深連結改開 MapV2 並帶上目的地', () => {
+  const state = schoolLinking.getStateFromPath?.('ar-nav/lib-east', schoolLinking.config);
+  expect(state?.routes[0].name).toBe('助理');
+  expect(leafName(state)).toBe('MapV2');
+  const campus = state?.routes[0].state?.routes.find((route: any) => route.name === '校園');
+  expect(campus?.state?.routes.at(-1)).toMatchObject({
+    name: 'MapV2',
+    params: { focusPoiId: 'lib-east', toPoiId: 'lib-east' },
+  });
+});
+
+test('舊花園與學伴深連結改開成就', () => {
+  const state = schoolLinking.getStateFromPath?.('campus-garden', schoolLinking.config);
+  expect(state?.routes[0].name).toBe('我的');
+  expect(leafName(state)).toBe('Achievements');
+});
+
+test('已封鎖對象是我的分頁內的現行畫面', () => {
+  const state = schoolLinking.getStateFromPath?.('blocked-users', schoolLinking.config);
+  expect(state?.routes[0].name).toBe('我的');
+  expect(leafName(state)).toBe('BlockedUsers');
+});
+
+test('訪客容器的舊 AR 路徑也改開地圖並帶上目的地', () => {
+  const guest = preAuthLinking.getStateFromPath?.('ar-nav/lib-east', preAuthLinking.config);
+  expect(guest).toMatchObject({
+    routes: [
+      { name: 'LoginLanding' },
+      { name: 'Map', params: { focusPoiId: 'lib-east', toPoiId: 'lib-east' } },
+    ],
+  });
+});

@@ -48,6 +48,7 @@ interface ModelInfo {
   recommended: boolean;
   features: string[];
   badge?: string;
+  licenseLabel?: string;
 }
 
 const recommendedOnDeviceModelId =
@@ -84,6 +85,7 @@ const MODEL_INFO: ModelInfo[] = [
     speedStars: 4,
     recommended: false,
     features: ['多輪對話', '工具使用', '長文整理'],
+    licenseLabel: MODEL_REGISTRY['llama-3.2-3b'].licenseLabel,
   },
   {
     id: 'phi-3.5-mini',
@@ -110,6 +112,7 @@ const MODEL_INFO: ModelInfo[] = [
     recommended: false,
     features: ['進階推理', '進階對話', '長文整理', '工具理解'],
     badge: '高記憶體裝置',
+    licenseLabel: MODEL_REGISTRY['llama-3.1-8b'].licenseLabel,
   },
   {
     id: 'mistral-7b-v0.3',
@@ -465,6 +468,11 @@ export default function AIModelManagerScreen({ navigation }: any) {
               </View>
 
               <Text style={styles.modelDesc}>{model.description}</Text>
+              {model.licenseLabel ? (
+                <Text testID={`model-license-${model.id}`} style={styles.modelLicense}>
+                  授權：{model.licenseLabel}
+                </Text>
+              ) : null}
 
               {/* Quality / Speed Bars */}
               <View style={styles.statsRow}>
@@ -807,6 +815,13 @@ const createStyles = () => StyleSheet.create({
     color: theme.colors.textSecondary,
     marginBottom: 12,
     lineHeight: 18,
+  },
+  modelLicense: {
+    fontSize: 11,
+    color: theme.colors.textSecondary,
+    marginTop: -6,
+    marginBottom: 12,
+    lineHeight: 16,
   },
 
   // Stats

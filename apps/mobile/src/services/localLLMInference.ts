@@ -47,6 +47,8 @@ export interface LLMConfig {
   repeatPenalty: number;
   threads: number; // CPU threads for inference
   gpuLayers: number; // Metal/GPU layers (iOS)
+  /** Shown in the model list when the weight requires a named community license. */
+  licenseLabel?: string;
 }
 
 export interface LLMMessage {
@@ -137,6 +139,7 @@ export const MODEL_REGISTRY: Record<string, LLMConfig> = {
     repeatPenalty: 1.1,
     threads: 4,
     gpuLayers: 99,
+    licenseLabel: 'Meta Llama Community License',
   },
   'mistral-7b-v0.3': {
     modelId: 'mistral-7b-v0.3',
@@ -168,6 +171,7 @@ export const MODEL_REGISTRY: Record<string, LLMConfig> = {
     repeatPenalty: 1.1,
     threads: 4,
     gpuLayers: 99, // offload all to Metal on iOS
+    licenseLabel: 'Meta Llama Community License',
   },
   'phi-3.5-mini': {
     modelId: 'phi-3.5-mini',
@@ -209,6 +213,21 @@ const STORAGE_KEYS = {
   modelReady: '@local_llm:model_ready',
   inferenceStats: '@local_llm:stats',
 };
+
+/** 本 App 曾經下載到 documentDirectory/models 的 Qwen GGUF 檔名（僅清理這些，不動使用者自行放入的檔）。 */
+export const RETIRED_QWEN_GGUF_FILENAMES = [
+  'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+  'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
+  'qwen2.5-3b-instruct-q4_k_m.gguf',
+  'Qwen3-0.6B-Q4_K_M.gguf',
+  'Qwen3-1.7B-Q4_K_M.gguf',
+] as const;
+
+export function isRetiredQwenModelId(modelId: string): boolean {
+  return /^qwen2\.5-/i.test(modelId) || /^qwen3-/i.test(modelId);
+}
+
+let orphanedQwenCleanup: Promise<string[]> | null = null;
 
 // ═══════════════════════════════════════════════════
 // LLM Runtime — llama.rn 封裝層
@@ -368,24 +387,90 @@ class LocalLLMEngine {
 
   /**
    * 取得使用者最後啟用或下載成功的模型。
+   * 舊版 qwen2.5-* / qwen3-* 偏好改寫成 SmolLM2-1.7B，不靜默丟掉。
    */
   async getSavedModelId(): Promise<string | null> {
     try {
       const activeModelId = await AsyncStorage.getItem(STORAGE_KEYS.activeModel);
       if (activeModelId && MODEL_REGISTRY[activeModelId]) {
+        void this.cleanupOrphanedQwenGgufFiles();
         return activeModelId;
+      }
+      if (activeModelId && isRetiredQwenModelId(activeModelId)) {
+        const migrated = getDefaultLocalLlmModelId();
+        await AsyncStorage.setItem(STORAGE_KEYS.activeModel, migrated);
+        await this.rewriteModelReadyIfRetired(migrated);
+        void this.cleanupOrphanedQwenGgufFiles();
+        return migrated;
       }
 
       const readyRaw = await AsyncStorage.getItem(STORAGE_KEYS.modelReady);
       if (readyRaw) {
         const ready = JSON.parse(readyRaw);
         if (ready?.modelId && MODEL_REGISTRY[ready.modelId]) {
+          void this.cleanupOrphanedQwenGgufFiles();
           return ready.modelId;
+        }
+        if (typeof ready?.modelId === 'string' && isRetiredQwenModelId(ready.modelId)) {
+          const migrated = getDefaultLocalLlmModelId();
+          await AsyncStorage.setItem(STORAGE_KEYS.activeModel, migrated);
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.modelReady,
+            JSON.stringify({ ...ready, modelId: migrated, migratedFrom: ready.modelId }),
+          );
+          void this.cleanupOrphanedQwenGgufFiles();
+          return migrated;
         }
       }
     } catch {}
 
     return null;
+  }
+
+  private async rewriteModelReadyIfRetired(migratedId: string): Promise<void> {
+    try {
+      const readyRaw = await AsyncStorage.getItem(STORAGE_KEYS.modelReady);
+      if (!readyRaw) return;
+      const ready = JSON.parse(readyRaw);
+      if (typeof ready?.modelId === 'string' && isRetiredQwenModelId(ready.modelId)) {
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.modelReady,
+          JSON.stringify({ ...ready, modelId: migratedId, migratedFrom: ready.modelId }),
+        );
+      }
+    } catch {}
+  }
+
+  /**
+   * 只刪除本 App 曾下載到 models/ 的 Qwen GGUF。選自動清理而非設定頁手動按鈕：
+   * 模型管理已不是頂層入口，使用者無法從清單刪除已下架檔名。
+   */
+  async cleanupOrphanedQwenGgufFiles(): Promise<string[]> {
+    if (orphanedQwenCleanup) return orphanedQwenCleanup;
+    orphanedQwenCleanup = this.deleteRetiredQwenGgufFiles();
+    try {
+      return await orphanedQwenCleanup;
+    } catch {
+      orphanedQwenCleanup = null;
+      return [];
+    }
+  }
+
+  private async deleteRetiredQwenGgufFiles(): Promise<string[]> {
+    const deleted: string[] = [];
+    const modelDir = `${getDocDir()}models/`;
+    for (const fileName of RETIRED_QWEN_GGUF_FILENAMES) {
+      const path = `${modelDir}${fileName}`;
+      try {
+        const info = await FileSystem.getInfoAsync(path);
+        if (!info.exists || (info as { isDirectory?: boolean }).isDirectory) continue;
+        await FileSystem.deleteAsync(path, { idempotent: true });
+        deleted.push(fileName);
+      } catch {
+        /* 個別檔失敗不中斷其餘清理 */
+      }
+    }
+    return deleted;
   }
 
   /**

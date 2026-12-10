@@ -87,6 +87,7 @@ export type MeTabParamList = {
   Achievements: Record<string, unknown> | undefined;
   DataExport: Record<string, unknown> | undefined;
   AccountDeletion: Record<string, unknown> | undefined;
+  BlockedUsers: Record<string, unknown> | undefined;
   SSOLogin: Record<string, unknown> | undefined;
   NuniWorkspace: Record<string, unknown> | undefined;
   訊息: NavigatorScreenParams<MessagesStackParamList>;

@@ -25,6 +25,7 @@ import PersonalImportScreen from './PersonalImportScreen';
 import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
 import { DataExportScreen } from './DataExportScreen';
 import { AccountDeletionScreen } from './AccountDeletionScreen';
+import { BlockedUsersScreen } from './BlockedUsersScreen';
 import { AccessibilitySettingsScreen } from './AccessibilitySettingsScreen';
 import { LanguageSettingsScreen } from './LanguageSettingsScreen';
 import { BugReportScreen } from './BugReportScreen';
@@ -327,6 +328,11 @@ export function MeStack() {
         name="AccountDeletion"
         component={AccountDeletionScreen}
         options={{ title: '刪除帳號', headerShown: false }}
+      />
+      <Stack.Screen
+        name="BlockedUsers"
+        component={BlockedUsersScreen}
+        options={{ title: '已封鎖的對象', headerShown: false }}
       />
 
       {/* 🔒 Route-guarded — 非授權使用者即使 deep-link 也會看到拒絕畫面 */}

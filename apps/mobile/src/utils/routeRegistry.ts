@@ -89,7 +89,6 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   // ── 助理 tab 內的校園巢狀堆疊（助理開啟校園服務）──────────
   CampusHome: '助理',
   Explore: '助理',
-  Map: '助理',
   MapV2: '助理',
   Library: '助理',
   LibraryCatalog: '助理',
@@ -156,6 +155,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   LanguageSettings: '我的',
   AccessibilitySettings: '我的',
   AccountDeletion: '我的',
+  BlockedUsers: '我的',
   BugReport: '我的',
   Feedback: '我的',
   Help: '我的',

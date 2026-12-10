@@ -8,6 +8,7 @@
  *   3. 找不到 → 顯示明確 fallback Alert，不會 silent
  */
 import { Alert } from 'react-native';
+import { resolveDeprecatedNavigation } from '../app/deprecatedRouteRedirect';
 import { isRouteRegistered, resolveNestForRoute, resolveTabForRoute } from './routeRegistry';
 
 export interface SafeNavigateOptions {
@@ -67,13 +68,36 @@ export function safeNavigate(
     return false;
   }
 
-  // Step 1: 試試當前 stack（最快）
+  // Step 1: 試試當前 stack（最快）。訪客 PreAuth 仍註冊 Map，不可先改寫成 MapV2。
   if (isRouteRegistered(navigation, route)) {
     try {
       navigate(route, params);
       return true;
     } catch {
       /* fall through to fallback handling */
+    }
+  }
+
+  const initial = options.crossTabInitialRoute === 'destination';
+
+  // Step 1b: 未再掛在現行 navigator 的舊路由（Map、ARNavigation、CampusGame…）。
+  // Clubs / Career / Dormitory 仍在 ROUTE_TO_TAB，不可被 deprecated 表蓋掉。
+  const deprecated = resolveDeprecatedNavigation(route, params);
+  if (deprecated && !resolveTabForRoute(route)) {
+    try {
+      navigate(
+        deprecated.tab,
+        deprecated.nest
+          ? {
+              screen: deprecated.nest,
+              params: { screen: deprecated.screen, params: deprecated.params, initial },
+              initial,
+            }
+          : { screen: deprecated.screen, params: deprecated.params, initial },
+      );
+      return true;
+    } catch {
+      /* fall through */
     }
   }
 
@@ -85,10 +109,7 @@ export function safeNavigate(
       // 巢狀 route（例如助理分頁內的校園堆疊）需多帶一層 screen 參數。
       // 預設保留分頁首頁；明確的往返任務可讓首次返回直接回到來源。
       // 兩種模式都沿用已存在的 stack，不重設其路由、參數或返回順序。
-      navigate(
-        targetTab,
-        crossTabParams(route, params, options.crossTabInitialRoute === 'destination'),
-      );
+      navigate(targetTab, crossTabParams(route, params, initial));
       return true;
     } catch {
       // fallback

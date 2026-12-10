@@ -46,6 +46,32 @@ describe('navigation linking config', () => {
     });
   });
 
+  it('rewrites retired AR navigation onto the nested campus map', () => {
+    expect(
+      schoolLinking.getStateFromPath?.('ar-nav/gate-2', schoolLinking.config),
+    ).toMatchObject({
+      routes: [
+        {
+          name: '助理',
+          state: {
+            routes: [
+              { name: 'AIChat' },
+              {
+                name: '校園',
+                state: {
+                  routes: [
+                    { name: 'Explore' },
+                    { name: 'MapV2', params: { focusPoiId: 'gate-2', toPoiId: 'gate-2' } },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
   it('does not reuse the same path for multiple screens', () => {
     const paths = registeredPaths(schoolLinking.config?.screens ?? {});
     expect(paths.length).toBeGreaterThan(0);

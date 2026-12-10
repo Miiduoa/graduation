@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import type { useGuestCampusHandoff } from './guestCampusHandoff';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { rewriteLegacyShopsPath } from './legacyShopsPath';
+import { rewriteDeprecatedCampusPath } from './deprecatedCampusPath';
 import { isReservedMaestroHarnessUrl } from './maestroHarnessLink';
 import { parseStudentCardDeepLink } from './studentCardDeepLink';
 
@@ -49,7 +50,8 @@ export const preAuthLinking: LinkingOptions<PreAuthStackParamList> = {
       },
     },
   },
-  getStateFromPath: (path, options) => getStateFromPath(rewriteLegacyShopsPath(path), options),
+  getStateFromPath: (path, options) =>
+    getStateFromPath(rewriteDeprecatedCampusPath(rewriteLegacyShopsPath(path)), options),
   getInitialURL: initialPublicURL,
   subscribe: (listener) => {
     const subscription = Linking.addEventListener('url', ({ url }) => {
