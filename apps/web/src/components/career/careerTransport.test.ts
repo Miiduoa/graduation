@@ -67,15 +67,13 @@ describe.each([
       new Promise<void>((resolve) => {
         resume = resolve;
       });
+    const json = vi.fn(async () => {
+      if (phase === 'json') await wait();
+      return { result: {} };
+    });
     const fetcher = vi.fn<typeof fetch>(async () => {
       if (phase === 'fetch') await wait();
-      return {
-        ok: true,
-        json: async () => {
-          if (phase === 'json') await wait();
-          return { result: {} };
-        },
-      } as Response;
+      return { ok: true, json } as unknown as Response;
     });
     const controller = new AbortController();
     const transport = create({
@@ -109,6 +107,7 @@ describe.each([
     resume();
     await vi.advanceTimersByTimeAsync(100);
     expect(fetcher).toHaveBeenCalledTimes(phase === 'headers' ? 0 : 1);
+    expect(json).toHaveBeenCalledTimes(phase === 'json' ? 1 : 0);
   });
 
   it.each([false, true])(
@@ -145,11 +144,12 @@ describe.each([
     },
   );
 
-  it('does not fetch for an already-cancelled read', async () => {
+  it('does not authenticate or fetch for an already-cancelled read', async () => {
     const controller = new AbortController();
     controller.abort();
     const fetcher = vi.fn<typeof fetch>();
-    const transport = create({ endpoint: '/career', authHeaders: async () => ({}), fetcher });
+    const authHeaders = vi.fn(async () => ({}));
+    const transport = create({ endpoint: '/career', authHeaders, fetcher });
     await expect(
       transport(
         'pu',
@@ -159,6 +159,7 @@ describe.each([
         },
       ),
     ).rejects.toThrow('取消或等候逾時');
+    expect(authHeaders).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
