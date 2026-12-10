@@ -91,7 +91,7 @@ pnpm --filter web exec vitest run --maxWorkers=1 --no-file-parallelism \
 
 兩個路由由真正的 Next 前端提供，API 使用攔截的合成資料。驗證包含 RSC 導頁、prepare 完成前不顯示草稿與不寫入、URL 與瀏覽器儲存不含私有內容，以及送出時附件與原始 303 bytes 完全一致（SHA-256 `cc0c10e4181d8d24d694b3cec34c3a75788992eb8277e7c03994da977310b0e9`）。沒有使用真實校方帳號或正式寫入端。
 
-瀏覽器驗收後僅修正來源的兩句舊文案，移除「正式繳交請使用 TronClass 原頁」的錯誤指引，並將準備提示接到站內作業頁；這個文字差異由既有助理準備測項再次驗證。七例瀏覽器紀錄對應文案修正前的功能版本，沒有把它們宣稱為正式環境驗收。
+草稿介面在瀏覽器驗收後僅修正來源的兩句舊文案及縮排，移除「正式繳交請使用 TronClass 原頁」的錯誤指引，並將準備提示接到站內作業頁；這個文字差異由既有助理準備及唯讀 fallback 兩個測項再次驗證。七例瀏覽器紀錄對應文案修正前的功能版本，沒有把它們宣稱為正式環境驗收。
 
 ```sh
 QA_CHROMIUM_EXECUTABLE=/path/to/chromium \
@@ -102,6 +102,25 @@ QA_CHROMIUM_EXECUTABLE=/path/to/chromium \
 
 ## 靜態檢查
 
-使用原 Web tsconfig 的 strict options，納入本輪七個修改的測試 roots、Vitest setup、型別宣告及其轉入的產品相依，focused TypeScript 檢查 exit 0、沒有診斷。沒有放寬原 tsconfig 或 CI。此次修改的 13 個 Web TypeScript 檔案分組通過 ESLint。
+使用原 Web tsconfig 的 strict options，納入草稿接續的七個修改測試 roots、Vitest setup、型別宣告及其轉入的產品相依，focused TypeScript 檢查 exit 0、沒有診斷。沒有放寬原 tsconfig 或 CI。草稿接續修改的 13 個 Web TypeScript 檔案分組通過 ESLint；提交相對 main `279cb1aa33d7257edc14b63bf6222a92153945e3` 的完整 UI design gate 與 diff 檢查通過。
 
 完整 Web 型別檢查與 production build 不在這份本機 focused 結果的涵蓋範圍；仍須由目前 PR head 的必要 CI 通過。
+
+## 審查追加：校方登入憑證更新
+
+[PR 的 P2 討論](https://github.com/Miiduoa/graduation/pull/1128#discussion_r4876407621) 指出：課務安排讀取 `/api/profile` 得到新 cookies 後，原程式只將它們傳進當次查詢，未寫回既有加密 binding。下一步確認或追蹤重新取得 binding 時仍可能使用舊憑證。
+
+先以回歸測項確認舊版本沒有呼叫持久化，再修正 `tronClassCourseworkAdapter`：校方學生身分通過後，重新驗證平台 session 與課務讀取授權，再沿用 `bindings.refreshCookies` 的 compare-and-swap 儲存。原 helper 核對 owner、revision、學生、帳號、到期時間與原 cookie jar，晚到回應無法覆蓋較新的憑證；它也不延長連接期限或變更身分。更新後再檢查授權、連接與取消狀態，才繼續讀課務。
+
+身份不符、平台 session 改變、撤回授權、換綁、取消或 CAS 衝突均停止，沒有回退到舊 jar；新憑證不出現在回傳的課務資料。這部分是伺服器課務來源的修正，與上面的七例草稿前端瀏覽器驗收分開驗證。
+
+追加完整執行三個相關測試檔，163／163 通過：`tronClassCoursework.test.ts` 49 項（原 34＋新增 15）、`tronClassCourseworkHandler.test.ts` 11 項、`tronClassBinding.test.ts` 103 項。涵蓋先持久化再讀取、下一個請求取得新憑證、錯誤身分不更新、驗證期間與 CAS 前後的競態，以及真 binding 儲存的保密、期限與晚到更新防護。兩個修改檔案 ESLint 通過；以上三個 test roots、Vitest setup、型別宣告與轉入相依，以原 strict options 另行檢查，exit 0、沒有診斷。
+
+本輪草稿接續與追加修正合計完整執行 **12 個測試檔、482 項**；不重複計入定向重跑，也不與前一輪 867 項相加。
+
+```sh
+pnpm --filter web exec vitest run --maxWorkers=1 --no-file-parallelism \
+  src/lib/nuni/assistantV2/tronClassCoursework.test.ts \
+  src/lib/nuni/assistantV2/tronClassCourseworkHandler.test.ts \
+  src/lib/server/tronClassBinding.test.ts
+```

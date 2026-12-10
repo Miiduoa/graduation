@@ -7,7 +7,7 @@ import { verifyTronClassSchoolIdentity } from '../../server/tronClassSchoolIdent
 import { canonicalizePuCampusAccount } from '../../server/puIdentity';
 import { fail, hash, text, type Course, type Task, type TronClassCourseworkSource } from './contracts';
 
-type Bindings = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent'>;
+type Bindings = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent' | 'refreshCookies'>;
 type Grants = Pick<ReturnType<typeof createTronClassAgentGrantService>, 'require' | 'assertCurrent'>;
 export type TronClassCourseworkDependencies = {
   bindings?: Bindings;
@@ -95,7 +95,18 @@ export async function readTronClassCourseworkSource(
       !canonicalizePuCampusAccount(bound.account) ||
       canonicalizePuCampusAccount(identity.account) !== canonicalizePuCampusAccount(bound.account))
     return fail('COURSEWORK_UNAVAILABLE', 403);
+  if (identity.updatedCookies) {
+    await input.revalidateAccount();
+    input.signal.throwIfAborted();
+  }
   await assertGrant();
+  if (identity.updatedCookies) {
+    // Persist only this verified profile's rotation. The binding service compares
+    // the original jar and identity so a late reply cannot overwrite a newer session.
+    await bindings.refreshCookies(ownerKey, bound, identity.updatedCookies);
+    input.signal.throwIfAborted();
+    await assertGrant();
+  }
   const read = dependencies.read ?? createTronClassIntegrationReader({ bindings, now });
   const snapshot = await read(ownerKey, {
     courseId: target.courseId,

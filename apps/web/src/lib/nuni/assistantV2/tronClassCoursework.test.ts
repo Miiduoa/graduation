@@ -48,6 +48,11 @@ function schoolSource() {
       if (bound.revision !== expected || (studentId !== undefined && bound.userId !== studentId))
         throw new V2Error(409, 'TRONCLASS_BINDING_CHANGED');
     }),
+    refreshCookies: vi.fn(async (key: string, expected: TronClassBoundSession, updated: Readonly<Record<string, string>>) => {
+      expect(key).toBe(owner);
+      expect(expected).toEqual(bound);
+      bound.cookies = { ...updated };
+    }),
   };
   const grants = {
     require: vi.fn(async (key: string, scope: string, expected?: string) => {
@@ -71,10 +76,80 @@ function schoolSource() {
   const revalidateAccount = vi.fn(async () => {});
   const input = { schoolId: 'pu', accountId: 'pa_synthetic-student', target, signal: controller.signal, revalidateAccount };
   const dependencies: TronClassCourseworkDependencies = { bindings, grants, read, identity: verifyIdentity, now: () => now };
-  return { input, dependencies, controller, bound, grant, snapshot, bindings, grants, read, verifyIdentity, revalidateAccount };
+  return { input, dependencies, controller, bound, grant, identity, snapshot, bindings, grants, read, verifyIdentity, revalidateAccount };
 }
 
 describe('TronClass exact coursework authority', () => {
+  it('persists a verified profile rotation before coursework reads so the next request receives the current school session', async () => {
+    const f = schoolSource(), original = structuredClone(f.bound);
+    const updatedCookies = { session: 'rotated-profile-session', 'XSRF-TOKEN': 'rotated-profile-xsrf' };
+    f.verifyIdentity.mockResolvedValueOnce({ ...f.identity, updatedCookies });
+    const result = await readTronClassCourseworkSource(f.input, f.dependencies);
+    expect(f.bindings.refreshCookies).toHaveBeenCalledExactlyOnceWith('platform:pa_synthetic-student', original, updatedCookies);
+    expect(f.bindings.refreshCookies.mock.invocationCallOrder[0]).toBeLessThan(f.read.mock.invocationCallOrder[0]);
+    expect(f.bound.cookies).toEqual(updatedCookies);
+    expect(f.read.mock.calls[0][3]?.binding).toEqual({ ...original, cookies: updatedCookies });
+    expect(JSON.stringify(result)).not.toContain('rotated-profile-');
+    await readTronClassCourseworkSource(f.input, f.dependencies);
+    expect(f.read.mock.calls[1][3]?.binding.cookies).toEqual(updatedCookies);
+    expect(f.bindings.refreshCookies).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['subject', 'account', 'role'] as const)('never persists rotated cookies from an unverified %s identity', async field => {
+    const f = schoolSource();
+    f.verifyIdentity.mockResolvedValue({ ...f.identity,
+      ...(field === 'subject' ? { subject: '8' } : field === 'account'
+        ? { account: '7654321@pu.edu.tw' } : { role: 'teacher' as const }),
+      updatedCookies: { session: 'unverified-profile-cookie' } });
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies)).rejects.toMatchObject({ code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.bindings.refreshCookies).not.toHaveBeenCalled();
+    expect(f.read).not.toHaveBeenCalled();
+  });
+
+  it.each(['platform-session', 'binding', 'read-grant', 'grant-version', 'cancelled'] as const)(
+    'does not persist or read a rotated profile after %s changes during verification', async change => {
+      const f = schoolSource();
+      f.verifyIdentity.mockImplementation(async () => {
+        if (change === 'platform-session') f.revalidateAccount.mockRejectedValue(new V2Error(401, 'SESSION_CHANGED'));
+        if (change === 'binding') f.bound.revision = 'c'.repeat(32);
+        if (change === 'read-grant') f.grant.permissions.readCourseData = false;
+        if (change === 'grant-version') f.grant.version = 'c'.repeat(32);
+        if (change === 'cancelled') f.controller.abort();
+        return { ...f.identity, updatedCookies: { session: 'late-profile-cookie' } };
+      });
+      await expect(readTronClassCourseworkSource(f.input, f.dependencies)).rejects.toThrow();
+      expect(f.bindings.refreshCookies).not.toHaveBeenCalled();
+      expect(f.read).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['TRONCLASS_COOKIE_REFRESH_CONFLICT', 'TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'])(
+    'stops without reading coursework or overwriting the binding when cookie persistence rejects with %s', async code => {
+      const f = schoolSource(), original = structuredClone(f.bound);
+      f.verifyIdentity.mockResolvedValue({ ...f.identity, updatedCookies: { session: 'late-profile-cookie' } });
+      f.bindings.refreshCookies.mockRejectedValue(new V2Error(409, code));
+      await expect(readTronClassCourseworkSource(f.input, f.dependencies)).rejects.toMatchObject({ code });
+      expect(f.bindings.refreshCookies).toHaveBeenCalledTimes(1);
+      expect(f.bound).toEqual(original);
+      expect(f.read).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['read-grant', 'binding', 'cancelled'] as const)(
+    'rechecks authority and cancellation after cookie persistence before any coursework read: %s', async change => {
+      const f = schoolSource();
+      f.verifyIdentity.mockResolvedValue({ ...f.identity, updatedCookies: { session: 'verified-profile-cookie' } });
+      f.bindings.refreshCookies.mockImplementation(async () => {
+        if (change === 'read-grant') f.grant.permissions.readCourseData = false;
+        if (change === 'binding') f.bound.revision = 'c'.repeat(32);
+        if (change === 'cancelled') f.controller.abort();
+      });
+      await expect(readTronClassCourseworkSource(f.input, f.dependencies)).rejects.toThrow();
+      expect(f.bindings.refreshCookies).toHaveBeenCalledTimes(1);
+      expect(f.read).not.toHaveBeenCalled();
+    },
+  );
+
   it('reads only the selected course for the verified student and carries no school credentials or content in the public identity', async () => {
     const f = schoolSource();
     const result = await readTronClassCourseworkSource(f.input, f.dependencies);
@@ -85,6 +160,7 @@ describe('TronClass exact coursework authority', () => {
     expect(JSON.stringify(result)).not.toContain('s1234567');
     expect(result.task).not.toHaveProperty('description');
     expect(f.revalidateAccount).toHaveBeenCalledTimes(2);
+    expect(f.bindings.refreshCookies).not.toHaveBeenCalled();
     expect(f.read).toHaveBeenCalledWith('platform:pa_synthetic-student', {
       courseId: 12, revision, requireCompleteCourses: true, include: { homework: true, announcements: false, materials: false },
     }, f.controller.signal, expect.objectContaining({ binding: f.bound, assertGrant: expect.any(Function) }));
