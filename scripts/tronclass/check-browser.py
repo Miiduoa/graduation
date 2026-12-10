@@ -540,6 +540,10 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     report.pop('activeScenario', None)
 
 
+async def consenting_context(browser, **options):
+    return await browser.new_context(**options)
+
+
 async def expect_activity_index(page):
     region = page.get_by_role('region', name='活動清單', exact=True)
     activities = region.get_by_role('list', name='其他活動清單', exact=True)
@@ -792,7 +796,7 @@ async def run_today_homework_scenario(browser, origin, report):
         workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
         await expect(workspace_link).to_have_attribute('href', '/classroom?schoolId=pu&campus=pu&school=PU')
         await expect(workspace_link).to_have_attribute('aria-current', 'page')
-        await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
+        await expect_tronclass_academic_navigation(page)
         await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
         await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
         prepared = {(row.get('courseId'), row.get('homeworkId')) for row in fixture.actions if row['action'] == 'prepare'}
@@ -869,9 +873,18 @@ async def select_homework_filter(page, value, label, count):
     await expect_homework_filter(page, value, label, count, selected=True)
 
 
+async def expect_tronclass_academic_navigation(page):
+    # SiteShell keeps the shared academic strip on /tronclass. Course-local
+    # tabs still lead inside a selected course; this check only requires the
+    # strip itself (課表 is always present; 連接 TronClass depends on sign-in options).
+    academic = page.get_by_role('navigation', name='課務導覽')
+    await expect(academic).to_have_count(1)
+    await expect(academic.get_by_role('link', name='課表', exact=True)).to_be_visible()
+    return academic
+
+
 async def expect_course_tasks_first(page, prefix, report):
-    # Inside a course the course tabs lead; the academic strip stays on the course list.
-    await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
+    await expect_tronclass_academic_navigation(page)
     study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
     await expect(study).to_have_attribute('aria-current', 'page')
     assert urlparse(await study.get_attribute('href')).path == '/classroom'
@@ -939,7 +952,7 @@ async def check_directory_layout(page, prefix, report, first_course, navigation)
 async def check_course_layout(page, prefix, report, first_task, primary_action, navigation):
     layout = dict(name=prefix,
         firstTask=first_task, primaryAction=primary_action, navigation=navigation,
-        viewport=page.viewport_size, secondaryNavigationCollapsed=True,
+        viewport=page.viewport_size, secondaryNavigationCollapsed=False,
         inlineSearchAndScopedRefresh=True, keyboardEscapeRestoresSwitcher=True)
     report.setdefault('courseLayouts', []).append(layout)
     try:

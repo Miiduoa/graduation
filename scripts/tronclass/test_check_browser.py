@@ -182,6 +182,45 @@ class ClassroomNavigationContract(unittest.IsolatedAsyncioTestCase):
                             invalid if changed == 'timetable' else '/timetable?' + search, selection_ready=ready)
 
 
+class TronclassAcademicNavigationContract(unittest.IsolatedAsyncioTestCase):
+    async def check_strip(self, *, present, timetable_visible):
+        calls = []
+
+        def navigation(role, *, name):
+            self.assertEqual((role, name), ('navigation', '課務導覽'))
+            locator = SimpleNamespace(count=1 if present else 0)
+
+            def link(role, *, name, exact):
+                self.assertEqual((role, name, exact), ('link', '課表', True))
+                return SimpleNamespace(visible=timetable_visible)
+
+            locator.get_by_role = link
+            return locator
+
+        def expect_locator(locator):
+            async def have_count(expected):
+                calls.append(('count', expected, locator.count))
+                self.assertEqual(locator.count, expected)
+
+            async def be_visible():
+                calls.append(('visible', locator.visible))
+                self.assertTrue(locator.visible)
+
+            return SimpleNamespace(to_have_count=have_count, to_be_visible=be_visible)
+
+        with patch.object(checks, 'expect', expect_locator):
+            await checks.expect_tronclass_academic_navigation(
+                SimpleNamespace(get_by_role=navigation))
+        self.assertEqual([item[0] for item in calls], ['count', 'visible'])
+
+    async def test_requires_the_shared_academic_strip_on_the_tronclass_workspace(self):
+        await self.check_strip(present=True, timetable_visible=True)
+        with self.assertRaises(AssertionError):
+            await self.check_strip(present=False, timetable_visible=True)
+        with self.assertRaises(AssertionError):
+            await self.check_strip(present=True, timetable_visible=False)
+
+
 class ClassroomFailureDiagnostics(unittest.IsolatedAsyncioTestCase):
     async def test_preserves_the_current_stage_and_evidence_without_swallowing_the_original_failure(self):
         for capture_fails in (False, True):
