@@ -256,6 +256,42 @@ it.each([
   }
 });
 
+it.each([
+  ['/dms', null],
+  ['/messages', 'unread'],
+] as const)('preserves an explicit platform inbox through sign-in from %s', (path, view) => {
+  const originalUrl = window.location.pathname + window.location.search + window.location.hash;
+  const query = new URLSearchParams({ inbox: 'platform', campus: 'pu', unrelated: 'old' });
+  if (view) query.set('view', view);
+  window.history.replaceState(null, '', path + '?' + query.toString());
+  try {
+    const rendered = render(path === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    const platformLogin = new URL(screen.getByRole('link', { name: '登入 nuni' }).getAttribute('href')!, window.location.origin);
+    const platformReturn = new URL(platformLogin.searchParams.get('returnUrl')!, window.location.origin);
+    expect(platformReturn.pathname).toBe(path);
+    expect(platformReturn.searchParams.get('inbox')).toBe('platform');
+    expect(platformReturn.searchParams.get('campus')).toBe('pu');
+    expect(platformReturn.searchParams.get('view')).toBe(view);
+    expect(platformReturn.searchParams.has('unrelated')).toBe(false);
+    const schoolLogin = new URL(screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')!, window.location.origin);
+    const schoolReturn = new URL(schoolLogin.searchParams.get('returnUrl')!, window.location.origin);
+    expect(schoolLogin.searchParams.get('reconnect')).toBe('school');
+    expect(schoolReturn.pathname).toBe(path);
+    expect(schoolReturn.searchParams.has('inbox')).toBe(false);
+    expect(schoolReturn.searchParams.get('campus')).toBe('pu');
+    expect(schoolReturn.searchParams.get('view')).toBe(view);
+    platformAccount.session = { context: 'platform-context' };
+    window.history.replaceState(null, '', platformReturn.pathname + platformReturn.search);
+    rendered.rerender(path === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    expect(screen.getByTestId('platform-inbox').getAttribute('data-context')).toBe('platform-context');
+    expect(watchPrivateConversations).not.toHaveBeenCalled();
+    expect(watchAccountNotifications).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+    platformAccount.session = null;
+  }
+});
+
 it('keeps the current section clear and allows recovery from an empty conversation search', async () => {
   render(<DmsListPage />);
   await screen.findByText('真實目錄姓名');

@@ -203,7 +203,10 @@ export function MessagingShell({
         ) : platformBox ? (
           <div className={styles.notice}>
             <h2>{t('登入後開啟收件匣', 'Sign in to open your inbox')}</h2>
-            <Link className={styles.primary} href={loginHref(campusServiceHref(returnUrl ?? inboxPath, campusSearch))}>{t('登入 nuni', 'Sign in to Nuni')}</Link>
+            <Link className={styles.primary} href={loginHref(campusServiceHref(
+              returnUrl ?? inboxPath,
+              explicitPlatformInbox ? ['inbox=platform', campusSearch].filter(Boolean).join('&') : campusSearch,
+            ))}>{t('登入 nuni', 'Sign in to Nuni')}</Link>
             <Link className={styles.button} href={schoolLoginHref(campusServiceHref(returnUrl ?? inboxPath, campusSearch))}>{t('使用校內收件匣', 'Use school inbox')}</Link>
           </div>
         ) : !uid ? (
