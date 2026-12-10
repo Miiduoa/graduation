@@ -156,17 +156,6 @@ export function AssistantWorkspaceEntry({
       <h2 id={`${id}-title`} className={styles.entryTitle}>
         {t('問 nuni', 'Ask Nuni')}
       </h2>
-      <p className={styles.entryPurpose}>
-        {workspace.guest
-          ? t(
-              '問校園助理「圖書館怎麼走？」或「下一班公車幾點到？」',
-              'Ask your campus guide for directions to the library or the next bus.',
-            )
-          : t(
-              '用一句話問校園 AI 助理，例如「幫我排今天的讀書計畫」。',
-              'Ask your campus AI assistant a question, such as “Help me plan my study day.”',
-            )}
-      </p>
       <form
         className={styles.composer}
         aria-label={t('開始校園任務', 'Start a campus task')}
