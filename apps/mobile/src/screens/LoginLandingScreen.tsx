@@ -106,6 +106,7 @@ function LandingRow({
     <ActionPressable
       accessibilityRole={external ? 'link' : 'button'}
       accessibilityLabel={title}
+      accessibilityHint={detail}
       {...props}
       pressScale={1}
       style={({ pressed }) => [s.row, !first && s.rowDivider, pressed && s.rowPressed]}
@@ -117,7 +118,6 @@ function LandingRow({
       ) : null}
       <View style={s.rowCopy}>
         <Text style={s.rowTitle}>{title}</Text>
-        {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
       </View>
       {external ? (
         <Text style={s.rowExternal} accessibilityElementsHidden importantForAccessibility="no">↗</Text>
@@ -285,14 +285,16 @@ export default function LoginLandingScreen() {
               accessible
               accessibilityRole="header"
               accessibilityLabel={platformReady ? '我的 nuni' : 'Google 帳號'}
+              accessibilityHint={
+                platformReady
+                  ? undefined
+                  : '網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。'
+              }
             >
               <Text accessible={false} style={s.groupLabel}>
                 {platformReady ? '我的 nuni' : 'Google 帳號'}
               </Text>
             </View>
-            {!platformReady && (
-              <Text style={s.body}>網頁與 App 共用同一個 Google 帳號，校方資料與店家管理需另行授權。</Text>
-            )}
             {auth.pendingLogout || auth.error ? (
               <View style={s.alertBox}>
                 <Text accessibilityRole="alert" style={s.alertText}>
@@ -347,9 +349,14 @@ export default function LoginLandingScreen() {
           {/* Arrives after the timetable loads, so it sits below the primary action instead of pushing it. */}
           {currentClassCue ? (
             <View style={s.classCue}>
-              <Text accessibilityRole="header" style={s.classCueTitle}>nuni 課堂提醒</Text>
+              <Text
+                accessibilityRole="header"
+                accessibilityHint="依據這個帳號在本機儲存的課表"
+                style={s.classCueTitle}
+              >
+                nuni 課堂提醒
+              </Text>
               <Text style={s.body}>{currentClassCue.summary}</Text>
-              <Text style={s.footnote}>依據這個帳號在本機儲存的課表</Text>
               <ActionPressable
                 accessibilityRole="button"
                 onPress={currentClassCue.open}
@@ -380,7 +387,12 @@ export default function LoginLandingScreen() {
                     size={16}
                     color={theme.colors.muted}
                   />
-                  <Text style={s.statusText} testID="school-login-hint" accessibilityLiveRegion="polite">
+                  <Text
+                    style={s.statusText}
+                    testID="school-login-hint"
+                    accessibilityLiveRegion="polite"
+                    accessibilityHint={zoneFootnote ?? undefined}
+                  >
                     {/* Manual import lives under 更多入口; the hint says where, not just that it exists. */}
                     {schoolLoginState === 'error'
                       ? '無法確認學校登入方式，可在「更多入口」手動匯入。'
@@ -404,6 +416,7 @@ export default function LoginLandingScreen() {
                 <ActionPressable
                   testID="school-tronclass-connect"
                   accessibilityRole="button"
+                  accessibilityHint={zoneFootnote ?? undefined}
                   style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
                   onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
                 >
@@ -415,6 +428,7 @@ export default function LoginLandingScreen() {
                   testID="school-tronclass-open"
                   accessibilityRole="link"
                   accessibilityLabel={`開啟學校官方 ${tronClassEntry.label}`}
+                  accessibilityHint={portalNote}
                   style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
                   onPress={() => void openTronClass()}
                 >
@@ -424,7 +438,6 @@ export default function LoginLandingScreen() {
               {courseAction === 'portal' ? portalFailure : null}
             </View>
           ) : null}
-          {zoneFootnote ? <Text style={s.footnote}>{zoneFootnote}</Text> : null}
         </FadeIn>
 
         {/* Zone 2 — what works without signing in (and the student's own day once signed in). */}
@@ -483,7 +496,6 @@ export default function LoginLandingScreen() {
           >
             <View style={s.rowCopy}>
               <Text style={s.disclosureTitle}>更多入口</Text>
-              <Text style={s.rowDetail}>{moreSummary}</Text>
             </View>
             <DisclosureChevron expanded={showMore} color={theme.colors.textSecondary} size={16} />
           </ActionPressable>
@@ -580,7 +592,6 @@ export default function LoginLandingScreen() {
                   onPress={() => safeNavigate(navigation, 'OralExamDemo')}
                 />
               </View>
-              <Text style={s.footnote}>店家與教師使用 Google 帳號，校方人員與管理員需使用已授權帳號。</Text>
             </View>
           ) : null}
         </FadeIn>
@@ -596,6 +607,7 @@ const createStyles = () =>
       backgroundColor: theme.colors.bg,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.border,
+      pointerEvents: 'box-none',
     },
     masthead: {
       width: '100%',
@@ -607,6 +619,7 @@ const createStyles = () =>
       justifyContent: 'space-between',
       gap: theme.space.sm,
       paddingHorizontal: theme.layout.screenHorizontalPadding,
+      pointerEvents: 'box-none',
     },
     brand: {
       color: theme.colors.text,

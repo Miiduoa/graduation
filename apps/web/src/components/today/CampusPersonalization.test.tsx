@@ -51,7 +51,16 @@ describe('CampusPersonalization', () => {
     render(<Harness persist={persist} />);
     expect(screen.getByRole('form', { name: '首頁安排偏好' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.change(screen.getByLabelText('你目前的階段'), { target: { value: 'year-4' } });
+    const stage = screen.getByLabelText('你目前的階段');
+    const storageNote = document.getElementById(stage.getAttribute('aria-describedby')!);
+    expect(storageNote?.textContent).toContain('偏好儲存在這台裝置');
+    expect(storageNote?.className).toMatch(/srOnly/);
+    expandMore();
+    const phase = screen.getByLabelText('這段時間的重點');
+    const phaseHint = document.getElementById(phase.getAttribute('aria-describedby')!);
+    expect(phaseHint?.textContent).toContain('可以自己指定準備期間');
+    expect(phaseHint?.className).toMatch(/srOnly/);
+    fireEvent.change(stage, { target: { value: 'year-4' } });
     fireEvent.click(screen.getByRole('radio', { name: '生活優先' }));
     fireEvent.click(screen.getByRole('button', { name: '套用首頁安排' }));
     expect(persist).toHaveBeenCalledWith({
@@ -175,6 +184,9 @@ describe('CampusPersonalization', () => {
       '可執行的項目 1', '可執行的項目 2', '可執行的項目 3',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '調整安排' }));
-    expect(screen.getByText('偏好儲存在這台裝置。')).toBeTruthy();
+    const editorStage = screen.getByLabelText('你目前的階段');
+    const editorNote = document.getElementById(editorStage.getAttribute('aria-describedby')!);
+    expect(editorNote?.textContent).toBe('偏好儲存在這台裝置。');
+    expect(editorNote?.className).toMatch(/srOnly/);
   });
 });
