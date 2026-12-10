@@ -584,7 +584,7 @@ export function ServiceDirectory({
             </h2>
             <p
               id={`${id}-results-count`}
-              className={styles.resultCount}
+              className={filtering ? styles.resultCount : styles.srOnly}
               role="status"
               aria-live="polite"
               aria-atomic="true"

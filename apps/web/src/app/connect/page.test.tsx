@@ -54,7 +54,10 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
     expect(href.searchParams.get('schoolId')).toBe('nthu');
     expect(href.searchParams.get('campus')).toBe('nthu');
   }
-  expect(screen.getByRole('status').textContent).toBe('共 6 項服務');
+  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
+  const idleCount = screen.getByRole('status');
+  expect(idleCount.textContent).toBe('共 6 項服務');
+  expect(idleCount.className).toMatch(/srOnly/);
 });
 
 it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () => {

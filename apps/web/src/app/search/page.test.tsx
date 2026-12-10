@@ -1062,6 +1062,7 @@ it('lets a real Back traversal to an empty directory override queued drafts and 
   router.search = '';
   view.rerender(<SearchPage />);
   expect(screen.getByRole('heading', { name: '服務目錄' })).toBeTruthy();
+  expect(screen.getByRole('status').className).toMatch(/srOnly/);
   view.unmount();
   render(<SearchPage />);
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
@@ -1095,6 +1096,7 @@ it.each([true, false])(
 
     expect(field.value).toBe('');
     expect(screen.getByRole('heading', { name: '服務目錄' })).toBeTruthy();
+    expect(screen.getByRole('status').className).toMatch(/srOnly/);
     view.unmount();
     render(<SearchPage />);
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
