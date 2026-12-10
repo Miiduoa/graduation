@@ -607,4 +607,41 @@ describe('independent TronClass source', () => {
     expect(result.materials).toEqual([]);
     expect(result.courses).toHaveLength(1);
   });
+
+  it('rechecks the bound student identity on every school request', async () => {
+    const { reader, bindings } = setup();
+    await reader('platform:pa_fixture');
+    expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
+    expect(bindings.assertCurrent.mock.calls.every(call => call[0] === 'platform:pa_fixture'
+      && call[1] === binding.revision && call[2] === binding.userId)).toBe(true);
+  });
+
+  it('rejects a grant snapshot whose student identity does not match the bound session', async () => {
+    const { reader, bindings, source } = setup();
+    bindings.assertCurrent.mockImplementation(async (_owner, _revision, studentId) => {
+      if (studentId !== binding.userId) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    const assertGrant = vi.fn(async () => {});
+    await expect(reader('platform:pa_fixture', { courseId: 101, revision: binding.revision }, undefined, {
+      binding: { ...binding, userId: 99 }, assertGrant,
+    })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
+  it('keeps a legacy session without boundUserId usable for the signed-in owner', async () => {
+    const { reader, bindings, source } = setup();
+    const legacy = { ...binding, userId: undefined as unknown as number };
+    bindings.requireBinding.mockResolvedValue(legacy);
+    bindings.assertCurrent.mockImplementation(async (_owner, _revision, studentId) => {
+      if (studentId !== undefined && studentId !== binding.userId) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+    });
+    const result = await reader('platform:pa_fixture');
+    expect(result.homework).toHaveLength(1);
+    expect(source.fetchCourses).toHaveBeenCalled();
+    expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
+    expect(bindings.assertCurrent.mock.calls.every(call => call[2] === undefined)).toBe(true);
+  });
 });

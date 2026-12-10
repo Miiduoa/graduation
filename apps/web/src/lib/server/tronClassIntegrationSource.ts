@@ -297,9 +297,13 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       if (controller.signal.aborted) throw failure ?? timeout();
       if (now() >= deadline) throw stop(timeout());
     };
+    // Recheck the captured LMS user on every school call. A legacy snapshot
+    // without userId keeps boundUserId unset so assertCurrent skips that
+    // comparison and an already-connected owner is not kicked off.
+    let boundUserId: number | undefined;
     const checkBinding = async (revision: string) => {
       active();
-      await bindings.assertCurrent(ownerKey, revision);
+      await bindings.assertCurrent(ownerKey, revision, boundUserId);
       active();
     };
     const read: ReadStep = async request => {
@@ -325,6 +329,11 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         active();
         const binding = authorization?.binding ?? await bindings.requireBinding(ownerKey, revision);
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+        if (authorization && (authorization.binding.revision !== binding.revision
+          || authorization.binding.userId !== binding.userId)) {
+          throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+        }
+        boundUserId = binding.userId;
         const check = () => checkBinding(binding.revision);
         await check();
         const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)));
