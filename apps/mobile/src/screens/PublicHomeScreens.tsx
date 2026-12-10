@@ -408,7 +408,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
   const { ready: platformReady } = usePlatformReady();
   const { school, hasSchool } = useBrowsingSchool();
   const tronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
-  const hasWorkspace = !!tronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const hasWorkspace = !!tronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
 
   return (
     <SafeAreaView testID="public-learn" edges={['top', 'left', 'right']} style={s.page}>

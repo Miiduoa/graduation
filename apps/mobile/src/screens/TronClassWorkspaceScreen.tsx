@@ -41,6 +41,7 @@ import {
   TronClassAssignmentPanel,
   tronClassNativeTime,
 } from './tronclass/TronClassAssignmentPanel';
+import { publishTronClassConnection } from '../services/tronClassCourseworkStore';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
@@ -78,7 +79,7 @@ function isCourseAccessFailure(error: unknown): boolean {
 
 export function TronClassWorkspaceScreen() {
   const navigation = React.useContext(NavigationContext);
-  if (isTronClassDataFetchEnabled()) return <EnabledTronClassWorkspace />;
+  if (isTronClassDataFetchEnabled('student-workspace')) return <EnabledTronClassWorkspace />;
 
   return (
     <AIScreen>
@@ -337,6 +338,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     rememberedKey.current = key;
     latestConnection.current = value;
     setConnection(value);
+    publishTronClassConnection(owner, value);
     setStatusKnown(true);
     setAwaitingBindingConsent(false);
     if (value.connected) bindingConsent.accept(owner, value.revision, value.account);

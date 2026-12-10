@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import QRCode from 'qrcode';
@@ -13,6 +13,11 @@ import { AccountDemoStudentCard } from './AccountDemoStudentCard';
 import { getAuth, getDb } from '@/lib/firebase';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { schoolLoginHref } from '@/lib/navigation';
+import {
+  readServerVerifiedTronClassSchoolAccount,
+  readVerifiedTronClassSchoolAccount,
+  subscribeVerifiedTronClassSchoolAccount,
+} from '@campus/shared/src/tronClassSchoolSession';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
   getStudentCardService,
@@ -92,20 +97,28 @@ export function StudentCardPage() {
   const schoolId = toPublicSchoolId(school.selectedSchoolId);
   const ready = !loading && !platform?.loading && !school.loading && school.catalogStatus === 'ready';
   const platformSession = platform && !platform.pendingLogout && !platform.error ? platform.session : null;
+  const verified = useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
+  const awaitingStudentRole = !!platformSession && !!verified && verified.schoolId === schoolId &&
+    verified.scopeKey === JSON.stringify([platformSession.platformAccountId, platformSession.context]);
   const settingsHref = campusServiceHref(
     '/settings?section=account',
     buildCampusNavigationSearch(null, school.selectedSchool, ready),
   );
   const card = !user || user.isAnonymous ? (
     <section className={styles.message}>
-      <h2>登入查看數位學生證</h2>
-      <p>使用學校帳號登入後，可查看個人資料並取得學號驗證碼。</p>
-      <Link
-        className={styles.button}
-        href={schoolLoginHref('/student-card?campus=' + schoolId)}
-      >
-        登入學校帳號
-      </Link>
+      {awaitingStudentRole ? <h2>學校帳號已驗證，校方尚未確認學生身分。</h2> : (
+        <>
+          <h2>登入查看數位學生證</h2>
+          <p>使用學校帳號登入後，可查看個人資料並取得學號驗證碼。</p>
+          <Link
+            className={styles.button}
+            href={schoolLoginHref('/student-card?campus=' + schoolId)}
+          >
+            登入學校帳號
+          </Link>
+        </>
+      )}
     </section>
   ) : schoolId ? (
     <AccountCard

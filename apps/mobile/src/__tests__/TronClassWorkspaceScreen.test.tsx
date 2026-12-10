@@ -5,6 +5,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
+import { readTronClassCoursework } from '../services/tronClassCourseworkStore';
 import * as nativeTransport from '../services/tronClassNativeTransport';
 import { TronClassWorkspaceScreen } from '../screens/TronClassWorkspaceScreen';
 import {
@@ -1560,6 +1561,21 @@ it.each(['route blur', 'app background'] as const)(
     expect(actions('disconnect')[0].expectedRevision).toBe(revision);
   },
 );
+
+it('publishes the accepted login and unlink to the campus session bridge in the release workspace', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockImplementation(scope => scope === 'student-workspace');
+  mockConnection = { ...disconnected };
+  const view = render(<TronClassWorkspaceScreen />);
+  fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+  mockConnection = { ...connection };
+  fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+  const owner = `platform:${accountA}`;
+  await waitFor(() => expect(readTronClassCoursework(owner).connection).toMatchObject({ connected: true, revision }));
+  fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+  fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+  await waitFor(() => expect(readTronClassCoursework(owner).connection).toMatchObject({ connected: false, account: null }));
+});
 
 it('clears local content before an explicit unlink even when the unlink reply is lost', async () => {
   const view = render(<TronClassWorkspaceScreen />);

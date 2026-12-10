@@ -62,6 +62,8 @@ function config(overrides, skipPlugins) {
 test('production resolves with public service configuration and no school account dependency', () => {
   const app = config({}, false);
   assert.equal(profile.environment, 'production');
+  assert.equal(app.extra.tronClassDataEnabled, false);
+  assert.equal(app.extra.tronClassWorkspaceEnabled, true);
   assert.equal(app.android.package, 'com.nuni.app');
   assert.equal(app.ios.bundleIdentifier, 'com.nuni.app');
   assert.equal(app.extra.eas.projectId, '8955b97c-802c-463c-bd1d-d5f02e30a966');
