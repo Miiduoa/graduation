@@ -1,0 +1,658 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
+import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
+import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
+import type { V2ActionStates, V2Card } from './assistant/types';
+import type { StudyWorkloadPreview, StudyWorkloadScope } from './studyWorkloadClient';
+import { StudyWorkloadPlannerContent } from './StudyWorkloadPlanner';
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  hook: vi.fn(),
+  confirm: vi.fn(),
+  cancel: vi.fn(),
+  reconcile: vi.fn(),
+  retry: vi.fn(),
+  checkBeforePreview: vi.fn(),
+  resetCompleted: vi.fn(),
+}));
+vi.mock('./studyWorkloadClient', () => ({ requestStudyWorkload: mocks.request }));
+vi.mock('./useStudyWorkloadExecution', () => ({ useStudyWorkloadExecution: mocks.hook }));
+vi.mock('./Session', () => ({ useNuniSession: vi.fn() }));
+vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: vi.fn() }));
+
+const NOW = Date.parse('2026-12-11T08:00:00+08:00');
+const scope: StudyWorkloadScope = {
+  context: 'a'.repeat(43),
+  accountId: 'pa_alice',
+  schoolId: 'pu',
+};
+const task = (overrides: Partial<NuniStudyTask> = {}): NuniStudyTask => ({
+  id: 'cwa_report',
+  courseId: 'cw_database',
+  courseTitle: '資料庫',
+  title: '期末報告',
+  kind: 'assignment',
+  dueAt: '2026-12-13T20:00:00+08:00',
+  state: 'open',
+  submittedAt: null,
+  feedback: null,
+  reviewedAt: null,
+  ...overrides,
+});
+const TASKS = [
+  task(),
+  task({
+    id: 'cwq_test',
+    courseId: 'cw_programming',
+    courseTitle: '程式設計',
+    title: '課堂測驗',
+    kind: 'quiz',
+  }),
+];
+const label = (value: NuniStudyTask) => `${value.courseTitle}・${value.title}`;
+let hookState: {
+  states: V2ActionStates;
+  recoveryCards: V2Card[];
+  ready: boolean;
+  pending: 'confirm' | 'reconcile' | 'cancel' | null;
+  error: string;
+  hasUnresolved: boolean;
+  canPrepare: boolean;
+};
+
+/** Only transport and execution are controlled; the real form, parser and confirmation cards render. */
+function previewFor(request: CourseworkWorkloadRequest, sourceTasks = TASKS): StudyWorkloadPreview {
+  let cursor = Date.parse('2026-12-11T' + request.fromTime + ':00+08:00');
+  const rows = request.tasks.map((target) => {
+    const source = sourceTasks.find(
+      (item) =>
+        item.courseId === target.workspaceId &&
+        item.id === target.taskId &&
+        item.kind === target.kind,
+    )!;
+    const plannedMinutes = Math.min(request.sessionMinutes, target.estimatedMinutes);
+    const unplannedMinutes = target.estimatedMinutes - plannedMinutes;
+    return {
+      ...target,
+      title: source.title,
+      courseTitle: source.courseTitle,
+      dueAt: source.dueAt,
+      plannedMinutes,
+      unplannedMinutes,
+      reasons: unplannedMinutes ? ['capacity' as const] : [],
+    };
+  });
+  const sessions = rows.map((row, index) => {
+    const start = cursor;
+    const end = start + row.plannedMinutes * 60000;
+    cursor = end + 5 * 60000;
+    return {
+      workspaceId: row.workspaceId,
+      taskId: row.taskId,
+      kind: row.kind,
+      startAt: new Date(start).toISOString(),
+      endAt: new Date(end).toISOString(),
+      minutes: row.plannedMinutes,
+      cardIndex: index,
+    };
+  });
+  const cards: V2Card[] = sessions.map((session, index) => ({
+    tool: 'propose_personal_event',
+    token: `signed-workload-${index}`,
+    mutationId: `av2_${String(index + 1).padStart(32, '0')}`,
+    schoolId: scope.schoolId,
+    destination: '個人行事曆',
+    coursework: true,
+    conversationId: 'workload-conversation',
+    args: {
+      title: `${rows[index].kind === 'quiz' ? '複習測驗' : '準備作業'}：${rows[index].title}`,
+      date: '2026-12-11',
+      allDay: false,
+      startTime: new Date(Date.parse(session.startAt) + 28800000).toISOString().slice(11, 16),
+      endTime: new Date(Date.parse(session.endAt) + 28800000).toISOString().slice(11, 16),
+    },
+  }));
+  return {
+    cards,
+    expiresAt: NOW + 300000,
+    answer: '',
+    workload: {
+      ...request,
+      version: 1,
+      schoolId: scope.schoolId,
+      fromDate: '2026-12-11',
+      toDate: '2026-12-17',
+      sourceCoverage: 'complete',
+      tasks: rows,
+      sessions,
+      plannedMinutes: rows.reduce((sum, row) => sum + row.plannedMinutes, 0),
+      unplannedMinutes: rows.reduce((sum, row) => sum + row.unplannedMinutes, 0),
+    },
+  };
+}
+function verified(card: V2Card): NonNullable<V2ActionStates[string]> {
+  const receipt = createAssistantCalendarReceipt({
+    schoolId: scope.schoolId,
+    mutationId: card.mutationId,
+    event: card.args,
+    storage: 'synced',
+    revision: 1,
+    verifiedAt: '2026-12-11T00:01:00.000Z',
+    replay: false,
+    record: {
+      ...card.args,
+      id: card.mutationId,
+      batchId: card.mutationId,
+      kind: 'events',
+      schoolId: scope.schoolId,
+      academicYear: '',
+      semester: '',
+      importedAt: '2026-12-11T00:00:00.000Z',
+      source: { type: 'paste', name: '助理確認', line: 1, rawText: '' },
+    },
+  });
+  return { status: 'verified', receipt, local: 'ready' };
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+function open() {
+  fireEvent.click(screen.getByRole('button', { name: '安排讀書時間' }));
+}
+function select(value = TASKS[0]) {
+  fireEvent.click(screen.getByRole('checkbox', { name: `安排${label(value)}` }));
+}
+function submit() {
+  const form = screen.getByRole('button', { name: '預覽安排' }).closest('form');
+  if (!form) throw new Error('Missing workload form');
+  fireEvent.submit(form);
+}
+async function prepared(values = [TASKS[0]]) {
+  open();
+  values.forEach(select);
+  submit();
+  await screen.findByRole('region', { name: '工作量預覽' });
+}
+function noEnabledConfirm() {
+  const buttons = screen.queryAllByRole('button', {
+    name: /^(確認|重試原確認|依序確認 \d+ 筆個人行程)$/,
+  });
+  expect(buttons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  hookState = {
+    states: {},
+    recoveryCards: [],
+    ready: true,
+    pending: null,
+    error: '',
+    hasUnresolved: false,
+    canPrepare: true,
+  };
+  mocks.checkBeforePreview.mockReturnValue(true);
+  mocks.resetCompleted.mockReturnValue(true);
+  mocks.confirm.mockResolvedValue(undefined);
+  mocks.cancel.mockResolvedValue(undefined);
+  mocks.reconcile.mockResolvedValue(undefined);
+  mocks.retry.mockResolvedValue(undefined);
+  mocks.hook.mockImplementation((_scope: StudyWorkloadScope, cards: V2Card[]) => ({
+    ...hookState,
+    displayCards: hookState.recoveryCards.length ? hookState.recoveryCards : cards,
+    confirm: mocks.confirm,
+    cancel: mocks.cancel,
+    reconcile: mocks.reconcile,
+    retry: mocks.retry,
+    checkBeforePreview: mocks.checkBeforePreview,
+    resetCompleted: mocks.resetCompleted,
+  }));
+  mocks.request.mockImplementation(
+    async (_scope: StudyWorkloadScope, request: CourseworkWorkloadRequest) => previewFor(request),
+  );
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('workload selection and preview', () => {
+  it('starts collapsed with no selected work, no read request and no write', () => {
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(mocks.request).not.toHaveBeenCalled();
+    open();
+    expect(screen.getAllByRole('checkbox').every((box) => !(box as HTMLInputElement).checked)).toBe(
+      true,
+    );
+    expect((screen.getByRole('button', { name: '預覽安排' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  it('sends exactly the explicitly selected source IDs, estimates and available-time settings', async () => {
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select(TASKS[0]);
+    select(TASKS[1]);
+    fireEvent.change(screen.getByRole('spinbutton', { name: `${label(TASKS[0])}還需要幾分鐘` }), {
+      target: { value: '90' },
+    });
+    fireEvent.change(screen.getByRole('spinbutton', { name: `${label(TASKS[1])}還需要幾分鐘` }), {
+      target: { value: '45' },
+    });
+    fireEvent.change(screen.getByLabelText('每天開始時間'), { target: { value: '17:30' } });
+    fireEvent.change(screen.getByLabelText('每天結束時間'), { target: { value: '21:00' } });
+    fireEvent.change(screen.getByLabelText('每日上限（含休息，分鐘）'), {
+      target: { value: '100' },
+    });
+    fireEvent.change(screen.getByLabelText('每段最長（分鐘）'), { target: { value: '25' } });
+    submit();
+    await screen.findByRole('region', { name: '工作量預覽' });
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(mocks.request.mock.calls[0][0]).toEqual(scope);
+    expect(mocks.request.mock.calls[0][1]).toEqual({
+      tasks: [
+        {
+          workspaceId: TASKS[0].courseId,
+          taskId: TASKS[0].id,
+          kind: 'assignment',
+          estimatedMinutes: 90,
+        },
+        { workspaceId: TASKS[1].courseId, taskId: TASKS[1].id, kind: 'quiz', estimatedMinutes: 45 },
+      ],
+      fromTime: '17:30',
+      toTime: '21:00',
+      dailyBudgetMinutes: 100,
+      sessionMinutes: 25,
+    });
+    expect(mocks.request.mock.calls[0][2]).toBeInstanceOf(AbortSignal);
+    expect(screen.getByText('還有 85 分鐘尚未安排。')).toBeTruthy();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '依序確認 2 筆個人行程' }));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(mocks.confirm.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it('keeps equal task IDs in different courses as separate selections', async () => {
+    const tasks = [TASKS[0], task({ courseId: 'cw_statistics', courseTitle: '統計學' })];
+    mocks.request.mockImplementation(
+      async (_scope: StudyWorkloadScope, request: CourseworkWorkloadRequest) =>
+        previewFor(request, tasks),
+    );
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={tasks} />);
+    await prepared(tasks);
+    expect(
+      mocks.request.mock.calls[0][1].tasks.map((item: { workspaceId: string }) => item.workspaceId),
+    ).toEqual(['cw_database', 'cw_statistics']);
+  });
+
+  it('excludes submitted and closed work from the selectable list', () => {
+    render(
+      <StudyWorkloadPlannerContent
+        scope={scope}
+        tasks={[
+          TASKS[0],
+          task({ id: 'sent', title: '已交報告', submittedAt: '2026-12-10T12:00:00+08:00' }),
+          task({ id: 'closed', title: '已關閉作業', state: 'closed' }),
+        ]}
+      />,
+    );
+    open();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.queryByRole('checkbox', { name: /已交報告|已關閉作業/ })).toBeNull();
+  });
+
+  it('retains a usable empty state and an explicit refresh action when coverage is partial', () => {
+    const onRefresh = vi.fn();
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={[]} partial onRefresh={onRefresh} />);
+    open();
+    expect(screen.getByText('目前沒有可安排的課務。')).toBeTruthy();
+    expect(screen.getByText('部分課務尚未讀取，請更新課務後補齊。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '更新課務' }));
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch a second read when submit is repeated while one preview is pending', async () => {
+    const pending = deferred<StudyWorkloadPreview>();
+    mocks.request.mockReturnValue(pending.promise);
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select();
+    submit();
+    const form = screen.getByRole('button', { name: '正在核對時間…' }).closest('form')!;
+    fireEvent.submit(form);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      pending.resolve(previewFor(mocks.request.mock.calls[0][1]));
+      await pending.promise;
+    });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps the selected estimate available after a read error so the user can retry', async () => {
+    mocks.request.mockRejectedValueOnce(new Error('課務來源暫時無法核對'));
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select();
+    fireEvent.change(screen.getByRole('spinbutton', { name: `${label(TASKS[0])}還需要幾分鐘` }), {
+      target: { value: '90' },
+    });
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '課務來源暫時無法核對');
+    expect(
+      (
+        screen.getByRole('spinbutton', {
+          name: `${label(TASKS[0])}還需要幾分鐘`,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe('90');
+    submit();
+    await screen.findByRole('region', { name: '工作量預覽' });
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('changed sources and form values revoke an unconfirmed preview', () => {
+  it.each(['due', 'title', 'closed', 'submitted', 'removed', 'loading'] as const)(
+    'does not expose an enabled confirmation after source %s changes',
+    async (changed) => {
+      const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+      await prepared();
+      const replacement =
+        changed === 'removed'
+          ? [TASKS[1]]
+          : [
+              {
+                ...TASKS[0],
+                ...(changed === 'due'
+                  ? { dueAt: '2026-12-12T10:00:00+08:00' }
+                  : changed === 'title'
+                    ? { title: '更新報告' }
+                    : changed === 'closed'
+                      ? { state: 'closed' as const }
+                      : changed === 'submitted'
+                        ? { submittedAt: '2026-12-11T09:00:00+08:00' }
+                        : {}),
+              },
+              TASKS[1],
+            ];
+      rendered.rerender(
+        <StudyWorkloadPlannerContent
+          scope={scope}
+          tasks={replacement}
+          loading={changed === 'loading'}
+        />,
+      );
+      noEnabledConfirm();
+      expect(mocks.hook.mock.calls.at(-1)?.[3]).toBe(false);
+      expect(mocks.confirm).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['estimate', 'from', 'to', 'daily', 'session', 'selection'] as const)(
+    'requires another preview after changing %s',
+    async (changed) => {
+      render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+      await prepared();
+      const fields = {
+        estimate: [`${label(TASKS[0])}還需要幾分鐘`, '90'],
+        from: ['每天開始時間', '19:00'],
+        to: ['每天結束時間', '21:00'],
+        daily: ['每日上限（含休息，分鐘）', '90'],
+        session: ['每段最長（分鐘）', '25'],
+      };
+      if (changed === 'selection') select(TASKS[1]);
+      else {
+        const [name, value] = fields[changed];
+        fireEvent.change(screen.getByLabelText(name), { target: { value } });
+      }
+      noEnabledConfirm();
+      expect(screen.queryByRole('region', { name: '工作量預覽' })).toBeNull();
+      expect(screen.getByRole('alert').textContent).toContain('重新預覽');
+      expect(mocks.hook.mock.calls.at(-1)?.[3]).toBe(false);
+      expect(mocks.request).toHaveBeenCalledTimes(1);
+      expect(mocks.confirm).not.toHaveBeenCalled();
+    },
+  );
+
+  it('discards a late preview after the selected task changed during the source read', async () => {
+    const pending = deferred<StudyWorkloadPreview>();
+    mocks.request.mockReturnValueOnce(pending.promise);
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select();
+    submit();
+    const result = previewFor(mocks.request.mock.calls[0][1]);
+    rendered.rerender(
+      <StudyWorkloadPlannerContent
+        scope={scope}
+        tasks={[{ ...TASKS[0], dueAt: '2026-12-12T08:00:00+08:00' }, TASKS[1]]}
+      />,
+    );
+    await act(async () => {
+      pending.resolve(result);
+      await pending.promise;
+    });
+    expect(screen.queryByRole('region', { name: '工作量預覽' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('課務已變更');
+    noEnabledConfirm();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('aborts its read when the account lifetime is unmounted', async () => {
+    const pending = deferred<StudyWorkloadPreview>();
+    mocks.request.mockReturnValueOnce(pending.promise);
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select();
+    submit();
+    const signal = mocks.request.mock.calls[0][2] as AbortSignal;
+    const response = previewFor(mocks.request.mock.calls[0][1]);
+    rendered.unmount();
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      pending.resolve(response);
+      await pending.promise;
+    });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('invalid and oversized selections', () => {
+  it.each(['', 'not-a-number', '0', '-5', '1.5', '481', 'Infinity'])(
+    'rejects invalid estimated minutes %s before the request',
+    (value) => {
+      render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+      open();
+      select();
+      fireEvent.change(screen.getByRole('spinbutton', { name: `${label(TASKS[0])}還需要幾分鐘` }), {
+        target: { value },
+      });
+      submit();
+      expect(screen.getByRole('alert').textContent).toContain('1–480');
+      expect(mocks.request).not.toHaveBeenCalled();
+      expect(mocks.confirm).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['每日上限（含休息，分鐘）', '0'],
+    ['每日上限（含休息，分鐘）', '481'],
+    ['每段最長（分鐘）', '4'],
+    ['每段最長（分鐘）', '121'],
+    ['每天結束時間', '17:00'],
+    ['每天開始時間', '22:00'],
+  ])('rejects %s=%s before reading school data', (name, value) => {
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select();
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    submit();
+    expect(screen.getByRole('alert').textContent).toContain('結束時間需晚於開始時間');
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it.each(['tasks', 'courses'] as const)('rejects a selection exceeding the %s limit', (limit) => {
+    const tasks = Array.from({ length: limit === 'tasks' ? 7 : 5 }, (_, index) =>
+      task({
+        id: `cwa_${index}`,
+        title: `作業 ${index}`,
+        ...(limit === 'courses' ? { courseId: `cw_${index}`, courseTitle: `課程 ${index}` } : {}),
+      }),
+    );
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={tasks} />);
+    open();
+    tasks.forEach(select);
+    submit();
+    expect(screen.getByRole('alert').textContent).toContain('一至六項、最多四門課');
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it('cannot request a preview before the execution journal has been checked', () => {
+    hookState.ready = false;
+    hookState.canPrepare = false;
+    mocks.checkBeforePreview.mockReturnValue(false);
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    select();
+    submit();
+    expect(mocks.request).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '重試行程核對' }));
+    expect(mocks.retry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('recovery remains usable without authorizing new writes', () => {
+  it.each([true, false])(
+    'resets a fully verified recovered batch only when the journal allows it (%s)',
+    (allowed) => {
+      const request: CourseworkWorkloadRequest = {
+        tasks: [
+          {
+            workspaceId: TASKS[0].courseId,
+            taskId: TASKS[0].id,
+            kind: 'assignment',
+            estimatedMinutes: 60,
+          },
+        ],
+        dailyBudgetMinutes: 120,
+        sessionMinutes: 30,
+        fromTime: '18:00',
+        toTime: '22:00',
+      };
+      const card = previewFor(request).cards[0];
+      hookState.recoveryCards = [card];
+      hookState.states[card.mutationId] = verified(card);
+      const onRefresh = vi.fn();
+      mocks.resetCompleted.mockImplementation(() => {
+        if (allowed) {
+          hookState.recoveryCards = [];
+          hookState.states = {};
+        }
+        return allowed;
+      });
+      render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} onRefresh={onRefresh} />);
+      open();
+      expect(
+        screen
+          .getAllByRole('checkbox')
+          .every((box) => (box as HTMLInputElement).matches(':disabled')),
+      ).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: '安排其他課務' }));
+      expect(mocks.resetCompleted).toHaveBeenCalledOnce();
+      expect(onRefresh).toHaveBeenCalledTimes(allowed ? 1 : 0);
+      expect(
+        screen
+          .getAllByRole('checkbox')
+          .every((box) => (box as HTMLInputElement).matches(':disabled')),
+      ).toBe(!allowed);
+      expect(mocks.confirm).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows a recovered uncertain action and allows only a readback', () => {
+    const request: CourseworkWorkloadRequest = {
+      tasks: [
+        {
+          workspaceId: TASKS[0].courseId,
+          taskId: TASKS[0].id,
+          kind: 'assignment',
+          estimatedMinutes: 60,
+        },
+      ],
+      dailyBudgetMinutes: 120,
+      sessionMinutes: 30,
+      fromTime: '18:00',
+      toTime: '22:00',
+    };
+    const card = previewFor(request).cards[0];
+    hookState.recoveryCards = [card];
+    hookState.states[card.mutationId] = {
+      status: 'unknown',
+      message: '已找回上次操作，請核對原行程結果。',
+    };
+    hookState.hasUnresolved = true;
+    hookState.canPrepare = false;
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    open();
+    expect(screen.getByRole('article', { name: '行程確認卡' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新核對結果' }));
+    expect(mocks.reconcile).toHaveBeenCalledWith(card);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it('does not hide an uncertain recovered action when the coursework preview becomes stale', async () => {
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    await prepared();
+    const card = ((await mocks.request.mock.results[0].value) as StudyWorkloadPreview).cards[0];
+    hookState.recoveryCards = [card];
+    hookState.hasUnresolved = true;
+    hookState.canPrepare = false;
+    hookState.states[card.mutationId] = { status: 'unknown', message: '請核對原操作。' };
+    rendered.rerender(
+      <StudyWorkloadPlannerContent
+        scope={scope}
+        tasks={[{ ...TASKS[0], state: 'closed' }, TASKS[1]]}
+      />,
+    );
+    noEnabledConfirm();
+    const readback = screen.getByRole('button', { name: '重新核對結果' }) as HTMLButtonElement;
+    expect(readback.disabled).toBe(false);
+    fireEvent.click(readback);
+    expect(mocks.reconcile).toHaveBeenCalledWith(card);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps cancellation and verified readback usable after a partial save and source change', async () => {
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
+    await prepared(TASKS);
+    const result = (await mocks.request.mock.results[0].value) as StudyWorkloadPreview;
+    hookState.states[result.cards[0].mutationId] = verified(result.cards[0]);
+    hookState.canPrepare = false;
+    rendered.rerender(
+      <StudyWorkloadPlannerContent
+        scope={scope}
+        tasks={[{ ...TASKS[0], title: '更新報告' }, TASKS[1]]}
+      />,
+    );
+    noEnabledConfirm();
+    const cards = screen.getAllByRole('article', { name: '行程確認卡' });
+    const cancel = within(cards[1]).getByRole('button', { name: '取消' }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(false);
+    fireEvent.click(cancel);
+    expect(mocks.cancel).toHaveBeenCalledWith(1);
+    fireEvent.click(within(cards[0]).getByRole('button', { name: '重新核對結果' }));
+    expect(mocks.reconcile).toHaveBeenCalledWith(result.cards[0]);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});

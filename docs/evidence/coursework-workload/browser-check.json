@@ -1,0 +1,77 @@
+{
+  "scope": "Actual React component and styles, synthetic API/source fixtures, not production acceptance",
+  "checks": [
+    {
+      "name": "keyboard opens collapsed planner",
+      "passed": true
+    },
+    {
+      "name": "no automatic selections or network writes",
+      "passed": true
+    },
+    {
+      "name": "two selected tasks produce verified mapped preview",
+      "passed": true
+    },
+    {
+      "name": "preview made bootstrap+read only",
+      "passed": true
+    },
+    {
+      "name": "1280px light no horizontal overflow",
+      "passed": true,
+      "width": 1280,
+      "scroll": 1280
+    },
+    {
+      "name": "320px light no horizontal overflow",
+      "passed": true,
+      "width": 320,
+      "scroll": 320
+    },
+    {
+      "name": "320px dark no horizontal overflow",
+      "passed": true,
+      "width": 320,
+      "scroll": 320
+    },
+    {
+      "name": "390px dark no horizontal overflow",
+      "passed": true,
+      "width": 390,
+      "scroll": 390
+    },
+    {
+      "name": "edited estimate invalidates prior signed cards",
+      "passed": true
+    },
+    {
+      "name": "live task update invalidates old preview",
+      "passed": true
+    },
+    {
+      "name": "no browser script errors",
+      "passed": true,
+      "errors": []
+    }
+  ],
+  "requests": [
+    {
+      "path": "nuni/assistant/workload",
+      "hasRouteToken": false
+    },
+    {
+      "path": "nuni/assistant/workload",
+      "hasRouteToken": true
+    },
+    {
+      "path": "nuni/assistant/workload",
+      "hasRouteToken": false
+    },
+    {
+      "path": "nuni/assistant/workload",
+      "hasRouteToken": true
+    }
+  ],
+  "passed": true
+}

@@ -7,6 +7,7 @@ import {
 import Link from 'next/link';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { StudyDeadlineExport } from './StudyDeadlineExport';
+import { StudyWorkloadPlanner } from './StudyWorkloadPlanner';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
@@ -277,6 +278,9 @@ export function StudyAgenda({
           ))}
         </div>
       </div>
+      {data && filter === 'pending' && <StudyWorkloadPlanner tasks={scopedTasks}
+        loading={reading} partial={partial} context={taskQuery}
+        onRefresh={() => setEpoch(value => value + 1)} />}
       {filter === 'soon' || filter === 'feedback' || filter === 'overdue' ? (
         <p className={styles.filterContext}>
           目前顯示：

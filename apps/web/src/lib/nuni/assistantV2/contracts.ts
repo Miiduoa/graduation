@@ -224,6 +224,8 @@ export type Adapter = {
   courses(): Promise<{ courses: Course[]; partial: boolean }>;
   /** A fresh school-scoped student membership check for a specifically selected course. */
   course?(courseId: string): Promise<Course | null>;
+  /** Exact reviewed, active student membership; bounded workload reads check before and after. */
+  workloadCourse?(courseId: string): Promise<Course | null>;
   work(courseId: string): Promise<Task[]>;
   materials(courseId: string, cursor?: string): Promise<unknown>;
   /** Reviewed anonymous catalogs; this never changes the private school binding. */

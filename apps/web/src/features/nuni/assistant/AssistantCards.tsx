@@ -310,14 +310,22 @@ function Status({
   );
 }
 
-function EventBody({ args, phase }: { args: Record<string, unknown>; phase: CardPhase }) {
+function EventBody({
+  args,
+  phase,
+  compact = false,
+}: {
+  args: Record<string, unknown>;
+  phase: CardPhase;
+  compact?: boolean;
+}) {
   const title = typeof args.title === 'string' ? args.title : '行程';
   const when = formatEventWhen(args);
   return (
     <>
       <CardHeader kind="event" eyebrow="行程確認" title={title} phase={phase} />
       {when ? <p className={styles.when}>{when}</p> : null}
-      {phase === 'review' && (
+      {phase === 'review' && !compact && (
         <>
           {/* Both limits are honesty-critical: nothing is written before
             confirmation, and the event brings no push reminder. */}
@@ -412,6 +420,7 @@ export function AssistantCard({
   states,
   pending,
   confirmationDisabled = false,
+  compact = false,
   onConfirm,
   onCancel,
   onReconcile,
@@ -423,6 +432,7 @@ export function AssistantCard({
   pending: boolean;
   /** Keep read-only reconciliation and cancellation usable when new writes are unavailable. */
   confirmationDisabled?: boolean;
+  compact?: boolean;
   onConfirm: (cards: V2Card[]) => void;
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
@@ -446,7 +456,7 @@ export function AssistantCard({
   const phase = cardPhase(state);
   return (
     <article
-      className={styles.card}
+      className={`${styles.card} ${compact ? styles.compactCard : ''}`}
       data-card-phase={phase}
       aria-label={
         card.tool === 'propose_food_order'
@@ -459,12 +469,12 @@ export function AssistantCard({
       {card.tool === 'propose_food_order' ? (
         <FoodBody card={card} phase={phase} />
       ) : card.tool === 'propose_personal_event' ? (
-        <EventBody args={card.args} phase={phase} />
+        <EventBody args={card.args} phase={phase} compact={compact} />
       ) : (
         <PageBody card={card} phase={phase} />
       )}
       {state && <Status value={state} card={card} pending={pending} onReconcile={onReconcile} />}
-      {canConfirmAction(state) && prerequisiteHint && (
+      {canConfirmAction(state) && prerequisiteHint && (!compact || prerequisiteState) && (
         <div className={styles.prerequisiteRecovery}>
           <p className={styles.hint}>{prerequisiteHint}</p>
           {canRecheckPrerequisite && (
@@ -481,18 +491,22 @@ export function AssistantCard({
           )}
         </div>
       )}
-      {canConfirmAction(state) && (
+      {(canConfirmAction(state) || state?.status === 'absent') && (
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.primary}
-            disabled={
-              pending || confirmationDisabled || !priorCalendarActionsVerified(cards, index, states)
-            }
-            onClick={() => onConfirm([card])}
-          >
-            {state ? '重試原確認' : '確認'}
-          </button>
+          {canConfirmAction(state) && (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={
+                pending ||
+                confirmationDisabled ||
+                !priorCalendarActionsVerified(cards, index, states)
+              }
+              onClick={() => onConfirm([card])}
+            >
+              {state ? '重試原確認' : '確認'}
+            </button>
+          )}
           <button
             type="button"
             className={styles.secondary}
@@ -511,6 +525,8 @@ export function AssistantCardStack({
   cards,
   states,
   pending,
+  confirmationDisabled = false,
+  compact = false,
   onConfirm,
   onCancel,
   onReconcile,
@@ -519,6 +535,8 @@ export function AssistantCardStack({
   cards: V2Card[];
   states: V2ActionStates;
   pending: boolean;
+  confirmationDisabled?: boolean;
+  compact?: boolean;
   onConfirm: (cards: V2Card[]) => void;
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
@@ -544,7 +562,7 @@ export function AssistantCardStack({
   ).length;
   const unverified = Math.max(0, cards.length - verified - handoff - needsReview - stopped);
   return (
-    <div className={styles.stack}>
+    <div className={`${styles.stack} ${compact ? styles.compactStack : ''}`}>
       {!calendarOnly && cards.length > 1 ? (
         <p className={styles.executionSummary} role="status" aria-label="跨功能任務進度">
           {calendar.length ? `個人行程已讀回核對 ${verified}/${calendar.length} 項 · ` : ''}
@@ -565,13 +583,17 @@ export function AssistantCardStack({
         <button
           type="button"
           className={styles.batch}
-          disabled={pending || !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)}
+          disabled={
+            pending ||
+            confirmationDisabled ||
+            !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)
+          }
           onClick={() => onConfirm(open)}
         >
           依序確認 {open.length} 筆個人行程
         </button>
       ) : null}
-      {cards.length > 1 ? (
+      {cards.length > 1 && !compact ? (
         <p className={styles.hint}>
           {calendarOnly
             ? '個人行程會逐筆建立並讀回核對；若其中一筆結果不明，後續安排會停止。'
@@ -586,6 +608,8 @@ export function AssistantCardStack({
           cards={cards}
           states={states}
           pending={pending}
+          confirmationDisabled={confirmationDisabled}
+          compact={compact}
           onConfirm={onConfirm}
           onCancel={onCancel}
           onReconcile={onReconcile}

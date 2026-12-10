@@ -334,6 +334,15 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
     },
     ledger: async () =>
       parsePersonalImportSnapshot(await request('personal-imports/read', { schoolId }), schoolId),
+    workloadCourse: async (courseId) => {
+      // This endpoint verifies the active workspace, active membership, approved
+      // student request and school directory in one transaction. It does not
+      // authorize through a client selection or a truncated list of courses.
+      const receipt = await createCourseAccess(request).workspace(courseId, schoolId);
+      return receipt.status === 'reviewed' && receipt.memberRole === 'student'
+        ? { id: receipt.workspaceId, title: receipt.course.title }
+        : null;
+    },
     course: async (courseId) => {
       const active = (await classes.list()).some((course) =>
         course.id === courseId && course.state === 'active' && course.memberRole === 'student');

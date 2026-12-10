@@ -1,0 +1,219 @@
+import {
+  COURSEWORK_WORKLOAD_MAX_SESSIONS, courseworkWorkloadKey, courseworkWorkloadSessionTitle,
+  parseCourseworkWorkloadRequest, parseCourseworkWorkloadResult,
+  type CourseworkWorkloadReason, type CourseworkWorkloadRequest, type CourseworkWorkloadResult,
+  type CourseworkWorkloadSession, type CourseworkWorkloadTask,
+} from '@campus/shared/src/courseworkWorkload';
+import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
+import { isPersonalImportDate } from '@campus/shared/src/imports/validation';
+import { planStudy, plannerTaskKey, type FreeSlot, type PlannerTask } from '@campus/shared/src/lms/studyPlanner';
+import { beginProposal, signCard } from './actions';
+import { studyGuardForTask } from './courseworkStudy';
+import { bounded, fail, isSessionInvalidation, requireAssistantPermission, taipeiDate, addDays, text,
+  type Adapter, type Binding, type Card, type Course, type EventArgs, type Step, type Task } from './contracts';
+import { withOperationSignal } from './operation';
+import { freeTime, validateEventProposal } from './tools';
+
+export function courseworkWorkloadRequest(raw: unknown): CourseworkWorkloadRequest {
+  try { return parseCourseworkWorkloadRequest(raw); }
+  catch { return fail(); }
+}
+
+function sourceDeadline(raw: unknown): string | null {
+  if (typeof raw !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(raw) ||
+      !isPersonalImportDate(raw.slice(0, 10)) || !Number.isFinite(Date.parse(raw))) return null;
+  return raw;
+}
+
+function reasonForFailure(error: unknown): CourseworkWorkloadReason {
+  const failure = error as { code?: string; status?: number; statusCode?: number };
+  if (failure.code === 'API_BUDGET_EXCEEDED') return 'api_budget';
+  if ([403, 404].includes(failure.status || failure.statusCode || 0) || failure.code === 'COURSEWORK_UNAVAILABLE')
+    return 'selection_unavailable';
+  return 'source_unavailable';
+}
+
+/** Each course is authorized before and after one work read, even for several selected tasks. */
+async function readSelectedCourse(adapter: Adapter, workspaceId: string, signal: AbortSignal) {
+  const check = async (): Promise<Course> => {
+    signal.throwIfAborted();
+    const course = adapter.workloadCourse ? await adapter.workloadCourse(workspaceId)
+      : adapter.course ? await adapter.course(workspaceId)
+      : (await adapter.courses()).courses.find(row => row.id === workspaceId);
+    signal.throwIfAborted();
+    if (!course || course.id !== workspaceId) return fail('COURSEWORK_UNAVAILABLE', 403);
+    return { id: course.id, title: text(course.title, 1000) };
+  };
+  await check();
+  const tasks = await adapter.work(workspaceId);
+  signal.throwIfAborted();
+  if (!Array.isArray(tasks) || tasks.length > 200) return fail('SOURCE_UNAVAILABLE', 502);
+  const snapshot = tasks.map(task => ({ ...task }));
+  const course = await check();
+  return { course, tasks: snapshot };
+}
+
+export async function prepareCourseworkWorkload(input: {
+  workload: CourseworkWorkloadRequest; adapter: Adapter; binding: Binding; secret: string;
+  writes: boolean; now: number; signal: AbortSignal;
+}): Promise<{ answer: string; cards: Card[]; steps: Step[]; stopReason: string;
+  dataRead: true; workload: CourseworkWorkloadResult }> {
+  const request = courseworkWorkloadRequest(input.workload);
+  const started = Date.now(), currentTime = () => input.now + Math.max(0, Date.now() - started);
+  const fromDate = taipeiDate(input.now), toDate = addDays(fromDate, 6);
+  const tasks: CourseworkWorkloadTask[] = request.tasks.map(task => ({ ...task, title: null, courseTitle: null,
+    dueAt: null, plannedMinutes: 0, unplannedMinutes: task.estimatedMinutes, reasons: ['source_unavailable'] }));
+  const steps: Step[] = [];
+  let issued = false;
+  const result = (sessions: CourseworkWorkloadSession[], cards: Card[], stopReason: string) => {
+    const sourceCoverage = tasks.some(task => !task.title || !task.courseTitle || task.reasons.some(reason =>
+      ['source_unavailable', 'selection_unavailable', 'api_budget', 'schedule_unavailable'].includes(reason))) ? 'partial' : 'complete';
+    const raw: CourseworkWorkloadResult = { ...request, version: 1, schoolId: input.binding.schoolId, fromDate, toDate,
+      tasks, sessions, sourceCoverage, plannedMinutes: tasks.reduce((sum, task) => sum + task.plannedMinutes, 0),
+      unplannedMinutes: tasks.reduce((sum, task) => sum + task.unplannedMinutes, 0) };
+    const workload = parseCourseworkWorkloadResult(raw, { schoolId: input.binding.schoolId, request, cards });
+    const answer = stopReason === 'SCHEDULE_INCOMPLETE'
+      ? '請先確認並同步目前學期的課表與個人行程，再重新安排。'
+      : sessions.length
+      ? `已找到 ${sessions.length} 個準備時段，共 ${workload.plannedMinutes} 分鐘。${workload.unplannedMinutes
+        ? `另有 ${workload.unplannedMinutes} 分鐘尚未安排，請查看各項原因。` : ''}${input.writes
+        ? '確認後會逐項核對作業與行事曆，再儲存並讀回結果。' : '目前尚未開放儲存行程，這次只有預覽。'}`
+      : '目前沒有可確認的準備時段，請查看各項原因並調整選取或時間。';
+    return { answer, cards, steps, stopReason, dataRead: true as const, workload };
+  };
+  try {
+    return await bounded(signal => withOperationSignal(signal, async () => {
+      await requireAssistantPermission(input.adapter, 'createPersonalEvent');
+      const rawLedger = await input.adapter.ledger();
+      signal.throwIfAborted();
+      if (rawLedger.schoolId !== input.binding.schoolId) return fail('FORBIDDEN_SCOPE', 403);
+      let ledger: ReturnType<typeof parsePersonalImportSnapshot>;
+      const slots: FreeSlot[] = [];
+      try {
+        ledger = parsePersonalImportSnapshot(rawLedger, input.binding.schoolId);
+        const timetable = ledger.records.filter(row => row.kind === 'timetable');
+        // The existing day projection defaults to the latest imported term. A
+        // future-term import must not silently hide the student's current class.
+        // This request has no trusted active-term selection, so require one term.
+        if (!timetable.length || new Set(timetable.map(row => JSON.stringify([row.academicYear, row.semester]))).size !== 1)
+          return fail('SCHEDULE_INCOMPLETE', 409);
+        for (let day = fromDate; day <= toDate; day = addDays(day, 1)) {
+          const available = freeTime(ledger, { date: day, from: request.fromTime, to: request.toTime, minMinutes: 1 }, currentTime() + 1);
+          for (const slot of available.slots) slots.push({ start: `${slot.date}T${slot.startTime}:00+08:00`,
+            end: `${slot.date}T${slot.endTime}:00+08:00` });
+        }
+      } catch (error) {
+        if (signal.aborted || isSessionInvalidation(error)) throw error;
+        for (const task of tasks) task.reasons = ['schedule_unavailable'];
+        steps.push({ name: 'find_workload_time', status: 'error', summary: 'SCHEDULE_INCOMPLETE' });
+        return result([], [], 'SCHEDULE_INCOMPLETE');
+      }
+      steps.push({ name: 'find_workload_time', status: 'ok', summary: '已核對七天課表與個人行程' });
+      const sources = new Map<string, Task>();
+      const courses = [...new Set(tasks.map(task => task.workspaceId))];
+      for (const workspaceId of courses) {
+        signal.throwIfAborted();
+        const selected = tasks.filter(task => task.workspaceId === workspaceId);
+        // Reserve the entire before/work/after read. Never release data whose
+        // final membership check was skipped because the request budget ran out.
+        const calls = input.adapter.workloadCourse ? 4 : input.adapter.course ? 6 : 4;
+        if ((input.adapter.remainingApiCalls?.() ?? Infinity) < calls) {
+          for (const task of selected) task.reasons = ['api_budget'];
+          continue;
+        }
+        try {
+          const source = await readSelectedCourse(input.adapter, workspaceId, signal);
+          for (const task of selected) {
+            const matching = source.tasks.filter(row => row.courseId === workspaceId && row.id === task.taskId &&
+              (row.kind ?? 'assignment') === task.kind);
+            if (matching.length !== 1) { task.reasons = ['selection_unavailable']; continue; }
+            const current = matching[0];
+            if (!['open', 'closed'].includes(current.state) || typeof current.submitted !== 'boolean') {
+              task.reasons = ['source_unavailable']; continue;
+            }
+            task.title = text(current.title, 1000);
+            task.courseTitle = source.course.title;
+            task.dueAt = sourceDeadline(current.dueAt);
+            if (current.submitted) task.reasons = ['submitted'];
+            else if (current.state === 'closed') task.reasons = ['closed'];
+            else if (current.dueAt === null) task.reasons = ['deadline_missing'];
+            else if (!task.dueAt) task.reasons = ['deadline_invalid'];
+            else if (Date.parse(task.dueAt) <= currentTime()) task.reasons = ['deadline'];
+            else {
+              const checked = { ...current, title: task.title, kind: task.kind };
+              studyGuardForTask(checked, 'study');
+              sources.set(courseworkWorkloadKey(task), checked);
+              task.reasons = [];
+            }
+          }
+        } catch (error) {
+          if (signal.aborted || isSessionInvalidation(error)) throw error;
+          for (const task of selected) {
+            task.title = null; task.courseTitle = null; task.dueAt = null;
+            task.reasons = [reasonForFailure(error)];
+            sources.delete(courseworkWorkloadKey(task));
+          }
+        }
+      }
+      steps.push({ name: 'get_workload_sources', status: tasks.some(task => !task.title) ? 'error' : 'ok',
+        summary: tasks.some(task => !task.title) ? '部分選取項目尚未核對' : '已重新核對選取作業與課程資格' });
+      const plannerTasks: PlannerTask[] = tasks.filter(task => sources.has(courseworkWorkloadKey(task))).map(task => ({
+        id: task.taskId, courseId: task.workspaceId, courseName: task.courseTitle!, title: task.title!,
+        kind: task.kind === 'assignment' ? 'homework' : 'quiz', dueAt: task.dueAt,
+        estimatedMinutes: task.estimatedMinutes, importance: 50,
+      }));
+      const mapped = new Map(plannerTasks.map(task => [plannerTaskKey(task),
+        tasks.find(row => row.workspaceId === task.courseId && row.taskId === task.id &&
+          row.kind === (task.kind === 'homework' ? 'assignment' : 'quiz'))!]));
+      const now = currentTime();
+      const plan = planStudy(plannerTasks, { now: new Date(now).toISOString(), freeSlots: slots,
+        dailyBudgetMinutes: request.dailyBudgetMinutes, pomodoroMinutes: request.sessionMinutes,
+        maxSessions: COURSEWORK_WORKLOAD_MAX_SESSIONS });
+      if (plan.issues.length || plan.unknownTaskCount) return fail('SCHEDULE_INCOMPLETE', 409);
+      for (const allocation of plan.allocations) {
+        const task = mapped.get(allocation.taskKey)!;
+        task.plannedMinutes = allocation.allocatedMinutes;
+        task.unplannedMinutes = task.estimatedMinutes - task.plannedMinutes;
+        task.reasons = task.unplannedMinutes > 0 ? allocation.reasons.filter(reason =>
+          ['capacity', 'deadline', 'deadline_missing', 'deadline_invalid', 'session_limit'].includes(reason)) as CourseworkWorkloadReason[] : [];
+        if (task.unplannedMinutes && !task.reasons.length) task.reasons = ['capacity'];
+      }
+      const scheduled = [...plan.pomodoros].sort((a, b) => Date.parse(a.startAt!) - Date.parse(b.startAt!));
+      if (scheduled.length > COURSEWORK_WORKLOAD_MAX_SESSIONS || scheduled.some(slot => !slot.startAt || !slot.endAt))
+        return fail('SCHEDULE_INCOMPLETE', 409);
+      const sessions: CourseworkWorkloadSession[] = scheduled.map(slot => {
+        const task = mapped.get(slot.taskKey)!;
+        return { workspaceId: task.workspaceId, taskId: task.taskId, kind: task.kind,
+          startAt: slot.startAt!, endAt: slot.endAt!,
+          minutes: (Date.parse(slot.endAt!) - Date.parse(slot.startAt!)) / 60000, cardIndex: null };
+      });
+      const events: EventArgs[] = [];
+      for (const session of sessions) {
+        const task = tasks.find(row => courseworkWorkloadKey(row) === courseworkWorkloadKey(session))!;
+        const localStart = new Date(Date.parse(session.startAt) + 28800000).toISOString();
+        const localEnd = new Date(Date.parse(session.endAt) + 28800000).toISOString();
+        events.push(validateEventProposal(ledger, { title: courseworkWorkloadSessionTitle(task), allDay: false,
+          date: localStart.slice(0, 10), startTime: localStart.slice(11, 16), endTime: localEnd.slice(11, 16) }, events, currentTime(), true));
+      }
+      await requireAssistantPermission(input.adapter, 'createPersonalEvent');
+      signal.throwIfAborted();
+      const cards: Card[] = [];
+      if (input.writes && events.length) {
+        const issuedAt = currentTime(), sequence = beginProposal(input.binding, issuedAt);
+        issued = true;
+        for (const [index, event] of events.entries()) {
+          const task = sources.get(courseworkWorkloadKey(sessions[index]))!;
+          cards.push(signCard(input.binding, 'propose_personal_event', event, ledger.revision + index,
+            input.secret, issuedAt, sequence, cards.at(-1), studyGuardForTask(task, 'study')));
+          sessions[index].cardIndex = index;
+        }
+      }
+      return result(sessions, cards, !input.writes && sessions.length ? 'WRITES_DISABLED'
+        : tasks.some(task => task.unplannedMinutes) ? 'WORKLOAD_PARTIAL' : '');
+    }), input.signal, 40000);
+  } catch (error) {
+    if (issued) beginProposal(input.binding, currentTime());
+    throw error;
+  }
+}

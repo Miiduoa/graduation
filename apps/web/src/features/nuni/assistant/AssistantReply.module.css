@@ -313,6 +313,15 @@
   width: min(100%, 520px);
 }
 
+.compactStack {
+  width: 100%;
+}
+
+.compactCard {
+  gap: 10px;
+  padding: 12px;
+}
+
 .receipt,
 .statusBlock {
   display: grid;

@@ -1,20 +1,13 @@
-/**
- * Study Planner — 跨課智慧排程引擎（TronClass 沒有）
- *
- * 把學生「今天/本週所有的待辦」根據 deadline、預估時長、重要度、課表空檔
- * 整合排出建議的執行序列：
- *  - 今天要做什麼（建議排序）
- *  - 一段時間內每個 25 分鐘番茄鐘該做什麼
- *  - 預警「再不做來不及」的項目
- *
- * 完全純函式，無 I/O 依賴。在 mobile / cloud / web 共用。
- */
+/** Pure study scheduling over caller-owned tasks and explicitly available time. */
 
-// ─────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────
-
-export type TaskKind = 'homework' | 'exam' | 'quiz' | 'reading' | 'project' | 'peer_review' | 'discussion';
+export type TaskKind =
+  | 'homework'
+  | 'exam'
+  | 'quiz'
+  | 'reading'
+  | 'project'
+  | 'peer_review'
+  | 'discussion';
 
 export interface PlannerTask {
   id: string;
@@ -22,238 +15,459 @@ export interface PlannerTask {
   courseName: string;
   title: string;
   kind: TaskKind;
-  /** ISO 8601 截止；null 表示沒有死線（例如教材複習） */
+  /** Exact ISO deadline with an explicit offset; null means the deadline is unknown. */
   dueAt: string | null;
-  /** 預估完成需要的分鐘數 */
   estimatedMinutes: number;
-  /** 0-100 重要度（影響成績權重 → 高 = 重要） */
   importance: number;
-  /** 已完成多少（0-1） */
   progress?: number;
-  /** 已繳交 / 已通過 → 排除 */
   done?: boolean;
 }
 
 export interface FreeSlot {
-  /** ISO start */
   start: string;
-  /** ISO end */
   end: string;
-  /** 'between_classes' / 'evening' / 'early_morning' ... 用於 UI 顯示 */
   label?: string;
 }
 
 export interface PlannerOptions {
-  /** 'now' 計算當下時間 (ISO)；測試可注入固定值 */
   now?: string;
-  /** 番茄鐘長度，預設 25 分鐘 */
+  /** Whole minutes, 1–240. */
   pomodoroMinutes?: number;
-  /** 連續 N 個番茄鐘後需要長休息 */
+  /** Whole session count, 1–24. */
   longBreakAfter?: number;
-  /** 學生自評每日可投入學習分鐘數，預設 240 (4 小時) */
+  /** Work plus scheduled breaks, 0–1440 minutes per Taiwan calendar day. */
   dailyBudgetMinutes?: number;
+  /** Maximum returned work segments; 1–4096. Consumers can match their confirmation-card limit. */
+  maxSessions?: number;
+  /** Undefined keeps a relative sequence. An explicit empty list means no available time. */
+  freeSlots?: readonly FreeSlot[];
 }
 
 export interface PrioritizedTask extends PlannerTask {
-  /** 內部計分，數值越大越優先 */
   priorityScore: number;
-  /** 距離 deadline 還有多少小時；null 表示沒有死線 */
   hoursUntilDue: number | null;
-  /** 'overdue' | 'urgent' | 'soon' | 'later' */
   urgency: 'overdue' | 'urgent' | 'soon' | 'later' | 'no_deadline';
-  /** AI 解釋為什麼排這個位置 */
   reason: string;
 }
 
 export interface PomodoroSlot {
-  /** 序號，從 1 開始 */
   index: number;
-  /** 0-indexed 起始分鐘（相對於 now） */
   startMinute: number;
-  /** 結束分鐘（不含休息） */
   endMinute: number;
-  /** 接下來休息幾分鐘 (5 短休 / 15 長休) */
   breakMinutes: number;
-  /** 這個番茄鐘建議做哪個 task（taskId） */
   taskId: string;
-  /** 顯示用：course + title */
+  taskKey: string;
+  courseId: string;
+  kind: TaskKind;
   label: string;
+  /** Present only when the caller supplied actual availability. */
+  startAt?: string;
+  endAt?: string;
+}
+
+export type PlannerIssue = 'options_invalid' | 'now_invalid' | 'slots_invalid' | 'input_limit';
+export type PlannerAllocationReason =
+  | PlannerIssue
+  | 'capacity'
+  | 'deadline'
+  | 'deadline_missing'
+  | 'deadline_invalid'
+  | 'estimate_invalid'
+  | 'progress_invalid'
+  | 'duplicate_task'
+  | 'session_limit';
+export interface PlannerTaskAllocation {
+  taskKey: string;
+  taskId: string;
+  courseId: string;
+  kind: TaskKind;
+  /** Work still needed before scheduling; null means it could not be quantified safely. */
+  remainingMinutes: number | null;
+  allocatedMinutes: number;
+  unscheduledMinutes: number | null;
+  deadline: 'known' | 'missing' | 'invalid' | 'passed';
+  reasons: PlannerAllocationReason[];
 }
 
 export interface PlannerOutput {
-  /** 今日建議優先序（已排好） */
   prioritized: PrioritizedTask[];
-  /** 番茄鐘排程 */
   pomodoros: PomodoroSlot[];
-  /** 已超過 deadline 的任務 (需要展示「先求補交」) */
   overdueTasks: PrioritizedTask[];
-  /** 一句話 AI 總結建議 */
   summary: string;
-  /** 投入時間總計（分鐘） */
+  /** Sum of safely quantified remaining work, excluding unknown estimates. */
   totalEstimatedMinutes: number;
+  mode: 'relative' | 'availability';
+  allocations: PlannerTaskAllocation[];
+  totalAllocatedMinutes: number;
+  totalUnscheduledMinutes: number;
+  /** Tasks whose remaining work is null; uncertain deadlines are reported separately per task. */
+  unknownTaskCount: number;
+  issues: PlannerIssue[];
 }
 
-// ─────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+const TAIPEI_OFFSET = 8 * 60 * MINUTE;
+const MAX_ESTIMATE_MINUTES = 366 * 1440;
+const MAX_TASKS = 500;
+const MAX_WINDOWS = 512;
+const MAX_SESSIONS = 4096;
+const MAX_HORIZON = 366 * DAY;
+type Window = { start: number; end: number; cursor: number };
 
-function hoursBetween(fromIso: string, toIso: string | null): number | null {
-  if (!toIso) return null;
-  const from = new Date(fromIso).getTime();
-  const to = new Date(toIso).getTime();
-  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
-  return (to - from) / (1000 * 60 * 60);
+/** Tuple encoding keeps cross-course and cross-kind source IDs distinct. */
+export function plannerTaskKey(task: Pick<PlannerTask, 'courseId' | 'kind' | 'id'>): string {
+  return JSON.stringify([task.courseId, task.kind, task.id]);
 }
 
-function classifyUrgency(hoursLeft: number | null): PrioritizedTask['urgency'] {
-  if (hoursLeft === null) return 'no_deadline';
-  if (hoursLeft < 0) return 'overdue';
-  if (hoursLeft <= 24) return 'urgent';
-  if (hoursLeft <= 72) return 'soon';
-  return 'later';
+/** Never let Date.parse normalize an impossible date or infer the host timezone. */
+function instant(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d{1,3})?)?(Z|[+-](\d{2}):([0-5]\d))$/.exec(
+      value,
+    );
+  if (
+    !match ||
+    +match[1] < 1 ||
+    +match[2] < 1 ||
+    +match[2] > 12 ||
+    (match[8] !== undefined && (+match[8] > 14 || (+match[8] === 14 && +match[9] !== 0)))
+  )
+    return null;
+  const day = new Date(value.slice(0, 10) + 'T00:00:00Z');
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10))
+    return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function boundedInteger(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number | null {
+  const result = value === undefined ? fallback : value;
+  return Number.isSafeInteger(result) && result >= min && result <= max ? result : null;
+}
+
+function urgency(hours: number | null): PrioritizedTask['urgency'] {
+  if (hours === null) return 'no_deadline';
+  if (hours <= 0) return 'overdue';
+  return hours <= 24 ? 'urgent' : hours <= 72 ? 'soon' : 'later';
+}
+
+function score(task: PlannerTask, hours: number | null): number {
+  let result = Number.isFinite(task.importance) ? Math.max(0, Math.min(100, task.importance)) : 0;
+  result += hours === null ? 5 : hours <= 0 ? 400 : hours <= 24 ? 200 : hours <= 72 ? 80 : 20;
+  if (task.estimatedMinutes > 120) result -= 15;
+  if (Number.isFinite(task.progress) && (task.progress ?? 0) >= 0.5 && (task.progress ?? 0) <= 1)
+    result += 25;
+  return Math.round(result);
+}
+
+function taskReason(
+  task: PlannerTask,
+  timing: PrioritizedTask['urgency'],
+  hours: number | null,
+): string {
+  if (task.dueAt !== null && instant(task.dueAt) === null) return '截止時間需要重新確認';
+  switch (timing) {
+    case 'overdue':
+      return '已到截止時間，先核對能否補交';
+    case 'urgent':
+      return `${Math.ceil(hours ?? 0)} 小時內到期，優先處理`;
+    case 'soon':
+      return `${Math.ceil((hours ?? 0) / 24)} 天內到期`;
+    case 'later':
+      return `距離截止約 ${Math.ceil((hours ?? 0) / 24)} 天`;
+    default:
+      return '截止時間尚未確認';
+  }
+}
+
+function normalizeWindows(slots: readonly FreeSlot[], now: number): Window[] | null {
+  const windows: Window[] = [];
+  for (const slot of slots) {
+    const start = instant(slot?.start),
+      end = instant(slot?.end);
+    if (
+      start === null ||
+      end === null ||
+      end <= start ||
+      end - start > MAX_HORIZON ||
+      end > now + MAX_HORIZON
+    )
+      return null;
+    const clippedStart = Math.ceil(Math.max(start, now) / MINUTE) * MINUTE;
+    const clippedEnd = Math.floor(end / MINUTE) * MINUTE;
+    if (clippedEnd <= clippedStart) continue;
+    windows.push({ start: clippedStart, end: clippedEnd, cursor: clippedStart });
+  }
+  windows.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: Window[] = [];
+  for (const window of windows) {
+    const previous = merged[merged.length - 1];
+    if (previous && window.start <= previous.end) previous.end = Math.max(previous.end, window.end);
+    else merged.push({ ...window });
+  }
+  return merged;
 }
 
 /**
- * 計算優先分數
- *  - importance (0-100)：直接加
- *  - urgency: overdue +400, urgent +200, soon +80, later +20
- *  - 預估時長：超過 120 分鐘的給負分（避免大任務硬塞）
- *  - 進度：50% 以上的給加分（推完它比開新的好）
+ * Earliest deadlines get first access to real availability. Remaining work is split
+ * into bounded sessions; no session or break crosses a window, deadline, or daily budget.
+ * Relative mode is only a suggested sequence and never asserts that a calendar is free.
  */
-function priorityScore(task: PlannerTask, hoursLeft: number | null): number {
-  let score = task.importance;
-  if (hoursLeft === null) {
-    score += 5; // 沒死線的稍微 deprioritize
-  } else if (hoursLeft < 0) {
-    score += 400; // 過期了一定要先處理
-  } else if (hoursLeft <= 24) {
-    score += 200;
-  } else if (hoursLeft <= 72) {
-    score += 80;
-  } else {
-    score += 20;
+export function planStudy(
+  tasks: readonly PlannerTask[],
+  options: PlannerOptions = {},
+): PlannerOutput {
+  const mode = options.freeSlots === undefined ? 'relative' : 'availability';
+  const now = instant(options.now ?? new Date().toISOString());
+  const pomodoro = boundedInteger(options.pomodoroMinutes, 25, 1, 240);
+  const longBreakAfter = boundedInteger(options.longBreakAfter, 4, 1, 24);
+  const dailyBudget = boundedInteger(options.dailyBudgetMinutes, 240, 0, 1440);
+  const maxSessions = boundedInteger(options.maxSessions, MAX_SESSIONS, 1, MAX_SESSIONS);
+  const issues: PlannerIssue[] = [];
+  if (now === null) issues.push('now_invalid');
+  if (pomodoro === null || longBreakAfter === null || dailyBudget === null || maxSessions === null)
+    issues.push('options_invalid');
+  if (tasks.length > MAX_TASKS || (options.freeSlots?.length ?? 0) > MAX_WINDOWS)
+    issues.push('input_limit');
+
+  const groups = new Map<string, PlannerTask[]>();
+  for (const task of tasks) {
+    const key = plannerTaskKey(task);
+    const group = groups.get(key);
+    if (group) group.push(task);
+    else groups.set(key, [task]);
   }
-
-  if (task.estimatedMinutes > 120) score -= 15;
-  if ((task.progress ?? 0) >= 0.5) score += 25;
-
-  return Math.round(score);
-}
-
-function explainReason(t: PlannerTask, urgency: PrioritizedTask['urgency'], hoursLeft: number | null): string {
-  switch (urgency) {
-    case 'overdue':
-      return `已逾期 ${Math.abs(Math.round(hoursLeft ?? 0))} 小時，先設法補交或請假`;
-    case 'urgent':
-      return `${Math.round(hoursLeft ?? 0)} 小時內到期，優先處理`;
-    case 'soon':
-      return `${Math.round((hoursLeft ?? 0) / 24)} 天內到期，今天投入一段時間`;
-    case 'later':
-      return `還有 ${Math.round((hoursLeft ?? 0) / 24)} 天，可以分散處理`;
-    default:
-      return t.kind === 'reading'
-        ? '無死線複習，今天有空再翻'
-        : '建議列入週計畫';
+  const duplicates = new Set<string>();
+  const active: PlannerTask[] = [];
+  for (const [key, group] of groups) {
+    if (group.every((task) => task.done === true || task.progress === 1)) continue;
+    if (group.length > 1) duplicates.add(key);
+    active.push({ ...group[0] });
   }
-}
-
-// ─────────────────────────────────────────────────────────
-// Main: planStudy
-// ─────────────────────────────────────────────────────────
-
-export function planStudy(tasks: PlannerTask[], options: PlannerOptions = {}): PlannerOutput {
-  const now = options.now ?? new Date().toISOString();
-  const pomodoroMinutes = options.pomodoroMinutes ?? 25;
-  const longBreakAfter = options.longBreakAfter ?? 4;
-  const dailyBudget = options.dailyBudgetMinutes ?? 240;
-
-  // 1. 過濾已完成
-  const active = tasks.filter((t) => !t.done);
-
-  // 2. 計算優先序
   const prioritized: PrioritizedTask[] = active
-    .map((t) => {
-      const hoursLeft = hoursBetween(now, t.dueAt);
-      const urgency = classifyUrgency(hoursLeft);
+    .map((task) => {
+      const due = instant(task.dueAt);
+      const hours = due === null || now === null ? null : (due - now) / 3_600_000;
+      const timing = urgency(hours);
       return {
-        ...t,
-        hoursUntilDue: hoursLeft,
-        urgency,
-        priorityScore: priorityScore(t, hoursLeft),
-        reason: explainReason(t, urgency, hoursLeft),
+        ...task,
+        hoursUntilDue: hours,
+        urgency: timing,
+        priorityScore: score(task, hours),
+        reason: taskReason(task, timing, hours),
       };
     })
-    .sort((a, b) => b.priorityScore - a.priorityScore);
+    .sort((a, b) => {
+      if (mode === 'availability') {
+        const aDue = instant(a.dueAt) ?? Infinity,
+          bDue = instant(b.dueAt) ?? Infinity;
+        if (aDue !== bDue) return aDue - bDue;
+      }
+      return (
+        b.priorityScore - a.priorityScore || plannerTaskKey(a).localeCompare(plannerTaskKey(b))
+      );
+    });
+  const allocations: PlannerTaskAllocation[] = prioritized.map((task) => {
+    const due = instant(task.dueAt);
+    const reasons: PlannerAllocationReason[] = [];
+    const deadline =
+      task.dueAt === null
+        ? 'missing'
+        : due === null
+          ? 'invalid'
+          : now !== null && due <= now
+            ? 'passed'
+            : 'known';
+    if (deadline === 'missing') reasons.push('deadline_missing');
+    if (deadline === 'invalid') reasons.push('deadline_invalid');
+    if (deadline === 'passed') reasons.push('deadline');
+    if (duplicates.has(plannerTaskKey(task))) reasons.push('duplicate_task');
+    if (
+      !Number.isFinite(task.estimatedMinutes) ||
+      task.estimatedMinutes <= 0 ||
+      task.estimatedMinutes > MAX_ESTIMATE_MINUTES
+    )
+      reasons.push('estimate_invalid');
+    const progress = task.progress ?? 0;
+    if (!Number.isFinite(progress) || progress < 0 || progress > 1)
+      reasons.push('progress_invalid');
+    const exactRemaining = task.estimatedMinutes * (1 - progress);
+    // Binary floating-point progress (e.g. 100 * (1 - .7)) must not add a phantom minute.
+    const remaining = reasons.some((reason) =>
+      ['duplicate_task', 'estimate_invalid', 'progress_invalid'].includes(reason),
+    )
+      ? null
+      : Math.max(
+          1,
+          Math.ceil(exactRemaining - Number.EPSILON * Math.max(1, task.estimatedMinutes) * 4),
+        );
+    return {
+      taskKey: plannerTaskKey(task),
+      taskId: task.id,
+      courseId: task.courseId,
+      kind: task.kind,
+      remainingMinutes: remaining,
+      allocatedMinutes: 0,
+      unscheduledMinutes: remaining,
+      deadline,
+      reasons,
+    };
+  });
 
-  // 3. 抓出 overdue 單獨呈現
-  const overdueTasks = prioritized.filter((p) => p.urgency === 'overdue');
-
-  // 4. 番茄鐘排程：在 dailyBudget 內依優先序填入
-  const pomodoros: PomodoroSlot[] = [];
-  let cursorMinute = 0;
-  let pomoIdx = 0;
-  const remainingPerTask = new Map<string, number>();
-  for (const t of prioritized) {
-    // overdue 任務先排「修補」一段時間（25 分鐘）；
-    // 其他依 estimatedMinutes × (1 - progress) 投入
-    const remain = t.urgency === 'overdue'
-      ? Math.min(50, t.estimatedMinutes)
-      : Math.ceil(t.estimatedMinutes * (1 - (t.progress ?? 0)));
-    remainingPerTask.set(t.id, Math.max(remain, 0));
-  }
-
-  for (const t of prioritized) {
-    while ((remainingPerTask.get(t.id) ?? 0) > 0 && cursorMinute < dailyBudget) {
-      pomoIdx += 1;
-      const breakMin = pomoIdx % longBreakAfter === 0 ? 15 : 5;
-      pomodoros.push({
-        index: pomoIdx,
-        startMinute: cursorMinute,
-        endMinute: cursorMinute + pomodoroMinutes,
-        breakMinutes: breakMin,
-        taskId: t.id,
-        label: `${t.courseName} · ${t.title}`,
-      });
-      cursorMinute += pomodoroMinutes + breakMin;
-      const left = (remainingPerTask.get(t.id) ?? 0) - pomodoroMinutes;
-      remainingPerTask.set(t.id, left);
+  let windows: Window[] = [];
+  if (now !== null && dailyBudget !== null && !issues.length) {
+    if (mode === 'availability') {
+      const normalized = normalizeWindows(options.freeSlots!, now);
+      if (normalized === null) issues.push('slots_invalid');
+      else windows = normalized;
+    } else {
+      const start = Math.ceil(now / MINUTE) * MINUTE;
+      windows = [{ start, cursor: start, end: start + dailyBudget * MINUTE }];
     }
-    if (cursorMinute >= dailyBudget) break;
   }
-
-  // 5. 總結
-  const totalEstimated = prioritized.reduce(
-    (s, t) => s + Math.ceil(t.estimatedMinutes * (1 - (t.progress ?? 0))),
+  const pomodoros: PomodoroSlot[] = [];
+  const usedByDay = new Map<number, number>();
+  let outputLimited = false;
+  if (
+    !issues.length &&
+    now !== null &&
+    pomodoro !== null &&
+    dailyBudget !== null &&
+    longBreakAfter !== null &&
+    maxSessions !== null
+  ) {
+    for (let taskIndex = 0; taskIndex < prioritized.length; taskIndex += 1) {
+      const task = prioritized[taskIndex],
+        allocation = allocations[taskIndex];
+      if (
+        allocation.remainingMinutes === null ||
+        allocation.deadline === 'invalid' ||
+        allocation.deadline === 'passed'
+      )
+        continue;
+      const due = instant(task.dueAt) ?? Infinity;
+      let remaining = allocation.remainingMinutes;
+      for (const window of windows) {
+        while (remaining > 0 && window.cursor < window.end) {
+          const start = window.cursor;
+          if (start >= due) break;
+          if (pomodoros.length >= maxSessions) {
+            outputLimited = true;
+            break;
+          }
+          const day = Math.floor((start + TAIPEI_OFFSET) / DAY);
+          const dayEnd = (day + 1) * DAY - TAIPEI_OFFSET;
+          const used = usedByDay.get(day) ?? 0;
+          const budgetLeft = dailyBudget - used;
+          if (budgetLeft < 1) {
+            window.cursor = Math.min(dayEnd, window.end);
+            continue;
+          }
+          const stop = Math.min(window.end, dayEnd, due);
+          const minutes = Math.min(
+            remaining,
+            pomodoro,
+            budgetLeft,
+            Math.floor((stop - start) / MINUTE),
+          );
+          if (minutes < 1) {
+            if (stop === dayEnd) {
+              window.cursor = dayEnd;
+              continue;
+            }
+            break;
+          }
+          const end = start + minutes * MINUTE;
+          const index = pomodoros.length + 1;
+          const rest = index % longBreakAfter === 0 ? 15 : 5;
+          const breakMinutes = Math.min(
+            rest,
+            budgetLeft - minutes,
+            Math.floor((stop - end) / MINUTE),
+          );
+          pomodoros.push({
+            index,
+            startMinute: (start - now) / MINUTE,
+            endMinute: (end - now) / MINUTE,
+            breakMinutes,
+            taskId: task.id,
+            taskKey: allocation.taskKey,
+            courseId: task.courseId,
+            kind: task.kind,
+            label: `${task.courseName} · ${task.title}`,
+            ...(mode === 'availability'
+              ? { startAt: new Date(start).toISOString(), endAt: new Date(end).toISOString() }
+              : {}),
+          });
+          remaining -= minutes;
+          allocation.allocatedMinutes += minutes;
+          usedByDay.set(day, used + minutes + breakMinutes);
+          window.cursor = end + breakMinutes * MINUTE;
+        }
+        if (remaining === 0 || outputLimited) break;
+      }
+      allocation.unscheduledMinutes = remaining;
+      if (outputLimited) break;
+    }
+  }
+  const latestEnd = windows.reduce((latest, window) => Math.max(latest, window.end), -Infinity);
+  for (let i = 0; i < allocations.length; i += 1) {
+    const allocation = allocations[i];
+    allocation.reasons.push(...issues);
+    if (
+      allocation.unscheduledMinutes !== null &&
+      allocation.unscheduledMinutes > 0 &&
+      allocation.deadline !== 'invalid' &&
+      allocation.deadline !== 'passed' &&
+      !issues.length
+    ) {
+      allocation.reasons.push(outputLimited ? 'session_limit' : 'capacity');
+      const due = instant(prioritized[i].dueAt);
+      if (due !== null && due <= latestEnd) allocation.reasons.push('deadline');
+    }
+  }
+  const totalEstimatedMinutes = allocations.reduce(
+    (sum, item) => sum + (item.remainingMinutes ?? 0),
     0,
   );
-
-  let summary: string;
-  if (overdueTasks.length > 0) {
-    summary = `有 ${overdueTasks.length} 項已逾期，建議先聯絡老師補交，再處理 ${prioritized.length - overdueTasks.length} 項今日任務。`;
-  } else if (prioritized.length === 0) {
-    summary = '今天沒有待辦，建議翻翻教材或寫複習筆記。';
-  } else {
-    const urgent = prioritized.filter((p) => p.urgency === 'urgent');
-    const soon = prioritized.filter((p) => p.urgency === 'soon');
-    summary = urgent.length > 0
-      ? `今天最該處理 ${urgent.length} 件 24 小時內到期的任務；安排 ${pomodoros.length} 個番茄鐘約 ${cursorMinute} 分鐘。`
-      : soon.length > 0
-        ? `本週有 ${soon.length} 件任務逐漸接近，可分散處理；今天先做 ${pomodoros.length} 個番茄鐘。`
-        : `今日相對輕鬆；建議用 ${pomodoros.length} 個番茄鐘提前推進專題或補強教材。`;
-  }
-
+  const totalAllocatedMinutes = allocations.reduce((sum, item) => sum + item.allocatedMinutes, 0);
+  const totalUnscheduledMinutes = allocations.reduce(
+    (sum, item) => sum + (item.unscheduledMinutes ?? 0),
+    0,
+  );
+  const unknownTaskCount = allocations.filter((item) => item.remainingMinutes === null).length;
+  const overdueTasks = prioritized.filter((task) => task.urgency === 'overdue');
+  const unconfirmedDeadlines = allocations.filter((item) =>
+    ['missing', 'invalid'].includes(item.deadline),
+  ).length;
+  const summary = !prioritized.length
+    ? '今天沒有待辦，可安排教材複習。'
+    : `${mode === 'availability' ? '已知空檔' : '相對時間建議'}可安排 ${totalAllocatedMinutes} 分鐘，還有 ${totalUnscheduledMinutes} 分鐘未排入。` +
+      (overdueTasks.length ? ` ${overdueTasks.length} 項已到截止時間，請先核對能否補交。` : '') +
+      (unconfirmedDeadlines ? ` ${unconfirmedDeadlines} 項截止時間尚未確認。` : '') +
+      (unknownTaskCount ? ` ${unknownTaskCount} 項工作量尚未確認。` : '') +
+      (issues.length ? ' 排程資料需要重新確認。' : '');
   return {
     prioritized,
     pomodoros,
     overdueTasks,
     summary,
-    totalEstimatedMinutes: totalEstimated,
+    totalEstimatedMinutes,
+    mode,
+    allocations,
+    totalAllocatedMinutes,
+    totalUnscheduledMinutes,
+    unknownTaskCount,
+    issues,
   };
 }
-
-// ─────────────────────────────────────────────────────────
-// 便利包裝：從 demo / TC fetch 結果轉成 PlannerTask
-// ─────────────────────────────────────────────────────────
 
 export function homeworkToPlannerTask(input: {
   id: number | string;
