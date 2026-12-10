@@ -815,7 +815,8 @@
     display: none;
   }
   .courseHomework .rowActions {
-    flex-direction: column;
+    /* Keep the assignment action above the fixed mobile navigation. */
+    flex-direction: column-reverse;
     align-items: flex-end;
     gap: 8px;
     width: auto;
