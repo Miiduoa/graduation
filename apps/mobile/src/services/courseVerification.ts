@@ -1,9 +1,8 @@
-import { httpsCallable } from 'firebase/functions';
-
-import { getFunctionsInstance } from '../firebase';
+import { getAuthInstance, isFirebaseMockMode } from '../firebase';
+import { postNuniWebFn } from './nuniWebFn';
 
 /**
- * 課程認證走伺服器端 callable（backend/functions/courseVerification.js）：
+ * 課程認證走 nuni-web hosted callable（/api/fn，共用 backend/functions/courseVerification.js）：
  * Firestore 規則不讓用戶端跨群組列出課程，也不讓用戶端寫 verification，
  * 所以清單與核准／拒絕都由伺服器確認「本校有效管理員」後處理。
  * 入口對本校管理員開放；伺服器仍會再檢查一次，非管理員只會看到拒絕說明。
@@ -51,24 +50,31 @@ export type CourseVerificationDecisionResult = {
   decidedAt?: string | null;
 };
 
+function requireViewerUid(): string {
+  if (isFirebaseMockMode()) {
+    throw Object.assign(new Error('示範模式不會連到伺服器。'), { code: 'functions/unavailable' });
+  }
+  const uid = getAuthInstance().currentUser?.uid;
+  if (!uid) throw Object.assign(new Error('請先登入。'), { code: 'functions/unauthenticated' });
+  return uid;
+}
+
 export async function listCourseVerifications(schoolId: string): Promise<CourseVerificationList> {
-  const callable = httpsCallable<{ schoolId: string }, CourseVerificationList>(
-    getFunctionsInstance(),
+  return postNuniWebFn<{ schoolId: string }, CourseVerificationList>(
     'listCourseVerifications',
+    { schoolId },
+    requireViewerUid(),
   );
-  const result = await callable({ schoolId });
-  return result.data;
 }
 
 export async function decideCourseVerification(
   input: CourseVerificationDecisionInput,
 ): Promise<CourseVerificationDecisionResult> {
-  const callable = httpsCallable<CourseVerificationDecisionInput, CourseVerificationDecisionResult>(
-    getFunctionsInstance(),
+  return postNuniWebFn<CourseVerificationDecisionInput, CourseVerificationDecisionResult>(
     'decideCourseVerification',
+    input,
+    requireViewerUid(),
   );
-  const result = await callable(input);
-  return result.data;
 }
 
 /** 與 backend/functions/courseVerification.js 的 COURSE_VERIFICATION_REASONS 對應。 */
@@ -89,7 +95,6 @@ const CODE_MESSAGES: Record<string, string> = {
   unauthenticated: '登入狀態已失效，請重新登入後再試。',
   'permission-denied': '你沒有處理本校課程認證的權限。',
   'invalid-argument': '送出的資料格式不正確（備註或原因最多 500 字），請修改後再試。',
-  'not-found': REASON_MESSAGES['course-not-found'],
   aborted: REASON_MESSAGES['verification-state-changed'],
   unavailable: '目前連不上伺服器，請確認網路後再試。',
   'deadline-exceeded': '伺服器回應逾時，請重新整理確認結果後再試。',
