@@ -301,6 +301,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     // without userId keeps boundUserId unset so assertCurrent skips that
     // comparison and an already-connected owner is not kicked off.
     let boundUserId: number | undefined;
+    let boundRevision: string;
     const checkBinding = async (revision: string) => {
       active();
       await bindings.assertCurrent(ownerKey, revision, boundUserId);
@@ -308,11 +309,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     };
     const read: ReadStep = async request => {
       active();
-      if (authorization) {
-        await authorization.assertGrant();
-        await checkBinding(authorization.binding.revision);
-        active();
-      }
+      if (authorization) await authorization.assertGrant();
+      // Direct Web/App reads need the same per-request identity boundary as Agent reads.
+      await checkBinding(boundRevision);
       try {
         const result = await request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) });
         active();
@@ -334,7 +333,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
         }
         boundUserId = binding.userId;
-        const check = () => checkBinding(binding.revision);
+        boundRevision = binding.revision;
+        const check = () => checkBinding(boundRevision);
         await check();
         const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)));
         const errors: TronClassCourseIndexError[] = [];
