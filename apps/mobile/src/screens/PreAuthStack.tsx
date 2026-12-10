@@ -47,6 +47,9 @@ const Stack = createNativeStackNavigator<PreAuthStackParamList, undefined>();
 /** 不需要先選學校就能開啟：分頁首頁、帳號、助理與連接學校的說明。 */
 const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'LoginLanding',
+  // Device preferences are local and never require a campus selection.
+  'DeviceSettings',
+  'LanguageSettings',
   'PublicTodayHome',
   'PublicLearnHome',
   'PublicConnectHome',
