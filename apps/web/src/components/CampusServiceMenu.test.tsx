@@ -299,7 +299,7 @@ it('keeps the account destination stable for a guest who can choose how to sign 
 it('routes the Nuni account to its courses and hides operator links during revalidation', () => {
   auth.session = { platformAccountId: 'a', isPlatformOperator: true };
   const view = render(<AppHeader />);
-  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/timetable');
+  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom');
   expect(screen.getByRole('link', { name: '我的' }).getAttribute('href')).toBe('/profile');
   fireEvent.click(screen.getByLabelText('帳號'));
   expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile');
@@ -936,7 +936,7 @@ it('keeps exactly five primary destinations and moves service search out of the 
   expect(links.map((link) => new URL(link.href).pathname)).toEqual([
     '/',
     '/explore',
-    '/timetable',
+    '/classroom',
     '/connect',
     '/profile',
   ]);

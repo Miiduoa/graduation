@@ -562,10 +562,13 @@ it('offers a map for the way to the library on a campus without building data', 
   expect(paths(classroom).filter((path) => path === '/map')).toHaveLength(1);
 });
 
-it('does not send a visitor to account-only pages from a mixed question', async () => {
+it('offers the public classroom directory from a mixed homework question without sending visitors to account-only pages', async () => {
   const answer = await answerGuideQuestion('圖書館在哪？我要交作業', context());
   expect(kinds(answer)).toContain('signin');
-  expect(paths(answer)).not.toContain('/classroom');
+  expect(paths(answer)).toContain('/classroom');
+  expect(paths(answer)).toContain('/library');
+  expect(paths(answer)).not.toContain('/grades');
+  expect(paths(answer)).not.toContain('/classroom/account');
 });
 
 it('drops a library request the visitor took back in the same sentence', async () => {
