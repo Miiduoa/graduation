@@ -7743,6 +7743,42 @@ test('course appeals need a course from the student own timetable and only its t
   await assertFails(stu.doc('courseAppeals/a2').update({ status: 'withdrawn', body: '偷偷改掉說明內容' }));
 });
 
+test('closed course appeals cannot be updated once withdrawn, approved or rejected', async () => {
+  const offeringId = '資料庫｜王老師';
+  const base = {
+    schoolId: 'pu',
+    studentUid: 'stu',
+    courseId: 'db',
+    courseName: '資料庫',
+    offeringId,
+    title: '出缺席紀錄',
+    body: '當天有請假單可以補',
+    teacherNote: '',
+  };
+  await seedFirestore(async (db) => {
+    await db.doc('schools/pu/members/stu').set({ status: 'active', role: 'student' });
+    await db.doc('schools/pu/members/teach').set({ status: 'active', role: 'teacher' });
+    await db.doc('schools/pu/members/admin').set({ status: 'active', role: 'admin' });
+    await db.doc(`schools/pu/courseTeachers/${offeringId}`).set({ teacherUids: ['teach'] });
+    await db.doc('courseAppeals/withdrawn').set({ ...base, status: 'withdrawn' });
+    await db.doc('courseAppeals/approved').set({ ...base, status: 'approved', teacherNote: '好' });
+    await db.doc('courseAppeals/rejected').set({ ...base, status: 'rejected', teacherNote: '請附證明' });
+  });
+  const stu = testEnv.authenticatedContext('stu').firestore();
+  const teach = testEnv.authenticatedContext('teach').firestore();
+  const admin = testEnv.authenticatedContext('admin').firestore();
+  for (const id of ['withdrawn', 'approved', 'rejected']) {
+    const doc = `courseAppeals/${id}`;
+    for (const db of [teach, admin]) {
+      await assertFails(db.doc(doc).update({ status: 'approved', teacherNote: '舊清單' }));
+      await assertFails(db.doc(doc).update({ status: 'rejected', teacherNote: '舊清單' }));
+      await assertFails(db.doc(doc).update({ status: 'reviewing', teacherNote: '重開' }));
+    }
+    await assertFails(stu.doc(doc).update({ status: 'withdrawn' }));
+    await assertFails(stu.doc(doc).update({ status: 'pending' }));
+  }
+});
+
 test('school-scoped personal timetables isolate saves, friend reads, and appeal authority', async () => {
   const courseA = { id: 'a1', name: '靜宜課', day: 1, start: 1, end: 2 };
   const courseB = { id: 'b1', name: '成大課', day: 2, start: 3, end: 4 };
