@@ -632,6 +632,32 @@ describe('independent TronClass source', () => {
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
 
+  it('stops sibling private feeds as soon as one parallel identity check sees a replacement', async () => {
+    const { reader, bindings, source } = setup();
+    let afterUpcoming = false;
+    let checksAfterUpcoming = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    bindings.assertCurrent.mockImplementation(async () => {
+      // The shared content check passes. Of the three per-feed checks, only
+      // the first observes the new revision; siblings see an older snapshot.
+      if (afterUpcoming && ++checksAfterUpcoming === 2) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(checksAfterUpcoming).toBe(4);
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
   it('rechecks the bound student identity on every school request', async () => {
     const { reader, bindings } = setup();
     await reader('platform:pa_fixture');
