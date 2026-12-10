@@ -22,19 +22,12 @@ Please upgrade to the latest version to receive all security updates.
 
 ### 1. Device Attestation (App Check)
 
-**Mobile App Protection:**
+**Status: not enabled in the mobile app.**
 
-- Firebase App Check integration with device attestation
-- iOS: DeviceCheck (production) / Debug provider (development)
-- Android: Play Integrity API (production) / Debug provider (development)
-- Prevents API abuse and bot attacks
-- Advisory detection for jailbroken/rooted devices
-
-**Implementation:**
-
-- `/apps/mobile/src/services/appCheck.ts` — Token management
-- `/apps/mobile/src/services/securityService.ts` — Runtime security checks
-- Automatic token refresh with 60-second buffer before expiry
+- The mobile app does not initialise Firebase App Check and sends no attestation token.
+- The earlier client modules (`appCheck.ts`, `securityService.ts`) were never imported by the app. They were removed on 2026-12-07 as unreachable code.
+- The backend accepts the `X-Firebase-AppCheck` header and only enforces it when `ENFORCE_APP_CHECK` is set (`backend/functions/flyRuntime.js`, `backend/functions/httpAdapter.js`). The default is off.
+- Device attestation (DeviceCheck / Play Integrity) and jailbreak/root detection are therefore not active protections today.
 
 ### 2. Transport Security (TLS/HTTPS)
 
@@ -119,10 +112,8 @@ X-XSS-Protection: 1; mode=block
 
 **Client-Side Defenses:**
 
-- Request rate limiting (per endpoint)
-- Input sanitization to prevent injection attacks
-- URL validation before navigation
-- Safe URL scheme whitelist (https, http, mailto, tel)
+- The generic client helpers this section used to list (per-endpoint rate limiting, input sanitisation and a URL scheme whitelist in `apps/mobile/src/utils/apiSafety.ts`) were never called by the app and were removed on 2026-12-07 as unreachable code.
+- Treat rate limiting and input validation as server-side controls. Individual screens validate their own navigation targets; there is no shared client-side gate.
 
 **Server-Side Security:**
 
@@ -133,7 +124,6 @@ X-XSS-Protection: 1; mode=block
 
 **Implementation:**
 
-- `/apps/mobile/src/utils/apiSafety.ts` — Client-side validation
 - `/backend/functions/index.js` — App Check verification middleware
 - `/backend/functions/securityUtils.js` — Rate limiting and CORS enforcement
 

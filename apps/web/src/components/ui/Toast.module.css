@@ -3,7 +3,7 @@
   --toast-top: calc(env(safe-area-inset-top, 0px) + var(--toast-edge));
   --toast-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--toast-edge));
   position: fixed;
-  z-index: 1100;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -52,7 +52,26 @@
   color: var(--text);
   box-shadow: var(--shadow-lg);
   pointer-events: auto;
-  animation: toast-in var(--motion-normal, 220ms) var(--ease-out, ease-out);
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    transform var(--duration-enter) var(--ease-enter);
+}
+
+/* New toasts slide in from the edge they are attached to. */
+@starting-style {
+  .region[data-position^='top'] > .toast {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  .region[data-position^='bottom'] > .toast {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.toast[data-leaving] {
+  pointer-events: none;
 }
 
 .success {
@@ -126,8 +145,8 @@
   cursor: pointer;
   touch-action: manipulation;
   transition:
-    background-color var(--motion-fast, 160ms) ease,
-    color var(--motion-fast, 160ms) ease;
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .dismiss:focus-visible {
@@ -156,20 +175,9 @@
   }
 }
 
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .toast {
-    animation: none;
+    transition: none;
   }
 
   .dismiss {
@@ -178,7 +186,7 @@
 }
 
 :global(:root[data-reduced-motion='true']) .toast {
-  animation: none;
+  transition: none;
 }
 
 :global(:root[data-reduced-motion='true']) .dismiss {

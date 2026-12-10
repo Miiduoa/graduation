@@ -375,7 +375,7 @@ class PerformanceService {
 
   // A pending trace must not become recordable again after collection is disabled
   // and subsequently re-enabled. Capture only the current permission epoch.
-  private collectionPermission(): () => boolean {
+  captureCollectionPermission(): () => boolean {
     const epoch = this.collectionEpoch;
     return () => this.isCollectionAllowed() && this.collectionEpoch === epoch;
   }
@@ -392,14 +392,14 @@ class PerformanceService {
    * Create a new trace
    */
   newTrace(traceName: string): PerformanceTrace {
-    return new MockTrace(traceName, this.collectionPermission());
+    return new MockTrace(traceName, this.captureCollectionPermission());
   }
 
   /**
    * Create a new HTTP metric
    */
   newHttpMetric(url: string, httpMethod: string): HttpMetric {
-    return new MockHttpMetric(httpMetricOrigin(url), httpMethod, this.collectionPermission());
+    return new MockHttpMetric(httpMetricOrigin(url), httpMethod, this.captureCollectionPermission());
   }
 
   /**
@@ -435,11 +435,17 @@ class PerformanceService {
   private finishMeasurement(
     trace: PerformanceTrace | undefined,
     outcome: { success: true } | { success: false; error: unknown },
+    canRecord: () => boolean,
   ): void {
     if (!trace) return;
     try {
-      trace.putAttribute('success', String(outcome.success));
-      if (outcome.success === false) trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+      // Retired measurements may be stopped, but must not inspect or annotate outcomes.
+      if (canRecord()) {
+        trace.putAttribute('success', String(outcome.success));
+        if (outcome.success === false && canRecord()) {
+          trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+        }
+      }
     } catch {
       // Failed annotation must not prevent a trace from being stopped.
     }
@@ -459,13 +465,14 @@ class PerformanceService {
     attributes?: Record<string, string>,
   ): Promise<T> {
     if (!this.isCollectionAllowed()) return fn();
+    const canRecord = this.captureCollectionPermission();
     const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = await fn();
-      this.finishMeasurement(trace, { success: true });
+      this.finishMeasurement(trace, { success: true }, canRecord);
       return result;
     } catch (error) {
-      this.finishMeasurement(trace, { success: false, error });
+      this.finishMeasurement(trace, { success: false, error }, canRecord);
       throw error;
     }
   }
@@ -475,13 +482,14 @@ class PerformanceService {
    */
   measure<T>(traceName: string, fn: () => T, attributes?: Record<string, string>): T {
     if (!this.isCollectionAllowed()) return fn();
+    const canRecord = this.captureCollectionPermission();
     const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = fn();
-      this.finishMeasurement(trace, { success: true });
+      this.finishMeasurement(trace, { success: true }, canRecord);
       return result;
     } catch (error) {
-      this.finishMeasurement(trace, { success: false, error });
+      this.finishMeasurement(trace, { success: false, error }, canRecord);
       throw error;
     }
   }
@@ -676,13 +684,14 @@ async function startHttpMetric(
 function finishHttpMetric(
   started: Promise<HttpMetric | undefined>,
   durationMs: number,
-  annotate: (metric: HttpMetric) => void,
+  canRecord: () => boolean,
+  annotate?: (metric: HttpMetric) => void,
 ): void {
   void started
     .then(async (metric) => {
       if (!metric) return;
       try {
-        annotate(metric);
+        if (canRecord()) annotate?.(metric);
       } finally {
         await metric.stop({ durationMs });
       }
@@ -696,10 +705,11 @@ function recordHttpFailure(
   started: Promise<HttpMetric | undefined>,
   durationMs: number,
   errorKind: string,
+  canRecord: () => boolean,
 ): void {
   // Snapshot the allowlisted category at rejection; pending telemetry must not
   // retain the original error (which may reference a response or request data).
-  finishHttpMetric(started, durationMs, (metric) => {
+  finishHttpMetric(started, durationMs, canRecord, (metric) => {
     metric.setHttpResponseCode(0);
     metric.putAttribute('duration_scope', 'transport_failure');
     metric.putAttribute('transport_error', 'true');
@@ -713,11 +723,12 @@ function recordHttpResponse(
   status: number,
   contentType: string,
   contentLength: string | null,
+  canRecord: () => boolean,
 ): void {
   // Capture metadata only, so a slow metric cannot retain the response body.
   const length = contentLength?.trim();
   const declaredBytes = length && /^\d+$/.test(length) ? Number(length) : NaN;
-  finishHttpMetric(started, durationMs, (metric) => {
+  finishHttpMetric(started, durationMs, canRecord, (metric) => {
     metric.setHttpResponseCode(status);
     metric.setResponseContentType(contentType);
     // Content-Length is the server-declared byte count, not decoded body size.
@@ -737,6 +748,7 @@ export async function fetchWithPerformance(
   // Opted-out requests do not allocate metrics or inspect response metadata.
   if (!performance.isCollectionAllowed()) return fetch(url, options);
 
+  const canRecord = performance.captureCollectionPermission();
   const started = startHttpMetric(
     url,
     options.method ?? 'GET',
@@ -749,15 +761,21 @@ export async function fetchWithPerformance(
   try {
     response = await fetch(url, options);
   } catch (error) {
-    recordHttpFailure(
-      started,
-      Math.max(0, Date.now() - requestStartedAt),
-      httpErrorKind(error),
-    );
+    const durationMs = Math.max(0, Date.now() - requestStartedAt);
+    if (canRecord()) {
+      recordHttpFailure(started, durationMs, httpErrorKind(error), canRecord);
+    } else {
+      finishHttpMetric(started, durationMs, canRecord);
+    }
     throw error;
   }
 
   const durationMs = Math.max(0, Date.now() - requestStartedAt);
+  // Revoking consent retires this request even if collection is enabled again.
+  if (!canRecord()) {
+    finishHttpMetric(started, durationMs, canRecord);
+    return response;
+  }
   try {
     // Never clone or consume a body to collect optional telemetry.
     recordHttpResponse(
@@ -766,9 +784,10 @@ export async function fetchWithPerformance(
       response.status,
       response.headers.get('content-type') ?? 'unknown',
       response.headers.get('content-length'),
+      canRecord,
     );
   } catch {
-    finishHttpMetric(started, durationMs, () => {});
+    finishHttpMetric(started, durationMs, canRecord);
   }
   return response;
 }

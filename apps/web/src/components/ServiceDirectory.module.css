@@ -37,10 +37,10 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
   min-width: 0;
-  padding: 2px;
-  background: var(--surface);
+  padding: 3px;
+  background: var(--surface-raised);
   border: 1px solid var(--control-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 .searchField {
   display: flex;
@@ -58,7 +58,7 @@
   color: var(--brand);
   background: var(--bg-soft);
   border: 0;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: calc(var(--radius-lg) - 3px);
   font: inherit;
   font-size: var(--font-label-size);
   font-weight: 600;
@@ -160,19 +160,20 @@
 @media (forced-colors: active) {
   .filterChip { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
 }
-/* Categories read as one tab rail: a single 44px line that scrolls sideways
-   instead of wrapping into extra rows on narrow phones. */
+/* Categories are pill chips, the same as Explore. One line that scrolls
+   sideways instead of wrapping into extra rows on narrow phones. */
 .categories {
   display: flex;
   flex: 0 1 auto;
-  gap: 2px;
+  gap: 8px;
   min-width: 0;
   max-width: 100%;
+  margin-inline: -4px;
+  padding: 4px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--border);
 }
 .categories::-webkit-scrollbar {
   display: none;
@@ -181,49 +182,44 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: none;
-  min-height: 44px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 6px 14px;
   color: var(--muted);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
   font-size: var(--font-label-size);
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: nowrap;
   scroll-snap-align: start;
   touch-action: manipulation;
   transition:
     background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
+    color var(--motion-fast) var(--ease-out),
+    transform var(--duration-instant) var(--ease-standard);
 }
 .categoryCount {
-  min-width: 1.5em;
-  color: var(--muted);
+  min-width: 1.25em;
+  color: inherit;
+  opacity: 0.75;
   font-size: var(--font-label-sm-size);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
   text-align: center;
 }
-/* Selection indicator: grows from the centre only when the choice changes. */
+/* A 44px target around the compact chip. */
 .categories button::after {
   content: '';
   position: absolute;
-  inset-inline: 12px;
-  bottom: 0;
-  height: 3px;
-  background: var(--brand);
-  border-radius: 3px 3px 0 0;
-  transform: scaleX(0);
-  transition: transform var(--motion-fast) var(--ease-out);
+  inset: -4px 0;
 }
 .categories button[aria-pressed='true'] {
-  color: var(--text);
-  font-weight: 600;
-}
-.categories button[aria-pressed='true']::after {
-  transform: scaleX(1);
+  color: var(--brand);
+  background: var(--accent-soft);
+  border-color: transparent;
+  font-weight: 650;
 }
 .resultCount {
   margin: 0;
@@ -451,9 +447,9 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
-/* The rail clips overflow, so its focus ring is drawn inside the button. */
+/* The chip row clips overflow, so the focus ring hugs the chip. */
 .directory .categories button:focus-visible {
-  outline-offset: -3px;
+  outline-offset: 1px;
 }
 /* Rows sit flush in the list; keep the ring inside so it is not clipped. */
 .directory .service:focus-visible {
@@ -515,7 +511,7 @@
   .clearSearch:hover {
     background: var(--bg-soft);
   }
-  .categories button:hover {
+  .categories button:not([aria-pressed='true']):hover {
     color: var(--text);
     background: var(--bg-soft);
   }
@@ -527,8 +523,13 @@
 .searchSubmit:active {
   background: var(--panel2);
 }
+.categories button:active {
+  transform: scale(0.97);
+}
+.categories button:not([aria-pressed='true']):active {
+  background: var(--panel2);
+}
 .service:active,
-.categories button:active,
 .clearSearch:active,
 .resetFilters:active,
 .related summary:active {
@@ -635,10 +636,7 @@
     margin-right: 2px;
   }
   .categories button {
-    padding-inline: 10px;
-  }
-  .categories button::after {
-    inset-inline: 10px;
+    padding-inline: 12px;
   }
 }
 /* Keep names readable when the content is narrow relative to the chosen text
@@ -695,11 +693,11 @@
 }
 /* Selection stays distinguishable without colour in Windows high contrast. */
 @media (forced-colors: active) {
-  .categories button::after {
-    background: Highlight;
-  }
   .categories button[aria-pressed='true'] {
-    color: Highlight;
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
   }
   .serviceRow[data-recommended] {
     box-shadow: none;
@@ -715,17 +713,37 @@
 }
 :global([data-reduced-motion='true'])
   .directory
-  :is(.service, .categories button, .clearSearch, .searchSubmit, .related a, .related summary),
-:global([data-reduced-motion='true']) .directory .categories button::after {
+  :is(.service, .categories button, .clearSearch, .searchSubmit, .related a, .related summary) {
   transition: none;
+}
+:global([data-reduced-motion='true']) .directory .categories button:active {
+  transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .directory
-    :is(.service, .categories button, .clearSearch, .searchSubmit, .related a, .related summary),
-  .directory .categories button::after {
+    :is(.service, .categories button, .clearSearch, .searchSubmit, .related a, .related summary) {
     transition: none;
+  }
+  .directory .categories button:active {
+    transform: none;
   }
   .categories {
     scroll-behavior: auto;
   }
+}
+/* Loading placeholders keep the final row height, so content never jumps. */
+.skeletonSearch {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 56px;
+  border-color: var(--border);
+}
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 10px;
+}
+.skeletonRow > :last-child {
+  margin-inline-start: auto;
 }

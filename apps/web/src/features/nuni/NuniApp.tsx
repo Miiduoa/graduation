@@ -31,11 +31,19 @@ import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
-import { useClientNow } from '@/lib/useMaterialClientState';
+import { useMinuteClock } from '@/lib/useMinuteClock';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { useNuniSession } from './Session';
 import { CourseAccessBoundary, MutationForm, useClasses } from './CourseUI';
+import {
+  CourseHeader,
+  CourseSignInPrompt,
+  CourseSkeleton,
+} from './CourseChrome';
+import { LoginLink } from '@/components/LoginLink';
+import { StatusView } from '@/components/ui/StatusView';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { CourseAssignments } from './CourseAssignments';
 import { WorkspaceList } from './WorkspaceList';
 import { courseRoleLabels } from './courseTasks';
@@ -48,7 +56,9 @@ import { ClassroomSessions } from '@/features/platform/ClassroomSessions';
 import { CourseUnitSelect } from './CourseUnitSelect';
 import { selectCourseUnit } from './courseOutline';
 import styles from './NuniApp.module.css';
+import studyStyles from './StudyWorkspace.module.css';
 import workspaceStyles from './CourseWorkspace.module.css';
+import { CampusIcon } from '@/components/CampusIcon';
 import { useCoursePanel, type CoursePanel } from './useCoursePanel';
 import {
   assignmentReferenceTiming,
@@ -82,6 +92,32 @@ function weekAssignments(assignments: NuniAssignment[], now = new Date()): NuniA
       Date.UTC(dueDay.year, dueDay.month - 1, dueDay.day) < end
     );
   });
+}
+
+/** Signed out on the course list: one heading, one sentence, one way in. */
+function ClassroomSignIn() {
+  const params = useSearchParams();
+  const hash = useLocationHash();
+  const query = params.toString();
+  const currentPath = `/classroom${query ? `?${query}` : ''}${hash}`;
+  return (
+    <CourseSignInPrompt
+      headingLevel={1}
+      title="登入後查看你的課程"
+      description="用 Google 帳號登入，就能加入課程、查看教材與繳交作業。"
+      action={
+        <LoginLink
+          className="btn primary"
+          returnPath={currentPath}
+          liveReturnPath={() =>
+            `/classroom${window.location.search}${window.location.hash}`
+          }
+        >
+          登入
+        </LoginLink>
+      }
+    />
+  );
 }
 
 function Login() {
@@ -138,7 +174,7 @@ function Workspace({ id }: { id: string }) {
   }, [id, session?.context, pendingLogout, requestedTab]);
   const [epoch, setEpoch] = useState(0);
   const [code, setCode] = useState(params.get('invite') || '');
-  const now = useClientNow();
+  const now = useMinuteClock();
   const [units, setUnits] = useState<NuniUnit[] | null>(null);
   const [unitsError, setUnitsError] = useState('');
   const [unitsEpoch, setUnitsEpoch] = useState(0);
@@ -239,14 +275,25 @@ function Workspace({ id }: { id: string }) {
   };
   if (error && !data)
     return (
-      <div role="alert" className={styles.notice}>
-        {error}{' '}
-        <button className={styles.button} onClick={reload}>
-          重試
-        </button>
-      </div>
+      <StatusView
+        kind="error"
+        title="無法開啟這門課程"
+        description={error}
+        retryLabel="重試"
+        onRetry={reload}
+        secondaryAction={{ label: '回到我的課程', href: courseListHref }}
+      />
     );
-  if (!data) return <PageLoadingCard message="正在讀取課程內容…" />;
+  // The way back is usable while the course loads, and keeps the loaded layout.
+  if (!data)
+    return (
+      <>
+        <Link href={courseListHref} className={workspaceStyles.backLink} transitionTypes={['nav-back']}>
+          <span aria-hidden>←</span> 我的課程
+        </Link>
+        <CourseSkeleton label="正在讀取課程內容…" />
+      </>
+    );
   const teacher = data.workspace.memberRole !== 'student';
   const tab = requestedTab === 'members' && !teacher ? 'assignments' : requestedTab;
   const tabs: Array<[CoursePanel, string]> = [
@@ -287,36 +334,37 @@ function Workspace({ id }: { id: string }) {
   };
   return (
     <>
-      <Link href={courseListHref} className={workspaceStyles.backLink}>
+      <Link href={courseListHref} className={workspaceStyles.backLink} transitionTypes={['nav-back']}>
         <span aria-hidden>←</span> 我的課程
       </Link>
-      <div className={`${styles.heading} ${workspaceStyles.courseHeading}`}>
-        <div>
-          <div className={workspaceStyles.context}>
-            <span className={workspaceStyles.role}>
-              {courseRoleLabels[data.workspace.memberRole]}
-            </span>
-            {data.workspace.state === 'archived' && (
-              <span className={workspaceStyles.archived}>已封存</span>
-            )}
-          </div>
-          <h1>{data.workspace.title}</h1>
-          <p className={styles.muted}>
-            {data.workspace.memberRole === 'owner-teacher'
-              ? '你負責這門課，可以邀請學生、發布內容與回覆繳交。'
-              : data.workspace.memberRole === 'co-teacher'
-                ? '你可以發布內容與回覆繳交；邀請學生由課程負責老師處理。'
-                : '教材、作業、測驗與簽到，都在這門課。'}
-          </p>
-        </div>
-        <button
-          className={`${styles.button} ${styles.secondary}`}
-          onClick={reload}
-          disabled={refreshing}
-        >
-          {refreshing ? '更新中…' : '更新內容'}
-        </button>
-      </div>
+      <CourseHeader
+        title={data.workspace.title}
+        source="nuni 課程"
+        role={courseRoleLabels[data.workspace.memberRole]}
+        badges={
+          data.workspace.state === 'archived' ? (
+            <span className={workspaceStyles.archived}>已封存</span>
+          ) : null
+        }
+        description={
+          data.workspace.memberRole === 'owner-teacher'
+            ? '你負責這門課，可以邀請學生、發布內容與回覆繳交。'
+            : data.workspace.memberRole === 'co-teacher'
+              ? '你可以發布內容與回覆繳交；邀請學生由課程負責老師處理。'
+              : '教材、作業、測驗與簽到，都在這門課。'
+        }
+        actions={
+          <button
+            type="button"
+            className={`${styles.button} ${styles.secondary}`}
+            onClick={reload}
+            disabled={refreshing}
+          >
+            更新內容
+          </button>
+        }
+        status={refreshing ? '正在更新課程內容，未送出的內容會保留。' : null}
+      />
       {error && (
         <p role="alert" className={styles.notice}>
           {error} 已保留目前內容，可再次更新。
@@ -340,7 +388,7 @@ function Workspace({ id }: { id: string }) {
             className={workspaceStyles.textButton}
             onClick={() => setTab('assignments')}
           >
-            查看全部作業 <span aria-hidden>↗</span>
+            查看全部作業 <span aria-hidden>→</span>
           </button>
         </div>
         <dl className={workspaceStyles.metrics} data-role={teacher ? 'teacher' : 'student'}>
@@ -620,12 +668,17 @@ function TronClassEntry({ context }: { context: string }) {
     return () => controller.abort();
   }, [context]);
 
+  // Rendered last in the course list's side column, so its late arrival
+  // never moves the courses or the panels above it.
   if (!visible) return null;
   return (
-    <section className={styles.panel}>
-      <h2>連接靜宜大學的玩課雲課程</h2>
-      <Link className={styles.button} href="/tronclass">
-        連接 TronClass
+    <section className={studyStyles.sidePanel}>
+      <div className={studyStyles.sideTitle}>
+        <CampusIcon name="course" size={20} />
+        <h2>連接靜宜大學的玩課雲課程</h2>
+      </div>
+      <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass">
+        連接 TronClass <span aria-hidden="true">→</span>
       </Link>
     </section>
   );
@@ -637,7 +690,20 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const hydrated = useClientHydrated();
   const { session, loading, error, refresh, pendingLogout, logout } = useNuniSession();
   let content: ReactNode;
-  if (!hydrated || (loading && !session)) content = <PageLoadingCard message="正在確認登入狀態…" />;
+  const coursePath = /^\/classroom\/course\//.test(pathname);
+  if (!hydrated || (loading && !session))
+    content = coursePath ? (
+      <>
+        {/* Holds the place of the course's back link, so nothing moves once it loads. */}
+        <span className={workspaceStyles.backLink} aria-hidden="true">
+          <Skeleton width="5rem" height="1rem" />
+        </span>
+        <CourseSkeleton label="正在確認登入狀態…" />
+      </>
+    ) : (
+      <PageLoadingCard message="正在確認登入狀態…" />
+    );
+  else if (!session && pathname === '/classroom') content = <ClassroomSignIn />;
   else if (!session || pathname === '/classroom/login') content = <Login />;
   else if (pathname === '/classroom/account')
     content = (
@@ -666,10 +732,10 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      <>
-        <TronClassEntry key={session.context} context={session.context} />
-        <WorkspaceList key={session.context} />
-      </>
+      <WorkspaceList
+        key={session.context}
+        sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
+      />
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;
   else if (/^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(pathname))

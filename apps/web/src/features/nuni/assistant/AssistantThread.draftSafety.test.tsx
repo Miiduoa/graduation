@@ -5,29 +5,66 @@ import { AssistantThread } from './AssistantThread';
 
 type Props = ComponentProps<typeof AssistantThread>;
 vi.mock('@/components/VoiceDictationButton', () => ({
-  VoiceDictationButton: ({ disabled, onTranscript }: { disabled: boolean; onTranscript: (text: string) => void }) => (
-    <button type="button" disabled={disabled} onClick={() => onTranscript('語音補上的內容')}>測試語音輸入</button>
+  VoiceDictationButton: ({
+    disabled,
+    onTranscript,
+  }: {
+    disabled: boolean;
+    onTranscript: (text: string) => void;
+  }) => (
+    <button type="button" disabled={disabled} onClick={() => onTranscript('語音補上的內容')}>
+      測試語音輸入
+    </button>
   ),
 }));
 vi.mock('@/components/SpokenReply', () => ({
-  SpokenReply: ({ children }: { children: ReactNode }) => <div aria-label="保留的朗讀區">{children}</div>,
+  SpokenReply: ({ children }: { children: ReactNode }) => (
+    <div aria-label="保留的朗讀區">{children}</div>
+  ),
 }));
 
-beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
 const noop = () => {};
 const base: Props = {
-  schoolId: 'pu', ready: true, fallback: false, consent: true,
-  onConsent: noop, question: '', onQuestion: noop, turns: [], states: {},
-  pending: false, asking: false, onStopAsk: noop, error: '',
-  recoverableQuestion: '', onRecoverQuestion: noop, onAsk: noop, onConfirm: noop, onCancel: noop,
+  schoolId: 'pu',
+  ready: true,
+  fallback: false,
+  consent: true,
+  onConsent: noop,
+  question: '',
+  onQuestion: noop,
+  turns: [],
+  states: {},
+  pending: false,
+  asking: false,
+  onStopAsk: noop,
+  error: '',
+  recoverableQuestion: '',
+  onRecoverQuestion: noop,
+  onAsk: noop,
+  onConfirm: noop,
+  onCancel: noop,
 };
 function Harness({ initial = '', ...props }: Partial<Props> & { initial?: string }) {
   const [question, setQuestion] = useState(initial);
-  return <AssistantThread {...base} {...props} question={question} onQuestion={setQuestion}
-    onAsk={() => { props.onAsk?.(); setQuestion(''); }} />;
+  return (
+    <AssistantThread
+      {...base}
+      {...props}
+      question={question}
+      onQuestion={setQuestion}
+      onAsk={() => {
+        props.onAsk?.();
+        setQuestion('');
+      }}
+    />
+  );
 }
 const field = () => screen.getByLabelText('問題') as HTMLTextAreaElement;
-const choose = (name = '這禮拜有什麼要交的') => fireEvent.click(screen.getByRole('button', { name }));
+const choose = (name = '這禮拜有什麼要交的') =>
+  fireEvent.click(screen.getByRole('button', { name }));
 const swap = () => fireEvent.click(screen.getByRole('button', { name: '切換保留草稿' }));
 const first = { question: '舊問題', reply: { answer: '舊回答', steps: [], cards: [] } };
 const second = { question: '新問題', reply: { answer: '新回答', steps: [], cards: [] } };
@@ -74,20 +111,31 @@ it('retains an unrelated original after sending a suggestion and a later request
   fireEvent.click(screen.getByRole('button', { name: '送出' }));
   expect(onAsk).toHaveBeenCalledTimes(1);
   expect(field().value).toBe('');
-  view.rerender(<Harness onAsk={onAsk} error="回覆未完成" recoverableQuestion="這禮拜有什麼要交的" />);
+  view.rerender(
+    <Harness onAsk={onAsk} error="回覆未完成" recoverableQuestion="這禮拜有什麼要交的" />,
+  );
   swap();
   expect(field().value).toBe('尚未送出的原稿');
-  expect(screen.getByRole('group', { name: '未完成的問題' }).textContent).toContain('這禮拜有什麼要交的');
+  expect(screen.getByRole('group', { name: '未完成的問題' }).textContent).toContain(
+    '這禮拜有什麼要交的',
+  );
 });
 
 it.each([
-  { pending: true }, { consent: false }, { ready: false }, { question: '  ' }, { onStop: noop },
+  { pending: true },
+  { consent: false },
+  { ready: false },
+  { question: '  ' },
+  { onStop: noop },
 ])('rejected Enter/form submit does not steal reading position: %j', (overrides) => {
   const onAsk = vi.fn();
   const props = { ...base, question: '幫我排今晚寫作業', turns: [first], ...overrides, onAsk };
   const view = render(<AssistantThread {...props} />);
   const end = view.container.querySelector('[class*="logEnd"]') as HTMLElement;
-  Object.defineProperty(end, 'getBoundingClientRect', { configurable: true, value: () => ({ top: window.innerHeight + 500 }) });
+  Object.defineProperty(end, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({ top: window.innerHeight + 500 }),
+  });
   fireEvent.scroll(window);
   const scroll = vi.mocked(Element.prototype.scrollIntoView);
   scroll.mockClear();
@@ -113,10 +161,13 @@ it('preserves inline voice, spoken replies and the separate stop control after s
 });
 
 it('does not replay animations on older turns', () => {
-  const { container } = render(<AssistantThread {...base} turns={[first, second]} />);
-  const articles = container.querySelectorAll('article');
-  expect(articles[0].style.animation).toBe('none');
-  expect(articles[1].style.animation).toBe('');
+  const entering = (node: Element) => /turnFresh/.test(node.className);
+  const view = render(<AssistantThread {...base} turns={[first]} />);
+  expect(entering(view.container.querySelectorAll('article')[0])).toBe(false);
+  view.rerender(<AssistantThread {...base} turns={[first, second]} />);
+  const articles = view.container.querySelectorAll('article');
+  expect(entering(articles[0])).toBe(false);
+  expect(entering(articles[1])).toBe(true);
 });
 
 it('drops saved drafts when the authenticated conversation is remounted', () => {

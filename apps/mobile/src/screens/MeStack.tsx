@@ -29,6 +29,7 @@ import PersonalImportScreen from './PersonalImportScreen';
 import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
 import { DataExportScreen } from './DataExportScreen';
 import { AccountDeletionScreen } from './AccountDeletionScreen';
+import { BlockedUsersScreen } from './BlockedUsersScreen';
 import { AccessibilitySettingsScreen } from './AccessibilitySettingsScreen';
 import { LanguageSettingsScreen } from './LanguageSettingsScreen';
 import { BugReportScreen } from './BugReportScreen';
@@ -40,7 +41,7 @@ import { CreditAuditStack } from './CreditAuditStack';
 import AIModelManagerScreen from './AIModelManagerScreen';
 import { useThemeMode } from '../state/theme';
 import { useOptionalNuniSession } from '../state/nuniSession';
-import { createStackScreenOptions } from '../ui/navigationTheme';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { AIButton } from '../ui/aiFirst';
@@ -161,15 +162,13 @@ function GuardedAchievementsAiFirst(props: any) {
 
 export function MeStack() {
   useThemeMode();
+  const screenOptions = useStackScreenOptions();
   const platform = useOptionalNuniSession();
-  const platformReady = !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
+  const platformReady =
+    !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
-    <Stack.Navigator
-      id={undefined}
-      initialRouteName="MeHome"
-      screenOptions={createStackScreenOptions()}
-    >
+    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions}>
       {/* landing 換新版 */}
       <Stack.Screen
         name="MeHome"
@@ -181,24 +180,42 @@ export function MeStack() {
         component={ProfileEditAiFirstScreen}
         options={{ title: '編輯個人資料', headerShown: false }}
       />
-      <Stack.Screen name="MySocialProfile" component={MySocialProfileScreen} options={{ title: '我的社群', headerShown: false }} />
+      <Stack.Screen
+        name="MySocialProfile"
+        component={MySocialProfileScreen}
+        options={{ title: '我的社群', headerShown: false }}
+      />
       <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入' }} />
       <Stack.Screen
         name="NuniTimetableAssistant"
         component={NuniTimetableAssistantScreen}
         options={{ title: '課表助理', headerShown: false }}
       />
-      <Stack.Screen name="PersonalImport" component={PersonalImportScreen} options={{ title: '匯入我的資料' }} />
-      <Stack.Screen name="PersonalTimetable" component={StackTitledPersonalTimetable} options={{ title: '我的課表' }} />
+      <Stack.Screen
+        name="PersonalImport"
+        component={PersonalImportScreen}
+        options={{ title: '匯入我的資料' }}
+      />
+      <Stack.Screen
+        name="PersonalTimetable"
+        component={StackTitledPersonalTimetable}
+        options={{ title: '我的課表' }}
+      />
       <Stack.Screen
         name="NuniWorkspace"
         component={NuniWorkspaceScreen}
         options={({ navigation }) => ({
           title: 'nuni',
-          headerRight: platformReady ? () => (
-            <AIButton label="問課表" variant="ghost" style={{ minHeight: 44 }}
-              onPress={() => navigation.navigate('NuniTimetableAssistant')} />
-          ) : undefined,
+          headerRight: platformReady
+            ? () => (
+                <AIButton
+                  label="問課表"
+                  variant="ghost"
+                  style={{ minHeight: 44 }}
+                  onPress={() => navigation.navigate('NuniTimetableAssistant')}
+                />
+              )
+            : undefined,
         })}
       />
       <Stack.Screen
@@ -334,6 +351,11 @@ export function MeStack() {
         name="AccountDeletion"
         component={AccountDeletionScreen}
         options={{ title: '刪除帳號', headerShown: false }}
+      />
+      <Stack.Screen
+        name="BlockedUsers"
+        component={BlockedUsersScreen}
+        options={{ title: '已封鎖的對象', headerShown: false }}
       />
 
       {/* 🔒 Route-guarded — 非授權使用者即使 deep-link 也會看到拒絕畫面 */}

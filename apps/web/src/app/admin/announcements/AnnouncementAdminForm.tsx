@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { validClassDate } from '@campus/shared/src/timetable/classExceptions';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
 import type { Announcement } from '@/lib/firebase';
@@ -42,6 +43,17 @@ function draftFromAnnouncement(
   };
 }
 
+function taipeiInput(instant?: string) {
+  if (!instant) return '';
+  const ms = Date.parse(instant);
+  return Number.isFinite(ms) ? new Date(ms + 8 * 3600000).toISOString().slice(0, 16) : '';
+}
+
+function taipeiInstant(input: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(input) || !validClassDate(input.slice(0, 10))) return null;
+  return input + ':00+08:00';
+}
+
 function AnnouncementAdminFormFields({
   schoolId,
   schoolName = '',
@@ -53,6 +65,8 @@ function AnnouncementAdminFormFields({
   const [draft, setDraft] = useState<SchoolAnnouncementDraft>(() =>
     draftFromAnnouncement(editing, fallbackSource),
   );
+  const [start, setStart] = useState(() => taipeiInput(editing?.startsAt));
+  const [end, setEnd] = useState(() => taipeiInput(editing?.endsAt));
   const [fieldError, setFieldError] = useState('');
   const [submit, setSubmit] = useState<SubmitState>({ status: 'idle' });
 
@@ -61,6 +75,15 @@ function AnnouncementAdminFormFields({
     const validated = validateSchoolAnnouncementDraft(draft);
     if (!validated.ok) {
       setFieldError(validated.error);
+      setSubmit({ status: 'idle' });
+      return;
+    }
+    const timeChanged = start !== taipeiInput(editing?.startsAt) || end !== taipeiInput(editing?.endsAt);
+    const startsAt = taipeiInstant(start);
+    const endsAt = taipeiInstant(end);
+    if (timeChanged && (start || end) && (!startsAt || !endsAt || startsAt >= endsAt ||
+        Date.parse(endsAt) - Date.parse(startsAt) > 86400000)) {
+      setFieldError('請填寫完整的講座起訖時間，結束須在開始後 24 小時內。');
       setSubmit({ status: 'idle' });
       return;
     }
@@ -75,10 +98,13 @@ function AnnouncementAdminFormFields({
         body: validated.value.body,
         source: validated.value.source || fallbackSource || undefined,
         pinned: validated.value.pinned,
+        ...(timeChanged ? { startsAt, endsAt } : {}),
       });
       setSubmit({ status: 'success', announcementId: result.announcementId, mode });
       onSaved(result.announcementId, mode);
       if (!editing) {
+        setStart('');
+        setEnd('');
         setDraft({ title: '', body: '', source: fallbackSource, pinned: false });
       }
     } catch (failure) {
@@ -126,6 +152,13 @@ function AnnouncementAdminFormFields({
           placeholder="例如：教務處、學務處"
           disabled={busy}
         />
+        <fieldset>
+          <legend>講座時間（選填，台灣時間）</legend>
+          <Input label="講座開始" type="datetime-local" value={start} disabled={busy}
+            onChange={event => setStart(event.target.value)} />
+          <Input label="講座結束" type="datetime-local" value={end} disabled={busy}
+            onChange={event => setEnd(event.target.value)} />
+        </fieldset>
         <label className={styles.checkboxRow}>
           <input
             type="checkbox"

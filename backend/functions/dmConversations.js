@@ -43,6 +43,19 @@ function callerUnavailable(snapshot, requireCanonicalProfile) {
   return isAccountUnavailable(snapshot.data());
 }
 
+// Block records live at friendBlocks/{blockerUid}_{blockedUid}; only the blocker can create one.
+function dmBlockRef(db, blockerUid, blockedUid) {
+  return db.collection('friendBlocks').doc(`${blockerUid}_${blockedUid}`);
+}
+
+// The ID joins two uids with '_', so two different pairs can produce the same ID.
+// A record counts only when its fields name this exact pair.
+function isDmBlock(snapshot, blockerUid, blockedUid) {
+  if (!snapshot.exists) return false;
+  const row = snapshot.data();
+  return row?.blockerUid === blockerUid && row?.blockedUid === blockedUid;
+}
+
 function inDmConversation(db, session, action, { allowMissing = false, requireCanonicalProfile = false } = {}) {
   const { uid, conversationId, schoolId, peerUid, messageId } = session;
   const thread = db.collection('conversations').doc(conversationId);
@@ -75,12 +88,18 @@ function inDmConversation(db, session, action, { allowMissing = false, requireCa
       const callerSnap = await tx.get(caller);
       if (callerUnavailable(callerSnap, requireCanonicalProfile)) throw denied();
     } else {
-      // New DMs match main conversation create: caller school membership.
+      // New DMs match main conversation create: caller school membership, and the peer has not
+      // blocked the caller. A blocked person cannot start a new DM; existing DMs are unaffected.
       const senderMember = db.collection('schools').doc(schoolId).collection('members').doc(uid);
-      const [callerSnap, senderMembership] = await tx.getAll(caller, senderMember);
+      const [callerSnap, senderMembership, peerBlock] = await tx.getAll(
+        caller,
+        senderMember,
+        dmBlockRef(db, peerUid, uid),
+      );
       if (
         callerUnavailable(callerSnap, requireCanonicalProfile) ||
-        senderMembership.data()?.status !== 'active'
+        senderMembership.data()?.status !== 'active' ||
+        isDmBlock(peerBlock, peerUid, uid)
       )
         throw denied();
     }
@@ -156,4 +175,11 @@ function createDmConversations({ db }) {
   return { prepare, sendText };
 }
 
-module.exports = { createDmConversations, dmMessageSession, inDmConversation, writeDmMessage };
+module.exports = {
+  createDmConversations,
+  dmBlockRef,
+  dmMessageSession,
+  inDmConversation,
+  isDmBlock,
+  writeDmMessage,
+};

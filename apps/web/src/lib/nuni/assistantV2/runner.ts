@@ -68,6 +68,9 @@ import {
 import { foodLink, foodOrderIntent, pickFoodCart, pickupAt } from './food';
 import { explicitPageRequest, informationAnswer, informationReads, type InformationResult } from './information';
 import { withoutDeclinedPlanning } from './planningIntent';
+import { parseReadScope, readScopeAllowsTool, PUBLIC_READ_SCOPE_MESSAGE } from './readScope';
+import { parsePublicLibraryRequest } from './publicLibraryRequest';
+import { TOOL_RETRIEVAL_RUNTIME } from './toolRetrieval';
 import {
   createTools,
   schemas,
@@ -79,6 +82,7 @@ import {
   studyWindow,
   parseSpokenClock,
   TRANSIT_COMPACT_MAX_BYTES,
+  campusInfoPrelude,
 } from './tools';
 export { foodOrderIntent, scheduleIntent };
 export function writeIntent(question: string): boolean {
@@ -87,25 +91,6 @@ export function writeIntent(question: string): boolean {
     scheduleIntent(question) ||
     /下單|新增(?:個人)?(?:行程|事件)|加入(?:個人)?行事曆/.test(question)
   );
-}
-
-/** Only an explicit physical destination justifies an automatic route read. */
-function campusInfoPrelude(question: string): 'library' | 'directions' | null {
-  if (question.length > 1000 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question)) return null;
-  const text = question.normalize('NFKC').trim();
-  // Leave quoted examples, negation and historical statements to the normal
-  // question handler; mentioning a place is not a request to navigate there.
-  if (/[「」『』“”"'`]|不要|不用|不必|無須|不需要|不想|不是要|先別|別幫|翻譯|這句話|假設|如果|昨天|前天|剛才|之前|曾經|以前/.test(text))
-    return null;
-  const library = /圖書館/.test(text);
-  const campusPlace = library || /校園|校內|學校|宿舍|教室|餐廳|教學樓|校門|活動中心/.test(text);
-  const serviceSurface = /網頁|頁面|網站|流程|操作步驟|線上服務|功能入口/.test(text);
-  const directions = campusPlace && !serviceSurface && (
-    /怎麼走|如何走|如何前往|如何抵達|怎麼去|怎麼抵達|怎麼到達/.test(text) ||
-    /帶我(?:去|到)|導航(?:去|到)|(?:走路|步行)(?:去|到)/.test(text) ||
-    (library && /圖書館(?:的)?(?:位置|交通指引)|(?:前往|走到)圖書館|在哪(?:裡|裏)?(?:[？?。!！,，\s]|$)/.test(text))
-  );
-  return directions ? 'directions' : library ? 'library' : null;
 }
 
 const SYSTEM =
@@ -243,27 +228,47 @@ export async function run(input: RunInput) {
     now = input.now ?? started;
   const profile = getAssistantRoleProfile(input.taskProfile ?? 'student');
   if (!profile) throw new V2Error(422, 'INVALID_INPUT');
-  const briefing = !input.planRevision && !input.studyTarget
+  const readScope = parseReadScope(input.question);
+  const publicOnly = readScope.publicOnly || readScope.declined.has('account');
+  const publicRequest = publicOnly && !input.planRevision && !input.studyTarget
+    ? crossServiceRequest(input.question, now, input.binding.schoolId) : null;
+  const libraryRequest = parsePublicLibraryRequest(readScope.question, input.binding.schoolId);
+  const allowed = (name: string) => assistantRoleToolAllowed(profile.id, name) && readScopeAllowsTool(readScope, name);
+  // Public-only tasks must be fully parsed before any role briefing, structured
+  // planner, pickup adapter or model fallback can read account-owned content.
+  if ((publicOnly && !publicRequest) || (input.studyTarget && !allowed('propose_study_plan')) ||
+      (input.planRevision && readScope.restricted)) {
+    input.signal.throwIfAborted();
+    const stopReason = 'READ_SCOPE_RESTRICTED';
+    input.log?.({ event: 'assistant.completed', version: 2, stage: 'ask', status: 200,
+      modelCallCount: 0, tools: [], stopReason, simulation: input.adapter.simulation });
+    return { version: 2, answer: publicOnly ? PUBLIC_READ_SCOPE_MESSAGE
+      : '這項要求需要讀取你在本輪停用的私人資料，因此尚未執行，也未建立操作。',
+      steps: [] as Step[], cards: [] as Card[], modelCalls: 0,
+      usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, stopReason,
+      simulation: input.adapter.simulation };
+  }
+  const briefing = !readScope.restricted && !input.planRevision && !input.studyTarget
     ? resolveAssistantRoleBriefing(profile.id, input.question) : null;
   if (briefing) return prepareRoleBriefing({ briefing, binding: input.binding,
     adapter: input.adapter, secret: input.secret, now, signal: input.signal });
-  const allowed = (name: string) => assistantRoleToolAllowed(profile.id, name);
-  const activeQuestion = input.planRevision ? input.question : withoutDeclinedPlanning(input.question);
+  const activeQuestion = input.planRevision ? input.question : withoutDeclinedPlanning(readScope.question);
   const executionQuestion = taskQuestionOutsidePublicCourses(activeQuestion, input.binding.schoolId);
   const sourceEventRequested = publicEventCalendarSourceIntent(executionQuestion, now);
   const hasPublicClause = executionQuestion !== activeQuestion;
-  const requestedConnectedReads = input.planRevision ? [] : connectedServiceReads(input.question);
+  const requestedConnectedReads = input.planRevision ? [] : connectedServiceReads(activeQuestion)
+    .filter(read => allowed(read.tool));
   const hasConnectedReads = requestedConnectedReads.length > 0;
   const hasRoleReads = requestedConnectedReads.some(read => isRoleWorkspaceTool(read.tool));
   const direct = input.planRevision || hasPublicClause || hasConnectedReads ? [] : directReads(executionQuestion, now);
   const personalTimetable = direct.length === 1 && direct[0].tool === 'get_schedule';
-  const roleGuide = !input.planRevision && !input.studyTarget && !personalTimetable
+  const roleGuide = !readScope.restricted && !libraryRequest && !input.planRevision && !input.studyTarget && !personalTimetable
     ? assistantRoleTaskGuide(profile.id, input.question, now,
       hasRoleWorkspaceReader(profile.id, input.adapter)) : null;
   const reads = direct.filter(read => allowed(read.tool));
   const selectedNames = selectTools(input.question, input.adapter.simulation, input.binding.schoolId).filter(allowed);
-  const requestedPublicCourses = publicCourseSearches(input.question, input.binding.schoolId);
-  const publicClarifications = publicCourseClarifications(input.question, input.binding.schoolId);
+  const requestedPublicCourses = publicCourseSearches(activeQuestion, input.binding.schoolId);
+  const publicClarifications = publicCourseClarifications(activeQuestion, input.binding.schoolId);
   const requiredReads = !input.planRevision && !hasPublicClause && !hasConnectedReads && !reads.length && !writeIntent(executionQuestion) && !personalSlotSelect(executionQuestion)
     ? informationReads(executionQuestion, now).filter(read => allowed(read.name)) : [];
   const informationResults: InformationResult[] = [];
@@ -284,7 +289,7 @@ export async function run(input: RunInput) {
     /再點|跟上次一樣/.test(executionQuestion),
     activeQuestion,
     input.planRevision,
-    undefined,
+    input.question,
     undefined,
     profile.id,
   );
@@ -362,6 +367,7 @@ export async function run(input: RunInput) {
       stage: 'ask',
       provider: input.adapter.simulation ? 'fixture' : 'groq',
       model: 'openai/gpt-oss-120b',
+      toolRetrieval: { ...TOOL_RETRIEVAL_RUNTIME, selectedTools: selectedNames },
       status: error ? Number((error as { status?: number }).status || 503) : 200,
       errorClass: error ? safeCode(error) : undefined,
       providerCode: error instanceof V2Error ? error.providerCode : undefined,
@@ -514,7 +520,7 @@ export async function run(input: RunInput) {
       log('assistant.completed');
       return { version: 2, ...study, modelCalls: 0, usage, simulation: input.adapter.simulation };
     }
-    const pickup = input.planRevision || !allowed('get_food_order') ? null : await prepareFoodPickupRequest({ question: input.question,
+    const pickup = readScope.restricted || input.planRevision || !allowed('get_food_order') ? null : await prepareFoodPickupRequest({ question: activeQuestion,
       adapter: input.adapter, binding: input.binding, secret: input.secret,
       writes: input.writes, now, signal });
     if (pickup) {
@@ -523,7 +529,7 @@ export async function run(input: RunInput) {
       log('assistant.completed');
       return { version: 2, ...pickup, modelCalls: 0, usage, simulation: input.adapter.simulation };
     }
-    const taskRequest = input.planRevision ? null : crossServiceRequest(input.question, now, input.binding.schoolId);
+    const taskRequest = input.planRevision ? null : publicRequest ?? crossServiceRequest(input.question, now, input.binding.schoolId);
     if (taskRequest) {
       // Check the parsed task as well as the conversational guide. A wording
       // difference must not move professional work into another task context.
@@ -565,7 +571,7 @@ export async function run(input: RunInput) {
       : {
           now: new Date(now).toISOString(),
           school: input.binding.schoolId,
-          realms: !hasRoleReads && !requiredReads.length && !explicitPageRequest(executionQuestion) &&
+          realms: !readScope.restricted && !hasRoleReads && !requiredReads.length && !explicitPageRequest(executionQuestion) &&
             ((allowed('get_food_menu') && (foodOrderIntent(executionQuestion) || /點餐|吃|中午|訂/.test(executionQuestion))) ||
              (allowed('list_clubs') && /社團/.test(executionQuestion)))
             ? await bounded(

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -26,13 +25,11 @@ import { currentReturnPath } from '@/lib/navigation';
 import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
+import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
-
-const CampusAssistantEntry = lazy(async () => ({
-  default: (await import('./TodayCampusEntry')).TodayCampusEntry,
-}));
+import { TodayCampusEntry } from './TodayCampusEntry';
 
 function closeNavigationPopovers(header: HTMLElement | null, except?: HTMLDetailsElement) {
   header
@@ -171,9 +168,11 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
       if (
         assistantOpen &&
         !quickPanel.current?.contains(event.target) &&
-        !quickTrigger.current?.contains(event.target)
+        !quickTrigger.current?.contains(event.target) &&
+        !header.current?.contains(event.target)
       ) {
-        // Keep focus on the destination the person selected outside this nonmodal panel.
+        // Header popovers close this panel from their toggle; dismissing on the
+        // opening pointer would remount the summary and swallow the click.
         hideAssistant();
       }
     }
@@ -360,6 +359,20 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                     <CampusIcon name="arrow" size={16} />
                   </Link>
                 )}
+                {!checking && !!nuni.session?.schoolRoles?.length && (
+                  <Link
+                    href={SCHOOL_ADMIN_PATH}
+                    onClick={(event) => {
+                      if (isCurrentTabNavigationClick(event, event.currentTarget)) {
+                        if (accountMenu.current) accountMenu.current.open = false;
+                      }
+                    }}
+                  >
+                    <CampusIcon name="services" size={18} />
+                    學校管理
+                    <CampusIcon name="arrow" size={16} />
+                  </Link>
+                )}
                 {!checking && nuni.session?.isPlatformOperator && (
                   <Link
                     href="/admin"
@@ -493,14 +506,12 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             {' · '}
             <Link href={href('/explore')}>探索更多用法</Link>
           </p>
-          <Suspense fallback={<p role="status">正在開啟校園助理…</p>}>
-            <CampusAssistantEntry
-              active={assistantOpen}
-              focusRequest={panel.focusRequest}
-              returnAnchor="campus-assistant-entry"
-              onNavigate={closeAssistant}
-            />
-          </Suspense>
+          <TodayCampusEntry
+            active={assistantOpen}
+            focusRequest={panel.focusRequest}
+            returnAnchor="campus-assistant-entry"
+            onNavigate={closeAssistant}
+          />
         </section>
       )}
       {error && !accountOpen && (

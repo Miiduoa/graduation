@@ -1,11 +1,12 @@
 'use client';
 
 import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
 import { CampusIcon } from './CampusIcon';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   visibleCampusServices,
   SERVICE_CATEGORIES,
@@ -32,6 +33,22 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { primaryNavigationSection } from '@/lib/primaryNavigation';
+import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+
+/** The shortcut as this device writes it; the server renders the neutral form. */
+const neutralShortcut = '⌘ / Ctrl K';
+const noSubscription = () => () => {};
+function deviceShortcut() {
+  const platform =
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
+    navigator.platform ||
+    navigator.userAgent;
+  return /mac|iphone|ipad|ipod/i.test(platform) ? '⌘K' : 'Ctrl K';
+}
+function useShortcutLabel() {
+  return useSyncExternalStore(noSubscription, deviceShortcut, () => neutralShortcut);
+}
 
 const categoryLabels: Record<ServiceCategory, string> = {
   study: '課務',
@@ -82,10 +99,11 @@ function ServiceMenuLink({
 
 export function CampusServiceMenu() {
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const pathname = usePathname();
   const params = useSearchParams();
   const context = useCampusNavigationSearch(params);
-  const currentService = visibleCampusServices(schoolLmsEnabled)
+  const currentService = visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled)
     .filter((service) => campusServiceMatches(service.href, pathname, params))
     .sort((first, second) => second.href.length - first.href.length)[0]?.href;
   const menu = useRef<HTMLDetailsElement>(null);
@@ -100,6 +118,13 @@ export function CampusServiceMenu() {
   const [category, setCategory] = useState<ServiceCategory | 'all'>('all');
   const [restoredExpanded, setRestoredExpanded] = useState<string[]>([]);
   const id = useId();
+  const shortcut = useShortcutLabel();
+  const workspace = useOptionalAssistantWorkspace();
+  const campus = useCampusBrowseContext({
+    schoolId: params?.get('schoolId') ?? undefined,
+    campus: params?.get('campus') ?? undefined,
+    school: params?.get('school') ?? undefined,
+  });
   function assignMenuOpen(open: boolean) {
     const element = menu.current;
     if (!element || element.open === open) return;
@@ -171,13 +196,18 @@ export function CampusServiceMenu() {
       document.removeEventListener('keydown', openSearch);
     };
   }, []);
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, schoolLmsEnabled, tronClassConnectEnabled);
   const browsing = !query.trim();
   const filtering = browsing ? category !== 'all' : true;
   const href = (path: string) => campusServiceHref(path, context);
   const directoryParams = new URLSearchParams(context);
   writeCampusServiceFilters(directoryParams, query, category);
   const directoryHref = campusServiceHref('/search', directoryParams.toString());
+  const question = query.trim();
+  const askHref = campusServiceHref(
+    `/ai-assistant?${new URLSearchParams({ q: question })}`,
+    context,
+  );
   function closeMenu() {
     if (!menu.current?.open) return;
     assignMenuOpen(false);
@@ -209,7 +239,9 @@ export function CampusServiceMenu() {
     search.current?.focus({ preventScroll: true });
   }
   function renderService(service: CampusService & { note?: string }) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing
+      ? secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled)
+      : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         <ServiceMenuLink
@@ -318,7 +350,7 @@ export function CampusServiceMenu() {
           搜尋與所有服務
         </span>
         <kbd className={styles.triggerShortcut} aria-hidden="true">
-          ⌘ / Ctrl K
+          {shortcut}
         </kbd>
       </summary>
       <div className={styles.menuPanel} id={`${id}-services`}>
@@ -420,7 +452,9 @@ export function CampusServiceMenu() {
                   清除
                 </button>
               ) : (
-                <kbd className={styles.shortcut}>⌘ / Ctrl K</kbd>
+                <kbd className={styles.shortcut} aria-hidden="true">
+                  {shortcut}
+                </kbd>
               )}
             </div>
             <button type="submit" className={styles.submitSearch}>
@@ -453,7 +487,7 @@ export function CampusServiceMenu() {
           {filtering && (
             <div className={styles.resultSummary}>
               <p role="status" aria-live="polite">
-                找到 {countCampusSearchResults(matches, browsing, schoolLmsEnabled)} 項服務
+                找到 {countCampusSearchResults(matches, browsing, schoolLmsEnabled, tronClassConnectEnabled)} 項服務
               </p>
               <button type="button" onClick={resetSearch}>
                 清除篩選
@@ -521,7 +555,7 @@ export function CampusServiceMenu() {
             const currentInMore = entries.more.some(
               (service) =>
                 service.href === currentService ||
-                secondaryCampusServices(service.href, schoolLmsEnabled).some(
+                secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled).some(
                   (child) => child.href === currentService,
                 ),
             );
@@ -554,6 +588,44 @@ export function CampusServiceMenu() {
                 查看全部服務
               </button>
             </section>
+          )}
+          {question && (
+            <div className={styles.askNuni}>
+              <Link
+                data-service-link
+                href={askHref}
+                className={styles.askLink}
+                aria-describedby={`${id}-ask-note`}
+                onClick={(event) => {
+                  if (!isCurrentTabNavigationClick(event, event.currentTarget)) return;
+                  // This row disappears with the menu. Hand focus to the menu's trigger
+                  // first, so closing the assistant later returns the reader there.
+                  menu.current?.querySelector('summary')?.focus({ preventScroll: true });
+                  // Only places the question in the assistant; the reader still sends it.
+                  if (
+                    workspace?.requestEntry({
+                      prompt: question,
+                      ...(campus.schoolId ? { schoolId: campus.schoolId } : {}),
+                    })
+                  ) {
+                    event.preventDefault();
+                    forgetDirectorySearch('menu');
+                    // The assistant takes focus, so the menu closes without reclaiming it.
+                    assignMenuOpen(false);
+                    setQuery('');
+                    setCategory('all');
+                    setRestoredExpanded([]);
+                    return;
+                  }
+                  persistAndClose(askHref);
+                }}
+              >
+                <CampusIcon name="social" size={18} />
+                <span className={styles.askText}>問 nuni「{question}」</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+              <p id={`${id}-ask-note`}>會放進助理的問題欄，不會自動送出。</p>
+            </div>
           )}
         </div>
       </div>

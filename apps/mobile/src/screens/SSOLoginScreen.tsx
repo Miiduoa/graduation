@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,9 +37,13 @@ import {
 } from '../services/schoolLoginAvailability';
 import { Screen, Button } from '../ui/components';
 import { SchoolPortalImportEntry } from '../components/SchoolPortalImport';
-import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useHaptics } from '../ui/haptics';
+
+/** How long the confirmed state stays before continuing; longer when some data is missing. */
+export const SCHOOL_LOGIN_CONTINUE_DELAY_MS = 1200;
+export const SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS = 4000;
 
 type LoginStep =
   | 'idle'
@@ -93,7 +97,7 @@ function SchoolLoginContent(
 ) {
   const { school } = props;
   const styles = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding();
+  const haptics = useHaptics();
   const passwordInput = useRef<TextInput>(null);
   const routeNavigation = useNavigation<NavigationProp<Record<string, undefined>>>();
   const nav = props?.navigation ?? routeNavigation;
@@ -113,10 +117,32 @@ function SchoolLoginContent(
   const [error, setError] = useState<string | null>(null);
   const [isRetryable, setIsRetryable] = useState(false);
   const [syncSummary, setSyncSummary] = useState<SchoolSyncSummary | null>(null);
+  const [welcome, setWelcome] = useState('');
   const [leavingForPlatform, setLeavingForPlatform] = useState(false);
   const mounted = useRef(true);
   const activeAttempt = useRef<LoginAttempt | null>(null);
   const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const continuedAttempt = useRef<LoginAttempt | null>(null);
+  // With a screen reader the confirmation is read aloud; leaving on a timer would cut it off
+  // (WCAG 2.2.1), so the person continues with 繼續 instead.
+  const screenReaderOn = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(AccessibilityInfo.isScreenReaderEnabled?.()).then(
+      (enabled) => {
+        if (active) screenReaderOn.current = enabled === true;
+      },
+      () => undefined,
+    );
+    const subscription = AccessibilityInfo.addEventListener?.('screenReaderChanged', (enabled) => {
+      screenReaderOn.current = enabled;
+    });
+    return () => {
+      active = false;
+      subscription?.remove();
+    };
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -149,20 +175,18 @@ function SchoolLoginContent(
     return mounted.current && activeAttempt.current === attempt;
   }
 
-  function showSuccess(attempt: LoginAttempt, message: string, onConfirm?: () => void) {
-    successTimer.current = setTimeout(() => {
+  /** Leaves the confirmed screen once, and only for the attempt that is still current. */
+  function continueAfterLogin(attempt: LoginAttempt) {
+    if (successTimer.current !== null) {
+      clearTimeout(successTimer.current);
       successTimer.current = null;
-      if (!isCurrent(attempt)) return;
-      Alert.alert('登入成功', message, [
-        {
-          text: '確定',
-          onPress: () => {
-            if (!isCurrent(attempt)) return;
-            onConfirm?.();
-          },
-        },
-      ]);
-    }, 250);
+    }
+    if (!isCurrent(attempt) || continuedAttempt.current === attempt) return;
+    continuedAttempt.current = attempt;
+    void import('../services/companionEngine')
+      .then((m) => m.recordCompanionFeatureSignal('sso_login'))
+      .catch(() => undefined);
+    finishLoginReturn(nav, props.route?.params?.returnTo);
   }
 
   useFocusEffect(
@@ -233,23 +257,25 @@ function SchoolLoginContent(
       setStageDetail('完成登入');
       await auth.refreshProfile();
       if (!isCurrent(attempt)) return;
+      // Both the school provider and the profile refresh have answered: only now is it a success.
+      const deptLabel = result.department ? `（${result.department}）` : '';
+      const greeting = `歡迎，${result.displayName}${deptLabel}`;
       setStep('success');
+      setWelcome(greeting);
       setSyncSummary(result.syncSummary ?? null);
       setStudentPwInput('');
-
-      const deptLabel = result.department ? `（${result.department}）` : '';
-      const summaryCopy = result.syncSummary?.items
-        .map((item) => `${item.title}：${item.detail}`)
-        .join('\n');
-      showSuccess(
-        attempt,
-        `歡迎，${result.displayName}${deptLabel}${summaryCopy ? `\n\n${summaryCopy}` : ''}`,
+      haptics.success();
+      AccessibilityInfo.announceForAccessibility(
+        result.syncSummary?.incomplete ? `登入完成，${greeting}。部分資料尚未取得。` : `登入完成，${greeting}`,
+      );
+      successTimer.current = setTimeout(
         () => {
-          void import('../services/companionEngine')
-            .then((m) => m.recordCompanionFeatureSignal('sso_login'))
-            .catch(() => undefined);
-          finishLoginReturn(nav, props.route?.params?.returnTo);
+          successTimer.current = null;
+          if (!screenReaderOn.current) continueAfterLogin(attempt);
         },
+        result.syncSummary?.incomplete
+          ? SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS
+          : SCHOOL_LOGIN_CONTINUE_DELAY_MS,
       );
     } catch (loginError) {
       if (!isCurrent(attempt)) return;
@@ -294,7 +320,7 @@ function SchoolLoginContent(
       <ScrollView
         testID="sso-login-form"
         style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomPadding + theme.space.lg }]}
+        contentContainerStyle={styles.content}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -430,6 +456,7 @@ function SchoolLoginContent(
               <Ionicons name="checkmark-circle" size={24} color={theme.colors.success} />
               <View style={styles.statusContent}>
                 <Text style={styles.statusTitle}>登入完成</Text>
+                {welcome ? <Text style={styles.body}>{welcome}</Text> : null}
                 {syncSummary ? (
                   <Text style={styles.note}>
                     {syncSummary.incomplete
@@ -462,6 +489,15 @@ function SchoolLoginContent(
                 </View>
               </View>
             ))}
+            <Button
+              text="繼續"
+              kind="primary"
+              accessibilityLabel="繼續，離開登入頁"
+              onPress={() => {
+                const attempt = activeAttempt.current;
+                if (attempt) continueAfterLogin(attempt);
+              }}
+            />
           </View>
         ) : null}
 
@@ -512,6 +548,7 @@ const createStyles = () =>
       paddingHorizontal: theme.layout.screenHorizontalPadding,
       paddingTop: theme.layout.contentPaddingTop,
       gap: theme.layout.sectionGap,
+      paddingBottom: theme.space.xl,
     },
     intro: { gap: theme.space.sm, paddingVertical: theme.space.md },
     schoolName: { ...theme.typography.label, color: theme.colors.textSecondary },

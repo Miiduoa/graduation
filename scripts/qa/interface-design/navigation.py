@@ -1,3 +1,5 @@
+import re
+
 from playwright.async_api import expect
 
 
@@ -109,8 +111,17 @@ async def check_deadline_reminder(page):
     await expect(reminder).to_be_visible()
     for text in ('資料結構', '10:00', '12:00', '資料處理練習', '大數據分析', '11:00'):
         await expect(reminder).to_contain_text(text)
+    # Both same-title assignments stay on Today. The nearest one leads the page
+    # in 下一件事 (and is not repeated in the list); the other stays in the list.
+    # The hero and the reminder must point at the same, exact assignment.
+    hero = page.get_by_test_id('next-action')
     work = page.get_by_role('region', name='課程待辦')
-    await expect(work.get_by_text('資料處理練習', exact=True)).to_have_count(2)
+    await expect(hero.get_by_text('資料處理練習', exact=True)).to_have_count(1)
+    await expect(hero).to_contain_text('大數據分析')
+    await expect(hero.get_by_role('link').first).to_have_attribute('href', re.compile(r'^/course/fixture-d(?:\?[^#]*)?#assignment-work-b$'))
+    await expect(work.get_by_text('資料處理練習', exact=True)).to_have_count(1)
+    await expect(work).to_contain_text('系統分析與設計')
+    await expect(work.get_by_text('大數據分析', exact=True)).to_have_count(0)
     link = reminder.get_by_role('link')
     expected = '/course/fixture-d?schoolId=pu&campus=pu#assignment-work-b'
     await expect(link).to_have_attribute('href', expected)
@@ -179,10 +190,11 @@ async def check_service_navigation(page, config, report, capture):
     if config['role'] == 'guest':
         await page.get_by_role('button', name='開啟校園助理', exact=True).click()
         assistant = page.get_by_role('dialog', name='校園助理', exact=True)
-        assistant_search = assistant.get_by_role('searchbox', name='想做什麼？', exact=True)
-        await assistant_search.fill('圖書館')
-        await assistant_search.press('Enter')
-        same_service = assistant.get_by_role('region', name='服務搜尋結果', exact=True).get_by_role('link', name='圖書館', exact=False)
+        composer = assistant.get_by_role('textbox', name='問校園助理', exact=True)
+        await expect(composer).to_be_focused()
+        await composer.fill('圖書館')
+        await composer.press('Enter')
+        same_service = assistant.get_by_role('link', name='圖書館頁面', exact=True)
         assert await same_service.evaluate('link => link.href') == page.url
         await same_service.click()
         await expect(assistant).to_have_count(0)

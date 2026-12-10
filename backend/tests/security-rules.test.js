@@ -1074,23 +1074,25 @@ describe('firestore security rules', () => {
     });
   }
 
-  test('dorm notification recipients can mark read or delete while the server controls the tap receipt', async () => {
-    const id = 'dorm_' + 'a'.repeat(64);
-    const inbox = (uid) => `users/${uid}/notifications/${id}`;
-    await seedFirestore(async (db) => {
-      for (const uid of ['alice', 'bob']) {
-        await db.doc('users/' + uid).set({ status: 'active' });
-        await db.doc(inbox(uid)).set({ read: false, data: { deliveryKey: 'receipt-' + uid } });
-      }
+  for (const prefix of ['dorm', 'library_due']) {
+    test(prefix + ' notification recipients can mark read or delete while the server controls the receipt', async () => {
+      const id = prefix + '_' + 'a'.repeat(64);
+      const inbox = (uid) => `users/${uid}/notifications/${id}`;
+      await seedFirestore(async (db) => {
+        for (const uid of ['alice', 'bob']) {
+          await db.doc('users/' + uid).set({ status: 'active' });
+          await db.doc(inbox(uid)).set({ read: false, data: { deliveryKey: 'receipt-' + uid } });
+        }
+      });
+      const db = testEnv.authenticatedContext('bob').firestore();
+      await assertSucceeds(db.doc(inbox('bob')).get());
+      await assertFails(db.doc(inbox('alice')).get());
+      await assertFails(db.doc(inbox('bob')).update({ 'data.deliveryKey': 'receipt-alice' }));
+      await assertSucceeds(db.doc(inbox('bob')).update({ read: true, readAt: serverTimestamp() }));
+      await assertSucceeds(db.doc(inbox('bob')).delete());
+      await assertFails(db.doc(inbox('bob')).set({ read: true, data: { deliveryKey: 'receipt-alice' } }));
     });
-    const db = testEnv.authenticatedContext('bob').firestore();
-    await assertSucceeds(db.doc(inbox('bob')).get());
-    await assertFails(db.doc(inbox('alice')).get());
-    await assertFails(db.doc(inbox('bob')).update({ 'data.deliveryKey': 'receipt-alice' }));
-    await assertSucceeds(db.doc(inbox('bob')).update({ read: true, readAt: serverTimestamp() }));
-    await assertSucceeds(db.doc(inbox('bob')).delete());
-    await assertFails(db.doc(inbox('bob')).set({ read: true, data: { deliveryKey: 'receipt-alice' } }));
-  });
+  }
 
   test('feedback is private and can only be written by the server', async () => {
     await seedFirestore(async (db) => {
@@ -2937,13 +2939,14 @@ describe('firestore security rules', () => {
     const rootGroup = { conversationId: 'pair-group', senderId: 'alice', text: 'group' };
     await assertSucceeds(alice.doc(dm + '/messages/before').set(message));
     await assertSucceeds(alice.doc(pairGroup + '/messages/before').set(message));
-    for (const blockPath of [
-      'users/alice/blockedUsers/bob',
-      'users/bob/blockedUsers/alice',
-      'friendBlocks/alice_bob',
-      'friendBlocks/bob_alice',
+    // The friendBlocks rows are real block records (fields name the pair), in both directions.
+    for (const [blockPath, record] of [
+      ['users/alice/blockedUsers/bob', {}],
+      ['users/bob/blockedUsers/alice', {}],
+      ['friendBlocks/alice_bob', { schoolId: 'pu', blockerUid: 'alice', blockedUid: 'bob' }],
+      ['friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' }],
     ]) {
-      await seedFirestore(async (db) => db.doc(blockPath).set({}));
+      await seedFirestore(async (db) => db.doc(blockPath).set(record));
       await assertSucceeds(alice.doc(dm + `/messages/open-${blockPath.replace(/\//g, '_')}`).set(message));
       await assertSucceeds(alice.doc(`messages/root-${blockPath.replace(/\//g, '_')}`).set(rootDm));
       await assertSucceeds(alice.doc(dm).update({ lastMessageText: 'still open' }));
@@ -3058,6 +3061,334 @@ describe('firestore security rules', () => {
       }
     });
   }
+
+  describe('blocks and new two-person conversations', () => {
+    const blocked = (blockerUid, blockedUid) => ({ schoolId: 'pu', blockerUid, blockedUid });
+    const pair = { type: 'dm', schoolId: 'pu', memberIds: ['alice', 'bob'] };
+
+    async function seedStudents(...uids) {
+      await seedFirestore(async (db) => {
+        for (const uid of uids) {
+          await db.doc(`users/${uid}`).set({ schoolId: 'pu', status: 'active' });
+          await db.doc(`schools/pu/members/${uid}`).set({ status: 'active' });
+        }
+      });
+    }
+
+    test('a blocked person cannot create a new two-person conversation with the person who blocked them', async () => {
+      await seedStudents('alice', 'bob', 'carol');
+      await seedFirestore((db) => db.doc('friendBlocks/alice_bob').set(blocked('alice', 'bob')));
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      const bob = testEnv.authenticatedContext('bob').firestore();
+      // Alice blocked Bob: whatever the type or the member order, Bob cannot start one.
+      for (const [id, row] of [
+        ['dm_pu_alice_bob', pair],
+        ['blocked-reversed', { ...pair, memberIds: ['bob', 'alice'] }],
+        ['blocked-group', { ...pair, type: 'group' }],
+        ['blocked-untyped', { schoolId: 'pu', memberIds: ['alice', 'bob'] }],
+      ]) {
+        await assertFails(bob.doc('conversations/' + id).set(row));
+      }
+      // A group that includes a third person is not a one-to-one conversation.
+      await assertSucceeds(bob.doc('conversations/three').set({
+        type: 'group', schoolId: 'pu', memberIds: ['alice', 'bob', 'carol'],
+      }));
+      // Carol has not blocked Bob.
+      await assertSucceeds(bob.doc('conversations/dm_pu_bob_carol').set({
+        ...pair, memberIds: ['bob', 'carol'],
+      }));
+      // Alice did the blocking. She can still start the conversation, and Bob can then use it.
+      await assertSucceeds(alice.doc('conversations/dm_pu_alice_bob').set(pair));
+      await assertSucceeds(bob.doc('conversations/dm_pu_alice_bob').get());
+      await assertSucceeds(bob.doc('conversations/dm_pu_alice_bob/messages/reply').set({
+        senderId: 'bob', content: '收到', type: 'text',
+      }));
+    });
+
+    test('removing the block lets the blocked person start the conversation', async () => {
+      await seedStudents('alice', 'bob');
+      await seedFirestore((db) => db.doc('friendBlocks/alice_bob').set(blocked('alice', 'bob')));
+      const bob = testEnv.authenticatedContext('bob').firestore();
+      await assertFails(bob.doc('conversations/dm_pu_alice_bob').set(pair));
+      await seedFirestore((db) => db.doc('friendBlocks/alice_bob').delete());
+      await assertSucceeds(bob.doc('conversations/dm_pu_alice_bob').set(pair));
+    });
+
+    test('only a record saying that this member blocked the creator stops a new conversation', async () => {
+      await seedStudents('alice', 'bob', 'carol');
+      const bob = testEnv.authenticatedContext('bob').firestore();
+      const records = [
+        // The older per-user list is not what the block button writes.
+        ['users/alice/blockedUsers/bob', { blockedUid: 'bob' }],
+        ['users/bob/blockedUsers/alice', { blockedUid: 'alice' }],
+        // Bob blocking Alice, or Carol blocking Bob, does not stop Bob from writing to Alice.
+        ['friendBlocks/bob_alice', blocked('bob', 'alice')],
+        ['friendBlocks/carol_bob', blocked('carol', 'bob')],
+        // A record at Alice's ID whose fields do not say "Alice blocked Bob" is not that block.
+        ['friendBlocks/alice_bob', {}],
+        ['friendBlocks/alice_bob', blocked('bob', 'alice')],
+        ['friendBlocks/alice_bob', blocked('alice', 'carol')],
+        ['friendBlocks/alice_bob', blocked('carol', 'bob')],
+      ];
+      for (const [index, [record, value]] of records.entries()) {
+        await seedFirestore((db) => db.doc(record).set(value));
+        await assertSucceeds(bob.doc(`conversations/allowed-${index}`).set(pair));
+        await seedFirestore((db) => db.doc(record).delete());
+      }
+    });
+
+    test('a block between two other people that happens to share the record ID does not count', async () => {
+      // friendBlocks/a_b_c is where "a blocked b_c" lives, and also where "a_b blocked c" lives.
+      await seedStudents('a', 'b_c');
+      const creator = testEnv.authenticatedContext('b_c').firestore();
+      const row = { type: 'dm', schoolId: 'pu', memberIds: ['a', 'b_c'] };
+      await seedFirestore((db) => db.doc('friendBlocks/a_b_c').set(blocked('a', 'b_c')));
+      await assertFails(creator.doc('conversations/dm_pu_a_b_c').set(row));
+      await seedFirestore((db) => db.doc('friendBlocks/a_b_c').set(blocked('a_b', 'c')));
+      await assertSucceeds(creator.doc('conversations/dm_pu_a_b_c').set(row));
+    });
+
+    test('a two-person conversation lists exactly two members, so repeating one cannot skip the block check', async () => {
+      await seedStudents('alice', 'bob');
+      const bob = testEnv.authenticatedContext('bob').firestore();
+      for (const [id, memberIds] of [
+        ['padded-peer', ['alice', 'bob', 'bob']],
+        ['padded-blocker', ['bob', 'alice', 'alice']],
+        ['padded-both', ['alice', 'bob', 'alice', 'bob']],
+      ]) {
+        // Refused with or without a block: this is not a shape any client creates.
+        await assertFails(bob.doc('conversations/' + id).set({ ...pair, memberIds }));
+        await seedFirestore((db) => db.doc('friendBlocks/alice_bob').set(blocked('alice', 'bob')));
+        await assertFails(bob.doc('conversations/' + id).set({ ...pair, memberIds }));
+        await seedFirestore((db) => db.doc('friendBlocks/alice_bob').delete());
+      }
+      // A conversation with only yourself is not a two-person conversation and is unchanged.
+      await assertSucceeds(bob.doc('conversations/notes').set({ ...pair, type: 'group', memberIds: ['bob'] }));
+    });
+  });
+
+  describe('direct conversation shape', () => {
+    const dmInbox = (db, uid) => db.collection('conversations')
+      .where('type', '==', 'dm')
+      .where('schoolId', '==', 'pu')
+      .where('memberIds', 'array-contains', uid)
+      .orderBy('updatedAt', 'desc')
+      .limit(100);
+
+    beforeEach(async () => {
+      await seedFirestore(async (db) => {
+        for (const uid of ['alice', 'bob', 'mallory']) {
+          await db.doc(`users/${uid}`).set({ status: 'active', schoolId: 'pu' });
+          await db.doc(`schools/pu/members/${uid}`).set({ status: 'active', role: 'student' });
+        }
+      });
+    });
+
+    test('a conversation typed dm must list exactly two different members', async () => {
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      const row = (memberIds) => ({ type: 'dm', schoolId: 'pu', memberIds, updatedAt: serverTimestamp() });
+      for (const [label, memberIds] of [
+        ['three', ['alice', 'mallory', 'x']],
+        ['three-with-repeat', ['alice', 'mallory', 'mallory']],
+        ['alone', ['mallory']],
+        ['repeated', ['mallory', 'mallory']],
+        ['blank', ['mallory', '']],
+        ['number', ['mallory', 7]],
+        ['null', ['mallory', null]],
+        ['map', { alice: true, mallory: true }],
+      ]) {
+        await assertFails(mallory.doc(`conversations/shape-${label}`).set(row(memberIds)));
+      }
+      // Nothing malformed reaches the other member's DM inbox query.
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      assert.equal((await assertSucceeds(dmInbox(alice, 'alice').get())).size, 0);
+
+      // Two-person DMs stay open at ordinary IDs in either member order.
+      await assertSucceeds(mallory.doc('conversations/shape-pair').set(row(['alice', 'mallory'])));
+      await assertSucceeds(mallory.doc('conversations/shape-pair-reversed').set(row(['mallory', 'alice'])));
+      await assertSucceeds(mallory.collection('conversations').add(row(['alice', 'mallory'])));
+      const rows = await assertSucceeds(dmInbox(alice, 'alice').get());
+      assert.equal(rows.size, 3);
+      for (const entry of rows.docs) {
+        assert.deepEqual([...entry.data().memberIds].sort(), ['alice', 'mallory']);
+      }
+    });
+
+    test('other conversation types keep their existing member rules', async () => {
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      for (const [label, data] of [
+        ['group-chat-three', { type: 'group_chat', memberIds: ['alice', 'bob', 'mallory'] }],
+        ['group-chat-alone', { type: 'group_chat', memberIds: ['mallory'] }],
+        ['group-pair', { type: 'group', memberIds: ['alice', 'mallory'] }],
+        ['untyped-three', { memberIds: ['alice', 'bob', 'mallory'] }],
+        ['other-case', { type: 'DM', memberIds: ['alice', 'bob', 'mallory'] }],
+      ]) {
+        await assertSucceeds(mallory.doc(`conversations/${label}`).set({ schoolId: 'pu', ...data }));
+      }
+    });
+
+    test('the mobile client conversation payload is still accepted', async () => {
+      // Mirrors apps/mobile/src/data/firebaseSource.ts createConversation:
+      // de-duplicated sorted members, dm only for exactly two, both timestamps.
+      const payload = (participants) => {
+        const memberIds = [...new Set(participants)].sort();
+        return {
+          memberIds,
+          schoolId: 'pu',
+          type: memberIds.length === 2 ? 'dm' : 'group_chat',
+          updatedAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
+        };
+      };
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      // Without an ID the client lets Firestore generate one.
+      await assertSucceeds(alice.collection('conversations').add(payload(['alice', 'bob'])));
+      await assertSucceeds(alice.collection('conversations').add(payload(['bob', 'alice', 'alice'])));
+      await assertSucceeds(alice.collection('conversations').add(payload(['alice', 'bob', 'mallory'])));
+      await assertSucceeds(alice.collection('conversations').add(payload(['alice'])));
+      // The assistant send path passes the pair's own ID.
+      await assertSucceeds(alice.doc('conversations/dm_pu_alice_bob').set(payload(['alice', 'bob'])));
+      const stored = (await assertSucceeds(alice.doc('conversations/dm_pu_alice_bob').get())).data();
+      assert.equal(stored.type, 'dm');
+      assert.deepEqual(stored.memberIds, ['alice', 'bob']);
+    });
+
+    test('an ID under the dm_ prefix can only be created as that pair\'s own DM', async () => {
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      const bob = testEnv.authenticatedContext('bob').firestore();
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      const pair = 'conversations/dm_pu_alice_bob';
+      const dm = (memberIds, extra = {}) => ({ type: 'dm', schoolId: 'pu', memberIds, ...extra });
+
+      // Someone outside the pair cannot create the pair's thread in any form.
+      for (const data of [
+        dm(['mallory', 'x']),
+        dm(['alice', 'mallory']),
+        dm(['bob', 'mallory']),
+        dm(['alice', 'bob', 'mallory']),
+        dm(['mallory']),
+        { type: 'group_chat', schoolId: 'pu', memberIds: ['mallory'] },
+        { type: 'group', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'] },
+        { schoolId: 'pu', memberIds: ['mallory', 'x'] },
+      ]) {
+        await assertFails(mallory.doc(pair).set(data));
+      }
+      await assertFails(alice.doc(pair).get());
+
+      // A member of the pair must use the pair's exact ID, members and school.
+      await assertFails(alice.doc('conversations/dm_pu_bob_alice').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_bob_').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_bob_x').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_other_alice_bob').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_carol').set(dm(['alice', 'bob'])));
+      await assertFails(alice.doc(pair).set({ type: 'group', schoolId: 'pu', memberIds: ['alice', 'bob'] }));
+      await assertFails(alice.doc(pair).set({ schoolId: 'pu', memberIds: ['alice', 'bob'] }));
+      await assertFails(alice.doc(pair).set(dm(['alice', 'bob', 'mallory'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_alice').set(dm(['alice', 'alice'])));
+      await assertFails(alice.doc('conversations/dm_pu_alice_alice').set({
+        type: 'group_chat', schoolId: 'pu', memberIds: ['alice'],
+      }));
+      // An ID that merely resembles the prefix after a line break is reserved too.
+      await assertFails(alice.doc('conversations/dm_pu_alice\n_bob').set({
+        type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+      }));
+
+      // The pair's own thread is accepted from either member, in either order.
+      await assertSucceeds(bob.doc(pair).set(dm(['bob', 'alice'], { lastReadBy: { bob: 'now' } })));
+      await assertSucceeds(alice.doc(pair).get());
+      await assertSucceeds(alice.doc('conversations/dm_pu_alice_mallory').set(dm(['alice', 'mallory'])));
+
+      // The prefix is exact: these IDs are ordinary and keep ordinary rules.
+      for (const id of ['dm-pu-alice-bob', 'DM_pu_alice_bob', 'xdm_pu_alice_bob', 'dm']) {
+        await assertSucceeds(mallory.doc(`conversations/${id}`).set({
+          type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        }));
+      }
+    });
+
+    test('the reserved ID orders members the way the DM handlers do', async () => {
+      // backend/functions/dmConversations.js builds the ID with Array#sort.
+      const pairs = [
+        ['Bob', 'alice'], ['alice', 'alice2'], ['a.b', 'a_b'], ['a-b', 'a.b'], ['Zed', '_under'],
+        ['9lives', 'Alice'], ['u10', 'u9'], ['ab', 'a_c'], ['x', 'x_'], ['AbC123', 'aBc123'],
+      ];
+      await seedFirestore(async (db) => {
+        for (const uid of pairs.flat()) {
+          await db.doc(`users/${uid}`).set({ status: 'active', schoolId: 'pu' });
+          await db.doc(`schools/pu/members/${uid}`).set({ status: 'active', role: 'student' });
+        }
+      });
+      for (const [first, second] of pairs) {
+        const [low, high] = [first, second].sort();
+        const creator = testEnv.authenticatedContext(first).firestore();
+        const peer = testEnv.authenticatedContext(second).firestore();
+        const data = { type: 'dm', schoolId: 'pu', memberIds: [second, first] };
+        await assertFails(creator.doc(`conversations/dm_pu_${high}_${low}`).set(data));
+        await assertSucceeds(creator.doc(`conversations/dm_pu_${low}_${high}`).set(data));
+        await assertSucceeds(peer.doc(`conversations/dm_pu_${low}_${high}`).get());
+      }
+    });
+
+    test('a conversation can be relabelled as a DM only when it is a two-person conversation', async () => {
+      await seedFirestore(async (db) => {
+        await db.doc('conversations/group-three').set({
+          type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        });
+        await db.doc('conversations/untyped-three').set({
+          schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        });
+        await db.doc('conversations/group-repeat').set({
+          type: 'group', schoolId: 'pu', memberIds: ['mallory', 'mallory'],
+        });
+        await db.doc('conversations/group-alone').set({
+          type: 'group_chat', schoolId: 'pu', memberIds: ['mallory'],
+        });
+        await db.doc('conversations/group-pair').set({
+          type: 'group', schoolId: 'pu', memberIds: ['alice', 'mallory'],
+        });
+        await db.doc('conversations/untyped-pair').set({
+          schoolId: 'pu', memberIds: ['alice', 'mallory'],
+        });
+      });
+      const mallory = testEnv.authenticatedContext('mallory').firestore();
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      for (const id of ['group-three', 'untyped-three', 'group-repeat', 'group-alone']) {
+        const reference = mallory.doc(`conversations/${id}`);
+        await assertFails(reference.update({ type: 'dm' }));
+        await assertFails(reference.update({ type: 'dm', updatedAt: serverTimestamp() }));
+        await assertFails(reference.set({ type: 'dm', updatedAt: serverTimestamp() }, { merge: true }));
+        // Everything else a member could already change is unaffected.
+        await assertSucceeds(reference.update({ lastMessageText: 'still open', updatedAt: serverTimestamp() }));
+        await assertSucceeds(reference.update({ type: 'group' }));
+        await assertSucceeds(reference.update({ 'lastReadBy.mallory': serverTimestamp() }));
+      }
+      assert.equal((await assertSucceeds(dmInbox(alice, 'alice').get())).size, 0);
+
+      // Two-person conversations may still be labelled, as before.
+      await assertSucceeds(mallory.doc('conversations/group-pair').update({ type: 'dm' }));
+      await assertSucceeds(alice.doc('conversations/untyped-pair').update({ type: 'dm' }));
+      await assertSucceeds(alice.doc('conversations/untyped-pair').update({ type: 'group' }));
+      await assertSucceeds(alice.doc('conversations/untyped-pair').update({ type: 'dm' }));
+    });
+
+    test('rows stored before this rule stay usable and can be relabelled away from dm', async () => {
+      await seedFirestore(async (db) => {
+        await db.doc('conversations/stored-three').set({
+          type: 'dm', schoolId: 'pu', memberIds: ['alice', 'bob', 'mallory'],
+        });
+      });
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      const stored = alice.doc('conversations/stored-three');
+      await assertSucceeds(stored.update({ lastMessageText: 'unchanged type', updatedAt: serverTimestamp() }));
+      await assertSucceeds(stored.update({ 'lastReadBy.alice': serverTimestamp() }));
+      await assertFails(stored.delete());
+      await assertSucceeds(stored.update({ type: 'group_chat' }));
+      assert.equal((await assertSucceeds(dmInbox(alice, 'alice').get())).size, 0);
+      await assertFails(stored.update({ type: 'dm' }));
+    });
+  });
 
   test('allow conversation members to update nested message readBy only', async () => {
     await seedFirestore(async (db) => {
@@ -7526,6 +7857,37 @@ test('the seven-day wait cannot be skipped by blocking, deleting or unblocking',
   await assertSucceeds(ann.doc(id).set(invite));
 });
 
+test('只有封鎖的人查得到自己記下的封鎖，被封鎖的人查不到是誰封鎖他', async () => {
+  await seedFirestore(async (db) => {
+    for (const [blockerUid, blockedUid] of [['ann', 'cat'], ['ann', 'dan'], ['eve', 'cat']])
+      await db.doc(`friendBlocks/${blockerUid}_${blockedUid}`).set({ schoolId: 'pu', blockerUid, blockedUid });
+  });
+  const ann = testEnv.authenticatedContext('ann').firestore().collection('friendBlocks');
+  const cat = testEnv.authenticatedContext('cat').firestore().collection('friendBlocks');
+  const ids = (snapshot) => snapshot.docs.map((doc) => doc.id).sort();
+
+  // 封鎖的人可以列出自己全部的封鎖，也可以查自己有沒有封鎖某個人
+  assert.deepEqual(ids(await assertSucceeds(ann.where('blockerUid', '==', 'ann').get())), ['ann_cat', 'ann_dan']);
+  const one = ann.where('blockerUid', '==', 'ann').where('blockedUid', '==', 'cat').limit(1);
+  assert.deepEqual(ids(await assertSucceeds(one.get())), ['ann_cat']);
+  // 沒封鎖的人是「查無資料」而不是被拒絕，畫面才分得出沒封鎖和讀取失敗
+  const none = ann.where('blockerUid', '==', 'ann').where('blockedUid', '==', 'zoe').limit(1);
+  assert.equal((await assertSucceeds(none.get())).empty, true);
+  // 用文件編號讀不存在的封鎖仍然會被拒絕，所以手機端不能靠這個判斷
+  await assertFails(testEnv.authenticatedContext('ann').firestore().doc('friendBlocks/ann_zoe').get());
+
+  // 被封鎖的人查不到誰封鎖了他，也不能借別人的身分查
+  await assertFails(cat.where('blockedUid', '==', 'cat').get());
+  await assertFails(cat.where('blockerUid', '==', 'ann').get());
+  await assertFails(cat.where('blockerUid', '==', 'ann').where('blockedUid', '==', 'cat').get());
+  assert.equal((await assertSucceeds(cat.where('blockerUid', '==', 'cat').get())).empty, true);
+  // 不帶「是我封鎖的」條件、或沒登入，都不能列
+  await assertFails(ann.get());
+  await assertFails(
+    testEnv.unauthenticatedContext().firestore().collection('friendBlocks').where('blockerUid', '==', 'ann').get(),
+  );
+});
+
 test('線上點餐關著時，學生或店員也不能直接在資料庫寫出訂單或號碼', async () => {
   await seedFirestore(async (db) => {
     await db.doc('users/alice').set({ schoolId: 'pu', role: 'student' });
@@ -8558,4 +8920,88 @@ describe('legacy authorization matrix against the PR merge base', () => {
       }
     });
   }
+});
+
+test('lecture watches accept only owner and active campus with a server-confirmed bounded projection', async () => {
+  await seedFirestore(async db => {
+    await db.doc('users/alice').set(campusBoundProfile('tw-pu'));
+    await db.doc('schools/tw-pu/members/alice').set(campusBoundMembership('tw-pu'));
+    await db.doc('users/alice/notifications/marked').set({ read: false, data: { assistantWatch: 'free-lecture' } });
+    await db.doc('users/alice/notifications/ordinary').set({ read: false, data: {} });
+  });
+  const own = testEnv.authenticatedContext('alice').firestore();
+  const other = testEnv.authenticatedContext('bob').firestore();
+  const path = 'users/alice/lectureWatches/pu';
+  const input = { version: 1, enabled: true, schoolId: 'pu', sourceId: 'device-1', weekday: 7,
+    startMinute: 480, endMinute: 720, updatedAt: serverTimestamp(),
+    availability: { fromDate: '2026-12-05', throughDate: '2026-12-06', days: { '2026-12-06': [480,600] } } };
+  await assertSucceeds(own.doc(path).set(input));
+  await assertSucceeds(own.doc(path).get());
+  await assertFails(other.doc(path).get());
+  await assertFails(other.doc(path).set(input));
+  await assertFails(own.doc('users/alice/lectureWatches/fcu').set({ ...input, schoolId: 'fcu' }));
+  await assertFails(own.doc(path).set({ ...input, updatedAt: new Date(0) }));
+  await assertFails(own.doc(path).set({ ...input, weekday: 8 }));
+  await assertFails(own.doc(path).set({ ...input, sourceId: 'bad/path' }));
+  await assertFails(own.doc(path).set({ ...input, availability: { ...input.availability, courseTitles: ['private'] } }));
+  await assertFails(own.doc('users/alice/lectureWatchReceipts/job').set({ state: 'pending', nextPushAt: new Date() }));
+  await assertFails(own.doc('users/alice/lectureWatchProgress/pu').set({ last: null }));
+  await assertFails(own.doc('_lectureSources/pu/occurrences/fake').set({ startAt: new Date() }));
+  await assertFails(own.doc('users/alice/notifications/ordinary').update({ 'data.assistantWatch': 'free-lecture' }));
+  await assertSucceeds(own.doc('users/alice/notifications/marked').update({ read: true }));
+  await assertFails(own.doc('users/alice/notifications/marked').update({ 'data.announcementId': 'other' }));
+  await seedFirestore(db => db.doc('schools/tw-pu/members/alice').update({ status: 'inactive' }));
+  await assertFails(own.doc(path).set(input));
+  await assertSucceeds(own.doc(path).delete());
+});
+
+test('conditional rule IDs bind campus and private account across multiple courses and lecture rules', async () => {
+  await seedFirestore(async (db) => {
+    await db.doc('users/alice').set(campusBoundProfile('pu'));
+    await db.doc('schools/pu/members/alice').set(campusBoundMembership('pu'));
+  });
+  const own = testEnv.authenticatedContext('alice').firestore(),
+    other = testEnv.authenticatedContext('bob').firestore();
+  const lecture = {
+    version: 1,
+    enabled: true,
+    schoolId: 'pu',
+    sourceId: 'web',
+    weekday: 3,
+    startMinute: 720,
+    endMinute: 1080,
+    updatedAt: serverTimestamp(),
+    availability: {
+      fromDate: '2026-12-05',
+      throughDate: '2026-12-09',
+      days: { '2026-12-09': [720, 1080] },
+    },
+  };
+  for (const id of ['pu', 'pu~abcdefgh', 'pu~12345678'])
+    await assertSucceeds(own.doc('users/alice/lectureWatches/' + id).set(lecture));
+  for (const id of ['pu~abc', 'fcu~abcdefgh', 'pu~abcdefgh~again'])
+    await assertFails(own.doc('users/alice/lectureWatches/' + id).set(lecture));
+  const watch = {
+    version: 1,
+    enabled: true,
+    kind: 'unsubmitted-due-tomorrow',
+    schoolId: 'pu',
+    updatedAt: serverTimestamp(),
+  };
+  const path = 'users/alice/assignmentWatches/pu';
+  await assertSucceeds(own.doc(path).set(watch));
+  await assertFails(other.doc(path).get());
+  await assertFails(other.doc(path).set(watch));
+  await assertFails(own.doc(path).set({ ...watch, schoolId: 'fcu' }));
+  await assertFails(own.doc(path).set({ ...watch, kind: 'all' }));
+  await assertFails(own.doc(path).set({ ...watch, updatedAt: new Date(0) }));
+  await assertFails(
+    own.doc('users/alice/assignmentWatchReceipts/fake').set({ conditionalCreated: true }),
+  );
+  await assertFails(own.doc('users/alice/notifications/fake').set({ type: 'assignment' }));
+  await seedFirestore((db) => db.doc('schools/pu/members/alice').update({ status: 'inactive' }));
+  await assertFails(own.doc(path).set(watch));
+  await assertSucceeds(own.doc(path).delete());
+  await assertSucceeds(own.doc('users/alice/lectureWatches/pu~abcdefgh').delete());
+  await assertSucceeds(own.doc('users/alice/lectureWatches/pu').get());
 });

@@ -1,26 +1,54 @@
 .welcome {
   container: today-welcome / inline-size;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 20px 40px;
+  gap: 16px 40px;
+  max-inline-size: 46rem;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+/* A guest's campus overview: who this is for, one primary action, the
+   public services, and the optional steps underneath. */
+.overview {
+  max-inline-size: none;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 }
 
 .intro {
   grid-column: 1;
   min-width: 0;
-  padding-block: 4px;
 }
 
 .intro h2 {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--text);
-  font-size: var(--font-h2-size, 1.25rem);
+  font-size: calc(var(--font-h2-size, 1.25rem) + 0.125rem);
   font-weight: 650;
   line-height: 1.35;
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
   text-wrap: balance;
+}
+
+.intro h2:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 5px;
+}
+
+.intro h2:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.lede {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--font-body-size);
+  line-height: 1.6;
 }
 
 .actions {
@@ -45,14 +73,15 @@
   text-decoration: none;
   overflow-wrap: anywhere;
   transition:
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
 }
 
 .welcome .primary {
   padding: 12px 20px;
   border: 1px solid var(--brand);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--brand);
   color: var(--on-brand);
 }
@@ -76,7 +105,7 @@
   min-width: 0;
 }
 
-.welcome > .shortcuts {
+.overview > .shortcuts {
   grid-column: 2;
   grid-row: 1 / span 2;
 }
@@ -153,7 +182,14 @@
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* Font only: `.page button` in the page shell would otherwise reset it. */
+.shortcuts .serviceSearch button {
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .shortcutGrid {
@@ -175,8 +211,8 @@
   color: var(--text);
   text-decoration: none;
   transition:
-    color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .shortcut > svg {
@@ -196,10 +232,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
+  gap: 0 20px;
   min-width: 0;
-  padding-top: 8px;
+  padding-top: 4px;
   border-top: 1px solid var(--border);
 }
 
@@ -225,12 +260,6 @@
   text-decoration: underline;
   text-underline-offset: 5px;
   overflow-wrap: anywhere;
-}
-
-.courseActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
 }
 
 .standalone {
@@ -263,7 +292,7 @@
 @container today-welcome (max-width: 42rem) {
   .intro,
   .accountStep,
-  .welcome > .shortcuts {
+  .overview > .shortcuts {
     grid-column: 1 / -1;
     grid-row: auto;
   }
@@ -285,7 +314,14 @@
 
 @media (max-width: 700px) {
   .welcome {
-    gap: 20px;
+    padding: 16px;
+  }
+}
+
+/* The container query cannot size the container itself. */
+@media (max-width: 760px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -307,6 +343,16 @@
 
 .welcome .primary:active {
   background: var(--brand2);
+  transform: scale(0.97);
+}
+
+.welcome .secondary:active,
+.accountStep a:active {
+  opacity: 0.7;
+}
+
+.shortcut:active {
+  background: var(--panel2);
 }
 
 .serviceSearch button:active {
@@ -345,9 +391,16 @@
   transition: none;
 }
 
+:global([data-reduced-motion='true']) .welcome .primary:active {
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
   .shortcuts :is(a, button) {
     transition: none;
+  }
+  .welcome .primary:active {
+    transform: none;
   }
 }

@@ -1,0 +1,246 @@
+/* Google sign-in method: a heading, one purpose line, one primary action and
+   the one honesty-critical sentence. Everything else waits in a disclosure. */
+.method {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(20px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  display: grid;
+  gap: 6px;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: var(--font-h2-size);
+  line-height: var(--font-h2-line-height);
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* Reserve the button's height so the checking state resolves without a jump.
+   A fieldset, so one `disabled` turns off every action while another
+   credential flow owns the page. */
+.slot {
+  display: grid;
+  min-height: 48px;
+  min-inline-size: 0;
+  align-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.slot > [data-kind='loading'] {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0;
+}
+
+.slot > [data-kind='loading'] > p {
+  font-size: var(--font-body-sm-size);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.slot > [data-kind='loading'] > span {
+  width: 18px;
+  height: 18px;
+}
+
+.slot > [data-kind]:not([data-kind='loading']) {
+  padding-block: 4px 0;
+}
+
+/* Unavailable and error read as one row: tinted glyph, then title, reason, action. */
+.slot > [data-kind='unavailable'],
+.slot > [data-kind='error'] {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: start;
+}
+
+.slot > [data-kind='unavailable'] > :first-child,
+.slot > [data-kind='error'] > :first-child {
+  grid-row: 1 / span 3;
+  width: 32px;
+  height: 32px;
+}
+
+.slot > [data-kind='unavailable'] > :first-child svg,
+.slot > [data-kind='error'] > :first-child svg {
+  width: 18px;
+  height: 18px;
+}
+
+.slot > [data-kind='unavailable'] > :not(:first-child),
+.slot > [data-kind='error'] > :not(:first-child) {
+  grid-column: 2;
+}
+
+.slot > [data-kind] h3 {
+  font-size: var(--font-body-size);
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.form :global(.btn) {
+  min-height: 48px;
+}
+
+.signedIn {
+  display: grid;
+  gap: 14px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.account svg {
+  flex: 0 0 auto;
+  color: var(--success);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.issue {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.issue p {
+  margin: 0;
+}
+
+.issue a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.scope {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.scope svg {
+  flex: 0 0 auto;
+  margin-top: 0.2em;
+}
+
+.more {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+.more > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Chevron: points down when closed, up when open (a disclosure, not a link). */
+.more > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 2px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.more[open] > summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+  padding-inline-start: 1.2em;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
+}
+
+.policy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 8px;
+  font-size: var(--font-body-sm-size);
+}
+
+.policy a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more > summary::after {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .more > summary::after {
+  transition: none;
+}

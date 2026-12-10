@@ -10,11 +10,16 @@ import { useThemeMode } from '../state/theme';
 import { getLegalUrl } from '../services/release';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
+import { theme } from '../ui/theme';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { useSignOutFeedback } from './useSignOutFeedback';
 
 type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Record<string, unknown>) => void };
 
 export default function SettingsAiFirstScreen({ navigation }: { navigation?: Navigation }) {
   const auth = useAuth();
+  const confirmSignedOut = useSignOutFeedback();
+  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
   const platform = useOptionalNuniSession();
   const { mode, appearanceMode, setMode } = useThemeMode();
   const uid = auth.user?.uid;
@@ -117,7 +122,8 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           setBusyUid(requestedUid);
           setLogoutError(null);
           try {
-            await auth.signOutWithWarning();
+            // `true` only once the sign-out has completed; its own dialogs cover the rest.
+            if (await auth.signOutWithWarning()) confirmSignedOut();
           } catch {
             if (mounted.current && identity.current === requestedScope) {
               setLogoutError({ scope: requestedScope, message: '無法登出，請稍後重試。' });
@@ -136,6 +142,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
       testID="settings-screen"
       title="設定"
       keyboardShouldPersistTaps="handled"
+      bottomPadding={bottomPadding}
       onBack={() => navigation?.goBack?.()}
     >
       <AICard
@@ -235,6 +242,12 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
             <AIRow
               title="個人資料"
               onPress={go('ProfileEdit')}
+            />
+            <AIRow
+              testID="settings-blocked-users"
+              title="已封鎖的對象"
+              hint="查看你封鎖的人，或移除封鎖"
+              onPress={go('BlockedUsers')}
             />
             <AIRow
               testID="settings-export-data"

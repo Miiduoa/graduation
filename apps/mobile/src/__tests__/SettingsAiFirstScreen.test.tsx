@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet } from 'react-native';
 import SettingsAiFirstScreen from '../screens/SettingsAiFirstScreen';
+import { theme } from '../ui/theme';
 
 let mockAuth: {
   user: { uid: string; email: string } | null;
@@ -43,6 +44,18 @@ jest.mock('../services/release', () => ({
 jest.mock('expo-constants', () => ({ expoConfig: { version: '2.3.4' } }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+const mockHaptics = {
+  enabled: true,
+  selection: jest.fn(),
+  commit: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  destructive: jest.fn(),
+};
+jest.mock('../ui/haptics', () => ({
+  ...jest.requireActual('../ui/haptics'),
+  useHaptics: () => mockHaptics,
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -68,6 +81,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
+test('settings keeps the tab-bar inset under the last row', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
+    80 + theme.space.xl,
+  );
+});
+
 test('settings rows keep their titles as native labels so the visible copy is findable', () => {
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
   expect(view.getByTestId('settings-screen')).toBeTruthy();
@@ -81,6 +101,21 @@ test('settings rows keep their titles as native labels so the visible copy is fi
   expect(navigation.navigate).toHaveBeenCalledWith('AccessibilitySettings');
   fireEvent.press(view.getByLabelText('匯出我的資料'));
   expect(navigation.navigate).toHaveBeenCalledWith('DataExport');
+});
+
+test('signed-in settings open the blocked people list; visitors are not offered it', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  const row = view.getByLabelText('已封鎖的對象');
+  expect(row.props.testID).toBe('settings-blocked-users');
+  expect(row.props.accessibilityRole).toBe('button');
+  expect(row.props.accessibilityHint).toBe('查看你封鎖的人，或移除封鎖');
+  fireEvent.press(row);
+  expect(navigation.navigate).toHaveBeenCalledWith('BlockedUsers');
+
+  mockAuth.user = null;
+  mockAuth.profile = null;
+  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(view.queryByLabelText('已封鎖的對象')).toBeNull();
 });
 
 test('export does not swallow a missing navigator', () => {
@@ -241,6 +276,8 @@ test('school logout clearly scopes the action and leaves the platform account in
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
   await act(async () => alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress?.());
   expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
+  // Felt only once the sign-out has actually completed.
+  expect(mockHaptics.success).toHaveBeenCalledTimes(1);
   mockAuth.user = null;
   mockAuth.profile = null;
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
@@ -263,9 +300,11 @@ test('logout invokes real auth once, and cancellation never changes navigation',
   });
   expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
   expect(view.getByText('正在登出…')).toBeTruthy();
+  expect(mockHaptics.success).not.toHaveBeenCalled();
   await act(async () => pending.resolve(false));
   expect(view.getByText('登出學校帳號')).toBeTruthy();
   expect(navigation.navigate).not.toHaveBeenCalled();
+  expect(mockHaptics.success).not.toHaveBeenCalled();
 });
 
 test('a stale logout confirmation cannot sign out a newly selected account', async () => {

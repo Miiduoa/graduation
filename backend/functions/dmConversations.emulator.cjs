@@ -191,6 +191,117 @@ test('a missing conversation is denied by client rules; prepare and an authorize
   assert.equal((await messages.get()).empty, true);
 });
 
+test('a person the peer has blocked cannot start a DM through the handlers or by writing the conversation directly', async () => {
+  await db.doc('friendBlocks/bob_alice').set({ schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
+  const alice = environment.authenticatedContext('alice').firestore();
+  const pair = { type: 'dm', schoolId: 'pu', memberIds: ['alice', 'bob'] };
+  await assert.rejects(handlers.prepare(request()), { code: 'permission-denied' });
+  await assert.rejects(handlers.sendText(request()), { code: 'permission-denied' });
+  await assertFails(alice.doc(thread.path).set(pair));
+  await assertFails(alice.doc('conversations/pair-group').set({ ...pair, type: 'group' }));
+  await assertFails(
+    alice.doc('conversations/padded').set({ ...pair, memberIds: ['alice', 'bob', 'bob'] }),
+  );
+  assert.equal((await thread.get()).exists, false);
+  assert.equal((await messages.get()).empty, true);
+  assert.equal((await assertSucceeds(inbox('bob').get({ source: 'server' }))).empty, true);
+
+  // Bob did the blocking. He can still start the DM, and Alice can then reply in it.
+  const bobId = 'first-bob-message-000001';
+  assert.deepEqual(await handlers.sendText(request('bob', { messageId: bobId })), {
+    conversationId,
+    messageId: bobId,
+  });
+  assert.deepEqual(await handlers.prepare(request()), { conversationId, peerUid: 'bob', exists: true });
+  assert.deepEqual(await handlers.sendText(request()), { conversationId, messageId: textId });
+  await assertSucceeds(
+    alice.doc(`${messages.path}/client-reply-after-block`).set({
+      conversationId,
+      senderId: 'alice',
+      type: 'text',
+      content: '既有對話的訊息',
+      readBy: ['alice'],
+    }),
+  );
+  assert.equal((await messages.get()).size, 3);
+});
+
+test('a block that lands between prepare and the first send stops the send, and lifting it lets the send through', async () => {
+  assert.deepEqual(await handlers.prepare(request()), { conversationId, peerUid: 'bob', exists: false });
+  await db.doc('friendBlocks/bob_alice').set({ schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
+  await assert.rejects(handlers.sendText(request()), { code: 'permission-denied' });
+  assert.equal((await thread.get()).exists, false);
+  await db.doc('friendBlocks/bob_alice').delete();
+  assert.deepEqual(await handlers.sendText(request()), { conversationId, messageId: textId });
+  assert.deepEqual((await thread.get()).data().memberIds, ['alice', 'bob']);
+});
+
+test('only the pair can create their thread, so their first message still opens it', async () => {
+  const outsider = environment.authenticatedContext('outsider').firestore();
+  for (const data of [
+    { type: 'dm', schoolId: 'pu', memberIds: ['outsider', 'x'] },
+    { type: 'dm', schoolId: 'pu', memberIds: ['alice', 'outsider'] },
+    { type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'outsider'] },
+    { schoolId: 'pu', memberIds: ['outsider'] },
+  ]) {
+    await assertFails(outsider.doc(thread.path).set({ ...data, updatedAt: new Date() }));
+  }
+  assert.equal((await thread.get()).exists, false);
+  assert.deepEqual(await handlers.prepare(request()), {
+    conversationId,
+    peerUid: 'bob',
+    exists: false,
+  });
+  assert.deepEqual(await handlers.sendText(request()), { conversationId, messageId: textId });
+  assert.deepEqual((await thread.get()).data().memberIds, ['alice', 'bob']);
+  for (const uid of ['alice', 'bob']) {
+    assert.equal((await assertSucceeds(inbox(uid).get({ source: 'server' }))).size, 1);
+  }
+  // An existing thread cannot be replaced by a later client create either.
+  await assertFails(
+    outsider.doc(thread.path).set({ type: 'dm', schoolId: 'pu', memberIds: ['outsider', 'x'] }),
+  );
+});
+
+test('a thread a member created from the client is the one the handlers continue', async () => {
+  const bob = environment.authenticatedContext('bob').firestore();
+  // The mobile client writes members sorted; either order names the same pair.
+  await assertSucceeds(
+    bob.doc(thread.path).set({
+      type: 'dm',
+      schoolId: 'pu',
+      memberIds: ['bob', 'alice'],
+      updatedAt: new Date(),
+      createdAt: new Date(),
+    }),
+  );
+  assert.deepEqual(await handlers.prepare(request()), {
+    conversationId,
+    peerUid: 'bob',
+    exists: true,
+  });
+  assert.deepEqual(await handlers.sendText(request()), { conversationId, messageId: textId });
+  assert.equal((await db.collection('conversations').get()).size, 1);
+  assert.equal((await messages.get()).size, 1);
+  for (const uid of ['alice', 'bob']) {
+    assert.equal((await assertSucceeds(inbox(uid).get({ source: 'server' }))).size, 1);
+  }
+});
+
+test('a conversation with more than two members never enters a DM inbox', async () => {
+  const outsider = environment.authenticatedContext('outsider').firestore();
+  const crowded = { schoolId: 'pu', memberIds: ['alice', 'outsider', 'x'], updatedAt: new Date() };
+  await assertFails(outsider.doc('conversations/crowded-dm').set({ ...crowded, type: 'dm' }));
+  await assertSucceeds(outsider.doc('conversations/crowded').set({ ...crowded, type: 'group_chat' }));
+  await assertFails(outsider.doc('conversations/crowded').update({ type: 'dm' }));
+  await assertSucceeds(outsider.doc('conversations/crowded').update({ updatedAt: new Date() }));
+  assert.equal((await assertSucceeds(inbox('alice').get({ source: 'server' }))).empty, true);
+  // Alice's real conversations are the only rows her inbox returns.
+  await handlers.sendText(request());
+  const rows = await assertSucceeds(inbox('alice').get({ source: 'server' }));
+  assert.deepEqual(rows.docs.map((entry) => entry.id), [conversationId]);
+});
+
 test('simultaneous first text sends and duplicate retries create one thread and one copy of each message', async () => {
   const bobId = 'first-bob-message-000001';
   const aliceRequest = request();
@@ -268,6 +379,7 @@ test('late first-send receipt replay preserves a newer inbox preview', async () 
   assert.equal(afterReplay.updatedAt.isEqual(beforeReplay.updatedAt), true);
   assert.equal((await messages.get()).size, 2);
   await db.doc('users/bob/blockedUsers/alice').set({});
+  await db.doc('friendBlocks/bob_alice').set({ schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
   assert.deepEqual(
     await handlers.sendText(
       request('alice', { messageId: 'third-text-message-0001', content: '封鎖後仍可傳' }),
@@ -294,13 +406,14 @@ test('existing client DM sends still write inbox previews when block records exi
   await assertSucceeds(sendClientMessage('client-before-block'));
   const legacyMessage = { conversationId, senderId: 'alice', text: '舊版路徑的訊息' };
   await assertSucceeds(alice.doc('messages/legacy-before-block').set(legacyMessage));
-  for (const blockPath of [
-    'users/alice/blockedUsers/bob',
-    'users/bob/blockedUsers/alice',
-    'friendBlocks/alice_bob',
-    'friendBlocks/bob_alice',
+  // The friendBlocks rows are real block records (fields name the pair), in both directions.
+  for (const [blockPath, record] of [
+    ['users/alice/blockedUsers/bob', {}],
+    ['users/bob/blockedUsers/alice', {}],
+    ['friendBlocks/alice_bob', { schoolId: 'pu', blockerUid: 'alice', blockedUid: 'bob' }],
+    ['friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' }],
   ]) {
-    await db.doc(blockPath).set({});
+    await db.doc(blockPath).set(record);
     await assertSucceeds(sendClientMessage(`client-${blockPath.replace(/\//g, '_')}`));
     await assertSucceeds(alice.doc(`messages/legacy-${blockPath.replace(/\//g, '_')}`).set(legacyMessage));
     await assertSucceeds(alice.doc(thread.path).update({ type: 'group' }));
@@ -311,7 +424,7 @@ test('existing client DM sends still write inbox previews when block records exi
 
 test('conversation type and preview fields remain writable for existing members', async () => {
   await handlers.sendText(request());
-  await db.doc('friendBlocks/bob_alice').set({});
+  await db.doc('friendBlocks/bob_alice').set({ schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
   const alice = environment.authenticatedContext('alice').firestore();
   const reference = alice.doc(thread.path);
   await assertSucceeds(reference.update({ type: 'group' }));
@@ -340,6 +453,7 @@ test('legacy conversations without type allow members to add a type', async () =
 
 test('a direct-message block still allows a member to post in their shared group conversation', async () => {
   await db.doc('users/bob/blockedUsers/alice').set({});
+  await db.doc('friendBlocks/bob_alice').set({ schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
   await db.doc('conversations/shared-group').set({
     type: 'group',
     schoolId: 'pu',
@@ -357,7 +471,7 @@ test('a direct-message block still allows a member to post in their shared group
   );
 });
 
-test('existing DMs still send when the peer profile is missing or disabled; two-person groups ignore blocks', async () => {
+test('existing DMs still send when the peer profile is missing or disabled; existing DMs and two-person groups ignore blocks', async () => {
   await handlers.sendText(request());
   const alice = environment.authenticatedContext('alice').firestore();
   await db.doc('users/bob').set({ status: 'disabled' });
@@ -381,6 +495,7 @@ test('existing DMs still send when the peer profile is missing or disabled; two-
     }),
   );
   await db.doc('users/bob/blockedUsers/alice').set({});
+  await db.doc('friendBlocks/bob_alice').set({ schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
   await db.doc('conversations/pair-group').set({
     type: 'group',
     schoolId: 'pu',

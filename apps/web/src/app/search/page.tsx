@@ -1,6 +1,7 @@
 'use client';
 
 import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CampusSemanticResult } from '@campus/shared/src/campusSemantic';
@@ -56,12 +57,15 @@ function filtersFromUrlOrSession(params: URLSearchParams, pathname: string, scop
 
 function ServiceDirectory() {
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassConnectEnabled = useTronClassConnectEnabled();
   const params = useSearchParams();
   const account = useCampusFinderAccount();
   const selection = useOptionalSelectedSchool();
   const { uid, platformAudience } = account;
   const campusReady = !selection || (!selection.loading && selection.catalogStatus === 'ready');
   const canInterpret = account.canInterpret && campusReady;
+  // A visitor's question is answered on their device, so asking needs no account.
+  const visitorCanAsk = campusReady && account.status === 'guest';
   const canRemember = account.canRemember && campusReady;
   const searchInput = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -300,20 +304,26 @@ function ServiceDirectory() {
   }, [canRemember, draftScope, storageScope]);
   const active = analysis?.scope === semanticScope && analysis.term === term ? analysis : null;
   const semantic = active?.status === 'ready' ? active.result : undefined;
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, schoolLmsEnabled, tronClassConnectEnabled);
   const browsing = !term;
   const assistantHref = campusServiceHref(
     '/ai-assistant?q=' + encodeURIComponent(term),
     schoolSearch,
   );
-  const directoryCount = countCampusSearchResults(matches, browsing, schoolLmsEnabled);
+  const directoryCount = countCampusSearchResults(
+    matches,
+    browsing,
+    schoolLmsEnabled,
+    tronClassConnectEnabled,
+  );
   const suggested =
     semantic?.status === 'understood'
-      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled, tronClassConnectEnabled)
       : getQuickCampusActions(
           query,
           schoolLmsEnabled,
           platformAudience ? 'platform' : 'school',
+          tronClassConnectEnabled,
         ).filter((action) => !matches.some((match) => match.href === action.href));
 
   async function analyze(text: string) {
@@ -432,7 +442,9 @@ function ServiceDirectory() {
     );
   }
   function renderService(service: CampusService) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing
+      ? secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled)
+      : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         {renderServiceLink(service)}
@@ -567,7 +579,7 @@ function ServiceDirectory() {
                       ? '暫時無法確認帳號；公開服務仍可搜尋，請重新確認登入狀態後使用助理。'
                       : platformAudience
                         ? '輸入或語音轉寫後會搜尋服務；也可以把這段需求帶入校園助理，檢查後再送出。'
-                        : '輸入或語音轉寫後會搜尋服務；登入 Google 或學校帳號後，可使用校園助理。'}
+                        : '輸入或語音轉寫後會搜尋服務；找不到時可以把整句問題交給校園助理，不用登入。'}
           </p>
           {term && (canInterpret || (campusReady && account.canUseAssistant)) && (
             <div className={styles.assistantActions}>
@@ -712,10 +724,23 @@ function ServiceDirectory() {
                 {suggested.length
                   ? '你可以先使用上方推薦的入口，或調整關鍵字繼續找。'
                   : '試試「課表」或「公車」等關鍵字，也可以清除篩選，查看所有服務。'}
+                {term && visitorCanAsk && '這裡找的是服務入口；整句的問題可以直接問校園助理。'}
               </p>
-              <button type="button" className="btn primary" onClick={resetFilters}>
-                查看所有服務
-              </button>
+              <div className={styles.assistantActions}>
+                <button type="button" className="btn primary" onClick={resetFilters}>
+                  查看所有服務
+                </button>
+                {term && visitorCanAsk && (
+                  <Link
+                    className={styles.assistantLink}
+                    href={assistantHref}
+                    data-search-return-kind="assistant"
+                    onNavigate={() => rememberLeaving(assistantHref, 'assistant')}
+                  >
+                    問校園助理
+                  </Link>
+                )}
+              </div>
             </section>
           )}
         </div>

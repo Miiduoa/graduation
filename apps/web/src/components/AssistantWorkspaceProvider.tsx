@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { resetGuideSession } from '@/features/guide/session';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useLocationHash } from '@/lib/useLocationHash';
@@ -143,8 +144,14 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     auth.error || nuni.error || nuni.pendingLogout || campus.status === 'error',
   );
   const paused = auth.loading || nuni.loading || campus.status === 'loading';
-  const observableIdentity = auth.user || nuni.session || (!auth.loading && !nuni.loading)
-    ? identityKey : null;
+  const observableIdentity =
+    auth.user || nuni.session || (!auth.loading && !nuni.loading) ? identityKey : null;
+  const guest = !auth.user && !nuni.session && !auth.loading && !nuni.loading;
+  const signedIn = Boolean(auth.user || nuni.session);
+  useEffect(() => {
+    // A visitor's public-data conversation never follows them into an account.
+    if (signedIn) resetGuideSession();
+  }, [signedIn]);
   const initialOwnerKey = JSON.stringify([identityKey, campus.schoolId, failureKey]);
   const [saved, setSaved] = useState(() =>
     emptyWorkspace(initialOwnerKey, identityKey, campus.schoolId, campus.schoolName),
@@ -166,7 +173,12 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   let state = saved;
   if (saved.ownerKey !== ownerKey) {
     state = emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1);
-    if (!failed && schoolId !== null && saved.schoolId === null && saved.ownerKey === unselectedOwnerKey) {
+    if (
+      !failed &&
+      schoolId !== null &&
+      saved.schoolId === null &&
+      saved.ownerKey === unselectedOwnerKey
+    ) {
       // A question typed before choosing any campus has no prior school owner.
       // Bind only that same identity's unsent text and presentation state. The
       // new generation still replaces the engine and invalidates old callbacks.
@@ -186,17 +198,32 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const scopeKey = JSON.stringify([ownerKey, generation]);
   // One verified reader serves the whole site, including the home page and
   // later conversations. A hidden chat is not a stopped task lifecycle.
-  const followthrough = useAssistantFollowthrough(enabled && !failed && !paused && schoolId &&
-    nuni.session?.context && nuni.session.platformAccountId
-    ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
-    : null);
-  const awareness = useAgentAwareness(enabled && !failed && !paused && schoolId &&
-    nuni.session?.context && nuni.session.platformAccountId
-    ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
-    : null);
-  const awarenessAttention = awareness.stale || !awareness.snapshot ? 0 : currentAgentAttention(awareness.snapshot).length;
-  const attentionCount = followthrough.paused || !followthrough.checkedAt
-    ? 0 : followthrough.items.filter(assistantFollowthroughNeedsAttention).length;
+  const followthrough = useAssistantFollowthrough(
+    enabled &&
+      !failed &&
+      !paused &&
+      schoolId &&
+      nuni.session?.context &&
+      nuni.session.platformAccountId
+      ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
+      : null,
+  );
+  const awareness = useAgentAwareness(
+    enabled &&
+      !failed &&
+      !paused &&
+      schoolId &&
+      nuni.session?.context &&
+      nuni.session.platformAccountId
+      ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
+      : null,
+  );
+  const awarenessAttention =
+    awareness.stale || !awareness.snapshot ? 0 : currentAgentAttention(awareness.snapshot).length;
+  const attentionCount =
+    followthrough.paused || !followthrough.checkedAt
+      ? 0
+      : followthrough.items.filter(assistantFollowthroughNeedsAttention).length;
   const [incoming, setIncoming] = useState<{
     scopeKey: string;
     entry: AssistantWorkspaceEntryRequest;
@@ -212,46 +239,68 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const companionHost = useRef<HTMLDivElement>(null);
   const [pageHost, setPageHost] = useState<HTMLDivElement | null>(null);
   const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
-  const pagePresentation = pathname === '/ai-assistant' && acceptsAssistantWorkspaceRoute(params) && pageHost !== null;
+  const pagePresentation =
+    pathname === '/ai-assistant' && acceptsAssistantWorkspaceRoute(params) && pageHost !== null;
   const presentation = pagePresentation ? 'workspace' : 'companion';
   const [previousPage, setPreviousPage] = useState<{ scopeKey: string; href: string } | null>(null);
   const query = params?.toString();
-  const currentPage = pathname && pathname !== '/ai-assistant'
-    ? pathname + (query ? '?' + query : '') + (isAssistantAnchor(hash) ? '' : hash) : null;
+  const currentPage =
+    pathname && pathname !== '/ai-assistant'
+      ? pathname + (query ? '?' + query : '') + (isAssistantAnchor(hash) ? '' : hash)
+      : null;
   if (currentPage && (previousPage?.scopeKey !== scopeKey || previousPage.href !== currentPage))
     setPreviousPage({ scopeKey, href: currentPage });
-  const assistantHref = '/ai-assistant' + (schoolId ? '?campus=' + encodeURIComponent(schoolId) : '');
-  const returnHref = previousPage?.scopeKey === scopeKey
-    ? previousPage.href : '/' + (schoolId ? '?campus=' + encodeURIComponent(schoolId) : '');
+  const assistantHref =
+    '/ai-assistant' + (schoolId ? '?campus=' + encodeURIComponent(schoolId) : '');
+  const returnHref =
+    previousPage?.scopeKey === scopeKey
+      ? previousPage.href
+      : '/' + (schoolId ? '?campus=' + encodeURIComponent(schoolId) : '');
   // The target passed to createPortal never changes. Moving this host changes
   // layout without resetting the conversation, consent, requests or journals.
   const attachCompanionHost = useCallback((element: HTMLDivElement | null) => {
     companionHost.current = element;
-    if (element) setPortalHost(previous => {
-      if (previous) return previous;
-      const host = element.ownerDocument.createElement('div');
-      host.className = styles.wsPortal;
-      return host;
-    });
+    if (element)
+      setPortalHost((previous) => {
+        if (previous) return previous;
+        const host = element.ownerDocument.createElement('div');
+        host.className = styles.wsPortal;
+        return host;
+      });
   }, []);
   useLayoutEffect(() => () => portalHost?.remove(), [portalHost]);
   useLayoutEffect(() => {
     if (!portalHost) return;
-    const destination = pagePresentation && pageHost?.isConnected ? pageHost : companionHost.current;
+    const destination =
+      pagePresentation && pageHost?.isConnected ? pageHost : companionHost.current;
     if (!destination || portalHost.parentNode === destination) return;
     const active = document.activeElement;
     const focused = active instanceof HTMLElement && portalHost.contains(active) ? active : null;
-    const selection = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement
-      ? { start: focused.selectionStart, end: focused.selectionEnd, direction: focused.selectionDirection }
-      : null;
+    const selection =
+      focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement
+        ? {
+            start: focused.selectionStart,
+            end: focused.selectionEnd,
+            direction: focused.selectionDirection,
+          }
+        : null;
     destination.appendChild(portalHost);
     // Reparenting can blur a focused editor. Restore only that lost focus;
     // an intentional focus in the destination page always takes precedence.
-    if (focused && state.open && !paused && focused.isConnected &&
-        !focused.closest('[hidden], [inert]') && document.activeElement === document.body) {
+    if (
+      focused &&
+      state.open &&
+      !paused &&
+      focused.isConnected &&
+      !focused.closest('[hidden], [inert]') &&
+      document.activeElement === document.body
+    ) {
       focused.focus({ preventScroll: true });
-      if (selection?.start != null && selection.end != null &&
-          (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement))
+      if (
+        selection?.start != null &&
+        selection.end != null &&
+        (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)
+      )
         focused.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined);
     }
   }, [portalHost, pageHost, pagePresentation, state.open, paused]);
@@ -316,57 +365,103 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [ownerKey, generation, setSaved],
   );
 
-  const handoff = useMemo(() => ({
-    register(handler: NonNullable<typeof receiver.current>) {
-      receiver.current = handler;
-      setReceiverVersion((version) => version + 1);
-      return () => {
-        if (receiver.current === handler) {
-          receiver.current = null;
-          setReceiverVersion((version) => version + 1);
-        }
-      };
+  const handoff = useMemo(
+    () => ({
+      register(handler: NonNullable<typeof receiver.current>) {
+        receiver.current = handler;
+        setReceiverVersion((version) => version + 1);
+        return () => {
+          if (receiver.current === handler) {
+            receiver.current = null;
+            setReceiverVersion((version) => version + 1);
+          }
+        };
+      },
+    }),
+    [],
+  );
+
+  const requestEntry = useCallback(
+    (entry: AssistantWorkspaceEntryRequest) => {
+      if (
+        activeScope.current.ownerKey !== ownerKey ||
+        activeScope.current.generation !== generation ||
+        activeScope.current.paused ||
+        failed ||
+        campus.status !== 'ready' ||
+        !schoolId ||
+        (entry.schoolId != null && entry.schoolId !== schoolId)
+      )
+        return false;
+      const prompt = entry.prompt.trim().slice(0, 1000);
+      if (!prompt) {
+        openWorkspace();
+        return true;
+      }
+      setIncoming({ scopeKey, entry: { ...entry, prompt }, replace: null, attempted: false });
+      openWorkspace();
+      return true;
     },
-  }), []);
+    [ownerKey, generation, failed, campus.status, schoolId, scopeKey, openWorkspace],
+  );
 
-  const requestEntry = useCallback((entry: AssistantWorkspaceEntryRequest) => {
-    if (activeScope.current.ownerKey !== ownerKey ||
-        activeScope.current.generation !== generation || activeScope.current.paused || failed ||
-        campus.status !== 'ready' || !schoolId ||
-        (entry.schoolId != null && entry.schoolId !== schoolId)) return false;
-    const prompt = entry.prompt.trim().slice(0, 1000);
-    if (!prompt) { openWorkspace(); return true; }
-    setIncoming({ scopeKey, entry: { ...entry, prompt }, replace: null, attempted: false });
-    openWorkspace();
-    return true;
-  }, [ownerKey, generation, failed, campus.status, schoolId, scopeKey, openWorkspace]);
-
-  const replacesDraft = Boolean(pendingEntry && state.draft.trim() && state.draft !== pendingEntry.entry.prompt);
+  const replacesDraft = Boolean(
+    pendingEntry && state.draft.trim() && state.draft !== pendingEntry.entry.prompt,
+  );
   const reviewEntry = pendingEntry && replacesDraft ? pendingEntry.entry : null;
   useLayoutEffect(() => {
     if (!paused && state.open && reviewEntry)
-      panel.current?.querySelector<HTMLButtonElement>('[data-workspace-entry-review] button')?.focus({ preventScroll: true });
+      panel.current
+        ?.querySelector<HTMLButtonElement>('[data-workspace-entry-review] button')
+        ?.focus({ preventScroll: true });
     // A same-identity pause/resume must not reclaim focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.open, reviewEntry]);
   useEffect(() => {
-    if (!pendingEntry || pendingEntry.attempted || paused || !state.open ||
-        (replacesDraft && pendingEntry.replace !== state.draft)) return;
+    if (
+      !pendingEntry ||
+      pendingEntry.attempted ||
+      paused ||
+      !state.open ||
+      (replacesDraft && pendingEntry.replace !== state.draft)
+    )
+      return;
     // Guests use the existing public service finder. Signed-in entries wait for
     // their real engine so its operation/profile lock remains authoritative.
     if (!receiver.current && (auth.user || nuni.session)) return;
     const result = receiver.current?.(pendingEntry.entry) ?? { ok: true as const };
     if (!result.ok) {
-      setIncoming((current) => current === pendingEntry ? { ...current, attempted: true, error: result.message } : current);
+      setIncoming((current) =>
+        current === pendingEntry ? { ...current, attempted: true, error: result.message } : current,
+      );
       return;
     }
     setDraft(pendingEntry.entry.prompt);
-    setSaved((current) => current.ownerKey === ownerKey && current.generation === generation
-      ? { ...current, focusRequest: current.focusRequest + 1,
-          ...(pendingEntry.entry.workContext ? { workContext: pendingEntry.entry.workContext } : {}) }
-      : current);
-    setIncoming((current) => current === pendingEntry ? null : current);
-  }, [pendingEntry, paused, state.open, state.draft, replacesDraft, receiverVersion, auth.user, nuni.session, setDraft, ownerKey, generation]);
+    setSaved((current) =>
+      current.ownerKey === ownerKey && current.generation === generation
+        ? {
+            ...current,
+            focusRequest: current.focusRequest + 1,
+            ...(pendingEntry.entry.workContext
+              ? { workContext: pendingEntry.entry.workContext }
+              : {}),
+          }
+        : current,
+    );
+    setIncoming((current) => (current === pendingEntry ? null : current));
+  }, [
+    pendingEntry,
+    paused,
+    state.open,
+    state.draft,
+    replacesDraft,
+    receiverVersion,
+    auth.user,
+    nuni.session,
+    setDraft,
+    ownerKey,
+    generation,
+  ]);
 
   const minimize = useCallback(
     (restoreFocus = true) => {
@@ -391,6 +486,15 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [ownerKey, generation, setSaved],
   );
 
+  // The companion panel enters when it opens (not when its portal host moves);
+  // closing keeps `hidden` immediate and lets CSS fade the panel out.
+  const [entering, setEntering] = useState(false);
+  const [seenOpen, setSeenOpen] = useState(state.open);
+  if (seenOpen !== state.open) {
+    setSeenOpen(state.open);
+    setEntering(state.open);
+  }
+
   const focusedRequest = useRef('');
   useLayoutEffect(() => {
     const request = `${scopeKey}:${state.focusRequest}`;
@@ -400,10 +504,19 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   }, [scopeKey, state.open, state.focusRequest, paused]);
 
   const routeKey = `${pathname ?? ''}?${params?.toString() ?? ''}`;
-  const workspaceRoute = pathname === '/ai-assistant' && campus.status === 'ready' && acceptsAssistantWorkspaceRoute(params);
+  const workspaceRoute =
+    pathname === '/ai-assistant' &&
+    campus.status === 'ready' &&
+    acceptsAssistantWorkspaceRoute(params);
   const routeReady = pathname !== '/ai-assistant' || campus.status === 'ready';
-  const scopedAssistantRoute = pathname === '/ai-assistant' && !acceptsAssistantWorkspaceRoute(params);
-  const lastLocation = useRef<{ routeKey: string; hash: string; scopeKey: string; ownerKey: string } | null>(null);
+  const scopedAssistantRoute =
+    pathname === '/ai-assistant' && !acceptsAssistantWorkspaceRoute(params);
+  const lastLocation = useRef<{
+    routeKey: string;
+    hash: string;
+    scopeKey: string;
+    ownerKey: string;
+  } | null>(null);
   useEffect(() => {
     // App Router may commit pushState after this render's hash snapshot. Read
     // the committed destination before deciding to collapse, or a login-return
@@ -413,7 +526,10 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     lastLocation.current = { routeKey, hash: committedHash, scopeKey, ownerKey };
     // Preference hydration and the router's campus aliases can commit on
     // separate renders. Neither changes the task within this exact owner.
-    const campusAliasRewrite = previous && !failed && schoolId !== null &&
+    const campusAliasRewrite =
+      previous &&
+      !failed &&
+      schoolId !== null &&
       (previous.ownerKey === unselectedOwnerKey || previous.ownerKey === ownerKey) &&
       taskRouteWithoutCampus(previous.routeKey) === taskRouteWithoutCampus(routeKey);
     const changed =
@@ -421,13 +537,32 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       previous.routeKey !== routeKey ||
       previous.hash !== committedHash ||
       previous.scopeKey !== scopeKey;
-    if (routeReady && !scopedAssistantRoute && (isAssistantAnchor(committedHash) || workspaceRoute)) {
+    if (
+      routeReady &&
+      !scopedAssistantRoute &&
+      (isAssistantAnchor(committedHash) || workspaceRoute)
+    ) {
       // Returning from login only opens the composer. It never submits a draft.
       if (!paused && (changed || !state.hasStarted)) openWorkspace();
     } else if (changed && previous && previous.routeKey !== routeKey && !campusAliasRewrite) {
       minimize(false);
     }
-  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, ownerKey, unselectedOwnerKey, failed, schoolId, paused, state.hasStarted, openWorkspace, minimize]);
+  }, [
+    routeKey,
+    workspaceRoute,
+    routeReady,
+    scopedAssistantRoute,
+    hash,
+    scopeKey,
+    ownerKey,
+    unselectedOwnerKey,
+    failed,
+    schoolId,
+    paused,
+    state.hasStarted,
+    openWorkspace,
+    minimize,
+  ]);
 
   const value = useMemo<AssistantWorkspace>(
     () => ({
@@ -442,6 +577,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       scopeKey,
       identityKey: observableIdentity,
       presentation,
+      guest,
     }),
     [
       state.open,
@@ -455,153 +591,250 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       scopeKey,
       observableIdentity,
       presentation,
+      guest,
     ],
   );
 
   return (
     <AssistantWorkspaceContext.Provider value={value}>
       <AgentAwarenessContext.Provider value={awareness}>
-      <AssistantFollowthroughContext.Provider value={followthrough}>
-      <AssistantWorkspacePageHostContext.Provider value={setPageHost}>
-      {children}
-      <div ref={attachCompanionHost} className={styles.wsPortal} />
-      {state.hasStarted && portalHost && createPortal((
-        <section
-          ref={panel}
-          id={ASSISTANT_WORKSPACE_ID}
-          className={`${styles.wsPanel} ${pagePresentation ? styles.wsPagePanel : ''}`}
-          data-assistant-presentation={presentation}
-          hidden={!state.open}
-          role="region"
-          aria-labelledby="campus-assistant-workspace-title"
-          tabIndex={-1}
-          onKeyDown={(event) => {
-            if (
-              event.key !== 'Escape' ||
-              event.defaultPrevented ||
-              event.nativeEvent.isComposing ||
-              event.nativeEvent.keyCode === 229
-            )
-              return;
-            event.preventDefault();
-            event.stopPropagation();
-            minimize();
-          }}
-        >
-          <header className={styles.wsHeader}>
-            <div className={styles.wsHeading}>
-              <span className={styles.wsEyebrow}>{schoolName || 'nuni'}</span>
-              {pagePresentation ? <h1 id="campus-assistant-workspace-title">校園助理</h1>
-                : <h2 id="campus-assistant-workspace-title">校園助理</h2>}
-            </div>
-            <div className={styles.wsHeaderActions}>
-              {pagePresentation ? (
-                <Link className={styles.wsExpand} href={returnHref} aria-label="回到剛才頁面" title="回到剛才頁面" onClick={event => {
-                  if (isCurrentTabNavigationClick(event, event.currentTarget)) minimize(false);
-                }}>
-                  <span aria-hidden="true">←</span><span>返回</span>
-                </Link>
-              ) : (
-                <Link className={styles.wsExpand} href={assistantHref} aria-label="展開助理工作區">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                    <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg><span>展開</span>
-                </Link>
+        <AssistantFollowthroughContext.Provider value={followthrough}>
+          <AssistantWorkspacePageHostContext.Provider value={setPageHost}>
+            {children}
+            <div ref={attachCompanionHost} className={styles.wsPortal} />
+            {state.hasStarted &&
+              portalHost &&
+              createPortal(
+                <section
+                  ref={panel}
+                  id={ASSISTANT_WORKSPACE_ID}
+                  className={[
+                    styles.wsPanel,
+                    pagePresentation ? styles.wsPagePanel : entering ? styles.wsEntering : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  data-assistant-presentation={presentation}
+                  hidden={!state.open}
+                  inert={!state.open || undefined}
+                  onAnimationEnd={(event) => {
+                    if (event.target === event.currentTarget) setEntering(false);
+                  }}
+                  role="region"
+                  aria-labelledby="campus-assistant-workspace-title"
+                  tabIndex={-1}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== 'Escape' ||
+                      event.defaultPrevented ||
+                      event.nativeEvent.isComposing ||
+                      event.nativeEvent.keyCode === 229
+                    )
+                      return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    minimize();
+                  }}
+                >
+                  <header className={styles.wsHeader}>
+                    <div className={styles.wsHeading}>
+                      <span className={styles.wsEyebrow}>{schoolName || 'nuni'}</span>
+                      {pagePresentation ? (
+                        <h1 id="campus-assistant-workspace-title">校園助理</h1>
+                      ) : (
+                        <h2 id="campus-assistant-workspace-title">校園助理</h2>
+                      )}
+                    </div>
+                    <div className={styles.wsHeaderActions}>
+                      {pagePresentation ? (
+                        <Link
+                          className={styles.wsExpand}
+                          href={returnHref}
+                          aria-label="回到剛才頁面"
+                          title="回到剛才頁面"
+                          onClick={(event) => {
+                            if (isCurrentTabNavigationClick(event, event.currentTarget))
+                              minimize(false);
+                          }}
+                        >
+                          <span aria-hidden="true">←</span>
+                          <span>返回</span>
+                        </Link>
+                      ) : (
+                        <Link
+                          className={styles.wsExpand}
+                          href={assistantHref}
+                          aria-label="展開助理工作區"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="18"
+                            height="18"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.7"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>展開</span>
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        className={styles.wsClose}
+                        aria-label="收合"
+                        title="收合"
+                        onClick={() => minimize()}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 12h12" strokeLinecap="round" />
+                        </svg>
+                        <span>收合</span>
+                      </button>
+                    </div>
+                  </header>
+                  <div
+                    className={styles.wsBody}
+                    data-assistant-scroll-root
+                    tabIndex={pagePresentation ? 0 : undefined}
+                    role={pagePresentation ? 'group' : undefined}
+                    aria-label={pagePresentation ? '助理工作內容' : undefined}
+                  >
+                    {!paused && pendingEntry && (replacesDraft || pendingEntry.error) && (
+                      <section
+                        className={styles.wsHandoff}
+                        aria-label="帶入新的問題"
+                        data-workspace-entry-review
+                      >
+                        <h3>{replacesDraft ? '目前還有未送出的草稿' : '目前任務尚未完成'}</h3>
+                        <p>
+                          {replacesDraft
+                            ? '確認後才會用這個問題取代草稿；目前對話與已確認的安排會保留。'
+                            : '先處理目前的安排，再選擇帶入新問題。'}
+                        </p>
+                        <blockquote>{pendingEntry.entry.prompt}</blockquote>
+                        {pendingEntry.error && <p role="alert">{pendingEntry.error}</p>}
+                        <div className={styles.wsHandoffActions}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIncoming(null);
+                              openWorkspace();
+                            }}
+                          >
+                            保留目前任務
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setIncoming((current) =>
+                                current?.scopeKey === scopeKey
+                                  ? {
+                                      ...current,
+                                      replace: state.draft,
+                                      attempted: false,
+                                      error: undefined,
+                                    }
+                                  : null,
+                              )
+                            }
+                          >
+                            {replacesDraft ? '取代草稿並帶入' : '帶入問題'}
+                          </button>
+                        </div>
+                      </section>
+                    )}
+                    {paused && (
+                      <p className={styles.wsLoading} role="status">
+                        正在確認登入與校園狀態，完成後會接續原本的任務。
+                      </p>
+                    )}
+                    <div hidden={paused} inert={paused}>
+                      <AssistantLinkNavigation.Provider value={() => minimize(false)}>
+                        <AwarenessBriefing awareness={awareness} />
+                      </AssistantLinkNavigation.Provider>
+                      {followthrough.scopeKey && (
+                        <AssistantLinkNavigation.Provider value={() => minimize(false)}>
+                          <AssistantFollowthrough
+                            items={followthrough.items}
+                            loading={followthrough.loading}
+                            checkedAt={followthrough.checkedAt}
+                            error={followthrough.error}
+                            paused={followthrough.paused}
+                            blocked={false}
+                            onRefresh={() => {
+                              void followthrough.refresh({ force: true });
+                            }}
+                            onPause={followthrough.setPaused}
+                          />
+                        </AssistantLinkNavigation.Provider>
+                      )}
+                      <Suspense
+                        fallback={
+                          <p className={styles.wsLoading} role="status">
+                            正在開啟校園助理…
+                          </p>
+                        }
+                      >
+                        <AssistantWorkspaceHandoffContext.Provider value={handoff}>
+                          <TodayCampusEntry
+                            key={scopeKey}
+                            active={state.open}
+                            paused={paused}
+                            focusRequest={
+                              pendingEntry && (replacesDraft || pendingEntry.error)
+                                ? 0
+                                : state.focusRequest
+                            }
+                            returnAnchor="campus-assistant-entry"
+                            preferredWorkContext={state.workContext}
+                            inlineDraft={{ text: state.draft, setText: setDraft }}
+                            onNavigate={() => minimize(false)}
+                          />
+                        </AssistantWorkspaceHandoffContext.Provider>
+                      </Suspense>
+                    </div>
+                  </div>
+                </section>,
+                portalHost,
               )}
-            <button type="button" className={styles.wsClose} aria-label="收合" title="收合" onClick={() => minimize()}>
-              <svg
-                viewBox="0 0 24 24"
-                width="20"
-                height="20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                aria-hidden="true"
-              >
-                <path d="M6 12h12" strokeLinecap="round" />
-              </svg>
-              <span>收合</span>
-            </button>
-            </div>
-          </header>
-          <div className={styles.wsBody} data-assistant-scroll-root
-            tabIndex={pagePresentation ? 0 : undefined}
-            role={pagePresentation ? 'group' : undefined}
-            aria-label={pagePresentation ? '助理工作內容' : undefined}>
-            {!paused && pendingEntry && (replacesDraft || pendingEntry.error) && (
-              <section className={styles.wsHandoff} aria-label="帶入新的問題" data-workspace-entry-review>
-                <h3>{replacesDraft ? '目前還有未送出的草稿' : '目前任務尚未完成'}</h3>
-                <p>{replacesDraft ? '確認後才會用這個問題取代草稿；目前對話與已確認的安排會保留。' : '先處理目前的安排，再選擇帶入新問題。'}</p>
-                <blockquote>{pendingEntry.entry.prompt}</blockquote>
-                {pendingEntry.error && <p role="alert">{pendingEntry.error}</p>}
-                <div className={styles.wsHandoffActions}>
-                  <button type="button" onClick={() => { setIncoming(null); openWorkspace(); }}>保留目前任務</button>
-                  <button type="button" onClick={() => setIncoming((current) => current?.scopeKey === scopeKey
-                    ? { ...current, replace: state.draft, attempted: false, error: undefined } : null)}>
-                    {replacesDraft ? '取代草稿並帶入' : '帶入問題'}
-                  </button>
-                </div>
-              </section>
-            )}
-            {paused && (
-              <p className={styles.wsLoading} role="status">
-                正在確認登入與校園狀態，完成後會接續原本的任務。
-              </p>
-            )}
-            <div hidden={paused} inert={paused}>
-              <AssistantLinkNavigation.Provider value={() => minimize(false)}>
-                <AwarenessBriefing awareness={awareness} />
-              </AssistantLinkNavigation.Provider>
-              {followthrough.scopeKey && <AssistantLinkNavigation.Provider value={() => minimize(false)}><AssistantFollowthrough
-                items={followthrough.items}
-                loading={followthrough.loading}
-                checkedAt={followthrough.checkedAt}
-                error={followthrough.error}
-                paused={followthrough.paused}
-                blocked={false}
-                onRefresh={() => { void followthrough.refresh({ force: true }); }}
-                onPause={followthrough.setPaused}
-              /></AssistantLinkNavigation.Provider>}
-              <Suspense
-                fallback={
-                  <p className={styles.wsLoading} role="status">
-                    正在開啟校園助理…
-                  </p>
-                }
-              >
-                <AssistantWorkspaceHandoffContext.Provider value={handoff}>
-                <TodayCampusEntry
-                  key={scopeKey}
-                  active={state.open}
-                  paused={paused}
-                  focusRequest={pendingEntry && (replacesDraft || pendingEntry.error) ? 0 : state.focusRequest}
-                  returnAnchor="campus-assistant-entry"
-                  preferredWorkContext={state.workContext}
-                  inlineDraft={{ text: state.draft, setText: setDraft }}
-                  onNavigate={() => minimize(false)}
-                />
-                </AssistantWorkspaceHandoffContext.Provider>
-              </Suspense>
-            </div>
-          </div>
-        </section>
-      ), portalHost)}
-      {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0) && !state.open && !pagePresentation && (
-        <button
-          type="button"
-          className={styles.wsResume}
-          data-assistant-workspace-trigger
-          aria-controls={ASSISTANT_WORKSPACE_ID}
-          aria-expanded={false}
-          disabled={paused}
-          onClick={() => openWorkspace()}
-        >
-          <CampusIcon name="social" size={20} />
-          <span>{awarenessAttention > 0 ? '有新的助理提醒' : attentionCount > 0 ? `${attentionCount} 件事需留意` : '接續任務'}</span>
-        </button>
-      )}
-      </AssistantWorkspacePageHostContext.Provider>
-      </AssistantFollowthroughContext.Provider>
+            {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0) &&
+              !state.open &&
+              !pagePresentation && (
+                <button
+                  type="button"
+                  className={styles.wsResume}
+                  data-assistant-workspace-trigger
+                  aria-controls={ASSISTANT_WORKSPACE_ID}
+                  aria-expanded={false}
+                  disabled={paused}
+                  onClick={() => openWorkspace()}
+                >
+                  <CampusIcon name="social" size={20} />
+                  <span>
+                    {awarenessAttention > 0
+                      ? '有新的助理提醒'
+                      : attentionCount > 0
+                        ? `${attentionCount} 件事需留意`
+                        : '接續任務'}
+                  </span>
+                </button>
+              )}
+          </AssistantWorkspacePageHostContext.Provider>
+        </AssistantFollowthroughContext.Provider>
       </AgentAwarenessContext.Provider>
     </AssistantWorkspaceContext.Provider>
   );

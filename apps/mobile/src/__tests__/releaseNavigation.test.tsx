@@ -146,6 +146,14 @@ jest.mock('../screens/AccountDeletionScreen', () => {
     AccountDeletionScreen: () => React.createElement(Text, null, 'AccountDeletionScreen'),
   };
 });
+jest.mock('../screens/BlockedUsersScreen', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    BlockedUsersScreen: () => React.createElement(Text, null, 'BlockedUsersScreen'),
+  };
+});
 jest.mock('../screens/AchievementsAiFirstScreen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -1200,7 +1208,7 @@ test.each(['AIChat', 'AIAgentConsole'])(
     fireEvent.press(view.getByText('校園工具'));
     fireEvent.press(view.getByText('校園即時 · 需網路'));
     fireEvent.changeText(view.getByLabelText('詢問校園助理'), '本週有哪些活動？');
-    await act(async () => fireEvent.press(view.getByText('送出問題')));
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
     expect(askCampusAssistant).toHaveBeenCalledTimes(1);
     expect(view.getByText('這是伺服器核實的回答。')).toBeTruthy();
   },
@@ -1239,14 +1247,18 @@ test('opening a resident parcel notice keeps the current dorm draft on the back 
   const draft = await view.findByLabelText('宿舍／學苑');
   fireEvent.changeText(draft, '尚未儲存的住宿備忘');
   const original = navigation.getCurrentRoute()?.key;
-  act(() => navigation.navigate('Dormitory', { notificationView: 'parcels', sourceSchoolId: 'tw-pu' }));
+  act(() =>
+    navigation.navigate('Dormitory', { notificationView: 'parcels', sourceSchoolId: 'tw-pu' }),
+  );
   expect(navigation.getCurrentRoute()?.key).not.toBe(original);
   await view.findByText('校方登錄包裹');
   const noticeScreen = navigation.getCurrentRoute()?.key;
   fireEvent.press(view.getByText('查看宿舍總覽'));
   expect(navigation.getCurrentRoute()?.key).toBe(original);
   expect((await view.findByLabelText('宿舍／學苑')).props.value).toBe('尚未儲存的住宿備忘');
-  act(() => navigation.navigate('Dormitory', { notificationView: 'parcels', sourceSchoolId: 'tw-pu' }));
+  act(() =>
+    navigation.navigate('Dormitory', { notificationView: 'parcels', sourceSchoolId: 'tw-pu' }),
+  );
   expect(navigation.getCurrentRoute()?.key).toBe(noticeScreen);
   await view.findByText('校方登錄包裹');
   act(() => navigation.goBack());
@@ -1283,6 +1295,11 @@ test.each([['MerchantHub', '這個帳號尚未獲指派門市']])(
     expect(view.getByText(new RegExp(explanation))).toBeTruthy();
   },
 );
+test('the blocked people list that Settings opens is a real Me route', async () => {
+  const { view, navigation } = await mount(MeStack);
+  act(() => navigation.navigate('BlockedUsers'));
+  expect(view.getByText('BlockedUsersScreen')).toBeTruthy();
+});
 test('Notifications mounts the live inbox instead of hardcoded samples', async () => {
   const { view, navigation } = await mount(MeStack);
   act(() => navigation.navigate('Notifications'));
@@ -1316,7 +1333,9 @@ test.each([
   const before = view.getByText(label);
   view.rerender(
     <mockAuthContext.Provider value={{ ...mockAuth, profile: { ...mockAuth.profile } }}>
-      <NavigationContainer ref={navigation}><LearnStack /></NavigationContainer>
+      <NavigationContainer ref={navigation}>
+        <LearnStack />
+      </NavigationContainer>
     </mockAuthContext.Provider>,
   );
   expect(view.getByText(label)).toBe(before);
@@ -1479,8 +1498,11 @@ const courseTaskCases: Array<{
     task: { kind: 'assignment', assignmentId: 'assignment-1' },
     screen: 'HomeworkSubmit',
     params: {
-      courseId: 'course-1', hwId: 'assignment-1', hwTitle: '本週課務',
-      dueAt: '2026-11-18T15:59:00.000Z', scrollToSubmit: true,
+      courseId: 'course-1',
+      hwId: 'assignment-1',
+      hwTitle: '本週課務',
+      dueAt: '2026-11-18T15:59:00.000Z',
+      scrollToSubmit: true,
     },
   },
   {
@@ -1488,7 +1510,9 @@ const courseTaskCases: Array<{
     task: { kind: 'quiz', assignmentId: 'quiz-1' },
     screen: 'QuizTaking',
     params: {
-      groupId: 'course-1', groupName: '資料庫', quizId: 'quiz-1',
+      groupId: 'course-1',
+      groupName: '資料庫',
+      quizId: 'quiz-1',
       dueAt: '2026-11-18T15:59:00.000Z',
     },
   },
@@ -1510,7 +1534,9 @@ const courseTaskCases: Array<{
     task: { kind: 'assignment', assignmentId: 'assignment-1' },
     screen: 'TeacherGrading',
     params: {
-      courseId: 'course-1', courseName: '資料庫', assignmentId: 'assignment-1',
+      courseId: 'course-1',
+      courseName: '資料庫',
+      assignmentId: 'assignment-1',
       assignmentTitle: '本週課務',
     },
   },
@@ -1518,31 +1544,50 @@ const courseTaskCases: Array<{
 
 function courseTask(overrides: Partial<InboxTask> = {}): InboxTask {
   return {
-    id: 'task-1', kind: 'assignment', groupId: 'course-1', groupName: '資料庫',
-    title: '本週課務', subtitle: '課程待辦', priority: 3,
-    dueAt: new Date('2026-11-18T15:59:00.000Z'), ...overrides,
+    id: 'task-1',
+    kind: 'assignment',
+    groupId: 'course-1',
+    groupName: '資料庫',
+    title: '本週課務',
+    subtitle: '課程待辦',
+    priority: 3,
+    dueAt: new Date('2026-11-18T15:59:00.000Z'),
+    ...overrides,
   };
 }
 
-test.each(courseTaskCases)('首次從今天$label後能返回課務首頁，再回原首頁', async ({ task, teaching, screen, params }) => {
-  if (teaching) mockAuth.profile = { ...mockAuth.profile, role: 'teacher', roleGroup: 'teacher' };
-  const { navigation, onUnhandledAction } = await mountRootTabs();
-  const source = navigation.getCurrentRoute();
-  expect(navigation.getRootState().routes.find((route) => route.name === '學習')?.state).toBeUndefined();
-  act(() => {
-    expect(navigateFromInboxTask(navigation, courseTask(task), {
-      role: teaching ? 'teacher' : 'student', isTeachingRole: !!teaching, scrollToSubmit: true,
-    })).toBe(true);
-  });
-  expect(navigation.getCurrentRoute()).toMatchObject({ name: screen, params });
-  expect(navigation.getRootState().routes.find((route) => route.name === '學習')?.state?.routes.map((route) => route.name))
-    .toEqual(['LearnHome', screen]);
-  act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('LearnHome');
-  act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()).toEqual(source);
-  expect(onUnhandledAction).not.toHaveBeenCalled();
-});
+test.each(courseTaskCases)(
+  '首次從今天$label後能返回課務首頁，再回原首頁',
+  async ({ task, teaching, screen, params }) => {
+    if (teaching) mockAuth.profile = { ...mockAuth.profile, role: 'teacher', roleGroup: 'teacher' };
+    const { navigation, onUnhandledAction } = await mountRootTabs();
+    const source = navigation.getCurrentRoute();
+    expect(
+      navigation.getRootState().routes.find((route) => route.name === '學習')?.state,
+    ).toBeUndefined();
+    act(() => {
+      expect(
+        navigateFromInboxTask(navigation, courseTask(task), {
+          role: teaching ? 'teacher' : 'student',
+          isTeachingRole: !!teaching,
+          scrollToSubmit: true,
+        }),
+      ).toBe(true);
+    });
+    expect(navigation.getCurrentRoute()).toMatchObject({ name: screen, params });
+    expect(
+      navigation
+        .getRootState()
+        .routes.find((route) => route.name === '學習')
+        ?.state?.routes.map((route) => route.name),
+    ).toEqual(['LearnHome', screen]);
+    act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()?.name).toBe('LearnHome');
+    act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()).toEqual(source);
+    expect(onUnhandledAction).not.toHaveBeenCalled();
+  },
+);
 
 test('首次從通知開啟指定課程，保留來源參數與課務首頁回程', async () => {
   const { navigation, onUnhandledAction } = await mountRootTabs();
@@ -1551,8 +1596,12 @@ test('首次從通知開啟指定課程，保留來源參數與課務首頁回�
   const params = { source: 'tronclass', courseId: 321, groupName: '來源課程' };
   act(() => navigateToCourseScreen(navigation, 'student', 'CourseHub', params));
   expect(navigation.getCurrentRoute()).toMatchObject({ name: 'CourseHub', params });
-  expect(navigation.getRootState().routes.find((route) => route.name === '學習')?.state?.routes.map((route) => route.name))
-    .toEqual(['LearnHome', 'CourseHub']);
+  expect(
+    navigation
+      .getRootState()
+      .routes.find((route) => route.name === '學習')
+      ?.state?.routes.map((route) => route.name),
+  ).toEqual(['LearnHome', 'CourseHub']);
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('LearnHome');
   act(() => navigation.navigate('訊息'));
@@ -1560,31 +1609,44 @@ test('首次從通知開啟指定課程，保留來源參數與課務首頁回�
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
-test.each(['Today', '訊息'] as const)('從%s開啟作業時保留既有課務堆疊、參數與返回順序', async (sourceTab) => {
-  const { navigation, onUnhandledAction } = await mountRootTabs();
-  act(() => safeNavigate(navigation, 'CourseCatalog', { schoolId: 'pu', keyword: '資料庫' }));
-  act(() => navigateToCourseScreen(navigation, 'student', 'CourseHub', {
-    groupId: 'original-course', groupName: '原課程', sourceSystem: 'workspace',
-  }));
-  const before = navigation.getRootState().routes.find((route) => route.name === '學習')?.state?.routes;
-  expect(before?.map((route) => route.name)).toEqual(['LearnHome', 'CourseCatalog', 'CourseHub']);
-  act(() => navigation.navigate(sourceTab));
-  act(() => navigateFromInboxTask(navigation, courseTask({ assignmentId: 'assignment-1' }), {
-    role: 'student', isTeachingRole: false,
-  }));
-  const after = navigation.getRootState().routes.find((route) => route.name === '學習')?.state?.routes;
-  expect(after?.slice(0, -1)).toEqual(before);
-  expect(navigation.getCurrentRoute()).toMatchObject({
-    name: 'HomeworkSubmit', params: { courseId: 'course-1', hwId: 'assignment-1' },
-  });
-  act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()).toEqual(before?.[2]);
-  act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()).toEqual(before?.[1]);
-  act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()).toEqual(before?.[0]);
-  expect(onUnhandledAction).not.toHaveBeenCalled();
-});
+test.each(['Today', '訊息'] as const)(
+  '從%s開啟作業時保留既有課務堆疊、參數與返回順序',
+  async (sourceTab) => {
+    const { navigation, onUnhandledAction } = await mountRootTabs();
+    act(() => safeNavigate(navigation, 'CourseCatalog', { schoolId: 'pu', keyword: '資料庫' }));
+    act(() =>
+      navigateToCourseScreen(navigation, 'student', 'CourseHub', {
+        groupId: 'original-course',
+        groupName: '原課程',
+        sourceSystem: 'workspace',
+      }),
+    );
+    const before = navigation.getRootState().routes.find((route) => route.name === '學習')
+      ?.state?.routes;
+    expect(before?.map((route) => route.name)).toEqual(['LearnHome', 'CourseCatalog', 'CourseHub']);
+    act(() => navigation.navigate(sourceTab));
+    act(() =>
+      navigateFromInboxTask(navigation, courseTask({ assignmentId: 'assignment-1' }), {
+        role: 'student',
+        isTeachingRole: false,
+      }),
+    );
+    const after = navigation.getRootState().routes.find((route) => route.name === '學習')
+      ?.state?.routes;
+    expect(after?.slice(0, -1)).toEqual(before);
+    expect(navigation.getCurrentRoute()).toMatchObject({
+      name: 'HomeworkSubmit',
+      params: { courseId: 'course-1', hwId: 'assignment-1' },
+    });
+    act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()).toEqual(before?.[2]);
+    act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()).toEqual(before?.[1]);
+    act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()).toEqual(before?.[0]);
+    expect(onUnhandledAction).not.toHaveBeenCalled();
+  },
+);
 
 test.each(['root', 'safe'] as const)('%s 首次由我的開啟公開社群頁，返回交流首頁', async (entry) => {
   const { navigation, onUnhandledAction } = await mountRootTabs();

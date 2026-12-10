@@ -161,3 +161,189 @@ test('revalidating the same account removes search results until login is confir
   expect(view.queryByText('invite:lin')).toBeNull();
   expect(view.queryByDisplayValue('小林')).toBeNull();
 });
+
+describe('opened with a name to look for (e.g. from a study-buddy card)', () => {
+  const NOTE =
+    '以下是名字開頭相同的同校成員。名稱是成員自己設定的，不一定是你要找的那位同學，請確認後再聯絡。';
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+
+  test('the name is filled in and searched, and the results are not presented as that person', async () => {
+    search.mockResolvedValueOnce([member('lin', '林同學'), member('lin2', '林同學二號')]);
+    const view = render(
+      <FriendSearchScreen
+        navigation={navigation}
+        route={{ params: { initialQuery: ' 林同學 ' } }}
+      />,
+    );
+    await settle();
+    expect(view.getByDisplayValue('林同學')).toBeTruthy();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith('pu', '林同學', 24);
+    expect(view.getByText('invite:lin')).toBeTruthy();
+    expect(view.getByText('invite:lin2')).toBeTruthy();
+    expect(view.getByText(NOTE)).toBeTruthy();
+  });
+
+  test('nobody found says the classmate may not use the app or may use another name', async () => {
+    const view = render(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '林同學' } }} />,
+    );
+    await settle();
+    expect(
+      view.getByText(
+        '找不到名字開頭是「林同學」的同校成員。對方可能還沒有使用這個 App，或在 App 裡用了不同的名稱。',
+      ),
+    ).toBeTruthy();
+    // 沒有畫面可以關閉「被搜尋」，所以不把原因推給對方的設定。
+    expect(view.queryByText(/尚未開啟搜尋/)).toBeNull();
+    expect(view.queryByText(NOTE)).toBeNull();
+
+    // 使用者自己改了搜尋內容之後，回到一般的說明。
+    await enter(view, '小陳');
+    expect(view.getByText(/找不到符合的成員/)).toBeTruthy();
+  });
+
+  test('result rows show the name but never the account id', async () => {
+    search.mockResolvedValueOnce([
+      { ...member('pu-s1101234', '林同學'), roleLabel: '學生', department: '資管系' },
+      { uid: 'pu-s1105678', displayName: null, isDiscoverable: true } as never,
+    ]);
+    const view = render(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '林同學' } }} />,
+    );
+    await settle();
+    expect(view.getByText('林同學')).toBeTruthy();
+    expect(view.getByText('學生 · 資管系')).toBeTruthy();
+    // 學校帳號的 ID 帶有學號，不印在列表上，也不拿來當沒有名稱時的稱呼。
+    expect(view.getByText('未設定名稱的成員')).toBeTruthy();
+    expect(view.queryByText('pu-s1101234')).toBeNull();
+    expect(view.queryByText(/^pu-s11/)).toBeNull();
+  });
+
+  test('the note goes away once the user types something else', async () => {
+    search.mockResolvedValueOnce([member('lin', '林同學')]);
+    const view = render(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '林同學' } }} />,
+    );
+    await settle();
+    expect(view.getByText(NOTE)).toBeTruthy();
+    search.mockResolvedValueOnce([member('chen', '小陳同學')]);
+    await enter(view, '小陳');
+    expect(view.getByText('invite:chen')).toBeTruthy();
+    expect(view.queryByText(NOTE)).toBeNull();
+  });
+
+  test.each([
+    ['empty', ''],
+    ['blank', '   '],
+    ['not text', 48213],
+    ['missing', undefined],
+  ])('a %s name is ignored', async (_label, initialQuery) => {
+    const view = render(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery } }} />,
+    );
+    await settle();
+    expect(view.getByLabelText('搜尋同校成員').props.value).toBe('');
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  test('a name longer than the search box allows is cut to 128 characters', async () => {
+    const view = render(
+      <FriendSearchScreen
+        navigation={navigation}
+        route={{ params: { initialQuery: '林'.repeat(200) } }}
+      />,
+    );
+    await settle();
+    expect(view.getByLabelText('搜尋同校成員').props.value).toBe('林'.repeat(128));
+    expect(search).toHaveBeenCalledWith('pu', '林'.repeat(128), 24);
+  });
+
+  test('the name is not carried over to another account', async () => {
+    search.mockResolvedValue([member('lin', '林同學')]);
+    const route = { params: { initialQuery: '林同學' } };
+    const view = render(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    expect(view.getByDisplayValue('林同學')).toBeTruthy();
+
+    mockUser = { uid: 'bob' };
+    search.mockClear();
+    view.rerender(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    expect(view.getByLabelText('搜尋同校成員').props.value).toBe('');
+    expect(view.queryByText('invite:lin')).toBeNull();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  test('the name is not carried over to another school', async () => {
+    search.mockResolvedValue([member('lin', '林同學')]);
+    const route = { params: { initialQuery: '林同學' } };
+    const view = render(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    expect(view.getByDisplayValue('林同學')).toBeTruthy();
+
+    mockSchoolId = 'nthu';
+    search.mockClear();
+    view.rerender(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    expect(view.getByLabelText('搜尋同校成員').props.value).toBe('');
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  test('a name brought in after switching school is used for the school it was brought into', async () => {
+    const view = render(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '林同學' } }} />,
+    );
+    await settle();
+    mockSchoolId = 'nthu';
+    search.mockClear();
+    view.rerender(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '陳同學' } }} />,
+    );
+    await settle();
+    expect(view.getByDisplayValue('陳同學')).toBeTruthy();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith('nthu', '陳同學', 24);
+  });
+
+  test('bringing the same name in again fills the box again after the user changed it', async () => {
+    const view = render(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '林同學' } }} />,
+    );
+    await settle();
+    await enter(view, '小陳');
+    expect(view.getByDisplayValue('小陳')).toBeTruthy();
+
+    // 再從學伴卡片點一次同一位同學：參數內容一樣，但是新的一次帶入。
+    view.rerender(
+      <FriendSearchScreen navigation={navigation} route={{ params: { initialQuery: '林同學' } }} />,
+    );
+    await settle();
+    expect(view.getByDisplayValue('林同學')).toBeTruthy();
+  });
+
+  test('re-rendering without a new navigation does not overwrite what the user typed', async () => {
+    const route = { params: { initialQuery: '林同學' } };
+    const view = render(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    await enter(view, '小陳');
+    view.rerender(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    expect(view.getByDisplayValue('小陳')).toBeTruthy();
+  });
+
+  test('the name waits for sign-in to be confirmed and is then applied', async () => {
+    mockAuthLoading = true;
+    const route = { params: { initialQuery: '林同學' } };
+    const view = render(<FriendSearchScreen navigation={navigation} route={route} />);
+    expect(view.getByText('正在確認登入狀態…')).toBeTruthy();
+    mockAuthLoading = false;
+    view.rerender(<FriendSearchScreen navigation={navigation} route={route} />);
+    await settle();
+    expect(view.getByDisplayValue('林同學')).toBeTruthy();
+    expect(search).toHaveBeenCalledWith('pu', '林同學', 24);
+  });
+});

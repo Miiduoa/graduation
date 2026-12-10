@@ -21,6 +21,11 @@ export const LEGACY_GLOBAL_STORAGE_KEYS = new Set([
   '@ai_course_advisor_preferences',
   '@ai_course_advisor_chat_history',
   'campus.streak.v1',
+  // 學伴舊版整台裝置共用的資料：讀書會已改為依帳號存放，其餘三項沒有程式再讀取。
+  '@study_buddy:groups',
+  '@study_buddy:my_profile',
+  '@study_buddy:reviews',
+  '@study_buddy:mock_profiles',
 ]);
 
 const LEGACY_SCOPED_PREFIXES = [

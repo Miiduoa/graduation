@@ -8,6 +8,7 @@ import {
   currentSemesterStartUtc,
   rocSchoolYear,
 } from '@campus/shared/src/campusAnnouncementQuality';
+import { resetGuideSession } from '@/features/guide/session';
 import { AssistantEnabledProvider } from './AssistantEnabledProvider';
 import { AppHeader } from './AppHeader';
 import {
@@ -160,6 +161,7 @@ beforeAll(async () => {
   // Their cold module transform should not consume a DOM query's wait window.
   await Promise.all([
     import('@/features/nuni/Assistant'),
+    import('@/features/guide/GuideConversation'),
     import('@/app/ai-assistant/LegacyAssistant'),
   ]);
 });
@@ -184,6 +186,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetGuideSession();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -550,14 +553,19 @@ it('carries a typed service search into the school assistant on Today without se
   expect(window.location.pathname + window.location.search).toBe('/?campus=pu');
 });
 
-it('leaves signed-out visitors with local shortcuts and makes no assistant requests', async () => {
+it('answers signed-out visitors from this device and public data without any assistant request', async () => {
   state.context = null;
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   render(entry());
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '我要查課表' } });
-  expect(screen.getByRole('link', { name: /課表/ })).toBeTruthy();
-  expect(screen.queryByRole('form', { name: '傳送問題' })).toBeNull();
+  const form = await screen.findByRole('form', { name: '傳送問題' });
+  fireEvent.change(within(form).getByRole('textbox', { name: '問校園助理' }), {
+    target: { value: '今天有什麼課' },
+  });
+  fireEvent.submit(form);
+  // No timetable is saved on this device, so the answer is the way to add one.
+  expect(await screen.findByRole('link', { name: '匯入我的課表' })).toBeTruthy();
+  expect(within(form).getByRole('textbox', { name: '問校園助理' })).toHaveProperty('value', '');
   expect(fetch).not.toHaveBeenCalled();
   expect(callCampusAssistant).not.toHaveBeenCalled();
 });
@@ -758,13 +766,13 @@ it.each(directoryStorageFailures)('closes the header panel on a service click wi
   }
 });
 
-it('keeps a guest Today assistant login in the selected campus and returns to the same disclosure', () => {
+it('keeps a guest Today assistant login in the selected campus and returns to the same disclosure', async () => {
   state.context = null;
   state.school = 'nthu';
   state.search = 'campus=nthu';
   window.history.replaceState({}, '', '/?campus=nthu');
   render(entry());
-  const link = screen.getByRole('link', { name: '登入後，接著詢問校園助理' });
+  const link = await screen.findByRole('link', { name: '登入帳號' });
   const login = new URL(link.getAttribute('href')!, window.location.origin);
   const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(destination.pathname).toBe('/');
@@ -772,6 +780,48 @@ it('keeps a guest Today assistant login in the selected campus and returns to th
   expect(destination.searchParams.get('campus')).toBe('nthu');
   expect(destination.hash).toBe('#today-voice-entry');
   expect(login.searchParams.get('schoolId')).toBe('nthu');
+});
+
+async function askAsGuest(question: string) {
+  state.context = null;
+  render(
+    <AssistantEnabledProvider enabled>
+      <TodayCampusEntry inlineDraft={{ text: question, setText: vi.fn() }} />
+    </AssistantEnabledProvider>,
+  );
+  fireEvent.submit(await screen.findByRole('form', { name: '傳送問題' }));
+  const turn = await screen.findByRole('article');
+  expect(within(turn).getByText(question)).toBeTruthy();
+  return turn;
+}
+
+it('answers a guest question from public campus data before asking them to sign in', async () => {
+  const turn = await askAsGuest('主顧樓405在哪');
+  expect(await within(turn).findByText('主顧樓')).toBeTruthy();
+  const map = within(turn).getByRole('link', { name: /^在地圖上看/ });
+  const destination = new URL(map.getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/map');
+  expect(destination.searchParams.get('schoolId')).toBe('pu');
+  // The room number reaches the map search with the building.
+  expect(destination.searchParams.get('query')).toBe('主顧樓405');
+  const login = screen.getByRole('link', { name: '登入帳號' });
+  expect(map.compareDocumentPosition(login) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    within(turn).getByText('主顧樓405在哪').compareDocumentPosition(map) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('shows a guest only the sign-in prompt when public data has no answer', async () => {
+  const turn = await askAsGuest('這週有哪些作業？');
+  expect(
+    await within(turn).findByText('作業、成績、通知這些個人資料，登入後才看得到。'),
+  ).toBeTruthy();
+  expect(within(turn).getByRole('link', { name: '登入後查看' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入帳號' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /^在地圖上看/ })).toBeNull();
+  expect(screen.queryByRole('region', { name: '下一班公車' })).toBeNull();
+  expect(within(turn).queryByText(/下一班|即時到站/)).toBeNull();
 });
 
 it('reopens the Today assistant from a login anchor without sending a question or starting the microphone', async () => {

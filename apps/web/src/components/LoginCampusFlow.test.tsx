@@ -45,7 +45,8 @@ vi.mock('@/lib/useLocationHash', () => ({ useLocationHash: () => navigation.hash
 vi.mock('./CampusServiceMenu', () => ({ CampusServiceMenu: () => null }));
 vi.mock('./SchoolSelector', () => ({ SchoolSelector: () => null }));
 vi.mock('./QuickCampusEntry', () => ({ QuickCampusEntry: () => null }));
-vi.mock('./NuniSignIn', () => ({
+vi.mock('./NuniSignIn', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./NuniSignIn')>()),
   NuniSignIn: ({ returnUrl }: { returnUrl: string }) => <div data-return-url={returnUrl}>Google 登入</div>,
 }));
 vi.mock('@/components/ui', async (importOriginal) => ({

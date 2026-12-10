@@ -207,6 +207,41 @@ it('makes other-source cleanup a safe no-op and rejects stale same-source ids', 
   expect(clearRevisionDraft(scope, active, { id: second.id })).toEqual({ ok: true, cleared: false });
 });
 
+it('keeps revision cleanup limited to source and id without accepting snapshot options', () => {
+  const draft = saved(), getter = vi.fn(() => draft.id);
+  const get = vi.spyOn(methods(), 'getItem'), remove = vi.spyOn(methods(), 'removeItem');
+  for (const match of [
+    { snapshot: draft },
+    { sourceKey: draft.source.key, snapshot: null },
+    Object.defineProperty({}, 'id', { enumerable: true, get: getter }),
+  ]) {
+    expect(clearRevisionDraft(scope, active, match as never)).toEqual({
+      ok: false, cleared: false, message: '修改草稿內容無法核對，請重新編輯。',
+    });
+  }
+  expect(getter).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  get.mockRestore();
+  expect(readRevisionDraft(scope, NOW).draft).toEqual(draft);
+});
+
+it('reports malformed storage during an empty edit as an unconfirmed cleanup', () => {
+  saved();
+  const key = onlyKey();
+  sessionStorage.setItem(key, '{broken');
+  expect(saveRevisionDraft(scope, source(), { instruction: '', protectedIndices: [] }, active, NOW)).toEqual({
+    ok: false, draft: null, message: '修改草稿尚未確認清除，請保留目前頁面並稍後再試。',
+  });
+  expect(sessionStorage.getItem(key)).toBe('{broken');
+});
+
+it('preserves the public validation message for malformed source arrays', () => {
+  for (const input of [new Array(1), Object.assign(cards(), { extra: true })]) {
+    expect(() => revisionDraftSource(input)).toThrow('修改草稿內容無法核對，請重新編輯。');
+  }
+});
+
 it.each([
   [], new Array(1), Array.from({ length: 17 }, (_, i) => ({ ...cards()[0], mutationId: 'id_' + i })),
   [cards()[0], cards()[0]], [{ ...cards()[0], tool: 'propose_food_order' }],

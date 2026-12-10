@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AssistantWorkspaceContext, type AssistantWorkspace } from '@/components/AssistantWorkspaceContext';
+import {
+  AssistantWorkspaceContext,
+  type AssistantWorkspace,
+} from '@/components/AssistantWorkspaceContext';
 import { AssistantThread } from './AssistantThread';
 
 vi.mock('@/components/VoiceDictationButton', () => ({ VoiceDictationButton: () => null }));
@@ -11,27 +14,54 @@ const ask = vi.fn();
 const first = { question: '原本的問題', reply: { answer: '原本的回答', steps: [], cards: [] } };
 const second = { question: '下一個問題', reply: { answer: '下一個回答', steps: [], cards: [] } };
 const props: ComponentProps<typeof AssistantThread> = {
-  inline: true, schoolId: 'pu', ready: true, fallback: false, consent: true,
-  onConsent: noop, question: '尚未送出的草稿', onQuestion: noop,
-  turns: [first], states: {}, pending: false, asking: false, onStopAsk: noop,
-  error: '', recoverableQuestion: '', onRecoverQuestion: noop,
-  onAsk: ask, onConfirm: noop, onCancel: noop,
+  inline: true,
+  schoolId: 'pu',
+  ready: true,
+  fallback: false,
+  consent: true,
+  onConsent: noop,
+  question: '尚未送出的草稿',
+  onQuestion: noop,
+  turns: [first],
+  states: {},
+  pending: false,
+  asking: false,
+  onStopAsk: noop,
+  error: '',
+  recoverableQuestion: '',
+  onRecoverQuestion: noop,
+  onAsk: ask,
+  onConfirm: noop,
+  onCancel: noop,
 };
 const context: AssistantWorkspace = {
-  open: true, hasStarted: true, paused: false, draft: '', setDraft: noop,
-  openWorkspace: noop, requestEntry: () => true, minimize: noop,
-  scopeKey: 'same-account-and-school', identityKey: 'same-identity',
+  open: true,
+  hasStarted: true,
+  paused: false,
+  draft: '',
+  setDraft: noop,
+  openWorkspace: noop,
+  requestEntry: () => true,
+  minimize: noop,
+  scopeKey: 'same-account-and-school',
+  identityKey: 'same-identity',
 };
-function Fixture({ presentation = 'workspace', turns = [first], pending = false }: {
+function Fixture({
+  presentation = 'workspace',
+  turns = [first],
+  pending = false,
+}: {
   presentation?: 'workspace' | 'companion';
   turns?: typeof props.turns;
   pending?: boolean;
 }) {
-  return <AssistantWorkspaceContext.Provider value={{ ...context, presentation }}>
-    <div data-assistant-scroll-root tabIndex={0} aria-label="助理工作內容">
-      <AssistantThread {...props} turns={turns} pending={pending} />
-    </div>
-  </AssistantWorkspaceContext.Provider>;
+  return (
+    <AssistantWorkspaceContext.Provider value={{ ...context, presentation }}>
+      <div data-assistant-scroll-root tabIndex={0} aria-label="助理工作內容">
+        <AssistantThread {...props} turns={turns} pending={pending} />
+      </div>
+    </AssistantWorkspaceContext.Provider>
+  );
 }
 function area(node: HTMLElement) {
   let height = 1600;
@@ -39,14 +69,30 @@ function area(node: HTMLElement) {
   Object.defineProperties(node, {
     clientHeight: { configurable: true, get: () => 400 },
     scrollHeight: { configurable: true, get: () => height },
-    scrollTop: { configurable: true, get: () => top,
-      set: (next: number) => { top = Math.max(0, Math.min(height - 400, next)); } },
+    scrollTop: {
+      configurable: true,
+      get: () => top,
+      set: (next: number) => {
+        top = Math.max(0, Math.min(height - 400, next));
+      },
+    },
   });
-  return { node, bottom: () => height - 400,
-    move(value: number) { node.scrollTop = value; fireEvent.scroll(node); },
-    grow() { height += 400; } };
+  return {
+    node,
+    bottom: () => height - 400,
+    move(value: number) {
+      node.scrollTop = value;
+      fireEvent.scroll(node);
+    },
+    grow() {
+      height += 400;
+    },
+  };
 }
-beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); ask.mockClear(); });
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  ask.mockClear();
+});
 afterEach(() => vi.restoreAllMocks());
 
 it('keeps the primary reading position while new replies arrive and jumps within the real workspace', () => {
@@ -103,20 +149,28 @@ it('changes only the scroll owner when the same conversation switches presentati
 
 it('offers editable examples in the primary empty state without sending on entry', () => {
   render(<Fixture turns={[]} />);
-  expect(screen.getByRole('heading', { name: '今天想完成什麼？' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '今天想處理什麼？' })).toBeTruthy();
   expect(screen.getByRole('checkbox').getAttribute('aria-describedby')).toBeTruthy();
   expect(screen.getByRole('log', { name: '對話紀錄' }).hasAttribute('tabindex')).toBe(false);
   expect(ask).not.toHaveBeenCalled();
 });
 
-
 it('offers a consent-free daily briefing once in the primary workspace without auto-sending', () => {
   const onQuestion = vi.fn();
-  render(<AssistantWorkspaceContext.Provider value={{ ...context, presentation: 'workspace' }}>
-    <div data-assistant-scroll-root>
-      <AssistantThread {...props} ready={false} consent={false} question="" onQuestion={onQuestion} turns={[]} />
-    </div>
-  </AssistantWorkspaceContext.Provider>);
+  render(
+    <AssistantWorkspaceContext.Provider value={{ ...context, presentation: 'workspace' }}>
+      <div data-assistant-scroll-root>
+        <AssistantThread
+          {...props}
+          ready={false}
+          consent={false}
+          question=""
+          onQuestion={onQuestion}
+          turns={[]}
+        />
+      </div>
+    </AssistantWorkspaceContext.Provider>,
+  );
   fireEvent.click(screen.getByRole('button', { name: '整理今天的工作' }));
   expect(onQuestion).toHaveBeenCalledExactlyOnceWith('整理今天的工作');
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);

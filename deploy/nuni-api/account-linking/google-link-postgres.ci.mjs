@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createGoogleLinkService } from "./google-link-service.mjs";
 import { registerGoogleLinkRoutes } from "./google-link-routes.mjs";
+import { campusLoginPostgresCases } from "./campus-login-postgres.cases.mjs";
 
 const url=process.env.GOOGLE_LINK_TEST_DATABASE_URL;
 const deps=process.env.GOOGLE_LINK_TEST_DEPS;
@@ -296,4 +297,6 @@ test("Google link candidate PostgreSQL and Fastify contract",{timeout:60000},asy
       assert.match(loggedOutStatus.headers["cache-control"],/no-store/u);
     }finally{await app.close();}
   });
+  await t.test("Campus entry on the existing canonical credential store", async campus =>
+    campusLoginPostgresCases(campus, { db, makeActor, closeActor, Fastify }));
 });

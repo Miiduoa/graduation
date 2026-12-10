@@ -199,18 +199,49 @@ it('conversations query includes UID, current school and DM type; snapshot cache
 });
 
 it.each([{ schoolId: 'other' }, { memberIds: ['mallory', 'bob'] }])(
-  'rejects invalid conversation rows instead of leaking another scope: %j',
-  (patch) => {
+  'leaves out invalid conversation rows instead of leaking another scope: %j',
+  async (patch) => {
     const receive = vi.fn();
     const fail = vi.fn();
     watchPrivateConversations(session, receive, fail);
     listener('conversations').receive(
       querySnapshot([document('conversation-1', conversation(patch))]),
     );
-    expect(receive).not.toHaveBeenCalled();
-    expect(fail).toHaveBeenCalledWith('permission');
+    await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
+    // Nothing from the out-of-scope row is delivered or looked up.
+    expect(receive).toHaveBeenCalledWith([]);
+    expect(getDocFromServer).not.toHaveBeenCalled();
+    expect(fail).not.toHaveBeenCalled();
   },
 );
+
+it('one malformed row does not hide the valid conversations around it', async () => {
+  const receive = vi.fn();
+  const fail = vi.fn();
+  watchPrivateConversations(session, receive, fail);
+  listener('conversations').receive(
+    querySnapshot([
+      document('newest-valid', conversation({ memberIds: ['alice', 'carol'], lastMessageText: '較新' })),
+      document('three-members', conversation({ memberIds: ['alice', 'mallory', 'x'] })),
+      document('repeated-member', conversation({ memberIds: ['alice', 'alice'] })),
+      document('blank-member', conversation({ memberIds: ['alice', ''] })),
+      document('not-a-list', conversation({ memberIds: { alice: true, mallory: true } })),
+      document('older-valid', conversation({ lastMessageText: '較舊' })),
+    ]),
+  );
+  await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
+  const rows = receive.mock.calls[0][0];
+  expect(rows.map((row: { id: string }) => row.id)).toEqual(['newest-valid', 'older-valid']);
+  expect(rows.map((row: { peerUid: string }) => row.peerUid)).toEqual(['carol', 'bob']);
+  expect(rows.map((row: { preview: string }) => row.preview)).toEqual(['較新', '較舊']);
+  // Only the peers of the valid rows are looked up; a left-out row names nobody.
+  expect(
+    vi.mocked(getDocFromServer).mock.calls.map(([reference]) => (reference as { path: string }).path),
+  ).toEqual(['schools/pu/directory/carol', 'schools/pu/directory/bob']);
+  expect(fail).not.toHaveBeenCalled();
+  // The public callback keeps its one-argument shape.
+  expect(receive.mock.calls[0]).toHaveLength(1);
+});
 
 it('a revoked conversation clears the child subscription before more messages can be delivered', () => {
   const receive = vi.fn();
@@ -655,6 +686,16 @@ it('opens the notification campus library service without substituting a raw pay
   ).toEqual({ href: '/library?campus=pu&schoolId=pu', label: '查看本校借閱服務' });
 });
 
+it('opens the exact campus loan and keeps an invalid loan or missing school out of the URL', () => {
+  const data = { schoolId: 'tw-pu', loanId: 'loan 1', url: '/forged' };
+  expect(notificationDestination({ ...notice, type: 'library_due', data })).toEqual({
+    href: '/library?campus=tw-pu&schoolId=tw-pu&loanId=loan+1', label: '查看這筆站內借閱',
+  });
+  for (const invalid of [{ ...data, schoolId: '' }, { ...data, loanId: 'nested/id' }]) {
+    expect(notificationDestination({ ...notice, type: 'library_due', data: invalid })).toBeNull();
+  }
+});
+
 it.each(['unknown', 'system', 'group_invite'])(
   'does not offer a circular task action for unsupported %s notifications',
   (type) => {
@@ -948,6 +989,33 @@ it('never turns a denied inbox query or mismatched peer into an empty new conver
     document(prepared.conversationId, conversation({ memberIds: ['alice', 'mallory'] })),
   ]));
   await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(2));
+  expect(receive).not.toHaveBeenCalled();
+  expect(onSnapshot).toHaveBeenCalledTimes(1);
+});
+
+it('a malformed row elsewhere in the inbox does not block starting a new conversation', async () => {
+  const receive = vi.fn();
+  const fail = vi.fn();
+  watchNewPrivateConversation(session, prepared, receive, fail);
+  listener('conversations').receive(querySnapshot([
+    document('three-members', conversation({ memberIds: ['alice', 'mallory', 'x'] })),
+  ]));
+  await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
+  expect(receive).toHaveBeenCalledWith(expect.objectContaining({
+    exists: false,
+    conversation: expect.objectContaining({ id: prepared.conversationId, peerUid: 'bob' }),
+  }));
+  expect(fail).not.toHaveBeenCalled();
+});
+
+it('never presents a malformed row stored at the pair ID as an empty new conversation', async () => {
+  const receive = vi.fn();
+  const fail = vi.fn();
+  watchNewPrivateConversation(session, prepared, receive, fail);
+  listener('conversations').receive(querySnapshot([
+    document(prepared.conversationId, conversation({ memberIds: ['alice', 'bob', 'mallory'] })),
+  ]));
+  await vi.waitFor(() => expect(fail).toHaveBeenCalledWith('permission'));
   expect(receive).not.toHaveBeenCalled();
   expect(onSnapshot).toHaveBeenCalledTimes(1);
 });
