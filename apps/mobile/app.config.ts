@@ -459,6 +459,7 @@ export default ({ config, projectRoot = __dirname }: any) => {
       enableUniversalDevAccounts,
       allowLocalMockAuth,
       /** 僅在 `EXPO_PUBLIC_TRONCLASS_DATA_ENABLED=true` 時對 TronClass 發網路請求；未設定或非 true 則關閉，學校連線預設關閉。 */
+      tronClassWorkspaceEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, isProduction),
       tronClassDataEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
       assignmentFileSubmit: parseBoolean(
         process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED,

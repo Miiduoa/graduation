@@ -5,6 +5,10 @@ import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { createTronClassBindingService, TRONCLASS_BINDING_TTL_MS, type TronClassBindingStore } from './tronClassBinding';
 import { createTronClassRetentionWorker, TRONCLASS_RETENTION_BATCH_SIZE, type TronClassRetentionStore } from './tronClassRetention';
+import {
+  CAMPUS_LOGIN_HANDOFF_COLLECTION, CAMPUS_LOGIN_HANDOFF_TTL_MS, createCampusLoginHandoffStore,
+} from './campusLoginHandoff';
+import type { RateLimitFirestore } from './loginRateLimit';
 
 vi.mock('./tronClassRetentionScheduler', () => ({ isTronClassRetentionSchedulerReady: () => true, waitForTronClassRetentionFirstSweep: async () => undefined }));
 vi.mock('./tronClassPlatformClosureScheduler', () => ({
@@ -24,6 +28,8 @@ const BINDINGS = '_tronClassBindings';
 const QUOTAS = '_tronClassLoginAttempts';
 const OPERATIONS = '_tronClassSubmissionOperations';
 const LOCKS = '_tronClassSubmissionLocks';
+const HANDOFFS = CAMPUS_LOGIN_HANDOFF_COLLECTION;
+const handoffId = (value: string) => createHash('sha256').update(value).digest('hex');
 const bindingPath = `${BINDINGS}/${createHash('sha256').update(OWNER).digest('hex')}`;
 const expired = new Date(NOW - 1);
 const quota = () => ({ scope: 'account', timestamps: [NOW - 3600_000], purgeAt: expired });
@@ -220,4 +226,69 @@ describe.skipIf(!localEmulator)('bounded TronClass retention with real Firestore
     expect(results.reduce((total, result) => total + result.deleted, 0)).toBe(1);
     expect(await read(`${OPERATIONS}/concurrent`)).toBeUndefined();
   }, 20_000);
+
+  it('deletes expired state and browser documents while preserving live and malformed handoff expiries', async () => {
+    const removable: Array<[string, Record<string, unknown>]> = [
+      [`${HANDOFFS}/${handoffId('expired-state')}`, {
+        sessionHash: handoffId('staged-session'), browserHash: handoffId('browser'), consumed: false, expiresAt: expired,
+      }],
+      [`${HANDOFFS}/${handoffId('consumed-state')}`, {
+        sessionHash: handoffId('delivered-session'), browserHash: handoffId('browser'), consumed: true, expiresAt: new Date(NOW),
+      }],
+      [`${HANDOFFS}/browser_${handoffId('expired-browser')}`, {
+        stateHash: handoffId('old-state'), issuedAt: NOW - 180_001, delivered: false, expiresAt: expired,
+      }],
+      [`${HANDOFFS}/browser_${handoffId('delivered-browser')}`, {
+        stateHash: handoffId('delivered-state'), issuedAt: NOW - 60_001, delivered: true, expiresAt: expired,
+      }],
+    ];
+    const retained: Array<[string, Record<string, unknown>]> = [
+      [`${HANDOFFS}/${handoffId('future-state')}`, { expiresAt: new Date(NOW + 1), consumed: false }],
+      [`${HANDOFFS}/browser_${handoffId('future-browser')}`, { expiresAt: new Date(NOW + 180_000), delivered: false }],
+      [`${HANDOFFS}/${handoffId('missing-expiry')}`, { purgeAt: expired, consumed: false }],
+      [`${HANDOFFS}/${handoffId('negative-expiry')}`, { expiresAt: new Date(-1), consumed: false }],
+      [`${HANDOFFS}/${handoffId('string-expiry')}`, { expiresAt: '2030-01-01T00:00:00.000Z', consumed: false }],
+      [`${LOCKS}/handoff-unrelated`, { state: 'unknown', expiresAt: expired, purgeAt: expired }],
+    ];
+    await seed([...removable, ...retained]);
+    const before = await Promise.all(retained.map(([path]) => read(path)));
+    expect((await worker()()).deleted).toBe(removable.length);
+    for (const [path] of removable) expect(await read(path)).toBeUndefined();
+    expect(await Promise.all(retained.map(([path]) => read(path)))).toEqual(before);
+  }, 20_000);
+
+  it('preserves a newer browser intent written by the real handoff store after an expired query snapshot', async () => {
+    const flow = 'synthetic-shared-browser-flow';
+    const store = createCampusLoginHandoffStore(otherDb as unknown as RateLimitFirestore);
+    await store.begin(flow, 'synthetic-old-state', NOW - 180_001);
+    const path = `${HANDOFFS}/browser_${handoffId(flow)}`;
+    const paused = pauseQuery(db, HANDOFFS);
+    const pending = worker(paused.db)();
+    await paused.entered;
+
+    await store.begin(flow, 'synthetic-new-state', NOW);
+    const before = await read(path);
+    paused.resume();
+    expect(await pending).toEqual({ scanned: 1, deleted: 0, skipped: false });
+    expect(await read(path)).toEqual(before);
+    // Cleanup must leave the real new generation usable through one-time delivery.
+    await store.create('synthetic-new-state', 'synthetic-new-session', NOW + CAMPUS_LOGIN_HANDOFF_TTL_MS, flow);
+    await store.consume('synthetic-new-state', 'synthetic-new-session', NOW, flow);
+    await store.claimDelivery(flow, 'synthetic-new-state', NOW);
+    expect((await read(path))?.delivered).toBe(true);
+  }, 20_000);
+
+  it('uses a bounded handoff page and advances past invalid expiry records in the real query', async () => {
+    const protectedRows: Array<[string, Record<string, unknown>]> = [];
+    for (let index = 0; index < TRONCLASS_RETENTION_BATCH_SIZE; index += 1) {
+      protectedRows.push([`${HANDOFFS}/${handoffId(`invalid-expiry-${index}`)}`, { expiresAt: new Date(-1) }]);
+    }
+    const safe = `${HANDOFFS}/${handoffId('safe-expired-handoff')}`;
+    await seed([...protectedRows, [safe, { expiresAt: expired }]]);
+    const run = worker();
+    expect(await run()).toEqual({ scanned: TRONCLASS_RETENTION_BATCH_SIZE, deleted: 0, skipped: false });
+    expect(await run()).toEqual({ scanned: 1, deleted: 1, skipped: false });
+    expect(await read(safe)).toBeUndefined();
+    expect((await db.collection(HANDOFFS).get()).size).toBe(TRONCLASS_RETENTION_BATCH_SIZE);
+  }, 30_000);
 });

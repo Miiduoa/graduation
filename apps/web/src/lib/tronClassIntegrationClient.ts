@@ -203,6 +203,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isText(item.code) &&
           isArrayOf(item.teachers, isText, 100) &&
           isNullableText(item.semester) &&
+          (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isText(item.status) &&
           isText(item.href),
         1000,
@@ -472,8 +473,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
     courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
-    sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
-      request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+    sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false) =>
+      request<TronClassSnapshot>('sync', { courseId, revision, ...(overviewContents ? { overviewContents: true } : {}) }, signal),
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

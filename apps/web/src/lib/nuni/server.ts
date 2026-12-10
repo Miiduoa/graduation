@@ -29,6 +29,7 @@ export type PlatformSession = {
   sessionHandle: string;
   expiresAt: number;
   pendingLogout?: true;
+  courseworkRevision?: string;
   /** Legacy cookie field; ignored on read and removed on update. */
   restrictedServices?: { social?: true; cloudAi?: true };
 };
@@ -166,6 +167,8 @@ export function readSession(request: NextRequest): PlatformSession | null {
   return {
     sessionHandle: value.sessionHandle,
     expiresAt: value.expiresAt,
+    ...(typeof value.courseworkRevision === 'string' && /^[a-f0-9]{32}$/.test(value.courseworkRevision)
+      ? { courseworkRevision: value.courseworkRevision } : {}),
     ...(value.pendingLogout === true ? { pendingLogout: true } : {}),
   };
 }

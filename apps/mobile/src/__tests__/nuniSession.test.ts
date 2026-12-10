@@ -316,6 +316,19 @@ it('aborts and rejects a read whose result arrives after logout', async () => {
   late.resolve({ workspaces: [] });
   await result;
 });
+it('restores the school login revision only after verifying its platform account', async () => {
+  const { controller, credential } = setup();
+  const login = jest.spyOn(nuniClient, 'nativeCampusLogin').mockResolvedValue({
+    sessionHandle: handle, platformAccountId: account, expiresInSeconds: 3600, campusLogin: true, courseworkRevision: 'a'.repeat(32),
+  });
+  try {
+    await controller.refresh();
+    await controller.signInCampus('fixture', 'fixture');
+    await controller.refresh();
+    expect(controller.state.session).toMatchObject({ platformAccountId: account, campusLogin: true, courseworkRevision: 'a'.repeat(32) });
+    expect(credential).not.toHaveBeenCalled();
+  } finally { login.mockRestore(); }
+});
 it('uses the same consumer transaction as Web, verifies current session, and stores no cached principal role', async () => {
   const { controller, request, credential, persisted } = setup();
   await controller.refresh();

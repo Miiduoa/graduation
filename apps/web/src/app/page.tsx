@@ -270,6 +270,7 @@ export default function HomePage() {
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework
                 session={platformSession}
+                loginRevision={platformSession.courseworkRevision}
                 schoolId={schoolCourseworkCampusId}
                 onSessionInvalidated={() => void refreshSession()}
               />

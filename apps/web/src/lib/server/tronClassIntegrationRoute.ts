@@ -181,10 +181,14 @@ export async function handleTronClassIntegration(
           result = await bindings.disconnect(actor.ownerKey, expectedRevision(input.expectedRevision));
           break;
         case 'sync':
-          only(input, ['action', 'courseId', 'revision']);
+          only(input, ['action', 'courseId', 'revision', 'overviewContents']);
+          if (input.overviewContents !== undefined &&
+              (input.overviewContents !== true || input.courseId !== undefined || !input.revision))
+            throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
           if (!dependencies.rateLimit) syncLimiter.check(actor.ownerKey);
           result = await (dependencies.read ?? createTronClassIntegrationReader({ bindings }))(actor.ownerKey,
-            { ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
+            { ...(input.overviewContents === true ? { overviewContents: true } : {}),
+              ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
               ...(input.courseId === undefined && input.revision === undefined ? {} : { revision: revision(input.revision) }) }, request.signal);
           break;
         case 'courses':

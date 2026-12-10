@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { TronClassScheduleList } from '@/components/timetable/TronClassScheduleList';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import {
   createTronClassClient,
@@ -134,10 +135,10 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
                 <p>
                   {platform?.pendingLogout
                     ? '請先完成登出，再登入要連接課程的帳號。'
-                    : platform?.error || '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
+                    : platform?.error || '登入後即可查看自己的課程、作業、公告與教材。'}
                 </p>
                 <div className={styles.actions}>
-                  <Link className="btn primary" href="/classroom/login?returnUrl=%2Ftronclass">
+                  <Link className="btn primary" href="/login?campus=pu&returnUrl=%2Ftronclass">
                     登入 nuni
                   </Link>
                   {platform?.error && (
@@ -658,6 +659,8 @@ function ConnectedWorkspace({
   onDiscardDraft: (courseId: number, homeworkId: number) => void;
   onDraftChange: (draft: TronClassLocalDraft | null, courseId: number, homeworkId: number) => void;
 }) {
+  const loginRevision = useOptionalNuniSession()?.session?.courseworkRevision;
+  const campusOverview = loginRevision === revision && snapshotScope.kind === 'platform';
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
     readTronClassSnapshot(snapshotScope, connection));
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
@@ -702,8 +705,9 @@ function ConnectedWorkspace({
     setSyncError('');
     setDirectoryNotice('');
     if (replace) setSnapshot(null);
+    const fullOverview = campusOverview && scope === 'all';
     try {
-      let value = await client.sync(scope === 'all' ? undefined : Number(scope), controller.signal, courseIndex?.revision ?? snapshot?.revision ?? revision);
+      let value = await client.sync(scope === 'all' ? undefined : Number(scope), controller.signal, courseIndex?.revision ?? snapshot?.revision ?? revision, fullOverview);
       if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
       if (value.revision !== revision) {
         invalidateTronClassSnapshot(snapshotScope);
@@ -716,7 +720,8 @@ function ConnectedWorkspace({
         // A backend cache or another mounted reader may finish out of order.
         // Keep this page on the same newest display version as the other views.
         const remembered = readTronClassSnapshot(snapshotScope, connection);
-        if (remembered && Date.parse(remembered.fetchedAt) >= Date.parse(value.fetchedAt)) value = remembered;
+        if (remembered && (Date.parse(remembered.fetchedAt) > Date.parse(value.fetchedAt) ||
+          (!fullOverview && remembered.fetchedAt === value.fetchedAt))) value = remembered;
         else publishTronClassSnapshot(snapshotScope, revision, value, 'all');
       } else invalidateTronClassSnapshot(snapshotScope);
       setSnapshot(value);
@@ -740,7 +745,11 @@ function ConnectedWorkspace({
         setSelected(null);
         setSelectedDraft(undefined);
         currentConnectionChanged.current(reason);
-      } else setSyncError(tronClassErrorMessage(reason));
+      } else {
+        setSyncError(tronClassErrorMessage(reason));
+        // A slow private feed must not leave the timetable waiting for another click.
+        if (fullOverview && !courseIndex && !snapshot) void loadCourseIndex();
+      }
     } finally {
       if (alive.current && request === generation.current) setLoading(false);
     }
@@ -812,7 +821,8 @@ function ConnectedWorkspace({
   useEffect(() => {
     alive.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a verified binding starts a course directory read
-    void loadCourseIndex();
+    if (campusOverview) void sync('all');
+    else void loadCourseIndex();
     return () => {
       alive.current = false;
       syncController.current?.abort();
@@ -820,7 +830,7 @@ function ConnectedWorkspace({
     };
     // The enclosing key is the verified account/binding revision.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, revision]);
+  }, [client, revision, campusOverview]);
 
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -902,6 +912,9 @@ function ConnectedWorkspace({
 
   return (
     <>
+      {campusOverview && courses.length > 0 && <section className={styles.panel} aria-label="TronClass 課表">
+        <h2>TronClass 課表</h2><TronClassScheduleList courses={courses} />
+      </section>}
       <section className={styles.panel} aria-labelledby="tronclass-courses-heading">
         <div className={styles.heading}>
           <div>
@@ -1075,7 +1088,7 @@ function ConnectedWorkspace({
               </ul>
             </div>}
             {(course !== 'all' || snapshot) && <div className={styles.tabs} role="group" aria-label="課程資料類型">
-              {(course === 'all' ? ['homework'] as const : ['homework', 'announcements', 'materials'] as const).map((value) => (
+              {(course === 'all' && !campusOverview ? ['homework'] as const : ['homework', 'announcements', 'materials'] as const).map((value) => (
                 <button
                   key={value}
                   className={tab === value ? styles.tabActive : ''}
@@ -1086,7 +1099,7 @@ function ConnectedWorkspace({
                 </button>
               ))}
             </div>}
-            {course === 'all' && snapshot && <p className={styles.sortHint}>公告與教材請進入個別課程查看。</p>}
+            {!campusOverview && course === 'all' && snapshot && <p className={styles.sortHint}>公告與教材請進入個別課程查看。</p>}
           </>
         )}
         {snapshot && (
@@ -1103,7 +1116,7 @@ function ConnectedWorkspace({
               </div>
               <p className={styles.sortHint}>待繳交優先，已過截止的作業另外標示；是否仍可補交，請開啟作業確認。</p>
             </>}
-            {course === 'all' && tab !== 'homework' ? (
+            {!campusOverview && course === 'all' && tab !== 'homework' ? (
               <p className={styles.empty}>
                 請先選擇一門課程，查看該課程的{tab === 'announcements' ? '公告' : '教材'}。
               </p>
@@ -1155,7 +1168,7 @@ function ConnectedWorkspace({
                 ))}
               </ul>
             )}
-            {course !== 'all' && tab === 'announcements' && (
+            {(campusOverview || course !== 'all') && tab === 'announcements' && (
               <ul className={styles.list}>
                 {announcements.map((item) => (
                   <li key={`${item.courseId}:${item.id}`}>
@@ -1172,7 +1185,7 @@ function ConnectedWorkspace({
                 ))}
               </ul>
             )}
-            {course !== 'all' && tab === 'materials' && (
+            {(campusOverview || course !== 'all') && tab === 'materials' && (
               <ul className={styles.list}>
                 {materials.map((item) => (
                   <li key={`${item.courseId}:${item.id}`}>

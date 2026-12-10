@@ -185,7 +185,7 @@ export default function LoginLandingScreen() {
   const catalogTronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
-  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
   // Only a settled guest gets the "sign in to nuni first" wording; recovery states keep theirs.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   // The school's course destination sits with the account actions; a second one waits under 更多入口.
@@ -316,11 +316,11 @@ export default function LoginLandingScreen() {
               collapsable={false}
               accessible
               accessibilityRole="header"
-              accessibilityLabel={ACCOUNT_TERMS.platformAccount}
+              accessibilityLabel={hasWorkspace && guest ? '靜宜校園帳號' : ACCOUNT_TERMS.platformAccount}
               accessibilityHint={platformReady ? undefined : ACCOUNT_TERMS.platformAccountHint}
             >
               <Text accessible={false} style={s.groupLabel}>
-                {ACCOUNT_TERMS.platformAccount}
+                {hasWorkspace && guest ? '靜宜校園帳號' : ACCOUNT_TERMS.platformAccount}
               </Text>
             </View>
             {auth.pendingLogout || auth.error ? (
@@ -335,16 +335,16 @@ export default function LoginLandingScreen() {
             <ActionPressable
               testID="login-start"
               accessibilityRole="button"
-              accessibilityLabel={accountActionLabel}
+              accessibilityLabel={hasWorkspace && guest ? '使用 TronClass 登入' : accountActionLabel}
               style={({ pressed }) => [s.primaryButton, pressed && s.primaryPressed]}
               onPress={() =>
                 platformReady
                   ? safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })
-                  : safeNavigate(navigation, 'NuniWorkspace')
+                  : hasWorkspace && guest ? safeNavigate(navigation, 'TronClassWorkspace') : safeNavigate(navigation, 'NuniWorkspace')
               }
             >
               <Text accessible={false} style={s.primaryButtonText}>
-                {accountActionLabel}
+                {hasWorkspace && guest ? '使用 TronClass 登入' : accountActionLabel}
               </Text>
             </ActionPressable>
             {platformReady ? (

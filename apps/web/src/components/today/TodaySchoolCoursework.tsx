@@ -19,16 +19,16 @@ function formatDate(value: string) {
   return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '時間待確認';
 }
 /** Platform bindings are independent of Firebase school sessions. Never fall back between them. */
-export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated }: Props) {
+export function TodaySchoolCoursework({ session, schoolId, paused, loginRevision, onSessionInvalidated }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
-    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
+    loginRevision={loginRevision} accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
 }
 
-function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
-  accountId: string; context: string; onSessionInvalidated?: () => void;
+function ScopedCoursework({ accountId, context, loginRevision, onSessionInvalidated }: {
+  accountId: string; context: string; loginRevision?: string; onSessionInvalidated?: () => void;
 }) {
-  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated });
+  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', loginRevision, onSessionInvalidated });
   const busy = view.phase === 'checking' || view.phase === 'reading';
   return (
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
@@ -51,7 +51,7 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
           <button className={styles.button} type="button" disabled={busy} onClick={() => void load(true)}>
             {view.phase === 'reading' ? '正在讀取校方待辦…' : view.snapshot ? '重新讀取校方待辦' : '讀取校方待辦'}
           </button>
-          {!view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
+          {!busy && !view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
         </div>
       ) : null}
       {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} />}

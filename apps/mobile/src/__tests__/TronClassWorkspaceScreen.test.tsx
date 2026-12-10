@@ -40,7 +40,7 @@ const mockRefresh = jest.fn(async () => undefined);
 const mockLogout = jest.fn(async () => undefined);
 const mockDocument = jest.fn();
 let mockAuth: {
-  session: { platformAccountId: string; context: string } | null;
+  session: { platformAccountId: string; context: string; courseworkRevision?: string } | null;
   loading: boolean;
   error: string;
   pendingLogout: boolean;
@@ -434,6 +434,14 @@ it.each(['platform', 'firebase'] as const)('identifies the account that will own
   }
 });
 
+it('loads the overview automatically for the revision verified at campus login', async () => {
+  mockAuth.session = { platformAccountId: accountA, context: 'context-a', courseworkRevision: connection.revision! };
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByRole('button', { name: homework.title });
+  expect(mockBffRequest.mock.calls.some(([, , input]) => input.action === 'sync' &&
+    input.revision === connection.revision && input.overviewContents === true)).toBe(true);
+  expect(view.getByRole('button', { name: '公告' })).toBeTruthy();
+});
 it('opens and refreshes only the course list until the student requests an assignment overview', async () => {
   const view = render(<TronClassWorkspaceScreen />);
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });

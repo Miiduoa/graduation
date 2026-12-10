@@ -8,6 +8,7 @@ import {
 } from '@campus/shared/src/nuni';
 import {
   NUNI_HANDLE,
+  nativeCampusLogin,
   nuniBffFilePut,
   nuniBffRequest,
   parseNuniLoginSession,
@@ -23,7 +24,8 @@ import {
   type NativeTronClassDownloadedFile,
 } from './tronClassNativeDownload';
 
-export type NativeNuniSession = NuniPrincipal & { context: string; expiresAt: number };
+type CampusEntry = { campusLogin?: true; courseworkRevision?: string | null };
+export type NativeNuniSession = NuniPrincipal & CampusEntry & { context: string; expiresAt: number };
 export type NativeNuniState = {
   /** Changes only after a successful interactive sign-in. */
   signInGeneration?: number;
@@ -32,7 +34,7 @@ export type NativeNuniState = {
   error: string;
   pendingLogout: boolean;
 };
-type StoredSession = {
+type StoredSession = CampusEntry & {
   sessionHandle: string;
   platformAccountId: string;
   expiresAt: number;
@@ -310,6 +312,7 @@ export class NuniSessionController {
       this.update({
         session: {
           ...principal,
+          ...(this.record.campusLogin ? { campusLogin: true, courseworkRevision: this.record.courseworkRevision } : {}),
           context: live?.context ?? `native-${this.now()}-${run}`,
           expiresAt: this.record.expiresAt,
         },
@@ -357,7 +360,37 @@ export class NuniSessionController {
         });
     }
   };
-  signIn = async (): Promise<'signed-in' | 'cancelled'> => {
+  signIn = () => this.establishSession(async run => {
+    const startedAt = this.now();
+    const tx = parseNuniLoginTransaction(
+      await this.call('login-transactions', undefined, { kind: 'google-consumer' }),
+    );
+    if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
+    const idToken = await this.deps.credential(tx.clientId, tx.nonce);
+    if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
+    if (this.now() - startedAt >= tx.expiresInSeconds * 1000)
+      throw new NuniError(401, 'LOGIN_EXPIRED');
+    return parseNuniLoginSession(
+      await this.call('sessions', undefined, {
+        kind: 'google-consumer',
+        transactionId: tx.transactionId,
+        nonce: tx.nonce,
+        idToken,
+      }),
+    );
+  });
+
+  signInCampus = (account: string, password: string) => this.establishSession(async () => {
+    const controller = new AbortController();
+    this.controllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 70_000);
+    try { return await nativeCampusLogin(account, password, controller.signal); }
+    finally { clearTimeout(timeout); this.controllers.delete(controller); }
+  });
+
+  private establishSession = async (issue: (run: number) => Promise<CampusEntry & {
+    sessionHandle: string; platformAccountId: string; expiresInSeconds: number;
+  }>): Promise<'signed-in' | 'cancelled'> => {
     if (this.disposed || this.signingIn || this.loggingOut || this.state.loading || this.credentialCleanups)
       throw new NuniError(409, 'SIGN_IN_BUSY');
     if (this.record || this.state.pendingLogout) throw new NuniError(409, 'SIGN_OUT_REQUIRED');
@@ -367,30 +400,15 @@ export class NuniSessionController {
     let issued: StoredSession | null = null;
     this.update({ session: null, loading: true, error: '', pendingLogout: false });
     try {
-      const startedAt = this.now();
-      const tx = parseNuniLoginTransaction(
-        await this.call('login-transactions', undefined, { kind: 'google-consumer' }),
-      );
-      if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
-      const idToken = await this.deps.credential(tx.clientId, tx.nonce);
-      if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
-      if (this.now() - startedAt >= tx.expiresInSeconds * 1000)
-        throw new NuniError(401, 'LOGIN_EXPIRED');
-      const result = parseNuniLoginSession(
-        await this.call('sessions', undefined, {
-          kind: 'google-consumer',
-          transactionId: tx.transactionId,
-          nonce: tx.nonce,
-          idToken,
-        }),
-      );
+      const result = await issue(run);
       issued = {
+        ...(result.campusLogin ? { campusLogin: true, courseworkRevision: result.courseworkRevision } : {}),
         sessionHandle: result.sessionHandle,
         platformAccountId: result.platformAccountId,
         expiresAt: this.now() + result.expiresInSeconds * 1000,
         pendingLogout: false,
       };
-      // Platform Google stores sessionHandle only. No Firebase customToken or uid.
+      // Verify the issued platform handle before publishing the local session.
       if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
       const principal = parseNuniPrincipal(
         await this.call('sessions/current', issued.sessionHandle),
@@ -404,7 +422,8 @@ export class NuniSessionController {
       this.storageRead = true;
       this.localDraftsRevoked = false;
       this.update({
-        session: { ...principal, context: `native-${this.now()}-${run}`, expiresAt: this.record.expiresAt },
+        session: { ...principal, ...(issued.campusLogin ? { campusLogin: true, courseworkRevision: issued.courseworkRevision } : {}),
+          context: `native-${this.now()}-${run}`, expiresAt: this.record.expiresAt },
         signInGeneration: run,
         loading: false,
         error: '',

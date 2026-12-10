@@ -28,6 +28,17 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it('includes school schedules and private feeds for each course in a login overview', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週一 09:00–10:00' }, { ...course, id: 102 }] : []);
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.courses[0].schedule).toBe('週一 09:00–10:00');
+    expect(result.courses[1].schedule).toBeUndefined();
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort()).toEqual([101, 102]);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(4);
+  });
+
   describe('reads with an authorized Agent binding snapshot', () => {
     const owner = 'platform:pa_fixture';
     const replacement = { ...binding, revision: 'revision_9876543210', cookies: { session: 'replacement-fixture' } };

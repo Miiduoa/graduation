@@ -34,6 +34,7 @@ const { replace, signIn, state } = vi.hoisted(() => ({
     params: new URLSearchParams('returnUrl=%2Fgrades%3Ftab%3Dsemester'),
     user: { uid: 'one' } as { uid: string } | null,
     studentId: false,
+    campusAccountLogin: false,
     tronClassWorkspace: false,
     loading: false,
     optionsLoading: false,
@@ -125,6 +126,7 @@ vi.mock('@/lib/signInOptions', async (original) => ({
   useSignInOptions: (schoolId?: string | null, ready = true) => ({
     google: true,
     studentId: ready && state.studentId && schoolId !== 'ntu',
+    campusAccountLogin: state.campusAccountLogin,
     tronClassWorkspace: state.tronClassWorkspace,
     loading: state.optionsLoading || !ready,
     error: state.optionsError,
@@ -137,6 +139,7 @@ beforeEach(() => {
   state.params = new URLSearchParams('returnUrl=%2Fgrades%3Ftab%3Dsemester');
   state.user = { uid: 'one' };
   state.studentId = false;
+  state.campusAccountLogin = false;
   state.tronClassWorkspace = false;
   state.loading = false;
   state.optionsLoading = false;
@@ -1509,4 +1512,16 @@ it('keeps the development emulator fixture usable while actual PU student login 
     'S0000001', 'campus-test-1234', expect.any(AbortSignal), 'pu',
   ));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/tronclass'));
+});
+
+it('opens the campus-first flow with coursework as the default destination', () => {
+  state.params = new URLSearchParams();
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  const link = screen.getByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const url = new URL(link.getAttribute('href')!, 'https://nuni.tw');
+  expect(url.pathname).toBe('/auth/platform/campus');
+  expect(url.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu');
+  expect(screen.getByTestId('platform-sign-in').closest('details')?.open).toBe(false);
 });

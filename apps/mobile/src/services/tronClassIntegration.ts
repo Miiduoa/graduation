@@ -105,6 +105,7 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         text(row.code) &&
         array(row.teachers, text, 100) &&
         nullableText(row.semester) &&
+        (row.schedule === undefined || (typeof row.schedule === 'string' && row.schedule.length <= 500)) &&
         text(row.status) &&
         text(row.href),
       1000,
@@ -412,12 +413,12 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision })) ?? invalid(), expectedRevision);
     },
-    async sync(expectedRevision: string, courseId?: number) {
+    async sync(expectedRevision: string, courseId?: number, overviewContents = false) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }),
+          await request('sync', { ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }),
         ),
         expectedRevision,
       );

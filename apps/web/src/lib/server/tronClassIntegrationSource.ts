@@ -77,8 +77,12 @@ function parseCourses(raw: unknown): TronClassCourseSummary[] {
     if (!id || !name || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
     seen.add(id);
     const semester = record(row.semester);
+    const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
+      ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)
+      : '');
     const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
     return {
+      ...(schedule ? { schedule } : {}),
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
@@ -376,6 +380,7 @@ export function createTronClassCourseIndexReader(dependencies: TronClassReaderDe
 export type TronClassSnapshotReadOptions = {
   courseId?: number;
   revision?: string;
+  overviewContents?: boolean;
   requireCompleteCourses?: boolean;
   acceptCourseIndex?: (index: Pick<TronClassSnapshot, 'courses' | 'errors' | 'partial'>) => boolean;
   include?: {
@@ -431,6 +436,11 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         errors.push({ courseId: null, area: 'homework', message: `這次整理前 ${MAX_OVERVIEW_COURSES} 門課的作業；選擇個別課程可讀取該課完整清單。` });
       }
       const homework: TronClassHomeworkItem[] = [];
+      const contents: CourseContents = { announcements: [], materials: [], errors: [] };
+      if (options.overviewContents && courses.length > selected.length) {
+        for (const area of ['announcements', 'materials'] as const)
+          errors.push({ courseId: null, area, message: `本次顯示前 ${selected.length} 門課的公告與教材。` });
+      }
       if (include.homework) {
         let cursor = 0;
         let stopped = false;
@@ -441,21 +451,32 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               const result = await readHomework(source, binding.cookies, course, check, read);
               homework.push(...result.homework);
               errors.push(...result.errors);
+              if (options.overviewContents) {
+                const feed = await readContents(source, binding.cookies, course, check, read);
+                for (const area of ['announcements', 'materials'] as const) {
+                  const remaining = MAX_FEED_ITEMS - contents[area].length;
+                  if (feed[area].length > remaining)
+                    errors.push({ courseId: course.id, area, message: '此課程的部分項目請進入課程查看。' });
+                  if (area === 'announcements') contents.announcements.push(...feed.announcements.slice(0, remaining));
+                  else contents.materials.push(...feed.materials.slice(0, remaining));
+                }
+                errors.push(...feed.errors);
+              }
             }
           } catch (error) { stopped = true; throw error; }
         };
         await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
       }
-      const contents = (include.announcements || include.materials) && options.courseId
+      const courseContents = (include.announcements || include.materials) && options.courseId
         ? await readContents(source, binding.cookies, selected[0], check, read, {
           announcements: include.announcements, materials: include.materials,
         })
-        : { announcements: [], materials: [], errors: [] };
-      errors.push(...contents.errors);
+        : contents;
+      errors.push(...courseContents.errors);
       return {
         revision: binding.revision, fetchedAt: new Date(now()).toISOString(), courses,
         homework: homework.sort((a, b) => a.courseId - b.courseId || a.id - b.id),
-        announcements: contents.announcements, materials: contents.materials,
+        announcements: courseContents.announcements, materials: courseContents.materials,
         errors, partial: errors.length > 0,
       };
     }, signal, authorization, options.revision);

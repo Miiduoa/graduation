@@ -31,7 +31,7 @@ export interface SourceState {
 export interface ActiveSession {
   ownerKey: string | null;
   uid: string | null;
-  platformSession: { accountId: string; context: string } | null;
+  platformSession: { accountId: string; context: string; courseworkRevision?: string } | null;
   schoolId: string | null | undefined;
   schoolCourseworkCampusId: 'pu' | null;
   signedIn: boolean;
@@ -120,7 +120,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       uid,
       platformSession:
         context && accountId && !sessionLoading && !blocked && !nuni.error
-          ? { accountId, context }
+          ? { accountId, context, courseworkRevision: nuni.session?.courseworkRevision }
           : null,
       schoolId,
       schoolCourseworkCampusId,
@@ -149,6 +149,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       nuni.pendingLogout,
       nuni.session?.isPlatformOperator,
       nuni.session?.schoolRoles,
+      nuni.session?.courseworkRevision,
       schoolId,
       schoolCourseworkCampusId,
       rawSchoolRole,

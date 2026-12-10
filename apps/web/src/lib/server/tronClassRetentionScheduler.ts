@@ -54,7 +54,14 @@ export function startTronClassRetentionScheduler(
   const sweep = async () => {
     try {
       const result = await run();
-      if (!result.skipped) state.lastSuccessfulSweepAt = Date.now();
+      if (!result.skipped) {
+        // A completed bounded batch includes the campus handoff collection.
+        // Counts describe this batch, not an assertion that no backlog remains.
+        state.lastSuccessfulSweepAt = Date.now();
+        console.info('TronClass retention batch completed', {
+          scanned: result.scanned, deleted: result.deleted, retained: result.scanned - result.deleted,
+        });
+      }
     } catch {
       console.warn('TronClass retention failed');
     }

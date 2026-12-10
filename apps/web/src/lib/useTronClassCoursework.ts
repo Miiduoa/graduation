@@ -18,6 +18,7 @@ export type TronClassCourseworkOptions = {
   session: { accountId: string; context: string } | null;
   schoolId: string | null;
   paused?: boolean;
+  loginRevision?: string;
   onSessionInvalidated?: () => void;
 };
 
@@ -53,10 +54,9 @@ function checkedSnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
 
 /**
  * One read lifecycle for home and calendar. Only a freshly checked platform
- * binding can restore dated all-course data. External school reads remain an
- * explicit user action; this hook never grants submission or agent permissions.
+ * binding can restore dated all-course data. A campus login can automatically read its own binding revision; this hook never grants submission or agent permissions.
  */
-export function useTronClassCoursework({ session, schoolId, paused, onSessionInvalidated }: TronClassCourseworkOptions) {
+export function useTronClassCoursework({ session, schoolId, paused, loginRevision, onSessionInvalidated }: TronClassCourseworkOptions) {
   const accountId = session?.accountId ?? null;
   const context = session?.context ?? null;
   const enabled = !!accountId && !!context && schoolId === 'pu' && !paused;
@@ -108,7 +108,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     if (!client || !snapshotScope || activeScope.current !== snapshotScope || !mounted.current || request.current ||
       document.visibilityState === 'hidden') return;
     const previous = currentView.current;
-    const expectedRevision = read ? previous.connection?.revision : null;
+    let expectedRevision = read ? previous.connection?.revision : null;
     if (read && (!expectedRevision || previous.phase !== 'ready')) return;
     const controller = new AbortController();
     request.current = controller;
@@ -140,6 +140,10 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       const remembered = readTronClassSnapshot(snapshotScope, connection);
       const verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
       bindingVerified = true;
+      if (!read && !verifiedSnapshot && !changed && connection.revision === loginRevision) {
+        read = true;
+        expectedRevision = connection.revision;
+      }
       if (!read || changed || expectedRevision !== connection.revision) {
         publish({ ...initialView, phase: 'ready', connection, snapshot: verifiedSnapshot,
           message: changed ? '連接的學校帳號已變更，請確認帳號後重新讀取校方待辦。'
@@ -225,7 +229,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         }
       }
     }
-  }, [client, publish, snapshotScope]);
+  }, [client, loginRevision, publish, snapshotScope]);
 
   useEffect(() => {
     if (!snapshotScope) return;

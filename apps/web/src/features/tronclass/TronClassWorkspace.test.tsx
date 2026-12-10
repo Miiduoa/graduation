@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
     session: { platformAccountId: 'account-a', context: 'context-a' } as {
       platformAccountId: string;
       context: string;
+      courseworkRevision?: string;
     } | null,
     loading: false,
     error: '',
@@ -229,6 +230,16 @@ afterEach(() => {
 });
 
 describe('TronClass account isolation and course reads', () => {
+  it('opens timetable and coursework from the authenticated login revision without a read button', async () => {
+    state.platform.session = { platformAccountId: 'account-a', context: 'context-a', courseworkRevision: revision };
+    render(<TronClassWorkspace />);
+    await screen.findByRole('heading', { name: homework.title });
+    expect(screen.getByRole('region', { name: 'TronClass 課表' })).toBeTruthy();
+    expect(body(calls('sync')[0][1])).toMatchObject({ revision, overviewContents: true });
+    expect(calls('courses')).toHaveLength(0);
+    for (const name of ['公告', '教材']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  });
+
   it('allows another unlink after a failed disconnect rechecks the surviving connection', async () => {
     let disconnects = 0;
     fetchMock.mockImplementation((url, init) => {
@@ -421,7 +432,7 @@ describe('TronClass account isolation and course reads', () => {
   render(<TronClassWorkspace />);
   expect(screen.getByRole('heading', { name: '連接你的學校課程' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '登入 nuni' }).getAttribute('href')).toBe(
-    '/classroom/login?returnUrl=%2Ftronclass',
+    '/login?campus=pu&returnUrl=%2Ftronclass',
   );
   expect(fetchMock).not.toHaveBeenCalled();
 });

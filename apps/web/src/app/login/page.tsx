@@ -137,7 +137,7 @@ function LoginForm({
     : campusSearch;
   const href = (path: string) => campusServiceHref(path, navigationSearch);
   const importHref = href('/import');
-  const options = useSignInOptions(selectedSchoolId, schoolDirectoryReady, 'school');
+  const options = useSignInOptions(selectedSchoolId ?? 'pu', schoolDirectoryReady, 'school');
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
   const busyRef = useRef<'school' | 'platform' | null>(null);
@@ -188,6 +188,11 @@ function LoginForm({
     optionsLoading: options.loading,
     optionsError: Boolean(options.error),
   });
+  const campusLoginAvailable = (confirmedSchool?.id === 'pu' ||
+    (!selectedSchoolId && schoolDirectoryReady && !selection?.requestedUnavailable)) && options.campusAccountLogin &&
+    !schoolTask && !options.loading && !options.error && !platformAuth.loading &&
+    !platformAuth.error && !platformAuth.pendingLogout;
+  const campusReturn = generalEntry ? '/tronclass?campus=pu' : destination;
   let schoolHeading = '用學校帳號登入';
   if (puStudentPaused) schoolHeading = '靜宜教師登入';
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
@@ -348,7 +353,7 @@ function LoginForm({
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
-  const nuniWorkspaceLink = workspaceAvailable ? (
+  const nuniWorkspaceLink = workspaceAvailable && !campusLoginAvailable ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
       在 nuni 連接靜宜玩課雲
     </Link>
@@ -356,7 +361,7 @@ function LoginForm({
   const schoolPortals = officialLms ? (
     <div className={loginStyles.portal}>
       <p className={loginStyles.note}>
-        {workspaceAvailable
+        {campusLoginAvailable ? '登入後即可查看玩課雲課務。' : workspaceAvailable
           ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
           : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
       </p>
@@ -547,6 +552,7 @@ function LoginForm({
             ? `這個頁面要用學校帳號，${ACCOUNT_TERMS.platformAccount}無法代替。`
             : destination !== '/'
               ? '登入後會返回原本的頁面。'
+              : campusLoginAvailable ? '使用靜宜 TronClass 登入後，可綁定 Google 帳號。'
               : guestEntry
                 ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
                 : `不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 登入 ${ACCOUNT_TERMS.platformAccount}。`
@@ -578,7 +584,17 @@ function LoginForm({
           </section>
         )}
         <div className={loginStyles.methods}>
-          {platformSignIn}
+          {campusLoginAvailable && (
+            <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn })}`}>
+              {platformAuth.session ? '綁定靜宜 TronClass 帳號' : '使用靜宜 TronClass 登入'}
+            </Link>
+          )}
+          {campusLoginAvailable && !platformAuth.session ? (
+            <details className={loginStyles.disclosure}>
+              <summary>使用既有 nuni 帳號</summary>
+              {platformSignIn}
+            </details>
+          ) : platformSignIn}
           {schoolSignIn}
         </div>
         {courseEntry}

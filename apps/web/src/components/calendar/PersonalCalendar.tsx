@@ -425,6 +425,7 @@ function PersonalCalendarWorkspace({
   const refreshInvalidatedSession = useCallback(() => { void refreshSession?.(); }, [refreshSession]);
   const tronClass = useTronClassCoursework({
     session: tronClassSession,
+    loginRevision: nuni?.session?.courseworkRevision,
     schoolId: scope.schoolId,
     paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,
     onSessionInvalidated: refreshInvalidatedSession,
