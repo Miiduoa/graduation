@@ -154,6 +154,35 @@ describe('TronClass actor resolution', () => {
     await expect(authenticateTronClassActor(request('firebase'), dependencies)).rejects.toMatchObject({ status: 401 });
   });
 
+  it.each(['auth/internal-error', 'app/network-error', 'app/network-timeout', 'auth/network-request-failed', 4, 14])(
+    'does not treat a verifier dependency failure (%s) as an expired login or fall back to a cookie',
+    async code => {
+      const { dependencies, verifyIdToken, verifyPlatformSession, doc } = setup();
+      const req = request('web');
+      req.headers.set('Authorization', 'Bearer firebase-token');
+      verifyIdToken.mockRejectedValue(Object.assign(new Error('private dependency detail'), { code }));
+      await expect(authenticateTronClassActor(req, dependencies)).rejects.toMatchObject({
+        status: 503, code: 'TRONCLASS_AUTH_UNAVAILABLE', message: 'TRONCLASS_AUTH_UNAVAILABLE',
+      });
+      expect(verifyPlatformSession).not.toHaveBeenCalled();
+      expect(doc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['auth/id-token-expired', 'auth/id-token-revoked', 'auth/argument-error'])(
+    'still requires sign-in for rejected credentials (%s)', async code => {
+      const { dependencies, verifyIdToken, verifyPlatformSession, doc } = setup();
+      const req = request('web');
+      req.headers.set('Authorization', 'Bearer firebase-token');
+      verifyIdToken.mockRejectedValue(Object.assign(new Error('private credential detail'), { code }));
+      await expect(authenticateTronClassActor(req, dependencies)).rejects.toMatchObject({
+        status: 401, code: 'SIGN_IN_REQUIRED', message: 'SIGN_IN_REQUIRED',
+      });
+      expect(verifyPlatformSession).not.toHaveBeenCalled();
+      expect(doc).not.toHaveBeenCalled();
+    },
+  );
+
   it('returns a stable authentication error instead of leaking a verifier exception', async () => {
     const { dependencies, verifyIdToken } = setup();
     verifyIdToken.mockRejectedValue(new Error('raw private token and credentials'));
