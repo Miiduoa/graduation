@@ -1,3 +1,4 @@
+import { decodeTronClassCourseExams, type TronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
@@ -161,6 +162,12 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'exams') {
+    if (!isId(input.courseId) || !isRevision(input.revision)) return invalidResponse();
+    if (isRecord(value) && value.kind === 'course-exams' && isRevision(value.revision) && value.revision !== input.revision)
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409, input.revision);
+    return decodeTronClassCourseExams(value, input.courseId) ?? invalidResponse();
+  }
   if (action === 'courses') {
     const index = decodeTronClassCourseIndex(value) ?? invalidResponse();
     if (input.revision !== undefined && index.revision !== input.revision) {
@@ -474,6 +481,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
     courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
       request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+    exams: (courseId: number, signal: AbortSignal | undefined, revision: string) =>
+      request<TronClassCourseExams>('exams', { courseId, revision }, signal),
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;
