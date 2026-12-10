@@ -17,7 +17,8 @@
  *    <AIMissionControl uid={auth.user?.uid} maxVisible={3} />
  *
  *  路由策略：
- *    - mission.primaryAction.{tab, screen, params} 透過 rootNavigateNested 派送
+ *    - mission.primaryAction.{tab, screen, params} 透過 rootNavigateNested 派送，
+ *      巢狀畫面（校園服務在助理下、訊息在我的下）改走 rootNavigateNested2
  *    - 任何路由如果未註冊，會被 NavigationContainer.onUnhandledAction 接住
  *      → 跳統一 Alert，不會白點
  * ═══════════════════════════════════════════════════════════════════════════
@@ -28,7 +29,8 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
-import { rootNavigateNested } from '../app/rootNavigation';
+import { rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
+import { resolveNestForRoute, resolveTabForRoute } from '../utils/routeRegistry';
 import { getPersonaMissions, getPersona, type PersonaMission } from '../data/demoPersona';
 
 function getSeverityStyle(
@@ -75,7 +77,13 @@ export function AIMissionControl(props: AIMissionControlProps) {
 
   const handlePress = useCallback((mission: PersonaMission) => {
     const { tab = 'Today', screen, params } = mission.primaryAction;
-    rootNavigateNested(tab, screen, params);
+    // 巢狀畫面（校園服務在助理下、訊息在我的下）需走雙層導覽；其餘照舊。
+    const nest = resolveNestForRoute(screen);
+    if (nest) {
+      rootNavigateNested2(resolveTabForRoute(screen) ?? tab, nest, screen, params);
+    } else {
+      rootNavigateNested(tab, screen, params);
+    }
   }, []);
 
   if (missions.length === 0) {
