@@ -32,7 +32,7 @@ test('unsupported native service asks for an explicit website click without forw
   const screen = render(<AssistantServiceReply selection={{ kind: 'open', serviceIds: ['clubs'] }}
     audience="platform" navigation={navigation} disabled={false} isCurrent={() => true} />);
   expect(open).not.toHaveBeenCalled();
-  expect(screen.getByText(/請在網頁確認登入帳號與學校/)).toBeTruthy();
+  expect(screen.queryByText(/請在網頁確認登入帳號與學校/)).toBeNull();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: '在網頁開啟社團' })));
   expect(open).toHaveBeenCalledWith('https://nuni.tw/clubs');
   expect(navigation.navigate).not.toHaveBeenCalled();

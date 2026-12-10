@@ -499,6 +499,8 @@ test('a verified offline timetable result opens only its allowlisted local servi
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '今天課表');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(view.getByText('手機離線工具')).toBeTruthy();
+  expect(view.queryByText(/本機規則／已保存資料/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/本機規則／已保存資料/)).toBeTruthy();
   fireEvent.press(view.getByText('開啟我的課表'));
   expect(navigate).toHaveBeenCalledWith('學習', {

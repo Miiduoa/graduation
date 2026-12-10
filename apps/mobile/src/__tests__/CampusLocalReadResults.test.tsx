@@ -117,6 +117,8 @@ test('assistant retains the structured receipts and labels the model/tool divisi
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(view.getByText('手機工具查詢')).toBeTruthy();
   expect(view.getByText('第 2–3 節｜資料庫')).toBeTruthy();
+  expect(view.queryByText(/手機模型理解需求/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/手機模型理解需求/)).toBeTruthy();
   expect(view.queryByText('aggregate fallback not duplicated in the UI')).toBeNull();
 });
