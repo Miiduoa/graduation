@@ -19,6 +19,34 @@ export type DormWorkflowConfig = {
   admin: boolean;
   role: 'dorm_staff' | 'student';
 };
+/**
+ * 伺服器拒絕宿舍服務時的說明（dormWorkflow 的 permission-denied）。
+ * 與網路或服務錯誤分開：這種情況重試不會改變結果，需要確認學校帳號或請校方調整資格。
+ */
+export const DORM_ACCESS_DENIED_COPY = {
+  /** 讀取宿舍服務資格（action: config）被拒：不是這所學校的有效成員。 */
+  resident: {
+    title: '這個帳號沒有這所學校的宿舍服務資格',
+    body: '宿舍報修、外宿卡與本棟公告只開放給這所學校的有效成員。請確認目前選擇的學校，並用該校的學校帳號重新登入；若你確定是本校住宿生，請洽宿舍服務台或校方管理員確認帳號資格。',
+  },
+  /** 輔導員工作台被拒：沒有宿舍工作權限，或不負責這個棟別。 */
+  staff: {
+    title: '這個帳號目前沒有宿舍輔導員權限',
+    body: '輔導員工作台只開放給校方指派的宿舍工作人員，且只能處理負責的棟別。若你仍負責宿舍工作，請洽校方管理員確認指派。',
+  },
+  recheck: '資格更新後重新確認',
+} as const;
+/**
+ * callable 錯誤碼是否為伺服器拒絕（permission-denied）。只看錯誤碼，不猜訊息文字。
+ * unauthenticated 不算：用戶端在帳號切換時也會丟出這個碼，那不是資格問題。
+ */
+export function isDormAccessDeniedError(error: unknown): boolean {
+  const code =
+    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : '';
+  return code === 'permission-denied' || code.endsWith('/permission-denied');
+}
 export type DormTicket = {
   id: string;
   title: string;

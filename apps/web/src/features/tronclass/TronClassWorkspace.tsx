@@ -73,6 +73,7 @@ import {
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './tronclass.module.css';
 
 type WorkspaceNavigation = {
@@ -816,7 +817,7 @@ function AccountWorkspace({
             </p>
             <p className={styles.muted}>
               {identity.kind === 'platform'
-                ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
+                ? `這筆連接會儲存在目前的 ${ACCOUNT_TERMS.platformAccount}。下次請用同一個 ${ACCOUNT_TERMS.platformAccount}登入。`
                 : '這筆連接會儲存在目前登入網頁的帳號。下次請用同一個帳號和登入方式。'}
             </p>
             <fieldset disabled={busy || submissionBusy}>
@@ -1900,7 +1901,10 @@ function ConnectedWorkspace({
           )}
           {tab === 'homework' && (
             <>
-              <ul className={styles.list} aria-label="作業清單">
+              <p id="tronclass-homework-order" className={styles.srOnly}>
+                修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。
+              </p>
+              <ul className={styles.list} aria-label="作業清單" aria-describedby="tronclass-homework-order">
                 {homework.map((item) => (
                   <li className={styles.homeworkRow} key={`${item.courseId}:${item.id}`}>
                     <div className={styles.itemContent}>
@@ -1940,12 +1944,6 @@ function ConnectedWorkspace({
                   </li>
                 ))}
               </ul>
-              <details className={styles.homeworkHelp}>
-                <summary>作業狀態說明</summary>
-                <p className={styles.sortHint}>
-                  修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。是否仍可補交，請開啟作業確認。
-                </p>
-              </details>
             </>
           )}
           {course !== 'all' && tab === 'announcements' && (

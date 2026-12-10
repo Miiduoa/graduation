@@ -74,6 +74,11 @@ type LoadState = {
   loadedAt: Date | null;
 };
 
+/** 與 canManageCourse 相同：這些課程成員角色屬於授課，不算修課。 */
+function isTeachingCourseRole(role: string | undefined): boolean {
+  return role === 'owner' || role === 'instructor' || role === 'moderator';
+}
+
 type RowTone = 'ai' | 'success' | 'warning' | 'danger' | 'muted';
 type Styles = ReturnType<typeof createStyles>;
 
@@ -175,9 +180,18 @@ function FilterPill(props: {
 }
 
 /** 課務 title with the summary line; the line keeps its height while nothing is known yet. */
-function LearnHeader({ summary, styles: s }: { summary?: React.ReactNode; styles: Styles }) {
+function LearnHeader({
+  summary,
+  modeSwitch,
+  styles: s,
+}: {
+  summary?: React.ReactNode;
+  modeSwitch?: React.ReactNode;
+  styles: Styles;
+}) {
   return (
     <View style={s.header}>
+      {modeSwitch ? <View style={s.modeSwitch}>{modeSwitch}</View> : null}
       <Text accessibilityRole="header" style={s.title}>
         課務
       </Text>
@@ -300,7 +314,15 @@ export function LearnLoadingScreen() {
   );
 }
 
-export default function LearnAiFirstScreen() {
+export default function LearnAiFirstScreen({
+  modeSwitch,
+  courseScope = 'all',
+}: {
+  /** 學習分頁為同時修課的授課者放置「授課／修課」切換。 */
+  modeSwitch?: React.ReactNode;
+  /** enrolled：只列出以修課身分加入的課程，授課課程留在「授課」。 */
+  courseScope?: 'all' | 'enrolled';
+} = {}) {
   const s = useThemeStyleSheet(createStyles);
   const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
   const navigation = useNavigation();
@@ -310,7 +332,7 @@ export default function LearnAiFirstScreen() {
   const { fontScale } = useWindowDimensions();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
-  const scope = JSON.stringify([uid, schoolId, auth.profile?.role]);
+  const scope = JSON.stringify([uid, schoolId, auth.profile?.role, courseScope]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const generation = useRef(0);
@@ -377,14 +399,18 @@ export default function LearnAiFirstScreen() {
       try {
         if (!uid || !schoolId) throw new Error('missing-session');
         const data = await loadStudentHome(uid, schoolId, 'learning');
-        const courseIds = new Set(data.courses.map((course) => course.groupId));
+        const courses =
+          courseScope === 'enrolled'
+            ? data.courses.filter((course) => !isTeachingCourseRole(course.role))
+            : data.courses;
+        const courseIds = new Set(courses.map((course) => course.groupId));
         const tasks = data.tasks.filter(
           (task) => task.kind !== 'assistant_queue' && courseIds.has(task.groupId),
         );
         if (current()) {
           setState({
             scope,
-            data: { courses: data.courses, tasks },
+            data: { courses, tasks },
             status: 'ready',
             refreshFailed: false,
             reloading: false,
@@ -413,7 +439,7 @@ export default function LearnAiFirstScreen() {
         if (current()) setPulling(false);
       }
     },
-    [uid, schoolId, scope],
+    [uid, schoolId, scope, courseScope],
   );
 
   useFocusEffect(
@@ -488,6 +514,7 @@ export default function LearnAiFirstScreen() {
     >
       <LearnHeader
         styles={s}
+        modeSwitch={modeSwitch}
         summary={
           workspace ? (
             // The numbers themselves are the summary; a zero overdue count is left out.
@@ -758,7 +785,11 @@ export default function LearnAiFirstScreen() {
                 })}
               </View>
             ) : (
-              <Text style={s.empty}>尚未加入課程。若已選課，請向授課教師確認成員名單。</Text>
+              <Text style={s.empty}>
+                {courseScope === 'enrolled'
+                  ? '目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。'
+                  : '尚未加入課程。若已選課，請向授課教師確認成員名單。'}
+              </Text>
             )}
           </FadeIn>
         </>
@@ -810,6 +841,7 @@ const createStyles = () => {
   const hairline = StyleSheet.hairlineWidth;
   return StyleSheet.create({
     header: { paddingHorizontal: pad, paddingTop: 18, paddingBottom: 4, gap: 2 },
+    modeSwitch: { marginBottom: 16 },
     title: {
       fontFamily: pageTitleFont,
       color: theme.colors.text,

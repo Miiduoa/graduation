@@ -121,15 +121,22 @@ jest.mock('../ui/aiFirst', () => {
     AIRow: ({
       title,
       subtitle,
+      tag,
       onPress,
     }: {
       title: string;
-      subtitle: string;
+      subtitle?: string;
+      tag?: string;
       onPress: () => void;
     }) => (
-      <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={tag ? `${title}，${tag}` : title}
+        onPress={onPress}
+      >
         <Text>{title}</Text>
-        <Text>{subtitle}</Text>
+        {tag ? <Text>{tag}</Text> : null}
+        {subtitle ? <Text>{subtitle}</Text> : null}
       </Pressable>
     ),
     AIButton: ({
@@ -440,11 +447,13 @@ describe('scoped other-activity discovery', () => {
       { ...activity, id: 32, type: 'forum', title: '期中討論區' }],
     };
     const view = render(<TronClassWorkspaceScreen route={route} />);
-    await view.findByRole('button', { name: activity.title });
-    expect(view.getByText('點名 · 開啟校方課程活動')).toBeTruthy();
-    expect(view.getByText('討論區 · 開啟校方課程活動')).toBeTruthy();
+    await view.findByRole('button', { name: `${activity.title}，點名` });
+    expect(view.getByText('點名')).toBeTruthy();
+    expect(view.getByText('討論區')).toBeTruthy();
+    expect(view.queryByText('點名 · 開啟校方課程活動')).toBeNull();
+    expect(view.queryByText('討論區 · 開啟校方課程活動')).toBeNull();
     expect(view.getByText(/活動清單讀取於/)).toBeTruthy();
-    fireEvent.press(view.getByRole('button', { name: activity.title }));
+    fireEvent.press(view.getByRole('button', { name: `${activity.title}，點名` }));
     expect(view.getByTestId('tronclass-school-webview').props.source).toEqual({ uri: activity.href });
     mockSnapshot = { ...snapshot, otherActivities: [{ ...activity, title: '第二週點名' }] };
     fireEvent.press(view.getByRole('button', { name: '返回課務' }));
@@ -474,18 +483,18 @@ describe('scoped other-activity discovery', () => {
       return defaultRequest(path, context, input);
     });
     const view = render(<TronClassWorkspaceScreen route={route} />);
-    await view.findByRole('button', { name: activity.title });
+    await view.findByRole('button', { name: `${activity.title}，點名` });
     await view.findByText('課程總成績：0');
     fireEvent.press(view.getByRole('button', { name: '重新讀取活動清單' }));
     expect(view.getByLabelText('正在讀取活動清單')).toBeTruthy();
-    expect(view.queryByRole('button', { name: activity.title })).toBeNull();
+    expect(view.queryByRole('button', { name: `${activity.title}，點名` })).toBeNull();
     expect(view.getByText('課程總成績：0')).toBeTruthy();
     await act(async () => { fail(new NuniError(0, 'NETWORK_ERROR')); });
     expect(view.getByText('活動清單讀取失敗，請重新讀取，或開啟校方課程活動確認。')).toBeTruthy();
-    expect(view.queryByRole('button', { name: activity.title })).toBeNull();
+    expect(view.queryByRole('button', { name: `${activity.title}，點名` })).toBeNull();
     expect(view.queryByText(/這次同步沒有列出其他活動/)).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '重新讀取活動清單' }));
-    await view.findByRole('button', { name: '重新取得的點名' });
+    await view.findByRole('button', { name: '重新取得的點名，點名' });
     expect(actions('sync').map(input => input.courseId)).toEqual([10, 10, 10]);
     expect(actions('course-grades')).toHaveLength(1);
     expect(view.getByText('課程總成績：0')).toBeTruthy();
@@ -494,7 +503,7 @@ describe('scoped other-activity discovery', () => {
   it.each(['teacher', 'unknown'] as const)('keeps authorized activities usable without a personal grade read for %s', async courseRole => {
     mockSnapshot = { ...snapshot, courses: [{ ...snapshot.courses[0], courseRole }], otherActivities: [activity] };
     const view = render(<TronClassWorkspaceScreen route={route} />);
-    fireEvent.press(await view.findByRole('button', { name: activity.title }));
+    fireEvent.press(await view.findByRole('button', { name: `${activity.title}，點名` }));
     expect(view.getByTestId('tronclass-school-webview').props.source).toEqual({ uri: activity.href });
     expect(actions('course-grades')).toHaveLength(0);
     expect(actions('prepare')).toHaveLength(0);

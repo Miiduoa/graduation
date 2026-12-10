@@ -13,6 +13,7 @@ import { navigateAfterLogin } from '@/lib/navigation';
 import { useAdminMutation } from './hooks';
 import { adminError } from './api';
 import common from '@/app/servicePages.module.css';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './Admin.module.css';
 import { AdminHeader } from './AdminHeader';
 
@@ -159,8 +160,8 @@ function LoginForm({
         </Button>
       </form>
       <aside className={styles.loginHelp}>
-        <h2>已有 Google 管理員帳號</h2>
-        <p>使用 Google 帳號登入，登入後會確認平台管理權限並返回管理台。</p>
+        <h2>已有平台管理權限的 {ACCOUNT_TERMS.platformAccount}</h2>
+        <p>用 Google 登入 {ACCOUNT_TERMS.platformAccount}，登入後會確認平台管理權限並返回管理台。</p>
         <Link
           className={styles.link}
           href={

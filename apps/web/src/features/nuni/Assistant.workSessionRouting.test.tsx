@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Assistant } from './Assistant';
 import { browserRequest } from './Session';
 
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   browserRequest: vi.fn(),
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,

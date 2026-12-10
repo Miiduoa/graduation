@@ -72,16 +72,23 @@ function SchoolIdentityActions({
   return (
     <div className={styles.recovery}>
       {reason === 'account' ? null : options.loading ? (
-        <p className={styles.note} role="status">正在確認學校驗證方式…</p>
+        <>
+          {/* ui-gate: allow-helper-copy 驗證方式載入是當下狀態 */}
+          <p className={styles.note} role="status">正在確認學校驗證方式…</p>
+        </>
       ) : options.error ? (
         <>
+          {/* ui-gate: allow-helper-copy 驗證方式查詢失敗 */}
           <p className={styles.note}>暫時無法確認學生帳號驗證是否開放。</p>
           <button className={styles.secondary} type="button" onClick={options.retry}>
             重新確認驗證方式
           </button>
         </>
       ) : !options.studentId || studentPaused ? (
-        <p className={styles.note}>目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。</p>
+        <>
+          {/* ui-gate: allow-helper-copy 學生帳號驗證未開放 */}
+          <p className={styles.note}>目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。</p>
+        </>
       ) : (
         <Link className={styles.button} href={schoolLoginHref('/student-card?campus=' + schoolId)}>
           {reason === 'initial' ? '登入學校帳號' : reason === 'session' ? '重新登入學校帳號' : '重新驗證學校帳號'}

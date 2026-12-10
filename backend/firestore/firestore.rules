@@ -2288,6 +2288,8 @@ service cloud.firestore {
         )
         || (
           (teachesAppealCourse(resource.data) || hasRole(resource.data.schoolId, 'admin'))
+          // 只能處理仍在進行中的申訴：學生已撤回或已有決定的，不能被舊清單覆寫。
+          && resource.data.status in ['pending', 'reviewing']
           && request.resource.data.status in ['reviewing', 'approved', 'rejected']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'teacherNote', 'decidedAt', 'decidedBy', 'updatedAt'])
           && request.resource.data.get('teacherNote', '') is string

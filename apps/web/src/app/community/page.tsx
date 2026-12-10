@@ -10,6 +10,7 @@ import { StudyBuddyTab } from './_components/StudyBuddyTab';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './community.module.css';
 
 type TabKey = 'feed' | 'boards' | 'realtime' | 'buddy';
@@ -41,7 +42,7 @@ export default function CommunityPage() {
           {requiresSchoolSelection && (
             <section className={styles.status}>
               <h2>先逛跨校公開交流</h2>
-              <p>使用 Google 帳號閱讀公開貼文、參與開放看板，不需要先選學校。</p>
+              <p>使用 {ACCOUNT_TERMS.platformAccount}閱讀公開貼文、參與開放看板，不需要先選學校。</p>
               <Link className="btn primary" href="/social?campus=all">前往公開交流</Link>
             </section>
           )}

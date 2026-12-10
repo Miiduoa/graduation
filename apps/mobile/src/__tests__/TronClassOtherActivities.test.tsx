@@ -13,9 +13,13 @@ jest.mock('../ui/aiFirst', () => {
     aiTokens: { text: '#111', muted: '#555' },
     AICard: ({ title, children }: { title: string; children: React.ReactNode }) =>
       <View><Text>{title}</Text>{children}</View>,
-    AIRow: ({ title, subtitle, onPress }: { title: string; subtitle: string; onPress(): void }) =>
-      <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
-        <Text>{title}</Text><Text>{subtitle}</Text>
+    AIRow: ({ title, subtitle, tag, onPress }: {
+      title: string; subtitle?: string; tag?: string; onPress(): void
+    }) =>
+      <Pressable accessibilityRole="button" accessibilityLabel={tag ? `${title}，${tag}` : title} onPress={onPress}>
+        <Text>{title}</Text>
+        {tag ? <Text>{tag}</Text> : null}
+        {subtitle ? <Text>{subtitle}</Text> : null}
       </Pressable>,
     AIButton: ({ label, disabled, onPress }: { label: string; disabled?: boolean; onPress(): void }) =>
       <Pressable accessibilityRole="button" accessibilityLabel={label}
@@ -47,12 +51,13 @@ it('lists the six verified activity kinds with their course source and no invent
     otherActivities: types.map((type, index) => ({ ...activity, id: 31 + index, type, title: `活動 ${index}` })),
   } });
   for (const label of ['點名', '問卷', '討論區', '討論', '課堂活動', '直播']) {
-    expect(test.view.getByText(`${label} · 開啟校方課程活動`)).toBeTruthy();
+    expect(test.view.getByText(label, { exact: true })).toBeTruthy();
+    expect(test.view.queryByText(`${label} · 開啟校方課程活動`)).toBeNull();
   }
   expect(test.view.getByLabelText('其他活動清單')).toBeTruthy();
   expect(test.view.getByText(/活動清單讀取於/)).toBeTruthy();
   expect(test.view.queryByText(/已完成|已簽到|已填答/)).toBeNull();
-  fireEvent.press(test.view.getByRole('button', { name: '活動 2' }));
+  fireEvent.press(test.view.getByRole('button', { name: '活動 2，討論區' }));
   expect(test.props.onOpen).toHaveBeenCalledWith(activity.href, '程式設計 · 活動 2');
 });
 
@@ -113,7 +118,7 @@ it.each([{ otherActivities: [] }, { otherActivities: [activity] }])('does not in
   expect(test.view.queryByText(unavailable)).toBeNull();
   expect(test.view.queryByText('部分課程來源未完整讀取，活動清單仍無法確認。')).toBeNull();
   expect(test.view.getByText(/活動清單讀取於/)).toBeTruthy();
-  if (otherActivities.length) expect(test.view.getByRole('button', { name: activity.title })).toBeTruthy();
+  if (otherActivities.length) expect(test.view.getByRole('button', { name: `${activity.title}，點名` })).toBeTruthy();
   else expect(test.view.getByText(empty)).toBeTruthy();
 });
 
@@ -138,7 +143,7 @@ it.each(['readKey', 'revision', 'course'] as const)('revokes captured row callba
   test.view.rerender(<TronClassOtherActivities {...test.props} />);
   act(() => { oldPress(); });
   expect(test.props.onOpen).not.toHaveBeenCalled();
-  fireEvent.press(test.view.getByRole('button', { name: activity.title }));
+  fireEvent.press(test.view.getByRole('button', { name: `${activity.title}，點名` }));
   expect(test.props.onOpen).toHaveBeenCalledTimes(1);
 });
 

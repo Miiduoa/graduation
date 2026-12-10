@@ -4,6 +4,7 @@ import { ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
 import {
   CAMPUS_SERVICES,
   directoryCampusServices,
+  directoryServiceStatus,
   serviceAccessConditions,
   flattenCampusServices,
   presentCampusService,
@@ -28,18 +29,29 @@ it('keeps announcements and bus, and shows ordering-off copy for /food as a note
   expect(food?.text).not.toContain('選餐點');
 });
 
-it('lists lost-found as a Google platform service', () => {
+it('lists lost-found as a nuni account (platform) service', () => {
   const lostFound = CAMPUS_SERVICES.find((service) => service.href === '/lost-found');
   expect(lostFound?.access).toBe('platform');
-  expect(lostFound?.text).toContain('Google');
-  expect(serviceAccessConditions(lostFound!)).toEqual(['Google 帳號']);
+  expect(lostFound?.text).toContain('nuni 帳號');
+  // 搜尋仍可用「Google」找到這個服務。
+  expect(lostFound?.keywords).toContain('Google');
+  expect(directoryServiceStatus(lostFound!)).toEqual({
+    access: 'nuni 帳號',
+    notes: ['用 nuni 帳號查看、刊登與管理失物'],
+  });
+  expect(serviceAccessConditions(lostFound!)).toEqual(['nuni 帳號']);
 });
 
-it('keeps public career browsable and food ordering-off plus Google account together', () => {
+it('keeps public career browsable and food ordering-off plus nuni account together', () => {
   const career = CAMPUS_SERVICES.find((service) => service.href === '/career');
+  expect(directoryServiceStatus(career!)).toEqual({ access: '可直接瀏覽', notes: [] });
   expect(serviceAccessConditions(career!)).toEqual([]);
   const food = presentCampusService(CAMPUS_SERVICES.find((service) => service.href === '/food')!);
-  expect(serviceAccessConditions(food)).toEqual([ONLINE_ORDERING_OFF_TEXT, 'Google 帳號']);
+  expect(directoryServiceStatus(food)).toEqual({
+    access: 'nuni 帳號',
+    notes: [ONLINE_ORDERING_OFF_TEXT],
+  });
+  expect(serviceAccessConditions(food)).toEqual([ONLINE_ORDERING_OFF_TEXT, 'nuni 帳號']);
 });
 
 it('opens the coursework overview publicly while keeping personal nuni services account-bound', () => {
@@ -48,7 +60,7 @@ it('opens the coursework overview publicly while keeping personal nuni services 
   expect(serviceAccessConditions(coursework!)).toEqual([]);
   const feedback = CAMPUS_SERVICES.find((service) => service.href === '/grades?tab=feedback');
   expect(feedback?.access).toBe('platform');
-  expect(serviceAccessConditions(feedback!)).toEqual(['Google 帳號']);
+  expect(serviceAccessConditions(feedback!)).toEqual(['nuni 帳號']);
 });
 
 it('keeps student identity and the shared school/Google assistant under the account section', () => {
@@ -66,7 +78,7 @@ it.each(['Google', '公開 貼文', '跨校'])(
   (query) => {
     const service = searchCampusServices(query, 'connect').find((entry) => entry.href === '/social');
     expect(service?.access).toBe('platform');
-    expect(serviceAccessLabel(service!.access, { loading: false, studentId: false })).toBe('Google 帳號');
+    expect(serviceAccessLabel(service!.access, { loading: false, studentId: false })).toBe('nuni 帳號');
     expect(directoryCampusServices().some((entry) => entry.href === '/social')).toBe(true);
     expect(CAMPUS_SERVICES.find((entry) => entry.href === '/community')?.access).toBe('school');
   },

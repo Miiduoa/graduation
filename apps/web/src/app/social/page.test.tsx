@@ -64,7 +64,7 @@ it('opens the public feed from /social using only the Google platform session', 
   expect(await screen.findByText('公開的校際活動消息')).toBeTruthy();
   expect(state.request.mock.calls.map(([path]) => path).sort()).toEqual(['boards', 'feed?tenantId=pu']);
   expect(state.request.mock.calls.every(([, context]) => context === 'platform-session')).toBe(true);
-  expect(screen.queryByText('用 Google 帳號參與公開交流')).toBeNull();
+  expect(screen.queryByText('用 nuni 帳號參與公開交流')).toBeNull();
 });
 
 it('lets a guest sign in to the public route without redirecting into school-only community', () => {

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Text } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import LearnAiFirstScreen, { LearnLoadingScreen } from '../screens/LearnAiFirstScreen';
 import { loadStudentHome } from '../data/studentHome';
@@ -283,4 +284,64 @@ test('while the role is confirmed, 課務 shows its own placeholders, not anothe
   expect(view.queryByText(/沒有待處理|尚未加入課程/)).toBeNull();
   expect(view.queryByRole('header', { name: '今天' })).toBeNull();
   expect(loadStudentHome).not.toHaveBeenCalled();
+});
+
+test('授課者切到修課時只列修課身分的課程與待辦，授課課程留在授課', async () => {
+  mockAuth = {
+    user: { uid: 'teacher-a' },
+    profile: { uid: 'teacher-a', schoolId: 'school-a', role: 'teacher' },
+  };
+  const data = result();
+  data.courses[0] = { ...data.courses[0], role: 'member' };
+  data.courses.push({
+    ...data.courses[0],
+    id: 'course-taught',
+    groupId: 'course-taught',
+    name: '程式設計（授課）',
+    role: 'instructor',
+  });
+  data.tasks.push({
+    ...data.tasks[0],
+    id: 'task-taught',
+    groupId: 'course-taught',
+    groupName: '程式設計（授課）',
+    title: '待批改的程式作業',
+  });
+  jest.mocked(loadStudentHome).mockResolvedValue(data);
+  const view = render(
+    <LearnAiFirstScreen courseScope="enrolled" modeSwitch={<Text>授課修課切換</Text>} />,
+  );
+  await view.findByText('迴歸分析作業');
+  expect(view.getByText('授課修課切換')).toBeTruthy();
+  expect(view.getByRole('button', { name: '資料結構，1 份作業，開啟課程' })).toBeTruthy();
+  expect(view.queryByText('待批改的程式作業')).toBeNull();
+  expect(view.queryByText('程式設計（授課）')).toBeNull();
+  expect(view.queryByText('只看：程式設計（授課）')).toBeNull();
+  expect(view.getByText(/^1 門課程/)).toBeTruthy();
+});
+
+test('未指定修課範圍時維持列出所有課程成員資格', async () => {
+  const data = result();
+  data.courses.push({
+    ...data.courses[0],
+    id: 'course-moderated',
+    groupId: 'course-moderated',
+    name: '專題討論',
+    role: 'moderator',
+  });
+  jest.mocked(loadStudentHome).mockResolvedValue(data);
+  const view = render(<LearnAiFirstScreen />);
+  await view.findByText('迴歸分析作業');
+  fireEvent.press(view.getByRole('button', { name: '依課程篩選：所有課程' }));
+  expect(view.getByRole('button', { name: '只看：專題討論' })).toBeTruthy();
+});
+
+test('授課者沒有修課課程時說明授課課程在授課分頁', async () => {
+  const data = result();
+  data.courses[0] = { ...data.courses[0], role: 'owner' };
+  jest.mocked(loadStudentHome).mockResolvedValue(data);
+  const view = render(<LearnAiFirstScreen courseScope="enrolled" />);
+  await view.findByText('目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。');
+  expect(view.queryByText('迴歸分析作業')).toBeNull();
+  expect(view.queryByText('尚未加入課程。若已選課，請向授課教師確認成員名單。')).toBeNull();
 });

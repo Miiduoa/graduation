@@ -1459,9 +1459,6 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                   : '目前沒有符合條件的作業。'}
               </Text>
             ) : null}
-            <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-              修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。
-            </Text>
             {drafts.length > 0 ? <View>
               <Text style={copy}>本頁保留 {drafts.length} 份作業草稿；繳交結果請開啟作業查證。最多保留 {MAX_LOCAL_DRAFTS} 份。</Text>
               {drafts.map((draft) => {

@@ -8,6 +8,9 @@
  *   - apps/web/src/app/lms-admin/role-matrix CourseRoleKey（4 種）
  *   - apps/mobile/src/services/permissions RoleGroup（6 種）
  *
+ * App 的帳號角色（AppRole／UserRole）已改由下方 `ProfileRole` 推導；
+ * App 的權限群組（RoleGroup）也由它推導，不再另寫一份列舉。
+ *
  * 這個檔案是新的唯一權威。其他檔案應該逐步遷移過來，並以 `toCampusRole()` /
  * `toCourseRole()` 做雙向映射，避免欄位寫入 / 讀取對不上導致按鈕看似可點
  * 但 silently no-op（這正是「點了沒反應」的常見根因之一）。
@@ -105,6 +108,27 @@ export function toCampusRole(value: unknown): CampusRole | null {
 /** 同上但有 fallback，常用於 SSR 預設值。 */
 export function toCampusRoleOr(value: unknown, fallback: CampusRole = 'guest'): CampusRole {
   return toCampusRole(value) ?? fallback;
+}
+
+// ──────────────────────────────────────────────
+// 帳號資料角色（users.role）
+// App 的權限群組、抽屜與首頁仍直接讀這個欄位，所以除了 CampusRole，
+// 還要接受舊資料寫入的別名。別名一律能由 toCampusRole() 收斂回 CampusRole。
+// 家長（parent）目前沒有帳號資料角色，App 也沒有對應畫面，因此不列入。
+// ──────────────────────────────────────────────
+export const LEGACY_PROFILE_ROLES = ['club_officer', 'department', 'school'] as const;
+
+export type LegacyProfileRole = (typeof LEGACY_PROFILE_ROLES)[number];
+
+export type ProfileRole = Exclude<CampusRole, 'parent'> | LegacyProfileRole;
+
+export const PROFILE_ROLES: ReadonlyArray<ProfileRole> = [
+  ...CAMPUS_ROLES.filter((role): role is Exclude<CampusRole, 'parent'> => role !== 'parent'),
+  ...LEGACY_PROFILE_ROLES,
+];
+
+export function isProfileRole(value: unknown): value is ProfileRole {
+  return typeof value === 'string' && (PROFILE_ROLES as readonly string[]).includes(value);
 }
 
 // ──────────────────────────────────────────────

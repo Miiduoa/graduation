@@ -3161,3 +3161,390 @@ it.each(['student', 'owner-teacher'] as const)('lets %s open a reading URL from 
   open.mockRestore();
   appState.mockRestore();
 });
+
+const unitId = 'cwu_66666666-6666-4666-8666-666666666666';
+const laterUnitId = 'cwu_77777777-7777-4777-8777-777777777777';
+const unitFixture = [
+  {
+    id: laterUnitId,
+    workspaceId: courseId,
+    title: '第二單元：原型測試',
+    position: 2,
+    createdAt: date,
+  },
+  { id: unitId, workspaceId: courseId, title: '第一單元：需求訪談', position: 1, createdAt: date },
+];
+function closedActivity(item: Record<string, unknown>) {
+  return { ...item, state: 'closed', closedAt: date };
+}
+function writesTo(suffix: string) {
+  return mockRequest.mock.calls.filter(([path, _context, input]) => path.endsWith(suffix) && input);
+}
+// Earlier tests restore their AppState spy, which also clears the default listener handle.
+function keepAppStateListenerHandle() {
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementation(
+      () => ({ remove: jest.fn() }) as unknown as ReturnType<typeof AppState.addEventListener>,
+    );
+}
+
+describe('archived courses stay read-only', () => {
+  beforeEach(keepAppStateListenerHandle);
+
+  it.each(['owner-teacher', 'co-teacher'] as const)(
+    'shows an archived course to a %s as read-only while keeping its records viewable',
+    async (role) => {
+      course = { ...course, memberRole: role, state: 'archived' };
+      const view = await openCourse();
+      expect(view.getByText('課程已封存，內容與紀錄仍可查看，不能再新增或修改。')).toBeTruthy();
+      expect(view.getByText('未設定參考期限 · 課程已封存')).toBeTruthy();
+      expect(view.queryByText(/開放繳交/)).toBeNull();
+      expect(view.queryByRole('button', { name: '停止收件：校園訪談' })).toBeNull();
+      expect(view.queryByRole('button', { name: '新增作業' })).toBeNull();
+      expect(view.queryByRole('button', { name: '產生學生邀請碼' })).toBeNull();
+      fireEvent.press(view.getByRole('button', { name: '查看收件：校園訪談' }));
+      await view.findByText('我的訪談內容');
+      expect(
+        view.getByText('課程已封存，只能查看收件與已留下的回饋，不能新增或修改回饋。'),
+      ).toBeTruthy();
+      expect(view.queryByLabelText('給 測試學生 的回饋')).toBeNull();
+      fireEvent.press(view.getByRole('button', { name: '測驗 1' }));
+      expect(view.queryByRole('button', { name: '停止收件：需求練習' })).toBeNull();
+      expect(view.queryByRole('button', { name: '新增測驗' })).toBeNull();
+    },
+  );
+
+  it('does not describe an archived course activity as open to a student', async () => {
+    course = { ...course, state: 'archived' };
+    const view = await openCourse();
+    expect(view.getByText('課程已封存，內容與紀錄仍可查看，不能再新增或修改。')).toBeTruthy();
+    expect(view.queryByText(/開放繳交/)).toBeNull();
+    expect(view.queryByLabelText('作業內容：校園訪談')).toBeNull();
+  });
+});
+
+describe('teacher stops accepting work from the app', () => {
+  beforeEach(() => {
+    keepAppStateListenerHandle();
+    course = { ...course, memberRole: 'owner-teacher' };
+  });
+
+  it('asks for confirmation before closing an assignment and reports the confirmed result', async () => {
+    mockRequest.mockImplementation((path, context, input) =>
+      path.endsWith(`/assignments/${assignmentId}/close`)
+        ? Promise.resolve(closedActivity(assignment))
+        : response(path, context, input),
+    );
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
+    expect(view.getByText('停止收取這份作業？')).toBeTruthy();
+    expect(writesTo('/close')).toHaveLength(0);
+    fireEvent.press(view.getByRole('button', { name: '取消' }));
+    expect(view.queryByText('停止收取這份作業？')).toBeNull();
+    expect(writesTo('/close')).toHaveLength(0);
+    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
+    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    await view.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+    expect(writesTo(`/assignments/${assignmentId}/close`)).toHaveLength(1);
+    expect(view.getByText('未設定參考期限 · 已停止收件')).toBeTruthy();
+    expect(view.queryByRole('button', { name: '停止收件：校園訪談' })).toBeNull();
+  });
+
+  it('closes a quiz through the quiz endpoint', async () => {
+    mockRequest.mockImplementation((path, context, input) =>
+      path.endsWith(`/quizzes/${quizId}/close`)
+        ? Promise.resolve(closedActivity(quiz))
+        : response(path, context, input),
+    );
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '測驗 1' }));
+    fireEvent.press(view.getByRole('button', { name: '停止收件：需求練習' }));
+    expect(view.getByText('停止收取這份測驗？')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    await view.findByText('目前已停止收件，已送出的作答與老師回饋仍會保留。');
+    expect(writesTo(`/quizzes/${quizId}/close`)).toHaveLength(1);
+    expect(writesTo('/assignments/' + assignmentId + '/close')).toHaveLength(0);
+    expect(view.queryByRole('button', { name: '停止收件：需求練習' })).toBeNull();
+  });
+
+  it('never reports success while the outcome is unknown and retries after confirming it is still open', async () => {
+    let attempts = 0;
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith(`/assignments/${assignmentId}/close`)) {
+        attempts += 1;
+        return attempts === 1
+          ? Promise.reject(new NuniError(503, 'UNAVAILABLE'))
+          : Promise.resolve(closedActivity(assignment));
+      }
+      return response(path, context, input);
+    });
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
+    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    await view.findByText(/尚未確認是否已停止收件/);
+    expect(view.queryByText(/目前已停止收件/)).toBeNull();
+    expect(view.getByText('未設定參考期限 · 開放繳交')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    await view.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+    expect(attempts).toBe(2);
+    expect(view.queryByText(/尚未確認是否已停止收件/)).toBeNull();
+  });
+
+  it.each([
+    ['an unknown', new NuniError(0, 'NETWORK_ERROR')],
+    ['a conflicting', new NuniError(409, 'ASSIGNMENT_CLOSED')],
+  ])(
+    'accepts %s close response only after the server shows the assignment closed',
+    async (_kind, failure) => {
+      mockRequest.mockImplementation((path, context, input) => {
+        if (path.endsWith(`/assignments/${assignmentId}/close`)) {
+          assignment = closedActivity(assignment);
+          return Promise.reject(failure);
+        }
+        return response(path, context, input);
+      });
+      const view = await openCourse();
+      fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
+      fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+      await view.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+      expect(view.getByText('未設定參考期限 · 已停止收件')).toBeTruthy();
+      expect(view.queryByText(/尚未確認是否已停止收件/)).toBeNull();
+    },
+  );
+
+  it('shows a denied close as a failure without rereading or claiming success', async () => {
+    mockRequest.mockImplementation((path, context, input) =>
+      path.endsWith(`/assignments/${assignmentId}/close`)
+        ? Promise.reject(new NuniError(403, 'FORBIDDEN'))
+        : response(path, context, input),
+    );
+    const view = await openCourse();
+    const reads = () =>
+      mockRequest.mock.calls.filter(
+        ([path, _context, input]) => path.endsWith('/assignments') && !input,
+      ).length;
+    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
+    const before = reads();
+    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    await view.findByText('你目前沒有這項操作的權限。');
+    expect(reads()).toBe(before);
+    expect(view.queryByText(/目前已停止收件/)).toBeNull();
+    expect(view.getByText('未設定參考期限 · 開放繳交')).toBeTruthy();
+  });
+
+  it('does not report success when the server still shows a conflicting close as open', async () => {
+    mockRequest.mockImplementation((path, context, input) =>
+      path.endsWith(`/assignments/${assignmentId}/close`)
+        ? Promise.reject(new NuniError(409, 'CONFLICT'))
+        : response(path, context, input),
+    );
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
+    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    await view.findByText('資料已變更，請更新後確認目前狀態。');
+    expect(view.queryByText(/目前已停止收件/)).toBeNull();
+  });
+});
+
+describe('teacher publishing with a reference due time and unit', () => {
+  beforeEach(() => {
+    keepAppStateListenerHandle();
+    course = { ...course, memberRole: 'owner-teacher' };
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path === `class-workspaces/${courseId}/units`)
+        return Promise.resolve({ units: unitFixture });
+      const unit = unitFixture.find((entry) => entry.id === input?.unitId);
+      const placement = { unitId: unit?.id ?? null, unitTitle: unit?.title ?? null };
+      if (path.endsWith('/assignments') && input)
+        return Promise.resolve({
+          ...assignment,
+          id: 'cwa_99999999-9999-4999-8999-999999999999',
+          title: input.title,
+          instructions: input.instructions,
+          dueAt: input.dueAt,
+          ...placement,
+        });
+      if (path.endsWith('/quizzes') && input)
+        return Promise.resolve({
+          ...quiz,
+          id: 'cwq_99999999-9999-4999-8999-999999999999',
+          title: input.title,
+          prompt: input.prompt,
+          dueAt: input.dueAt,
+          ...placement,
+        });
+      if (path.endsWith('/materials') && input)
+        return Promise.resolve({
+          id: 'cwm_99999999-9999-4999-8999-999999999999',
+          workspaceId: courseId,
+          title: input.title,
+          body: input.body,
+          createdByPlatformAccountId: accountId,
+          createdAt: date,
+          ...placement,
+        });
+      return response(path, context, input);
+    });
+  });
+
+  it('replaces the old website-only guidance with copy that matches the app controls', async () => {
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '新增作業' }));
+    await view.findByRole('button', { name: '第一單元：需求訪談' });
+    expect(
+      view.getByText(
+        '發布後本課程成員就能查看。單元與參考期限可留空；參考期限到期後仍須手動停止收件，需要結束繳交時，請在作業內選擇「停止收件」。',
+      ),
+    ).toBeTruthy();
+    expect(view.queryByText(/網站的課程頁/)).toBeNull();
+    expect(view.queryByText(/不帶參考期限/)).toBeNull();
+  });
+
+  it('publishes an assignment with a Taipei reference due time and the chosen unit', async () => {
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '新增作業' }));
+    const units = await view.findAllByRole('button', { name: /單元：/ });
+    expect(units.map((button) => button.props.accessibilityLabel)).toEqual([
+      '第一單元：需求訪談',
+      '第二單元：原型測試',
+    ]);
+    fireEvent.changeText(view.getByLabelText('作業標題'), '期末訪談報告');
+    fireEvent.changeText(view.getByLabelText('作業說明'), '整理三位受訪者的需求');
+    fireEvent.press(view.getByRole('button', { name: '第一單元：需求訪談' }));
+    fireEvent.changeText(view.getByLabelText('作業參考期限（選填）'), '2026-12-20 23:59');
+    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+    await view.findByText('作業已發布。');
+    const [write] = writesTo('/assignments');
+    expect(write[2]).toEqual(
+      expect.objectContaining({
+        title: '期末訪談報告',
+        instructions: '整理三位受訪者的需求',
+        dueAt: '2026-12-20T23:59:00+08:00',
+        unitId,
+      }),
+    );
+    expect(view.getByText('期末訪談報告')).toBeTruthy();
+    expect(view.getAllByText('第一單元：需求訪談').length).toBeGreaterThan(1);
+  });
+
+  it('keeps the due time empty by default and sends no unit when none is chosen', async () => {
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '新增作業' }));
+    await view.findByRole('button', { name: '第一單元：需求訪談' });
+    expect(view.getByRole('button', { name: '未分類' }).props.accessibilityState.selected).toBe(
+      true,
+    );
+    fireEvent.changeText(view.getByLabelText('作業標題'), '自由練習');
+    fireEvent.changeText(view.getByLabelText('作業說明'), '不限期限');
+    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+    await view.findByText('作業已發布。');
+    const [write] = writesTo('/assignments');
+    expect(write[2].dueAt).toBeNull();
+    expect(write[2]).not.toHaveProperty('unitId');
+  });
+
+  it.each(['2026-02-30 10:00', '2026/12/20 23:59', '12-20 23:59', '2026-12-20 24:00'])(
+    'rejects the invalid reference due time %s before sending',
+    async (value) => {
+      const view = await openCourse();
+      fireEvent.press(view.getByRole('button', { name: '新增作業' }));
+      fireEvent.changeText(view.getByLabelText('作業標題'), '期限錯誤的作業');
+      fireEvent.changeText(view.getByLabelText('作業說明'), '說明');
+      fireEvent.changeText(view.getByLabelText('作業參考期限（選填）'), value);
+      fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+      expect(
+        await view.findByText(
+          '參考期限格式不正確。請依 YYYY-MM-DD HH:mm（台北時間）填寫，例如 2026-12-20 23:59；不需要期限請留空。',
+        ),
+      ).toBeTruthy();
+      expect(writesTo('/assignments')).toHaveLength(0);
+      expect(view.queryByText('作業已發布。')).toBeNull();
+    },
+  );
+
+  it('publishes a quiz with a reference due time and unit', async () => {
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '測驗 1' }));
+    fireEvent.press(view.getByRole('button', { name: '新增測驗' }));
+    await view.findByRole('button', { name: '第二單元：原型測試' });
+    fireEvent.changeText(view.getByLabelText('測驗標題'), '原型測驗');
+    fireEvent.changeText(view.getByLabelText('測驗說明'), '說明原型的主要假設');
+    fireEvent.press(view.getByRole('button', { name: '第二單元：原型測試' }));
+    fireEvent.changeText(view.getByLabelText('測驗參考期限（選填）'), '2026-12-31 09:05');
+    fireEvent.press(view.getByRole('button', { name: '發布測驗' }));
+    await view.findByText('測驗已發布。');
+    const [write] = writesTo('/quizzes');
+    expect(write[2]).toEqual(
+      expect.objectContaining({ dueAt: '2026-12-31T09:05:00+08:00', unitId: laterUnitId }),
+    );
+  });
+
+  it('publishes material into a unit without a due time field', async () => {
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '教材 0' }));
+    fireEvent.press(view.getByRole('button', { name: '新增教材' }));
+    await view.findByRole('button', { name: '第一單元：需求訪談' });
+    expect(view.queryByLabelText('教材參考期限（選填）')).toBeNull();
+    fireEvent.changeText(view.getByLabelText('教材標題'), '訪談逐字稿範本');
+    fireEvent.changeText(view.getByLabelText('教材說明'), '請依範本整理');
+    fireEvent.press(view.getByRole('button', { name: '第一單元：需求訪談' }));
+    fireEvent.press(view.getByRole('button', { name: '發布教材' }));
+    await view.findByText('教材已發布。');
+    const [write] = writesTo('/materials');
+    expect(write[2]).toEqual(expect.objectContaining({ unitId }));
+    expect(write[2]).not.toHaveProperty('dueAt');
+  });
+
+  it('still publishes uncategorized work when the unit list cannot be read', async () => {
+    const base = mockRequest.getMockImplementation()!;
+    mockRequest.mockImplementation((path, context, input) =>
+      path === `class-workspaces/${courseId}/units`
+        ? Promise.reject(new NuniError(503, 'UNAVAILABLE'))
+        : base(path, context, input),
+    );
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '新增作業' }));
+    await view.findByText('單元清單讀取失敗；現在發布的內容會列在未分類。');
+    expect(view.queryByRole('button', { name: '未分類' })).toBeNull();
+    fireEvent.changeText(view.getByLabelText('作業標題'), '先發布未分類');
+    fireEvent.changeText(view.getByLabelText('作業說明'), '單元稍後再整理');
+    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+    await view.findByText('作業已發布。');
+    expect(writesTo('/assignments')[0][2]).not.toHaveProperty('unitId');
+    mockRequest.mockImplementation(base);
+    fireEvent.press(view.getByRole('button', { name: '重新讀取單元' }));
+    await view.findByRole('button', { name: '第一單元：需求訪談' });
+  });
+
+  it('retries an uncertain publication with the same due time and unit even after edits are attempted', async () => {
+    const base = mockRequest.getMockImplementation()!;
+    let attempts = 0;
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith('/assignments') && input && ++attempts === 1)
+        return Promise.reject(new NuniError(503, 'UNAVAILABLE'));
+      return base(path, context, input);
+    });
+    const view = await openCourse();
+    fireEvent.press(view.getByRole('button', { name: '新增作業' }));
+    await view.findByRole('button', { name: '第一單元：需求訪談' });
+    fireEvent.changeText(view.getByLabelText('作業標題'), '未確認的發布');
+    fireEvent.changeText(view.getByLabelText('作業說明'), '內容');
+    fireEvent.press(view.getByRole('button', { name: '第一單元：需求訪談' }));
+    fireEvent.changeText(view.getByLabelText('作業參考期限（選填）'), '2026-12-20 23:59');
+    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+    await view.findByRole('button', { name: '重試確認這次送出' });
+    expect(
+      view.getByRole('button', { name: '第二單元：原型測試' }).props.accessibilityState.disabled,
+    ).toBe(true);
+    fireEvent.press(view.getByRole('button', { name: '第二單元：原型測試' }));
+    fireEvent.press(view.getByRole('button', { name: '重試確認這次送出' }));
+    await view.findByText('作業已發布。');
+    const writes = writesTo('/assignments');
+    expect(writes).toHaveLength(2);
+    expect(writes[1][2]).toEqual(writes[0][2]);
+    expect(writes[1][2]).toEqual(
+      expect.objectContaining({ unitId, dueAt: '2026-12-20T23:59:00+08:00' }),
+    );
+  });
+});

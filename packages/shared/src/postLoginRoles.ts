@@ -145,6 +145,8 @@ export function resolveUserRoles(input: ResolveUserRolesInput): ResolveUserRoles
     reasons.push(`TronClass profile.role=${tcProfileRole}`);
   }
 
+  // 校內 editor 只代表可管理學校內容（orgRoles: schoolEditor），不改變主要身分；
+  // 公告編輯是學生時仍是學生。與 schoolLoginProfile 的 schoolLoginRoles 一致。
   if (memberRole === 'admin' || memberRole === 'editor') {
     orgRoles.push(memberRole === 'admin' ? 'schoolAdmin' : 'schoolEditor');
     reasons.push(`school members.role=${memberRole}`);
@@ -188,11 +190,7 @@ export function resolveUserRoles(input: ResolveUserRolesInput): ResolveUserRoles
         ? '存在教授課程（TC course.role=teacher）'
         : 'TronClass profile 為 teacher',
     );
-  } else if (memberRole === 'editor') {
-    primaryRole = 'staff';
-    confidence = 'medium';
-    reasons.push('校籍 members 為 editor（系辦／編輯）');
-  } else if (orgRoles.length > 0) {
+  } else if (orgRoles.some((role) => role.startsWith('service:'))) {
     primaryRole = 'staff';
     confidence = 'medium';
     reasons.push('具 serviceRoles 維運 domain');

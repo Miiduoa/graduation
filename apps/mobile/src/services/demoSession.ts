@@ -124,5 +124,5 @@ export function getRoleBlockedMessage(
   };
   const myScope = getRoleScope(role);
   if (myScope === requiredScope) return '';
-  return `這項功能僅供「${labels[requiredScope]}」使用；目前的 demo 角色是「${labels[myScope]}」。\n在「我的 → 切換角色」可改換其他 demo 帳號試看看。`;
+  return `這項功能僅供「${labels[requiredScope]}」使用；目前的 demo 角色是「${labels[myScope]}」。\n請改用具有該身分的 demo 帳號登入；可用的工作會列在「我的工作」。`;
 }

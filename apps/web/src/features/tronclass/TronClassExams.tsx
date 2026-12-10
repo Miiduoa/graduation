@@ -125,9 +125,6 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
   return (
     <div className={styles.exams}>
       <div className={styles.examsHeader}>
-        <p className={styles.sortHint}>
-          這裡整理測驗時間、你的作答紀錄與已公布成績。作答請在 TronClass 進行，nuni 不會代為開始或送出測驗。
-        </p>
         <button className={styles.textButton} disabled={loading} onClick={() => void load()}>重新讀取測驗</button>
       </div>
       {courseRole && courseRole !== 'student' && <p className={styles.notice} role="status">

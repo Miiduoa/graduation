@@ -590,7 +590,7 @@ it('opens Google login management separately from coursework only when enabled f
     fireEvent.change(await screen.findByLabelText('學校帳號'), {
       target: { value: 'new-student' },
     });
-    expect(screen.getByText(/這筆連接會儲存在目前的 nuni 平台帳號/)).toBeTruthy();
+    expect(screen.getByText(/這筆連接會儲存在目前的 nuni 帳號。下次請用同一個 nuni 帳號登入/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('學校密碼'), {
       target: { value: 'private-school-password' },
     });
@@ -2063,9 +2063,9 @@ describe('TronClass coursework continuity', () => {
     expect(details.contains(courseRefresh)).toBe(false);
     expect(screen.getByLabelText('搜尋').closest('details')).toBeNull();
     expect(courseRefresh.textContent).toBe('重新整理');
-    const help = screen.getByText('作業狀態說明').closest('details')!;
-    expect(work.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(help.open).toBe(false);
+    expect(screen.queryByText('作業狀態說明')).toBeNull();
+    expect(screen.getByText(/修課待繳交優先/).className).toMatch(/srOnly/);
+    expect(work.getAttribute('aria-describedby')).toBe('tronclass-homework-order');
     expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '準備作業' })).toBeTruthy();
 
@@ -2144,7 +2144,7 @@ describe('TronClass coursework continuity', () => {
     expect(within(list).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['昨天已截止']);
     expect(within(list).getByText('已過截止・未繳交')).toBeTruthy();
     expect((within(list).getByRole('button', { name: '準備作業' }) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByText(/是否仍可補交，請開啟作業確認/)).toBeTruthy();
+    expect(screen.queryByText(/是否仍可補交，請開啟作業確認/)).toBeNull();
   });
 
   it.each(['TRONCLASS_COURSE_ACCESS_DENIED', 'TRONCLASS_COURSE_NOT_FOUND'])(

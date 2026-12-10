@@ -412,6 +412,29 @@ test('a suspended active location cannot restore itself or edit activated settin
   expect(writes()).toHaveLength(0);
 });
 
+test('an activated store explains that menu items and stock cannot be changed, without a menu button', async () => {
+  workspace = {
+    ...workspace,
+    activated: true,
+    merchantStatus: 'active',
+    locationStatus: 'open',
+    publicAccess: true,
+    managerConfirmed: true,
+    termsVersion: 'merchant-terms-v1',
+    publishedMenuItems: 3,
+    missingRequirements: [],
+  };
+  const view = render(ui());
+  fireEvent.press(await view.findByRole('button', { name: '管理門市：第一門市' }));
+  await view.findByText(
+    '目前無法在 nuni 新增菜單品項或調整庫存：首次菜單只能在啟用前建立一次，平台尚未提供之後修改菜單或庫存的功能。需要調整時，請向場域管理者確認。',
+  );
+  expect(view.getByRole('button', { name: '暫停接單' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: /品項|菜單|庫存/ })).toBeNull();
+  expect(view.queryByLabelText('品項 1 名稱')).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
 test('same-account revalidation preserves the menu attempt but reloads private server data with the new context', async () => {
   let finish!: (value: unknown) => void;
   mockRequest.mockImplementation((path, _context, input) =>
@@ -591,7 +614,7 @@ test('provides reload guidance when the approved campus has no workspace yet', a
     return respond(path);
   });
   const view = render(ui());
-  await view.findByText('這個場域的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。');
+  await view.findByText('這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。');
   expect(view.queryByRole('button', { name: /前往管理門市/ })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '重新載入店家資料' }));
   await waitFor(() =>

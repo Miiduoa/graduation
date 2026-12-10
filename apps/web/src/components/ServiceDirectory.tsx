@@ -210,8 +210,6 @@ export function ServiceDirectory({
   journey,
 }: {
   journey: ServiceJourney;
-  introduction?: string;
-  recommendedHref?: string;
 }) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';

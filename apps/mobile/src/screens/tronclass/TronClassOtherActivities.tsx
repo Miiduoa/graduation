@@ -82,9 +82,8 @@ export function TronClassOtherActivities(props: Props) {
     </View> : activities.length === 0 ? <Text style={copy}>
       這次同步沒有列出其他活動。完整內容請到校方課程查看。
     </Text> : <View accessibilityLabel="其他活動清單" testID="tronclass-other-activities-list">
-      <Text style={copy}>參與和完成狀態請在校方頁面確認。</Text>
       {activities.map(row => <AIRow key={`${row.courseId}:${row.id}`} title={row.title}
-        subtitle={`${labels[row.type]} · 開啟校方課程活動`}
+        tag={labels[row.type]}
         onPress={() => open(row.href, `${courseName} · ${row.title}`, true)} />)}
     </View>}
     <AIButton label="重新讀取活動清單" variant="ghost" disabled={loading}

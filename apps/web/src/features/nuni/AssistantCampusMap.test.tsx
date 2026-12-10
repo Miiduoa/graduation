@@ -12,6 +12,7 @@ const auth = vi.hoisted(() => ({
   school: 'pu',
   authenticated: true,
 }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   browserRequest: vi.fn(),
   useNuniSession: () => ({

@@ -1551,11 +1551,9 @@ export function CourseModulesScreen(props: any) {
   if (moduleData.length === 0) {
     return (
       <Screen>
-        <Card title={courseName} subtitle={demoMode ? '此課程還沒上傳教材' : '這次未取得教材、作業或測驗'}>
-          <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-            {demoMode
-              ? '老師尚未發布章節內容。你可以先看看課程公告或討論串。'
-              : '這份清單未列出可顯示的教材、作業或測驗；其他課程活動與來源狀態請到「成績與其他活動」確認。'}
+        <Card title={courseName}>
+          <Text>
+            {demoMode ? '此課程還沒上傳教材' : '這次未取得教材、作業或測驗'}
           </Text>
           {schoolActivitiesEntry}
           {demoMode ? <Pressable

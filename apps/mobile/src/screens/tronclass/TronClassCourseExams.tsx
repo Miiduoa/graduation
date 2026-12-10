@@ -189,9 +189,6 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
   const exams = value?.courseId === courseId ? [...value.exams].sort(compareTronClassExams) : null;
   return (
     <AICard title="校方測驗">
-      <Text style={hint}>
-        這裡整理測驗時間、你的作答紀錄與已公布成績。作答請在玩課雲進行，nuni 不會代為開始或送出測驗。
-      </Text>
       {courseRole && courseRole !== 'student' ? (
         <Text style={body}>玩課雲沒有確認你是這門課的學生，所以只列出測驗時間，不顯示作答紀錄與成績。</Text>
       ) : null}

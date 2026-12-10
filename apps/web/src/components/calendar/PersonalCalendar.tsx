@@ -383,6 +383,7 @@ function TronClassCalendarSource({ coursework, undated }: {
         {undated > 0 && <p className={styles.note}>另有 {undated} 份作業的截止日期尚未確認，未列入日期清單；請到玩課雲課程核對。</p>}
         {teachingCourses.length > 0 && <details>
           <summary>授課課程（{teachingCourses.length}）</summary>
+          {/* ui-gate: allow-helper-copy 授課作業不列入個人期限 */}
           <p className={styles.note}>授課課程的作業不列入個人期限，請進入課程查看。</p>
           <ul>{teachingCourses.map(course => <li key={course.id}>
             <a href={`https://tronclass.pu.edu.tw/course/${course.id}/content`} target="_blank" rel="noopener noreferrer"
@@ -390,6 +391,7 @@ function TronClassCalendarSource({ coursework, undated }: {
           </li>)}</ul>
         </details>}
         {unconfirmedCourses.length > 0 && <div role="status">
+          {/* ui-gate: allow-helper-copy 角色未確認時作業未列入個人期限 */}
           <p className={styles.note}>有 {unconfirmedCourses.length} 門課程的角色尚未確認，相關作業未列入個人期限；請進入課程核對。</p>
           <details><summary>查看角色待確認的課程</summary>
             <ul>{unconfirmedCourses.map(course => <li key={course.id}>
@@ -398,6 +400,7 @@ function TronClassCalendarSource({ coursework, undated }: {
             </li>)}</ul>
           </details>
         </div>}
+        {/* ui-gate: allow-helper-copy 個人期限含已繳交作業的截止日期 */}
         <p className={styles.note}>個人期限保留已確認修課作業的繳交狀態；已繳交的作業也會顯示原截止日期。</p>
       </>}
       <div className={styles.actions}>
