@@ -2,7 +2,7 @@ const { dormName } = require('./dormName');
 const { createHash, randomUUID } = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue } = require('firebase-admin/firestore');
-const { createAuthzHelpers } = require('./authz');
+const { createAuthzHelpers, isActiveSchoolMembership } = require('./authz');
 const LABELS = {
   sent: '已送給輔導員',
   received: '輔導員已收到',
@@ -451,10 +451,9 @@ function createDormWorkflowHandler({
             const inbox = user.collection('notifications').doc(inboxNotificationId);
             const [account, member, existing] = await tx.getAll(user, school.collection('members').doc(id), inbox);
             const profile = account.data();
-            const status = member.data()?.status;
             if (account.exists && (!profile.status || profile.status === 'active') &&
               !profile.accountDeletionInProgress && !profile.notificationDeliveryDisabled &&
-              member.exists && (!status || status === 'active')) {
+              member.exists && isActiveSchoolMembership(member.data(), schoolId)) {
               const activeRoster = await tx.get(school.collection('dormResidents').where('userId', '==', id));
               eligible = activeRoster.docs.some((doc) => {
                 const row = doc.data();

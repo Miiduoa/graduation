@@ -25,6 +25,8 @@ beforeEach(() => {
 });
 it('keeps the requested task through the native OAuth form', async () => {
   render(<NuniSignIn returnUrl="/social?campus=pu" />);
+  expect(screen.getByRole('heading', { name: '登入 nuni 帳號' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '用 Google 帳號登入' })).toBeNull();
   const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
   expect(button.closest('form')?.getAttribute('action')).toBe(
     '/auth/platform/start?returnUrl=%2Fsocial%3Fcampus%3Dpu',

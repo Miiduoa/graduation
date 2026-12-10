@@ -27,6 +27,56 @@ export function merchantApplicationNextStep(state: MerchantApplicationState): st
   }[state];
 }
 
+/**
+ * 待補件怎麼回覆。上游目前只有送出新申請（POST merchant-applications）與讀取申請清單，
+ * 沒有修改、補件上傳或重新送出同一筆申請的 API；平台審核端也只有核准與拒絕。
+ * 這裡只說明實際存在的途徑，不寫成可以線上補件。
+ */
+export const MERCHANT_NEEDS_INFORMATION_GUIDE = [
+  '目前無法在 nuni 修改這筆申請或上傳補件資料。',
+  '請依審核說明，直接向受理單位提供資料；審核人員看得到你申請時填寫的聯絡資料。',
+  '不要為同一間門市再送一份申請：重新送出會變成另一筆申請，不會補進這一筆。',
+] as const;
+
+/**
+ * 菜單建立後的品項與庫存。上游 merchant-workspaces 只有讀取門市、營運設定（PUT settings）、
+ * 首次菜單（POST initial-menu，只能一次）、啟用（POST activate）與接單開關（POST availability），
+ * 沒有新增品項、修改品項或調整庫存的 API，所以畫面不放會失敗的按鈕，只說明現況。
+ */
+export const MERCHANT_MENU_CHANGES_UNAVAILABLE =
+  '目前無法在 nuni 新增菜單品項或調整庫存：首次菜單只能在啟用前建立一次，平台尚未提供之後修改菜單或庫存的功能。需要調整時，請向場域管理者確認。';
+
+/** 待補件卻沒有審核說明時，不猜要補什麼。 */
+export const MERCHANT_NEEDS_INFORMATION_WITHOUT_NOTE =
+  '這筆申請沒有附上審核說明。請重新載入；仍沒有說明時，請向受理單位確認需要補哪些資料。';
+
+function sameLocationName(left: string, right: string): boolean {
+  const normalize = (value: string) => value.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  return normalize(left) === normalize(right);
+}
+
+/**
+ * 同一場域、同一門市名稱且待補件的申請。補件要回覆原申請；為同一間門市再送一份
+ * 只會變成重複的一筆，不會補進原申請。
+ */
+export function findNeedsInformationApplication<
+  A extends Pick<NuniMerchantApplication, 'tenantId' | 'locationName' | 'state'>,
+>(applications: readonly A[], draft: { tenantId: string; locationName: string }): A | undefined {
+  return applications.find(
+    (item) =>
+      item.state === 'needs-information' &&
+      item.tenantId === draft.tenantId &&
+      sameLocationName(item.locationName, draft.locationName),
+  );
+}
+
+/** 擋下重複申請時的說明：指向回覆原申請，不再建立新申請。 */
+export function needsInformationDuplicateMessage(
+  application: Pick<NuniMerchantApplication, 'locationName'>,
+): string {
+  return `「${application.locationName}」已有待補件的申請。請依審核說明向受理單位補件，不要重新申請同一間門市。`;
+}
+
 /** Call only after both lists have loaded successfully; an error is not an empty list. */
 export function merchantOverviewNextStep({
   applications,

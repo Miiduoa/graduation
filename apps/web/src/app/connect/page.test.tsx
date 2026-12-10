@@ -54,7 +54,10 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
     expect(href.searchParams.get('schoolId')).toBe('nthu');
     expect(href.searchParams.get('campus')).toBe('nthu');
   }
-  expect(screen.getByRole('status').textContent).toBe('共 6 項服務');
+  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
+  const idleCount = screen.getByRole('status');
+  expect(idleCount.textContent).toBe('共 6 項服務');
+  expect(idleCount.className).toMatch(/srOnly/);
 });
 
 it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () => {
@@ -63,7 +66,12 @@ it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () =
     const link = screen.getByRole('link', { name });
     expect(link.querySelector('h3, h4')?.textContent).toBe(name);
   }
-  for (const caption of ['可直接瀏覽', 'Google 帳號', '學校帳號']) {
+  const described = (name: string) =>
+    document.getElementById(screen.getByRole('link', { name }).getAttribute('aria-describedby')!);
+  expect(described('公告')?.textContent).toContain('可直接瀏覽');
+  expect(described('跨校公開交流')?.textContent).toContain('nuni 帳號');
+  expect(described('校園交流')?.textContent).toContain('學校帳號');
+  for (const caption of ['可直接瀏覽', 'nuni 帳號', '學校帳號']) {
     for (const node of screen.queryAllByText(caption, { exact: false })) {
       expect(node.className).toMatch(/srOnly/);
     }
@@ -74,7 +82,7 @@ it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () =
 
 it.each([
   [
-    'Google 帳號',
+    'nuni 帳號',
     () => {
       state.platform.session = { platformAccountId: 'platform-a' };
     },
@@ -92,6 +100,26 @@ it.each([
   signIn();
   render(<ConnectPage />);
   expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(guestOrder);
+  expect(screen.queryByText('從這裡開始')).toBeNull();
+});
+
+it('nuni 帳號登入後仍可前往跨校公開交流，不標示校內社群已可用', () => {
+  state.platform.session = { platformAccountId: 'platform-a' };
+  render(<ConnectPage />);
+  const social = screen.getByRole('link', { name: '跨校公開交流' });
+  expect(screen.queryByText('從這裡開始')).toBeNull();
+  expect(
+    screen.queryByText('從跨校公開交流開始。校內話題、訊息與好友會另外確認學校帳號。'),
+  ).toBeNull();
+  expect(new URL(social.getAttribute('href')!, 'https://campus.example').pathname).toBe('/social');
+});
+
+it('學校帳號可進入校內動態，公開交流仍保留', () => {
+  state.auth.user = { uid: 'student-a' };
+  render(<ConnectPage />);
+  expect(screen.getByRole('link', { name: '校園交流' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '跨校公開交流' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '找人' })).toBeTruthy();
   expect(screen.queryByText('從這裡開始')).toBeNull();
 });
 

@@ -11,6 +11,8 @@ import type { PostLoginContext } from '../data/postLoginTypes';
 import { AuthProvider, useAuth } from '../state/auth';
 import { SchoolProvider, useSchool } from '../state/school';
 import { executeSmartAction } from '../services/aiSmartActions';
+import { getRoleGroup, hasPermission } from '../services/permissions';
+import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
 import { loadMockAuthSession } from '../services/mockAuth';
 import { getVerifiedSchoolAiScope, isVerifiedSchoolAiScopeCurrent, revokeVerifiedSchoolAiScope } from '../services/verifiedSchoolAiScope';
 
@@ -341,6 +343,18 @@ test.each([
   },
 );
 
+test('a student announcement editor keeps student tools and gains campus management', async () => {
+  records.set(membershipPath, { role: 'editor', status: 'active' });
+  mountProvider();
+  await signIn();
+  const role = auth.profile!.role as Parameters<typeof hasPermission>[0];
+  // 學生工具依全域 users.role；校園管理只依本校 membership。
+  expect(hasPermission(role, 'courses.view')).toBe(true);
+  expect(getRoleGroup(role)).toBe('student');
+  expect(canManageSchoolContent(auth)).toBe(true);
+  expect(auth.isAdmin).toBe(false);
+});
+
 test.each(['inactive', 'pending', undefined])(
   'a membership with status %s cannot grant management',
   async (status) => {
@@ -429,6 +443,23 @@ test('refreshing a revoked assignment removes management while preserving teache
     roleGroup: 'teacher',
     schoolMembershipRole: null,
   });
+});
+
+test('refreshing the same account keeps the school session mounted while it reloads', async () => {
+  records.set(membershipPath, { role: 'editor', status: 'active' });
+  mountProvider();
+  await signIn();
+  expect(auth.profileLoading).toBe(false);
+  let pending: Promise<void> | undefined;
+  act(() => {
+    pending = auth.refreshProfile();
+  });
+  // profileLoading 會讓學校 session 不就緒並卸載整個學校分頁；同一帳號重新讀取時不能觸發。
+  expect(auth.profileLoading).toBe(false);
+  expect(auth.profile?.uid).toBe('u1');
+  expect(auth.isEditor).toBe(true);
+  await act(async () => pending);
+  expect(auth.isEditor).toBe(true);
 });
 
 test('a failed profile refresh clears previously verified management authority', async () => {

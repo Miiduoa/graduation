@@ -20,6 +20,7 @@ import {
   withPersonalImportSyncLock,
   type PersonalImportScope,
 } from './personalImports';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 
 function blocked(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });
@@ -30,7 +31,7 @@ function requireScope(scope: PersonalImportScope, active: () => boolean) {
     blocked('ASSISTANT_CALENDAR_SCOPE_CHANGED', '帳號或校園已切換，這次行程核對已停止。');
   if (!/^platform:[A-Za-z0-9_-]{1,128}$/.test(scope.owner) ||
       !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(scope.schoolId))
-    blocked('ASSISTANT_CALENDAR_SCOPE_INVALID', '請先確認目前的平台帳號與校園，再加入個人行程。');
+    blocked('ASSISTANT_CALENDAR_SCOPE_INVALID', `請先確認目前的 ${ACCOUNT_TERMS.platformAccount}與校園，再加入個人行程。`);
 }
 
 function requireNoPending(sync: PersonalImportSyncState) {

@@ -209,8 +209,6 @@ export function ServiceDirectory({
   journey,
 }: {
   journey: ServiceJourney;
-  introduction?: string;
-  recommendedHref?: string;
 }) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';
@@ -584,7 +582,7 @@ export function ServiceDirectory({
             </h2>
             <p
               id={`${id}-results-count`}
-              className={styles.resultCount}
+              className={filtering ? styles.resultCount : styles.srOnly}
               role="status"
               aria-live="polite"
               aria-atomic="true"

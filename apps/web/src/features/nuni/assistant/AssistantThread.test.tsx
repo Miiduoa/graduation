@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AssistantThread } from './AssistantThread';
+import { EVERY_ASSISTANT_WORK_CONTEXT } from '@/test/assistantWorkContexts';
 import {
   AssistantWorkspaceContext,
   type AssistantWorkspace,
@@ -683,14 +684,27 @@ it('ignores Enter while an IME composition is active', () => {
 
 it('keeps extra uses folded until the person switches to another work context', () => {
   const onTaskProfile = vi.fn();
-  const view = render(<AssistantThread {...base} onTaskProfile={onTaskProfile} />);
+  const view = render(
+    <AssistantThread
+      {...base}
+      workContexts={EVERY_ASSISTANT_WORK_CONTEXT}
+      onTaskProfile={onTaskProfile}
+    />,
+  );
   const more = () => screen.getByText('更多用法').closest('details')!;
   expect(more().open).toBe(false);
   fireEvent.change(screen.getByRole('combobox', { name: '目前要處理' }), {
     target: { value: 'teacher' },
   });
   expect(onTaskProfile).toHaveBeenCalledWith('teacher');
-  view.rerender(<AssistantThread {...base} taskProfile="teacher" onTaskProfile={onTaskProfile} />);
+  view.rerender(
+    <AssistantThread
+      {...base}
+      workContexts={EVERY_ASSISTANT_WORK_CONTEXT}
+      taskProfile="teacher"
+      onTaskProfile={onTaskProfile}
+    />,
+  );
   expect(more().open).toBe(true);
   expect(screen.getByRole('button', { name: '查我的授課概況，查近期活動' })).toBeTruthy();
 });

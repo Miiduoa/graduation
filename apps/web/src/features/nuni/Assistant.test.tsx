@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   authenticated: true,
   query: '',
 }));
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   browserRequest: vi.fn(),
   useNuniSession: () => ({

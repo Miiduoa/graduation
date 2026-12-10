@@ -19,6 +19,7 @@ import {
 import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import home from '../home.module.css';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './orders.module.css';
 import {
   ORDER_FOCUS_MISSING,
@@ -347,11 +348,11 @@ function OrdersSources({
       </div>
     );
   } else if (platform.loading) {
-    content = <p role="status">正在確認 Google 帳號…</p>;
+    content = <p role="status">正在確認 {ACCOUNT_TERMS.platformAccount}…</p>;
   } else if (platform.error) {
     content = (
       <div role="alert">
-        <p>暫時無法確認 Google 帳號，訂單尚未讀取。</p>
+        <p>暫時無法確認 {ACCOUNT_TERMS.platformAccount}，訂單尚未讀取。</p>
         <Button onClick={() => void platform.refresh()}>重新確認帳號</Button>
       </div>
     );
@@ -359,7 +360,7 @@ function OrdersSources({
     content = (
       <div className={styles.signIn}>
         <h2>登入後查看訂單</h2>
-        <p>使用 Google 帳號查看站內點餐的訂單、處理進度與取餐憑證。</p>
+        <p>使用 {ACCOUNT_TERMS.platformAccount}查看站內點餐的訂單、處理進度與取餐憑證。</p>
         <Link className={home.primary} href={signInHref}>
           登入
         </Link>

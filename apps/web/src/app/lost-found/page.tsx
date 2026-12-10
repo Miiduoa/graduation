@@ -26,6 +26,7 @@ import { useServiceListQuery } from '@/lib/useServiceListQuery';
 import { isPermissionDeniedError } from '@campus/shared/src/signedInSocialReads';
 import { LostFoundItemTag } from '@/components/lost-found/LostFoundItemTag';
 import { LostFoundCategoryFilter } from '@/components/lost-found/LostFoundCategoryFilter';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '@/components/lost-found/LostFound.module.css';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { PlatformLostFound, platformLostFoundHref } from '@/features/lost-found/PlatformLostFound';
@@ -161,7 +162,7 @@ function LostFoundPageContent({
       <div className={styles.stack}>
         <p>
           <Link className={styles.link} href={platformLostFoundHref(context.schoolId)}>
-            Google 帳號刊登
+            用 {ACCOUNT_TERMS.platformAccount}刊登
           </Link>
         </p>
         {authLoading ? (

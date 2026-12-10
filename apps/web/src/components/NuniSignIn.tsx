@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
 import { getLoginIssueCopy, type LoginIssue } from '@/lib/loginIssue';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { AccountConsent } from '@/components/legal/AccountConsent';
 import { Button } from '@/components/ui/Button';
 import { StatusView } from '@/components/ui/StatusView';
@@ -206,7 +207,7 @@ export function NuniSignIn({
       <div className={styles.signedIn}>
         <p className={styles.account}>
           <CheckGlyph />
-          你已登入 nuni 帳號。
+          你已登入 {ACCOUNT_TERMS.platformAccount}。
         </p>
         <div className={styles.actions}>
           <Link className="btn primary" href={destination}>
@@ -269,7 +270,9 @@ export function NuniSignIn({
   return (
     <section className={styles.method} aria-labelledby="platform-sign-in-title">
       <div className={styles.heading}>
-        <h2 id="platform-sign-in-title">{platformReady ? '你的 nuni 帳號' : '用 Google 帳號登入'}</h2>
+        <h2 id="platform-sign-in-title">
+          {platformReady ? `你的 ${ACCOUNT_TERMS.platformAccount}` : `登入 ${ACCOUNT_TERMS.platformAccount}`}
+        </h2>
         <p>{purpose}</p>
       </div>
       {issueCopy && (

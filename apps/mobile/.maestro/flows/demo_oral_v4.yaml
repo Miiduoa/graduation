@@ -7,9 +7,12 @@ tags: [demo, oral, regression]
 - launchApp:
     clearState: true
     stopApp: true
+# 訪客從五分頁殼層的「今天」開始；口試示範連結開在「課務」分頁。
+# 示範頁下方有五分頁殼層的分頁列（iPhone 15 約 y 784–840）。要點擊的按鈕先捲到畫面中央，
+# 否則捲到底緣時會點到分頁列（曾點到「課務」而離開示範頁）。
 - extendedWaitUntil:
     visible:
-      id: login-landing
+      id: public-today
     timeout: 90000
 - runFlow:
     file: ../helpers/open-campus-link.yaml
@@ -25,6 +28,7 @@ tags: [demo, oral, regression]
     element:
       id: oral-exam-submit-hw
     direction: DOWN
+    centerElement: true
     timeout: 20000
 - tapOn:
     id: oral-exam-submit-hw
@@ -32,9 +36,16 @@ tags: [demo, oral, regression]
     element:
       id: oral-exam-check-in
     direction: DOWN
+    centerElement: true
     timeout: 20000
 - tapOn:
     id: oral-exam-check-in
+- scrollUntilVisible:
+    element:
+      id: oral-exam-request-leave
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
 - tapOn:
     id: oral-exam-request-leave
 - scrollUntilVisible:
@@ -63,6 +74,7 @@ tags: [demo, oral, regression]
     element:
       id: oral-exam-publish-grade
     direction: DOWN
+    centerElement: true
     timeout: 20000
 - tapOn:
     id: oral-exam-publish-grade
@@ -70,6 +82,7 @@ tags: [demo, oral, regression]
     element:
       id: oral-exam-approve-leave
     direction: DOWN
+    centerElement: true
     timeout: 20000
 - tapOn:
     id: oral-exam-approve-leave
@@ -92,6 +105,7 @@ tags: [demo, oral, regression]
     element:
       id: oral-exam-ready-order
     direction: DOWN
+    centerElement: true
     timeout: 20000
 - tapOn:
     id: oral-exam-ready-order

@@ -341,12 +341,16 @@ it('finds tasks using separated words and full-width Latin characters', () => {
 it('makes management and school qualifications discoverable without implying authorization', () => {
   render(<SearchPage />);
   expandDirectory();
-  expect(
-    screen.getByRole('link', { name: /^管理員入口/ }).getAttribute('href'),
-  ).toBe('/admin');
-  expect(screen.getByRole('link', { name: /^學校資格/ }).getAttribute('href')).toBe(
-    '/classroom/account',
+  const admin = screen.getByRole('link', { name: /^平台管理/ });
+  expect(admin.getAttribute('href')).toBe('/admin');
+  expect(document.getElementById(admin.getAttribute('aria-describedby')!)?.textContent).toMatch(
+    /需平台管理權限/,
   );
+  const schoolAccount = screen.getByRole('link', { name: /^學校資格/ });
+  expect(schoolAccount.getAttribute('href')).toBe('/classroom/account');
+  expect(
+    document.getElementById(schoolAccount.getAttribute('aria-describedby')!)?.textContent,
+  ).toMatch(/nuni 帳號/);
 });
 it('restores directory filters after returning from a service without the query in the address', () => {
   const view = render(<SearchPage />);
@@ -529,6 +533,12 @@ it('opens device bookmarks in the selected campus classroom and describes the ac
   window.history.replaceState({}, '', '/search?campus=nthu&q=' + encodeURIComponent('書籤'));
   render(<SearchPage />);
   const bookmarks = screen.getByRole('link', { name: /^教材收藏/ });
+  expect(document.getElementById(bookmarks.getAttribute('aria-describedby')!)?.textContent).toMatch(
+    /這台裝置/,
+  );
+  expect(document.getElementById(bookmarks.getAttribute('aria-describedby')!)?.textContent).toMatch(
+    /nuni 帳號/,
+  );
   expect(bookmarks.getAttribute('href')).toBe('/classroom/material-bookmarks?campus=nthu');
 });
 
@@ -1062,6 +1072,7 @@ it('lets a real Back traversal to an empty directory override queued drafts and 
   router.search = '';
   view.rerender(<SearchPage />);
   expect(screen.getByRole('heading', { name: '服務目錄' })).toBeTruthy();
+  expect(screen.getByRole('status').className).toMatch(/srOnly/);
   view.unmount();
   render(<SearchPage />);
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
@@ -1095,6 +1106,7 @@ it.each([true, false])(
 
     expect(field.value).toBe('');
     expect(screen.getByRole('heading', { name: '服務目錄' })).toBeTruthy();
+    expect(screen.getByRole('status').className).toMatch(/srOnly/);
     view.unmount();
     render(<SearchPage />);
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');

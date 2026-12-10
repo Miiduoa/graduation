@@ -12,6 +12,7 @@ import { useClasses } from '@/features/nuni/CourseUI';
 import { useNuniSession } from '@/features/nuni/Session';
 import { ClassHonestyBanner } from './ClassHonestyBanner';
 import { classroomLoginHref, CREATE_PATH, JOIN_PATH, workspacePath } from './constants';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './Platform.module.css';
 import nuni from '@/features/nuni/NuniApp.module.css';
 import common from '@/app/servicePages.module.css';
@@ -93,7 +94,7 @@ function ClassJoinContent() {
         {!auth.session ? (
           <section className={`${common.stateCard} ${styles.panel}`}>
             <h2>請先登入</h2>
-            <p>加入課班需要已登入的平台帳號。登入後會回到這一頁。</p>
+            <p>加入課班需要已登入的 {ACCOUNT_TERMS.platformAccount}。登入後會回到這一頁。</p>
             <div className={common.actions}>
               <Link className={nuni.button} href={classroomLoginHref(JOIN_PATH)}>
                 前往登入

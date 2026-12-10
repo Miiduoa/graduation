@@ -3,6 +3,7 @@
 const { HttpsError } = require('firebase-functions/v2/https');
 const { createHash } = require('node:crypto');
 const { isAccountUnavailable } = require('../../accountLifecycle');
+const { isActiveSchoolMembership } = require('../../authz');
 
 function assertServiceScope(ctx) {
   if (!ctx.uid || typeof ctx.uid !== 'string' || ctx.uid.includes('/')) {
@@ -19,7 +20,7 @@ async function readServiceActor(tx, db, ctx) {
     tx.get(db.doc(`schools/${ctx.schoolId}/members/${ctx.uid}`)),
     tx.get(db.doc(`users/${ctx.uid}`)),
   ]);
-  if (!member.exists || (member.data().status && member.data().status !== 'active')) {
+  if (!member.exists || !isActiveSchoolMembership(member.data(), ctx.schoolId)) {
     throw new HttpsError('permission-denied', '請使用目前學校的有效帳號。');
   }
   // Preserve the admission policy for new/legacy profiles; a failed tx.get is
