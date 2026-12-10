@@ -4,6 +4,7 @@ import { getAnyCachedCourses } from '../../services/puDataCache';
 import {
   buddyContactAccess,
   buddyContactFailureMessage,
+  buddyMemberSearchRoute,
   resolveBuddyChatRoute,
 } from '../../services/studyBuddyContact';
 import { getStudyBuddyMatches } from '../../services/studyBuddyEngine';
@@ -14,15 +15,20 @@ jest.mock('../../services/puDataCache', () => ({
   getAnyCachedGrades: jest.fn(async () => null),
   getAnyCachedTCCourses: jest.fn(async () => null),
 }));
-jest.mock('../../services/postLoginDataRouter', () => ({ getCachedClassmates: jest.fn() }));
+jest.mock('../../services/postLoginDataRouter', () => ({
+  getCachedClassmates: jest.fn(),
+  getCachedCourseRelations: jest.fn(async () => null),
+}));
+jest.mock('../../services/tronClassClient', () => ({
+  getTCSessionUserId: jest.fn(async () => null),
+}));
 jest.mock('../../services/smartAttendanceEngine', () => ({
-  getCourseStudents: jest.fn(async () => []),
+  readCourseStudents: jest.fn(async () => []),
 }));
 
 const viewer = { uid: 'pu-alice', schoolId: 'pu' };
 const peer = { viewerUid: 'pu-alice', schoolId: 'pu', peerUid: 'pu-bob' };
-const NO_ACCOUNT =
-  '這位同學來自課程名冊，尚未對應到 App 帳號，無法從這裡傳訊息。可以到「訊息」的「尋找同校成員」用名字找找看。';
+const NO_ACCOUNT = '課程名冊沒有這位同學的 App 帳號，所以不能從這裡直接傳訊息。';
 const SAMPLE = '這是示範配對，不是實際同學，無法傳訊息。';
 const DENIED = '目前無法與這位同學開啟私訊，請確認登入帳號與所屬學校。';
 const FAILED = '暫時無法開啟對話，請檢查網路後再試一次。';
@@ -71,6 +77,35 @@ describe('buddyContactAccess', () => {
     ['對象是自己', { accountUid: 'pu-alice', isSample: false }, viewer, '這是你自己的帳號。'],
   ])('%s時不允許並說明原因', (_label, match, who, reason) => {
     expect(buddyContactAccess(match, who)).toEqual({ allowed: false, reason });
+  });
+});
+
+describe('buddyMemberSearchRoute：名冊同學改用名字到同校成員搜尋找人', () => {
+  test('名冊同學帶著名冊上的姓名去搜尋，名冊編號不會帶過去', () => {
+    const route = buddyMemberSearchRoute({
+      accountUid: null,
+      isSample: false,
+      displayName: ' 林同學 ',
+    });
+    expect(route).toEqual({ initialQuery: '林同學' });
+  });
+
+  test.each([
+    ['示範配對沒有可以找的人', { accountUid: null, isSample: true, displayName: '小明' }],
+    ['已經有 App 帳號的學伴直接聯絡', { accountUid: 'pu-bob', isSample: false, displayName: '小柏' }],
+    ['名冊上沒有姓名', { accountUid: null, isSample: false, displayName: '未提供姓名' }],
+    ['姓名是空的', { accountUid: null, isSample: false, displayName: '   ' }],
+  ])('%s時不提供搜尋', (_label, match) => {
+    expect(buddyMemberSearchRoute(match)).toBeNull();
+  });
+
+  test('姓名超過搜尋框上限時只帶前 128 個字', () => {
+    const route = buddyMemberSearchRoute({
+      accountUid: null,
+      isSample: false,
+      displayName: '林'.repeat(200),
+    });
+    expect(route).toEqual({ initialQuery: '林'.repeat(128) });
   });
 });
 
@@ -146,7 +181,18 @@ describe('配對資料能否對應到 App 帳號', () => {
     for (const match of matches) {
       expect(match).toMatchObject({ accountUid: null, isSample: false });
       expect(buddyContactAccess(match, viewer)).toEqual({ allowed: false, reason: NO_ACCOUNT });
+      // 能做的是用名冊上的姓名去搜尋，由使用者自己確認是不是本人。
+      expect(buddyMemberSearchRoute(match)).toEqual({ initialQuery: match.displayName });
     }
+  });
+
+  test('名冊上沒有姓名的同學顯示「未提供姓名」，沒有可以搜尋的名字', async () => {
+    jest
+      .mocked(getCachedClassmates)
+      .mockResolvedValue([{ id: '48213', name: '', role: 'student', avatarUrl: null }] as never);
+    const [match] = await getStudyBuddyMatches('pu-alice', '小艾', '資管系');
+    expect(match).toMatchObject({ userId: '48213', displayName: '未提供姓名' });
+    expect(buddyMemberSearchRoute(match)).toBeNull();
   });
 
   test('示範模式補上的示範配對會標示為示範，不能聯絡', async () => {
@@ -160,6 +206,7 @@ describe('配對資料能否對應到 App 帳號', () => {
       expect(match.userId).toMatch(/^mock_\d+$/);
       expect(match).toMatchObject({ accountUid: null, isSample: true });
       expect(buddyContactAccess(match, viewer)).toEqual({ allowed: false, reason: SAMPLE });
+      expect(buddyMemberSearchRoute(match)).toBeNull();
     }
   });
 });

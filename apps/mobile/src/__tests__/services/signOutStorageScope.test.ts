@@ -1,7 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearAllCache } from '../../data/cachedSource';
 import { clearAllOfflineData } from '../../services/offline';
-import { clearUserScopedStorage } from '../../services/scopedStorage';
+import {
+  clearUserScopedStorage,
+  getScopedStorageKey,
+  LEGACY_GLOBAL_STORAGE_KEYS,
+} from '../../services/scopedStorage';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -90,4 +94,35 @@ test('offline cleanup preserves the next account queue when identity changes dur
   finishRemoval();
   await rejected;
   expect(await AsyncStorage.getItem('@offline_queue')).toBe(newQueue);
+});
+
+describe('study buddy data left on the device', () => {
+  const legacyKeys = [
+    '@study_buddy:groups',
+    '@study_buddy:my_profile',
+    '@study_buddy:reviews',
+    '@study_buddy:mock_profiles',
+  ];
+
+  test.each(legacyKeys)('%s is registered for removal at sign-out', (key) => {
+    expect(LEGACY_GLOBAL_STORAGE_KEYS.has(key)).toBe(true);
+  });
+
+  test('sign-out removes every account\'s study groups and the old shared copies, nothing else', async () => {
+    const groupsOf = (uid: string) =>
+      getScopedStorageKey('study_buddy_groups_v1', { uid, schoolId: null });
+    // 自己在課程名冊裡的編號也記在帳號自己的位置，登出時一併清掉。
+    const rosterIdOf = (uid: string) =>
+      getScopedStorageKey('study_buddy_roster_self_v1', { uid, schoolId: null });
+    await AsyncStorage.multiSet([
+      [groupsOf('account-a'), '[{"id":"sg_1"}]'],
+      [groupsOf('account-b'), '[{"id":"sg_2"}]'],
+      [rosterIdOf('account-a'), '48213'],
+      [rosterIdOf('account-b'), '48214'],
+      ...legacyKeys.map((key): [string, string] => [key, '[]']),
+      ['@savedPlaces:v2:account-a', 'kept'],
+    ]);
+    await clearUserScopedStorage({ uid: 'account-a', schoolId: 'pu' });
+    expect(await AsyncStorage.getAllKeys()).toEqual(['@savedPlaces:v2:account-a']);
+  });
 });
