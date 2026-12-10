@@ -573,3 +573,24 @@ test('公開分頁與學校分頁一一對應', () => {
   }
   expect(shellTabForPublicTab('Today')).toBeNull();
 });
+
+test('未選校仍可開啟裝置與語言設定並返回首頁', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  fireEvent.press(await view.findByTestId('public-today-settings'));
+  expect(await view.findByRole('tab', { name: '深色模式' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+
+  fireEvent.press(view.getByText('語言'));
+  expect(await view.findByRole('radio', { name: 'English' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('LanguageSettings');
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+
+  act(() => navigation.goBack());
+  expect(await view.findByRole('tab', { name: '深色模式' })).toBeTruthy();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('public-today-settings')).toBeTruthy();
+  expect(mockSetSelection).not.toHaveBeenCalled();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
