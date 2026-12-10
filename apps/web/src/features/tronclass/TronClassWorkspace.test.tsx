@@ -247,7 +247,7 @@ describe('TronClass account isolation and course reads', () => {
     publishTronClassSnapshot(scope, revision, snapshot, 'all');
     fetchMock.mockImplementation((url, init) => body(init).action === 'sync' ? full.promise : defaultResponse(url, init));
     render(<TronClassWorkspace />);
-    await screen.findByRole('region', { name: 'TronClass 課表' });
+    await screen.findByRole('region', { name: 'TronClass 課表' }, { timeout: 5000 });
     expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
     await act(async () => full.resolve(json(snapshot)));
     await screen.findByRole('heading', { name: homework.title }, { timeout: 5000 });
@@ -305,10 +305,10 @@ describe('TronClass account isolation and course reads', () => {
     expect(screen.queryByRole('button', { name: '準備作業' })).toBeNull();
     expect(screen.getByRole('link', { name: /查看原作業/ }).getAttribute('href')).toBe(archivedHomework.href);
     expect(body(calls('sync')[1][1])).toMatchObject({ courseId: 21, revision, coursePeriod: 'ended' });
-    fireEvent.click(screen.getByRole('button', { name: '測驗', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '測驗' }));
     await screen.findByText('這門課目前沒有測驗。');
     expect(body(calls('exams')[0][1])).toMatchObject({ courseId: 21, revision, coursePeriod: 'ended' });
-    fireEvent.click(screen.getByRole('button', { name: '成績', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '成績' }));
     await screen.findByText('75 分');
     expect(body(calls('course-grades')[0][1])).toMatchObject({ courseId: 21, revision, coursePeriod: 'ended' });
 

@@ -539,12 +539,29 @@ function scorePublished(row: Record<string, unknown>): boolean {
   return row.announce_score_status === undefined || row.announce_score_status === 'immediate_announce';
 }
 
-function parseExam(raw: unknown, course: TronClassCourseSummary): { item: TronClassExamItem; readScore: boolean } | null {
+function matchesExamScope(item: Record<string, unknown>, examId: number, courseId: number, studentId: number): boolean {
+  return (item.exam_id === undefined || positiveId(item.exam_id) === examId) &&
+    (item.course_id === undefined || positiveId(item.course_id) === courseId) &&
+    (item.student_id === undefined || positiveId(item.student_id) === studentId) &&
+    (item.user_id === undefined || positiveId(item.user_id) === studentId) &&
+    (item.user === undefined || positiveId(record(item.user).id) === studentId) &&
+    (item.student === undefined || positiveId(record(item.student).id) === studentId);
+}
+
+function parseExam(raw: unknown, course: TronClassCourseSummary, studentId: number): {
+  item: TronClassExamItem; readScore: boolean; invalidAttempts: boolean;
+} | null {
   const row = record(raw);
   const id = positiveId(row.id);
   const title = text(row.title || row.name);
   if (!id || !title || (row.course_id !== undefined && positiveId(row.course_id) !== course.id)) return null;
-  const submissions = Array.isArray(row.exam_submissions) ? row.exam_submissions : null;
+  const attempts = row.exam_submissions;
+  const invalidAttempts = attempts != null && (!Array.isArray(attempts) || !attempts.every(value => {
+    if (positiveId(value)) return true; // The PU list normally contains bare submission IDs.
+    const submission = record(value);
+    return positiveId(submission.id) !== null && matchesExamScope(submission, id, course.id, studentId);
+  }));
+  const submissions = Array.isArray(attempts) && !invalidAttempts ? attempts : null;
   const attempted = submissions ? submissions.length > 0 : null;
   const published = scorePublished(row);
   return {
@@ -558,23 +575,16 @@ function parseExam(raw: unknown, course: TronClassCourseSummary): { item: TronCl
       scoreStatus: attempted === true ? (published ? 'unread' : 'unpublished') : attempted === false ? 'none' : 'unread',
       href: tronClassCourseHref(course.id),
     },
-    readScore: attempted === true && published,
+    readScore: attempted === true && published, invalidAttempts,
   };
 }
 
 function ownExamScore(raw: unknown, examId: number, courseId: number, studentId: number): string | null | undefined {
   const row = record(raw);
-  const inScope = (item: Record<string, unknown>) =>
-    (item.exam_id === undefined || positiveId(item.exam_id) === examId) &&
-    (item.course_id === undefined || positiveId(item.course_id) === courseId) &&
-    (item.student_id === undefined || positiveId(item.student_id) === studentId) &&
-    (item.user_id === undefined || positiveId(item.user_id) === studentId) &&
-    (item.user === undefined || positiveId(record(item.user).id) === studentId) &&
-    (item.student === undefined || positiveId(record(item.student).id) === studentId);
-  if (!Array.isArray(row.submissions) || !inScope(row) || !scorePublished(row) ||
+  if (!Array.isArray(row.submissions) || !matchesExamScope(row, examId, courseId, studentId) || !scorePublished(row) ||
     'error' in row || 'errors' in row || row.success === false || (typeof row.status === 'number' && row.status >= 400) ||
     !row.submissions.every(item => item && typeof item === 'object' && !Array.isArray(item) &&
-      positiveId(item.exam_id) === examId && inScope(item))) return undefined;
+      positiveId(item.exam_id) === examId && matchesExamScope(item, examId, courseId, studentId))) return undefined;
   if (row.submissions.length === 0) return null;
   for (const value of [row.exam_final_score, row.exam_score]) {
     const score = typeof value === 'number' ? value
@@ -621,7 +631,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
         if (!id || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
         seen.add(id);
         if (denied.has(id)) continue;
-        const exam = parseExam(raw, course);
+        const exam = parseExam(raw, course, binding.userId);
         if (!exam) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
         parsed.push(exam);
       }
@@ -630,7 +640,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
         kind: 'course-exams' as const, revision: binding.revision, fetchedAt: new Date(now()).toISOString(),
         courseId: course.id,
         exams: parsed.map((exam) => exam.item).sort((left, right) => left.id - right.id),
-        partial,
+        partial: partial || parsed.some(exam => exam.invalidAttempts),
       });
       // A display role alone never grants the bound student's own attempts or
       // scores: a teacher or assistant view of the same course must not pass

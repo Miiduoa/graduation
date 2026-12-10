@@ -207,6 +207,19 @@ describe('TronClass exam reader', () => {
     expect(result).toMatchObject({ partial: true, exams: [{ score: null, scoreStatus: 'unread' }] });
   });
 
+  it.each([
+    { student_id: 13 }, { user_id: 14 }, { exam_id: 402 }, { course_id: 102 },
+    { student: { id: 13 } }, { user: { id: 14 } },
+  ])('keeps the exam but withholds only its personal results for a conflicting list attempt (%j)', async fields => {
+    const { reader, source } = setup([{ ...practice, exam_submissions: [9001, { id: 9002, ...fields }] },
+      { ...formal, exam_submissions: [{ id: 9003 }] }]);
+    const result = await reader('platform:owner', { courseId: course.id, revision: binding.revision });
+    expect(result.partial).toBe(true);
+    expect(result.exams[0]).toMatchObject({ id: practice.id, attempted: null, attempts: null, score: null, scoreStatus: 'unread' });
+    expect(result.exams[1]).toMatchObject({ id: formal.id, attempted: true, attempts: 1, score: '87.5' });
+    expect(vi.mocked(source.fetchExamSubmissions!).mock.calls.map(call => call[1])).toEqual([formal.id]);
+  });
+
   it('keeps the exam and marks the result partial when its score cannot be read', async () => {
     const { reader, source } = setup([practice]);
     vi.mocked(source.fetchExamSubmissions!).mockResolvedValue({ ok: false, status: 500 });
