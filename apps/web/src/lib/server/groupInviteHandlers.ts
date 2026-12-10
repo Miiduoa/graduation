@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
+import { isActiveSchoolMembership } from '@campus/shared/src/schoolMembership';
 import { HttpsError } from './httpsError';
 
 export type CallableRequest = {
@@ -131,8 +132,8 @@ export function createGroupInviteHandlers({ db }: { db: GroupFirestore }) {
               'User is not an active member of this school',
             );
           }
-          const membership = schoolMember.data() || {};
-          if (membership.status && membership.status !== 'active') {
+          // 與 Firestore 規則、functions 同一條規則：沒有 status 也視為無效。
+          if (!isActiveSchoolMembership(schoolMember.data(), schoolIdValue)) {
             throw new HttpsError(
               'permission-denied',
               'User is not an active member of this school',

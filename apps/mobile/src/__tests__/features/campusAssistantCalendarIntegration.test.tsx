@@ -274,6 +274,9 @@ test.each(['preparation', 'queue', 'queue-cleared', 'queue-offline', 'queue-move
   mockPlatform.request.mockImplementation(async (path, context, body) => {
     expect(context).toBe(sessionContext);
     if (path === 'class-workspaces') return { workspaces: owners };
+    // 展開工作情境選單時確認「我的工作」（授課與店家資格）。
+    if (path === 'merchant-applications') return { applications: [] };
+    if (path === 'merchant-workspaces') return { workspaces: [] };
     expect(path).toBe('course-access/assignment-review-queue');
     const id = body.workspaceId;
     expect(owners.some(course => course.id === id)).toBe(true);
@@ -298,13 +301,16 @@ test.each(['preparation', 'queue', 'queue-cleared', 'queue-offline', 'queue-move
     const view = render(<CampusAssistantScreen route={{ name: 'NuniTimetableAssistant' }} />);
     await waitFor(() => expect(view.getByRole('button', { name: '切換工作情境' })).not.toBeDisabled());
     fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
-    fireEvent.press(view.getByRole('radio', { name: '教師與助教' }));
+    // 只有「我的工作」確認授課後，才出現教師與助教。
+    fireEvent.press(await view.findByRole('radio', { name: '教師與助教' }));
     const title = flow === 'preparation' ? '備課' : '批改作業';
+    const workReads = ['class-workspaces', 'merchant-applications', 'merchant-workspaces'];
     if (flow !== 'preparation') {
       const prompt = TEACHING_REVIEW_PLAN_PROMPT;
       fireEvent.press(await view.findByRole('button', { name: prompt }));
       expect(view.getByLabelText('詢問校園助理').props.value).toBe(prompt);
-      expect(mockPlatform.request).not.toHaveBeenCalled();
+      // 選建議不會讀待批改佇列；目前只有確認「我的工作」的讀取。
+      expect(mockPlatform.request.mock.calls.map(([path]) => path).sort()).toEqual(workReads);
     }
     await send(view, (flow === 'preparation' ? '' : '查我的待批改作業，') + '安排今天10:00到13:00一小時' + title);
     if (flow !== 'preparation') expect(view.getByText(/1 份作業待首次批改，2 份重繳待複核/)).toBeTruthy();

@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { RefreshControl } from 'react-native';
+import { RefreshControl, Text } from 'react-native';
 import TeacherTodayScreen from '../screens/TeacherTodayScreen';
 import { loadTeacherHome } from '../data/teacherHome';
 import { startAttendanceSession } from '../data/courseSpaceSource';
@@ -260,4 +260,26 @@ test('each teaching course opens its own workspace without starting attendance',
   expect(startAttendanceSession).not.toHaveBeenCalled();
   expect(view.getByRole('button', { name: '資料結構，開始點名' })).toBeTruthy();
   expect(view.getByRole('button', { name: '資料結構，成績簿' })).toBeTruthy();
+});
+
+test('a teaching assistant is told attendance is started by the instructor instead of failing', async () => {
+  jest.mocked(loadTeacherHome).mockResolvedValue({
+    courses: [{ id: 'ta', groupId: 'group-ta', name: '演算法', role: 'moderator' }],
+    tasks: [],
+  });
+  const view = render(<TeacherTodayScreen />);
+  expect(await view.findByText('點名由授課教師開始')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '演算法，開始點名' })).toBeNull();
+  expect(view.getByRole('button', { name: '演算法，開啟課程工作台' })).toBeTruthy();
+  expect(startAttendanceSession).not.toHaveBeenCalled();
+});
+
+test('學習分頁傳入的授課／修課切換顯示在今日授課頂端，其他入口不顯示', async () => {
+  const view = render(<TeacherTodayScreen modeSwitch={<Text>授課修課切換</Text>} />);
+  expect(view.getByText('授課修課切換')).toBeTruthy();
+  await view.findByText('教師 A 的課程');
+  view.unmount();
+  const plain = render(<TeacherTodayScreen />);
+  await plain.findByText('教師 A 的課程');
+  expect(plain.queryByText('授課修課切換')).toBeNull();
 });

@@ -741,6 +741,27 @@ it('signs real custom token claims when a service account is provided', async ()
   expect(payload.claims).toEqual({ schoolId: 'pu', role: 'student', campusCardStudentId: '412345678' });
 });
 
+it('keeps a student announcement editor as a student with editor membership and the card claim', async () => {
+  const store = createMemoryGroupStore([
+    ['users/pu-1110700321', { role: 'student', primaryRole: 'student' }],
+    ['schools/pu/members/pu-1110700321', { role: 'editor', status: 'active', updatedBy: 'school-admin' }],
+  ]);
+  const { runtime } = deps({ store });
+  const mint = vi.spyOn(runtime, 'signCustomToken');
+  await handleSignInPuStudentId({ studentId: STUDENT, password: SECRET }, '6.6.6.9', runtime);
+  expect(mint.mock.calls[0]?.[1]).toEqual({
+    schoolId: 'pu',
+    role: 'student',
+    campusCardStudentId: '412345678',
+  });
+  expect(store.docs.get('users/pu-1110700321')).toMatchObject({ role: 'student', primaryRole: 'student' });
+  expect(store.docs.get('schools/pu/members/pu-1110700321')).toMatchObject({
+    role: 'editor',
+    status: 'active',
+    updatedBy: 'school-admin',
+  });
+});
+
 it('does not certify an account number when the school login page omits the student number', async () => {
   const { runtime } = deps({ campus: campus({ loginStudent: async () => ({ cookies: { PHPSESSID: 'stu' } }) }) });
   const mint = vi.spyOn(runtime, 'signCustomToken');

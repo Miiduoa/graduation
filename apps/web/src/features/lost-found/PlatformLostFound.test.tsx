@@ -232,7 +232,7 @@ describe('Google platform lost-found entry and identity', () => {
         </Suspense>,
       );
     });
-    expect(await screen.findByRole('link', { name: 'Google 帳號刊登' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '用 nuni 帳號刊登' })).toBeTruthy();
     expect(listLostFoundItems).toHaveBeenCalledWith('pu');
     expect(browserRequest).not.toHaveBeenCalled();
   });

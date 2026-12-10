@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { assistantRoleToolAllowed, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { AssistantThread, assistantQuestionReadRoute } from './AssistantThread';
+import { EVERY_ASSISTANT_WORK_CONTEXT } from '@/test/assistantWorkContexts';
+import { STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS } from '@campus/shared/src/accountWork';
 
 type Props = ComponentProps<typeof AssistantThread>;
 const noop = () => {};
@@ -11,6 +13,7 @@ function Harness({ initialProfile = 'student', ...props }: Partial<Props> & { in
   const [taskProfile, onTaskProfile] = useState<AssistantRoleProfileId>(initialProfile);
   const [question, onQuestion] = useState(props.question ?? '');
   return <AssistantThread schoolId="pu" ready fallback={false} consent onConsent={noop}
+    workContexts={EVERY_ASSISTANT_WORK_CONTEXT}
     turns={[]} states={{}} pending={false} asking={false} onStopAsk={noop} error=""
     recoverableQuestion="" onRecoverQuestion={noop} onConfirm={noop} onCancel={noop}
     {...props} onAsk={props.onAsk ?? noop} taskProfile={taskProfile} onTaskProfile={next => {
@@ -154,4 +157,31 @@ it('locks both context controls while an existing operation is unresolved', () =
   expect(onTaskProfile).not.toHaveBeenCalled();
   fireEvent.change(work(), { target: { value: 'teacher' } });
   expect(onTaskProfile).toHaveBeenCalledExactlyOnceWith('teacher');
+});
+
+it('lists only the work this account has in both menus', () => {
+  render(<Harness workContexts={{ contexts: ['student', 'merchant'], settled: true }} />);
+  expect(Array.from(work().options).map(option => option.value)).toEqual(['student', 'merchant']);
+  expect(Array.from(profile().options).map(option => option.value)).toEqual(['student', 'merchant']);
+});
+
+it('shows 學生與個人 without a menu or a switching hint when the account has no other work', () => {
+  render(<Harness taskProfileLocked workContexts={STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS} />);
+  expect(screen.queryByLabelText('目前處理的工作')).toBeNull();
+  expect(screen.queryByLabelText('目前要處理')).toBeNull();
+  expect(screen.getByText('目前要處理：學生與個人')).toBeTruthy();
+  expect(screen.queryByText('先完成或取消目前的安排，再切換工作情境。')).toBeNull();
+});
+
+it('applies a teaching entry question only after teaching work is confirmed', () => {
+  const onTaskProfile = vi.fn();
+  const view = render(<Harness question="查我的授課概況" onTaskProfile={onTaskProfile}
+    workContexts={STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS} />);
+  expect(onTaskProfile).not.toHaveBeenCalled();
+  expect(screen.getByText('目前要處理：學生與個人')).toBeTruthy();
+  view.rerender(<Harness question="查我的授課概況" onTaskProfile={onTaskProfile}
+    workContexts={{ contexts: ['student', 'teacher'], settled: true }} />);
+  expect(onTaskProfile).toHaveBeenCalledExactlyOnceWith('teacher');
+  expect(profile().value).toBe('teacher');
+  expect(work().value).toBe('teacher');
 });

@@ -1,33 +1,17 @@
 /* eslint-disable */
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, View, Pressable, Alert, TextInput } from 'react-native';
-import {
-  collection,
-  getDocs,
-  getDoc,
-  limit,
-  query,
-  serverTimestamp,
-  setDoc,
-  doc,
-  where,
-} from 'firebase/firestore';
+import { ScrollView, Text, View, Pressable, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import {
   Screen,
-  Card,
   Button,
-  Pill,
   LoadingState,
   ErrorState,
-  SectionTitle,
   AnimatedCard,
-  StatusBadge,
   SearchBar,
   SegmentedControl,
   Avatar,
-  ProgressRing,
 } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
@@ -36,30 +20,18 @@ import { useAuth } from '../state/auth';
 import { getDb, isFirebaseMockMode } from '../firebase';
 import { useAsyncList } from '../hooks/useAsyncList';
 import { fetchSchoolDirectoryProfiles } from '../services/memberDirectory';
+import {
+  courseVerificationErrorMessage,
+  decideCourseVerification,
+  listCourseVerifications,
+  type CourseVerificationItem,
+  type CourseVerificationStatus,
+} from '../services/courseVerification';
 import { formatRelativeTime, toDate } from '../utils/format';
 
-type VerificationStatus = 'unverified' | 'verified_teacher' | 'verified_org' | 'rejected';
-
-type CourseGroup = {
-  id: string;
-  schoolId: string;
-  type: string;
-  name: string;
-  description?: string;
-  joinCode: string;
-  createdBy?: string;
-  createdByEmail?: string;
-  createdAt?: any;
-  memberCount?: number;
-  verification?: {
-    status?: VerificationStatus;
-    verifiedByUid?: string;
-    verifiedByEmail?: string;
-    verifiedAt?: any;
-    note?: string;
-    rejectionReason?: string;
-  };
-};
+type VerificationStatus = CourseVerificationStatus;
+type CourseGroup = CourseVerificationItem;
+type Decision = 'approve' | 'reject';
 
 type UserProfile = {
   uid: string;
@@ -68,21 +40,51 @@ type UserProfile = {
   department?: string | null;
 };
 
-
 // ─── Demo data ─────────────────────────────────────────────────────────────
+// 示範資料模式不連伺服器；決定只改畫面上的狀態，規則比照伺服器（已有其他成員時不能直接認證）。
+function demoCourse(
+  id: string,
+  name: string,
+  memberCount: number,
+  status: VerificationStatus,
+): CourseGroup {
+  return {
+    id,
+    name,
+    description: null,
+    createdBy: 'demo_teacher_chen',
+    createdAt: null,
+    memberCount,
+    verification: { status, decidedBy: null, decidedAt: null, note: null, rejectionReason: null },
+  };
+}
+
 const DEMO_COURSE_GROUPS: CourseGroup[] = [
-  { id: 'grp-db-sys', schoolId: 'demo', type: 'course', name: '資料庫系統', joinCode: 'DBSYS001', createdBy: 'demo_teacher_chen', createdByEmail: 'teacher.chen@pu.edu.tw', memberCount: 38, verification: { status: 'unverified' } },
-  { id: 'grp-prog2', schoolId: 'demo', type: 'course', name: '程式設計二', joinCode: 'PROG0002', createdBy: 'demo_teacher_chen', createdByEmail: 'teacher.chen@pu.edu.tw', memberCount: 45, verification: { status: 'verified_teacher', verifiedByEmail: 'admin@pu.edu.tw' } },
-  { id: 'grp-algo', schoolId: 'demo', type: 'course', name: '演算法導論', joinCode: 'ALGO0003', createdBy: 'demo_teacher_chen', createdByEmail: 'teacher.chen@pu.edu.tw', memberCount: 30, verification: { status: 'unverified' } },
-  { id: 'grp-web', schoolId: 'demo', type: 'course', name: 'Web 程式設計', joinCode: 'WEBP0004', createdBy: 'demo_teacher_chen', createdByEmail: 'teacher.chen@pu.edu.tw', memberCount: 52, verification: { status: 'verified_teacher', verifiedByEmail: 'admin@pu.edu.tw' } },
-  { id: 'grp-os', schoolId: 'demo', type: 'course', name: '作業系統', joinCode: 'OSSYS005', createdBy: 'demo_teacher_chen', createdByEmail: 'teacher.chen@pu.edu.tw', memberCount: 27, verification: { status: 'rejected', verifiedByEmail: 'admin@pu.edu.tw' } },
+  demoCourse('grp-db-sys', '資料庫系統', 1, 'unverified'),
+  demoCourse('grp-prog2', '程式設計二', 45, 'verified_teacher'),
+  demoCourse('grp-algo', '演算法導論', 30, 'unverified'),
+  demoCourse('grp-web', 'Web 程式設計', 52, 'verified_teacher'),
+  demoCourse('grp-os', '作業系統', 1, 'rejected'),
 ];
+
+function demoDecision(course: CourseGroup, decision: Decision): VerificationStatus {
+  if (decision === 'approve' && (course.memberCount ?? 0) > 1) {
+    throw Object.assign(new Error('course-members-joined'), {
+      code: 'functions/failed-precondition',
+      details: { reason: 'course-members-joined' },
+    });
+  }
+  return decision === 'approve' ? 'verified_teacher' : 'rejected';
+}
 // ─────────────────────────────────────────────────────────────────────────────
+
+const isPendingStatus = (status?: VerificationStatus) => !status || status === 'unverified';
 
 export function AdminCourseVerifyScreen() {
   const { school } = useSchool();
   const auth = useAuth();
   const db = getDb();
+  const mockMode = isFirebaseMockMode();
 
   const [err, setErr] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -93,24 +95,36 @@ export function AdminCourseVerifyScreen() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [selectedForBatch, setSelectedForBatch] = useState<string[]>([]);
   const [showBatchMode, setShowBatchMode] = useState(false);
+  const [truncated, setTruncated] = useState(false);
 
-  const { items, loading, error, reload } = useAsyncList<CourseGroup>(async () => {
+  const { items, setItems, loading, error, reload } = useAsyncList<CourseGroup>(async () => {
     if (!auth.isAdmin) return [];
-    if (isFirebaseMockMode()) return DEMO_COURSE_GROUPS;
-    const qy = query(collection(db, 'groups'), where('type', '==', 'course'), limit(200));
-    const snap = await getDocs(qy);
-    const rows = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) }))
-      .filter((g: any) => g.schoolId === school.id);
-    return rows as CourseGroup[];
-  }, [db, auth.isAdmin, school.id]);
+    if (mockMode) return DEMO_COURSE_GROUPS;
+    try {
+      const result = await listCourseVerifications(school.id);
+      setTruncated(Boolean(result.truncated));
+      return Array.isArray(result.courses) ? result.courses : [];
+    } catch (e) {
+      throw new Error(courseVerificationErrorMessage(e));
+    }
+  }, [auth.isAdmin, school.id, mockMode]);
 
-  // Fetch user profiles for course creators
+  // 建立者與處理者的名稱從本校名錄取得
+  const profileUids = useMemo(
+    () =>
+      [
+        ...new Set(
+          items
+            .flatMap((group) => [group.createdBy, group.verification?.decidedBy])
+            .filter(Boolean) as string[],
+        ),
+      ].sort(),
+    [items],
+  );
   const { items: userProfiles } = useAsyncList<UserProfile>(async () => {
-    const uids = [...new Set(items.map((group) => group.createdBy).filter(Boolean) as string[])];
-    if (uids.length === 0) return [];
-    return fetchSchoolDirectoryProfiles(school.id, uids, db);
-  }, [db, school.id, items.map((g) => g.createdBy).join(',')]);
+    if (profileUids.length === 0) return [];
+    return fetchSchoolDirectoryProfiles(school.id, profileUids, db);
+  }, [db, school.id, profileUids.join(',')]);
 
   const profilesById = useMemo(() => {
     const map: Record<string, UserProfile> = {};
@@ -121,9 +135,7 @@ export function AdminCourseVerifyScreen() {
   // Calculate stats
   const stats = useMemo(() => {
     const total = items.length;
-    const pending = items.filter(
-      (g) => !g.verification?.status || g.verification.status === 'unverified',
-    ).length;
+    const pending = items.filter((g) => isPendingStatus(g.verification?.status)).length;
     const verified = items.filter(
       (g) =>
         g.verification?.status === 'verified_teacher' || g.verification?.status === 'verified_org',
@@ -138,7 +150,7 @@ export function AdminCourseVerifyScreen() {
 
     // Filter by status
     if (filterStatus === 'pending') {
-      list = list.filter((g) => !g.verification?.status || g.verification.status === 'unverified');
+      list = list.filter((g) => isPendingStatus(g.verification?.status));
     } else if (filterStatus === 'verified') {
       list = list.filter(
         (g) =>
@@ -155,7 +167,6 @@ export function AdminCourseVerifyScreen() {
       list = list.filter(
         (g) =>
           g.name?.toLowerCase().includes(q) ||
-          g.joinCode?.toLowerCase().includes(q) ||
           profilesById[g.createdBy ?? '']?.displayName?.toLowerCase().includes(q),
       );
     }
@@ -163,71 +174,70 @@ export function AdminCourseVerifyScreen() {
     return list;
   }, [items, filterStatus, searchQuery, profilesById]);
 
-  const verifyTeacher = async (g: CourseGroup, note?: string) => {
+  /** 送出一筆決定；成功回傳結果說明，失敗丟出原始錯誤。 */
+  const submitDecision = async (g: CourseGroup, decision: Decision, text?: string | null) => {
+    const expectedStatus = g.verification?.status ?? 'unverified';
+    if (mockMode) {
+      const status = demoDecision(g, decision);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === g.id
+            ? {
+                ...item,
+                verification: {
+                  ...item.verification,
+                  status,
+                  decidedBy: auth.user?.uid ?? null,
+                  decidedAt: new Date().toISOString(),
+                  note: decision === 'approve' ? text ?? null : null,
+                  rejectionReason: decision === 'reject' ? text ?? null : null,
+                },
+              }
+            : item,
+        ),
+      );
+      return { alreadyDecided: false };
+    }
+    return decideCourseVerification({
+      schoolId: school.id,
+      groupId: g.id,
+      decision,
+      expectedStatus,
+      ...(decision === 'approve' ? { note: text ?? null } : { reason: text ?? null }),
+    });
+  };
+
+  const runDecision = async (g: CourseGroup, decision: Decision, text?: string | null) => {
     setErr(null);
     setSuccessMsg(null);
     setProcessingId(g.id);
     try {
-      if (!auth.user) throw new Error('請先登入');
-      await setDoc(
-        doc(db, 'groups', g.id),
-        {
-          verification: {
-            status: 'verified_teacher',
-            verifiedByUid: auth.user.uid,
-            verifiedByEmail: auth.user.email ?? null,
-            verifiedAt: serverTimestamp(),
-            note: note ?? null,
-          },
-        },
-        { merge: true },
+      const result = await submitDecision(g, decision, text);
+      const verb = decision === 'approve' ? '已認證為老師課程' : '已拒絕認證';
+      setSuccessMsg(
+        result.alreadyDecided ? `「${g.name}」先前已處理過（${verb}），沒有重複寫入` : `「${g.name}」${verb}`,
       );
-      reload();
-      setSuccessMsg(`「${g.name}」已認證為老師課程`);
-    } catch (e: any) {
-      setErr(e?.message ?? '認證失敗');
+    } catch (e) {
+      setErr(`「${g.name}」：${courseVerificationErrorMessage(e)}`);
     } finally {
       setProcessingId(null);
+      if (!mockMode) reload();
     }
   };
 
-  const rejectCourse = async (g: CourseGroup) => {
+  const verifyTeacher = (g: CourseGroup, note?: string) => runDecision(g, 'approve', note);
+
+  const rejectCourse = (g: CourseGroup) => {
     if (typeof Alert.prompt === 'function') {
       Alert.prompt(
         '拒絕認證',
-        '請輸入拒絕原因（選填）',
+        '請輸入拒絕原因（選填，最多 500 字）',
         [
           { text: '取消', style: 'cancel' },
           {
             text: '確認拒絕',
             style: 'destructive',
-            onPress: async (reason) => {
-              setErr(null);
-              setSuccessMsg(null);
-              setProcessingId(g.id);
-              try {
-                if (!auth.user) throw new Error('請先登入');
-                await setDoc(
-                  doc(db, 'groups', g.id),
-                  {
-                    verification: {
-                      status: 'rejected',
-                      verifiedByUid: auth.user.uid,
-                      verifiedByEmail: auth.user.email ?? null,
-                      verifiedAt: serverTimestamp(),
-                      rejectionReason: reason || null,
-                    },
-                  },
-                  { merge: true },
-                );
-                reload();
-                setSuccessMsg(`「${g.name}」已拒絕認證`);
-              } catch (e: any) {
-                setErr(e?.message ?? '操作失敗');
-              } finally {
-                setProcessingId(null);
-              }
-            },
+            onPress: (reason?: string) => runDecision(g, 'reject', reason || null),
           },
         ],
         'plain-text',
@@ -238,41 +248,12 @@ export function AdminCourseVerifyScreen() {
 
     Alert.alert('拒絕認證', `確定要拒絕「${g.name}」的認證申請嗎？`, [
       { text: '取消', style: 'cancel' },
-      {
-        text: '確認拒絕',
-        style: 'destructive',
-        onPress: async () => {
-          setErr(null);
-          setSuccessMsg(null);
-          setProcessingId(g.id);
-          try {
-            if (!auth.user) throw new Error('請先登入');
-            await setDoc(
-              doc(db, 'groups', g.id),
-              {
-                verification: {
-                  status: 'rejected',
-                  verifiedByUid: auth.user.uid,
-                  verifiedByEmail: auth.user.email ?? null,
-                  verifiedAt: serverTimestamp(),
-                },
-              },
-              { merge: true },
-            );
-            reload();
-            setSuccessMsg(`「${g.name}」已拒絕認證`);
-          } catch (e: any) {
-            setErr(e?.message ?? '操作失敗');
-          } finally {
-            setProcessingId(null);
-          }
-        },
-      },
+      { text: '確認拒絕', style: 'destructive', onPress: () => runDecision(g, 'reject') },
     ]);
   };
 
-  // Batch verify
-  const handleBatchVerify = async () => {
+  // 批量認證：逐筆送出，最後列出每一筆失敗的原因
+  const handleBatchVerify = () => {
     if (selectedForBatch.length === 0) {
       Alert.alert('提示', '請先選擇要認證的課程');
       return;
@@ -284,28 +265,25 @@ export function AdminCourseVerifyScreen() {
         onPress: async () => {
           setErr(null);
           setSuccessMsg(null);
-          try {
-            for (const gid of selectedForBatch) {
-              await setDoc(
-                doc(db, 'groups', gid),
-                {
-                  verification: {
-                    status: 'verified_teacher',
-                    verifiedByUid: auth.user!.uid,
-                    verifiedByEmail: auth.user!.email ?? null,
-                    verifiedAt: serverTimestamp(),
-                    note: '批量認證',
-                  },
-                },
-                { merge: true },
-              );
+          const selected = items.filter((g) => selectedForBatch.includes(g.id));
+          let done = 0;
+          const failures: string[] = [];
+          for (const g of selected) {
+            setProcessingId(g.id);
+            try {
+              await submitDecision(g, 'approve', '批量認證');
+              done += 1;
+            } catch (e) {
+              failures.push(`「${g.name}」：${courseVerificationErrorMessage(e)}`);
             }
-            setSelectedForBatch([]);
-            setShowBatchMode(false);
-            reload();
-            setSuccessMsg(`已成功認證 ${selectedForBatch.length} 個課程`);
-          } catch (e: any) {
-            setErr(e?.message ?? '批量認證失敗');
+          }
+          setProcessingId(null);
+          setSelectedForBatch([]);
+          setShowBatchMode(false);
+          if (!mockMode) reload();
+          if (done > 0) setSuccessMsg(`已認證 ${done} 個課程`);
+          if (failures.length > 0) {
+            setErr(`${failures.length} 個課程未認證：\n${failures.join('\n')}`);
           }
         },
       },
@@ -450,7 +428,7 @@ export function AdminCourseVerifyScreen() {
           {/* Admin Header */}
           <AnimatedCard
             title="課程認證管理"
-            subtitle={`${school.name} · ${auth.user?.email ?? ''}`}
+            subtitle={school.name}
           >
             {/* Stats */}
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
@@ -525,6 +503,12 @@ export function AdminCourseVerifyScreen() {
               />
             </View>
 
+            {truncated && (
+              <Text style={{ color: theme.colors.text, fontSize: 12, marginTop: 10 }}>
+                目前列出 200 門
+              </Text>
+            )}
+
             {showBatchMode && selectedForBatch.length > 0 && (
               <View style={{ marginTop: 12 }}>
                 <Button
@@ -541,7 +525,7 @@ export function AdminCourseVerifyScreen() {
             <SearchBar
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder="搜尋課程名稱、代碼、建立者..."
+              placeholder="搜尋課程名稱、建立者..."
             />
             <View style={{ marginTop: 10 }}>
               <SegmentedControl
@@ -569,7 +553,8 @@ export function AdminCourseVerifyScreen() {
                 const creatorName = creator?.displayName || g.createdBy?.slice(0, 8) || '未知';
                 const isProcessing = processingId === g.id;
                 const isSelected = selectedForBatch.includes(g.id);
-                const isPending = !g.verification?.status || g.verification.status === 'unverified';
+                const isPending = isPendingStatus(g.verification?.status);
+                const decider = profilesById[g.verification?.decidedBy ?? '']?.displayName;
 
                 return (
                   <AnimatedCard key={g.id} delay={idx * 20}>
@@ -651,18 +636,6 @@ export function AdminCourseVerifyScreen() {
                       {/* Info */}
                       <View style={{ marginTop: 12, gap: 6 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Ionicons name="key-outline" size={14} color={theme.colors.muted} />
-                          <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                            加入代碼：
-                          </Text>
-                          <Text
-                            style={{ color: theme.colors.text, fontWeight: '600', fontSize: 12 }}
-                          >
-                            {g.joinCode}
-                          </Text>
-                        </View>
-
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           <Ionicons name="person-outline" size={14} color={theme.colors.muted} />
                           <Text style={{ color: theme.colors.muted, fontSize: 12 }}>建立者：</Text>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -689,7 +662,7 @@ export function AdminCourseVerifyScreen() {
                           </View>
                         )}
 
-                        {g.memberCount !== undefined && (
+                        {g.memberCount != null && (
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                             <Ionicons name="people-outline" size={14} color={theme.colors.muted} />
                             <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
@@ -700,7 +673,9 @@ export function AdminCourseVerifyScreen() {
                       </View>
 
                       {/* Verification Info */}
-                      {g.verification?.verifiedAt && (
+                      {(g.verification?.decidedAt ||
+                        g.verification?.rejectionReason ||
+                        g.verification?.note) && (
                         <View
                           style={{
                             marginTop: 12,
@@ -711,13 +686,13 @@ export function AdminCourseVerifyScreen() {
                             borderLeftColor: getStatusColor(g.verification.status),
                           }}
                         >
-                          <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
-                            {g.verification.status === 'rejected' ? '拒絕' : '認證'}於{' '}
-                            {formatRelativeTime(toDate(g.verification.verifiedAt))}
-                            {g.verification.verifiedByEmail
-                              ? ` · ${g.verification.verifiedByEmail}`
-                              : ''}
-                          </Text>
+                          {g.verification.decidedAt ? (
+                            <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
+                              {g.verification.status === 'rejected' ? '拒絕' : '認證'}於{' '}
+                              {formatRelativeTime(toDate(g.verification.decidedAt))}
+                              {decider ? ` · ${decider}` : ''}
+                            </Text>
+                          ) : null}
                           {g.verification.rejectionReason && (
                             <Text
                               style={{ color: theme.colors.danger, fontSize: 12, marginTop: 4 }}
@@ -730,6 +705,20 @@ export function AdminCourseVerifyScreen() {
                               備註：{g.verification.note}
                             </Text>
                           )}
+                        </View>
+                      )}
+
+                      {isPending && (g.memberCount ?? 0) > 1 && (
+                        <View
+                          style={{ marginTop: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}
+                        >
+                          <Ionicons name="information-circle-outline" size={16} color="#FF9500" />
+                          <Text
+                            accessibilityRole="alert"
+                            style={{ flex: 1, color: theme.colors.warning, fontSize: 12, lineHeight: 18 }}
+                          >
+                            這門課已有多位成員。只要有建立者以外的成員加入，系統就不會接受直接認證；請先與建立者確認課程來源，或拒絕認證。
+                          </Text>
                         </View>
                       )}
 

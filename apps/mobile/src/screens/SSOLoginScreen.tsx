@@ -22,11 +22,14 @@ import {
   isTeacherLmsUnavailableNotice,
 } from '@campus/shared/src/schoolLogin';
 
-import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { finishLoginReturn } from '../utils/loginReturn';
 import { safeNavigate } from '../utils/safeNavigate';
 import { signInWithStudentId, type LoginProgress } from '../services/studentIdAuth';
+import {
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
+  ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE,
+} from '../services/accountSwitch';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import type { SchoolSyncSummary } from '../services/schoolSyncSummary';
 import {
@@ -101,7 +104,6 @@ function SchoolLoginContent(
   const passwordInput = useRef<TextInput>(null);
   const routeNavigation = useNavigation<NavigationProp<Record<string, undefined>>>();
   const nav = props?.navigation ?? routeNavigation;
-  const auth = useAuth();
 
   const [schoolLoginState, setSchoolLoginState] = useState(
     getSchoolLoginAvailabilityState(school.id),
@@ -252,10 +254,7 @@ function SchoolLoginContent(
         onProgress,
       });
 
-      if (!isCurrent(attempt)) return;
-      setStep('linking');
-      setStageDetail('完成登入');
-      await auth.refreshProfile();
+      // 登入服務已在完成前要求帳號層重新讀取角色；這個畫面可能已隨導覽切換卸載，不在這裡讀取。
       if (!isCurrent(attempt)) return;
       // Both the school provider and the profile refresh have answered: only now is it a success.
       const deptLabel = result.department ? `（${result.department}）` : '';
@@ -292,7 +291,9 @@ function SchoolLoginContent(
           ? TEACHER_LMS_UNAVAILABLE_COPY
           : code === PU_ECAMPUS_DATA_PAUSED_CODE || message === PU_ECAMPUS_DATA_PAUSED_MESSAGE
             ? PU_ECAMPUS_DATA_PAUSED_MESSAGE
-            : '學校帳號登入未完成，請確認帳號密碼與網路連線後重試。',
+            : code === ACCOUNT_SWITCH_PENDING_OFFLINE_DATA
+              ? ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE
+              : '學校帳號登入未完成，請確認帳號密碼與網路連線後重試。',
       );
       setIsRetryable(true);
       setStep('error');

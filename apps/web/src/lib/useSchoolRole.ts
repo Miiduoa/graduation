@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { activeSchoolMembershipRole } from '@campus/shared/src/schoolMembership';
 import { getDb, isFirebaseConfigured } from '@/lib/firebase';
 
 export type SchoolRole = 'student' | 'teacher' | 'admin' | 'editor' | 'vendor' | string;
@@ -61,12 +62,8 @@ export function useSchoolRoleState(
             return;
           }
           const member = snapshot.exists() ? snapshot.data() : null;
-          // Legacy memberships predate status; explicit non-active states remain blocked.
-          const active = member && (member.status === undefined || member.status === 'active');
-          update({
-            status: 'ready',
-            role: active && typeof member.role === 'string' ? member.role : null,
-          });
+          // 與 Firestore 規則、functions、App 同一條規則：沒有 status 的舊資料也視為無效。
+          update({ status: 'ready', role: activeSchoolMembershipRole(member, schoolId) });
         },
         () => update({ status: 'error', role: null }),
       );
@@ -95,4 +92,56 @@ export function useSchoolRole(
 
 export function isTeacherRole(role: SchoolRole | null) {
   return role === 'teacher' || role === 'admin' || role === 'editor';
+}
+
+/**
+ * 課務申訴由伺服器以「本校管理員」或「courseTeachers 指派」授權（teacherAppeals.js），
+ * membership 角色 editor／member 本身不代表有申訴要處理。這裡只查有沒有任何一筆指派；
+ * Firestore 規則允許老師列出含自己的指派。查詢失敗或尚未確認時回傳 false（不顯示入口），
+ * 管理員不必查詢。
+ */
+export function useAppealReviewAssignment(
+  uid: string | null | undefined,
+  schoolId: string | null | undefined,
+  schoolRole: SchoolRole | null,
+): boolean {
+  return useAppealReviewAssignmentState(uid, schoolId, schoolRole).assigned;
+}
+
+/** 同上，另外說明查詢是否還沒有結果；還沒有結果時 assigned 一律是 false。 */
+export function useAppealReviewAssignmentState(
+  uid: string | null | undefined,
+  schoolId: string | null | undefined,
+  schoolRole: SchoolRole | null,
+): { assigned: boolean; pending: boolean } {
+  const key =
+    uid && schoolId && schoolRole && schoolRole !== 'admin' ? JSON.stringify([schoolId, uid]) : '';
+  const [result, setResult] = useState<{ key: string; assigned: boolean } | null>(null);
+  useEffect(() => {
+    if (!key || !uid || !schoolId || !isFirebaseConfigured()) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const { collection, getDocs, limit, query, where } = await import('firebase/firestore');
+        const snapshot = await getDocs(
+          query(
+            collection(getDb(), 'schools', schoolId, 'courseTeachers'),
+            where('teacherUids', 'array-contains', uid),
+            limit(1),
+          ),
+        );
+        if (alive) setResult({ key, assigned: !snapshot.empty });
+      } catch {
+        if (alive) setResult({ key, assigned: false });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [key, uid, schoolId]);
+  const settled = result?.key === key;
+  return {
+    assigned: Boolean(key) && settled && Boolean(result?.assigned),
+    pending: Boolean(key) && !settled && isFirebaseConfigured(),
+  };
 }

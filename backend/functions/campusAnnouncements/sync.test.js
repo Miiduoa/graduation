@@ -10,6 +10,11 @@ const {
 } = require('./sync');
 const { SOURCE_UNAVAILABLE } = require('./catalog');
 const { robotsAllows, resetPoliteFetch } = require('./politeFetch');
+const { announcementDocId } = require('./url');
+const {
+  adminEditedSourceFields,
+  deleteAnnouncementsWithTombstones,
+} = require('./adminOverrides');
 const { countDrop } = require('./extract');
 
 function memoryDb() {
@@ -50,6 +55,16 @@ function memoryDb() {
         collection: (child) => collection(`${name}/${id}/${child}`),
       }),
     }),
+    async runTransaction(callback) {
+      const ops = [];
+      const result = await callback({
+        getAll: async (...refs) => Promise.all(refs.map((ref) => ref.get())),
+        set: (ref, data, opts) => ops.push(() => ref.set(data, opts)),
+        delete: (ref) => ops.push(() => ref.delete()),
+      });
+      for (const op of ops) await op();
+      return result;
+    },
     batch() {
       const ops = [];
       return {
@@ -302,4 +317,106 @@ test('writes stay inside the selected school announcement collections', () => {
   expect(() =>
     assertSchoolScopedWrite('pu', { path: 'schools/nthu/announcements/pub_1' }),
   ).toThrow(/refused/);
+});
+
+describe('re-sync keeps what school admins changed', () => {
+  const listUrl = 'https://acd.pu.edu.tw/p/412-1042-1.php';
+  const id = announcementDocId('pu', listUrl);
+  const path = `schools/pu/announcements/${id}`;
+  const page = (title, date = '2026-10-01') =>
+    `<table><tr><td><a href="/p/412-1042-1.php">${title}</a></td><td>${date}</td></tr></table>`;
+  const sync = (db, html) =>
+    syncSource(source, {
+      db,
+      fetchImpl: async (url) =>
+        String(url).endsWith('robots.txt')
+          ? htmlResponse('User-agent: *\nAllow: /\n')
+          : htmlResponse(html),
+      now: () => 1_000,
+      wait: async () => {},
+    });
+  // 模擬 upsertSchoolAnnouncement／bulkUpdateSchoolAnnouncements 寫入的欄位
+  const adminEdit = (db, payload) => {
+    const existing = db.docs.get(path);
+    const edited = adminEditedSourceFields(existing, payload);
+    db.docs.set(path, {
+      ...existing,
+      ...payload,
+      adminOverrides: [...new Set([...(existing.adminOverrides || []), ...edited])],
+      updatedBy: 'editor-1',
+    });
+  };
+
+  beforeEach(() => resetPoliteFetch());
+
+  test('an edited title and body survive the next sync while untouched source fields still update', async () => {
+    const db = memoryDb();
+    await sync(db, page('選課公告'));
+    const original = db.docs.get(path);
+    adminEdit(db, {
+      title: '【重要】選課公告',
+      body: '管理員補充的說明',
+      source: original.source,
+      pinned: false,
+    });
+    expect(db.docs.get(path).adminOverrides).toEqual(['title', 'body']);
+
+    await sync(db, page('選課公告（更新）', '2026-10-02'));
+    const after = db.docs.get(path);
+    expect(after.title).toBe('【重要】選課公告');
+    expect(after.body).toBe('管理員補充的說明');
+    expect(after.summary).toBe(original.summary);
+    expect(after.updatedBy).toBe('editor-1');
+    // 管理員沒改的欄位仍跟著原文更新
+    expect(after.publishedAt.toDate().toISOString()).toBe('2026-10-02T00:00:00.000Z');
+    expect(after.source).toBe(original.source);
+  });
+
+  test('a pin survives the next sync and only the source title is refreshed', async () => {
+    const db = memoryDb();
+    await sync(db, page('選課公告'));
+    adminEdit(db, { pinned: true });
+    expect(db.docs.get(path).adminOverrides).toEqual([]);
+
+    await sync(db, page('選課公告（更新）'));
+    expect(db.docs.get(path)).toMatchObject({ pinned: true, title: '選課公告（更新）' });
+  });
+
+  test('saving the form without changing text does not freeze the source fields', async () => {
+    const db = memoryDb();
+    await sync(db, page('選課公告'));
+    const current = db.docs.get(path);
+    adminEdit(db, { title: current.title, body: current.body, source: current.source, pinned: true });
+    expect(db.docs.get(path).adminOverrides).toEqual([]);
+    await sync(db, page('選課公告（更新）'));
+    expect(db.docs.get(path)).toMatchObject({ pinned: true, title: '選課公告（更新）' });
+  });
+
+  test('an announcement deleted by an admin is not recreated by the next sync', async () => {
+    const db = memoryDb();
+    await sync(db, page('選課公告'));
+    db.docs.set('schools/pu/announcements/manual', { title: '校方自行發布', origin: 'editor' });
+    await expect(
+      deleteAnnouncementsWithTombstones(db, {
+        schoolId: 'pu',
+        announcementIds: [id, 'manual'],
+        actorUid: 'editor-1',
+        FieldValue: { serverTimestamp: () => 'SERVER_TIME' },
+      }),
+    ).resolves.toEqual({ deleted: 2, tombstoned: 1 });
+    expect(db.docs.has(path)).toBe(false);
+    expect(db.docs.get(`schools/pu/announcement-tombstones/${id}`)).toMatchObject({
+      announcementId: id,
+      sourceId: 'pu-acd',
+      originalUrl: listUrl,
+      deletedBy: 'editor-1',
+      deletedAt: 'SERVER_TIME',
+    });
+    // 自行發布的公告不會被同步重建，所以不留 tombstone
+    expect(db.docs.has('schools/pu/announcement-tombstones/manual')).toBe(false);
+
+    const result = await sync(db, page('選課公告'));
+    expect(result.status).toBe('healthy');
+    expect(db.docs.has(path)).toBe(false);
+  });
 });

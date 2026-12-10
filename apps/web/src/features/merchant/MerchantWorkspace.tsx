@@ -19,6 +19,7 @@ import { Input, Select } from '@/components/ui/Input';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
 import {
+  matchMerchantApplicationWorkspaces,
   parseMerchantOverview,
   parseMerchantWorkspaces,
   merchantApplicationStateLabel,
@@ -34,9 +35,14 @@ import {
   type NuniMerchantWorkspaceDetail,
 } from '@campus/shared/src/nuniMerchantOperations';
 import {
+  MERCHANT_NEEDS_INFORMATION_GUIDE,
+  MERCHANT_NEEDS_INFORMATION_WITHOUT_NOTE,
+  findNeedsInformationApplication,
+  needsInformationDuplicateMessage,
   merchantApplicationNextStep,
   merchantOverviewNextStep,
 } from '@campus/shared/src/merchantJourney';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './MerchantWorkspace.module.css';
 import { MerchantOperations, type MerchantOperationDrafts } from './MerchantOperations';
 import { clearAllFoodPendingForAccount } from '@/features/food/foodPersistence';
@@ -89,12 +95,12 @@ const merchantEntry = {
   apply: {
     path: '/merchant/apply',
     title: '店家進駐申請',
-    subtitle: '請由負責人使用自己的 Google 帳號提出申請，日後用同一個帳號管理門市。',
+    subtitle: `請由負責人使用自己的 ${ACCOUNT_TERMS.platformAccount}提出申請，日後用同一個帳號管理門市。`,
   },
   workspace: {
     path: '/merchant/workspace',
     title: '我的門市與申請',
-    subtitle: '使用送出進駐申請的 Google 帳號，查看審核進度與已核准的門市。',
+    subtitle: `使用送出進駐申請的 ${ACCOUNT_TERMS.platformAccount}，查看審核進度與已核准的門市。`,
   },
 } as const;
 
@@ -513,6 +519,9 @@ function AccountWorkspace({
   }, [hasOverview, returnLocationRef, showApplications]);
 
   const selected = overview?.programs.find((item) => item.tenantId === draft.tenantId);
+  /** 開放申請場域自己寫的說明；讀不到場域清單時不顯示。 */
+  const programNote = (tenantId: string) =>
+    overview?.programs.find((item) => item.tenantId === tenantId)?.note ?? '';
   const update = (field: keyof Draft, value: string) =>
     setDraft((current) => ({ ...current, [field]: value }));
   const submissionBlocked = loading || (!!loadError && !pending);
@@ -540,6 +549,15 @@ function AccountWorkspace({
         )
       ) {
         setSubmitError('請選擇目前開放的場域與營運區域。');
+        return;
+      }
+      // 同一間門市待補件時，再送一份只會多一筆重複申請，不會補進原申請。
+      // 重試同一份未確認的申請（pending）沿用原 idempotency key，不在此限。
+      const duplicate = pending
+        ? undefined
+        : findNeedsInformationApplication(overview.applications, payload);
+      if (duplicate) {
+        setSubmitError(needsInformationDuplicateMessage(duplicate));
         return;
       }
     } catch {
@@ -687,7 +705,24 @@ function AccountWorkspace({
     !loadError &&
     overview?.applications.length
   ) {
-    return (
+    // 待補件不是再送一份申請能解決的：補件要回覆原申請，新申請只會變成重複的一筆。
+    const needsInformation = overview.applications.filter(
+      (item) => item.state === 'needs-information',
+    );
+    return needsInformation.length ? (
+      <section className={styles.panel}>
+        <h2>你有 {needsInformation.length} 筆申請需要補件</h2>
+        {MERCHANT_NEEDS_INFORMATION_GUIDE.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        <div className={styles.entryActions}>
+          <Link className="btn primary" href={merchantApplicationsHref}>
+            查看審核說明
+          </Link>
+          <Button onClick={() => setApplyingAgain(true)}>申請不同地點的門市</Button>
+        </div>
+      </section>
+    ) : (
       <section className={styles.panel}>
         <h2>這個帳號已有進駐申請</h2>
         <p>你可以查看各筆申請的審核結果與補件說明。如果要新設另一間門市，可以再送一份申請。</p>
@@ -849,37 +884,30 @@ function AccountWorkspace({
                       {item.state !== 'approved' && (
                         <p>{merchantApplicationNextStep(item.state)}</p>
                       )}
-                      {item.state === 'approved' && (
+                      {item.state === 'needs-information' && (
                         <div className={styles.stack}>
-                          <p>店家已核准。選擇這個場域的已授權門市，繼續設定菜單與營運資訊。</p>
-                          {overview.workspaces.some(
-                            (workspace) => workspace.tenantId === item.tenantId,
-                          ) ? (
-                            overview.workspaces
-                              .filter(
-                                (workspace) =>
-                                  workspace.tenantId === item.tenantId &&
-                                  manageableWorkspaces.has(workspaceKey(workspace)),
-                              )
-                              .map((workspace) => (
-                                <Link
-                                  className="btn"
-                                  key={workspace.locationId}
-                                  href={merchantWorkspaceHref({
-                                    tenantId: workspace.tenantId,
-                                    locationId: workspace.locationId,
-                                  })}
-                                  onClick={onNavigate}
-                                >
-                                  前往管理門市：{workspace.locationName}
-                                </Link>
-                              ))
-                          ) : listedWorkspaceTenants?.has(item.tenantId) === false && (
-                            <p>
-                              這個場域的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。
-                            </p>
-                          )}
+                          {!item.reviewerNote && <p>{MERCHANT_NEEDS_INFORMATION_WITHOUT_NOTE}</p>}
+                          {MERCHANT_NEEDS_INFORMATION_GUIDE.map((line) => (
+                            <p key={line}>{line}</p>
+                          ))}
+                          {programNote(item.tenantId) ? (
+                            <p>受理場域說明：{programNote(item.tenantId)}</p>
+                          ) : null}
                         </div>
+                      )}
+                      {item.state === 'approved' && (
+                        <ApprovedApplicationLocations
+                          application={item}
+                          workspaces={overview.workspaces.map((workspace) => ({
+                            ...workspace,
+                            applicationId:
+                              workspace.applicationId ??
+                              details.get(workspaceKey(workspace))?.applicationId,
+                          }))}
+                          listKnown={listedWorkspaceTenants !== undefined}
+                          canManage={(workspace) => manageableWorkspaces.has(workspaceKey(workspace))}
+                          onNavigate={onNavigate}
+                        />
                       )}
                     </li>
                   ))}
@@ -1095,5 +1123,48 @@ function AccountWorkspace({
         fallback={nativeList}
       />
     ),
+  );
+}
+
+/** 核准申請對應的門市：只依 tenant＋location（或門市回報的申請編號）配對，不用 tenant 猜。 */
+function ApprovedApplicationLocations({
+  application,
+  workspaces,
+  listKnown,
+  canManage,
+  onNavigate,
+}: {
+  application: { tenantId: string; applicationId: string; locationId?: string };
+  workspaces: Array<NuniMerchantWorkspace & { applicationId?: string }>;
+  listKnown: boolean;
+  canManage: (workspace: NuniMerchantWorkspace) => boolean;
+  onNavigate: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  const match = matchMerchantApplicationWorkspaces(application, workspaces);
+  return (
+    <div className={styles.stack}>
+      <p>店家已核准。選擇這筆申請的已授權門市，繼續設定菜單與營運資訊。</p>
+      {match.kind === 'matched' ? (
+        match.workspaces.filter(canManage).map((workspace) => (
+          <Link
+            className="btn"
+            key={workspaceKey(workspace)}
+            href={merchantWorkspaceHref({
+              tenantId: workspace.tenantId,
+              locationId: workspace.locationId,
+            })}
+            onClick={onNavigate}
+          >
+            前往管理門市：{workspace.locationName}
+          </Link>
+        ))
+      ) : !listKnown ? null : match.kind === 'not-listed' ? (
+        <p>這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。</p>
+      ) : (
+        <p>
+          無法確認這筆申請對應哪一間門市。請在「已授權門市」依門市名稱選擇；找不到時請聯絡受理單位。
+        </p>
+      )}
+    </div>
   );
 }

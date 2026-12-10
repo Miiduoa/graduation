@@ -41,7 +41,7 @@ export function createTeacherLiveSessionStarter(ports: {
   };
 
   async function start(scope: TeacherSessionScope): Promise<TeacherSessionStartResult> {
-    if (!alive || !['owner', 'instructor'].includes(scope.role || '') ||
+    if (!alive || !canStartAttendance(scope.role) ||
         !validId(scope.uid) || !validId(scope.schoolId) || !validId(scope.groupId) ||
         !stillCurrent(scope)) return { status: 'denied' };
 
@@ -94,4 +94,12 @@ export function createTeacherLiveSessionStarter(ports: {
       pending.clear();
     },
   };
+}
+
+/**
+ * 只有課程負責人與授課教師能開始點名，與伺服器 attendanceSessions 的條件相同；
+ * 助教（moderator）可以進入已開始的課堂，但不能開始。
+ */
+export function canStartAttendance(role: string | null | undefined): boolean {
+  return role === 'owner' || role === 'instructor';
 }

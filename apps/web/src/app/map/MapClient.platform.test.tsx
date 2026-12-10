@@ -59,7 +59,8 @@ it.each(['unavailable', 'loading'])('saves and removes Google-only device favori
   state.school.loading = schoolState === 'loading';
   state.school.error = schoolState === 'unavailable' ? 'school unavailable' : null;
   render(<MapClient school="pu" />);
-  expect(screen.getByText(/換裝置不會自動同步/)).toBeTruthy();
+  expect(screen.getByText(/保存在此裝置的瀏覽器/)).toBeTruthy();
+  expect(screen.queryByText(/換裝置不會自動同步/)).toBeNull();
   fireEvent.click(await favoriteButton());
   await favoriteButton(true);
   expect(deviceFavorites.readDeviceMapFavorites(ACCOUNT_A, 'pu')).toEqual(['library']);

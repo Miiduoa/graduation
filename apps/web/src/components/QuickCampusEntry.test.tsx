@@ -118,8 +118,8 @@ it('lists semantic shortcuts by name only, without access captions or descriptio
     screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
   const described = (href: string) =>
     document.getElementById(action(href).getAttribute('aria-describedby')!);
-  expect(action('/lost-found').querySelector('strong')?.textContent).not.toContain('Google 帳號');
-  expect(described('/lost-found')?.textContent).toContain('Google 帳號');
+  expect(action('/lost-found').querySelector('strong')?.textContent).not.toContain('nuni 帳號');
+  expect(described('/lost-found')?.textContent).toContain('nuni 帳號');
   expect(described('/lost-found')?.className).toMatch(/srOnly/);
   expect(action('/calendar').querySelector('strong')?.textContent).not.toContain('儲存在此裝置');
   expect(described('/calendar')?.textContent).toContain('儲存在此裝置');
@@ -127,7 +127,9 @@ it('lists semantic shortcuts by name only, without access captions or descriptio
   expect(action('/library').querySelector('strong')?.textContent).not.toContain('搜尋館藏');
   expect(action('/library').getAttribute('aria-describedby')).toBeNull();
   expect(action('/food').querySelector('strong')?.textContent).not.toContain('目前還不能線上點餐');
+  expect(action('/food').querySelector('strong')?.textContent).not.toContain('nuni 帳號');
   expect(described('/food')?.textContent).toContain('目前還不能線上點餐');
+  expect(described('/food')?.textContent).toContain('nuni 帳號');
 });
 
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
