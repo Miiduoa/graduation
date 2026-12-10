@@ -1,0 +1,60 @@
+{
+  "format": "nuni-pretrained-distillation-plan-v2",
+  "createdBeforeTrainingAt": "2026-12-03T14:50:14.282866+00:00",
+  "teacherProvenance": "assistant-authored-synthetic",
+  "base": {
+    "repository": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "weightsSha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b"
+  },
+  "data": {
+    "sourceManifestSha256": "53a0b77e2f5651bad9ee8cba752112b8688e0541a5cd79f1117e9c11a1905fdb",
+    "prefixManifestSha256": "62732c01fc01f98ca2038531f5082c412335896c70dfedb70777f1b39f07cba4",
+    "trainSha256": "3c23679c881f7a46b232b33628d4bdbe558a8e09fb79a3796faefd1ad4bef85a",
+    "validationSha256": "d3bc987f5062ec7ed931f4cbd6b8715c57f367703670d30e82b244462008f6ad",
+    "sourceTrajectories": 2400,
+    "semanticFamilies": 38,
+    "trainAssistantDecisions": 4755,
+    "validationAssistantDecisions": 1440,
+    "slotVariantsAreNotIndependentTasks": true
+  },
+  "training": {
+    "additionalOptimizerSteps": 800,
+    "maxSeconds": 3600,
+    "batchSize": 1,
+    "rank": 8,
+    "targetModules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "learningRate": 0.0002,
+    "maxSequenceLength": 1536,
+    "cpuThreads": 8,
+    "dtype": "bfloat16",
+    "seed": 17,
+    "checkpointEvery": 100,
+    "validationEvery": 100,
+    "validationLimit": 32,
+    "validationSelection": "fixed family-balanced sample across all eight validation families",
+    "checkpointSelection": "minimum token-weighted assistant-only validation NLL",
+    "truncateInputs": false
+  },
+  "acceptance": {
+    "dataSha256": "904548475e7d1431fd09789939ae9c383c380ae28ecba967eb18dd648a36a7ef",
+    "manifestSha256": "5e83036cc632c65c93ca7dc4045c0df8325ac1b91757126af72fab6177c2918f",
+    "primaryCases": 48,
+    "selectionBeforeModelOutputs": true,
+    "maxNewTokens": 192,
+    "doSample": false,
+    "thinking": false,
+    "metric": "next native tool name and exact canonical arguments",
+    "noToolTextCorrectness": "unverified",
+    "completeTaskSuccessScored": false
+  },
+  "continuation": {
+    "resumeVerifiedOptimizerAndRng": true,
+    "oneProcessAtATime": true,
+    "activationRequiresSeparateAcceptance": true
+  },
+  "productionActivated": false
+}

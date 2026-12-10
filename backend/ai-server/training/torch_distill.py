@@ -641,7 +641,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--repository", default="HuggingFaceTB/SmolLM2-1.7B-Instruct")
-    parser.add_argument("--revision", default="c1899de289a04d12100db370d81485cdf75e47ca")
+    parser.add_argument("--revision", default="31b70e2e869a7173562077fd711b654946d38674")
     parser.add_argument("--train", type=Path, required=True)
     parser.add_argument("--valid", type=Path, required=True)
     parser.add_argument("--dataset-manifest", type=Path, required=True)
