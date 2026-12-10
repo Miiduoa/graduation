@@ -51,6 +51,23 @@ describe('TronClass actor resolution', () => {
     expect(verifyPlatformSession).not.toHaveBeenCalled();
   });
 
+  it.each(['unavailable', 'initialization failure'] as const)('fails closed when Firebase Admin is %s without falling back to a browser session', async reason => {
+    const { dependencies, verifyPlatformSession, verifyIdToken, doc } = setup();
+    const req = request('web');
+    req.headers.set('Authorization', 'Bearer firebase-token');
+    const getAdmin = vi.fn(async () => {
+      if (reason === 'initialization failure') throw new Error('private initialization detail');
+      return null;
+    });
+    await expect(authenticateTronClassActor(req, { ...dependencies, getAdmin })).rejects.toMatchObject({
+      status: 503, code: 'TRONCLASS_AUTH_UNAVAILABLE', message: 'TRONCLASS_AUTH_UNAVAILABLE',
+    });
+    expect(getAdmin).toHaveBeenCalledTimes(1);
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+    expect(verifyIdToken).not.toHaveBeenCalled();
+    expect(doc).not.toHaveBeenCalled();
+  });
+
   it('does not promote a platform-derived school token into an independent Firebase owner', async () => {
     const { dependencies, verifyIdToken, doc, verifyPlatformSession } = setup();
     verifyIdToken.mockResolvedValue({

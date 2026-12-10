@@ -39,7 +39,9 @@ export async function authenticateTronClassActor(
   if (authorization !== null && !platform) {
     const match = /^Bearer ([^\s]+)$/.exec(authorization);
     if (!match || match[1].length > 8192) throw new NuniError(401, 'SIGN_IN_REQUIRED');
-    const admin = await (dependencies.getAdmin ?? getFirebaseAdmin)();
+    let admin: FirebaseAuthRuntime | null;
+    try { admin = await (dependencies.getAdmin ?? getFirebaseAdmin)(); }
+    catch { throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE'); }
     if (!admin) throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
     let identity: { uid: string } & Record<string, unknown>;
     try { identity = await admin.verifyIdToken(match[1], true); }
