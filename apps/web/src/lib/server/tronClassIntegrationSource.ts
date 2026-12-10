@@ -316,7 +316,15 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     };
     const read: ReadStep = async request => {
       active();
-      if (authorization) await authorization.assertGrant();
+      if (authorization) {
+        try {
+          await authorization.assertGrant();
+        } catch (error) {
+          // A revoked or unverifiable Agent grant is not a partial school-feed
+          // failure. Cancel siblings before another request can use that grant.
+          throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
+        }
+      }
       // Direct Web/App reads need the same per-request identity boundary as Agent reads.
       await checkBinding(boundRevision);
       try {
