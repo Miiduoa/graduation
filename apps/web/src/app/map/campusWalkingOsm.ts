@@ -146,6 +146,11 @@ const restrictsWalking = (tags: Tags) =>
   tags['open:conditional'] !== undefined ||
   ['date_on', 'date_off', 'day_on', 'day_off', 'hour_on', 'hour_off'].some(key => tags[key] !== undefined) ||
   tags['access:conditional'] !== undefined || tags['foot:conditional'] !== undefined ||
+  // Direction-specific conditional access is still conditional access. Until
+  // a time-aware audit exists, do not promote either direction to an open edge.
+  ['access:forward:conditional', 'access:backward:conditional',
+    'foot:forward:conditional', 'foot:backward:conditional', 'oneway:foot:conditional']
+    .some(key => tags[key] !== undefined) ||
   tags.opening_hours !== undefined;
 
 export function hasWalkingRestriction(way: Tags, from: Tags, to: Tags): boolean {
