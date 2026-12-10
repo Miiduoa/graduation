@@ -51,6 +51,7 @@ export type SchoolLoginProfileInput = {
   email: string;
   displayName: string;
   studentId?: string;
+  /** Omit when the identity source supplies no department; an explicit empty string clears it. */
   department?: string;
   role: string;
 };
@@ -143,7 +144,8 @@ export async function writeSchoolLoginProfile({
         email: profile.email,
         displayName: profile.displayName,
         ...(profile.studentId ? { studentId: profile.studentId } : {}),
-        department: profile.department || '',
+        ...(typeof profile.department === 'string' ? { department: profile.department }
+          : userDoc.exists ? {} : { department: '' }),
         role: resolved.role,
         primaryRole: resolved.role,
         schoolId: membershipSchoolId,

@@ -1,4 +1,5 @@
 const { getAppRuntimeEnv } = require('./securityUtils');
+const { assertTronClassSchoolSession, hasTronClassSchoolSessionClaims } = require('./tronClassSchoolSession');
 
 function isLocalMockAuthAllowed() {
   return (
@@ -15,7 +16,7 @@ function getBearerToken(req) {
   return match ? match[1].trim() : null;
 }
 
-async function verifyRequestFirebaseUser(req, verifyIdToken = null) {
+async function verifyRequestFirebaseUser(req, verifyIdToken = null, db = null) {
   const token = getBearerToken(req);
   if (!token) {
     const error = new Error('Missing Firebase ID token');
@@ -24,12 +25,13 @@ async function verifyRequestFirebaseUser(req, verifyIdToken = null) {
   }
 
   try {
-    if (verifyIdToken) {
-      return await verifyIdToken(token);
+    const identity = verifyIdToken
+      ? await verifyIdToken(token)
+      : await require('firebase-admin/auth').getAuth().verifyIdToken(token);
+    if (hasTronClassSchoolSessionClaims(identity)) {
+      await assertTronClassSchoolSession(db || require('firebase-admin/firestore').getFirestore(), identity);
     }
-
-    const { getAuth } = require('firebase-admin/auth');
-    return await getAuth().verifyIdToken(token);
+    return identity;
   } catch (error) {
     const authError = new Error('Invalid Firebase ID token');
     authError.statusCode = 401;

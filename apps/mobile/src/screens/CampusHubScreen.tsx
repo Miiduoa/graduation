@@ -244,7 +244,7 @@ export function CampusHubScreen({ navigation, route }: DirectoryProps) {
 
 function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: string; initialQuery: string; navigation?: Navigation }) {
   const s = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const animateNext = useAnimateNextLayout();
   // The directory settles in once when it first appears; searching and expanding never replay it.
   const stagger = useStagger();

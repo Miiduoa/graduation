@@ -539,7 +539,8 @@ test('a valid session for the source campus can return to it without starting a 
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(...detail));
 });
 
-test('the production release gate suppresses SSO before provider lookup or private reads', async () => {
+test('the production release gate suppresses guest SSO before provider lookup or private reads', async () => {
+  account(null);
   mockActualReleaseGate = true;
   const previous = Constants.expoConfig!.extra;
   Object.assign(Constants.expoConfig!, {
@@ -556,6 +557,48 @@ test('the production release gate suppresses SSO before provider lookup or priva
     expect(view.queryByText('登入學校帳號')).toBeNull();
     expect(mockLoadProviders).not.toHaveBeenCalled();
     expect(mockRead).not.toHaveBeenCalled();
+    expect(mockPublicNavigate).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    Object.assign(Constants.expoConfig!, { extra: previous });
+  }
+});
+
+test('a valid source-campus session reads only its own inbox while new school sign-in is paused', async () => {
+  mockActualReleaseGate = true;
+  const previous = Constants.expoConfig!.extra;
+  Object.assign(Constants.expoConfig!, {
+    extra: {
+      appEnv: 'production',
+      release: { releasedSchoolIds: ['pu'], features: { enabled: true, sso: false } },
+    },
+  });
+  let resolve!: (value: ReturnType<typeof snapshot>) => void;
+  mockRead.mockImplementationOnce(
+    () => new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const view = render(root());
+  try {
+    await waitFor(() => expect(mockRead).toHaveBeenCalledTimes(1));
+    expect(mockRead.mock.calls).toEqual([['users/alice/notifications/' + mockReceiptId]]);
+    expect(view.getByText('校園導覽')).toBeTruthy();
+    expect(
+      view.queryByText('靜宜大學目前尚未開放學校帳號登入，暫時無法在 App 查看這則宿舍公告。'),
+    ).toBeNull();
+    expect(view.queryByText('登入學校帳號')).toBeNull();
+    expect(mockLoadProviders).not.toHaveBeenCalled();
+    expect(mockPublicNavigate).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockClear).not.toHaveBeenCalled();
+
+    await act(async () => resolve(snapshot()));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(...detail));
+    await waitFor(() => expect(mockClear).toHaveBeenCalledTimes(1));
+    expect(mockRead.mock.calls).toEqual([['users/alice/notifications/' + mockReceiptId]]);
+    expect(mockLoadProviders).not.toHaveBeenCalled();
+    expect(mockPublicNavigate).not.toHaveBeenCalled();
   } finally {
     view.unmount();
     Object.assign(Constants.expoConfig!, { extra: previous });
