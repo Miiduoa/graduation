@@ -39,6 +39,7 @@ export function createCareerCallableRequest<Reply>(
       return await Promise.race([
         cancelled,
         (async () => {
+          if (controller.signal.aborted) return await cancelled;
           const headers = await authHeaders();
           if (controller.signal.aborted) return await cancelled;
           const response = await fetcher(endpoint, {
@@ -47,6 +48,7 @@ export function createCareerCallableRequest<Reply>(
             headers: { 'Content-Type': 'application/json', ...headers },
             body: JSON.stringify({ data: { ...command, schoolId } }),
           });
+          if (controller.signal.aborted) return await cancelled;
           return readResponse(response);
         })(),
       ]);
