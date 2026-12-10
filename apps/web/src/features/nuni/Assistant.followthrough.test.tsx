@@ -5,6 +5,7 @@ import { AssistantFollowthroughContext } from '@/components/AssistantFollowthrou
 import type { AssistantFollowthroughResult, AssistantFollowthroughState } from '@/lib/useAssistantFollowthrough';
 import { Conversation } from './Assistant';
 
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 const context = 'a'.repeat(43);
 const scope = { context, accountId: 'alice', schoolId: 'pu' };

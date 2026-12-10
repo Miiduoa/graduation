@@ -1,31 +1,20 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import {
-  CommonActions,
-  createNavigationContainerRef,
-  NavigationContainer,
-} from '@react-navigation/native';
+import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, Linking } from 'react-native';
 import { resolveDormRepairRoute } from '@campus/shared/src/dormRepairRoutes';
-import {
-  DORM_REPAIR_COPY,
-  DORM_REPAIR_DISALLOWED_COPY,
-  dormStorageKey,
-  normalizeDormWorkspace,
-} from '@campus/shared/src/dormitory';
+import { DORM_REPAIR_COPY, DORM_REPAIR_DISALLOWED_COPY, dormStorageKey, normalizeDormWorkspace } from '@campus/shared/src/dormitory';
 import { publicLinkingForHandoff } from '../app/preAuthLinking';
 import { GuestCampusHandoffProvider, useGuestCampusHandoff } from '../app/guestCampusHandoff';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { PreAuthStack } from '../screens/PreAuthStack';
+import { PublicTabNavigator } from '../screens/PublicTabNavigator';
+import { ShellTabMemoryProvider, useShellTabMemory } from '../app/shellTabMemory';
+import { shellTabForPublicTab } from '../app/publicShell';
 import { getDefaultCatalogFilter } from '../data/courseCatalogConstants';
 import { CourseCatalogScreen } from '../screens/CourseCatalogScreen';
-import {
-  queryCatalog,
-  toPersonalCourseDraft,
-  type CatalogCourse,
-  type CatalogQueryResult,
-} from '../services/courseCatalogClient';
+import { queryCatalog, toPersonalCourseDraft, type CatalogCourse, type CatalogQueryResult } from '../services/courseCatalogClient';
 import {
   resetSchoolLoginProviderCache,
   setSchoolLoginProviderKinds,
@@ -82,11 +71,7 @@ jest.mock('../state/school', () => ({
   },
 }));
 jest.mock('../state/theme', () => ({
-  useThemeMode: () => ({
-    themeMode: 'light',
-    mode: 'light',
-    theme: require('../ui/theme').getCurrentTheme(),
-  }),
+  useThemeMode: () => ({ themeMode: 'light', mode: 'light', theme: require('../ui/theme').getCurrentTheme() }),
   useTheme: () => require('../ui/theme').getCurrentTheme(),
 }));
 jest.mock('../state/nuniSession', () => ({
@@ -108,8 +93,7 @@ jest.mock('../services/courseCatalogClient', () => ({
   detectConflicts: jest.fn(() => []),
 }));
 jest.mock('../ui/navigationTheme', () => ({
-  createStackScreenOptions: () => ({}),
-  useStackScreenOptions: () => ({}),
+  ...jest.requireActual('../ui/navigationTheme'),
   useTabBarContentBottomPadding: () => 80,
   TAB_BAR_CONTENT_BOTTOM_PADDING: 80,
 }));
@@ -136,17 +120,11 @@ jest.mock('../screens/SSOLoginScreen', () => ({
 }));
 jest.mock('../screens/PersonalImportScreen', () => {
   const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: () => <Text testID="personal-import-screen">匯入課表紀錄</Text>,
-  };
+  return { __esModule: true, default: () => <Text testID="personal-import-screen">匯入課表紀錄</Text> };
 });
 jest.mock('../screens/PersonalTimetableScreen', () => {
   const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    PublicPersonalTimetable: () => <Text testID="personal-timetable-screen">整週個人課表</Text>,
-  };
+  return { __esModule: true, PublicPersonalTimetable: () => <Text testID="personal-timetable-screen">整週個人課表</Text> };
 });
 jest.mock('../screens/GoogleMapsLikeScreen', () => {
   const { Text } = require('react-native');
@@ -173,19 +151,14 @@ jest.mock('../screens/CampusContentScreens', () => {
 });
 jest.mock('../components/TodayTimetablePanel', () => ({ TodayTimetablePanel: () => null }));
 jest.mock('../components/SchoolBrowsingControl', () => ({
-  SchoolBrowsingControl: ({
-    destination,
-  }: {
-    destination?: { title: string; onCancel: () => void; onChoose: (id: string) => void };
-  }) => {
+  SchoolBrowsingControl: ({ destination }: { destination?: { title: string; onCancel: () => void; onChoose: (id: string) => void } }) => {
     const { Button, Text } = require('react-native');
-    if (destination)
-      return (
-        <>
-          <Button title={`取消開啟${destination.title}`} onPress={destination.onCancel} />
-          <Button title="選擇清大" onPress={() => destination.onChoose('nthu')} />
-        </>
-      );
+    if (destination) return (
+      <>
+        <Button title={`取消開啟${destination.title}`} onPress={destination.onCancel} />
+        <Button title="選擇清大" onPress={() => destination.onChoose('nthu')} />
+      </>
+    );
     return <Text testID="school-browsing-control">瀏覽校園</Text>;
   },
 }));
@@ -219,85 +192,47 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test.each(['guest', 'student'])(
-  'catalog search handoff keeps explicit criteria for %s',
-  async (role) => {
-    setBrowsingSchoolId('pu');
-    if (role === 'student')
-      mockSchoolAuth = {
-        ...mockSchoolAuth,
-        user: { uid: 'student-a' },
-        profile: { uid: 'student-a', schoolId: 'pu', role: 'student', department: '資訊管理學系' },
-      };
-    const filter = { semester: '1151', keyword: 'IM301' };
-    const view = render(<CourseCatalogScreen route={{ params: { filter } }} />);
-    await waitFor(() => expect(queryCatalog).toHaveBeenCalled());
-    expect(jest.mocked(queryCatalog).mock.calls[0][0]).toEqual(filter);
-    expect(view.getByDisplayValue('IM301')).toBeTruthy();
-  },
-);
+test.each(['guest', 'student'])('catalog search handoff keeps explicit criteria for %s', async (role) => {
+  setBrowsingSchoolId('pu');
+  if (role === 'student') mockSchoolAuth = {
+    ...mockSchoolAuth,
+    user: { uid: 'student-a' },
+    profile: { uid: 'student-a', schoolId: 'pu', role: 'student', department: '資訊管理學系' },
+  };
+  const filter = { semester: '1151', keyword: 'IM301' };
+  const view = render(<CourseCatalogScreen route={{ params: { filter } }} />);
+  await waitFor(() => expect(queryCatalog).toHaveBeenCalled());
+  expect(jest.mocked(queryCatalog).mock.calls[0][0]).toEqual(filter);
+  expect(view.getByDisplayValue('IM301')).toBeTruthy();
+});
 
 const catalogCourse: CatalogCourse = {
-  semester: '1151',
-  code: 'IM302',
-  name: '新的搜尋課程',
-  nameEn: '',
-  courseType: '必修',
-  courseTypeKey: 'required',
-  credits: 3,
-  department: '資訊管理學系',
-  classOffered: '',
-  teacher: '授課教師',
-  teacherEmail: '',
-  timePlaceRaw: '',
-  slots: [],
-  capacity: 50,
-  enrolled: 30,
-  remaining: 20,
-  language: '中文',
-  languageKey: null,
-  syllabusUrl: null,
-  notes: '',
-  tags: [],
-  raw: {},
+  semester: '1151', code: 'IM302', name: '新的搜尋課程', nameEn: '',
+  courseType: '必修', courseTypeKey: 'required', credits: 3,
+  department: '資訊管理學系', classOffered: '', teacher: '授課教師', teacherEmail: '',
+  timePlaceRaw: '', slots: [], capacity: 50, enrolled: 30, remaining: 20,
+  language: '中文', languageKey: null, syllabusUrl: null, notes: '', tags: [], raw: {},
 };
 
 test('catalog refreshes a new incoming search and ignores the earlier response', async () => {
   setBrowsingSchoolId('pu');
   let resolveFirst!: (value: Awaited<ReturnType<typeof queryCatalog>>) => void;
-  jest.mocked(queryCatalog).mockReturnValueOnce(
-    new Promise((resolve) => {
-      resolveFirst = resolve;
-    }),
-  );
+  jest.mocked(queryCatalog).mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
 
   jest.mocked(queryCatalog).mockResolvedValueOnce({
-    filter: { semester: '1151', keyword: 'IM302' },
-    courses: [catalogCourse],
-    totalCount: 1,
-    source: 'live',
-    fetchedAt: Date.now(),
-    showRemain: false,
+    filter: { semester: '1151', keyword: 'IM302' }, courses: [catalogCourse], totalCount: 1,
+    source: 'live', fetchedAt: Date.now(), showRemain: false,
   });
-  const view = render(
-    <CourseCatalogScreen route={{ params: { filter: { semester: '1151', keyword: 'IM301' } } }} />,
-  );
+  const view = render(<CourseCatalogScreen route={{ params: { filter: { semester: '1151', keyword: 'IM301' } } }} />);
   await waitFor(() => expect(queryCatalog).toHaveBeenCalledTimes(1));
-  view.rerender(
-    <CourseCatalogScreen route={{ params: { filter: { semester: '1151', keyword: 'IM302' } } }} />,
-  );
+  view.rerender(<CourseCatalogScreen route={{ params: { filter: { semester: '1151', keyword: 'IM302' } } }} />);
   expect(await view.findByText('新的搜尋課程')).toBeTruthy();
   expect(view.getByDisplayValue('IM302')).toBeTruthy();
-  await act(async () => {
-    resolveFirst({
-      filter: { semester: '1151', keyword: 'IM301' },
-      courses: [{ ...catalogCourse, code: 'IM301', name: '上一筆搜尋的過期結果' }],
-      totalCount: 1,
-      source: 'live',
-      fetchedAt: Date.now(),
-      showRemain: false,
-    });
-  });
+  await act(async () => { resolveFirst({
+    filter: { semester: '1151', keyword: 'IM301' },
+    courses: [{ ...catalogCourse, code: 'IM301', name: '上一筆搜尋的過期結果' }], totalCount: 1,
+    source: 'live', fetchedAt: Date.now(), showRemain: false,
+  }); });
   expect(view.queryByText('上一筆搜尋的過期結果')).toBeNull();
   expect(view.getByText('新的搜尋課程')).toBeTruthy();
 });
@@ -305,18 +240,10 @@ test('catalog refreshes a new incoming search and ignores the earlier response',
 test('the catalog keeps its input mounted and only shows the last submitted search', async () => {
   setBrowsingSchoolId('pu');
   let resolveFirst!: (value: CatalogQueryResult) => void;
-  jest.mocked(queryCatalog).mockReturnValueOnce(
-    new Promise((resolve) => {
-      resolveFirst = resolve;
-    }),
-  );
+  jest.mocked(queryCatalog).mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
   jest.mocked(queryCatalog).mockResolvedValueOnce({
-    filter: { semester: '1151', keyword: '演算法' },
-    courses: [catalogCourse],
-    totalCount: 1,
-    source: 'live',
-    fetchedAt: Date.now(),
-    showRemain: false,
+    filter: { semester: '1151', keyword: '演算法' }, courses: [catalogCourse], totalCount: 1,
+    source: 'live', fetchedAt: Date.now(), showRemain: false,
   });
   const view = render(<CourseCatalogScreen route={{ params: { filter: { semester: '1151' } } }} />);
   const search = view.getByLabelText('搜尋課程、教師或代號');
@@ -327,17 +254,10 @@ test('the catalog keeps its input mounted and only shows the last submitted sear
   expect(await view.findByText(catalogCourse.name)).toBeTruthy();
 
   fireEvent.press(view.getByLabelText('開啟篩選條件'));
-  await act(async () =>
-    resolveFirst({
-      filter: { semester: '1151' },
-      courses: [],
-      totalCount: 0,
-      source: 'live',
-      fetchedAt: Date.now(),
-      showRemain: false,
-      error: '過期的回應',
-    }),
-  );
+  await act(async () => resolveFirst({
+    filter: { semester: '1151' }, courses: [], totalCount: 0,
+    source: 'live', fetchedAt: Date.now(), showRemain: false, error: '過期的回應',
+  }));
   expect(view.getByLabelText('篩選課程關鍵字')).toBeTruthy();
   fireEvent.press(view.getByText('取消'));
   expect(view.getByText(catalogCourse.name)).toBeTruthy();
@@ -366,11 +286,7 @@ test('cancel discards draft filters and clearing a submitted keyword keeps the o
   fireEvent.press(view.getByText('週二'));
   fireEvent.press(view.getByText('套用'));
   expect(await view.findByDisplayValue('統計')).toBeTruthy();
-  expect(jest.mocked(queryCatalog).mock.calls[1][0]).toEqual({
-    ...filter,
-    keyword: '統計',
-    weekday: 2,
-  });
+  expect(jest.mocked(queryCatalog).mock.calls[1][0]).toEqual({ ...filter, keyword: '統計', weekday: 2 });
   fireEvent.press(view.getByLabelText('清除搜尋關鍵字'));
   await view.findByText('查無符合條件的課程');
   expect(jest.mocked(queryCatalog).mock.calls[2][0]).toEqual({ semester: '1151', weekday: 2 });
@@ -379,30 +295,18 @@ test('cancel discards draft filters and clearing a submitted keyword keeps the o
 
 test('a conflicting catalog course reports failure only after the timetable responds', async () => {
   setBrowsingSchoolId('pu');
-  mockSchoolAuth = {
-    ...mockSchoolAuth,
-    user: { uid: 'student-a' },
-    profile: { uid: 'student-a', schoolId: 'pu', role: 'student' },
-  };
+  mockSchoolAuth = { ...mockSchoolAuth, user: { uid: 'student-a' },
+    profile: { uid: 'student-a', schoolId: 'pu', role: 'student' } };
   const alert = jest.spyOn(Alert, 'alert');
   let rejectAdd!: (reason: Error) => void;
-  mockAddCourse.mockReturnValueOnce(
-    new Promise((_, reject) => {
-      rejectAdd = reject;
-    }),
-  );
+  mockAddCourse.mockReturnValueOnce(new Promise((_, reject) => { rejectAdd = reject; }));
   const slot = { dayOfWeek: 1, startTime: '09:10', endTime: '10:00', location: '任垣 101' };
   jest.mocked(toPersonalCourseDraft).mockReturnValueOnce({
-    ...catalogCourse,
-    schedule: [slot],
+    ...catalogCourse, schedule: [slot],
   });
   jest.mocked(queryCatalog).mockResolvedValueOnce({
-    filter: { semester: '1151' },
-    courses: [catalogCourse],
-    totalCount: 1,
-    source: 'live',
-    fetchedAt: Date.now(),
-    showRemain: false,
+    filter: { semester: '1151' }, courses: [catalogCourse], totalCount: 1,
+    source: 'live', fetchedAt: Date.now(), showRemain: false,
   });
   const view = render(<CourseCatalogScreen />);
   fireEvent.press(await view.findByText('加入本機課程清單'));
@@ -418,19 +322,13 @@ test('paused catalog search reads the exact saved query and clearing returns to 
   setBrowsingSchoolId('pu');
   const originalFetch = globalThis.fetch;
   const fetchSpy = jest.fn().mockRejectedValue(new Error('unexpected network request'));
-  const realClient = jest.requireActual<typeof import('../services/courseCatalogClient')>(
-    '../services/courseCatalogClient',
-  );
+  const realClient = jest.requireActual<typeof import('../services/courseCatalogClient')>('../services/courseCatalogClient');
   jest.mocked(queryCatalog).mockImplementation(realClient.queryCatalog);
   const filter = { ...getDefaultCatalogFilter(), courseType: 'general' };
   const key = `@course_catalog:v3:pu:${JSON.stringify(filter)}`;
   const cached = {
-    filter,
-    courses: [{ ...catalogCourse, syllabusUrl: 'https://mypu.pu.edu.tw/example' }],
-    totalCount: 1,
-    source: 'live',
-    fetchedAt: Date.now() - 7 * 86_400_000,
-    showRemain: false,
+    filter, courses: [{ ...catalogCourse, syllabusUrl: 'https://mypu.pu.edu.tw/example' }], totalCount: 1,
+    source: 'live', fetchedAt: Date.now() - 7 * 86_400_000, showRemain: false,
   };
   await AsyncStorage.setItem(key, JSON.stringify(cached));
   try {
@@ -483,10 +381,7 @@ test('landing exposes school-scoped public service entries for guests', async ()
   expect(view.getByTestId('public-Dormitory')).toBeTruthy();
   expect(view.getByTestId('public-Career')).toBeTruthy();
   expect(view.getByRole('button', { name: '課綱查詢' })).toBeTruthy();
-  expect(view.getByRole('button', { name: '宿舍服務' })).toHaveProp(
-    'accessibilityHint',
-    '設備問題僅存為個人備忘',
-  );
+  expect(view.getByRole('button', { name: '宿舍服務' })).toHaveProp('accessibilityHint', '設備問題僅存為個人備忘');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -535,7 +430,9 @@ test('non-PU CourseCatalog does not query PU catalog and opens selected-school o
     fireEvent.press(view.getByText('開啟成大課程資訊及選課系統'));
   });
   expect(Linking.openURL).toHaveBeenCalledWith('https://course.ncku.edu.tw/index.php?c=portal');
-  expect(Linking.openURL).not.toHaveBeenCalledWith(expect.stringContaining('mypu.pu.edu.tw'));
+  expect(Linking.openURL).not.toHaveBeenCalledWith(
+    expect.stringContaining('mypu.pu.edu.tw'),
+  );
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -586,11 +483,7 @@ test('residents can open the current school repair channel without saving and la
   expect(Linking.openURL).toHaveBeenLastCalledWith('tel:0800080412');
   const stored = normalizeDormWorkspace(JSON.parse((await AsyncStorage.getItem(key))!));
   expect(stored.repairs).toHaveLength(1);
-  expect(stored.repairs[0]).toMatchObject({
-    reference: 'CASE-168',
-    category: 'network',
-    status: 'draft',
-  });
+  expect(stored.repairs[0]).toMatchObject({ reference: 'CASE-168', category: 'network', status: 'draft' });
 
   fireEvent.press(view.getByText('編輯'));
   fireEvent.press(view.getByText('水電與漏水'));
@@ -617,13 +510,9 @@ test('changing residence does not reroute an existing repair to the new hall', a
   if (!previousHall || !currentHall) throw new Error('Missing PU repair routes');
   expect(previousHall.detail).toContain('11245');
   expect(currentHall.detail).toContain('11254');
-  await AsyncStorage.setItem(
-    key,
-    JSON.stringify({
-      building: '思高學苑',
-      repairs: [{ id: 'leak', title: '洗手台漏水', category: 'water', location }],
-    }),
-  );
+  await AsyncStorage.setItem(key, JSON.stringify({
+    building: '思高學苑', repairs: [{ id: 'leak', title: '洗手台漏水', category: 'water', location }],
+  }));
   const { view } = renderPublicStack();
   fireEvent.press(await view.findByTestId('public-Dormitory'));
   fireEvent.press(await view.findByText('設備問題'));
@@ -744,36 +633,15 @@ test('switching school while public navigation is active keeps selected-school c
 test('PU guest CourseCatalog may query publicly but does not offer schedule mutations', async () => {
   setBrowsingSchoolId('pu');
   const publicCourse: CatalogCourse = {
-    semester: '1151',
-    code: 'GE001',
-    name: '公開通識課程',
-    nameEn: '',
-    courseType: '通識',
-    courseTypeKey: 'general',
-    credits: 2,
-    department: '通識教育中心',
-    classOffered: '',
-    teacher: '授課教師',
-    teacherEmail: '',
-    timePlaceRaw: '週一第 1、2 節',
-    slots: [],
-    capacity: 50,
-    enrolled: 30,
-    remaining: 20,
-    language: '中文',
-    languageKey: null,
-    syllabusUrl: null,
-    notes: '',
-    tags: [],
-    raw: {},
+    semester: '1151', code: 'GE001', name: '公開通識課程', nameEn: '',
+    courseType: '通識', courseTypeKey: 'general', credits: 2,
+    department: '通識教育中心', classOffered: '', teacher: '授課教師', teacherEmail: '',
+    timePlaceRaw: '週一第 1、2 節', slots: [], capacity: 50, enrolled: 30, remaining: 20,
+    language: '中文', languageKey: null, syllabusUrl: null, notes: '', tags: [], raw: {},
   };
   jest.mocked(queryCatalog).mockResolvedValueOnce({
-    filter: { semester: '1151' },
-    courses: [publicCourse],
-    totalCount: 1,
-    source: 'live',
-    fetchedAt: Date.now(),
-    showRemain: false,
+    filter: { semester: '1151' }, courses: [publicCourse], totalCount: 1,
+    source: 'live', fetchedAt: Date.now(), showRemain: false,
   });
   const { view, navigation, onUnhandledAction } = renderPublicStack();
   fireEvent.press(await view.findByTestId('public-CourseCatalog'));
@@ -815,54 +683,61 @@ test('cancelling the guest service picker returns to the originating landing scr
 test('the platform workspace remains available without choosing any university', async () => {
   setBrowsingSchoolId('');
   const { view, navigation } = renderPublicStack();
-  // Courses and assignments live under 更多入口 on the landing.
-  fireEvent.press(await view.findByTestId('login-more-entries'));
   fireEvent.press(await view.findByTestId('platform-workspace-start'));
   await view.findByTestId('platform-workspace');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
   expect(view.queryByText('先選擇要瀏覽的學校')).toBeNull();
 });
 
-test.each(['guest', 'platform-account'])(
-  'selecting a campus as %s resumes the same announcement over a stale launch URL',
-  async (identity) => {
-    setBrowsingSchoolId('');
-    const navigation = createNavigationContainerRef<PreAuthStackParamList>();
-    const params = { id: 'public-1' };
-    function PublicNavigator({ schoolId }: { schoolId: string }) {
-      const handoff = useGuestCampusHandoff();
-      const linking = React.useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
-      return (
-        <NavigationContainer
-          ref={navigation}
-          linking={linking}
-          onReady={() => {
-            const route = handoff?.consume(schoolId, navigation.getCurrentRoute()?.name);
-            if (route) navigation.dispatch(CommonActions.navigate(route));
-          }}
-        >
-          <PreAuthStack />
-        </NavigationContainer>
-      );
-    }
-    const tree = (schoolId: string, identity = 'guest') => (
+
+test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the same announcement over a stale launch URL', async (identity) => {
+  setBrowsingSchoolId('');
+  const navigation = createNavigationContainerRef<PreAuthStackParamList>();
+  const params = { id: 'public-1' };
+  // 與 App 的 PublicNavigation 相同：公開五分頁殼層，並記住目前分頁。
+  function PublicNavigator({ schoolId }: { schoolId: string }) {
+    const handoff = useGuestCampusHandoff();
+    const memory = useShellTabMemory();
+    const linking = React.useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
+    return (
+      <NavigationContainer ref={navigation} linking={linking} onReady={() => {
+        memory.remember(navigation.getRootState(), shellTabForPublicTab);
+        const route = handoff?.consume(schoolId, navigation.getCurrentRoute()?.name);
+        if (route) navigation.dispatch(CommonActions.navigate(route));
+      }} onStateChange={(state) => memory.remember(state, shellTabForPublicTab)}>
+        <PublicTabNavigator />
+      </NavigationContainer>
+    );
+  }
+  const tree = (schoolId: string, identity = 'guest') => (
+    <ShellTabMemoryProvider>
       <GuestCampusHandoffProvider identity={identity} enabled>
         <PublicNavigator key={schoolId} schoolId={schoolId} />
       </GuestCampusHandoffProvider>
-    );
-    const view = render(tree(''));
-    fireEvent.press(await view.findByText('取消開啟圖書館'));
-    await view.findByTestId('login-landing');
-    view.rerender(tree('', identity));
-    act(() => navigation.navigate('公告詳情', params));
-    fireEvent.press(await view.findByText('選擇清大'));
-    act(() => {
-      mockBrowsingSchoolId = 'nthu';
-      view.rerender(tree('nthu', identity));
-    });
-    await view.findByTestId('public-announcement-screen');
-    expect(navigation.getCurrentRoute()).toMatchObject({ name: '公告詳情', params });
-    act(() => navigation.goBack());
-    expect(await view.findByTestId('login-landing')).toBeTruthy();
-  },
-);
+    </ShellTabMemoryProvider>
+  );
+  const focusedTab = () => {
+    const root = navigation.getRootState();
+    return root.routes[root.index].name;
+  };
+  const view = render(tree(''));
+  // 開啟 App 的圖書館連結落在「探索」分頁；取消選校後回到分頁首頁。
+  fireEvent.press(await view.findByText('取消開啟圖書館'));
+  await view.findByTestId('explore-screen');
+  expect(focusedTab()).toBe('PublicExplore');
+  view.rerender(tree('', identity));
+  act(() => navigation.navigate('公告詳情', params));
+  fireEvent.press(await view.findByText('選擇清大'));
+  act(() => {
+    mockBrowsingSchoolId = 'nthu';
+    view.rerender(tree('nthu', identity));
+  });
+  // 選校讓導覽重新掛載：仍在同一個分頁，並接續原本要開的公告，而不是重播開啟 App 的連結。
+  await view.findByTestId('public-announcement-screen');
+  expect(navigation.getCurrentRoute()).toMatchObject({ name: '公告詳情', params });
+  expect(focusedTab()).toBe('PublicExplore');
+  expect(view.queryByTestId('public-library-screen')).toBeNull();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('explore-screen')).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+});

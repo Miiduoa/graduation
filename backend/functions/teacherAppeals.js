@@ -1,6 +1,7 @@
 'use strict';
 
 const { HttpsError } = require('firebase-functions/v2/https');
+const { isActiveSchoolMembership } = require('./authz');
 
 /**
  * 老師工作台的申訴清單。學生的名字和學號只有伺服器讀得到，所以由這裡補上再回傳；
@@ -38,7 +39,7 @@ async function loadTeacherAppealAccess(db, schoolId, uid) {
     db.doc(`schools/${schoolId}/members/${uid}`).get(),
     db.doc(`users/${uid}`).get(),
   ]);
-  if (!member.exists || member.data().status !== 'active') {
+  if (!member.exists || !isActiveSchoolMembership(member.data(), schoolId)) {
     throw new HttpsError('permission-denied', '不是這間學校的有效成員。');
   }
   const profile = account.exists ? account.data() : {};
@@ -146,7 +147,7 @@ function createAppealTeacherStatusHandler({ db }) {
     const schoolId = requireSchoolId(request.data?.schoolId);
     const asked = Array.isArray(request.data && request.data.offeringIds) ? request.data.offeringIds : [];
     const member = await db.doc(`schools/${schoolId}/members/${uid}`).get();
-    if (!member.exists || (member.data().status || 'active') !== 'active') {
+    if (!member.exists || !isActiveSchoolMembership(member.data(), schoolId)) {
       throw new HttpsError('permission-denied', '不是這間學校的成員。');
     }
     const canonical = await db.doc(`users/${uid}/schools/${schoolId}/personalTimetable/current`).get();

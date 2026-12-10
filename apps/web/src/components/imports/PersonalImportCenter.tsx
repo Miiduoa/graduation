@@ -69,6 +69,7 @@ import {
   runPersonalImportAi,
   type PersonalImportAiRetry,
 } from '@/lib/personalImportAi';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './PersonalImport.module.css';
 import { TimetableReviewGrid } from './TimetableReviewGrid';
 import {
@@ -843,7 +844,7 @@ function ImportWorkspace({
     let current = true;
     setWorkspaces([]);
     if (!nuni?.session) {
-      setLinkStatus('登入平台帳號後，可連結你已加入的課程。');
+      setLinkStatus(`登入 ${ACCOUNT_TERMS.platformAccount}後，可連結你已加入的課程。`);
       return;
     }
     setLinkStatus('正在讀取你已加入的課程…');

@@ -642,3 +642,55 @@ test.each([
   expect(view.getByText('2026-11-18 · A 101 · 已核可')).toBeTruthy();
   expect(view.getByText('預計日期：2026-11-19')).toBeTruthy();
 });
+
+const denied = (message: string) =>
+  Object.assign(new Error(message), { code: 'functions/permission-denied' });
+
+test('a school membership refusal explains the missing eligibility instead of a service outage', async () => {
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') throw denied('User is not an active member of this school');
+    return { repairs: [], leaves: [] };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="student" />);
+  expect(await view.findByText('這個帳號沒有這所學校的宿舍服務資格')).toBeTruthy();
+  expect(view.getByText(/請確認目前選擇的學校，並用該校的學校帳號重新登入/)).toBeTruthy();
+  expect(view.queryByText('宿舍服務暫時無法使用，請稍後再試。')).toBeNull();
+  mockCall.mockImplementation(async (data) =>
+    data.action === 'config' ? { enabled: true, repairs: false, packages: false } : { repairs: [], leaves: [] });
+  fireEvent.press(view.getByText('資格更新後重新確認'));
+  expect(await view.findByText('宿舍輔導員服務')).toBeTruthy();
+});
+
+test('a connection failure is still a temporary outage with retry', async () => {
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') throw Object.assign(new Error('Network request failed'), { code: 'functions/unavailable' });
+    return { repairs: [], leaves: [] };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="student" />);
+  expect(await view.findByText('宿舍服務暫時無法使用，請稍後再試。')).toBeTruthy();
+  expect(view.queryByText('這個帳號沒有這所學校的宿舍服務資格')).toBeNull();
+  expect(view.getByText('重試')).toBeTruthy();
+});
+
+test('a staff workspace refusal explains the missing counselor assignment instead of a read failure', async () => {
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: true, packages: false, admin: false };
+    if (data.action === 'workspace') throw denied('需要宿舍服務權限');
+    return { repairs: [], leaves: [] };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  expect(await view.findByText('這個帳號目前沒有宿舍輔導員權限')).toBeTruthy();
+  expect(view.getByText(/請洽校方管理員確認指派/)).toBeTruthy();
+  expect(view.queryByText('讀取失敗，請重試。')).toBeNull();
+});
+
+test('a staff workspace connection failure is still a read failure', async () => {
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: true, packages: false, admin: false };
+    if (data.action === 'workspace') throw Object.assign(new Error('INTERNAL'), { code: 'functions/internal' });
+    return { repairs: [], leaves: [] };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  expect(await view.findByText('讀取失敗，請重試。')).toBeTruthy();
+  expect(view.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
+});

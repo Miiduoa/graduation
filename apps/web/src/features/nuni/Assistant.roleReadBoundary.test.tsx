@@ -9,6 +9,7 @@ import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
 import { personalImportsStorageKey } from '@/lib/personalImports';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 
+vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   browserRequest: vi.fn(),
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,

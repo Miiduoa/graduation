@@ -1,14 +1,13 @@
-export type ResolvedDashboardRole =
-  | 'student'
-  | 'teacher'
-  | 'ta'
-  | 'club_officer'
-  | 'department'
-  | 'admin'
-  | 'vendor'
-  | 'staff'
-  | 'alumni'
-  | 'guest';
+import type { AppRole } from './permissions';
+
+/**
+ * 首頁派發用的角色：同義角色合併（教授→教師；系主任、校長→系辦；校方→管理員），
+ * 店家獨立於職員。值域由 App 帳號角色推導，不另寫一份列舉。
+ */
+export type ResolvedDashboardRole = Exclude<
+  AppRole,
+  'professor' | 'department_head' | 'principal' | 'school'
+>;
 
 /** Display routing uses the authenticated profile, never an identifier naming convention. */
 export function resolveDashboardRole(

@@ -186,7 +186,7 @@ it('automatically shows Firebase history after the platform session finishes loa
   harness.legacyUid = 'firebase-a';
   harness.loading = true;
   const view = render(<OrdersPage />);
-  expect(screen.getByRole('status').textContent).toBe('正在確認 Google 帳號…');
+  expect(screen.getByRole('status').textContent).toBe('正在確認 nuni 帳號…');
   expect(harness.legacyRead).not.toHaveBeenCalled();
 
   harness.loading = false;
@@ -234,7 +234,7 @@ it.each(['站內點餐訂單', 'App 餐廳訂單'])(
     view.rerender(<OrdersPage />);
     expect(screen.getByRole('button', { name: source }).getAttribute('aria-pressed')).toBe('true');
     if (source === 'App 餐廳訂單') expect(screen.getByText('取餐號碼 7')).toBeTruthy();
-    else expect(screen.getByRole('status').textContent).toBe('正在確認 Google 帳號…');
+    else expect(screen.getByRole('status').textContent).toBe('正在確認 nuni 帳號…');
     expect(harness.request).not.toHaveBeenCalled();
   },
 );
@@ -256,7 +256,7 @@ it('only reports no history after the server confirms the account has no matchin
   harness.schoolId = 'nthu';
   harness.schoolName = '國立清華大學';
   render(<OrdersPage />);
-  expect(await screen.findByText('這個 Google 帳號在國立清華大學目前沒有訂單紀錄。')).toBeTruthy();
+  expect(await screen.findByText('這個 nuni 帳號在國立清華大學目前沒有訂單紀錄。')).toBeTruthy();
   expect(harness.request.mock.calls.map(([path]) => path)).toEqual(['food-order-realms']);
   expect(screen.queryByText('米飯店')).toBeNull();
 });

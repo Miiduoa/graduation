@@ -285,3 +285,103 @@ test.each([
     expect(mockRequest.mock.calls.filter((call) => call[2])).toHaveLength(0);
   },
 );
+
+const workspace = (locationId: string, locationName: string, extra: object = {}) => ({
+  tenantId: 'school-one',
+  tenantName: '第一學校',
+  merchantName: '餐坊',
+  locationId,
+  locationName,
+  campusName: '主校區',
+  merchantStatus: 'active',
+  locationStatus: 'open',
+  publicAccess: true,
+  activated: false,
+  missingRequirements: [],
+  ...extra,
+});
+function withRecords(applications: object[], workspaces: object[]) {
+  mockRequest.mockImplementation(async (path: string) =>
+    path === 'merchant-applications'
+      ? { applications }
+      : path === 'merchant-workspaces'
+        ? { workspaces }
+        : data(path),
+  );
+}
+
+test('links an approved application only to the store at its own location', async () => {
+  withRecords(
+    [{ ...receipt, state: 'approved', locationId: 'loc-1' }],
+    [workspace('loc-2', '第二門市'), workspace('loc-1', '第一門市')],
+  );
+  const view = render(<NuniMerchant />);
+  await view.findByText(/選擇這筆申請的已授權門市/);
+  expect(view.getByRole('button', { name: '前往管理門市：第一門市' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '前往管理門市：第二門市' })).toBeNull();
+});
+
+test.each([
+  {
+    scenario: 'the store at its location is not listed yet',
+    application: { ...receipt, state: 'approved', locationId: 'loc-1' },
+    message: '這筆申請的門市尚未出現在清單，請重新載入；若仍未出現，請聯絡受理單位。',
+  },
+  {
+    scenario: 'the application has no location yet',
+    application: { ...receipt, state: 'approved' },
+    message:
+      '無法確認這筆申請對應哪一間門市。請在上方「我的門市」依門市名稱選擇；找不到時請聯絡受理單位。',
+  },
+])(
+  'never sends an approved application to another store of the same school when $scenario',
+  async ({ application, message }) => {
+    withRecords([application], [workspace('loc-2', '第二門市')]);
+    const view = render(<NuniMerchant />);
+    await view.findByText(message);
+    expect(view.queryByRole('button', { name: /前往管理門市/ })).toBeNull();
+    expect(view.getByRole('button', { name: '管理門市：第二門市' })).toBeTruthy();
+  },
+);
+
+test('a needs-information application explains how to reply instead of offering a second application', async () => {
+  withRecords([{ ...receipt, state: 'needs-information', reviewerNote: '請補食品業者登錄字號' }], []);
+  const view = render(<NuniMerchant />);
+  await view.findByText('審核說明：請補食品業者登錄字號');
+  expect(view.getByText('目前無法在 nuni 修改這筆申請或上傳補件資料。')).toBeTruthy();
+  expect(
+    view.getByText('不要為同一間門市再送一份申請：重新送出會變成另一筆申請，不會補進這一筆。'),
+  ).toBeTruthy();
+  expect(view.queryByRole('button', { name: '申請另一間門市' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '申請不同地點的門市' }));
+  fireEvent.press(view.getByRole('button', { name: '第一學校' }));
+  fireEvent.press(view.getByRole('button', { name: '主校區' }));
+  for (const [label, value] of Object.entries(values))
+    fireEvent.changeText(view.getByLabelText(label), label === '門市名稱' ? ' 第一門市 ' : value);
+  fireEvent.press(view.getByRole('button', { name: '送出進駐申請' }));
+  expect(
+    view.getByText(
+      '「第一門市」已有待補件的申請。請依審核說明向受理單位補件，不要重新申請同一間門市。',
+    ),
+  ).toBeTruthy();
+  expect(mockRequest.mock.calls.filter((call) => call[2])).toHaveLength(0);
+  fireEvent.changeText(view.getByLabelText('門市名稱'), '第二門市');
+  fireEvent.press(view.getByRole('button', { name: '送出進駐申請' }));
+  await waitFor(() => expect(mockRequest.mock.calls.filter((call) => call[2])).toHaveLength(1));
+});
+
+test('a needs-information application without a reviewer note says so and shows the venue note', async () => {
+  mockRequest.mockImplementation(async (path: string) =>
+    path === 'merchant-applications'
+      ? { applications: [{ ...receipt, state: 'needs-information', reviewerNote: '' }] }
+      : path === 'merchant-onboarding-programs'
+        ? { programs: [{ ...programs[0], note: '補件請寄 merchants@school-one.example' }] }
+        : data(path),
+  );
+  const view = render(<NuniMerchant />);
+  await view.findByText(
+    '這筆申請沒有附上審核說明。請重新載入；仍沒有說明時，請向受理單位確認需要補哪些資料。',
+  );
+  expect(view.getByText('受理場域說明：補件請寄 merchants@school-one.example')).toBeTruthy();
+  expect(view.queryByText(/審核說明：/)).toBeNull();
+});

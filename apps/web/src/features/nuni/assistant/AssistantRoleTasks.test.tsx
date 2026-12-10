@@ -3,12 +3,13 @@ import { useState, type ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AssistantThread } from './AssistantThread';
 import { AssistantRoleTasks } from './AssistantRoleTasks';
+import { EVERY_ASSISTANT_WORK_CONTEXT } from '@/test/assistantWorkContexts';
 import type { V2Card } from './types';
 
 type Props = ComponentProps<typeof AssistantThread>;
 const noop = () => {};
 const base: Props = {
-  schoolId: 'pu', ready: true, fallback: false, consent: true,
+  schoolId: 'pu', ready: true, fallback: false, consent: true, workContexts: EVERY_ASSISTANT_WORK_CONTEXT,
   onConsent: noop, question: '', onQuestion: noop, turns: [], states: {},
   pending: false, asking: false, onStopAsk: noop, error: '',
   recoverableQuestion: '', onRecoverQuestion: noop, onAsk: noop, onConfirm: noop, onCancel: noop,

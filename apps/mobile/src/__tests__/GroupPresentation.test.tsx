@@ -121,6 +121,7 @@ beforeEach(() => {
   mockMemberRole = 'member';
   mockSchool = { id: 'school-a' };
   mockSelectionReady = true;
+  mockAuth.isAdmin = false;
   clearSchoolTheme();
   applyTheme('light');
 });
@@ -152,6 +153,21 @@ test('loaded memberships retain their real join code and navigation without inve
     createDarkTheme().colors.muted,
   );
   expect(view.getByLabelText('群組加入碼').props.value).toBe('EFGH-2345');
+});
+
+test('school admins reach course verification from groups with production data, others do not', async () => {
+  // 課程認證改走伺服器端 callable，正式資料（isFirebaseMockMode 為 false）也開放給本校管理員。
+  const navigation = { navigate: jest.fn() };
+  const student = render(<GroupsScreen navigation={navigation} />);
+  await student.findByRole('button', { name: '進入課程：資料結構' });
+  expect(student.queryByText('管理員：課程認證')).toBeNull();
+  student.unmount();
+
+  mockAuth.isAdmin = true;
+  const admin = render(<GroupsScreen navigation={navigation} />);
+  await admin.findByRole('button', { name: '進入課程：資料結構' });
+  fireEvent.press(admin.getByText('管理員：課程認證'));
+  expect(navigation.navigate).toHaveBeenCalledWith('AdminCourseVerify');
 });
 
 test('the life club route reuses the authorized directory without loading or presenting course workflows', async () => {

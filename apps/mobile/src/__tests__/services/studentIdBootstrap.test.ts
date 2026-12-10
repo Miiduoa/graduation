@@ -39,6 +39,8 @@ import { syncPostLoginContextFromCaches } from '../../services/postLoginContextF
 import type { PostLoginContext } from '../../data/postLoginTypes';
 import * as postLoginContextHolder from '../../services/postLoginContextHolder';
 import { getVerifiedSchoolAiScope, isVerifiedSchoolAiScopeCurrent } from '../../services/verifiedSchoolAiScope';
+import { registerAccountSwitchCleanup, type NextSchoolAccount } from '../../services/accountSwitch';
+import { registerProfileRefreshHandler } from '../../services/profileRefreshRequests';
 
 const serverUid = 'pu-canonical-owner';
 const mockSchoolUser = { uid: serverUid, getIdToken: jest.fn(async () => 'owner-id-token') };
@@ -727,4 +729,149 @@ test('an older inferred mock role cannot replace a different account signing in 
     release.resolve();
     delayed.mockRestore();
   }
+});
+
+describe('signing in as another account', () => {
+  const previousFirebaseUser = { ...mockSchoolUser, uid: 'previous-firebase-owner' };
+  const unregister: Array<() => void> = [];
+  afterEach(() => {
+    unregister.splice(0).forEach((done) => done());
+  });
+
+  test('signs the previous account out before exchanging the new identity, then refreshes the profile last', async () => {
+    const order: string[] = [];
+    mockAuth.currentUser = previousFirebaseUser;
+    const cleanup = jest.fn(async (_next: NextSchoolAccount) => {
+      order.push('cleanup');
+      // AuthProvider 的登出流程：解除推播 token、清快取、Firebase signOut。
+      mockAuth.currentUser = null;
+      return true;
+    });
+    const refresh = jest.fn(async () => {
+      order.push('refresh');
+    });
+    unregister.push(registerAccountSwitchCleanup(cleanup), registerProfileRefreshHandler(refresh));
+    jest.mocked(signInWithCustomToken).mockImplementation(async () => {
+      order.push('exchange');
+      mockAuth.currentUser = mockSchoolUser;
+      return { user: mockSchoolUser } as Awaited<ReturnType<typeof signInWithCustomToken>>;
+    });
+    jest.mocked(routePostLoginData).mockImplementation(async () => {
+      order.push('route');
+      return { roleInference: { inferredRole: 'student' } } as Awaited<ReturnType<typeof routePostLoginData>>;
+    });
+
+    const result = await signInWithStudentId(params);
+
+    expect(result.uid).toBe(serverUid);
+    expect(cleanup).toHaveBeenCalledWith({ uid: serverUid });
+    expect(order[0]).toBe('cleanup');
+    expect(order.indexOf('exchange')).toBeGreaterThan(order.indexOf('cleanup'));
+    expect(order.indexOf('route')).toBeGreaterThan(order.indexOf('exchange'));
+    expect(order[order.length - 1]).toBe('refresh');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cleanup that cannot finish keeps the previous account and never exchanges the identity', async () => {
+    mockAuth.currentUser = previousFirebaseUser;
+    const blocked = Object.assign(new Error('pending offline data'), { code: 'account_switch_pending_offline_data' });
+    const refresh = jest.fn(async () => undefined);
+    unregister.push(
+      registerAccountSwitchCleanup(async () => {
+        throw blocked;
+      }),
+      registerProfileRefreshHandler(refresh),
+    );
+    await expect(signInWithStudentId(params)).rejects.toBe(blocked);
+    expect(signInWithCustomToken).not.toHaveBeenCalled();
+    expect(mockAuth.currentUser).toBe(previousFirebaseUser);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test('the sign-out cleanup does not cancel the login that requested it', async () => {
+    mockAuth.currentUser = previousFirebaseUser;
+    unregister.push(
+      registerAccountSwitchCleanup(async () => {
+        // handleSignOut 會呼叫 clearPUSession；不能因此取消正在進行的這次登入。
+        clearPUSession();
+        mockAuth.currentUser = null;
+        return true;
+      }),
+    );
+    const result = await signInWithStudentId(params);
+    expect(result.uid).toBe(serverUid);
+    expect(signInWithCustomToken).toHaveBeenCalledTimes(1);
+    expect(mockAuth.currentUser).toBe(mockSchoolUser);
+  });
+
+  test('an account that appears during the cleanup still blocks the exchange', async () => {
+    mockAuth.currentUser = previousFirebaseUser;
+    unregister.push(
+      registerAccountSwitchCleanup(async () => {
+        mockAuth.currentUser = { ...mockSchoolUser, uid: 'someone-else' };
+        return true;
+      }),
+    );
+    await expect(signInWithStudentId(params)).rejects.toThrow('帳號已變更');
+    expect(signInWithCustomToken).not.toHaveBeenCalled();
+  });
+
+  test('a logout after the cleanup finished still cancels the login', async () => {
+    mockAuth.currentUser = previousFirebaseUser;
+    unregister.push(
+      registerAccountSwitchCleanup(async () => {
+        clearPUSession();
+        mockAuth.currentUser = null;
+        return true;
+      }),
+    );
+    const reached = deferred<void>();
+    const token = deferred<void>();
+    jest.mocked(signInWithCustomToken).mockImplementation(async () => {
+      reached.resolve();
+      await token.promise;
+      mockAuth.currentUser = mockSchoolUser;
+      return { user: mockSchoolUser } as Awaited<ReturnType<typeof signInWithCustomToken>>;
+    });
+    const pending = signInWithStudentId(params);
+    const checked = expect(pending).rejects.toThrow('登入已取消');
+    await reached.promise;
+    // 換帳號清理結束後，使用者按下登出：仍要取消這次登入。
+    clearPUSession();
+    token.resolve();
+    await checked;
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(mockAuth.currentUser).toBeNull();
+  });
+
+  test('a native fallback login cleans up the previous account and logs in again from a clean state', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('campus login temporarily offline'));
+    const nativeLogin = { success: true, session: { loggedIn: true, studentName: '測試同學' } };
+    jest.mocked(puLogin).mockResolvedValueOnce(nativeLogin).mockResolvedValueOnce(nativeLogin);
+    const cleanup = jest
+      .fn<Promise<boolean>, [NextSchoolAccount]>()
+      .mockImplementationOnce(async () => {
+        await clearMockAuthSession();
+        return true;
+      })
+      .mockResolvedValue(false);
+    const refresh = jest.fn(async () => undefined);
+    unregister.push(registerAccountSwitchCleanup(cleanup), registerProfileRefreshHandler(refresh));
+    const result = await signInWithStudentId(params);
+    expect(cleanup).toHaveBeenNthCalledWith(1, { loginAccount: params.studentId });
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(puLogin).toHaveBeenCalledTimes(2);
+    expect(result.uid).toBe(`pu-${params.studentId.toLowerCase()}`);
+    expect(saveMockAuthSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uid: result.uid, loginAccount: params.studentId }),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('the profile is refreshed even when no account is signed in yet', async () => {
+    const refresh = jest.fn(async () => undefined);
+    unregister.push(registerProfileRefreshHandler(refresh));
+    await signInWithStudentId(params);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

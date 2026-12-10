@@ -37,6 +37,7 @@ import { PlatformLostFoundEditor } from './PlatformLostFoundEditor';
 import { PlatformLostFoundList } from './PlatformLostFoundList';
 import { PlatformLostFoundDetail } from './PlatformLostFoundDetail';
 export { platformLostFoundHref } from './platformLostFoundUi';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from '@/components/lost-found/LostFound.module.css';
 
 export function PlatformLostFound({
@@ -66,7 +67,7 @@ export function PlatformLostFound({
           <section className={styles.panel}>
             <div className={styles.toolbar}>
               <div>
-                <h2>Google 帳號刊登</h2>
+                <h2>用 {ACCOUNT_TERMS.platformAccount}刊登</h2>
                 <p className={styles.scopeNote}>{context.schoolName} · 不需要先連線學校帳號</p>
               </div>
               <Link
@@ -83,14 +84,14 @@ export function PlatformLostFound({
           {!ready ? (
             <section className={styles.panel}>
               {auth?.loading ? (
-                <p role="status">正在確認 Google 帳號…</p>
+                <p role="status">正在確認 {ACCOUNT_TERMS.platformAccount}…</p>
               ) : (
                 <>
                   <h2>登入後查看與刊登</h2>
                   <p>
                     {auth?.pendingLogout
                       ? '請先完成上一次登出，再繼續使用。'
-                      : auth?.error || '使用 Google 帳號查看失物、刊登物品與管理自己的紀錄。'}
+                      : auth?.error || `使用 ${ACCOUNT_TERMS.platformAccount}查看失物、刊登物品與管理自己的紀錄。`}
                   </p>
                   <Link className="btn primary" href={loginHref}>
                     使用 Google 帳號繼續

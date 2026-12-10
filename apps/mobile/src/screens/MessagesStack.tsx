@@ -18,7 +18,7 @@ import { FriendsManageScreen } from './FriendsManageScreen';
 import { FollowingListsScreen } from './FollowingListsScreen';
 import { ChatScreen } from './ChatScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
-import { RouteGuard } from '../ui/RouteGuard';
+import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 import { CommunityScreen } from './CommunityScreen';
 import { BoardDetailScreen } from './social/BoardDetailScreen';
 import { PostComposeScreen } from './social/PostComposeScreen';
@@ -32,9 +32,9 @@ const Stack = createNativeStackNavigator<any, undefined>();
 
 function GuardedMessagesAdminCourseVerify(props: any) {
   return (
-    <RouteGuard requires="admin.course_verify">
+    <SchoolManagementGuard adminOnly>
       <AdminCourseVerifyScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 

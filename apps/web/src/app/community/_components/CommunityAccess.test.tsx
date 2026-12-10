@@ -46,7 +46,7 @@ it('does not mount private readers before login and retains the complete return 
 it('offers public exchange for a Google-only account without mounting school readers', () => {
   state.platform.session = { platformAccountId: 'platform-a', context: 'context-a' };
   render(<CommunityAccess><Draft /></CommunityAccess>);
-  expect(screen.getByText(/Google 帳號已登入/)).toBeTruthy();
+  expect(screen.getByText(/nuni 帳號已登入/)).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往公開交流' }).getAttribute('href')).toBe('/social?schoolId=pu');
   expect(screen.queryByRole('textbox', { name: '貼文草稿' })).toBeNull();
   expect(state.read).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ it.each([
 ])('does not present an unconfirmed platform account as signed in: %j', (status) => {
   state.platform = { session: { platformAccountId: 'platform-a', context: 'context-a' }, ...status };
   render(<CommunityAccess><Draft /></CommunityAccess>);
-  expect(screen.queryByText(/Google 帳號已登入/)).toBeNull();
+  expect(screen.queryByText(/nuni 帳號已登入/)).toBeNull();
   expect(screen.getByRole('link', { name: '前往公開交流' })).toBeTruthy();
   expect(state.read).not.toHaveBeenCalled();
 });

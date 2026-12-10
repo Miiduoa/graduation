@@ -35,6 +35,8 @@ type ReleaseTestAuth = {
   profile: { uid: string; role: string; roleGroup: string; schoolId: string };
   loading: boolean;
   profileLoading: boolean;
+  isAdmin?: boolean;
+  isEditor?: boolean;
 };
 let mockAuth: ReleaseTestAuth;
 const mockAuthContext = React.createContext<ReleaseTestAuth | null>(null);
@@ -551,8 +553,18 @@ jest.mock('../screens/LanguageSettingsScreen', () => {
 });
 jest.mock('../screens/LearnAiFirstScreen', () => {
   const React = require('react');
-  const { Text } = require('react-native');
-  return { __esModule: true, default: () => React.createElement(Text, null, 'LearnAiFirstScreen') };
+  const { Text, View } = require('react-native');
+  return {
+    __esModule: true,
+    default: (props: { modeSwitch?: React.ReactNode; courseScope?: string }) =>
+      React.createElement(
+        View,
+        null,
+        props?.modeSwitch ?? null,
+        React.createElement(Text, null, 'LearnAiFirstScreen'),
+        props?.courseScope ? React.createElement(Text, null, `courseScope:${props.courseScope}`) : null,
+      ),
+  };
 });
 jest.mock('../screens/LibraryAiFirstScreen', () => {
   const React = require('react');
@@ -781,8 +793,17 @@ jest.mock('../screens/TeacherGradingScreen', () => {
 });
 jest.mock('../screens/TeacherTodayScreen', () => {
   const React = require('react');
-  const { Text } = require('react-native');
-  return { __esModule: true, default: () => React.createElement(Text, null, 'TeacherTodayScreen') };
+  const { Text, View } = require('react-native');
+  return {
+    __esModule: true,
+    default: (props: { modeSwitch?: React.ReactNode }) =>
+      React.createElement(
+        View,
+        null,
+        props?.modeSwitch ?? null,
+        React.createElement(Text, null, 'TeacherTodayScreen'),
+      ),
+  };
 });
 jest.mock('../screens/ThemePreviewScreen', () => {
   const React = require('react');
@@ -1159,6 +1180,41 @@ test.each(['student', 'staff', 'alumni', 'guest'])(
   },
 );
 
+test.each(['teacher', 'ta'])(
+  '%s learning tab defaults to teaching and can switch to their own enrolled coursework',
+  async (role) => {
+    mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role };
+    const { view } = await mount(LearnStack);
+    expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
+    expect(view.getByRole('tab', { name: '授課' }).props.accessibilityState.selected).toBe(true);
+    expect(view.getByRole('tab', { name: '修課' }).props.accessibilityState.selected).toBe(false);
+    fireEvent.press(view.getByRole('tab', { name: '修課' }));
+    expect(view.getByText('LearnAiFirstScreen')).toBeTruthy();
+    expect(view.getByText('courseScope:enrolled')).toBeTruthy();
+    expect(view.queryByText('TeacherTodayScreen')).toBeNull();
+    expect(view.getByRole('tab', { name: '修課' }).props.accessibilityState.selected).toBe(true);
+    fireEvent.press(view.getByRole('tab', { name: '授課' }));
+    expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
+    expect(view.queryByText('LearnAiFirstScreen')).toBeNull();
+  },
+);
+
+test('a student learning tab keeps the full coursework landing without a teaching switch', async () => {
+  const { view } = await mount(LearnStack);
+  expect(view.getByText('LearnAiFirstScreen')).toBeTruthy();
+  expect(view.queryByText(/courseScope:/)).toBeNull();
+  expect(view.queryByRole('tab', { name: '授課' })).toBeNull();
+  expect(view.queryByText('TeacherTodayScreen')).toBeNull();
+});
+
+test('the explicit teaching deep link still opens teaching work directly', async () => {
+  mockAuth.profile = { ...mockAuth.profile, role: 'teacher', roleGroup: 'teacher' };
+  const { view, navigation } = await mount(LearnStack);
+  fireEvent.press(view.getByRole('tab', { name: '修課' }));
+  act(() => navigation.navigate('TeachingHub'));
+  expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
+});
+
 test('club officer can resume personal coursework from the work landing', async () => {
   mockAuth.profile = { ...mockAuth.profile, role: 'club_officer', roleGroup: 'club_officer' };
   const { view, navigation } = await mount(RoleJourneyNavigation);
@@ -1287,7 +1343,10 @@ test('Map school information keeps real official housing and career services aft
   expect(view.getByText('前往靜宜住宿服務組')).toBeTruthy();
   expect(view.getByText('前往靜宜職涯發展暨產業促進處')).toBeTruthy();
 });
-test.each([['MerchantHub', '這個帳號尚未獲指派門市']])(
+test.each([
+  ['MerchantHub', '這個帳號尚未獲指派門市'],
+  ['ServiceTickets', '這個帳號沒有可處理的工單'],
+])(
   'Me %s no longer shows fictitious account data',
   async (route, explanation) => {
     const { view, navigation } = await mount(MeStack);
@@ -1349,19 +1408,27 @@ test('assignment deep links open the live text submission page', async () => {
 });
 
 test.each([MeStack, LearnStack])(
-  'real admin management remains reachable behind its permission guard',
+  'school management follows the current school membership, not the primary role',
   async (Stack) => {
     const { view, navigation } = await mount(Stack);
     act(() => navigation.navigate('AdminDashboard'));
     expect(view.queryByText('AdminDashboardScreen')).toBeNull();
-    mockAuth.profile = { ...mockAuth.profile, role: 'admin', roleGroup: 'admin' };
-    view.rerender(
-      <mockAuthContext.Provider value={{ ...mockAuth }}>
-        <NavigationContainer ref={navigation}>
-          <Stack />
-        </NavigationContainer>
-      </mockAuthContext.Provider>,
-    );
+    expect(view.getByText('這個帳號沒有本校的管理工作')).toBeTruthy();
+    const rerender = (auth: ReleaseTestAuth) =>
+      view.rerender(
+        <mockAuthContext.Provider value={auth}>
+          <NavigationContainer ref={navigation}>
+            <Stack />
+          </NavigationContainer>
+        </mockAuthContext.Provider>,
+      );
+
+    // 主要角色寫成 admin，但不是本校管理員：不能進入。
+    rerender({ ...mockAuth, profile: { ...mockAuth.profile, role: 'admin', roleGroup: 'admin' } });
+    expect(view.queryByText('AdminDashboardScreen')).toBeNull();
+
+    // 主要角色是學生的本校公告編輯：可以進入。
+    rerender({ ...mockAuth, isEditor: true });
     expect(view.getByText('AdminDashboardScreen')).toBeTruthy();
   },
 );
