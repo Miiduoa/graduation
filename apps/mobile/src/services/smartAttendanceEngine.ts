@@ -492,6 +492,44 @@ export async function getCoursesWithAttendance(): Promise<AttendanceCourse[]> {
   return courses.filter((c) => c.totalSessions > 0 || localCourseIds.has(c.id));
 }
 
+/** readCourseStudents 因為沒有玩課雲連線而讀不到名冊時，錯誤上的代碼。 */
+export const ROSTER_SESSION_REQUIRED = 'tronclass/session-required';
+
+/**
+ * 讀取課程的學生名冊；讀不到時往外拋，讓呼叫端分得出「讀取失敗」和「名冊上沒有人」。
+ * 沒有玩課雲連線時，測試帳號回傳共用名冊；其餘帳號沒有連線就讀不到名冊，
+ * 往外拋（代碼 ROSTER_SESSION_REQUIRED），不回傳空清單。
+ */
+export async function readCourseStudents(courseId: number): Promise<
+  {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+  }[]
+> {
+  if (await hasTCSession()) {
+    const members = await tcFetchCourseMembers(courseId);
+    return members
+      .filter((m: TCCourseMember) => m.role === 'student')
+      .map((s: TCCourseMember) => ({
+        id: s.id.toString(),
+        name: s.name,
+        avatarUrl: s.avatar_url ?? null,
+      }));
+  }
+  const session = await loadMockAuthSession();
+  if (session && isTestAccount(session.uid)) {
+    return getTestClassRoster().map((c) => ({
+      id: c.uid,
+      name: c.displayName,
+      avatarUrl: null,
+    }));
+  }
+  throw Object.assign(new Error('TronClass session required to read the course roster'), {
+    code: ROSTER_SESSION_REQUIRED,
+  });
+}
+
 /** 取得課程的真實學生名冊 */
 export async function getCourseStudents(courseId: number): Promise<
   {
