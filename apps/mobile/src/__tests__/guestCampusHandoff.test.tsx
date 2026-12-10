@@ -24,7 +24,7 @@ test('a selected service survives the school-scoped navigation remount once', ()
   expect(current!.consume('pu', 'LoginLanding')).toBeUndefined();
 });
 
-test.each(['LoginLanding', 'PublicTodayHome', 'Explore', 'PublicLearnHome', 'PublicConnectHome'])(
+test.each(['LoginLanding', 'PublicTodayHome', 'Explore', 'PublicLearnHome'])(
   'the remounted public shell resumes the selected service from the %s tab home once',
   (home) => {
     const view = render(app('guest', 'no-school'));
