@@ -1485,6 +1485,29 @@ test.each([
   expect(state.routes[state.index].name).toBe(tab);
 });
 
+test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀堆疊', async () => {
+  const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
+  const navigation = createNavigationContainerRef<RootTabParamList>();
+  const initialState = schoolLinking.getStateFromPath?.('explore', schoolLinking.config);
+  render(
+    <mockAuthContext.Provider value={mockAuth}>
+      <NavigationContainer ref={navigation} initialState={initialState}>
+        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+          <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
+          <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="我的" component={MeStack} />
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </mockAuthContext.Provider>,
+  );
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Explore'));
+  act(() => navigation.navigate('我的'));
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  const me = navigation.getRootState().routes.find((route) => route.name === '我的');
+  expect(me?.state?.routes.map((route) => route.name) ?? ['MeHome']).toEqual(['MeHome']);
+});
+
 const courseTaskCases: Array<{
   label: string;
   task: Partial<InboxTask>;

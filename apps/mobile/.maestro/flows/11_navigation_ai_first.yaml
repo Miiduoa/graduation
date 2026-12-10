@@ -85,6 +85,7 @@ tags: [smoke, navigation]
 # 訊息在我的分頁的巢狀 MessagesStack。先確認「我的」首頁，再進收件匣。
 - tapOn:
     id: tab-我的
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: me-home

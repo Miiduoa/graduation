@@ -98,8 +98,29 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.match(nav, /id: tab-Today/);
   assert.match(nav, /id: tab-助理/);
   assert.match(nav, /id: tab-我的/);
+  assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
+  const sources = [
+    readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/ExploreScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/StudentTodayScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/AssistantConversationLayout.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/components/HeaderDrawer.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/components/HeaderAvatarButton.tsx', 'utf8'),
+  ].join('\n');
+  assert.match(sources, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
+  for (const id of [
+    'assistant-conversation-scroll', 'explore-screen', 'student-today',
+    'header-avatar-button', 'header-drawer-panel', 'me-home',
+  ]) {
+    assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
+  }
+  assert.match(
+    readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
+    /testID="me-home"[\s\S]{0,120}collapsable=\{false\}/,
+  );
   assert.match(helper, /runFlow: open-emulator-login.yaml/);
   assert.match(
     readFileSync('apps/mobile/.maestro/flows/12_campus_hub_and_social.yaml', 'utf8'),

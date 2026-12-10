@@ -130,6 +130,12 @@ export default function MeAiFirstScreen() {
   }, [uid, signOutWithWarning, confirmSignedOut]);
 
   return (
+    <View
+      testID="me-home"
+      collapsable={false}
+      accessibilityLabel={displayName}
+      style={s.screen}
+    >
     <AIScreen contentContainerStyle={s.content} bottomPadding={bottomPadding} delayContentTouches={false}>
       <View style={s.identityBlock}>
         <View style={s.identityHeader}>
@@ -142,7 +148,6 @@ export default function MeAiFirstScreen() {
           </View>
           <View style={s.identityCopy}>
             <Text
-              testID="me-home"
               accessibilityRole="header"
               accessibilityLabel={displayName}
               style={s.displayName}
@@ -235,11 +240,13 @@ export default function MeAiFirstScreen() {
         </ActionPressable>
       </View>
     </AIScreen>
+    </View>
   );
 }
 
 const createStyles = () =>
   StyleSheet.create({
+    screen: { flex: 1 },
     content: {
       width: '100%',
       maxWidth: 680,
