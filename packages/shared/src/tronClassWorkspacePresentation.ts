@@ -51,9 +51,25 @@ export function tronClassCourseMeta(course: TronClassCourseSummary): string {
 export function tronClassCourseStatusLabel(status: string): string | null {
   switch (status) {
     case 'ongoing': return '進行中';
+    case 'notStarted':
     case 'upcoming': return '即將開始';
+    case 'ended':
     case 'completed': return '已結束';
     case 'archived': return '已封存';
     default: return null;
   }
+}
+
+export const tronClassTabLabels = {
+  homework: '作業', announcements: '公告', materials: '教材',
+  activities: '其他活動', exams: '測驗', grades: '成績',
+} as const;
+
+export type TronClassCourseTab = keyof typeof tronClassTabLabels;
+
+export function tronClassCourseTabs(selectedCourse: boolean, campusOverview: boolean, student: boolean): TronClassCourseTab[] {
+  if (!selectedCourse) return campusOverview ? ['homework', 'announcements', 'materials', 'activities'] : ['homework'];
+  const tabs: TronClassCourseTab[] = ['homework', 'announcements', 'materials', 'activities', 'exams'];
+  if (student) tabs.push('grades');
+  return tabs;
 }

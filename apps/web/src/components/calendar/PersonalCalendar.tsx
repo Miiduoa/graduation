@@ -1,5 +1,7 @@
 'use client';
 
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+
 import { PERSONAL_IMPORT_MAX_ID_LENGTH } from '@campus/shared/src/imports/types';
 import { MonthCalendar } from './MonthCalendar';
 import {
@@ -430,7 +432,7 @@ function PersonalCalendarWorkspace({
     paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,
     onSessionInvalidated: refreshInvalidatedSession,
   });
-  const tronClassEnabled = !!tronClassSession && scope.schoolId === 'pu' && !paused && !nuniLoading &&
+  const tronClassEnabled = !!tronClassSession && isProvidenceSchoolId(scope.schoolId) && !paused && !nuniLoading &&
     !nuni?.error && !nuni?.pendingLogout && tronClass.view.phase !== 'disabled';
   const tronClassSnapshot = tronClassEnabled ? tronClass.view.snapshot : null;
   const tronClassDeadlines = useMemo(() =>
@@ -1478,7 +1480,7 @@ function PersonalCalendarWorkspace({
         </div>
         {tronClassEnabled && <TronClassCalendarSource coursework={tronClass}
           undated={tronClassUndated} />}
-        {scope.schoolId === 'pu' && !nuniAccountId && user?.uid && (
+        {isProvidenceSchoolId(scope.schoolId) && !nuniAccountId && user?.uid && (
           <p className={styles.note}>此頁目前顯示校園 LMS／匯入的期限；玩課雲期限需以 nuni 帳號連接後讀取。{' '}
             <Link href="/tronclass?campus=pu">前往玩課雲課程</Link>
           </p>

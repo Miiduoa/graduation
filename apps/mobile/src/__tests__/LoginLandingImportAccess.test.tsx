@@ -213,7 +213,7 @@ it.each([false, true])('prioritizes the available course entry without moving ma
 });
 
 it.each([
-  { label: '確認 Google 帳號', patch: { loading: true } },
+  { label: '確認登入帳號', patch: { loading: true } },
   { label: '處理未完成的登出', patch: { pendingLogout: true } },
   { label: '查看登入問題', patch: { error: '目前無法連線' } },
 ])('keeps $label above school entry and never starts either login automatically', async ({ label, patch }) => {
@@ -253,7 +253,7 @@ it.each([false, true])('keeps manual import independent of provider availability
 
 it.each([
   { label: '登入或建立帳號', patch: {} },
-  { label: '確認 Google 帳號', patch: { loading: true } },
+  { label: '確認登入帳號', patch: { loading: true } },
   { label: '處理未完成的登出', patch: { pendingLogout: true } },
   { label: '查看登入問題', patch: { error: '目前無法連線' } },
 ])('preserves the account recovery state: $label', async ({ label, patch }) => {
@@ -574,4 +574,24 @@ describe('我的工作 from confirmed account evidence', () => {
     expect(view.getByRole('button', { name: '教師課程' })).toBeTruthy();
     expect(view.getByRole('link', { name: '校方人員登入（網頁）' })).toBeTruthy();
   });
+});
+
+
+it.each(['pu', ''])('opens campus sign-in and then returns to the signed-in student’s TronClass courses (school %s)', async id => {
+  mockTronClassEnabled = true;
+  mockSchool = { id, name: id ? '靜宜大學' : '選擇學校' };
+  const view = await landing();
+  expect(view.getByLabelText('靜宜校園帳號')).toBeTruthy();
+  await fireEventAsync.press(view.getByRole('button', { name: '使用 TronClass 登入' }));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'TronClassWorkspace');
+  mockAuth.session = {
+    platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', isPlatformOperator: false,
+    context: 'campus-context', expiresAt: Date.now() + 60_000, campusLogin: true,
+  };
+  await view.rerenderAsync(<LoginLandingScreen />);
+  await fireEventAsync.press(view.getByTestId('login-start'));
+  await fireEventAsync.press(view.getByTestId('platform-workspace-start'));
+  expect(jest.mocked(safeNavigate).mock.calls.map(call => call[1])).toEqual([
+    'TronClassWorkspace', 'TronClassWorkspace', 'TronClassWorkspace',
+  ]);
 });

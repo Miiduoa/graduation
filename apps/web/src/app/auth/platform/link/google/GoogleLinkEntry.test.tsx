@@ -75,12 +75,22 @@ afterEach(() => {
 });
 
 describe('Google link status confirmation', () => {
-  it('continues after a campus login only when the current inventory confirms an existing Google link', async () => {
+  it('returns to the requested page after the callback and the current inventory confirm a Google link', async () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, replace });
     mocks.fetch.mockResolvedValue(response(linked({ currentMethod: 'tronclass', methods: ['tronclass', 'google'] })));
-    render(<GoogleLinkEntry result="" returnUrl="/timetable" />);
+    render(<GoogleLinkEntry result="acknowledged" returnUrl="/timetable" />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/timetable'));
+  });
+
+  it('shows the existing Google link when management was opened from the coursework workspace', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    mocks.fetch.mockResolvedValue(response(linked({ currentMethod: 'tronclass', methods: ['tronclass', 'google'] })));
+    render(<GoogleLinkEntry result="" returnUrl="/tronclass?campus=pu" />);
+    expect(await screen.findByText('Google 已連結')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '繼續查看課務' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it('labels a verified campus login method without claiming student or teacher identity', async () => {

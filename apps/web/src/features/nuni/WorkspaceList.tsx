@@ -47,9 +47,11 @@ function inDirectory(course: NuniWorkspace, filter: CourseDirectoryFilter) {
 
 export function WorkspaceList({
   sidebarFooter,
+  schoolCoursework,
 }: {
   /** Optional entries that may arrive late; rendered last so nothing above moves. */
   sidebarFooter?: ReactNode;
+  schoolCoursework?: ReactNode;
 } = {}) {
   const classes = useClasses();
   const { refresh: refreshSession } = useNuniSession();
@@ -236,6 +238,7 @@ export function WorkspaceList({
 
       <div className={styles.homeGrid}>
         <div className={styles.mainColumn}>
+          {schoolCoursework}
           {items && (
             <StudyAgenda
               workspaces={items}
@@ -318,7 +321,7 @@ export function WorkspaceList({
             ) : items && items.length === 0 ? (
               <div className={styles.empty}>
                 <CampusIcon name="course" size={30} />
-                <h3>先加入你的第一門課</h3>
+                <h3>{schoolCoursework ? '加入 nuni 課程空間' : '先加入你的第一門課'}</h3>
                 <p>請向授課老師索取邀請碼。</p>
                 <button
                   type="button"

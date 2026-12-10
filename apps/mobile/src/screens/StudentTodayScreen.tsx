@@ -11,6 +11,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ClassroomMapButton } from '../components/ClassroomMapButton';
+import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
 import { QuickCampusEntry } from '../components/QuickCampusEntry';
 import { TodayClassCalendarOverlap } from '../components/TodayClassCalendarOverlap';
@@ -440,6 +442,8 @@ export default function StudentTodayScreen() {
               : undefined
           }
         />
+        <CampusSessionGoogleLink schoolId={schoolId} />
+        <CampusTimetable schoolId={schoolId} />
         <QuickCampusEntry
           key={scope}
           uid={uid}

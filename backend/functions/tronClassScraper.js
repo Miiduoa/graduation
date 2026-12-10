@@ -688,7 +688,7 @@ async function tcFetchCourses(cookies, { userId, status = 'ongoing' } = {}, read
 
     const conditions = JSON.stringify({ status: [status === 'upcoming' ? 'notStarted' : status] });
     const fields =
-      'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role';
+      'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role,semester(id,name,code),classroom_schedule';
     items = await tcFetchCoursePages(async (page, pageSize) => {
       const query = new URLSearchParams({ conditions, fields, page: String(page), page_size: String(pageSize) });
       return tcFetchJson(`${TC_BASE}/api/users/${resolvedUserId}/courses?${query}`, cookies, courseRequestLimits(deadline, signal));
@@ -788,7 +788,11 @@ function normalizeTcCourse(course, fallbackStatus) {
     start_date: course.start_date ?? null,
     end_date: course.end_date ?? null,
     status: course.status ?? fallbackStatus,
-    role: course.role ?? course.enroll_role ?? 'student',
+    // Preserve explicit aliases for the course-context parser. Missing or
+    // conflicting evidence must not silently become a student enrollment.
+    ...(Object.hasOwn(course, 'role') ? { role: course.role }
+      : Object.hasOwn(course, 'enroll_role') ? { role: course.enroll_role } : {}),
+    ...(Object.hasOwn(course, 'enroll_role') ? { enroll_role: course.enroll_role } : {}),
     cover_image_url: course.cover_image_url ?? course.cover?.url ?? null,
     student_count: course.student_count ?? course.course_attributes?.student_count ?? 0,
     classroom_schedule: course.classroom_schedule ?? null,
@@ -964,6 +968,35 @@ async function tcFetchCourseDetail(cookies, courseId) {
     }
     return null;
   }
+}
+
+async function readCourseGradeJson(cookies, path, key, readOptions) {
+  let data;
+  try {
+    data = await tcFetchJson(`${TC_BASE}${path}`, cookies, {
+      method: 'GET', ...checkedReadOptions(readOptions, 8000), maxResponseBytes: 64 * 1024,
+    });
+  } catch (error) {
+    // Malformed JSON can contain private school data; never echo its parser error.
+    if (error instanceof SyntaxError) throw httpError(502);
+    throw error;
+  }
+  if (!isHomeworkResponseObject(data) || !isHomeworkResponseObject(data[key]) ||
+    'error' in data || 'errors' in data || data.success === false ||
+    (typeof data.status === 'number' && data.status >= 400)) throw httpError(502);
+  return data;
+}
+
+// Official score API module 703066, main-portal-cc072a5a.js (2026-12-06).
+// No user ID, guessed gradebook route, redirects, or fallback after a failed read.
+async function tcFetchSelfScoreStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  return readCourseGradeJson(cookies, `/api/course/${courseId}/student-self-score`, 'self_score', readOptions);
+}
+
+async function tcFetchAnnounceScoreSettingsStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  return readCourseGradeJson(cookies, `/api/courses/${courseId}/announce-score-settings`, 'announce_score_settings', readOptions);
 }
 
 async function tcFetchExams(cookies, courseId) {
@@ -1260,7 +1293,12 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
     readOptions === undefined ? {}
       : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const items = data?.announcements;
-  if (!Array.isArray(items)) throw httpError(200);
+  if (!Array.isArray(items)) throw httpError(502);
+  if (readOptions !== undefined && ('error' in data || 'errors' in data || data.success === false ||
+    (typeof data.status === 'number' && data.status >= 400) ||
+    (data.has_next !== undefined && data.has_next !== false) || (data.has_more !== undefined && data.has_more !== false) ||
+    data.next_page != null || data.next_cursor != null ||
+    (data.total != null && data.total !== items.length && data.total !== String(items.length)))) throw httpError(502);
   return items;
 }
 
@@ -1276,6 +1314,44 @@ async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) 
     (Array.isArray(data) ? data : null);
   if (!Array.isArray(items)) throw httpError(200);
   return items;
+}
+
+/**
+ * 課程測驗清單（2026-05-13 線上驗證的 `{ exams: [...] }` 形狀）。只讀取，不開始或送出作答。
+ * @param {TronClassReadOptions=} readOptions
+ */
+async function tcFetchExamsStrict(cookies, courseId, readOptions) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies,
+    { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
+  const exams = data?.exams;
+  const total = data?.total;
+  // Never turn an error envelope or a page of a longer list into "these are all the exams".
+  if (!Array.isArray(exams) || exams.length > 1000 || 'error' in data || 'errors' in data ||
+    data.success === false || (typeof data.status === 'number' && data.status >= 400) ||
+    (data.has_next !== undefined && data.has_next !== false) ||
+    (data.has_more !== undefined && data.has_more !== false) || data.next_page != null || data.next_cursor != null ||
+    (total != null && total !== exams.length && total !== String(exams.length))) throw httpError(502);
+  return exams;
+}
+
+/**
+ * 目前登入學生本人在一份測驗的作答紀錄與分數。
+ * @param {TronClassReadOptions=} readOptions
+ */
+async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
+  requireHomeworkReadId(examId);
+  let data;
+  try {
+    data = await tcFetchJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies,
+      { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 1024 * 1024 });
+  } catch (error) {
+    // A parser error can quote the student's own answers; never echo it.
+    if (error instanceof SyntaxError) throw httpError(502);
+    throw error;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw httpError(502);
+  return data;
 }
 
 // ---------------------------------------------------------------------------
@@ -1640,6 +1716,8 @@ module.exports = {
   tcFetchTodos,
   tcFetchCourseDetail,
   tcFetchExams,
+  tcFetchSelfScoreStrict,
+  tcFetchAnnounceScoreSettingsStrict,
   tcFetchScoreItems,
   tcFetchSelfScore,
   tcFetchHomeworkStatus,
@@ -1655,6 +1733,8 @@ module.exports = {
   tcFetchAnnouncements,
   tcFetchAnnouncementsStrict,
   tcFetchCourseAnnouncementsStrict,
+  tcFetchExamsStrict,
+  tcFetchExamSubmissionsStrict,
   // ── 新增端點 ──
   tcFetchActivityDetail,
   tcFetchHomeworkDetail,

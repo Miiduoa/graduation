@@ -8,7 +8,6 @@ const contextA = 'a'.repeat(43);
 const contextB = 'b'.repeat(43);
 const state = 's'.repeat(43);
 const destination = '/tronclass?campus=pu#assignments';
-const googleStep = `/auth/platform/link/google?${new URLSearchParams({ returnUrl: destination })}`;
 const capability: CampusLoginCapability = {
   available: true,
   schoolId: 'pu',
@@ -229,7 +228,7 @@ describe('campus account entry boundaries', () => {
     expect(screen.getByRole('status').textContent).toContain(
       '已使用校園帳號登入 nuni。課務資料仍需另外連線 TronClass。',
     );
-    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(googleStep);
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(destination);
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -633,7 +632,7 @@ describe('origin-wide campus login coordination', () => {
       });
       await resolve(start, mode === 'sign-in' ? started() : { linked: true, ...completed() });
       await waitFor(() => expect(lockState.held).toBe(false));
-      expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(mode === 'sign-in' ? googleStep : destination);
+      expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(destination);
       expect(mocks.fetch).toHaveBeenCalledTimes(mode === 'sign-in' ? 2 : 1);
       // The losing entry never queues a later write after the first one finishes.
       expect(screen.getByText(anotherWindow)).toBeTruthy();
@@ -667,7 +666,7 @@ describe('origin-wide campus login coordination', () => {
     await act(async () => {
       completeBody.resolve(completed());
     });
-    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(googleStep);
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(destination);
     expect(lockState.held).toBe(false);
   });
 

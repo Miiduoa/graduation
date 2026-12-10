@@ -12,7 +12,7 @@ import {
 } from '../schoolLoginTimeouts';
 import { createPuRelayFetch, normalizeRelayHostname, normalizeRelayTarget } from './puEdgeRelay';
 import {
-  parseTronClassCampusIdentityEvidence, parseTronClassStudentIdentityEvidence,
+  matchesTronClassCampusProfileLogin, parseTronClassCampusIdentityEvidence, parseTronClassStudentIdentityEvidence,
   type TronClassProfileEvidence,
 } from './tronClassIdentityEvidence';
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
@@ -585,6 +585,11 @@ function accountIdentifiers(data: Record<string, unknown>): string[] {
 function identityBelongsToAccount(account: string, data: Record<string, unknown>): boolean {
   const wanted = account.trim().toLowerCase();
   if (!wanted) return false;
+  const nested = asRecord(data.user);
+  if ([data, nested].some(source => source.user_no != null && source.user_no !== '')) {
+    // Never allow email or another alias to override a conflicting user_no.
+    return matchesTronClassCampusProfileLogin(data, account);
+  }
   return accountIdentifiers(data).includes(wanted);
 }
 

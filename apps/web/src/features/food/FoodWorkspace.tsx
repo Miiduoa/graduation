@@ -8,7 +8,7 @@ import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { SiteShell } from '@/components/SiteShell';
 import { AccountDemoDiningPanel } from './AccountDemoDiningPanel';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { StudentSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { FoodMenu } from './FoodMenu';
@@ -125,7 +125,7 @@ export function FoodWorkspace({
             <AccountDemoDiningPanel view="student" fallback={nativeAccount} />
           )
         ) : (
-          <NuniSignIn
+          <StudentSignIn
             returnUrl={campusServiceHref(
               initialTenant && initialOrder
                 ? `/food?tenant=${encodeURIComponent(initialTenant)}&order=${encodeURIComponent(initialOrder)}`

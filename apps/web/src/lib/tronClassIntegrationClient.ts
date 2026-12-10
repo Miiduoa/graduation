@@ -1,3 +1,8 @@
+import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
+import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
+import { decodeTronClassCourseGrades, type TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
+import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
@@ -9,6 +14,7 @@ import {
 import { isTronClassAssignmentDetails } from './tronClassAssignmentDetails';
 import type {
   TronClassConnection,
+  TronClassCourseExams,
   TronClassPreparation,
   TronClassSnapshot,
   TronClassSubmissionResult,
@@ -161,6 +167,13 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'course-grades') {
+    if (!isId(input.courseId) || !isRevision(input.revision)) return invalidResponse();
+    if (isRecord(value) && isRevision(value.revision) && value.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '玩課雲連線已變更，請重新讀取。', 409, input.revision);
+    }
+    return decodeTronClassCourseGrades(value, { courseId: input.courseId, revision: input.revision }) ?? invalidResponse();
+  }
   if (action === 'courses') {
     const index = decodeTronClassCourseIndex(value) ?? invalidResponse();
     if (input.revision !== undefined && index.revision !== input.revision) {
@@ -170,6 +183,27 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
     return index;
   }
   if (!isRecord(value)) return invalidResponse();
+  if (action === 'exams') {
+    // A different binding revision may mean that the account changed on another
+    // device. Retire workspace data and re-read status, without replaying credentials.
+    if (value.kind === 'course-exams' && isRevision(input.revision) &&
+      isRevision(value.revision) && value.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409,
+        typeof input.revision === 'string' ? input.revision : undefined);
+    }
+    // A course-only mismatch does not establish a binding change.
+    if (isId(input.courseId) && value.kind === 'course-exams' && (
+      (isId(value.courseId) && value.courseId !== input.courseId) ||
+      (Array.isArray(value.exams) && value.exams.length <= 500 &&
+        value.exams.some(row => isRecord(row) && isId(row.courseId) && row.courseId !== input.courseId))
+    )) {
+      throw new TronClassRequestError('TRONCLASS_EXAM_SCOPE_MISMATCH', '測驗資料與目前課程或連線不一致，請重新讀取。');
+    }
+    const exams = (isId(input.courseId) ? decodeTronClassCourseExams(value, input.courseId) : null)
+      ?? invalidResponse();
+    if (input.revision !== undefined && exams.revision !== input.revision) return invalidResponse();
+    return exams;
+  }
   if (['status', 'connect', 'disconnect'].includes(action)) {
     if (
       value.schoolId !== 'pu' ||
@@ -205,6 +239,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isNullableText(item.semester) &&
           (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isText(item.status) &&
+          (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
           isText(item.href),
         1000,
       ) ||
@@ -234,6 +269,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           hasScope(item) &&
           (isText(item.id) || isId(item.id)) &&
           isText(item.type) &&
+          (item.content === undefined || (isText(item.content) && item.content.length <= LMS_MATERIAL_TEXT_MAX)) &&
           isArrayOf(
             item.files,
             (file) =>
@@ -286,6 +322,12 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
       snapshot.materials.some(outsideCourseScope)
     )
       return invalidResponse();
+    if (snapshot.otherActivities !== undefined) {
+      const otherActivities = decodeTronClassOtherActivities(snapshot.otherActivities, {
+        courseIds: [...courses], ...(isId(requestedCourse) ? { courseId: requestedCourse } : {}),
+      }) ?? invalidResponse();
+      return { ...snapshot, otherActivities };
+    }
   } else if (action === 'prepare') {
     if (
       value.source !== 'tronclass' ||
@@ -472,9 +514,18 @@ export function createTronClassClient(identity: TronClassIdentity) {
       }, signal),
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
-    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
-    sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false) =>
-      request<TronClassSnapshot>('sync', { courseId, revision, ...(overviewContents ? { overviewContents: true } : {}) }, signal),
+    courseGrades: (input: { courseId: number; revision: string; coursePeriod?: 'ended' }, signal?: AbortSignal) => {
+      const target = Object.freeze({ courseId: input.courseId, revision: input.revision,
+        ...(input.coursePeriod && { coursePeriod: input.coursePeriod, courseContextVersion: 1 }) });
+      if (!isId(target.courseId) || !isRevision(target.revision)) return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請重新選擇課程後再查看成績。'));
+      return request<TronClassCourseGradesResult>('course-grades', target, signal);
+    },
+    courses: (signal?: AbortSignal, revision?: string, coursePeriod?: 'ended') => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1, coursePeriod }, signal),
+    sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false, coursePeriod?: 'ended') =>
+      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, coursePeriod, ...(overviewContents ? { overviewContents: true } : {}) }, signal),
+    /** Read-only exam list and the student's own published scores for one course. */
+    exams: (courseId: number, signal?: AbortSignal, revision?: string, coursePeriod?: 'ended') =>
+      request<TronClassCourseExams>('exams', { courseId, revision, ...(coursePeriod && { coursePeriod, courseContextVersion: 1 }) }, signal),
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

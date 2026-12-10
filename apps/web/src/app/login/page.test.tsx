@@ -1525,3 +1525,23 @@ it('opens the campus-first flow with coursework as the default destination', () 
   expect(url.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu');
   expect(screen.getByTestId('platform-sign-in').closest('details')?.open).toBe(false);
 });
+
+it('offers TronClass when the confirmed campus uses the internal Providence id', () => {
+  state.params = new URLSearchParams({ returnUrl: '/timetable?campus=tw-pu' });
+  state.selectedSchoolId = 'tw-pu';
+  state.selectedNameOverride = '靜宜大學';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  const link = screen.getByRole('link', { name: '使用靜宜 TronClass 登入' });
+  expect(new URL(link.getAttribute('href')!, 'https://nuni.tw').searchParams.get('returnUrl'))
+    .toBe('/timetable?campus=tw-pu');
+});
+
+it.each(['/admin', '/school/admin', '/merchant'])('retains the existing account entry for %s', (destination) => {
+  state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
+});

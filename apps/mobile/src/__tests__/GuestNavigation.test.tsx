@@ -554,6 +554,7 @@ test.each([
   ['BusSchedule', 'public-bus-screen'],
   ['公告總覽', 'public-announcements-screen'],
 ])('signed-out users can open %s without either account', async (route, target) => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassWorkspaceEnabled: true });
   const navigation = createNavigationContainerRef();
   const view = render(
     <NavigationContainer ref={navigation}>
@@ -565,7 +566,8 @@ test.each([
   expect(navigation.getCurrentRoute()?.name).toBe(route);
   act(() => navigation.goBack());
   fireEvent.press(await view.findByTestId('login-start'));
-  await view.findByTestId('platform-workspace');
+  await view.findByRole('button', { name: '使用 TronClass 登入' });
+  expect(navigation.getCurrentRoute()?.name).toBe('TronClassWorkspace');
 });
 
 test.each([

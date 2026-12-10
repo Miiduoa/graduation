@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
+import { resolveBrowseQuerySchoolId, useOptionalSelectedSchool } from './SelectedSchoolProvider';
+import { useSignInOptions } from '@/lib/signInOptions';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { Button } from '@/components/ui/Button';
 import { StatusView } from '@/components/ui/StatusView';
@@ -100,6 +103,49 @@ function CheckGlyph() {
         strokeLinejoin="round"
       />
     </svg>
+  );
+}
+
+/** The same student sign-in order at entry points embedded in protected pages. */
+export function StudentSignIn({ returnUrl, issue = false }: { returnUrl?: string; issue?: boolean }) {
+  const { session, loading, error, pendingLogout } = useNuniSession();
+  const selection = useOptionalSelectedSchool();
+  const destination = platformDestination(returnUrl);
+  const { pathname, searchParams } = new URL(destination, 'https://campus.local');
+  const schoolId = resolveBrowseQuerySchoolId(selection?.schools ?? [], {
+    campus: searchParams.get('campus'),
+    schoolId: searchParams.get('schoolId'),
+    school: searchParams.get('school'),
+  }, selection?.selectedSchoolId ?? null);
+  const guest = !session && !loading && !error && !pendingLogout;
+  const eligible = guest && isStudentLoginDestination(pathname) && !selection?.requestedUnavailable &&
+    (!schoolId || isProvidenceSchoolId(schoolId));
+  const options = useSignInOptions(schoolId ?? 'pu', eligible && !selection?.loading, 'school');
+  if (eligible && (selection?.loading || options.loading)) {
+    return <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
+  }
+  const google = <NuniSignIn returnUrl={destination} issue={issue} />;
+  if (eligible && options.error) {
+    return (
+      <>
+        <StatusView kind="error" size="inline" title="暫時無法確認校園登入方式"
+          retryLabel="重新確認" onRetry={options.retry} />
+        {google}
+      </>
+    );
+  }
+  if (!eligible || !options.campusAccountLogin) return google;
+  const campusReturn = returnUrl ? destination : '/tronclass?campus=pu';
+  return (
+    <section className={styles.method} aria-label="登入方式">
+      <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn })}`}>
+        使用靜宜 TronClass 登入
+      </Link>
+      <details className={styles.more} open={issue || undefined}>
+        <summary>使用既有 nuni 帳號</summary>
+        {google}
+      </details>
+    </section>
   );
 }
 

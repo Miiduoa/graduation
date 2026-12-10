@@ -65,8 +65,11 @@ it('closes the credential page if capability readiness cannot be confirmed', asy
   });
 });
 
+it('opens the Providence coursework workspace after a direct login', async () => {
+  expect((await page()).returnUrl).toBe('/tronclass?campus=pu');
+});
+
 it.each([
-  undefined,
   ['/', '/tronclass'],
   'https://other.example.test',
   '//other.example.test',

@@ -91,7 +91,8 @@ test('offers the Providence coursework destination only when enabled', async () 
   const view = render(<LearnAiFirstScreen />);
   await view.findByText('迴歸分析作業');
   expect(view.queryByText('靜宜玩課雲課程與作業')).toBeNull();
-  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockAuth.profile.schoolId = 'pu';
+  jest.mocked(isTronClassDataFetchEnabled).mockImplementation(scope => scope === 'student-workspace');
   view.rerender(<LearnAiFirstScreen />);
   fireEvent.press(view.getByText('靜宜玩課雲課程與作業'));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {

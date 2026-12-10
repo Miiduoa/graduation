@@ -11,6 +11,8 @@ import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { TodayTimetablePanel } from '../components/TodayTimetablePanel';
 import { WorkspaceStart } from '../components/WorkspaceStart';
 import {
@@ -26,8 +28,7 @@ import type { PreAuthStackParamList } from './preAuthTypes';
 
 /*
  * 訪客與只登入 nuni 帳號時，五個分頁的首頁（「探索」沿用 ExploreScreen，「我的」沿用 LoginLanding）。
- * 這些畫面只放公開內容、本機資料與 nuni 帳號內容；學校資料一律由學校 session 守門，
- * 這裡只說明需要學校連線並提供入口，不讀任何學校私人資料。
+ * 校方課表與課務由 CampusTimetable 核對 TronClass 登入工作階段後顯示。
  */
 
 type Navigation = Parameters<typeof safeNavigate>[0];
@@ -320,6 +321,10 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
           <SchoolBrowsingControl compact />
         </View>
         <PageHeading title="今天" />
+        {selectionReady && <>
+          <CampusSessionGoogleLink schoolId={school.id} />
+          <CampusTimetable schoolId={school.id} />
+        </>}
         {!platformReady ? (
           <View style={s.notice} testID="public-today-account">
             <Text
@@ -402,18 +407,22 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
   );
 }
 
-/** 「課務」：nuni 課程工作區、課表助理、個人課表；學校課表與成績需要學校連線。 */
+/** 「課務」包含 TronClass 課程、nuni 課程工作區、課表助理和個人課表。 */
 export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome'>) {
   const s = useThemeStyleSheet(createStyles);
-  const { ready: platformReady } = usePlatformReady();
-  const { school, hasSchool } = useBrowsingSchool();
+  const { platform, ready: platformReady } = usePlatformReady();
+  const { school, selectionReady, hasSchool } = useBrowsingSchool();
   const tronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
-  const hasWorkspace = !!tronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const campusLogin = selectionReady && platformReady && !!platform.session?.courseworkRevision &&
+    (!hasSchool || isProvidenceSchoolId(school.id));
+  const hasWorkspace = isTronClassDataFetchEnabled('student-workspace') &&
+    (campusLogin || (!!tronClass && isProvidenceSchoolId(school.id)));
 
   return (
     <SafeAreaView testID="public-learn" edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
         <PageHeading title="課務" />
+        {hasWorkspace && <CampusTimetable schoolId={school.id} view="coursework" />}
         <View style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>
             {ACCOUNT_TERMS.dailyWork}
@@ -441,8 +450,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
             {hasWorkspace ? (
               <Row
                 testID="public-learn-tronclass"
-                title="在 nuni 連接靜宜玩課雲"
-                detail="需登入 nuni 並連接靜宜帳號。"
+                title="TronClass 課務"
                 divider
                 onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
               />
@@ -477,7 +485,8 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
           </View>
         </View>
         <View style={s.section}>
-          <SchoolConnectionCard navigation={navigation} feature="學校課表、成績、學業總覽與校內課程群組" />
+          <SchoolConnectionCard navigation={navigation}
+            feature={campusLogin ? '學業總覽與校內課程群組' : '學校課表、成績、學業總覽與校內課程群組'} />
         </View>
       </ScrollView>
     </SafeAreaView>

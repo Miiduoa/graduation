@@ -33,6 +33,9 @@ def parse_args(argv=None):
     extensions.add_argument('--tronclass-account-closure-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 284 SQL; never roll back data')
     extensions.add_argument('--platform-awareness-candidate', action='store_true', help='Add migration 285 and the notification delivery guard to the current production API tree; never deploy or migrate')
     extensions.add_argument('--platform-awareness-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 285 SQL; never roll back data')
+    extensions.add_argument('--tronclass-entry-source', type=Path, metavar='API_CHECKOUT',
+                            help='Build TronClass platform sign-in and Google linking on the supplied API checkout')
+    parser.add_argument('--tronclass-entry-revision', help='Commit or tree of the supplied API checkout (defaults to HEAD)')
     parser.add_argument('--assistant-source', type=Path, help='Local archived source for the assistant candidate')
     parser.add_argument('--assistant-permissions-source', type=Path, help='Local authorized archived source for the assistant-permissions candidate')
     parser.add_argument('--lost-found-source', type=Path, help='Local authorized archived source for a lost-found candidate or compatible rollback')
@@ -57,8 +60,10 @@ def parse_args(argv=None):
         parser.error('--platform-awareness-source requires --platform-awareness-candidate')
     if args.platform_awareness_candidate and not args.platform_awareness_source:
         parser.error('--platform-awareness-candidate requires --platform-awareness-source')
-    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback):
-        parser.error('--prepare-only requires an imports, assistant, assistant-permissions, teacher-review-queue, lost-found, TronClass closure or platform-awareness candidate, or compatible rollback')
+    if args.tronclass_entry_revision and not args.tronclass_entry_source:
+        parser.error('--tronclass-entry-revision requires --tronclass-entry-source')
+    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback or args.tronclass_entry_source):
+        parser.error('--prepare-only requires a build candidate or compatible rollback that supports context export')
     return args
 
 
@@ -67,6 +72,18 @@ def build(args):
         args.output_dir = args.output_dir.resolve()
         if args.output_dir.exists():
             raise SystemExit('Output directory must not exist')
+    if args.tronclass_entry_source:
+        spec = importlib.util.spec_from_file_location('tronclass_entry_prepare', root / 'account-linking/prepare.py')
+        extension = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(extension)
+        with tempfile.TemporaryDirectory(prefix='campus-tronclass-entry-') as scratch:
+            checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
+            tree = extension.prepare(args.tronclass_entry_source.resolve(), args.tronclass_entry_revision or 'HEAD', checkout)
+            if not args.prepare_only:
+                subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
+                                '--label', 'org.opencontainers.image.revision=' + tree,
+                                '-t', 'nuni-api:tronclass-entry-candidate', '.'], cwd=checkout, check=True)
+        return
     if args.platform_awareness_candidate:
         spec = importlib.util.spec_from_file_location(
             'platform_awareness_prepare', root / 'agent-awareness/prepare.py')

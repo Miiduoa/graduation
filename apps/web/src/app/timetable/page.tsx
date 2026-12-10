@@ -21,7 +21,7 @@ export default function TimetablePage() {
       </Link>
       {tronClassConnectEnabled ? (
         <Link className="btn" href={campusServiceHref('/tronclass', campusSearch)}>
-          連接 TronClass
+          TronClass 課務
         </Link>
       ) : null}
     </SiteShell>

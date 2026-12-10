@@ -424,6 +424,29 @@ it('accepts TronClass login only after profile returns this account', async () =
   });
 });
 
+it.each([{ id: 44 }, { user_id: 44 }])('accepts a matching user_no on native login with existing ID shape %j', async subject => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
+    : jsonResponse(200, { ...subject, login_name: null, user_no: 's1234567', role: 'student' }));
+  const gateway = createPuCampusGateway({ fetch: fetchMock });
+  await expect(gateway.loginTronClass('1234567@pu.edu.tw', SECRET, { route: 'student' }))
+    .resolves.toMatchObject({ userId: 44, role: 'student' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  { login_name: 's1234567', user_no: 's1234568' },
+  { login_name: 's1234568', user_no: 's1234567' },
+  { user_no: 's1234568', email: 's1234567@pu.edu.tw' },
+])('rejects a conflicting user_no or login name during native login (%j)', async identifiers => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
+    : jsonResponse(200, { id: 44, ...identifiers }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET))
+    .rejects.toMatchObject({ kind: 'credentials' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
 it('keeps profile-rotated session and XSRF cookies for the next course request', async () => {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/api/login')) {

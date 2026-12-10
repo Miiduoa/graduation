@@ -452,6 +452,14 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
   expect(screen.getAllByRole('navigation', { name: '常用校園服務' })).toHaveLength(1);
 });
 
+it('shows the school schedule without asking the student to import a first personal timetable', () => {
+  view({ timetableStatus: 'empty', lmsUnconnected: true,
+    schoolTimetable: <section aria-label="TronClass 課表">資料庫設計（週二 10:00）</section> });
+  expect(screen.getByRole('region', { name: 'TronClass 課表' }).textContent).toContain('資料庫設計');
+  expect(screen.queryByRole('heading', { name: '建立第一份課表' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '匯入我的課表' })).toBeNull();
+});
+
 it('keeps course information when only the personal timetable needs setup', () => {
   view({ timetableStatus: 'empty', lmsUnconnected: false });
   expect(screen.getByRole('link', { name: '匯入我的課表' })).toBeTruthy();

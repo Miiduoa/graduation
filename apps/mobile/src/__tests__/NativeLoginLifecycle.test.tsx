@@ -99,7 +99,7 @@ it('same verified account retains its draft after going to another app and back'
     mockAppActive?.('active');
   });
   expect(view.getByTestId('review-course-draft').props.value).toBe('訪談作業尚未送出');
-  expect(view.queryByLabelText('正在確認 Google 帳號')).toBeNull();
+  expect(view.queryByLabelText('正在確認登入帳號')).toBeNull();
   await act(async () =>
     accept({ authenticated: true, platformAccountId: account, isPlatformOperator: false }),
   );

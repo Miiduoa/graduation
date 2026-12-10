@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { platformDestination } from '@/lib/accountDestination';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { GoogleLinkEntry } from './GoogleLinkEntry';
@@ -21,8 +21,7 @@ export default async function GoogleLinkPage({
   const returnUrl = typeof params.returnUrl === 'string' ? platformDestination(params.returnUrl) : undefined;
   if (!googleAccountManagementEnabled()) {
     if (!returnUrl) notFound();
-    return <SiteShell title="綁定 Google"><p role="status">Google 綁定服務目前尚未開放。</p>
-      <a className="btn primary" href={returnUrl}>繼續查看課務</a></SiteShell>;
+    redirect(returnUrl);
   }
   return (
     <SiteShell title="管理登入方式">

@@ -25,7 +25,9 @@ import {
 import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
+import { TronClassWorkspaceContent } from '@/features/tronclass/TronClassWorkspace';
+import { StudentSignIn } from '@/components/NuniSignIn';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
@@ -103,7 +105,6 @@ function ClassroomSignIn() {
     <CourseSignInPrompt
       headingLevel={1}
       title="登入後查看你的課程"
-      description="用 Google 帳號登入，就能加入課程、查看教材與繳交作業。"
       action={
         <LoginLink
           className="btn primary"
@@ -125,9 +126,8 @@ function Login() {
   const hash = useLocationHash();
   const query = params.toString();
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
-  return (
-    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={params.has('issue')} />
-  );
+  const returnUrl = params.get('returnUrl') || (pathname === '/classroom/login' ? undefined : currentPath);
+  return <StudentSignIn returnUrl={returnUrl} issue={params.has('issue')} />;
 }
 
 function Workspace({ id }: { id: string }) {
@@ -688,6 +688,8 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const campusSearch = useCampusNavigationSearch(useSearchParams());
   const hydrated = useClientHydrated();
   const { session, loading, error, refresh, pendingLogout, logout } = useNuniSession();
+  const tronClassEnabled = useTronClassConnectEnabled();
+  const campusCoursework = !!session?.courseworkRevision && tronClassEnabled;
   let content: ReactNode;
   const coursePath = /^\/classroom\/course\//.test(pathname);
   if (!hydrated || (loading && !session))
@@ -733,7 +735,8 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     content = (
       <WorkspaceList
         key={session.context}
-        sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
+        schoolCoursework={campusCoursework ? <TronClassWorkspaceContent googleManagementEnabled={googleLinkEnabled} /> : null}
+        sidebarFooter={campusCoursework ? null : <TronClassEntry key={session.context} context={session.context} />}
       />
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;

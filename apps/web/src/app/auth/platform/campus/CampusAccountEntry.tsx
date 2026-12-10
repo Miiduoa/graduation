@@ -330,12 +330,7 @@ function CampusAccountForm({
           }
           // Keep the origin-wide lock through response-body consumption and the navigation call.
           flushSync(() => setOutcome(success));
-          if (current()) {
-            const next = mode === 'sign-in'
-              ? `/auth/platform/link/google?${new URLSearchParams({ returnUrl: success.returnUrl })}`
-              : success.returnUrl;
-            window.location.replace(next);
-          }
+          if (current()) window.location.replace(success.returnUrl);
         },
       );
     } catch (error) {

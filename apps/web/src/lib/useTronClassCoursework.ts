@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { keepsTronClassConnectEntry } from '@campus/shared/src/tronClassIntegration';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from './tronClassIntegrationClient';
-import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from './tronClassIntegrationTypes';
+import type { TronClassConnection, TronClassCourseIndex, TronClassHomeworkItem, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   captureTronClassSnapshotGuard,
   invalidateTronClassSnapshot,
@@ -11,6 +12,8 @@ import {
   publishTronClassSnapshot,
   readTronClassSnapshot,
   subscribeTronClassSnapshotInvalidation,
+  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
+  TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
   type TronClassSnapshotScope,
 } from './tronClassSnapshotContinuity';
 
@@ -19,6 +22,7 @@ export type TronClassCourseworkOptions = {
   schoolId: string | null;
   paused?: boolean;
   loginRevision?: string;
+  timetableOnly?: boolean;
   onSessionInvalidated?: () => void;
 };
 
@@ -26,6 +30,7 @@ export type TronClassCourseworkView = {
   phase: 'disabled' | 'checking' | 'ready' | 'reading' | 'disconnected' | 'error';
   connection: TronClassConnection | null;
   snapshot: TronClassSnapshot | null;
+  courseIndex?: TronClassCourseIndex;
   message: string;
   reconnect: boolean;
 };
@@ -56,10 +61,10 @@ function checkedSnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
  * One read lifecycle for home and calendar. Only a freshly checked platform
  * binding can restore dated all-course data. A campus login can automatically read its own binding revision; this hook never grants submission or agent permissions.
  */
-export function useTronClassCoursework({ session, schoolId, paused, loginRevision, onSessionInvalidated }: TronClassCourseworkOptions) {
+export function useTronClassCoursework({ session, schoolId, paused, loginRevision, timetableOnly, onSessionInvalidated }: TronClassCourseworkOptions) {
   const accountId = session?.accountId ?? null;
   const context = session?.context ?? null;
-  const enabled = !!accountId && !!context && schoolId === 'pu' && !paused;
+  const enabled = !!accountId && !!context && isProvidenceSchoolId(schoolId) && !paused;
   const client = useMemo(() => enabled && context
     ? createTronClassClient({ kind: 'platform', context }) : null, [enabled, context]);
   const snapshotScope = useMemo<TronClassSnapshotScope | null>(() =>
@@ -137,6 +142,10 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       }
       knownRevision.current = connection.revision;
       if (rejectedRevision.current !== connection.revision) rejectedRevision.current = null;
+      if (timetableOnly && connection.revision !== loginRevision) {
+        publish({ ...initialView, phase: 'disconnected', reconnect: true, message: '校方連接已變更，請重新登入。' });
+        return;
+      }
       const remembered = readTronClassSnapshot(snapshotScope, connection);
       const verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
       bindingVerified = true;
@@ -151,13 +160,26 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         return;
       }
       publish({ ...initialView, phase: 'reading', connection, snapshot: verifiedSnapshot });
-      const snapshot = await client.sync(undefined, controller.signal, expectedRevision);
+      const snapshot = timetableOnly
+        ? await client.courses(controller.signal, expectedRevision)
+        : await client.sync(undefined, controller.signal, expectedRevision);
       if (!active()) return;
       if (snapshot.revision !== expectedRevision) {
         throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連接已變更，請重新確認後再讀取。');
       }
       if (expired(connection)) {
         throw new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方連接已失效，請重新連接。');
+      }
+      if ('kind' in snapshot) {
+        const age = Date.now() - Date.parse(snapshot.fetchedAt);
+        if (!Number.isFinite(age) || age >= TRONCLASS_SNAPSHOT_MAX_AGE_MS || age < -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS) {
+          publish({ ...initialView, phase: 'error', message: '校方課表時間已失效，請重新讀取。' });
+          return;
+        }
+        // A timetable read contains no homework coverage. Keep it out of the shared coursework cache.
+        publish({ ...initialView, phase: 'ready', connection, courseIndex: snapshot,
+          message: snapshot.partial ? '部分校方課程尚未取得。' : '' });
+        return;
       }
       const checked = checkedSnapshot(snapshot);
       // The cache enforces the display timestamp contract. A successful HTTP
@@ -229,7 +251,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         }
       }
     }
-  }, [client, loginRevision, publish, snapshotScope]);
+  }, [client, loginRevision, publish, snapshotScope, timetableOnly]);
 
   useEffect(() => {
     if (!snapshotScope) return;
@@ -299,7 +321,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
   // same-binding snapshot from another view without polling the school or
   // displaying anything until status has been verified again.
   useEffect(() => {
-    if (!snapshotScope || view.phase !== 'ready' || displayedSnapshot || !displayedConnection) return;
+    if (!snapshotScope || view.phase !== 'ready' || displayedSnapshot || view.courseIndex || !displayedConnection) return;
     let timer: number | undefined;
     const check = () => {
       if (activeScope.current !== snapshotScope || currentView.current.phase !== 'ready' ||
@@ -313,7 +335,15 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
     };
     timer = window.setTimeout(check, 60_000);
     return () => window.clearTimeout(timer);
-  }, [displayedConnection, displayedSnapshot, load, snapshotScope, view.phase]);
+  }, [displayedConnection, displayedSnapshot, load, snapshotScope, view.phase, view.courseIndex]);
+
+  const courseIndex = view.courseIndex;
+  useEffect(() => {
+    if (!courseIndex) return;
+    const remaining = Date.parse(courseIndex.fetchedAt) + TRONCLASS_SNAPSHOT_MAX_AGE_MS - Date.now();
+    const timer = window.setTimeout(() => void load(false), Math.max(1, Math.min(remaining, TRONCLASS_SNAPSHOT_MAX_AGE_MS)));
+    return () => window.clearTimeout(timer);
+  }, [courseIndex, load]);
 
   const expiresAt = view.connection?.expiresAt;
   useEffect(() => {

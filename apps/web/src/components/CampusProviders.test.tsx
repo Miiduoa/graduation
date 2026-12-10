@@ -261,6 +261,22 @@ for (const field of ['schoolId', 'primarySchoolId']) {
   });
 }
 
+it.each([['', 'pu'], ['campus=nthu', 'nthu'], ['campus=all', '']])(
+  'uses the signed-in TronClass campus as the default while respecting %s', async (search, expected) => {
+    navigation.pathname = '/timetable';
+    navigation.search = search;
+    user.uid = null;
+    fetcher.mockImplementation((url: string) => Promise.resolve(response(url === '/api/nuni/session'
+      ? { authenticated: true, platformAccountId: 'pa_11111111-1111-4111-8111-111111111111',
+          isPlatformOperator: false, context: 'a'.repeat(43), courseworkRevision: 'c'.repeat(32) }
+      : { schools: [{ id: 'pu', name: '靜宜大學' }, { id: 'nthu', name: '國立清華大學' }] })));
+    render(<CampusProviders><View /></CampusProviders>);
+    const selector = await screen.findByRole('combobox', { name: '瀏覽校園' }) as HTMLSelectElement;
+    await waitFor(() => expect(selector.value).toBe(expected));
+    expect(profileRead).not.toHaveBeenCalled();
+  },
+);
+
 it('帳號學校讀取中維持載入，失敗後仍可選校', async () => {
   let rejectRead!: (reason: Error) => void;
   profileRead.mockImplementation(() => new Promise((_resolve, reject) => { rejectRead = reject; }));

@@ -124,8 +124,10 @@ function VerifiedGoogleLinkEntry({
   const currentInventory = inventory?.revision === revision ? inventory : null;
   const verified = currentInventory?.status === 'ready' ? currentInventory.value : null;
   useEffect(() => {
-    if (returnUrl && verified?.methods.includes('google')) window.location.replace(returnUrl);
-  }, [returnUrl, verified]);
+    if (returnUrl && result === 'acknowledged' && verified?.methods.includes('google')) {
+      window.location.replace(returnUrl);
+    }
+  }, [returnUrl, verified, result]);
   const checking = !currentInventory;
   const canLink = verified?.googleLink === 'available' && !isPlatformOperator;
   const canSubmit = canLink && confirmedRevision === revision && !busy;

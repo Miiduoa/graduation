@@ -108,7 +108,7 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
   const bottomPadding = useTabBarContentBottomPadding();
   const navigation = useNavigation();
   const auth = useAuth();
-  const { school } = useSchool();
+  const { school, selectionReady } = useSchool();
   const schoolId = school?.id || 'pu';
   const profile = periodProfileForSchool(schoolId);
   const periods = profile ? periodSlots(profile) : [];
@@ -474,7 +474,7 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
         </View>
       ) : null}
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingTop: 8, paddingHorizontal: theme.layout.screenHorizontalPadding, paddingBottom: bottomPadding }}>
-        {school?.id === 'pu' && <CampusTimetable />}
+        {selectionReady && <CampusTimetable schoolId={school?.id} />}
         {initialCourseId ? <View
           style={{ borderLeftWidth: 3, borderLeftColor: colors.accent, paddingLeft: 10, paddingVertical: 4, gap: 4 }}
         >

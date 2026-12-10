@@ -12,7 +12,7 @@ import {
 } from './tronClassSnapshotContinuity';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from './useTronClassCoursework';
 
-const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn() }));
+const api = vi.hoisted(() => ({ status: vi.fn(), courses: vi.fn(), sync: vi.fn() }));
 vi.mock('./tronClassIntegrationClient', async (original) => ({
   ...(await original<typeof import('./tronClassIntegrationClient')>()),
   createTronClassClient: vi.fn(() => api),
@@ -65,6 +65,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockReset().mockResolvedValue(connection());
   api.sync.mockReset().mockResolvedValue(snapshot());
+  api.courses.mockReset();
   vi.mocked(createTronClassClient).mockClear();
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -83,6 +84,25 @@ it.each([
   expect(createTronClassClient).not.toHaveBeenCalled();
   expect(api.status).not.toHaveBeenCalled();
   expect(api.sync).not.toHaveBeenCalled();
+});
+
+it.each(['pu', 'tw-pu'])('reads just the verified %s course directory for a timetable and leaves homework coverage unset', async schoolId => {
+  const directory = { kind: 'course-index', revision, fetchedAt: snapshot().fetchedAt,
+    courses: snapshot().courses, errors: [], partial: false };
+  api.courses.mockResolvedValue(directory);
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, schoolId, loginRevision: revision, timetableOnly: true }));
+  await waitFor(() => expect(result.current.view.courseIndex).toEqual(directory));
+  expect(api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision);
+  expect(api.sync).not.toHaveBeenCalled();
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it('does not read another binding for a campus-login timetable', async () => {
+  api.status.mockResolvedValue(connection({ revision: 'b'.repeat(32) }));
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, loginRevision: revision, timetableOnly: true }));
+  await waitFor(() => expect(result.current.view.phase).toBe('disconnected'));
+  expect(api.courses).not.toHaveBeenCalled();
+  expect(result.current.view.courseIndex).toBeUndefined();
 });
 
 it('verifies a remembered all-course snapshot without implicitly reading the school on mount or focus', async () => {

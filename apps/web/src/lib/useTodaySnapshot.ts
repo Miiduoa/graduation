@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { toCampusRole } from '@campus/shared/src/roles';
 import {
   mergeTodaySnapshots,
@@ -107,7 +108,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
 
   // A selected ID alone does not establish that the campus catalog is ready.
   const schoolCourseworkCampusId: 'pu' | null =
-    school?.selectedSchoolId === 'pu' && !school.loading && school.catalogStatus === 'ready'
+    school && isProvidenceSchoolId(school.selectedSchoolId) && !school.loading && school.catalogStatus === 'ready'
       ? 'pu'
       : null;
 

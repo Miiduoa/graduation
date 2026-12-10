@@ -31,7 +31,7 @@ export default async function CampusAccountPage({
           schoolId: capability.schoolId,
           provider: capability.provider,
         }}
-        returnUrl={platformDestination(
+        returnUrl={params.returnUrl === undefined ? '/tronclass?campus=pu' : platformDestination(
           typeof params.returnUrl === 'string' ? params.returnUrl : null,
         )}
       />

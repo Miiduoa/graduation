@@ -13,6 +13,7 @@ import {
   getSchoolTronClassEntry,
   TRONCLASS_LOGIN_DIRECTORY,
 } from '@campus/shared/src/schoolLearningPlatforms';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import { isPuTeacherAccount } from '@/lib/server/puIdentity';
 import { useAuth } from '@/components/AuthGuard';
@@ -27,7 +28,7 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import loginStyles from './login.module.css';
 import { GoogleSignInFacts, NuniSignIn, SignInPolicyLinks } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath, publicCampusServices } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
@@ -188,9 +189,9 @@ function LoginForm({
     optionsLoading: options.loading,
     optionsError: Boolean(options.error),
   });
-  const campusLoginAvailable = (confirmedSchool?.id === 'pu' ||
+  const campusLoginAvailable = (isProvidenceSchoolId(confirmedSchool?.id) ||
     (!selectedSchoolId && schoolDirectoryReady && !selection?.requestedUnavailable)) && options.campusAccountLogin &&
-    !schoolTask && !options.loading && !options.error && !platformAuth.loading &&
+    !schoolTask && isStudentLoginDestination(taskPath) && !options.loading && !options.error && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
   const campusReturn = generalEntry ? '/tronclass?campus=pu' : destination;
   let schoolHeading = '用學校帳號登入';
@@ -590,7 +591,7 @@ function LoginForm({
             </Link>
           )}
           {campusLoginAvailable && !platformAuth.session ? (
-            <details className={loginStyles.disclosure}>
+            <details className={loginStyles.disclosure} open={issue || undefined}>
               <summary>使用既有 nuni 帳號</summary>
               {platformSignIn}
             </details>

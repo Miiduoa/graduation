@@ -3,6 +3,11 @@ import { isPublicCampusPath } from './publicCampusServices';
 
 const PLATFORM_LOST_FOUND_ITEM = /^\/lost-found\/platform\/plf_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** These workspaces use the merchant or administrator's existing platform account. */
+export function isStudentLoginDestination(pathname: string): boolean {
+  return !/^\/(?:merchant|admin|school\/admin)(?:\/|$)/.test(pathname);
+}
+
 /** Return to an existing platform or personal tool without granting school identity. */
 export function platformDestination(value?: string | null): string {
   const safe = sanitizeInternalPath(value && value.length <= 1200 ? value : null, '/classroom');
