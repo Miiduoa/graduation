@@ -43,7 +43,10 @@ it('生活只列日常服務，課務、交流與學生證有自己的分類', (
   expect(screen.queryByRole('link', { name: '數位學生證' })).toBeNull();
   expect(screen.getByRole('link', { name: '宿舍' }).getAttribute('href')).toBe('/dormitory');
   expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
-  expect(screen.getByRole('status').textContent).toBe('共 10 項服務');
+  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
+  const idleCount = screen.getByRole('status');
+  expect(idleCount.textContent).toBe('共 10 項服務');
+  expect(idleCount.className).toMatch(/srOnly/);
 });
 
 it('點餐未開時隱藏訂單；餐廳收在同一主入口內，列上只顯示名稱', () => {
@@ -111,13 +114,15 @@ it('空結果可回完整目錄；中文輸入組字時 Escape 不清掉搜尋',
   expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
   expect(screen.queryAllByRole('link')).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
-  expect(screen.getByRole('status').textContent).toBe('共 10 項服務');
+  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
+  expect(screen.getByRole('status').className).toMatch(/srOnly/);
   expect(document.activeElement).toBe(search);
   fireEvent.change(search, { target: { value: '借書' } });
   fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   fireEvent.keyDown(search, { key: 'Escape' });
-  expect(screen.getByRole('status').textContent).toBe('共 10 項服務');
+  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
+  expect(screen.getByRole('status').className).toMatch(/srOnly/);
 });
 
 it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () => {
