@@ -292,5 +292,16 @@ class NarrowSchoolNoticeDiagnostics(unittest.IsolatedAsyncioTestCase):
         checks.assert_narrow_school_identity_notice_results(report)
 
 
+class StandaloneRuntimeEnv(unittest.TestCase):
+    def test_enables_the_school_session_bridge_without_private_secrets(self):
+        env = checks.standalone_runtime_env(4173)
+        self.assertEqual(env['TRONCLASS_INTEGRATION_ENABLED'], 'true')
+        self.assertEqual(env['NODE_ENV'], 'production')
+        self.assertEqual(env['PORT'], '4173')
+        self.assertNotIn('TRONCLASS_SESSION_SECRET', env)
+        self.assertNotIn('BFF_SESSION_SECRET', env)
+        self.assertNotIn('FIREBASE_SERVICE_ACCOUNT_JSON', env)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -990,19 +990,21 @@ test('school-account me page opens the timetable assistant only with a verified 
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniTimetableAssistant');
 });
 
-test('school-account me page shows the Google chip only for a verified nuni session', () => {
+test('school-account me page shows the nuni chip only for a verified nuni session', () => {
   mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
   mockAuthProfile = { uid: 'firebase-a', displayName: '同學' };
   const view = render(<MeAiFirstScreen />);
   expect(view.getByText('學校帳號 已登入')).toBeTruthy();
+  expect(view.queryByText('nuni 帳號 已登入')).toBeNull();
   expect(view.queryByText('Google 帳號 已連線')).toBeNull();
   mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
   view.rerender(<MeAiFirstScreen />);
-  expect(view.getByText('Google 帳號 已連線')).toBeTruthy();
+  expect(view.getByText('nuni 帳號 已登入')).toBeTruthy();
+  expect(view.queryByText('Google 帳號 已連線')).toBeNull();
   for (const state of [{ loading: true }, { pendingLogout: true }, { error: '無法確認登入狀態' }]) {
     mockPlatformAuth = { session: { platformAccountId: 'pa-restored' }, loading: false, error: '', pendingLogout: false, ...state };
     view.rerender(<MeAiFirstScreen />);
-    expect(view.queryByText('Google 帳號 已連線')).toBeNull();
+    expect(view.queryByText('nuni 帳號 已登入')).toBeNull();
   }
 });
 

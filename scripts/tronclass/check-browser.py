@@ -1361,6 +1361,20 @@ async def run_browser(origin):
         (OUT/'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
 
 
+def standalone_runtime_env(port):
+    # Layout reads TRONCLASS_INTEGRATION_ENABLED at request time to mount the
+    # school-session bridge. This is a public feature flag, not a secret; every
+    # API is still intercepted so the production writer stays closed.
+    return {
+        'PATH': os.environ['PATH'],
+        'NODE_ENV': 'production',
+        'PORT': str(port),
+        'HOSTNAME': '127.0.0.1',
+        'NEXT_TELEMETRY_DISABLED': '1',
+        'TRONCLASS_INTEGRATION_ENABLED': 'true',
+    }
+
+
 def main():
     if not NODE or not (RUNTIME/'server.js').is_file():
         raise RuntimeError('Build the Web standalone artifact before running this check')
@@ -1371,8 +1385,7 @@ def main():
         sock.bind(('127.0.0.1',0))
         port = sock.getsockname()[1]
     origin = f'http://127.0.0.1:{port}'
-    env = {'PATH':os.environ['PATH'], 'NODE_ENV':'production', 'PORT':str(port), 'HOSTNAME':'127.0.0.1',
-           'NEXT_TELEMETRY_DISABLED':'1'}
+    env = standalone_runtime_env(port)
     with (OUT/'runtime.log').open('w') as log:
         server = subprocess.Popen([NODE,'server.js'],cwd=RUNTIME,env=env,stdout=log,stderr=subprocess.STDOUT)
         try:
