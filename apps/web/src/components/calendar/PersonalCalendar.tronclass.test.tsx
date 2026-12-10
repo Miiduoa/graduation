@@ -103,6 +103,18 @@ it('displays homework dates automatically for an enabled, connected TronClass wo
   expect(state.sync).toHaveBeenCalledTimes(1);
 });
 
+it('shows the connect copy when an enabled workspace is not connected', async () => {
+  state.status.mockResolvedValue(connection({
+    connected: false, revision: null, account: null, userName: null, expiresAt: null,
+  }));
+  render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
+  expect(await screen.findByRole('link', { name: '連接靜宜玩課雲' })).toBeTruthy();
+  expect(screen.getByText('連接學校帳號後，可在這裡查看校方作業。')).toBeTruthy();
+  expect(screen.queryByText('尚未讀取玩課雲期限')).toBeNull();
+  expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
+  expect(state.sync).not.toHaveBeenCalled();
+});
+
 it('requires an explicit school read and never treats an unread school source as an empty calendar', async () => {
   const item = snapshot().homework[0];
   state.sync.mockResolvedValue(snapshot({ homework: [item,

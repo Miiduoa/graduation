@@ -1,10 +1,12 @@
 import { PROVIDENCE_UNIVERSITY_SCHOOL_ID } from '@campus/shared/src';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
+import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
   SCHOOL_LOGIN_BIND_HINT,
   hasUsableSchoolLoginProvider,
 } from '@campus/shared/src/schoolLogin';
 import { getRawAppEnv, getReleaseConfig, getSchoolIntegrationStatus } from './release';
+import { setTronClassWorkspaceServerEnabled } from './tronClassDataEnabled';
 
 export { SCHOOL_LOGIN_BIND_HINT, hasUsableSchoolLoginProvider };
 
@@ -38,6 +40,8 @@ export function resetSchoolLoginProviderCache() {
   providerCache.clear();
   pendingRequests.clear();
   failedRequests.clear();
+  workspaceRequests.clear();
+  setTronClassWorkspaceServerEnabled(null);
 }
 
 /** School authentication is optional and only opens for an accepted integration. */
@@ -103,11 +107,52 @@ async function requestSchoolSignInOptions(schoolId: string): Promise<unknown> {
   }
 }
 
+function rememberWorkspaceCapability(schoolId: string, value: unknown) {
+  const publicId = toPublicSchoolId(schoolId) ?? schoolId;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    if (isProvidenceSchoolId(publicId)) setTronClassWorkspaceServerEnabled(false);
+    return;
+  }
+  const enabled = (value as { tronClassWorkspace?: unknown }).tronClassWorkspace === true;
+  if (isProvidenceSchoolId(publicId)) setTronClassWorkspaceServerEnabled(enabled);
+}
+
+const workspaceRequests = new Map<string, Promise<boolean>>();
+
 /** TronClass platform sign-in is independent from the legacy student-ID provider. */
 export async function isCampusAccountLoginAvailable(): Promise<boolean> {
   const options = await requestSchoolSignInOptions(PROVIDENCE_UNIVERSITY_SCHOOL_ID);
+  rememberWorkspaceCapability(PROVIDENCE_UNIVERSITY_SCHOOL_ID, options);
   return !!options && typeof options === 'object' && 'campusAccountLogin' in options &&
     options.campusAccountLogin === true;
+}
+
+/**
+ * The nuni student workspace follows the server sign-in-options flag, not a
+ * production build-time default. Fail closed on a malformed or missing reply.
+ */
+export async function loadTronClassWorkspaceCapability(
+  schoolId = PROVIDENCE_UNIVERSITY_SCHOOL_ID,
+): Promise<boolean> {
+  const publicId = toPublicSchoolId(schoolId) ?? schoolId;
+  if (!isProvidenceSchoolId(publicId)) {
+    setTronClassWorkspaceServerEnabled(false);
+    return false;
+  }
+  const existing = workspaceRequests.get(publicId);
+  if (existing) return existing;
+  const pending = requestSchoolSignInOptions(publicId)
+    .then((options) => {
+      rememberWorkspaceCapability(publicId, options);
+      return !!options && typeof options === 'object' && !Array.isArray(options) &&
+        (options as { tronClassWorkspace?: unknown }).tronClassWorkspace === true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      if (workspaceRequests.get(publicId) === pending) workspaceRequests.delete(publicId);
+    });
+  workspaceRequests.set(publicId, pending);
+  return pending;
 }
 
 export async function loadSchoolLoginProviderKinds(
@@ -137,6 +182,7 @@ export async function loadSchoolLoginProviderKinds(
       }
       const kinds = options.studentId ? ['student-id'] : [];
       providerCache.set(schoolId, { kinds });
+      rememberWorkspaceCapability(schoolId, value);
       return [...kinds];
     })
     .catch(() => {

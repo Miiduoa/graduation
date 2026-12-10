@@ -94,6 +94,12 @@ jest.mock('../state/school', () => ({
     selection: { code: 'PU', schoolId: mockSchool.id },
     selectionReady: mockSchoolSelectionReady,
   }),
+  useOptionalSchool: () => ({
+    school: mockSchool,
+    schoolId: mockSchool.id,
+    selection: { code: 'PU', schoolId: mockSchool.id },
+    selectionReady: mockSchoolSelectionReady,
+  }),
 }));
 jest.mock('../state/theme', () => ({
   useThemeMode: () => ({ mode: 'light' }),
@@ -114,7 +120,11 @@ jest.mock('../components/TodayTimetablePanel', () => ({
 jest.mock('../services/schoolLoginAvailability', () => ({
   getSchoolLoginAvailabilityState: () => 'unavailable',
   isSchoolLoginEntryAvailable: () => false,
+  isCampusAccountLoginAvailable: async () => false,
   loadSchoolLoginProviderKinds: async () => [],
+}));
+jest.mock('../components/TronClassTimetableCourses', () => ({
+  TronClassTimetableCourses: () => null,
 }));
 jest.mock('../firebase', () => ({
   getAuthInstance: jest.fn(() => {

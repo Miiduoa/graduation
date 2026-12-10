@@ -39,6 +39,7 @@ import {
 } from './src/app/publicNavigation';
 import { NuniSessionProvider, useNuniSession } from './src/state/nuniSession';
 import { TronClassSchoolSessionBridge } from './src/components/TronClassSchoolSessionBridge';
+import { TronClassWorkspaceCapabilityProvider } from './src/components/TronClassWorkspaceCapabilityProvider';
 import { ThemeProvider, useThemeMode } from './src/state/theme';
 import { NotificationsProvider } from './src/state/notifications';
 import { SearchHistoryProvider } from './src/state/searchHistory';
@@ -678,28 +679,30 @@ function AppInner() {
     <SchoolProvider>
       <NuniSessionProvider>
         <AuthProvider>
-          <TronClassSchoolSessionBridge />
-          <PersonalImportAuthorityProvider>
-            <LectureWatchSyncBridge />
-            <PersonalImportSyncBridge />
-            <PersonalEventReminderBridge />
-            <StudentCardLinkHandler />
-            <NotificationsProvider>
-              <ToastProvider>
-                <ShellTabMemoryProvider>
-                  <AuthAwareStateProviders>
-                    <DemoProvider>
-                      <DemoRoleProvider>
-                        <DemoStoreProvider>
-                          <AppNavigation />
-                        </DemoStoreProvider>
-                      </DemoRoleProvider>
-                    </DemoProvider>
-                  </AuthAwareStateProviders>
-                </ShellTabMemoryProvider>
-              </ToastProvider>
-            </NotificationsProvider>
-          </PersonalImportAuthorityProvider>
+          <TronClassWorkspaceCapabilityProvider>
+            <TronClassSchoolSessionBridge />
+            <PersonalImportAuthorityProvider>
+              <LectureWatchSyncBridge />
+              <PersonalImportSyncBridge />
+              <PersonalEventReminderBridge />
+              <StudentCardLinkHandler />
+              <NotificationsProvider>
+                <ToastProvider>
+                  <ShellTabMemoryProvider>
+                    <AuthAwareStateProviders>
+                      <DemoProvider>
+                        <DemoRoleProvider>
+                          <DemoStoreProvider>
+                            <AppNavigation />
+                          </DemoStoreProvider>
+                        </DemoRoleProvider>
+                      </DemoProvider>
+                    </AuthAwareStateProviders>
+                  </ShellTabMemoryProvider>
+                </ToastProvider>
+              </NotificationsProvider>
+            </PersonalImportAuthorityProvider>
+          </TronClassWorkspaceCapabilityProvider>
         </AuthProvider>
       </NuniSessionProvider>
     </SchoolProvider>

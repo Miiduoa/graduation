@@ -458,9 +458,11 @@ export default ({ config, projectRoot = __dirname }: any) => {
       enableMockSSO: !isReleaseLike && process.env.EXPO_PUBLIC_ENABLE_MOCK_SSO === 'true',
       enableUniversalDevAccounts,
       allowLocalMockAuth,
-      // The production student workspace uses nuni’s authenticated integration. Older direct clients stay opt-in.
+      // Both the legacy adapter and the nuni student workspace stay opt-in at
+      // build time. Production still activates the workspace when sign-in-options
+      // reports tronClassWorkspace, not because APP_ENV is production.
       tronClassDataEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
-      tronClassWorkspaceEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, isProduction),
+      tronClassWorkspaceEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
       assignmentFileSubmit: parseBoolean(
         process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED,
         false,

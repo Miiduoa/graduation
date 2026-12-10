@@ -97,6 +97,9 @@ it('hides the nuni TronClass workspace from guests and lists it when the connect
   expect(service?.access).toBe('platform');
   expect(service?.category).toBe('study');
   expect(service?.parentHref).toBe('/classroom');
+  const named = searchCampusServices('玩課雲課程', 'all', false, true);
+  expect(named.find((item) => item.href === '/tronclass')?.name).toBe('玩課雲課程');
+  expect(named.some((item) => item.href === '/school-courses')).toBe(false);
 });
 
 it('lists the read-only homework surface as a searchable secondary', () => {

@@ -54,7 +54,7 @@ const capabilityDescriptions = {
     summary: '可查本人有權限的 nuni 課程、作業、測驗與教材，並準備讀書行程；教師可核對負責課程的收件數、首次待批與重繳待複閱份數，再安排個人批改時間。',
     tools: ['list_courses', 'get_course_work', 'get_due_work', 'get_materials', 'propose_study_plan', 'get_teaching_overview'],
   },
-  tronclass: handoff('可開啟靜宜玩課雲連接；連接、選課與同步仍在原頁完成。'),
+  tronclass: handoff('可開啟玩課雲課程；連接、選課與同步仍在原頁完成。'),
   'material-bookmarks': handoff('可開啟教材收藏；本助理尚未讀取裝置收藏或代替收藏。'),
   calendar: {
     modes: ['read', 'prepare'],
