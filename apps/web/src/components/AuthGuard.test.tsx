@@ -285,3 +285,31 @@ it.each([true, false])('clears snapshots when removing the auth provider (servic
   view.unmount();
   expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
 });
+it('does not publish another Firebase user when an earlier profile reload finishes late', async () => {
+  let changed!: (user: unknown) => Promise<void>;
+  let finishReload!: () => void;
+  let finishClaims!: (value: { claims: Record<string, unknown> }) => void;
+  const a = { uid: 'refresh-a', getIdTokenResult: async () => ({ claims: {} }),
+    reload: () => new Promise<void>(resolve => { finishReload = resolve; }) };
+  const b = { uid: 'refresh-b', getIdTokenResult: () => new Promise<{ claims: Record<string, unknown> }>(resolve => { finishClaims = resolve; }) };
+  const firebase = { currentUser: a as typeof a | typeof b };
+  vi.mocked(getAuth).mockReturnValue(firebase as never);
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, callback) => {
+    changed = callback as typeof changed;
+    return () => {};
+  });
+  function Refresh() {
+    const { refreshUser } = useAuth();
+    return <><Status /><button onClick={() => void refreshUser()}>Refresh</button></>;
+  }
+  render(<AuthProvider><Refresh /></AuthProvider>);
+  await act(async () => changed(a));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  firebase.currentUser = b;
+  let admission!: Promise<void>;
+  await act(async () => { admission = changed(b); finishReload(); });
+  expect(screen.queryByText('Account refresh-b')).toBeNull();
+  expect(screen.getByText('Checking account')).toBeTruthy();
+  await act(async () => { finishClaims({ claims: { bindingRevision: 'a'.repeat(32) } }); await admission; });
+  expect(screen.queryByText('Account refresh-b')).toBeNull();
+});

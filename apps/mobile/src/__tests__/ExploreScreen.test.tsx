@@ -2,8 +2,8 @@ import React from 'react';
 import { Linking, StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
-import { theme } from '../ui/theme';
 
+let mockBottomPadding = 32;
 let mockSchoolId = 'pu';
 let mockAccount: { platformAccountId: string; context: string } | null = null;
 let mockCampusUser = false;
@@ -19,20 +19,24 @@ jest.mock('../state/notifications', () => ({
   useNotifications: () => ({ unreadCount: 0 }),
   useOptionalNotifications: () => ({ unreadCount: 0 }),
 }));
-jest.mock('../components/HeaderDrawer', () => ({ headerDrawer: { open: jest.fn() } }));
-jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
+jest.mock('../components/HeaderDrawer', () => ({
+  headerDrawer: { open: jest.fn() },
+  useHeaderDrawerAvailable: () => true,
+}));
+jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => mockBottomPadding }));
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 const navigation = {
   navigate: jest.fn(),
   getState: () => ({ routeNames: [...(mockCampusUser ? ['CampusHome'] : []), 'Explore', 'PlatformLostFound', 'BusSchedule', 'AIChat', 'NuniTimetableAssistant', 'Library', 'Map'] }),
 };
-beforeEach(() => { jest.clearAllMocks(); mockSchoolId = 'pu'; mockAccount = null; mockCampusUser = false; });
+beforeEach(() => { jest.clearAllMocks(); mockBottomPadding = 32; mockSchoolId = 'pu'; mockAccount = null; mockCampusUser = false; });
 
-test('explore keeps the tab-bar inset under the last row', () => {
+test.each([32, 66])('explore preserves the full %i dp scroll-end padding without adding the tab bar twice', (padding) => {
+  mockBottomPadding = padding;
   const view = render(<ExploreScreen navigation={navigation} />);
   expect(StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingBottom).toBe(
-    80 + theme.space.xl,
+    padding,
   );
 });
 

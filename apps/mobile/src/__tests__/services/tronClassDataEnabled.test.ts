@@ -42,6 +42,18 @@ describe('tronClassDataEnabled', () => {
     expect(isTronClassDataFetchEnabled()).toBe(true);
   });
 
+  test('student-workspace can use the nuni path when only tronClassWorkspaceEnabled is true', () => {
+    mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true };
+    expect(isTronClassDataFetchEnabled()).toBe(false);
+    expect(isTronClassDataFetchEnabled('legacy')).toBe(false);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
+  });
+
+  test('student-workspace stays off when both extra flags are omitted or false', () => {
+    mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false };
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+  });
+
   test('tronClassBackendReadWhenDisabled returns null for single-object reads', () => {
     expect(tronClassBackendReadWhenDisabled('profile')).toBeNull();
     expect(tronClassBackendReadWhenDisabled('selfScore')).toBeNull();

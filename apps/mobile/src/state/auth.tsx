@@ -8,7 +8,10 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
+import { canReadSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending, readServerHiddenSchoolSessionUsers, readServerSchoolSessionPending, subscribeSchoolSessionVisibility } from '@campus/shared/src/tronClassSchoolSession';
+import { SchoolSessionOwnerContext } from './schoolSessionOwner';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
@@ -73,14 +76,26 @@ export type UserProfile = {
   serviceRoles?: string[];
   merchantAssignments?: MerchantAssignment[];
   merchantAssignmentsError?: string | null;
+  /**
+   * 門市指派是否還在向 Firestore 確認。核心資料先回來、門市指派稍後補上，
+   * 這段期間 merchantAssignments 不代表「沒有門市」。
+   * demo／mock 帳號的門市是本機資料，不設定這個欄位（undefined）。
+   */
+  merchantAssignmentsLoading?: boolean;
 };
 
 type AuthContextValue = {
   user: User | null;
   profile: UserProfile | null;
+  authReady: boolean;
   loading: boolean;
   profileLoading: boolean;
   error: string | null;
+  /**
+   * 已登入學校帳號，但讀不到這個帳號的個人資料（離線、Firestore 錯誤）時的說明。
+   * 讀取成功、換帳號或登出後清除；不能把這個狀態當成「沒有登入」。
+   */
+  profileError: string | null;
   tokenError: Error | null;
   tokenExpired: boolean;
   hasPendingOfflineData: boolean;
@@ -211,7 +226,21 @@ function withMerchantAssignments(
     primarySchoolId: schoolId,
     merchantAssignments: assignments,
     merchantAssignmentsError,
+    merchantAssignmentsLoading: false,
   };
+}
+
+/**
+ * 同一帳號重新讀取核心資料時，門市指派在重新確認完成前沿用上一次的結果，
+ * 畫面不會在重新載入時閃成「沒有門市」；換帳號時不沿用。
+ */
+function keepMerchantAssignmentsWhileLoading(
+  current: UserProfile | null,
+  next: UserProfile,
+): UserProfile {
+  return current?.uid === next.uid
+    ? { ...next, merchantAssignments: current.merchantAssignments ?? [] }
+    : next;
 }
 
 /** 先讀使用者與學校成員資料。門市指派另外補上，避免擋住已登入分頁。 */
@@ -313,6 +342,7 @@ async function loadCoreProfile(u: User | null): Promise<UserProfile | null> {
       serviceRoles,
       merchantAssignments: [],
       merchantAssignmentsError: null,
+      merchantAssignmentsLoading: true,
     };
   } catch (error) {
     console.error('[auth] Failed to load profile:', error);
@@ -337,6 +367,7 @@ async function hydrateMerchantAssignments(
             ...current,
             merchantAssignments: current.merchantAssignments ?? [],
             merchantAssignmentsError: '目前無法確認門市指派，請重新載入。',
+            merchantAssignmentsLoading: false,
           }
         : current,
     );
@@ -488,12 +519,16 @@ function toMockFirebaseUser(session: { uid: string; email: string; displayName: 
 
 export function AuthProvider(props: { children: React.ReactNode }) {
   const schoolContext = useOptionalSchool();
+  const schoolSessionOwner = useContext(SchoolSessionOwnerContext);
+  const hiddenSchoolUsers = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
   const selectedSchoolId = schoolContext?.selection.schoolId ?? null;
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [profileFailure, setProfileFailure] = useState<{ uid: string; message: string } | null>(null);
   const [tokenError, setTokenError] = useState<Error | null>(null);
   const [tokenExpired, setTokenExpired] = useState(false);
   const [hasPendingOfflineData, setHasPendingOfflineData] = useState(false);
@@ -502,6 +537,8 @@ export function AuthProvider(props: { children: React.ReactNode }) {
   const isSigningOutRef = useRef(false);
   const currentUserRef = useRef(user);
   currentUserRef.current = user;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const isAdmin = useMemo(() => {
     return (
@@ -548,7 +585,8 @@ export function AuthProvider(props: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     const uid = user?.uid;
     const held = getInMemoryPostLoginContext();
-    const validProfile = uid && profile?.uid === uid && !loading && !profileLoading && !tokenExpired;
+    const validProfile = user && uid && profile?.uid === uid && !loading && !profileLoading && !tokenExpired &&
+      !hiddenSchoolUsers.includes(uid) && canReadSchoolSession(user, schoolSessionOwner);
     if (held && (!validProfile || held.uid !== uid || !isProvidenceSchoolId(readySchoolId) ||
         !isProvidenceSchoolId(profileSchoolId) || !isProvidenceSchoolId(held.schoolId))) {
       setInMemoryPostLoginContext(null);
@@ -585,7 +623,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       active = false;
       if (restored && getInMemoryPostLoginContext() === restored) setInMemoryPostLoginContext(null);
     };
-  }, [user, profile?.uid, readySchoolId, profileSchoolId, loading, profileLoading, tokenExpired]);
+  }, [user, profile?.uid, readySchoolId, profileSchoolId, loading, profileLoading, tokenExpired, hiddenSchoolUsers, schoolSessionOwner]);
 
   const refreshProfile = useCallback(async () => {
     // ── 先檢查 mock auth session（hybrid login 使用 mock auth 即使有 Firebase config）──
@@ -594,6 +632,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       setUser(toMockFirebaseUser(mockSession));
       setProfile(toMockUserProfile(mockSession));
       setError(null);
+      setProfileFailure(null);
       setLoading(false);
       setProfileLoading(false);
       // 確保 demo 模式下 demoStore + roleEventBus inbox 都有資料；
@@ -628,29 +667,44 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     }
 
     const currentRequestId = ++requestIdRef.current;
-    setProfileLoading(true);
+    const isCurrent = () =>
+      requestIdRef.current === currentRequestId && getAuthInstance().currentUser === currentUser;
+    // 同一帳號重新讀取資料（儲存個人資料、重新載入門市指派、登入後更新角色）時保留現有資料；
+    // profileLoading 會讓學校 session 暫時不就緒，整個學校分頁被卸載、回到首頁。
+    if (profileRef.current?.uid !== currentUser.uid) setProfileLoading(true);
 
     try {
+      const preparation = prepareSchoolSessionUser(currentUser, isCurrent);
+      if (preparation) {
+        await preparation;
+      }
+      if (!isCurrent()) return;
+      setUser(currentUser);
       // 等待一小段時間確保 Firebase Auth 狀態已完全同步
       // 這解決了 SSO 登入後立即呼叫 refreshProfile 時可能拿到舊資料的問題
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       const p = await retryTransientFirestoreRead(() => loadCoreProfile(currentUser), {
-        isCancelled: () => requestIdRef.current !== currentRequestId,
+        isCancelled: () => !isCurrent(),
       });
-      if (requestIdRef.current !== currentRequestId) return;
-      setProfile(p);
+      if (!isCurrent()) return;
+      setProfile((current) => (p ? keepMerchantAssignmentsWhileLoading(current, p) : p));
       setError(null);
+      setProfileFailure(null);
+      // 取代了尚未完成的登入讀取時，那次讀取不會再更新 loading；以這次結果為準。
+      setLoading(false);
       setProfileLoading(false);
       await hydrateMerchantAssignments(
         currentUser.uid,
-        () => requestIdRef.current === currentRequestId,
+        isCurrent,
         (updater) => setProfile(updater),
       );
     } catch (e) {
-      if (requestIdRef.current === currentRequestId) {
+      if (isCurrent()) {
         console.error('[auth] refreshProfile failed:', e);
         setError(loadFailureCopy(e));
+        setProfileFailure({ uid: currentUser.uid, message: loadFailureCopy(e) });
+        setLoading(false);
         setProfile((current) =>
           current?.uid === currentUser.uid
             ? {
@@ -660,6 +714,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
                 serviceRoles: [],
                 merchantAssignments: [],
                 merchantAssignmentsError: '目前無法確認門市指派，請重新載入。',
+                merchantAssignmentsLoading: false,
               }
             : null,
         );
@@ -688,6 +743,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
           setError(null);
         } finally {
           if (!isCancelled) {
+            setAuthReady(true);
             setLoading(false);
             setProfileLoading(false);
           }
@@ -704,6 +760,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
 
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (isCancelled) return;
+      setAuthReady(true);
 
       const currentRequestId = ++requestIdRef.current;
 
@@ -763,28 +820,37 @@ export function AuthProvider(props: { children: React.ReactNode }) {
         return;
       }
 
+      const isCurrent = () =>
+        !isCancelled && requestIdRef.current === currentRequestId && auth.currentUser === u;
+      const preparation = prepareSchoolSessionUser(u, isCurrent);
+      if (preparation) {
+        await preparation;
+      }
+      if (!isCurrent()) return;
       setUser(u);
       setLoading(true);
       setProfileLoading(true);
       setError(null);
+      setProfileFailure(null);
 
       try {
         const p = await retryTransientFirestoreRead(() => loadCoreProfile(u), {
-          isCancelled: () => isCancelled || requestIdRef.current !== currentRequestId,
+          isCancelled: () => !isCurrent(),
         });
-        if (isCancelled || requestIdRef.current !== currentRequestId) return;
-        setProfile(p);
+        if (!isCurrent()) return;
+        setProfile((current) => (p ? keepMerchantAssignmentsWhileLoading(current, p) : p));
         setLoading(false);
         setProfileLoading(false);
         await hydrateMerchantAssignments(
           u.uid,
-          () => !isCancelled && requestIdRef.current === currentRequestId,
+          isCurrent,
           (updater) => setProfile(updater),
         );
       } catch (e) {
-        if (!isCancelled && requestIdRef.current === currentRequestId) {
+        if (isCurrent()) {
           console.error('[auth] onAuthStateChanged profile load failed:', e);
           setError(loadFailureCopy(e));
+          setProfileFailure({ uid: u.uid, message: loadFailureCopy(e) });
           setProfile(null);
           setLoading(false);
           setProfileLoading(false);
@@ -954,6 +1020,7 @@ export function AuthProvider(props: { children: React.ReactNode }) {
         assertExpectedAccount(true);
         setUser(null);
         setProfile(null);
+        setProfileFailure(null);
 
         // 清除靜宜大學快取和 session
         clearPUSession();
@@ -1043,13 +1110,18 @@ export function AuthProvider(props: { children: React.ReactNode }) {
     setError(null);
   }, []);
 
+  const profileError =
+    profileFailure && user && profileFailure.uid === user.uid ? profileFailure.message : null;
+
   const value: AuthContextValue = useMemo(
     () => ({
+      authReady,
       user,
       profile,
       loading,
       profileLoading,
       error,
+      profileError,
       tokenError,
       tokenExpired,
       hasPendingOfflineData,
@@ -1063,11 +1135,13 @@ export function AuthProvider(props: { children: React.ReactNode }) {
       clearTokenError,
     }),
     [
+      authReady,
       user,
       profile,
       loading,
       profileLoading,
       error,
+      profileError,
       tokenError,
       tokenExpired,
       hasPendingOfflineData,
@@ -1085,6 +1159,13 @@ export function AuthProvider(props: { children: React.ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
+  const hidden = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
+  const pending = useSyncExternalStore(subscribeSchoolSessionVisibility, readSchoolSessionPending, readServerSchoolSessionPending);
+  const scope = useContext(SchoolSessionOwnerContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
+  return useMemo(() => {
+    if ((ctx.user && (hidden.includes(ctx.user.uid) || !canReadSchoolSession(ctx.user, scope))) || (!ctx.user && pending))
+      return { ...ctx, user: null, profile: null, loading: true, profileLoading: true, isAdmin: false, isEditor: false };
+    return ctx;
+  }, [ctx, hidden, pending, scope]);
 }

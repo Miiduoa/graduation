@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  createTronClassBindingService, TRONCLASS_BINDING_TTL_MS, TRONCLASS_LOGIN_WINDOW_MS,
+  createTronClassBindingService,
+  readTronClassBindingLifetime,
+  TRONCLASS_BINDING_MAX_TTL_MS,
+  TRONCLASS_BINDING_RENEW_STEP_MS,
+  TRONCLASS_BINDING_TTL_MS,
+  TRONCLASS_LOGIN_WINDOW_MS,
   type TronClassBindingStore,
 } from './tronClassBinding';
 import { PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
@@ -43,7 +48,10 @@ function store() {
     runTransaction: (work) => {
       const operation = tail.then(async () => {
         const writes = new Map<string, Record<string, unknown>>();
-        const value = await work({ get: async (ref) => snapshot(ref.path),
+        const value = await work({ get: async (ref) => {
+          if (writes.size) throw new Error('Firestore reads must precede writes');
+          return snapshot(ref.path);
+        },
           set: (ref, data) => { writes.set(ref.path, structuredClone(data)); } });
         writes.forEach((data, path) => docs.set(path, data));
         return value;
@@ -69,6 +77,23 @@ function setup() {
 
 function bindingPath(owner = OWNER) { return `_tronClassBindings/${createHash('sha256').update(owner).digest('hex')}`; }
 
+function seedSchoolGrant(docs: Map<string, Record<string, unknown>>, revision: string) {
+  const id = createHash('sha256').update(OWNER).digest('hex');
+  const uid = 'pu-410123456';
+  const path = `_tronClassSchoolGrants/${id}`;
+  const userPath = `users/${uid}`, memberPath = `schools/pu/members/${uid}`;
+  const expiresAt = new Date(NOW + 86_400_000);
+  const entry = { ownerKey: OWNER, bindingRevision: revision, expiresAt, role: 'student', studentId: '410123456' };
+  const otherId = 'b'.repeat(64);
+  const other = { ...entry, ownerKey: 'firebase:another-owner', bindingRevision: 'b'.repeat(32) };
+  docs.set(path, { uid, ...entry, schoolId: 'pu', sourceUserId: 123, state: 'active', verifiedAt: new Date(NOW) });
+  docs.set(userPath, { role: 'student', schoolId: 'pu', primarySchoolId: 'pu', status: 'active', displayName: '學校使用者',
+    tronClassSchoolGrants: { [id]: entry, [otherId]: other } });
+  docs.set(memberPath, { role: 'member', status: 'active', profileBoundGeneration: 'independent-school-login',
+    tronClassSchoolGrants: { [id]: entry, [otherId]: other } });
+  return { id, path, userPath, memberPath, entry, otherId, other };
+}
+
 beforeEach(() => {
   waitForFirstSweep.mockReset().mockResolvedValue(undefined);
   schedulerReady.mockReset();
@@ -83,6 +108,104 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('independent TronClass binding', () => {
+  it.each(['reconnect', 'disconnect'] as const)('%s revokes the replaced revision and both mirrors without changing school authority', async action => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    const user = f.docs.get(grant.userPath)!, member = f.docs.get(grant.memberPath)!;
+    f.clock.value += 1000;
+    if (action === 'reconnect') await f.service.connect(OWNER, input(first.revision));
+    else await f.service.disconnect(OWNER, first.revision);
+    expect(f.docs.get(grant.path)).toMatchObject({ state: 'revoked', bindingRevision: first.revision,
+      expiresAt: new Date(f.clock.value), revokedAt: new Date(f.clock.value) });
+    expect(f.docs.get(grant.userPath)).toEqual({ ...user, tronClassSchoolGrants: { [grant.otherId]: grant.other } });
+    expect(f.docs.get(grant.memberPath)).toEqual({ ...member, tronClassSchoolGrants: { [grant.otherId]: grant.other } });
+    expect(f.docs.get(bindingPath())?.revision).not.toBe(first.revision);
+  });
+
+  it('does not revoke the school identity when only the LMS session expires', async () => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    const before = [grant.path, grant.userPath, grant.memberPath].map(path => structuredClone(f.docs.get(path)));
+    f.clock.value += 1000;
+    await f.service.expire(OWNER, first.revision!);
+    expect([grant.path, grant.userPath, grant.memberPath].map(path => f.docs.get(path))).toEqual(before);
+    expect(await f.service.getStatus(OWNER)).toMatchObject({ connected: false });
+  });
+
+  it('keeps newer or different-owner mirror entries when retiring a grant', async () => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    const user = f.docs.get(grant.userPath)!, member = f.docs.get(grant.memberPath)!;
+    f.docs.set(grant.userPath, { ...user, tronClassSchoolGrants: { [grant.id]: { ...grant.entry, bindingRevision: 'c'.repeat(32) } } });
+    f.docs.set(grant.memberPath, { ...member, tronClassSchoolGrants: { [grant.id]: { ...grant.entry, ownerKey: 'firebase:other' } } });
+    const before = [f.docs.get(grant.userPath), f.docs.get(grant.memberPath)];
+    await f.service.disconnect(OWNER, first.revision);
+    expect(f.docs.get(grant.path)?.state).toBe('revoked');
+    expect([f.docs.get(grant.userPath), f.docs.get(grant.memberPath)]).toEqual(before);
+  });
+
+  it.each(['different-revision', 'different-owner'] as const)('does not retire an unrelated %s grant', async reason => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    f.docs.set(grant.path, { ...f.docs.get(grant.path), ...(reason === 'different-revision'
+      ? { bindingRevision: 'd'.repeat(32) } : { ownerKey: 'firebase:other' }) });
+    const before = [grant.path, grant.userPath, grant.memberPath].map(path => structuredClone(f.docs.get(path)));
+    await f.service.disconnect(OWNER, first.revision);
+    expect([grant.path, grant.userPath, grant.memberPath].map(path => f.docs.get(path))).toEqual(before);
+  });
+
+  it('does not extend an already expired grant while revoking it', async () => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    const ended = new Date(NOW - 1000);
+    f.docs.set(grant.path, { ...f.docs.get(grant.path), expiresAt: ended });
+    await f.service.disconnect(OWNER, first.revision);
+    expect(f.docs.get(grant.path)).toMatchObject({ state: 'revoked', expiresAt: ended });
+  });
+
+  it('rejects a late unlink without touching the newly established school grant', async () => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const next = await f.service.connect(OWNER, input(first.revision));
+    const grant = seedSchoolGrant(f.docs, next.revision!);
+    const before = [grant.path, grant.userPath, grant.memberPath, bindingPath()].map(path => structuredClone(f.docs.get(path)));
+    await expect(f.service.disconnect(OWNER, first.revision)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect([grant.path, grant.userPath, grant.memberPath, bindingPath()].map(path => f.docs.get(path))).toEqual(before);
+  });
+
+  it('does not recreate missing profile or membership records while retiring a grant', async () => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    f.docs.delete(grant.userPath);
+    f.docs.delete(grant.memberPath);
+    await f.service.disconnect(OWNER, first.revision);
+    expect(f.docs.get(grant.path)?.state).toBe('revoked');
+    expect(f.docs.has(grant.userPath)).toBe(false);
+    expect(f.docs.has(grant.memberPath)).toBe(false);
+  });
+
+  it.each(['disconnect', 'reconnect'] as const)('%s after retention removed the binding still retires its school grant and mirrors', async action => {
+    const f = setup();
+    const first = await f.service.connect(OWNER, input());
+    const grant = seedSchoolGrant(f.docs, first.revision!);
+    // Retention may erase expired LMS cookies while the school grant is still
+    // valid. The transaction now sees a missing binding, so the CAS token is null.
+    f.docs.delete(bindingPath());
+    if (action === 'disconnect') await f.service.disconnect(OWNER, null);
+    else await f.service.connect(OWNER, input(null));
+    expect(f.docs.get(grant.path)).toMatchObject({ state: 'revoked', bindingRevision: first.revision });
+    for (const path of [grant.userPath, grant.memberPath]) {
+      expect(f.docs.get(path)?.tronClassSchoolGrants).toEqual({ [grant.otherId]: grant.other });
+    }
+    expect(f.docs.get(bindingPath())?.revision).not.toBe(first.revision);
+  });
+
   it('connects a platform account without a portal or membership, stores only encrypted cookies, and grants no role', async () => {
     const { service, docs, login } = setup();
     expect(await service.getStatus(OWNER)).toEqual({ schoolId: 'pu', connected: false, revision: null, account: null, userName: null, expiresAt: null, studentKey: null });
@@ -313,6 +436,176 @@ describe('independent TronClass binding', () => {
     expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, account: '410123456', revision: status.revision, studentKey: null });
     await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ status: 401 });
     await expect(service.assertCurrent(OWNER, status.revision!)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('keeps an actively used connection alive without a new password login or revision', async () => {
+    const { service, docs, login, clock } = setup();
+    const status = await service.connect(OWNER, input());
+    const sealed = docs.get(bindingPath())!.sealedCookies;
+    // Grants and other fields on the same revision survive a renewal.
+    docs.set(bindingPath(), { ...docs.get(bindingPath())!, agentGrant: { version: 'v', permissions: {}, updatedAt: NOW } });
+    clock.value += TRONCLASS_BINDING_TTL_MS - 60_000;
+    const renewed = await service.renew(OWNER, status.revision!);
+    expect(renewed).toBe(new Date(clock.value + TRONCLASS_BINDING_TTL_MS).toISOString());
+    const row = docs.get(bindingPath())!;
+    expect(row).toMatchObject({ revision: status.revision, updatedAt: NOW, connectedAt: NOW, renewedAt: clock.value,
+      expiresAt: clock.value + TRONCLASS_BINDING_TTL_MS, sealedCookies: sealed, agentGrant: { version: 'v' } });
+    expect(row.purgeAt).toEqual(new Date(clock.value + TRONCLASS_BINDING_TTL_MS));
+    clock.value += 120_000;
+    await expect(service.getStatus(OWNER)).resolves.toMatchObject({ connected: true, revision: status.revision,
+      studentKey: status.studentKey });
+    await expect(service.requireBinding(OWNER, status.revision!)).resolves.toMatchObject({ cookies: SOURCE_COOKIES });
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists a profile cookie rotation with the same owner/revision/expiry and preserves school grants', async () => {
+    const { service, docs, clock, login } = setup();
+    const status = await service.connect(OWNER, input());
+    const bound = await service.requireBinding(OWNER, status.revision!);
+    const grant = seedSchoolGrant(docs, status.revision!);
+    const grantBefore = [grant.path, grant.userPath, grant.memberPath].map(path => structuredClone(docs.get(path)));
+    const before = structuredClone(docs.get(bindingPath()))!;
+    const updated = { ...bound.cookies, session: 'rotated-cookie', 'XSRF-TOKEN': 'rotated-xsrf' };
+    clock.value += 1000;
+    await service.refreshCookies(OWNER, bound, updated);
+    const after = docs.get(bindingPath())!;
+    expect(after).toEqual({ ...before, sealedCookies: after.sealedCookies });
+    expect(after.sealedCookies).not.toBe(before.sealedCookies);
+    expect(JSON.stringify(after)).not.toContain('rotated-cookie');
+    expect(JSON.stringify(after)).not.toContain('rotated-xsrf');
+    expect(await service.requireBinding(OWNER, status.revision!)).toMatchObject({ cookies: updated, expiresAt: bound.expiresAt });
+    expect([grant.path, grant.userPath, grant.memberPath].map(path => docs.get(path))).toEqual(grantBefore);
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reseal unchanged cookies', async () => {
+    const { service, docs } = setup();
+    const status = await service.connect(OWNER, input());
+    const bound = await service.requireBinding(OWNER, status.revision!);
+    const before = structuredClone(docs.get(bindingPath()));
+    await service.refreshCookies(OWNER, bound, { route: bound.cookies.route, session: bound.cookies.session });
+    expect(docs.get(bindingPath())).toEqual(before);
+  });
+
+  it('rejects an older same-revision rotation without revoking the successful newer school session', async () => {
+    const { service, docs } = setup();
+    const status = await service.connect(OWNER, input());
+    const bound = await service.requireBinding(OWNER, status.revision!);
+    const grant = seedSchoolGrant(docs, status.revision!);
+    await service.refreshCookies(OWNER, bound, { ...bound.cookies, session: 'newer-cookie' });
+    const before = structuredClone(docs.get(bindingPath()));
+    const grantBefore = [grant.path, grant.userPath, grant.memberPath].map(path => structuredClone(docs.get(path)));
+    await expect(service.refreshCookies(OWNER, bound, { ...bound.cookies, session: 'late-older-cookie' }))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_COOKIE_REFRESH_CONFLICT' });
+    expect(docs.get(bindingPath())).toEqual(before);
+    expect([grant.path, grant.userPath, grant.memberPath].map(path => docs.get(path))).toEqual(grantBefore);
+  });
+
+  it.each(['disconnect', 'reconnect', 'closed', 'expired', 'retained-out', 'subject'])
+    ('does not restore cookies after its original binding changed: %s', async reason => {
+      const { service, docs, clock } = setup();
+      const status = await service.connect(OWNER, input());
+      const bound = await service.requireBinding(OWNER, status.revision!);
+      if (reason === 'disconnect') await service.disconnect(OWNER, status.revision!);
+      if (reason === 'reconnect') await service.connect(OWNER, input(status.revision!));
+      if (reason === 'closed') docs.set(bindingPath(), {
+        schoolId: 'pu', state: 'closed', ownerHash: createHash('sha256').update(OWNER).digest('hex'),
+      });
+      if (reason === 'expired') clock.value += TRONCLASS_BINDING_TTL_MS;
+      if (reason === 'retained-out') docs.delete(bindingPath());
+      if (reason === 'subject') docs.get(bindingPath())!.userId = 999;
+      const before = structuredClone(docs.get(bindingPath()));
+      await expect(service.refreshCookies(OWNER, bound, { ...bound.cookies, session: 'late-cookie' }))
+        .rejects.toMatchObject({ code: reason === 'closed' ? 'SIGN_IN_REQUIRED'
+          : reason === 'expired' ? 'TRONCLASS_RECONNECT_REQUIRED' : 'TRONCLASS_BINDING_CHANGED' });
+      expect(docs.get(bindingPath())).toEqual(before);
+    });
+
+  it.each([{}, { Session: 'wrong-case' }, { session: 's', SESSION: 'duplicate' }, { session: 'bad\r\nvalue' },
+    { session: 'unsafe space' }] as Record<string, string>[])
+    ('rejects unsafe refresh jars before changing storage (%j)', async updated => {
+      const { service, docs } = setup();
+      const status = await service.connect(OWNER, input());
+      const bound = await service.requireBinding(OWNER, status.revision!);
+      const before = structuredClone(docs.get(bindingPath()));
+      await expect(service.refreshCookies(OWNER, bound, updated))
+        .rejects.toMatchObject({ code: 'TRONCLASS_IDENTITY_UNVERIFIED' });
+      expect(docs.get(bindingPath())).toEqual(before);
+    });
+
+  it('renews at most once per step and never beyond the absolute limit', async () => {
+    const { service, docs, clock } = setup();
+    const status = await service.connect(OWNER, input());
+    clock.value += TRONCLASS_BINDING_RENEW_STEP_MS - 1;
+    await expect(service.renew(OWNER, status.revision!)).resolves.toBe(new Date(NOW + TRONCLASS_BINDING_TTL_MS).toISOString());
+    expect(docs.get(bindingPath())).not.toHaveProperty('renewedAt');
+    const limit = NOW + TRONCLASS_BINDING_MAX_TTL_MS;
+    for (let round = 0; round < 20 && docs.get(bindingPath())!.expiresAt !== limit; round++) {
+      clock.value += TRONCLASS_BINDING_TTL_MS / 2;
+      await service.renew(OWNER, status.revision!);
+    }
+    expect(docs.get(bindingPath())!.expiresAt).toBe(limit);
+    clock.value = limit;
+    await expect(service.renew(OWNER, status.revision!)).resolves.toBeNull();
+    await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
+  });
+
+  it('renews a row written before connectedAt existed from its original login time', async () => {
+    const { service, docs, clock } = setup();
+    const status = await service.connect(OWNER, input());
+    const legacy = { ...docs.get(bindingPath())! };
+    delete legacy.connectedAt;
+    // Rows written before sliding renewal carried a fixed 12-hour lifetime.
+    docs.set(bindingPath(), { ...legacy, expiresAt: NOW + 12 * 60 * 60 * 1000 });
+    clock.value += 11 * 60 * 60 * 1000;
+    await service.renew(OWNER, status.revision!);
+    expect(docs.get(bindingPath())).toMatchObject({ connectedAt: NOW, expiresAt: clock.value + TRONCLASS_BINDING_TTL_MS });
+  });
+
+  it('does not renew or resurrect a replaced, disconnected, closed or expired connection', async () => {
+    const { service, docs, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    const second = await service.connect(OWNER, input(first.revision));
+    const replaced = structuredClone(docs.get(bindingPath()));
+    await expect(service.renew(OWNER, first.revision!)).resolves.toBeNull();
+    expect(docs.get(bindingPath())).toEqual(replaced);
+    const unlinked = await service.disconnect(OWNER, second.revision);
+    await expect(service.renew(OWNER, second.revision!)).resolves.toBeNull();
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'disconnected', revision: unlinked.revision });
+    expect(docs.get(bindingPath())).not.toHaveProperty('sealedCookies');
+    const third = await service.connect(OWNER, input(unlinked.revision));
+    clock.value += TRONCLASS_BINDING_TTL_MS;
+    await expect(service.renew(OWNER, third.revision!)).resolves.toBeNull();
+    expect(docs.get(bindingPath())!.expiresAt).toBe(NOW + TRONCLASS_BINDING_TTL_MS);
+    docs.set(bindingPath(), { schoolId: 'pu', state: 'closed', ownerHash: createHash('sha256').update(OWNER).digest('hex') });
+    await expect(service.renew(OWNER, third.revision!)).rejects.toMatchObject({ code: 'SIGN_IN_REQUIRED' });
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'closed' });
+  });
+
+  it('ends a connection the school rejected so every device reports the same status', async () => {
+    const { service, docs, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 60_000;
+    await service.expire(OWNER, first.revision!);
+    expect(docs.get(bindingPath())).toMatchObject({ revision: first.revision, expiresAt: clock.value, purgeAt: new Date(clock.value) });
+    await expect(service.getStatus(OWNER)).resolves.toMatchObject({ connected: false, account: '410123456', revision: first.revision });
+    await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    // A late rejection of an older session cannot end a newer login.
+    const second = await service.connect(OWNER, input(first.revision));
+    await service.expire(OWNER, first.revision!);
+    await expect(service.getStatus(OWNER)).resolves.toMatchObject({ connected: true, revision: second.revision });
+  });
+
+  it('reads bounded lifetime settings and ignores invalid values', () => {
+    expect(readTronClassBindingLifetime({})).toEqual({ idleMs: TRONCLASS_BINDING_TTL_MS, maxMs: TRONCLASS_BINDING_MAX_TTL_MS });
+    expect(readTronClassBindingLifetime({ TRONCLASS_BINDING_IDLE_HOURS: '12', TRONCLASS_BINDING_MAX_DAYS: '7' }))
+      .toEqual({ idleMs: 12 * 3_600_000, maxMs: 7 * 86_400_000 });
+    expect(readTronClassBindingLifetime({ TRONCLASS_BINDING_IDLE_HOURS: '400', TRONCLASS_BINDING_MAX_DAYS: '1' }))
+      .toEqual({ idleMs: 86_400_000, maxMs: 86_400_000 });
+    for (const value of ['0', '-1', '1.5', 'abc', '99999']) {
+      expect(readTronClassBindingLifetime({ TRONCLASS_BINDING_IDLE_HOURS: value, TRONCLASS_BINDING_MAX_DAYS: value }))
+        .toEqual({ idleMs: TRONCLASS_BINDING_TTL_MS, maxMs: TRONCLASS_BINDING_MAX_TTL_MS });
+    }
   });
 
   it('lets the same school account rebind even when the expected revision is stale', async () => {

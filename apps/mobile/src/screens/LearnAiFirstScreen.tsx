@@ -277,7 +277,7 @@ function CourseworkSkeleton({ styles: s, label }: { styles: Styles; label?: stri
  */
 export function LearnLoadingScreen() {
   const s = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   return (
     <AIScreen bottomPadding={bottomPadding} scrollEnabled={false} testID="learn-loading">
       <LearnHeader styles={s} />
@@ -301,7 +301,7 @@ export function LearnLoadingScreen() {
 
 export default function LearnAiFirstScreen() {
   const s = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const navigation = useNavigation();
   const auth = useAuth();
   const haptics = useHaptics();

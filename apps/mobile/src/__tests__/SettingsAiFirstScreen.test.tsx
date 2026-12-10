@@ -1,9 +1,18 @@
 import React from 'react';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
+let mockUnifiedSchool = false;
+jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
+  ...jest.requireActual('@campus/shared/src/tronClassSchoolSession'),
+  hasAdmittedTronClassSchoolSession: (_user: unknown, scope: string | null) => mockUnifiedSchool && !!scope,
+}));
+const mockUnifiedFoodCleanup = jest.fn().mockResolvedValue(undefined);
+jest.mock('../state/foodPersistence', () => ({ clearAllFoodPendingForAccount: (...args: unknown[]) => mockUnifiedFoodCleanup(...args) }));
+
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert, Linking, ScrollView, StyleSheet } from 'react-native';
 import SettingsAiFirstScreen from '../screens/SettingsAiFirstScreen';
-import { theme } from '../ui/theme';
 
+let mockBottomPadding = 32;
 let mockAuth: {
   user: { uid: string; email: string } | null;
   profile: { uid: string; displayName: string } | null;
@@ -11,7 +20,9 @@ let mockAuth: {
 };
 let mockMode: 'light' | 'dark' = 'light';
 let mockPlatform: {
-  session: { platformAccountId: string } | null;
+  session: { platformAccountId: string; context?: string } | null;
+  logout?: jest.Mock;
+  isSessionCurrent?: jest.Mock;
   loading?: boolean;
   error?: string;
   pendingLogout?: boolean;
@@ -42,7 +53,7 @@ jest.mock('../services/release', () => ({
   getLegalUrl: (kind: string) => (mockLegalBase ? `${mockLegalBase}/${kind}` : null),
 }));
 jest.mock('expo-constants', () => ({ expoConfig: { version: '2.3.4' } }));
-jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
+jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => mockBottomPadding }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 const mockHaptics = {
   enabled: true,
@@ -69,6 +80,8 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUnifiedSchool = false;
+  mockBottomPadding = 32;
   mockAuth = {
     user: { uid: 'student-a', email: 'student-a@example.edu' },
     profile: { uid: 'student-a', displayName: '陳同學' },
@@ -81,10 +94,11 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-test('settings keeps the tab-bar inset under the last row', () => {
+test.each([32, 66])('settings preserves the full %i dp scroll-end padding without adding a second gap', (padding) => {
+  mockBottomPadding = padding;
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
   expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
-    80 + theme.space.xl,
+    padding,
   );
 });
 
@@ -430,4 +444,18 @@ test('school search can be cleared and dismissed without changing the selected c
   expect(view.queryByText('選擇瀏覽校園')).toBeNull();
   expect(view.getByText('靜宜大學')).toBeTruthy();
   expect(mockSelectSchool).not.toHaveBeenCalled();
+});
+
+test.each([false, true])('unified logout uses the platform fence only for the current account context (stale=%s)', async stale => {
+  mockUnifiedSchool = true;
+  mockPlatform = { session: { platformAccountId: 'pa-a', context: 'ctx-a' }, logout: jest.fn().mockResolvedValue(undefined), isSessionCurrent: jest.fn().mockReturnValue(true) };
+  const alert = jest.spyOn(Alert, 'alert');
+  const view = render(<SchoolSessionOwnerContext.Provider value="scope-a"><SettingsAiFirstScreen navigation={navigation} /></SchoolSessionOwnerContext.Provider>);
+  fireEvent.press(view.getByText('登出帳號'));
+  const confirm = alert.mock.calls.at(-1)?.[2]?.find(item => item.text === '確定登出')?.onPress;
+  if (stale) view.rerender(<SchoolSessionOwnerContext.Provider value="scope-b"><SettingsAiFirstScreen navigation={navigation} /></SchoolSessionOwnerContext.Provider>);
+  await act(async () => confirm?.());
+  expect(mockPlatform!.logout).toHaveBeenCalledTimes(stale ? 0 : 1);
+  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
+  if (!stale) expect(mockUnifiedFoodCleanup).toHaveBeenCalledWith('pa-a');
 });

@@ -108,6 +108,27 @@ export function toCampusRoleOr(value: unknown, fallback: CampusRole = 'guest'): 
 }
 
 // ──────────────────────────────────────────────
+// 帳號資料角色（users.role）
+// App 的權限群組、抽屜與首頁仍直接讀這個欄位，所以除了 CampusRole，
+// 還要接受舊資料寫入的別名。別名一律能由 toCampusRole() 收斂回 CampusRole。
+// 家長（parent）目前沒有帳號資料角色，App 也沒有對應畫面，因此不列入。
+// ──────────────────────────────────────────────
+export const LEGACY_PROFILE_ROLES = ['club_officer', 'department', 'school'] as const;
+
+export type LegacyProfileRole = (typeof LEGACY_PROFILE_ROLES)[number];
+
+export type ProfileRole = Exclude<CampusRole, 'parent'> | LegacyProfileRole;
+
+export const PROFILE_ROLES: ReadonlyArray<ProfileRole> = [
+  ...CAMPUS_ROLES.filter((role): role is Exclude<CampusRole, 'parent'> => role !== 'parent'),
+  ...LEGACY_PROFILE_ROLES,
+];
+
+export function isProfileRole(value: unknown): value is ProfileRole {
+  return typeof value === 'string' && (PROFILE_ROLES as readonly string[]).includes(value);
+}
+
+// ──────────────────────────────────────────────
 // 映射：CampusRole → CourseRole（同一人預設的課程角色）
 // 注意：實際課程角色仍應以 groups/{courseId}/members/{uid}.role 為準，
 // 此映射只用在「使用者剛加入課程、尚未指定角色」的預設值。

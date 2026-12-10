@@ -1,5 +1,12 @@
 import type { ServiceAccountSigner } from './firebaseCustomToken';
 import { firebaseEmulatorRequested, localFirebaseEmulatorConfig } from './firebaseEmulatorConfig';
+import { createHash } from 'node:crypto';
+import {
+  assertTronClassSchoolSessionGrant,
+  hasTronClassSchoolSessionClaims,
+  readTronClassSchoolSessionClaims,
+  type TronClassSchoolGrantReader,
+} from '@campus/shared/src/tronClassSchoolSessionGrant';
 
 const REQUIRED_PROJECT_ID = 'campus-one-tw';
 const EMULATOR_APP_NAME = 'campus-one-web-emulator';
@@ -12,6 +19,30 @@ type FirebaseAdmin = {
   ) => Promise<{ uid: string } & Record<string, unknown>>;
   db: import('firebase-admin/firestore').Firestore;
 };
+
+/** The bridge cannot outlive an unlink/closure merely by refreshing its Firebase token. */
+export function schoolSessionAwareVerifier(
+  verify: FirebaseAdmin['verifyIdToken'],
+  read: TronClassSchoolGrantReader,
+): FirebaseAdmin['verifyIdToken'] {
+  return async (token, checkRevoked) => {
+    const identity = await verify(token, checkRevoked);
+    if (hasTronClassSchoolSessionClaims(identity)) {
+      const claims = readTronClassSchoolSessionClaims(identity);
+      if (!claims || createHash('sha256').update(claims.tronClassOwnerKey).digest('hex') !== claims.tronClassGrantId)
+        throw new Error('SCHOOL_SESSION_REAUTH_REQUIRED');
+      await assertTronClassSchoolSessionGrant(identity, read);
+    }
+    return identity;
+  };
+}
+
+function schoolGrantReader(db: FirebaseAdmin['db']): TronClassSchoolGrantReader {
+  return async (path) => {
+    const snapshot = await db.doc(path).get();
+    return snapshot.exists ? snapshot.data() : undefined;
+  };
+}
 
 let cached: FirebaseAdmin | null | undefined;
 let inflight: Promise<FirebaseAdmin | null> | null = null;
@@ -103,12 +134,13 @@ async function initializeFirebaseAdmin(env: NodeJS.ProcessEnv): Promise<Firebase
       }
       const app = existing ?? initializeApp({ projectId }, EMULATOR_APP_NAME);
       const auth = getAuth(app);
+      const db = getFirestore(app);
       cached = {
-        db: getFirestore(app),
-        verifyIdToken: async (token: string, checkRevoked?: boolean) => {
+        db,
+        verifyIdToken: schoolSessionAwareVerifier(async (token: string, checkRevoked?: boolean) => {
           const decoded = await auth.verifyIdToken(token, checkRevoked === true);
           return decoded as { uid: string } & Record<string, unknown>;
-        },
+        }, schoolGrantReader(db)),
       };
       return cached;
     }
@@ -140,13 +172,14 @@ async function initializeFirebaseAdmin(env: NodeJS.ProcessEnv): Promise<Firebase
       projectId: account.project_id,
     });
     const auth = getAuth(app);
+    const db = getFirestore(app);
     cached = {
       messaging: getMessaging(app),
-      db: getFirestore(app),
-      verifyIdToken: async (token: string, checkRevoked?: boolean) => {
+      db,
+      verifyIdToken: schoolSessionAwareVerifier(async (token: string, checkRevoked?: boolean) => {
         const decoded = await auth.verifyIdToken(token, checkRevoked === true);
         return decoded as { uid: string } & Record<string, unknown>;
-      },
+      }, schoolGrantReader(db)),
     };
     return cached;
   } catch {

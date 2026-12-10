@@ -102,7 +102,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
   initialContext: AssistantWorkContext;
 }) {
   const s = useThemeStyleSheet(createStyles);
-  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
+  const bottomPadding = useTabBarContentBottomPadding();
   const haptics = useHaptics();
   const animateNext = useAnimateNextLayout();
   // The first paint of the tab settles in once; filtering and returning never replay it.

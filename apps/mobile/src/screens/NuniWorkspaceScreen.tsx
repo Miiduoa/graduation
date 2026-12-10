@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import {
   membershipStateLabel,
+  existingSchoolAccountRequestMessage,
   parseNuniMemberships,
   type NuniMembership,
   validateMembershipRequestInput,
@@ -20,6 +21,9 @@ import {
   type NuniMembershipRequest,
 } from '@campus/shared/src/nuniAccount';
 import { NuniError } from '@campus/shared/src/nuni';
+import { hasAdmittedTronClassSchoolSession, readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount, subscribeVerifiedTronClassSchoolAccount } from '@campus/shared/src/tronClassSchoolSession';
+import { useAuth } from '../state/auth';
+import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { useNuniSession } from '../state/nuniSession';
 import {
   NuniDraftProvider, NuniDraftScopeStore, useNuniDraftScope, useNuniDraftState, type NuniDraftScope,
@@ -66,9 +70,11 @@ function Action({
 function MembershipRequest({
   onConfirmed,
   disabled,
+  otherSchool,
 }: {
   onConfirmed: () => void;
   disabled: boolean;
+  otherSchool: boolean;
 }) {
   const auth = useNuniSession();
   const context = auth.session!.context;
@@ -99,6 +105,11 @@ function MembershipRequest({
     if (!input) {
       try {
         input = validateMembershipRequestInput({ claimedEmail: email });
+        const existing = existingSchoolAccountRequestMessage(input, otherSchool);
+        if (existing) {
+          setError(existing);
+          return;
+        }
       } catch {
         setError('請輸入完整的學校配發信箱。');
         return;
@@ -151,10 +162,7 @@ function MembershipRequest({
   return (
     <View style={s.panel}>
       <Text accessibilityRole="header" style={s.title}>
-        申請學校資格
-      </Text>
-      <Text style={s.body}>
-        填入學校配發的信箱，送交學校驗證。這一步不會取得學生、教師或管理權限。
+        {otherSchool ? '申請其他學校資格' : '申請學校資格'}
       </Text>
       <TextInput
         accessibilityLabel="學校配發信箱"
@@ -179,7 +187,7 @@ function MembershipRequest({
         </Text>
       ) : null}
       <Action
-        label={busy ? '正在送出…' : retry ? '重試確認申請' : '申請學校資格'}
+        label={busy ? '正在送出…' : retry ? '重試確認申請' : otherSchool ? '申請其他學校資格' : '申請學校資格'}
         disabled={disabled || busy || (!retry && !email.trim())}
         onPress={() => void send()}
       />
@@ -189,6 +197,10 @@ function MembershipRequest({
 
 function Account({ onLogout }: { onLogout: () => void }) {
   const auth = useNuniSession();
+  const school = useAuth();
+  const schoolScope = React.useContext(SchoolSessionOwnerContext);
+  const verifiedAccount = React.useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
   const context = auth.session!.context;
   const request = auth.request;
   const s = useThemeStyleSheet(createStyles);
@@ -196,6 +208,12 @@ function Account({ onLogout }: { onLogout: () => void }) {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [linkError, setLinkError] = useState('');
+  const [membershipSessionExpired, setMembershipSessionExpired] = useState(false);
+  const hasVerifiedSchool = !membershipSessionExpired && !auth.loading && !auth.error &&
+    !auth.pendingLogout && !school.loading && hasAdmittedTronClassSchoolSession(school.user, schoolScope);
+  const hasUnconfirmedSchool = !membershipSessionExpired && !auth.loading && !auth.error &&
+    !auth.pendingLogout && !school.loading && !!schoolScope && verifiedAccount?.scopeKey === schoolScope;
+  const hasLinkedSchool = hasVerifiedSchool || hasUnconfirmedSchool;
 
   useEffect(() => {
     let current = true;
@@ -204,10 +222,17 @@ function Account({ onLogout }: { onLogout: () => void }) {
     void request('memberships', context)
       .then(parseNuniMemberships)
       .then((value) => {
-        if (current) setMemberships(value);
+        if (current) {
+          setMemberships(value);
+          setMembershipSessionExpired(false);
+        }
       })
-      .catch(() => {
-        if (current) setError('目前無法確認學校資格，請重新讀取。');
+      .catch((failure) => {
+        if (current) {
+          if (failure instanceof NuniError && (failure.status === 401 || failure.code === 'SESSION_CHANGED'))
+            setMembershipSessionExpired(true);
+          setError('目前無法確認學校資格，請重新讀取。');
+        }
       });
     return () => {
       current = false;
@@ -226,16 +251,20 @@ function Account({ onLogout }: { onLogout: () => void }) {
   return (
     <ScrollView contentContainerStyle={s.content}>
       <Text accessibilityRole="header" style={s.heading}>
-        我的 Google 帳號
+        我的帳號
       </Text>
-      <Text style={s.body}>App 和網頁版使用同一個 Google 帳號，就會讀取相同的課程與資格。</Text>
+      <Text style={s.body}>App 和網頁版使用同一個 nuni 帳號，就會讀取相同的課程與資格。</Text>
       <View style={s.panel}>
         <Text accessibilityRole="header" style={s.title}>
           學校資格
         </Text>
-        <Text style={s.body}>
-          瀏覽哪所學校不會改變你的資格。教師、店家與管理權限依各服務實際授權。
-        </Text>
+        {hasLinkedSchool && (
+          <View style={s.membership} accessibilityLabel="已驗證的學校帳號">
+            <Text style={s.title}>靜宜大學</Text>
+            <Text style={s.body}>{hasVerifiedSchool ? '學校帳號已登入・已驗證' : '學校帳號已驗證'}</Text>
+            {!hasVerifiedSchool && <Text style={s.body}>學生／教師資格待確認</Text>}
+          </View>
+        )}
         {error ? (
           <>
             <Text accessibilityRole="alert" style={s.error}>
@@ -249,7 +278,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
             <Text style={s.body}>正在讀取學校資格…</Text>
           </View>
         ) : memberships.length === 0 ? (
-          <Text style={s.body}>目前沒有學校資格紀錄。你仍可加入獨立課程；學校服務需另外驗證。</Text>
+          hasLinkedSchool ? null : <Text style={s.body}>目前沒有學校資格紀錄。</Text>
         ) : (
           memberships.map((membership) => (
             <View key={membership.membershipId} style={s.membership}>
@@ -262,6 +291,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
       </View>
       <MembershipRequest
         disabled={!!error || memberships === null}
+        otherSchool={hasLinkedSchool}
         onConfirmed={() => setRevision((value) => value + 1)}
       />
       {auth.session!.isPlatformOperator ? (
@@ -280,9 +310,9 @@ function Account({ onLogout }: { onLogout: () => void }) {
         </Text>
       ) : null}
       <Text style={s.note}>
-        網頁版會另外確認瀏覽器中的登入狀態。登出 Google 帳號不會登出已連線的學校帳號。
+        {hasLinkedSchool ? '登出將結束本次 nuni 與校園登入，不會解除帳號連結。' : '網頁版會另外確認瀏覽器中的登入狀態。'}
       </Text>
-      <Action label="登出 Google 帳號" onPress={onLogout} />
+      <Action label={hasLinkedSchool ? '登出帳號' : '登出 Google 帳號'} onPress={onLogout} />
     </ScrollView>
   );
 }
@@ -353,7 +383,7 @@ function SignedInWorkspace({
         </Pressable>
       ) : null}
       {tab === 'food' ? <NuniFood /> : null}
-      {tab === 'courses' && isTronClassDataFetchEnabled() ? <View style={s.courseAction}>
+      {tab === 'courses' && isTronClassDataFetchEnabled('student-workspace') ? <View style={s.courseAction}>
         <Action label="在 nuni 連接靜宜玩課雲" onPress={() => safeNavigate(navigation, 'TronClassWorkspace')} />
       </View> : null}
       <View
@@ -411,7 +441,7 @@ export function NuniWorkspaceScreen({
     params.assistantAccountId !== auth.session?.platformAccountId;
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
-  const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled();
+  const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
   const identity = useRef({ key: '', epoch: 0 });
   const identityKey = auth.session
     ? JSON.stringify([auth.session.platformAccountId, auth.session.context])
