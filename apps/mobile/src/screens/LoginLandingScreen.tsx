@@ -165,7 +165,7 @@ export default function LoginLandingScreen() {
   const catalogTronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
-  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
   // Only a settled guest gets the "sign in to nuni first" wording; recovery states keep theirs.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   // The school's course destination sits with the account actions; a second one waits under 更多入口.

@@ -10,7 +10,7 @@ import {
 } from '@/lib/campusNavigation';
 import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { teacherCourseWorkspacePath } from '@/lib/campusNavigationLinks';
-import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
 import { backToDirectoryIfAdjacent, useDirectoryVisit } from './DirectoryVisit';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
@@ -23,7 +23,7 @@ export function ServiceBreadcrumbs({ title }: { title?: string }) {
   const visit = useDirectoryVisit();
   const params = useSearchParams();
   const context = useCampusNavigationSearch(params);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const lmsMode = useCampusLmsMode(context);
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const exploration = visit?.origin?.source === 'explore' ? visit.origin : null;
   const section = PRIMARY_DESTINATIONS.find(
@@ -32,7 +32,7 @@ export function ServiceBreadcrumbs({ title }: { title?: string }) {
   if (!pathname || !section || (!exploration && (section.href === pathname || section.id === 'today'))) return null;
 
   const origin = exploration ?? (visit?.origin?.journey === section.id ? visit.origin : null);
-  const services = visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
+  const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
   const service = services
     .filter((item) => campusServiceMatches(item.href, pathname, params))
     .sort((first, second) => second.href.length - first.href.length)[0];

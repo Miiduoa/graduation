@@ -16,13 +16,44 @@ export const ACADEMIC_LMS_SECTIONS = [
   { path: '/school-lms', label: '校方作業與教材' },
 ] as const;
 
+/**
+ * 靜宜玩課雲的 nuni 工作區。啟用時取代唯讀的「校方作業與教材」，
+ * 讓校方作業在課務導覽只有一個入口。
+ */
+export const ACADEMIC_TRONCLASS_SECTION = { path: '/tronclass', label: '玩課雲課務' } as const;
+export const TRONCLASS_SCHOOL_ID = 'pu';
+
+/** 尚未開通工作區時，課務導覽仍可顯示連接入口。與工作區同一路徑，不會同時出現。 */
 export const TRONCLASS_SECTION = { path: '/tronclass', label: '連接 TronClass' } as const;
 
 export type AcademicSectionPath =
   | (typeof ACADEMIC_SECTIONS)[number]['path']
   | (typeof ACADEMIC_LMS_SECTIONS)[number]['path']
-  | typeof TRONCLASS_SECTION.path
+  | typeof ACADEMIC_TRONCLASS_SECTION.path
   | '/import';
+
+/**
+ * 課務導覽的校方平臺入口。玩課雲工作區只屬於靜宜；選了其他校園時不顯示，
+ * 但正在該頁時一定保留，避免目前頁面從導覽消失。
+ */
+export function academicLmsSections(options: {
+  pathname: string;
+  tronClassEnabled: boolean;
+  schoolLmsEnabled: boolean;
+  campus: string | null;
+}): ReadonlyArray<{ readonly path: AcademicSectionPath; readonly label: string }> {
+  const { pathname, tronClassEnabled, schoolLmsEnabled, campus } = options;
+  const tronClassCampus = !campus || campus === 'all' || campus === TRONCLASS_SCHOOL_ID;
+  const showTronClass =
+    pathname === ACADEMIC_TRONCLASS_SECTION.path || (tronClassEnabled && tronClassCampus);
+  const showReadonlyLms =
+    schoolLmsEnabled && (!showTronClass || pathname === ACADEMIC_LMS_SECTIONS[1].path);
+  return [
+    ...(showTronClass ? [ACADEMIC_TRONCLASS_SECTION] : []),
+    ACADEMIC_LMS_SECTIONS[0],
+    ...(showReadonlyLms ? [ACADEMIC_LMS_SECTIONS[1]] : []),
+  ];
+}
 
 export function academicNavigationPath(
   pathname: string | null | undefined,

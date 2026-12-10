@@ -1,0 +1,17 @@
+{
+  "recordedAt": "2026-12-06T05:34:48.576635+00:00",
+  "provenance": "Root reported the observed completed exec exit0 at 2026-12-06T05:25:42Z; the original raw JSON independently contains 13 passing assertions.",
+  "exitCode": 0,
+  "observedCompletionUtc": "2026-12-06T05:25:42Z",
+  "report": "activity-index-root/grade-fixture-results.json",
+  "log": "activity-index-root/grade-fixture.log",
+  "testSourceAtTarget": {
+    "path": "apps/web/src/features/tronclass/TronClassCourseGrades.test.tsx",
+    "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+    "gitBlob": "3d8b73cef01c14fe40d6b0fc3218a81810c769f4",
+    "sha256": "ae08891ca9b89262126fd5bf21b2ad0db947c7e34119d02ed00763039bd20714",
+    "bytes": 9186
+  },
+  "sourceHashTiming": "Bound after the run to the committed final two-render fixture correction; not a claimed pre-run wrapper fingerprint.",
+  "fix": "Two existing component renders supply required snapshot/loading/readError/onRefresh fixture props. No product-prop weakening or production change."
+}

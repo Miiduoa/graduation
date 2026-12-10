@@ -3,6 +3,7 @@ import type { TronClassSubmissionHistory } from '@campus/shared/src/tronClassSub
 import type { TronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import type { TronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
+import type { TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 
 export type { TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 export type { TronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -42,9 +43,12 @@ export type TronClassSnapshot = {
     courseName: string;
     title: string;
     type: string;
+    content?: string;
     href: string;
     files: { name: string; allowDownload: boolean; downloadHref: string | null }[];
   }[];
+  /** Missing means that this read did not establish the other-activity list. */
+  otherActivities?: TronClassOtherActivity[];
   errors: {
     courseId: number | null;
     area: 'courses' | 'homework' | 'materials' | 'announcements';

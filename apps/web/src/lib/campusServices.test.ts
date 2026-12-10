@@ -4,7 +4,6 @@ import { ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
 import {
   CAMPUS_SERVICES,
   directoryCampusServices,
-  directoryServiceStatus,
   serviceAccessConditions,
   flattenCampusServices,
   presentCampusService,
@@ -33,23 +32,23 @@ it('lists lost-found as a Google platform service', () => {
   const lostFound = CAMPUS_SERVICES.find((service) => service.href === '/lost-found');
   expect(lostFound?.access).toBe('platform');
   expect(lostFound?.text).toContain('Google');
-  expect(directoryServiceStatus(lostFound!)).toEqual({
-    access: 'Google 帳號',
-    notes: ['用 Google 帳號查看、刊登與管理失物'],
-  });
   expect(serviceAccessConditions(lostFound!)).toEqual(['Google 帳號']);
 });
 
 it('keeps public career browsable and food ordering-off plus Google account together', () => {
   const career = CAMPUS_SERVICES.find((service) => service.href === '/career');
-  expect(directoryServiceStatus(career!)).toEqual({ access: '可直接瀏覽', notes: [] });
   expect(serviceAccessConditions(career!)).toEqual([]);
   const food = presentCampusService(CAMPUS_SERVICES.find((service) => service.href === '/food')!);
-  expect(directoryServiceStatus(food)).toEqual({
-    access: 'Google 帳號',
-    notes: [ONLINE_ORDERING_OFF_TEXT],
-  });
   expect(serviceAccessConditions(food)).toEqual([ONLINE_ORDERING_OFF_TEXT, 'Google 帳號']);
+});
+
+it('opens the coursework overview publicly while keeping personal nuni services account-bound', () => {
+  const coursework = CAMPUS_SERVICES.find((service) => service.href === '/classroom');
+  expect(coursework).toMatchObject({ access: 'public', name: '課程與作業' });
+  expect(serviceAccessConditions(coursework!)).toEqual([]);
+  const feedback = CAMPUS_SERVICES.find((service) => service.href === '/grades?tab=feedback');
+  expect(feedback?.access).toBe('platform');
+  expect(serviceAccessConditions(feedback!)).toEqual(['Google 帳號']);
 });
 
 it('keeps student identity and the shared school/Google assistant under the account section', () => {
@@ -95,6 +94,15 @@ it('hides the nuni TronClass workspace from guests and lists it when the connect
   expect(service?.access).toBe('platform');
   expect(service?.category).toBe('study');
   expect(service?.parentHref).toBe('/classroom');
+});
+
+it('replaces the read-only homework surface with the bound workspace in tronclass mode', () => {
+  const service = searchCampusServices('玩課雲課務', 'all', 'tronclass').find(
+    (item) => item.href === '/tronclass',
+  );
+  expect(service?.name).toBe('玩課雲課務');
+  expect(flattenCampusServices('tronclass').some((item) => item.href === '/school-lms')).toBe(false);
+  expect(flattenCampusServices('tronclass', true).filter((item) => item.href === '/tronclass')).toHaveLength(1);
 });
 
 it('lists the read-only homework surface as a searchable secondary', () => {

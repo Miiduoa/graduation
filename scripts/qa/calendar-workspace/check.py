@@ -365,9 +365,10 @@ async def check_tronclass(page, report, capture):
     await expect(row).to_contain_text('靜宜玩課雲')
     await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
     await expect(source.locator('time')).to_have_attribute('datetime', '2028-01-01T04:00:00.000Z')
-    await expect(row.get_by_role('link', name=f'查看原作業：{title}', exact=True)).to_have_attribute(
-        'href', 'https://tronclass.pu.edu.tw/course/81/content#/activity/91')
-    report['checks'].append('The production client decoder, hook and calendar show the school deadline, pending state, source read time and canonical original-assignment URL')
+    assignment_link = row.get_by_role('link', name=f'查看作業：{title}', exact=True)
+    await expect(assignment_link).to_have_attribute('href', '/tronclass?campus=pu&courseId=81&homeworkId=91')
+    assert await assignment_link.get_attribute('target') is None
+    report['checks'].append('The production client decoder, hook and calendar show the school deadline, pending state, source read time and same-tab assignment link inside nuni')
     await capture('school-deadline')
 
     await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:01:00+08:00'))

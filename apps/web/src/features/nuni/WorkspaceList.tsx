@@ -46,8 +46,10 @@ function inDirectory(course: NuniWorkspace, filter: CourseDirectoryFilter) {
 }
 
 export function WorkspaceList({
+  schoolCoursework,
   sidebarFooter,
 }: {
+  schoolCoursework?: ReactNode;
   /** Optional entries that may arrive late; rendered last so nothing above moves. */
   sidebarFooter?: ReactNode;
 } = {}) {
@@ -66,6 +68,7 @@ export function WorkspaceList({
   const [reading, setReading] = useState(true);
   const [epoch, setEpoch] = useState(0);
   const [action, setAction] = useState<'join' | 'create' | null>(null);
+  const [nativeEntryExpanded, setNativeEntryExpanded] = useState(false);
   const [query, setQuery] = useState(() => (params.get('q') ?? '').slice(0, 120));
   const [filter, setFilter] = useState(() => courseDirectoryFilter(params.get('courses')));
   const [taskFilter, setTaskFilter] = useState(() => studyAgendaFilter(params.get('task')));
@@ -195,6 +198,11 @@ export function WorkspaceList({
     clearSearch();
     changeFilter('all');
   };
+  const schoolOnly = Boolean(schoolCoursework) && items?.length === 0 && !error;
+  const selectCourseAction = (value: 'join' | 'create') => {
+    setNativeEntryExpanded(true);
+    setAction((current) => (current === value ? null : value));
+  };
 
   return (
     <div className={styles.workspace}>
@@ -234,7 +242,10 @@ export function WorkspaceList({
         </div>
       )}
 
-      <div className={styles.homeGrid}>
+      {schoolCoursework ? <div className={styles.schoolCoursework}>{schoolCoursework}</div> : null}
+
+      <div className={`${styles.homeGrid}${schoolOnly ? ` ${styles.schoolOnlyGrid}` : ''}`}>
+        {!schoolOnly && (
         <div className={styles.mainColumn}>
           {items && (
             <StudyAgenda
@@ -246,7 +257,7 @@ export function WorkspaceList({
           )}
           <section className={styles.directory} aria-labelledby="course-directory-title">
             <div className={styles.sectionHeading}>
-              <h2 id="course-directory-title">課程列表</h2>
+              <h2 id="course-directory-title">{schoolCoursework ? 'nuni 課程' : '課程列表'}</h2>
               {items && (
                 <span className={styles.resultCount}>
                   {items.filter((item) => item.state === 'active').length} 門進行中
@@ -410,7 +421,9 @@ export function WorkspaceList({
             ) : null}
           </section>
         </div>
+        )}
         <aside className={styles.sidebar} aria-label="教材搜尋與課程操作">
+          {!schoolOnly && (
           <section className={styles.sidePanel}>
             <div className={styles.sideTitle}>
               <CampusIcon name="library" size={20} />
@@ -424,6 +437,7 @@ export function WorkspaceList({
               查看收藏的教材
             </Link>
           </section>
+          )}
           {items && items.length > 0 && (
             <section className={styles.sidePanel}>
               <div className={styles.sideTitle}>
@@ -433,7 +447,19 @@ export function WorkspaceList({
               <CourseMaterialSearch key={membershipKey} compact context={context} />
             </section>
           )}
-          <section className={styles.sidePanel} id="course-entry">
+          <details
+            className={schoolOnly ? styles.nativeCourseEntry : undefined}
+            open={!schoolOnly || nativeEntryExpanded}
+            onToggle={(event) => {
+              if (schoolOnly) setNativeEntryExpanded(event.currentTarget.open);
+            }}
+          >
+            <summary hidden={!schoolOnly}>加入或建立 nuni 課程</summary>
+          <section
+            className={styles.sidePanel}
+            id="course-entry"
+            onFocusCapture={() => setNativeEntryExpanded(true)}
+          >
             <div className={styles.sideTitle}>
               <CampusIcon name="course" size={21} />
               <h2>加入新的課程</h2>
@@ -444,7 +470,7 @@ export function WorkspaceList({
                 type="button"
                 aria-expanded={action === 'join'}
                 aria-controls="join-course-form"
-                onClick={() => setAction(action === 'join' ? null : 'join')}
+                onClick={() => selectCourseAction('join')}
               >
                 加入課程
               </button>
@@ -453,7 +479,7 @@ export function WorkspaceList({
                 type="button"
                 aria-expanded={action === 'create'}
                 aria-controls="create-course-form"
-                onClick={() => setAction(action === 'create' ? null : 'create')}
+                onClick={() => selectCourseAction('create')}
               >
                 我要開課
               </button>
@@ -508,9 +534,20 @@ export function WorkspaceList({
               </MutationForm>
             </div>
           </section>
+            {schoolOnly && (
+              <Link
+                className={styles.quietLink}
+                href={classroomDirectoryHref(context, 'bookmarks')}
+              >
+                查看收藏的教材
+              </Link>
+            )}
+          </details>
+          {!schoolOnly && (
           <p className={styles.scopeNote}>
             這裡是你在 nuni 加入的課程，與瀏覽中的學校分開管理；校方正式課程與成績仍以學校系統為準。
           </p>
+          )}
           {sidebarFooter}
         </aside>
       </div>

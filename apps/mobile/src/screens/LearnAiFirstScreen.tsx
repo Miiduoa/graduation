@@ -17,6 +17,7 @@ import { loadStudentHome } from '../data/studentHome';
 import type { InboxTask } from '../data/types';
 import { safeNavigate } from '../utils/safeNavigate';
 import { navigateFromInboxTask } from '../services/inboxActions';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
@@ -768,7 +769,7 @@ export default function LearnAiFirstScreen() {
           其他入口
         </Text>
         <View style={s.list}>
-          {isTronClassDataFetchEnabled() && (
+          {isTronClassDataFetchEnabled('student-workspace') && (
             <LearnRow
               first
               title="靜宜玩課雲課程與作業"
@@ -777,7 +778,7 @@ export default function LearnAiFirstScreen() {
             />
           )}
           <LearnRow
-            first={!isTronClassDataFetchEnabled()}
+            first={!isTronClassDataFetchEnabled('student-workspace')}
             title="匯入我的資料"
             onPress={() => safeNavigate(navigation, 'PersonalImport')}
             styles={s}
@@ -793,7 +794,7 @@ export default function LearnAiFirstScreen() {
             styles={s}
           />
         </View>
-        {schoolId ? (
+        {schoolId && !(isTronClassDataFetchEnabled('student-workspace') && isProvidenceSchoolId(schoolId)) ? (
           <View style={s.platform}>
             <Text style={s.platformTitle}>本校教學平台</Text>
             <SchoolLearningLinks key={scope} schoolId={schoolId} />

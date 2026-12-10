@@ -124,6 +124,20 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([null, 'session-a'])('opens the course overview from the primary study entry with platform context %s', (context) => {
+  state.context = context;
+  state.pathname = '/timetable';
+  state.search = 'campus=pu&token=private&q=unrelated';
+  render(<AppHeader />);
+  const study = within(screen.getByRole('navigation', { name: '主要導覽' })).getByRole('link', { name: '課務' });
+  const target = new URL(study.getAttribute('href')!, window.location.origin);
+  expect(target.pathname).toBe('/classroom');
+  expect(target.searchParams.get('campus')).toBe('pu');
+  expect(target.searchParams.has('token')).toBe(false);
+  expect(target.searchParams.has('q')).toBe(false);
+  expect(study.getAttribute('aria-current')).toBe('page');
+});
+
 it.each(['legacy', 'missing matchMedia', 'missing removal'] as const)(
   'mounts and unmounts with %s media support and releases resize listeners',
   (support) => {
@@ -651,8 +665,10 @@ it('gives each global job exactly one entrance in the shell', () => {
   expect(primary).not.toContain('/life');
   expect(primary).not.toContain('/ai-assistant');
 
+  // 校園生活目錄屬於「探索」分頁，由探索頁的「校園服務」進入。
+  expect(all).not.toContain('/life');
   const tools = header.getByRole('navigation', { name: '工作工具' });
-  expect(pathsIn(tools)).toEqual(['/life', '/support']);
+  expect(pathsIn(tools)).toEqual(['/support']);
   fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
   const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
   expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
@@ -668,10 +684,7 @@ it('gives each global job exactly one entrance in the shell', () => {
     </AssistantWorkspaceContext.Provider>,
   );
   expect(pathsIn(screen.getByRole('banner'))).not.toContain('/ai-assistant');
-  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
-    '/life',
-    '/support',
-  ]);
+  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual(['/support']);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
   expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
 });

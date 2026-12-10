@@ -52,6 +52,23 @@ it('uses POST at the fixed TronClass BFF with Platform authorization, without a 
     code: 'INVALID_REQUEST',
   });
 });
+it.each(['platform', 'firebase'] as const)('negotiates group history with an optional HTTP header and reads exams through %s', async (owner) => {
+  const fetchMock = jest.fn(async (_url: string, _init: RequestInit) => ({ ok: true, text: async () => '{}' }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const prepare = { action: 'prepare', courseId: 10, homeworkId: 20, revision };
+  const score = { action: 'exams', courseId: 10, revision };
+  for (const input of [prepare, score]) {
+    if (owner === 'platform') await nuniBffRequest('tronclass', handle, input);
+    else await nativeTronClassFirebaseRequest('school-a', () => true, input);
+  }
+  const [[, first], [, second]] = fetchMock.mock.calls;
+  expect(first.headers).toMatchObject({ 'X-TronClass-Group-History': '1' });
+  // Older servers validate the exact request body and can ignore the header.
+  expect(JSON.parse(String(first.body))).toEqual(prepare);
+  expect(JSON.parse(String(second.body))).toEqual(score);
+  expect(second.headers).not.toHaveProperty('X-TronClass-Group-History');
+});
+
 it.each([
   {
     name: 'Platform',
@@ -103,6 +120,64 @@ it.each(['connect', 'disconnect', 'submit', 'cancel-preparation'])(
     expect(fetchMock.mock.calls.length + mockExpoFetch.mock.calls.length).toBe(1);
   },
 );
+
+it.each(['platform', 'firebase'] as const)('recovers the scoped operation through the real %s read transport with bounded retry', async owner => {
+  const input = { action: 'recover-operation', courseId: 10, homeworkId: 20, revision, hint: operationId };
+  const result = { source: 'tronclass', schoolId: 'pu', courseId: 10, homeworkId: 20, revision, operationId };
+  const fetchMock = jest.fn()
+    .mockRejectedValueOnce(new TypeError('waking'))
+    .mockResolvedValue({ ok: true, text: async () => JSON.stringify(result) });
+  global.fetch = fetchMock;
+  const read = (signal?: AbortSignal) => owner === 'platform'
+    ? nuniBffRequest('tronclass', handle, input, signal)
+    : nativeTronClassFirebaseRequest('school-a', () => true, input, signal);
+  await expect(read()).resolves.toEqual(result);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const call of fetchMock.mock.calls) {
+    expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+      method: 'POST', redirect: 'error', cache: 'no-store', body: JSON.stringify(input),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+        Authorization: owner === 'platform' ? `Platform ${handle}` : 'Bearer fresh-token' },
+    })]);
+  }
+  const controller = new AbortController();
+  controller.abort();
+  await expect(read(controller.signal)).rejects.toMatchObject({
+    code: owner === 'platform' ? 'REQUEST_CANCELLED' : 'SESSION_CHANGED',
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
+
+it.each(['platform', 'firebase'] as const)('reads course grades through the real %s transport without sending school identity selectors', async owner => {
+  const input = { action: 'course-grades', courseId: 10, revision };
+  const result = { source: 'tronclass', schoolId: 'pu', courseId: 10, revision,
+    fetchedAt: '2026-11-18T10:00:00.000Z', totalScore: { state: 'published', score: 0 },
+    rawScore: { state: 'unpublished', score: null } };
+  const fetchMock = jest.fn()
+    .mockRejectedValueOnce(new TypeError('waking'))
+    .mockResolvedValue({ ok: true, text: async () => JSON.stringify(result) });
+  global.fetch = fetchMock;
+  const read = (signal?: AbortSignal) => owner === 'platform'
+    ? nuniBffRequest('tronclass', handle, input, signal)
+    : nativeTronClassFirebaseRequest('school-a', () => true, input, signal);
+  await expect(read()).resolves.toEqual(result);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const call of fetchMock.mock.calls) {
+    expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+      method: 'POST', redirect: 'error', cache: 'no-store', body: JSON.stringify(input),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+        Authorization: owner === 'platform' ? `Platform ${handle}` : 'Bearer fresh-token' },
+    })]);
+  }
+  const controller = new AbortController();
+  controller.abort();
+  await expect(read(controller.signal)).rejects.toMatchObject({
+    code: owner === 'platform' ? 'REQUEST_CANCELLED' : 'SESSION_CHANGED',
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
 
 const credentialInput = {
   action: 'connect',

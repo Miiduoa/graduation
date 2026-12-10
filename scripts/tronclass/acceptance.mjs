@@ -356,6 +356,9 @@ function publicResult(value, operationId) {
       confirmedAt: confirmation.confirmedAt,
       sourceRecordedAt: confirmation.sourceRecordedAt,
     },
+    ...(value.releaseProof && /^[a-f0-9]{64}$/.test(value.releaseProof.documentId) &&
+      /^[a-f0-9]{64}$/.test(value.releaseProof.signature)
+      ? { releaseProof: { documentId: value.releaseProof.documentId, signature: value.releaseProof.signature } } : {}),
     contractVerified: false,
   };
 }

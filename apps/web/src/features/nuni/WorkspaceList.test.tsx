@@ -497,3 +497,50 @@ it('retains both form drafts across toggles and normalizes only the submitted in
   );
   expect((screen.getByLabelText('課程名稱') as HTMLInputElement).value).toBe('尚未建立的專題');
 });
+
+it('keeps native join and bookmarks available beneath a school course entry without showing an empty agenda', async () => {
+  state.request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [] };
+    if (path === 'class-workspaces/join') return memberships[0];
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  render(<WorkspaceList schoolCoursework={<a href="/tronclass?campus=pu">我的校方課程</a>} />);
+  const disclosure = await screen.findByText('加入或建立 nuni 課程');
+  expect(disclosure.closest('details')?.open).toBe(false);
+  expect(screen.queryByRole('region', { name: '課業待辦測試' })).toBeNull();
+  expect(screen.queryByText('先加入你的第一門課')).toBeNull();
+  fireEvent.click(disclosure);
+  fireEvent.click(screen.getByRole('button', { name: '加入課程' }));
+  fireEvent.change(screen.getByLabelText('邀請碼'), { target: { value: 'ABCDEF' } });
+  fireEvent.click(screen.getByRole('button', { name: '確認加入' }));
+  await waitFor(() => expect(state.push).toHaveBeenCalled());
+  expect(state.request).toHaveBeenCalledWith(
+    'class-workspaces/join', 'session-a',
+    expect.objectContaining({ code: 'ABCDEF', idempotencyKey: expect.any(String) }),
+  );
+  expect(screen.getByRole('link', { name: '查看收藏的教材' }).getAttribute('href')).toBe('/classroom/material-bookmarks');
+});
+
+it.each([
+  { action: '加入課程', field: '邀請碼', draft: 'ABCDEF' },
+  { action: '我要開課', field: '課程名稱', draft: '尚未建立的專題' },
+])('keeps the active $field draft and focus when the native course list resolves empty', async ({ action, field, draft }) => {
+  let finish!: (value: { workspaces: NuniWorkspace[] }) => void;
+  state.request.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  render(<WorkspaceList schoolCoursework={<a href="/tronclass?campus=pu">我的校方課程</a>} />);
+  await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: action }));
+  const input = screen.getByLabelText(field) as HTMLInputElement;
+  const form = input.closest('form');
+  fireEvent.change(input, { target: { value: draft } });
+  input.focus();
+
+  await act(async () => finish({ workspaces: [] }));
+
+  expect(screen.getByLabelText(field)).toBe(input);
+  expect(input.closest('form')).toBe(form);
+  expect(input.value).toBe(draft);
+  expect(document.activeElement).toBe(input);
+  expect(input.closest('details')?.open).toBe(true);
+  expect(screen.queryByText('先加入你的第一門課')).toBeNull();
+});

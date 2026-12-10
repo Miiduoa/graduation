@@ -654,14 +654,20 @@ function AccountMembershipEntry({
 }
 
 function TronClassEntry({ context }: { context: string }) {
-  const [visible, setVisible] = useState(false);
+  const [state, setState] = useState<'checking' | 'hidden' | 'connected' | 'disconnected' | 'unknown'>('checking');
   useEffect(() => {
     const controller = new AbortController();
     void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
-      () => { if (!controller.signal.aborted) setVisible(true); },
+      (connection) => {
+        if (!controller.signal.aborted) setState(connection.connected ? 'connected' : 'disconnected');
+      },
       (reason: unknown) => {
         if (controller.signal.aborted) return;
-        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
+        setState(
+          reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_DISABLED'
+            ? 'hidden'
+            : 'unknown',
+        );
       },
     );
     return () => controller.abort();
@@ -669,15 +675,17 @@ function TronClassEntry({ context }: { context: string }) {
 
   // Rendered last in the course list's side column, so its late arrival
   // never moves the courses or the panels above it.
-  if (!visible) return null;
+  if (state === 'hidden' || state === 'checking') return null;
   return (
     <section className={studyStyles.sidePanel}>
       <div className={studyStyles.sideTitle}>
         <CampusIcon name="course" size={20} />
         <h2>連接靜宜大學的玩課雲課程</h2>
       </div>
-      <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass">
-        連接 TronClass <span aria-hidden="true">→</span>
+      <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass?campus=pu">
+        {state === 'connected' ? '開啟玩課雲課務' : '連接 TronClass'}
+        {' '}
+        <span aria-hidden="true">→</span>
       </Link>
     </section>
   );

@@ -5,10 +5,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AcademicConnectionError, loadAcademicRecords } from '@/lib/academicClient';
 import { formatSemester } from '@/lib/academicRecords';
 import {
-  reconcileSchoolCourses, schoolCourseHref,
+  reconcileSchoolCourses,
   type CourseMatchState, type SchoolCourseComparison,
 } from '@/lib/schoolCourseReconciliation';
 import type { SchoolLmsSnapshot } from '@/lib/tronClassCourses';
+import { SchoolCourseLink } from './SchoolCourseLink';
 import styles from './schoolCourseReconciliation.module.css';
 
 type Props = {
@@ -156,7 +157,7 @@ function ReconciliationWorkspace({ uid, schoolId, lms, returnUrl, canReconnect }
               {row.scheduleIncomplete ? <p className={styles.source}>上課時間尚未完整辨識；以上保留原始內容，不據此推算空堂。</p> : null}
               <footer className={styles.rowFooter}>
                 <span>{MATCH_LABELS[row.match]}</span>
-                {row.lms ? <a href={row.lms.href} target="_blank" rel="noopener noreferrer" aria-label={`前往 ${row.name} 的對應課堂`}>開啟 WOW Class 課堂 ↗</a> : null}
+                {row.lms && lms ? <SchoolCourseLink id={row.lms.id} name={row.name} status={lms.status} /> : null}
               </footer>
             </li>)}
           </ul>
@@ -167,7 +168,8 @@ function ReconciliationWorkspace({ uid, schoolId, lms, returnUrl, canReconnect }
           <summary>另有 {comparison.unmatchedLms.length} 門 WOW Class 課堂未建立唯一對應</summary>
           <p className={styles.source}>可能屬於其他學期、其他班別或非正式選課課堂，不把它們加入校方學分小計。</p>
           <ul>{comparison.unmatchedLms.slice(0, lmsLimit).map((course) => <li key={course.id}>
-            <a href={schoolCourseHref(course.id)} target="_blank" rel="noopener noreferrer">{course.name} ↗</a>
+            <span>{course.name}</span>
+            {lms && <SchoolCourseLink id={course.id} name={course.name} status={lms.status} />}
             <span>{course.code || '課號未提供'} · {formatSemester(course.semester)}</span>
           </li>)}</ul>
           {comparison.unmatchedLms.length > lmsLimit ? <button type="button" className="btn" onClick={() => setLmsLimit((value) => value + PAGE_SIZE)}>顯示更多未對應課堂</button> : null}

@@ -444,7 +444,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 aria-current={activeSection === destination.id ? 'page' : undefined}
                 title={
                   destination.id === 'study'
-                    ? '課務：課表、課程與作業、成績'
+                    ? '課務：課程、作業與課表'
                     : destination.id === 'life'
                       ? '探索：發現 nuni 的用法與校園服務'
                       : undefined
@@ -457,11 +457,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             ))}
           </nav>
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-            <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
-              <CampusIcon name="map" size={18} />
-              <span>校園生活</span>
-              <NavigationLinkFeedback label="校園生活" />
-            </Link>
+            {/* 校園生活目錄由「探索」頁的「校園服務」進入，外框不再放第二個入口。 */}
             <Link
               href={href('/support')}
               aria-current={pathname === '/support' ? 'page' : undefined}

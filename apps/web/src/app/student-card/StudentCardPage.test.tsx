@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
     department: '資訊管理學系',
     schoolId: 'pu',
     role: 'student',
+    status: 'active',
+    accountDeletionInProgress: false,
   },
   read: vi.fn(),
   qr: vi.fn(),
@@ -28,6 +30,12 @@ const state = vi.hoisted(() => ({
     error: '',
   },
   demoRequest: vi.fn(),
+  signIn: { studentId: true, loading: false, error: false, retry: vi.fn() },
+  studentLoginEnabled: true,
+}));
+vi.mock('@/lib/signInOptions', () => ({ useSignInOptions: () => state.signIn }));
+vi.mock('@campus/shared/src/puEcampusDataPolicy', () => ({
+  isPuEcampusDataFetchEnabled: () => state.studentLoginEnabled,
 }));
 vi.mock('@/features/nuni/Session', () => ({
   useOptionalNuniSession: () => state.platform,
@@ -72,6 +80,12 @@ beforeEach(() => {
   state.user.uid = 'alice';
   state.profile.schoolId = 'pu';
   state.profile.role = 'student';
+  state.profile.status = 'active';
+  state.profile.accountDeletionInProgress = false;
+  state.signIn.studentId = true;
+  state.signIn.loading = false;
+  state.signIn.error = false;
+  state.studentLoginEnabled = true;
   state.platform.session = null;
   state.platform.loading = false;
   state.platform.pendingLogout = false;
@@ -197,12 +211,161 @@ it('keeps unsupported identity out of a QR and provides the official destination
   fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
   expect(await screen.findByRole('alert')).toHaveProperty(
     'textContent',
-    '這個帳號目前沒有可核對的校園學號，請使用校方證件。',
+    '目前未通過學校登入資料或成員資格核對。重新驗證時會再次確認使用資格。',
   );
   expect(state.qr).not.toHaveBeenCalled();
   expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
     'dorac.pu.edu.tw',
   );
+});
+
+it.each([401, 403])('offers scoped school revalidation after HTTP %s without issuing a QR', async (status) => {
+  state.schoolId = 'thu';
+  state.profile.schoolId = 'thu';
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: status === 401 ? 'SIGN_IN_REQUIRED' : 'SCHOOL_SIGN_IN_REQUIRED' }, { status }));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  const dialog = screen.getByRole('dialog');
+  const link = await within(dialog).findByRole('link', {
+    name: status === 401 ? '重新登入學校帳號' : '重新驗證學校帳號',
+  });
+  const destination = new URL(link.getAttribute('href')!, 'https://campus.local');
+  expect(destination.pathname).toBe('/login');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({
+    reconnect: 'school', returnUrl: '/student-card?campus=thu', campus: 'thu',
+  });
+  expect(within(dialog).getByRole('link', { name: '查看帳號設定' }).getAttribute('href')).toContain('campus=thu');
+  expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務' }).getAttribute('href')).toContain('page.line.me');
+  expect(state.qr).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each(['auth/user-token-expired', 'auth/invalid-user-token', 'auth/requires-recent-login'])(
+  'recovers an expired school session before requesting a card: %s', async (code) => {
+    state.user.getIdToken.mockRejectedValueOnce(Object.assign(new Error('expired'), { code }));
+    render(<StudentCardPage />);
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+    expect(await screen.findByRole('link', { name: '重新登入學校帳號' })).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(state.qr).not.toHaveBeenCalled();
+  },
+);
+
+it('does not offer sign-in as a way to reactivate a disabled Firebase account', async () => {
+  state.user.getIdToken.mockRejectedValueOnce(Object.assign(new Error('disabled'), { code: 'auth/user-disabled' }));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', '這個帳號已停用，請到帳號設定確認使用狀態。');
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByRole('link', { name: '查看帳號設定' })).toBeTruthy();
+  expect(within(dialog).queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(state.qr).not.toHaveBeenCalled();
+});
+
+it.each(['disabled', 'suspended', 'inactive', 'deleted', 'deleting'])(
+  'keeps the card unavailable for the known account state %s', async (status) => {
+    state.profile.status = status;
+    state.profile.accountDeletionInProgress = status === 'deleting';
+    render(<StudentCardPage />);
+    await screen.findByRole('heading', { name: '此帳號暫停學號核對' });
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByRole('button', { name: '取得驗證碼' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['closed', 'student-paused'])(
+  'keeps the official destination inside the recovery dialog when school verification is %s', async (availability) => {
+    state.signIn.studentId = availability !== 'closed';
+    state.studentLoginEnabled = availability !== 'student-paused';
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'SCHOOL_SIGN_IN_REQUIRED' }, { status: 403 }));
+    render(<StudentCardPage />);
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+    await screen.findByRole('alert');
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。')).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+    expect(within(dialog).queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
+  },
+);
+
+it('lets a failed availability lookup retry without treating the school service as closed', async () => {
+  state.signIn.error = true;
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'SIGN_IN_REQUIRED' }, { status: 401 }));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重新確認驗證方式' }));
+  expect(state.signIn.retry).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('link', { name: '重新登入學校帳號' })).toBeNull();
+  expect(screen.queryByText('目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。')).toBeNull();
+});
+
+it('waits for school availability before showing a recovery sign-in action', async () => {
+  state.signIn.loading = true;
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'SIGN_IN_REQUIRED' }, { status: 401 }));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  expect(await screen.findByText('正在確認學校驗證方式…')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '重新登入學校帳號' })).toBeNull();
+});
+
+it.each([429, 503])('keeps HTTP %s failures distinct from identity recovery', async (status) => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'TRY_LATER' }, { status }));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('link', { name: /重新登入學校帳號|重新驗證學校帳號/ })).toBeNull();
+  expect(state.qr).not.toHaveBeenCalled();
+});
+
+it('keeps recovery available after the code display window passes', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'SCHOOL_SIGN_IN_REQUIRED' }, { status: 403 }));
+  render(<StudentCardPage />);
+  await ready();
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  await act(async () => vi.advanceTimersByTime(1));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTime(60_000));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新驗證學校帳號' })).toBeTruthy();
+  expect(state.qr).not.toHaveBeenCalled();
+});
+
+it.each(['school', 'account'])('ignores a rejected card request after changing %s instead of restoring its recovery actions', async (change) => {
+  let finish!: (value: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const { rerender } = render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  if (change === 'school') state.schoolId = 'thu';
+  else state.user.uid = 'bob';
+  rerender(<StudentCardPage />);
+  await act(async () => finish(Response.json({ error: 'SCHOOL_SIGN_IN_REQUIRED' }, { status: 403 })));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('link', { name: '重新驗證學校帳號' })).toBeNull();
+  expect(state.qr).not.toHaveBeenCalled();
+});
+
+it.each(['closed', 'student-paused'])('does not send visitors into an unavailable student login: %s', (availability) => {
+  state.signedIn = false;
+  state.signIn.studentId = availability !== 'closed';
+  state.studentLoginEnabled = availability !== 'student-paused';
+  render(<StudentCardPage />);
+  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(screen.getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+  expect(state.read).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('does not restore the card after a hidden-tab transition', async () => {

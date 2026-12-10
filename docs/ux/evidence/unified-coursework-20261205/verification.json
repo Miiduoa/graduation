@@ -1,0 +1,318 @@
+{
+  "productHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+  "productTree": "6848f47d803cadbf63efbf5efeb28b78d16be915",
+  "mainBaseline": "0a007c8dff1f25c4a5b56074a0b22b26035871a1",
+  "web": {
+    "files": 133,
+    "counts": {
+      "passed": 15169,
+      "skipped": 42
+    },
+    "fullTypecheck": {
+      "node": "22.23.5",
+      "exitCode": 0,
+      "sourceHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b"
+    }
+  },
+  "mobile": {
+    "method": "Latest result per unique test file: 33 files from broad integration, 4 from the final 5-file focused gate, and 1 from the final Node 22 mounted-lifecycle Workspace rerun. Repeated executions are not additive. These gates have separately recorded source snapshots; this does not claim a complete final-head 38-suite rerun.",
+    "uniqueTestFiles": 38,
+    "uniqueTestCases": 1341,
+    "passed": 1341,
+    "failed": 0,
+    "pending": 0,
+    "broadCases": 1339,
+    "focusedCases": 291,
+    "excludedChangedUnitTests": 0,
+    "nativeDeviceFlowsNotExecuted": 4,
+    "latestFileOrigins": {
+      "broad": 33,
+      "focused": 4,
+      "layout": 1
+    },
+    "latestWorkspaceCases": 151
+  },
+  "scraper": {
+    "passed": 205,
+    "failed": 0
+  },
+  "build": {
+    "sourceHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+    "sourceTree": "6848f47d803cadbf63efbf5efeb28b78d16be915",
+    "node": "v22.23.5",
+    "command": "next build; unchanged shared runtime and static assets previously prepared under Node 22.23.5",
+    "exitCode": 0,
+    "durationSeconds": 54.36,
+    "sourceUnchanged": true,
+    "buildId": "pebhXXn-5VjOjTVhhTxTZ"
+  },
+  "browser": {
+    "passed": true,
+    "scenarios": 22,
+    "captures": 97,
+    "pageErrors": [],
+    "sourceHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+    "buildId": "pebhXXn-5VjOjTVhhTxTZ",
+    "directoryLayouts": [
+      {
+        "name": "1440-light-connect",
+        "firstCourse": {
+          "x": 324.1875,
+          "y": 635.734375,
+          "width": 504,
+          "height": 153.375
+        },
+        "navigation": {
+          "x": 14,
+          "y": 94,
+          "width": 202.390625,
+          "height": 228
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        }
+      },
+      {
+        "name": "1440-light-blocked",
+        "firstCourse": {
+          "x": 324.1875,
+          "y": 635.734375,
+          "width": 504,
+          "height": 153.375
+        },
+        "navigation": {
+          "x": 14,
+          "y": 94,
+          "width": 202.390625,
+          "height": 228
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        }
+      },
+      {
+        "name": "1440-light-flow",
+        "firstCourse": {
+          "x": 324.1875,
+          "y": 635.734375,
+          "width": 504,
+          "height": 153.375
+        },
+        "navigation": {
+          "x": 14,
+          "y": 94,
+          "width": 202.390625,
+          "height": 228
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        }
+      },
+      {
+        "name": "1440-dark-connect",
+        "firstCourse": {
+          "x": 324.1875,
+          "y": 635.734375,
+          "width": 504,
+          "height": 153.375
+        },
+        "navigation": {
+          "x": 14,
+          "y": 94,
+          "width": 202.390625,
+          "height": 228
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        }
+      },
+      {
+        "name": "1440-dark-blocked",
+        "firstCourse": {
+          "x": 324.1875,
+          "y": 635.734375,
+          "width": 504,
+          "height": 153.375
+        },
+        "navigation": {
+          "x": 14,
+          "y": 94,
+          "width": 202.390625,
+          "height": 228
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        }
+      },
+      {
+        "name": "1440-dark-flow",
+        "firstCourse": {
+          "x": 324.1875,
+          "y": 635.734375,
+          "width": 504,
+          "height": 153.375
+        },
+        "navigation": {
+          "x": 14,
+          "y": 94,
+          "width": 202.390625,
+          "height": 228
+        },
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        }
+      },
+      {
+        "name": "390-light-connect",
+        "firstCourse": {
+          "x": 37,
+          "y": 527.71875,
+          "width": 316,
+          "height": 168.5625
+        },
+        "navigation": {
+          "x": 0,
+          "y": 780,
+          "width": 390,
+          "height": 64
+        },
+        "viewport": {
+          "width": 390,
+          "height": 844
+        }
+      },
+      {
+        "name": "390-light-blocked",
+        "firstCourse": {
+          "x": 37,
+          "y": 601.71875,
+          "width": 316,
+          "height": 168.5625
+        },
+        "navigation": {
+          "x": 0,
+          "y": 780,
+          "width": 390,
+          "height": 64
+        },
+        "viewport": {
+          "width": 390,
+          "height": 844
+        }
+      },
+      {
+        "name": "390-light-flow",
+        "firstCourse": {
+          "x": 37,
+          "y": 601.71875,
+          "width": 316,
+          "height": 168.5625
+        },
+        "navigation": {
+          "x": 0,
+          "y": 780,
+          "width": 390,
+          "height": 64
+        },
+        "viewport": {
+          "width": 390,
+          "height": 844
+        }
+      },
+      {
+        "name": "390-dark-connect",
+        "firstCourse": {
+          "x": 37,
+          "y": 527.71875,
+          "width": 316,
+          "height": 168.5625
+        },
+        "navigation": {
+          "x": 0,
+          "y": 780,
+          "width": 390,
+          "height": 64
+        },
+        "viewport": {
+          "width": 390,
+          "height": 844
+        }
+      },
+      {
+        "name": "390-dark-blocked",
+        "firstCourse": {
+          "x": 37,
+          "y": 601.71875,
+          "width": 316,
+          "height": 168.5625
+        },
+        "navigation": {
+          "x": 0,
+          "y": 780,
+          "width": 390,
+          "height": 64
+        },
+        "viewport": {
+          "width": 390,
+          "height": 844
+        }
+      },
+      {
+        "name": "390-dark-flow",
+        "firstCourse": {
+          "x": 37,
+          "y": 601.71875,
+          "width": 316,
+          "height": 168.5625
+        },
+        "navigation": {
+          "x": 0,
+          "y": 780,
+          "width": 390,
+          "height": 64
+        },
+        "viewport": {
+          "width": 390,
+          "height": 844
+        }
+      }
+    ]
+  },
+  "emulator": {
+    "checkedAt": "2026-12-05T05:33:29.090Z",
+    "projectId": "demo-campus-one",
+    "fullNext": true,
+    "realAuthEmulator": true,
+    "realFirestoreEmulator": true,
+    "wrongPasswordRejected": true,
+    "invalidTokenRejected": true,
+    "disabledAccountRejected": true,
+    "bindingStatePersisted": true,
+    "accountIsolationVerified": true,
+    "crossOwnerRevisionRejected": true,
+    "staleDisconnectRejected": true,
+    "rejectedDisconnectsDidNotMutateBindings": true,
+    "concurrentDisconnectSingleWinner": true,
+    "refreshedOwnerAfterStaleDisconnect": true,
+    "unauthenticatedDisconnectRejected": true,
+    "disabledOwnerDisconnectRejected": true,
+    "disabledSecondOwnerDisconnectRejected": true,
+    "rejectedAuthWritesDidNotMutateBindings": true,
+    "productionWorkersDisabled": true,
+    "productionStoresAbsent": true,
+    "schoolLoginPerformed": false,
+    "schoolWritesPerformed": false
+  },
+  "notVerified": [
+    "4 Maestro native-device flows",
+    "42 separately gated Firestore/PostgreSQL unit cases in the Web batch",
+    "Live school login/submission/quiz/grading/attendance",
+    "Required remote CI and review; merge/deployment not inferred from local results"
+  ]
+}
