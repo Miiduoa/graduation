@@ -198,7 +198,7 @@ it('offers one compact way in on the signed-out course list and keeps the list a
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
-it('shows the verified school timetable inside an empty classroom before coursework finishes', async () => {
+it('shows verified school courses in the shared directory before coursework finishes', async () => {
   mocks.pathname = '/classroom';
   mocks.courseworkRevision = 'a'.repeat(32);
   mocks.request.mockResolvedValue({ workspaces: [] });
@@ -212,11 +212,12 @@ it('shows the verified school timetable inside an empty classroom before coursew
 
   renderEligiblePuStudentApp();
 
-  const timetable = await screen.findByRole('region', { name: 'TronClass 課表' }, { timeout: 5000 });
-  expect(within(timetable).getByText('資料庫設計')).toBeTruthy();
-  expect(within(timetable).getByText('週二 10:00')).toBeTruthy();
-  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision, undefined);
-  expect(mocks.tronClassSync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision, true, undefined);
+  const course = await screen.findByRole('link', { name: '資料庫設計 週二 10:00' });
+  expect(course.getAttribute('href')).toBe('/classroom/school/101?campus=pu');
+  expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
+  expect(screen.queryByRole('region', { name: 'TronClass 課表' })).toBeNull();
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(mocks.tronClassSync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision);
   expect(screen.getAllByRole('main')).toHaveLength(1);
 });
 

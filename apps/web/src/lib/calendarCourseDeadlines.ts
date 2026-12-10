@@ -7,7 +7,7 @@ import {
   type NuniWorkspace,
 } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { schoolCourseHref } from './schoolCourseRoutes';
 import type { TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   calendarDeadlineDate,
@@ -95,7 +95,7 @@ export function calendarDeadlinesFromTronClassSnapshot(
       courseId: String(item.courseId),
       ...deadline,
       kind: 'assignment',
-      href: tronClassActivityHref(item.courseId, item.id),
+      href: schoolCourseHref(item.courseId, { homeworkId: item.id }),
       source: 'tronclass',
       sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
       submissionStatus: item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown',

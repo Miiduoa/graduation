@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { toCampusRole } from '@campus/shared/src/roles';
@@ -19,14 +19,20 @@ import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import type { SchoolRole } from '@/lib/schoolRoles';
 import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
+import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { tronClassTodaySource } from '@/lib/tronClassTodaySnapshot';
 
-export type ActiveSource = 'nuni' | 'school';
+export type ActiveSource = 'nuni' | 'school' | 'tronclass';
+type StoredSource = Exclude<ActiveSource, 'tronclass'>;
 
 export interface SourceState {
   data?: HomeData;
   error: string | null;
   loading: boolean;
   updatedAt: Date | null;
+  requiresConnection?: boolean;
+  /** Verified school binding used to retire any animated rows at an identity boundary. */
+  revision?: string;
 }
 
 export interface ActiveSession {
@@ -94,8 +100,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
         ? `school:${uid}`
         : null;
 
-  const activeSources = useMemo<ActiveSource[]>(() => {
-    const list: ActiveSource[] = [];
+  const directSources = useMemo<StoredSource[]>(() => {
+    const list: StoredSource[] = [];
     if (context && accountId) list.push('nuni');
     if (uid) list.push('school');
     return list;
@@ -114,6 +120,22 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
 
   const refreshSession = nuni.refresh;
   const logoutSession = nuni.logout;
+  const hasSchoolCoursework = Boolean(context && accountId && schoolCourseworkCampusId && !nuni.error);
+  const activeSources = useMemo<ActiveSource[]>(() => hasSchoolCoursework
+    ? [...directSources, 'tronclass'] : directSources, [directSources, hasSchoolCoursework]);
+  const schoolCoursework = useTronClassCoursework({
+    session: hasSchoolCoursework && !sessionLoading && !blocked ? { accountId: accountId!, context: context! } : null,
+    schoolId: schoolCourseworkCampusId,
+    paused: sessionLoading || blocked || Boolean(nuni.error),
+    loginRevision: nuni.session?.courseworkRevision,
+    onSessionInvalidated: refreshSession,
+  });
+  const courseworkRef = useRef(schoolCoursework);
+  useLayoutEffect(() => { courseworkRef.current = schoolCoursework; });
+  const refreshCoursework = useCallback(async () => {
+    const current = courseworkRef.current;
+    await current.load(current.view.phase === 'ready');
+  }, []);
 
   const session = useMemo<ActiveSession>(
     () => ({
@@ -164,17 +186,17 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
 
   const [store, setStore] = useState<{
     ownerKey: string | null;
-    rows: Partial<Record<ActiveSource, SourceState>>;
+    rows: Partial<Record<StoredSource, SourceState>>;
   }>({ ownerKey: null, rows: {} });
 
   const [now, setNow] = useState<Date | null>(null);
   const [clockMs] = useState(() => Date.now());
   const generationRef = useRef(0);
-  const attemptsRef = useRef<Record<ActiveSource, number>>({ nuni: 0, school: 0 });
-  const inFlightRef = useRef<Partial<Record<ActiveSource, number>>>({});
+  const attemptsRef = useRef<Record<StoredSource, number>>({ nuni: 0, school: 0 });
+  const inFlightRef = useRef<Partial<Record<StoredSource, number>>>({});
 
   const readSource = useCallback(
-    async (source: ActiveSource, requestId: number) => {
+    async (source: StoredSource, requestId: number) => {
       if (!ownerKey || sessionLoading || blocked) return;
       if (inFlightRef.current[source] === requestId) return;
 
@@ -269,26 +291,30 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     [ownerKey, sessionLoading, blocked, context, accountId, uid, refreshSession],
   );
 
-  const refresh = useCallback(async () => {
+  const refreshDirectSources = useCallback(async () => {
     const requestId = generationRef.current;
     if (!ownerKey || sessionLoading || blocked) {
       setStore({ ownerKey: null, rows: {} });
       return;
     }
-    await Promise.all(activeSources.map((source) => readSource(source, requestId)));
-  }, [ownerKey, sessionLoading, blocked, activeSources, readSource]);
+    await Promise.all(directSources.map((source) => readSource(source, requestId)));
+  }, [ownerKey, sessionLoading, blocked, directSources, readSource]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshDirectSources(), ...(hasSchoolCoursework ? [refreshCoursework()] : [])]);
+  }, [refreshDirectSources, hasSchoolCoursework, refreshCoursework]);
 
   useEffect(() => {
     generationRef.current += 1;
-    void refresh();
+    void refreshDirectSources();
     return () => {
       generationRef.current += 1;
     };
-  }, [refresh]);
+  }, [refreshDirectSources]);
 
   useEffect(() => {
     const onShow = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState === 'visible') void refreshDirectSources();
     };
     window.addEventListener('pageshow', onShow);
     document.addEventListener('visibilitychange', onShow);
@@ -296,7 +322,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       window.removeEventListener('pageshow', onShow);
       document.removeEventListener('visibilitychange', onShow);
     };
-  }, [refresh]);
+  }, [refreshDirectSources]);
 
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -305,10 +331,13 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     return () => clearInterval(timer);
   }, []);
 
-  const sourceRows = useMemo(
-    () => (!sessionLoading && !blocked && store.ownerKey === ownerKey ? store.rows : {}),
-    [sessionLoading, blocked, store, ownerKey],
-  );
+  const sourceRows = useMemo<Partial<Record<ActiveSource, SourceState>>>(() => {
+    if (sessionLoading || blocked) return {};
+    const rows: Partial<Record<ActiveSource, SourceState>> = store.ownerKey === ownerKey ? { ...store.rows } : {};
+    const coursework = hasSchoolCoursework ? tronClassTodaySource(schoolCoursework.view, now?.getTime() ?? clockMs) : null;
+    if (coursework) rows.tronclass = coursework;
+    return rows;
+  }, [sessionLoading, blocked, store, ownerKey, hasSchoolCoursework, schoolCoursework.view, now, clockMs]);
 
   const mergedHomeData = useMemo<HomeData | null>(() => {
     const books = Object.values(sourceRows).flatMap((row) => (row?.data ? [row.data] : []));
@@ -346,13 +375,16 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   }, [activeSources, sourceRows, now, clockMs]);
 
   const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
-  const loading = Object.values(sourceRows).some((row) => row?.loading);
+  const loading = activeSources.some(source => !sourceRows[source] || sourceRows[source]?.loading);
   const failed = Object.values(sourceRows).some((row) => Boolean(row?.error));
   const error = failed ? '部分課程資料尚未讀到，請重試。' : '';
   const updatedAt = Object.values(sourceRows).find((row) => row?.updatedAt)?.updatedAt ?? null;
   const busy = sessionLoading || (Boolean(ownerKey) && !mergedHomeData && !error);
   const courseDataResolved =
-    activeSources.length > 0 && activeSources.every((source) => Boolean(sourceRows[source]?.updatedAt));
+    activeSources.length > 0 && activeSources.every((source) => {
+      const row = sourceRows[source];
+      return Boolean(row?.updatedAt) && !row?.error && !row?.data?.tasksError;
+    });
   const lmsUnconnected =
     session.signedIn &&
     Boolean(mergedHomeData) &&
@@ -363,9 +395,10 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
 
   const retrySource = useCallback(
     (source: ActiveSource) => {
-      void readSource(source, generationRef.current);
+      if (source === 'tronclass') void refreshCoursework();
+      else void readSource(source, generationRef.current);
     },
-    [readSource],
+    [readSource, refreshCoursework],
   );
 
   const retryIncompleteSources = useCallback(() => {
@@ -373,10 +406,11 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     for (const source of activeSources) {
       const row = sourceRows[source];
       if (!row?.loading && (row?.error || row?.data?.tasksError)) {
-        void readSource(source, requestId);
+        if (source === 'tronclass') void refreshCoursework();
+        else void readSource(source, requestId);
       }
     }
-  }, [activeSources, sourceRows, readSource]);
+  }, [activeSources, sourceRows, readSource, refreshCoursework]);
 
   return {
     session,

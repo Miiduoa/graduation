@@ -1482,7 +1482,7 @@ function PersonalCalendarWorkspace({
           undated={tronClassUndated} />}
         {isProvidenceSchoolId(scope.schoolId) && !nuniAccountId && user?.uid && (
           <p className={styles.note}>此頁目前顯示校園 LMS／匯入的期限；玩課雲期限需以 nuni 帳號連接後讀取。{' '}
-            <Link href="/tronclass?campus=pu">前往玩課雲課程</Link>
+            <Link href="/classroom?campus=pu">查看課程</Link>
           </p>
         )}
         {!signedIn && !authLoading && !nuniLoading ? (
@@ -1526,10 +1526,10 @@ function PersonalCalendarWorkspace({
                   {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
                     ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
-                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
+                <Link className="btn primary" href={item.href}
+                  aria-label={item.source === 'tronclass' ? `查看作業：${item.title}` : undefined}>
                   {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
-                </Link>}
+                </Link>
               </li>
             ))}
           </ul>

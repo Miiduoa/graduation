@@ -369,11 +369,15 @@
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 24px;
   border-bottom: 1px solid var(--border);
   margin-top: 26px;
 }
-.tabs button {
+.tabs button,
+.tabs a {
+  display: inline-flex;
+  align-items: center;
   background: transparent;
   font: inherit;
   color: var(--muted);
@@ -382,8 +386,10 @@
   padding: 12px 4px;
   min-height: 48px;
   cursor: pointer;
+  text-decoration: none;
 }
-.tabs button.tabActive {
+.tabs button.tabActive,
+.tabs a.tabActive {
   color: var(--text);
   font-weight: 600;
   border-bottom-color: var(--brand);

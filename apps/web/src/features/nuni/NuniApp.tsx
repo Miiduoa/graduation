@@ -26,7 +26,7 @@ import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
-import { TronClassWorkspaceContent } from '@/features/tronclass/TronClassWorkspace';
+import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { StudentSignIn } from '@/components/NuniSignIn';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
@@ -733,11 +733,13 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      <WorkspaceList
-        key={session.context}
-        schoolCoursework={campusCoursework ? <TronClassWorkspaceContent googleManagementEnabled={googleLinkEnabled} /> : null}
-        sidebarFooter={campusCoursework ? null : <TronClassEntry key={session.context} context={session.context} />}
-      />
+      campusCoursework ? (
+        <UnifiedWorkspaceList key={`${session.platformAccountId}:${session.context}`} session={session}
+          paused={loading || !!error || pendingLogout} refreshSession={refresh} />
+      ) : (
+        <WorkspaceList key={session.context}
+          sidebarFooter={<TronClassEntry key={session.context} context={session.context} />} />
+      )
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;
   else if (/^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(pathname))

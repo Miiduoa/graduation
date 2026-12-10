@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
@@ -34,7 +34,7 @@ function ScopedCoursework({ accountId, context, loginRevision, onSessionInvalida
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
         <h2>靜宜玩課雲待辦</h2>
-        <Link className={styles.link} href={workspaceHref}>前往玩課雲課程</Link>
+        <Link className={styles.link} href="/classroom?campus=pu">查看課程</Link>
       </div>
       <div aria-live="polite" aria-atomic="true">
         {view.connection && <p className={styles.meta}>已連接：{view.connection.userName || view.connection.account}
@@ -112,15 +112,15 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
   return <div className={styles.group}>
     <h3>{title} <span>{items.length}</span></h3>
     {items.length > 0 && <ul className={styles.list}>{visible.map(item => <li key={`${item.courseId}:${item.id}`}>
-      <a className={styles.row} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`查看原作業：${item.title}`}>
+      <Link className={styles.row} href={schoolCourseHref(item.courseId, { homeworkId: item.id })}
+        aria-label={`查看作業：${item.title}`}>
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>{item.courseName}</span>
         <span className={styles.meta}>{item.deadline
           ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
           : item.deadlineLabel || '截止時間待確認'}</span>
-        <span className={styles.link}>查看原作業 ↗</span>
-      </a>
+        <span className={styles.link}>查看作業</span>
+      </Link>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

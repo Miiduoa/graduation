@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { PersonalCalendar } from './PersonalCalendar';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -73,7 +73,7 @@ function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot
 }
 async function readSchool() {
   fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
-  return screen.findByRole('link', { name: '查看原作業：校方報告' });
+  return screen.findByRole('link', { name: '查看作業：校方報告' });
 }
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -109,9 +109,9 @@ it('requires an explicit school read and never treats an unread school source as
   expect(state.sync).not.toHaveBeenCalled();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   const link = await readSchool();
-  expect(link.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
-  expect(link.getAttribute('target')).toBe('_blank');
-  expect(link.getAttribute('rel')).toContain('noopener');
+  expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51 }));
+  expect(link.getAttribute('target')).toBeNull();
+  expect(link.getAttribute('href')).not.toContain('tronclass.pu.edu.tw');
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
   expect(screen.getByText('尚未繳交')).toBeTruthy();
   expect(screen.getByText('已繳交')).toBeTruthy();
@@ -126,10 +126,10 @@ it('requires an explicit school read and never treats an unread school source as
 it('restores the same homework read on home after checking the calendar binding without another sync', async () => {
   const home = render(<TodaySchoolCoursework session={{ accountId: state.accountId, context: state.context }} schoolId="pu" />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
   home.unmount();
   render(<PersonalCalendar />);
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
   expect(state.status).toHaveBeenCalledTimes(3);
   expect(state.sync).toHaveBeenCalledTimes(1);
   expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
@@ -144,9 +144,9 @@ it('filters school deadlines with the selected month and day while keeping match
   await readSchool();
   expect(within(screen.getByTestId('calendar-due-list')).getAllByRole('listitem')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: '2026-12-03' }));
-  expect(screen.queryByRole('link', { name: '查看原作業：校方報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：校方報告' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '2026-12-04' }));
-  expect(screen.getByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：校方報告' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看作業' }).getAttribute('href')).toBe(nuniItem.href);
   fireEvent.click(screen.getByRole('button', { name: '下一月' }));
   expect(screen.queryByTestId('calendar-due-list')).toBeNull();
@@ -201,7 +201,7 @@ it.each(['account', 'context', 'school', 'pause'])(
     expect(signal.aborted).toBe(true);
     await act(async () => finish(snapshot()));
     expect(screen.queryByText('校方報告')).toBeNull();
-    expect(screen.queryByRole('link', { name: '查看原作業：校方報告' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '查看作業：校方報告' })).toBeNull();
   },
 );
 
@@ -220,7 +220,7 @@ it('keeps the focused personal draft while a school read completes and the sourc
   expect(document.activeElement).toBe(title);
   expect((title as HTMLInputElement).value).toBe('尚未儲存的約定');
   fireEvent.focus(window);
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
   expect(document.activeElement).toBe(title);
   expect((title as HTMLInputElement).value).toBe('尚未儲存的約定');
 });

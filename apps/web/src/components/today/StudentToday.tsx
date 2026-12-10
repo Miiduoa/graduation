@@ -63,10 +63,10 @@ export type TimetableStatus = 'loading' | 'ready' | 'error' | 'empty' | 'unsigne
 
 type Props = {
   platformSession?: ReminderSession;
+  courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
-  schoolCoursework?: ReactNode;
   schoolTimetable?: ReactNode;
   personalization?: ReactNode;
   /** Only passed once the signed-in account's current campus data is fully confirmed. */
@@ -103,10 +103,10 @@ type Props = {
 
 type BoundProps = {
   platformSession?: ReminderSession;
+  courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
-  schoolCoursework?: ReactNode;
   schoolTimetable?: ReactNode;
   now: Date | null;
   updatedAt?: Date | null;
@@ -196,7 +196,6 @@ export function StudentToday(props: Props) {
             todosError={props.todosError}
             timetableStatus={props.timetableStatus}
             lmsUnconnected={props.lmsUnconnected}
-            separateSchoolCoursework={!!props.schoolCoursework}
             weekHref={props.weekHref}
             classroomHref={campusServiceHref('/classroom', returnSearch)}
           />
@@ -229,7 +228,7 @@ export function StudentToday(props: Props) {
   );
   const work = (
     <TodoList
-      key={'todos:' + (props.scopeKey ?? '')}
+      key={JSON.stringify(['todos', props.scopeKey, props.courseworkScopeKey])}
       todos={todos}
       hiddenKey={hero && heroFocus?.kind === 'todo' ? heroFocus.key : undefined}
       error={props.todosError}
@@ -238,7 +237,6 @@ export function StudentToday(props: Props) {
       now={now}
       onRetry={props.onRetryTodos}
       campusSearch={returnSearch}
-      separateSchoolCoursework={!!props.schoolCoursework}
       showSource={showSource}
     />
   );
@@ -338,7 +336,6 @@ export function StudentToday(props: Props) {
           </div>
         </div>
       ) : null}
-      {props.schoolCoursework}
       {!props.skeleton && showPlanner && !props.unsigned && (
         <TodayUnreadNotifications unsigned={false} />
       )}
@@ -416,7 +413,6 @@ function TodayStatus({
   todosError,
   timetableStatus,
   lmsUnconnected,
-  separateSchoolCoursework,
   weekHref,
   classroomHref,
 }: {
@@ -424,14 +420,13 @@ function TodayStatus({
   todosError: string;
   timetableStatus: TimetableStatus;
   lmsUnconnected: boolean;
-  separateSchoolCoursework: boolean;
   weekHref: string;
   classroomHref: string;
 }) {
-  if (finished) return <p>{TODAY_COPY.allClassesDone}</p>;
   if (todosError || timetableStatus === 'error') {
     return <p>部分資料還沒讀到，暫時無法確認下一件事。</p>;
   }
+  if (finished) return <p>{TODAY_COPY.allClassesDone}</p>;
   if (timetableStatus === 'loading') {
     return <p role="status">正在確認今天的課表…</p>;
   }
@@ -445,17 +440,13 @@ function TodayStatus({
     return (
       <>
         <p>今天沒有排課。</p>
-        {separateSchoolCoursework ? null : <Link href={classroomHref}>查看我的課程</Link>}
+        <Link href={classroomHref}>查看我的課程</Link>
       </>
     );
   }
   return (
     <>
-      <p>
-        {separateSchoolCoursework
-          ? '目前已讀取的課表與 nuni 課程中，沒有今天的排課或待交作業。'
-          : '目前已讀取的課表與課程中，沒有今天的排課或待交作業。'}
-      </p>
+      <p>目前已讀取的課表與課程中，沒有今天的排課或待交作業。</p>
       <Link href={weekHref}>{TODAY_COPY.viewWeek}</Link>
     </>
   );
@@ -556,7 +547,6 @@ function TodoList({
   now,
   onRetry,
   campusSearch,
-  separateSchoolCoursework,
   showSource,
 }: {
   todos: TodayWorkItem[];
@@ -568,7 +558,6 @@ function TodoList({
   now: Date;
   onRetry: () => void;
   campusSearch: string;
-  separateSchoolCoursework: boolean;
   showSource: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -605,7 +594,7 @@ function TodoList({
     <section className={styles.section} aria-labelledby="today-todo-title" data-testid="today-work">
       <div className={styles.sectionHeading}>
         <h2 id="today-todo-title" className={styles.sectionTitle}>
-          {separateSchoolCoursework ? 'nuni 課程待辦' : TODAY_FLOW_WORK_TITLE}
+          {TODAY_FLOW_WORK_TITLE}
         </h2>
         <Link className={styles.sectionLink} href={campusServiceHref('/calendar', campusSearch)}>
           查看行事曆
@@ -627,16 +616,11 @@ function TodoList({
         </p>
       ) : !error && lmsUnconnected && todos.length === 0 ? (
         <p className={styles.empty}>
-          還沒有 nuni 課程資料。
-          {separateSchoolCoursework ? null : (
-            <Link href={campusServiceHref('/classroom', campusSearch)}>加入課程</Link>
-          )}
+          尚未取得課程資料。
         </p>
       ) : !error && !lmsUnconnected && todos.length === 0 ? (
         <p className={styles.empty}>
-          {separateSchoolCoursework
-            ? '目前 nuni 課程沒有今日或即將到期的作業。'
-            : '目前已讀取的課程中，沒有今日或即將到期的作業。'}
+          目前已讀取的課程中，沒有今日或即將到期的作業。
         </p>
       ) : null}
       {/* Only a complete read can say nothing else is due. */}
@@ -812,10 +796,10 @@ export function StudentTodayPage(props: BoundProps) {
   return (
     <StudentToday
       platformSession={props.platformSession}
+      courseworkScopeKey={props.courseworkScopeKey}
       assistant={props.assistant}
       workspaces={props.workspaces}
       agent={props.agent}
-      schoolCoursework={props.schoolCoursework}
       schoolTimetable={props.schoolTimetable}
       personalization={
         // Home preferences belong to a chosen campus; before that they are noise.

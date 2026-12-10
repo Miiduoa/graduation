@@ -71,46 +71,54 @@ function view(overrides: Partial<ComponentProps<typeof StudentToday>> = {}) {
   return render(todayElement(overrides));
 }
 
-it('keeps school coursework visible while the nuni planner loads and qualifies its empty state', () => {
-  const schoolCoursework = (
-    <section aria-label="校方待辦測試">
-      <button>讀取校方待辦</button>
-    </section>
-  );
-  const result = view({ schoolCoursework, skeleton: true });
-  const school = screen.getByRole('region', { name: '校方待辦測試' });
-  result.rerender(todayElement({ schoolCoursework }));
-  expect(screen.getByRole('region', { name: '校方待辦測試' })).toBe(school);
+it('shows school work once in the same course task flow after loading', () => {
+  const schoolWork = { ...todo({ title: '校方期末報告', href: '/classroom/school/12?campus=pu&homework=51' }), source: 'tronclass' as const };
+  const result = view({ todos: [schoolWork], skeleton: true });
+  result.rerender(todayElement({ todos: [schoolWork] }));
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
-  expect(screen.getByRole('heading', { name: 'nuni 課程待辦' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: TODAY_FLOW_WORK_TITLE })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
   expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe(
     '/calendar?campus=pu',
   );
-  expect(screen.getByText('目前 nuni 課程沒有今日或即將到期的作業。')).toBeTruthy();
-  // The empty day is qualified by its source instead of pointing elsewhere on the page.
-  expect(
-    screen.getByText('目前已讀取的課表與 nuni 課程中，沒有今天的排課或待交作業。'),
-  ).toBeTruthy();
-  expect(screen.queryByText(/請見下方/)).toBeNull();
+  expect(screen.getAllByText('校方期末報告')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toBe(schoolWork.href);
+  expect(screen.queryByRole('heading', { name: 'nuni 課程待辦' })).toBeNull();
 });
 
-it('offers the school source alongside timetable setup without requiring a nuni course first', () => {
+it('shows school tasks without requiring a nuni course or completed timetable setup', () => {
   view({
     timetableStatus: 'empty',
-    lmsUnconnected: true,
+    todos: [{ ...todo({ title: '校方報告' }), source: 'tronclass' }],
     timetableHref: '/timetable?campus=pu&token=private&q=old-search#old-position',
-    schoolCoursework: <button>讀取校方待辦</button>,
   });
-  expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
+  expect(screen.getByText('校方報告')).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe(
     '/calendar?campus=pu',
   );
-  expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe(
-    '/classroom?campus=pu',
-  );
+  expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
   expect(screen.queryByRole('link', { name: '加入課程' })).toBeNull();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+});
+
+it('does not claim the day is complete while school submission states are unresolved', () => {
+  view({ classes: [klass({ startAt: now.getTime() - 120_000, endAt: now.getTime() - 60_000 })],
+    todosError: '部分作業的繳交狀態尚未確認。' });
+  expect(screen.queryByText(TODAY_COPY.allClassesDone)).toBeNull();
+  expect(screen.getByText('部分資料還沒讀到，暫時無法確認下一件事。')).toBeTruthy();
+});
+
+it('drops school rows immediately when the verified binding changes, even with exit animations', () => {
+  Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => [] });
+  try {
+    const schoolWork = { ...todo({ title: '離開帳號的作業' }), source: 'tronclass' as const };
+    const page = view({ courseworkScopeKey: 'binding-a', classes: [klass()], todos: [schoolWork] });
+    expect(screen.getByText('離開帳號的作業')).toBeTruthy();
+    page.rerender(todayElement({ courseworkScopeKey: 'binding-unverified', classes: [klass()], todos: [] }));
+    expect(screen.queryByText('離開帳號的作業')).toBeNull();
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'getAnimations');
+  }
 });
 
 it("ignores a previous visit's saved position when opening Today", () => {
@@ -249,11 +257,6 @@ it('keeps class and school deadlines ahead of notifications and optional tools i
   view({
     classes: [klass()],
     todos: [todo()],
-    schoolCoursework: (
-      <section aria-label="校方作業">
-        <button>查看玩課雲作業</button>
-      </section>
-    ),
     agent: <button type="button">找作業準備時間</button>,
     assistant: <textarea aria-label="詢問助理" />,
     workspaces: (
@@ -265,7 +268,6 @@ it('keeps class and school deadlines ahead of notifications and optional tools i
   const readingOrder = [
     screen.getByRole('textbox', { name: '詢問助理' }),
     screen.getByTestId('today-unified-flow'),
-    screen.getByRole('region', { name: '校方作業' }),
     screen.getByTestId('today-notifications'),
     screen.getByRole('button', { name: '找作業準備時間' }),
     screen.getByRole('navigation', { name: '我的工作區' }),
@@ -646,7 +648,7 @@ it('keeps other blocks when the timetable cannot be read', () => {
 
 it('does not pretend LMS is empty when it is not connected', () => {
   view({ lmsUnconnected: true, todos: [] });
-  expect(screen.getByText(/還沒有 nuni 課程資料/)).toBeTruthy();
+  expect(screen.getByText(/尚未取得課程資料/)).toBeTruthy();
 });
 
 it('shows skeleton bones instead of a spinner', () => {
