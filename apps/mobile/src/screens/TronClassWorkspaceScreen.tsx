@@ -44,6 +44,7 @@ import {
 } from './tronclass/TronClassAssignmentPanel';
 import { TronClassAttendancePanel } from './tronclass/TronClassAttendancePanel';
 import { rememberNativeTronClassAttendanceAttempts, retainNativeTronClassAttendanceRevision } from '../services/tronClassAttendanceAttempts';
+import { publishTronClassConnection } from '../services/tronClassCourseworkStore';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
 import { tronClassWorkspaceEntryTab } from '../utils/tronClassWorkspaceEntry';
@@ -369,6 +370,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     rememberedKey.current = key;
     latestConnection.current = value;
     setConnection(value);
+    publishTronClassConnection(owner, value);
     setStatusKnown(true);
     setAwaitingBindingConsent(false);
     if (value.connected) bindingConsent.accept(owner, value.revision, value.account);
@@ -400,7 +402,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     setIndexLoading(true);
     setIndexError('');
     try {
-      const data = await client.courses(value.revision);
+      const data = await client.courses(value.revision, true);
       if (matches()) acceptCourseIndex(data, directoryOrder);
     } catch (failure) {
       if (!matches()) return;
@@ -435,8 +437,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
         if (directoryOrder >= acceptedDirectorySequence.current) {
           const errors = value.errors.filter((issue) => issue.area === 'courses' && issue.courseId === null)
             .map((issue) => ({ courseId: null, area: 'courses' as const, message: issue.message }));
+          const known = acceptedDirectory.current;
+          const schedules = new Map(known?.revision === value.revision
+            ? known.courses.map(course => [course.id, course.scheduleText] as const) : []);
           acceptCourseIndex({ kind: 'course-index', revision: value.revision, fetchedAt: value.fetchedAt,
-            courses: value.courses, errors, partial: errors.length > 0 }, directoryOrder);
+            courses: value.courses.map(course => ({ ...course, scheduleText: schedules.get(course.id) })),
+            errors, partial: errors.length > 0 }, directoryOrder);
         }
       }
     } catch (failure) {
@@ -1128,8 +1134,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
               <AIRow
                 key={course.id}
                 title={tronClassCourseLabel(course)}
-                subtitle={[tronClassCourseMeta(course), tronClassCourseStatusLabel(course.status)]
-                  .filter(Boolean).join(' · ')}
+                subtitle={[course.scheduleText ?? course.schedule, tronClassCourseMeta(course),
+                  tronClassCourseStatusLabel(course.status)].filter(Boolean).join(' · ')}
                 onPress={() => void selectCourse(course.id)}
               />
             ))}

@@ -22,9 +22,9 @@ nuni 的網頁端將課程待辦、個人課表、行事曆與校園服務接在
 
 ## 帳號怎麼分
 
-公開資訊可先瀏覽。需要平台課班、交流或店家服務時，由登入頁提供當前可使用的 Google 平台登入；顯示的方式同時受 Web 設定與 API 能力影響。
+公開資訊可先瀏覽。開通靜宜 TronClass 平台登入後，使用者在登入頁輸入一次玩課雲帳密即可進入 nuni。首頁與課表會自動載入本人進行中及即將開始的課程，有上課時間時一併顯示。使用者可以在「我的帳號」自行綁定 Google，之後用任一方式登入同一個帳號。
 
-個人校務、學校成績與校方 LMS 另走學校連線。平台帳號、課班教師、學校教師及管理員權限各自驗證，Google 登入不能代替學校授權。學號登入只在服務已開通的學校提供。
+玩課雲回傳的帳號角色與學號用於校園身分驗證和學生證。校務成績等資料仍依各服務的資料來源與權限提供。
 
 程式入口：[登入頁](src/app/login/page.tsx) · [平台 session 與 BFF](src/lib/nuni/server.ts) · [帳號與校園存取說明](../../docs/ACCOUNT_AND_SCHOOL_ACCESS.md)
 
@@ -47,6 +47,9 @@ nuni 課程與 Google 登入的伺服器設定另見 [nuni.env.example](nuni.env
 | `NUNI_API_BASE_URL`                                              | nuni API 的來源網址                                               |
 | `WEB_PUBLIC_ORIGIN`                                              | BFF 的同源檢查與 OAuth 公開來源；本機例如 `http://localhost:3000` |
 | `BFF_SESSION_SECRET`                                             | 伺服器端 session 加密金鑰，至少 32 字元                           |
+| `NUNI_CAMPUS_LOGIN_ENABLED`、`NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` | 啟用 TronClass 平台登入，Web 與 API 使用相同的金鑰識別碼 |
+| `NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY` | Web BFF 用於簽署登入聲明的 Ed25519 私鑰，API 以對應的 `NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY` 驗證 |
+| `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` | 開放登入後綁定 Google，Web 與 API 分別設定 |
 | `PLATFORM_GOOGLE_LOGIN_ENABLED`、`PLATFORM_GOOGLE_CLIENT_SECRET` | 平台 Google 登入開關及伺服器憑證                                  |
 | `NEXT_PUBLIC_FIREBASE_*`                                         | Firebase 用戶端設定；與平台 session 分開                          |
 | `NEXT_PUBLIC_FUNCTIONS_BASE_URL`                                 | 已設定的校園服務 HTTP 端點                                        |

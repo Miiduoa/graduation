@@ -1,6 +1,25 @@
 # Unified account: campus entry and Google linking candidates
 
-Status: isolated server-side and Web candidate. Dedicated API adapters and a Web account-management page are implemented, but the API is not registered in the production host, the feature flag is default-off, and the candidate schema is not a production migration. No production accounts or sessions are changed by this work.
+The API source overlay registers TronClass sign-in and optional Google linking on the existing Fastify host. Both use the same platform account and session store. The source overlay has been exercised against the reconstructible API tree `b0a10ac814cd03fbfb45132566035acce8339f17`. The dated sections below describe earlier candidate stages.
+
+## Prepare and exercise the host
+
+From the graduation checkout, use a local nuni-api Git checkout and select its commit or tree. The command exports the chosen revision into a new directory, applies the host patch and stages migration `287_platform_tronclass_entry_and_google_link.sql`. Migration 286 is already allocated to school invitations. An occupied 287 or incompatible host patch stops assembly.
+
+```sh
+python3 deploy/nuni-api/account-linking/prepare.py --source /path/to/nuni-api --out /tmp/nuni-entry
+cd /tmp/nuni-entry
+pnpm --filter @campus/api... install --frozen-lockfile
+pnpm --filter @campus/api exec vitest run src/account-linking/platform-entry-host.test.ts
+pnpm --filter @campus/api typecheck
+pnpm --filter @campus/api build
+```
+
+To reproduce the archived base from a clean nuni-prod checkout at `9de47b4b`, apply `deploy/nuni-api/security/patches/0000-production-tree-b0a10ac.patch` with `git apply --index` there, run `git write-tree`, and pass its tree ID to `prepare.py --revision`. For release, the current production source is required. The most recent base recorded in [the host manifest](../security/current-base/source.json) is `6d4a898131e24530c7dac9eb70fb36243e825b14`. Its complete source, the deployed database role and any newer migrations must be checked against the release checkout.
+
+Set `NUNI_CAMPUS_LOGIN_ENABLED=true` on both Web and API to use the new platform routes. Use a matching assertion key ID on both, the Ed25519 private key on Web and its public key on API. Set `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED=true` on both to enable the account page's optional Google OAuth flow. Configure the existing Google provider and its dedicated linking callback. The API host reuses its existing platform account session resolver, Google ID-token verifier and Fastify rate-limit plugin.
+
+The migration adds the two transaction tables and the TronClass credential constraints. The serving database role needs SELECT, INSERT, UPDATE and DELETE on both transaction tables and its existing platform account, credential and session access. A deployment with separate owner and serving roles needs these table permissions after migration. The assembly command produces local source only.
 
 ## Source and decision
 

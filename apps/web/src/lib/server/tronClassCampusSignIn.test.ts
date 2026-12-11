@@ -1,0 +1,534 @@
+// @vitest-environment node
+import { generateKeyPairSync, verify } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NuniError } from '@campus/shared/src/nuni';
+import {
+  createTronClassCampusSignIn, deliverTronClassCampusSession, getTronClassCampusLoginCapability,
+  type TronClassCampusSignInDependencies, type TronClassCampusSignInInput,
+} from './tronClassCampusSignIn';
+import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
+import { createTronClassBindingService, type TronClassBindingStore } from './tronClassBinding';
+vi.mock('server-only', () => ({}));
+
+const retentionReady = vi.hoisted(() => vi.fn(() => true));
+const closureReady = vi.hoisted(() => vi.fn(() => true));
+const getAdmin = vi.hoisted(() => vi.fn(async (): Promise<{ db: object } | null> => ({ db: {} })));
+vi.mock('./firebaseAdmin', () => ({ getFirebaseAdmin: getAdmin }));
+vi.mock('./tronClassRetentionScheduler', () => ({
+  isTronClassRetentionSchedulerReady: retentionReady,
+  waitForTronClassRetentionFirstSweep: async () => {},
+}));
+vi.mock('./tronClassPlatformClosureScheduler', () => ({
+  isTronClassPlatformClosureSchedulerReady: closureReady,
+  waitForTronClassPlatformClosureFirstBatch: async () => {},
+  ensureTronClassPlatformClosureCatchUp: async () => true,
+}));
+
+const NOW = Date.parse('2026-12-04T00:00:00Z');
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+const KEY_ID = 'fixture-campus-key';
+const SECRET = 'fixture-platform-cookie-and-binding-secret-only';
+const PASSWORD = 'fixture-school-password-never-store';
+const ACCOUNT = 'pa_12345678-1234-1234-1234-123456789abc';
+const OTHER_ACCOUNT = 'pa_12345678-1234-1234-1234-123456789def';
+const HANDLE = `ps_${Buffer.alloc(32, 4).toString('base64url')}`;
+const EXISTING_HANDLE = `ps_${Buffer.alloc(32, 5).toString('base64url')}`;
+const TRANSACTION = { transactionId: `cl_${Buffer.alloc(32, 6).toString('base64url')}`,
+  nonce: Buffer.alloc(32, 7).toString('base64url'), expiresInSeconds: 300 };
+const SESSION_REPLY = { sessionHandle: HANDLE, expiresInSeconds: 180, platformAccountId: ACCOUNT, created: true };
+const REVISION = 'a'.repeat(32);
+const source = (): TronClassSession => ({
+  cookies: { session: 'fixture-private-school-session', route: 'fixture-school-node' },
+  userId: 57, userName: '校園使用者', role: '',
+  identityEvidence: { schoolId: 'pu', source: 'authenticated-profile', issuer: 'https://tronclass.pu.edu.tw', subject: '57' },
+});
+const input = (override: Partial<TronClassCampusSignInInput> = {}): TronClassCampusSignInInput => ({
+  schoolId: 'pu', account: 's1234567', password: PASSWORD, consent: true, mode: 'sign-in', ...override,
+});
+const status = (connected = false) => ({ schoolId: 'pu' as const, connected, revision: connected ? REVISION : null,
+  account: connected ? 's1234567' : null, userName: connected ? '校園使用者' : null,
+  expiresAt: connected ? new Date(NOW + 3600_000).toISOString() : null, studentKey: null });
+
+function fixture() {
+  const login = vi.fn<PuCampusGateway['loginTronClass']>(async () => source());
+  const request = vi.fn<NonNullable<TronClassCampusSignInDependencies['request']>>(async (path, _body, session) => {
+    if (path === 'campus-login/start') return TRANSACTION;
+    if (path === 'campus-login/complete') return session ? { ...SESSION_REPLY, sessionHandle: session.sessionHandle,
+      expiresInSeconds: Math.floor((session.expiresAt - NOW) / 1000), created: false } : SESSION_REPLY;
+    if (path === 'sessions/current') return { authenticated: true, platformAccountId: ACCOUNT, isPlatformOperator: false };
+    if (path === 'campus-login/cancel') return { status: 'cancelled' };
+    if (path === 'logout') return { signedOut: true };
+    throw new Error('unexpected path');
+  });
+  const binding = {
+    getStatus: vi.fn(async () => status()),
+    requireBinding: vi.fn(async () => ({ schoolId: 'pu' as const, revision: REVISION, account: 's1234567', userId: 57,
+      userName: '校園使用者', cookies: source().cookies, expiresAt: new Date(NOW + 3600_000).toISOString() })),
+    connect: vi.fn(async () => status(true)),
+    disconnect: vi.fn(async () => status()),
+  };
+  const createBinding = vi.fn<NonNullable<TronClassCampusSignInDependencies['createBinding']>>(() => binding);
+  const dependencies = { login, request, createBinding, now: () => NOW };
+  return { login, request, binding, createBinding, dependencies, signIn: createTronClassCampusSignIn(dependencies) };
+}
+
+beforeEach(() => {
+  vi.stubEnv('NUNI_CLASSROOM_ENABLED', 'true');
+  vi.stubEnv('CAMPUS_BACKEND', 'nuni');
+  vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', 'true');
+  vi.stubEnv('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', PRIVATE_KEY);
+  vi.stubEnv('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', KEY_ID);
+  vi.stubEnv('WEB_PUBLIC_ORIGIN', 'https://nuni.tw');
+  vi.stubEnv('NUNI_API_BASE_URL', 'https://api.nuni.tw');
+  vi.stubEnv('BFF_SESSION_SECRET', SECRET);
+  vi.stubEnv('TRONCLASS_SESSION_SECRET', SECRET);
+  vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true');
+  vi.stubEnv('TRONCLASS_RETENTION_ENABLED', 'true');
+  vi.stubEnv('TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED', 'true');
+  vi.stubEnv('TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL', 'postgresql://fixture:fixture@127.0.0.1:5432/fixture');
+  vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', 'fixture-only-rate-limit-material');
+  retentionReady.mockReturnValue(true);
+  closureReady.mockReturnValue(true);
+  getAdmin.mockResolvedValue({ db: {} });
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('campus account capability', () => {
+  it('exposes only safe availability with complete server configuration and active cleanup', async () => {
+    expect(await getTronClassCampusLoginCapability()).toEqual({ available: true, schoolId: 'pu', provider: 'tronclass' });
+  });
+  it.each([
+    ['NUNI_CAMPUS_LOGIN_ENABLED', 'false'], ['NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', ''],
+    ['NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', 'not-a-key'], ['NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', ''],
+    ['NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', 'url/key'], ['WEB_PUBLIC_ORIGIN', 'https://nuni.tw/path'],
+    ['NUNI_API_BASE_URL', 'https://api.nuni.tw?target=other'], ['BFF_SESSION_SECRET', 'short'],
+    ['TRONCLASS_SESSION_SECRET', 'short'], ['TRONCLASS_INTEGRATION_ENABLED', 'false'],
+    ['TRONCLASS_RETENTION_ENABLED', 'false'], ['TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED', 'false'],
+    ['TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL', ''],
+    ['FIREBASE_SERVICE_ACCOUNT_JSON', ''],
+  ])('fails closed before credentials when %s is missing or invalid', async (key, value) => {
+    vi.stubEnv(key, value);
+    const f = fixture();
+    expect(await getTronClassCampusLoginCapability()).toMatchObject({ available: false });
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_DISABLED' });
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.login).not.toHaveBeenCalled();
+  });
+  it('requires the platform backend, Ed25519 and recent successful cleanup, not flags alone', async () => {
+    vi.stubEnv('NUNI_CLASSROOM_ENABLED', 'false');
+    vi.stubEnv('CAMPUS_BACKEND', 'firebase');
+    expect(await getTronClassCampusLoginCapability()).toMatchObject({ available: false });
+    vi.stubEnv('CAMPUS_BACKEND', 'nuni');
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+    expect(await getTronClassCampusLoginCapability()).toMatchObject({ available: false });
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', PRIVATE_KEY);
+    retentionReady.mockReturnValue(false);
+    expect(await getTronClassCampusLoginCapability()).toMatchObject({ available: false });
+    retentionReady.mockReturnValue(true);
+    closureReady.mockReturnValue(false);
+    expect(await getTronClassCampusLoginCapability()).toMatchObject({ available: false });
+  });
+  it('requires initialized Firebase Admin for rate limits and one-time session delivery', async () => {
+    getAdmin.mockResolvedValue(null);
+    expect(await getTronClassCampusLoginCapability()).toMatchObject({ available: false });
+  });
+});
+
+describe('authenticated profile to the existing platform identity', () => {
+  it('signs the exact subject/issuer/transaction contract and grants no membership, role or card', async () => {
+    const f = fixture();
+    const result = await f.signIn(input());
+    expect(result).toEqual({ session: { sessionHandle: HANDLE, expiresAt: NOW + 180_000 }, platformAccountId: ACCOUNT,
+      created: true, lms: { status: 'connected', revision: REVISION } });
+    expect(f.login).toHaveBeenCalledWith('s1234567', PASSWORD, expect.objectContaining({
+      requireCampusIdentityEvidence: true, route: 'student', timeoutMs: 25_000, hopTimeoutMs: 10_000,
+    }));
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/complete', 'sessions/current']);
+    const completed = f.request.mock.calls.find(([path]) => path === 'campus-login/complete')!;
+    const proof = completed[1]?.assertion as string;
+    const [header, claims, signature] = proof.split('.');
+    expect(JSON.parse(Buffer.from(header, 'base64url').toString())).toEqual({ alg: 'EdDSA', typ: 'JWT', kid: KEY_ID });
+    expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toEqual({
+      iss: 'https://nuni.tw', aud: 'nuni-platform-campus-login', sub: '57', schoolId: 'pu',
+      sourceIssuer: 'https://tronclass.pu.edu.tw', source: 'authenticated-profile',
+      jti: TRANSACTION.transactionId, nonce: TRANSACTION.nonce, iat: NOW / 1000, exp: NOW / 1000 + 60,
+    });
+    expect(verify(null, Buffer.from(`${header}.${claims}`), publicKey, Buffer.from(signature, 'base64url'))).toBe(true);
+    expect(f.binding.connect).toHaveBeenCalledWith(`platform:${ACCOUNT}`, { schoolId: 'pu', account: 's1234567',
+      password: PASSWORD, expectedRevision: null }, expect.any(AbortSignal));
+    const apiTraffic = JSON.stringify(f.request.mock.calls);
+    for (const secret of [PASSWORD, source().cookies.session, 's1234567', PRIVATE_KEY]) expect(apiTraffic).not.toContain(secret);
+    expect(JSON.stringify(result)).not.toMatch(/cookies|subject|identityEvidence|assertion|membership|teacher|studentCard/);
+  });
+
+  it('handles a supported nonstudent account as the same profile-only identity flow', async () => {
+    const f = fixture();
+    await expect(f.signIn(input({ account: ' CHANGYI@PU.EDU.TW ' }))).resolves.toMatchObject({ platformAccountId: ACCOUNT });
+    expect(f.login).toHaveBeenCalledWith('changyi@pu.edu.tw', PASSWORD, expect.objectContaining({ route: 'teacher', requireCampusIdentityEvidence: true }));
+  });
+
+  it('requires explicit linking and preserves the existing platform session after proof of both holders', async () => {
+    const f = fixture();
+    const existingSession = { sessionHandle: EXISTING_HANDLE, expiresAt: NOW + 1800_000 };
+    const result = await f.signIn(input({ mode: 'link-existing' }), { existingSession });
+    expect(result).toMatchObject({ session: existingSession, platformAccountId: ACCOUNT, created: false });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['sessions/current', 'campus-login/start', 'campus-login/complete', 'sessions/current']);
+    expect(f.request.mock.calls.every(([, , session]) => session?.sessionHandle === EXISTING_HANDLE)).toBe(true);
+    await expect(f.signIn(input(), { existingSession })).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_REAUTH_REQUIRED' });
+    await expect(f.signIn(input({ mode: 'link-existing' }))).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_REAUTH_REQUIRED' });
+  });
+
+  it.each([
+    { schoolId: 'other' }, { account: 'person@other.example' }, { account: {} }, { account: 'a'.repeat(101) },
+    { password: '' }, { password: 'x'.repeat(1025) }, { mode: 'merge' }, { subject: '57' }, { role: 'teacher' }, { assertion: 'client-proof' },
+  ])('rejects client authority and malformed input before any platform or school request (%o)', async (override) => {
+    const f = fixture();
+    await expect(f.signIn({ ...input(), ...override } as TronClassCampusSignInInput)).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INPUT_INVALID' });
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.login).not.toHaveBeenCalled();
+  });
+
+  it('requires fresh explicit consent', async () => {
+    const f = fixture();
+    await expect(f.signIn({ ...input(), consent: false } as unknown as TronClassCampusSignInInput))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CONSENT_REQUIRED' });
+    expect(f.request).not.toHaveBeenCalled();
+  });
+
+  it('does not send school credentials when the platform API candidate is not registered', async () => {
+    const f = fixture();
+    f.request.mockRejectedValue(new NuniError(404, 'REQUEST_FAILED'));
+    await expect(f.signIn(input())).rejects.toMatchObject({ status: 503, code: 'CAMPUS_LOGIN_DISABLED' });
+    expect(f.login).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { transactionId: 'cl_bad' }, { nonce: 'a'.repeat(43) }, { expiresInSeconds: 301 },
+    { expiresInSeconds: 0 }, { assertion: 'upstream-claim' },
+  ])('validates the entire start contract before sending school credentials (%o)', async (override) => {
+    const f = fixture();
+    f.request.mockResolvedValue({ ...TRANSACTION, ...override });
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
+    expect(f.login).not.toHaveBeenCalled();
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+
+  it('does not continue explicit linking when the existing platform session is no longer valid', async () => {
+    const f = fixture();
+    f.request.mockRejectedValue(new NuniError(401, 'SIGN_IN_REQUIRED'));
+    await expect(f.signIn(input({ mode: 'link-existing' }), {
+      existingSession: { sessionHandle: EXISTING_HANDLE, expiresAt: NOW + 3600_000 },
+    })).rejects.toMatchObject({ code: 'SIGN_IN_REQUIRED' });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);
+    expect(f.login).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { identityEvidence: undefined }, { userId: 58 }, { role: 'student' }, { cookies: {} },
+    { identityEvidence: { ...source().identityEvidence!, source: 'login-response' } },
+    { identityEvidence: { ...source().identityEvidence!, issuer: 'https://other.example' } },
+    { identityEvidence: { ...source().identityEvidence!, schoolId: 'other' } },
+    { identityEvidence: { ...source().identityEvidence!, subject: 's1234567' } },
+    { identityEvidence: { ...source().identityEvidence!, role: 'teacher' } },
+  ])('never signs insufficient or altered server profile evidence (%o)', async (override) => {
+    const f = fixture();
+    f.login.mockResolvedValue({ ...source(), ...override } as TronClassSession);
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+
+  it('cancels a failed login without reflecting passwords or source error messages', async () => {
+    const f = fixture();
+    f.login.mockRejectedValue(new PuCampusError('credentials', PASSWORD));
+    await expect(f.signIn(input())).rejects.toMatchObject({ status: 401, code: 'CAMPUS_LOGIN_INVALID_CREDENTIALS' });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
+  });
+
+  it('cleans up a completed session that resolves to a different canonical owner', async () => {
+    const f = fixture();
+    f.request.mockImplementation(async (path) => {
+      if (path === 'campus-login/start') return TRANSACTION;
+      if (path === 'campus-login/complete') return SESSION_REPLY;
+      if (path === 'sessions/current') return { authenticated: true, platformAccountId: OTHER_ACCOUNT, isPlatformOperator: false };
+      return {};
+    });
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
+    expect(f.createBinding).not.toHaveBeenCalled();
+    expect(f.request.mock.calls.filter(([path]) => path === 'logout')).toHaveLength(1);
+    expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/cancel')).toHaveLength(1);
+  });
+
+  it.each([181, 86400])('rejects an older API that mints a %s-second session before one-time delivery and cleans up both transaction and handle', async (expiresInSeconds) => {
+    const f = fixture();
+    f.request.mockImplementation(async (path) => {
+      if (path === 'campus-login/start') return TRANSACTION;
+      if (path === 'campus-login/complete') return { ...SESSION_REPLY, expiresInSeconds };
+      return {};
+    });
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual([
+      'campus-login/start', 'campus-login/complete', 'campus-login/cancel', 'logout',
+    ]);
+    expect(f.request.mock.calls.find(([path]) => path === 'logout')?.[2]?.sessionHandle).toBe(HANDLE);
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+
+  it('continues to accept a normal existing session lifetime when explicitly linking', async () => {
+    const f = fixture();
+    const existingSession = { sessionHandle: EXISTING_HANDLE, expiresAt: NOW + 86400_000 };
+    await expect(f.signIn(input({ mode: 'link-existing' }), { existingSession }))
+      .resolves.toMatchObject({ session: existingSession, created: false });
+    expect(f.request.mock.calls.some(([path]) => path === 'logout' || path === 'campus-login/cancel')).toBe(false);
+  });
+
+  it.each([
+    { sessionHandle: 'ps_bad' }, { expiresInSeconds: 86401 }, { expiresInSeconds: 0 },
+    { platformAccountId: 'pa_untrusted' }, { created: 'true' }, { campusRole: 'student' },
+  ])('rejects malformed platform replies and cancels the transaction even when no handle can be trusted (%o)', async (override) => {
+    const f = fixture();
+    f.request.mockImplementation(async (path) => path === 'campus-login/start' ? TRANSACTION
+      : path === 'campus-login/complete' ? { ...SESSION_REPLY, ...override } : {});
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
+    expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/cancel')).toHaveLength(1);
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+});
+
+describe('LMS binding ownership and partial availability', () => {
+  it('reuses the authenticated school session through the encrypted existing binding service without a second password request', async () => {
+    const docs = new Map<string, Record<string, unknown>>();
+    const snapshot = (path: string) => ({ exists: docs.has(path), data: () => structuredClone(docs.get(path)) });
+    const db: TronClassBindingStore = {
+      doc: path => ({ path, get: async () => snapshot(path) }),
+      runTransaction: async work => work({ get: async ref => snapshot(ref.path), set: (ref, row) => { docs.set(ref.path, structuredClone(row)); } }),
+    };
+    const f = fixture();
+    const nativeFetch = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/login') ? { id: 999 }
+      : { id: 57, login_name: 's1234567', role: 'teacher' }), {
+      status: 200, headers: { 'Content-Type': 'application/json', 'set-cookie': 'session=school-private-cookie; Path=/' },
+    }));
+    const login = createPuCampusGateway({ fetch: nativeFetch }).loginTronClass;
+    const signIn = createTronClassCampusSignIn({ ...f.dependencies, login,
+      createBinding: verifiedLogin => createTronClassBindingService({ db, login: verifiedLogin, now: () => NOW, encryptionSecret: SECRET }),
+    });
+    await expect(signIn(input())).resolves.toMatchObject({ lms: { status: 'connected' } });
+    expect(nativeFetch.mock.calls.map(([url]) => url)).toEqual(['https://tronclass.pu.edu.tw/api/login', 'https://tronclass.pu.edu.tw/api/profile']);
+    const records = JSON.stringify([...docs]);
+    for (const privateValue of [PASSWORD, 'school-private-cookie', 'membership', 'teacher', '_puSessions', 'users/']) expect(records).not.toContain(privateValue);
+    expect([...docs.keys()].every(path => /^_tronClass(?:Bindings|LoginAttempts)\//.test(path))).toBe(true);
+    expect([...docs.values()].find(row => row.sealedCookies)).toMatchObject({ ownerKey: `platform:${ACCOUNT}`, schoolId: 'pu', userId: 57 });
+  });
+
+  it('keeps a successful platform login when own-coursework connection is temporarily unavailable', async () => {
+    const f = fixture();
+    f.binding.connect.mockRejectedValue(new NuniError(503, 'TRONCLASS_RETENTION_REQUIRED'));
+    await expect(f.signIn(input())).resolves.toMatchObject({ session: { sessionHandle: HANDLE },
+      lms: { status: 'needs-connection', reason: 'TRONCLASS_CONNECTION_UNAVAILABLE' } });
+    expect(f.request.mock.calls.some(([path]) => path === 'logout' || path === 'campus-login/cancel')).toBe(false);
+  });
+
+  it('preserves a different existing LMS account instead of silently replacing it at login', async () => {
+    const f = fixture();
+    f.binding.getStatus.mockResolvedValue({ ...status(true), account: 's7654321' });
+    await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' } });
+    expect(f.binding.connect).not.toHaveBeenCalled();
+  });
+
+  it('also detects a different school subject behind the same spelling of a connected account', async () => {
+    const f = fixture();
+    f.binding.getStatus.mockResolvedValue(status(true));
+    f.binding.requireBinding.mockResolvedValue({ schoolId: 'pu', revision: REVISION, account: 's1234567', userId: 58,
+      userName: '他人', cookies: {}, expiresAt: new Date(NOW + 3600_000).toISOString() });
+    await expect(f.signIn(input())).resolves.toMatchObject({ lms: { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' } });
+    expect(f.binding.connect).not.toHaveBeenCalled();
+  });
+
+  it('does not turn an account closure barrier into a partial-success login', async () => {
+    const f = fixture();
+    f.binding.getStatus.mockRejectedValue(new NuniError(401, 'SIGN_IN_REQUIRED'));
+    await expect(f.signIn(input())).rejects.toMatchObject({ code: 'SIGN_IN_REQUIRED' });
+    expect(f.request.mock.calls.some(([path]) => path === 'logout')).toBe(true);
+  });
+});
+
+describe('cancellation and unknown completion', () => {
+  it('does not send credentials or create a transaction for an abandoned request', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    controller.abort(new Error(PASSWORD));
+    await expect(f.signIn(input(), { signal: controller.signal })).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(f.request).not.toHaveBeenCalled();
+    expect(f.login).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late school gateway result and cancels the pending transaction', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    let finish!: (session: TronClassSession) => void;
+    f.login.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const pending = f.signIn(input(), { signal: controller.signal });
+    const failed = expect(pending).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
+    await vi.waitFor(() => expect(f.login).toHaveBeenCalledOnce());
+    controller.abort(new Error(PASSWORD));
+    await failed;
+    finish(source());
+    await Promise.resolve();
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['campus-login/start', 'campus-login/cancel']);
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+
+  it('cancels a completion with an unknown outcome and revokes a late returned new handle', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    let finish!: (value: unknown) => void;
+    f.request.mockImplementation(async (path) => {
+      if (path === 'campus-login/start') return TRANSACTION;
+      if (path === 'campus-login/complete') return new Promise(resolve => { finish = resolve; });
+      return {};
+    });
+    const pending = f.signIn(input(), { signal: controller.signal });
+    const failed = expect(pending).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    controller.abort();
+    await failed;
+    expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/cancel')).toHaveLength(1);
+    finish(SESSION_REPLY);
+    await vi.waitFor(() => expect(f.request.mock.calls.filter(([path]) => path === 'logout')).toHaveLength(1));
+    expect(f.createBinding).not.toHaveBeenCalled();
+  });
+
+  it('cancels a late start response before the school password is sent', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    let finish!: (value: unknown) => void;
+    f.request.mockImplementation(async (path) => path === 'campus-login/start' ? new Promise(resolve => { finish = resolve; }) : {});
+    const pending = f.signIn(input(), { signal: controller.signal });
+    const failed = expect(pending).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    controller.abort();
+    await failed;
+    finish(TRANSACTION);
+    await vi.waitFor(() => expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/cancel')).toHaveLength(1));
+    expect(f.login).not.toHaveBeenCalled();
+  });
+
+  it('never retries complete after transport failure and retains an existing session on link failure', async () => {
+    const f = fixture();
+    f.request.mockImplementation(async (path) => {
+      if (path === 'sessions/current') return { authenticated: true, platformAccountId: ACCOUNT, isPlatformOperator: false };
+      if (path === 'campus-login/start') return TRANSACTION;
+      if (path === 'campus-login/complete') throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+      return {};
+    });
+    await expect(f.signIn(input({ mode: 'link-existing' }), { existingSession: { sessionHandle: EXISTING_HANDLE, expiresAt: NOW + 3600_000 } }))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/complete')).toHaveLength(1);
+    expect(f.request.mock.calls.filter(([path]) => path === 'campus-login/cancel')).toHaveLength(1);
+    expect(f.request.mock.calls.some(([path]) => path === 'logout')).toBe(false);
+  });
+
+  it('wires the runtime platform transport to fixed server endpoints without credentials or automatic retry', async () => {
+    const f = fixture();
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url).replace('https://api.nuni.tw/v1/auth/platform/', '');
+      expect(String(init?.body ?? '')).not.toContain(PASSWORD);
+      expect(init).toMatchObject({ cache: 'no-store', redirect: 'error' });
+      if (path === 'campus-login/complete') return new Response(JSON.stringify({ error: { code: 'CAMPUS_LOGIN_UNAVAILABLE' } }), {
+        status: 503, headers: { 'Content-Type': 'application/json' },
+      });
+      return new Response(JSON.stringify(path === 'campus-login/start' ? TRANSACTION : { status: 'cancelled' }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const signIn = createTronClassCampusSignIn({ login: f.login, createBinding: f.createBinding, now: () => NOW });
+    await expect(signIn(input())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://api.nuni.tw/v1/auth/platform/campus-login/start',
+      'https://api.nuni.tw/v1/auth/platform/campus-login/complete',
+      'https://api.nuni.tw/v1/auth/platform/campus-login/cancel',
+    ]);
+  });
+});
+
+describe('one-time delivery of the short-lived platform session', () => {
+  const session = () => ({ sessionHandle: HANDLE, expiresAt: Date.now() + 180_000 });
+  const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+    status, headers: { 'Content-Type': 'application/json' },
+  });
+
+  it('extends only the same authenticated handle through the fixed delivery endpoint', async () => {
+    const fetchMock = vi.fn(async () => response({ sessionHandle: HANDLE, expiresInSeconds: 86400 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const started = Date.now();
+    const delivered = await deliverTronClassCampusSession(session());
+    expect(delivered.sessionHandle).toBe(HANDLE);
+    expect(delivered.expiresAt).toBeGreaterThanOrEqual(started + 86400_000);
+    expect(delivered.expiresAt).toBeLessThanOrEqual(Date.now() + 86400_000);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://api.nuni.tw/v1/auth/platform/campus-login/deliver',
+      expect.objectContaining({ method: 'POST', body: '{}', cache: 'no-store', redirect: 'error',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Platform ${HANDLE}` } }));
+  });
+
+  it.each([
+    { sessionHandle: EXISTING_HANDLE }, { expiresInSeconds: 0 }, { expiresInSeconds: 86401 },
+    { expiresInSeconds: 3.5 }, { expiresInSeconds: '86400' }, { platformAccountId: ACCOUNT },
+  ])('rejects a substituted handle or invalid delivery lifetime/shape (%o)', async (override) => {
+    const fetchMock = vi.fn(async () => response({ sessionHandle: HANDLE, expiresInSeconds: 86400, ...override }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(deliverTronClassCampusSession(session())).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an expired or pending-logout handle before sending a delivery request', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(deliverTronClassCampusSession({ ...session(), expiresAt: Date.now() - 1 }))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_REAUTH_REQUIRED' });
+    await expect(deliverTronClassCampusSession({ ...session(), pendingLogout: true }))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_REAUTH_REQUIRED' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not retry a rejected or unavailable delivery and leaves cleanup to its BFF caller', async () => {
+    for (const status of [401, 503]) {
+      const code = status === 401 ? 'CAMPUS_LOGIN_REAUTH_REQUIRED' : 'CAMPUS_LOGIN_UNAVAILABLE';
+      const fetchMock = vi.fn(async () => response({ error: { code } }, status));
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(deliverTronClassCampusSession(session())).rejects.toMatchObject({ code });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('respects caller cancellation before and during delivery, even if transport ignores abort', async () => {
+    const controller = new AbortController();
+    let finish!: (value: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+    const pending = deliverTronClassCampusSession(session(), { signal: controller.signal });
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    controller.abort(new Error(PASSWORD));
+    await rejected;
+    await expect(deliverTronClassCampusSession(session(), { signal: controller.signal }))
+      .rejects.toMatchObject({ code: 'CAMPUS_LOGIN_CANCELLED' });
+    finish(response({ sessionHandle: HANDLE, expiresInSeconds: 86400 }));
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('bounds an unresponsive delivery without automatically replaying it', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const pending = deliverTronClassCampusSession(session());
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'CAMPUS_LOGIN_UNAVAILABLE' });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rejected;
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});

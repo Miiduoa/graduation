@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -17,6 +17,11 @@ import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import type { User } from 'firebase/auth';
+import {
+  readServerVerifiedTronClassSchoolAccount,
+  readVerifiedTronClassSchoolAccount,
+  subscribeVerifiedTronClassSchoolAccount,
+} from '@campus/shared/src/tronClassSchoolSession';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
   getStudentCardService,
@@ -330,9 +335,16 @@ export default function StudentCardScreen() {
   const profile = auth.profile;
   const schoolId = toPublicSchoolId(selection.schoolId);
   const ready = selectionReady && !auth.loading && !auth.profileLoading && !platform?.loading;
+  const platformSession =
+    platform && !platform.pendingLogout && !platform.error ? platform.session : null;
+  const verified = useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
+  const awaitingStudentRole = !!platformSession && !!verified && verified.schoolId === schoolId &&
+    verified.scopeKey === JSON.stringify([platformSession.platformAccountId, platformSession.context]);
   let issue: string | undefined;
   if (!ready) issue = '正在確認帳號與學校…';
-  else if (!user || user.isAnonymous || auth.tokenExpired) issue = '請先登入學校帳號。';
+  else if (!user || user.isAnonymous || auth.tokenExpired) issue = awaitingStudentRole
+    ? '學校帳號已驗證，校方尚未確認學生身分。' : '請先登入學校帳號。';
   else if (profile?.uid !== user.uid) issue = '目前無法讀取這個帳號的個人檔案。';
   else if (profile.role !== 'student') issue = '數位學生證僅提供學生帳號使用。';
   else if (
@@ -358,8 +370,6 @@ export default function StudentCardScreen() {
         schoolName={school.name}
       />
     );
-  const platformSession =
-    platform && !platform.pendingLogout && !platform.error ? platform.session : null;
   if (ready && platformSession && schoolId) {
     return (
       <AccountDemoStudentCard

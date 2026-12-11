@@ -522,9 +522,9 @@ function SchoolLoginContent(
           />
         </LoginSection>
 
-        <LoginSection title="Google 帳號" subtitle="和網頁版使用同一個帳號">
+        <LoginSection title="nuni 帳號" subtitle="和網頁版使用同一個帳號">
           <Button
-            text="用 Google 帳號登入"
+            text="登入 nuni 帳號"
             kind="secondary"
             onPress={openPlatformAccount}
             disabled={formLocked}

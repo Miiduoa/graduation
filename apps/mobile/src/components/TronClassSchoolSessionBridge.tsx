@@ -80,7 +80,7 @@ export function TronClassSchoolSessionBridge() {
     return subscribeTronClassCoursework(() => {
       const connection = readTronClassCoursework(owner).connection;
       if (!connection) return;
-      const fingerprint = JSON.stringify([connection.account, connection.revision]);
+      const fingerprint = JSON.stringify([connection.connected, connection.account, connection.revision]);
       if (fingerprint === previous) return;
       previous = fingerprint;
       controller.current?.connectionChanged();

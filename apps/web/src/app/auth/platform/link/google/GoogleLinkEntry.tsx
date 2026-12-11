@@ -15,6 +15,7 @@ type InventoryState =
 const methodNames: Record<AccountLoginMethods['currentMethod'], string> = {
   google: 'Google',
   apple: 'Apple',
+  tronclass: '靜宜校園帳號',
 };
 const notices: Record<string, string> = {
   acknowledged: '已從 Google 返回，請查看下方核對後的登入方式。',
@@ -40,11 +41,13 @@ function VerifiedGoogleLinkEntry({
   context,
   result,
   isPlatformOperator,
+  campusLoginAvailable,
 }: {
   platformAccountId: string;
   context: string;
   result: string;
   isPlatformOperator: boolean;
+  campusLoginAvailable: boolean;
 }) {
   const [revision, setRevision] = useState(0);
   const [inventory, setInventory] = useState<InventoryState | null>(null);
@@ -163,6 +166,11 @@ function VerifiedGoogleLinkEntry({
               </li>
             ))}
           </ul>
+          {campusLoginAvailable && !busy && !isPlatformOperator && !verified.methods.includes('tronclass') && (
+            <Link className="btn" href="/auth/platform/campus?mode=link-existing&returnUrl=%2Fclassroom%2Faccount">
+              連結 TronClass 到目前帳號
+            </Link>
+          )}
           {verified.googleLink === 'linked' ? (
             <p role="status">已確認此 nuni 帳號連結了 Google，可以保留目前的登入方式繼續使用。</p>
           ) : isPlatformOperator || verified.googleLink === 'restricted' ? (
@@ -216,7 +224,7 @@ function VerifiedGoogleLinkEntry({
   );
 }
 
-export function GoogleLinkEntry({ result }: { result: string }) {
+export function GoogleLinkEntry({ result, campusLoginAvailable = false }: { result: string; campusLoginAvailable?: boolean }) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
   return (
     <section
@@ -243,6 +251,7 @@ export function GoogleLinkEntry({ result }: { result: string }) {
           platformAccountId={session.platformAccountId}
           context={session.context}
           result={result}
+          campusLoginAvailable={campusLoginAvailable}
           isPlatformOperator={session.isPlatformOperator}
         />
       )}

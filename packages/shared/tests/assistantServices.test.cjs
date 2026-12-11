@@ -78,6 +78,7 @@ describe('assistant service destinations', () => {
     assert.equal(getAssistantService('notifications').href, '/messages');
     assert.equal(getAssistantService('classroom').href, '/classroom');
     assert.equal(getAssistantService('tronclass').href, '/tronclass');
+    assert.equal(getAssistantService('tronclass').label, '玩課雲課程');
     assert.equal(getAssistantService('material-bookmarks').href, '/classroom/material-bookmarks');
     assert.equal(getAssistantService('school-courses').href, '/school-courses');
     assert.equal(getAssistantService('account').href, '/profile');
@@ -366,7 +367,7 @@ describe('assistant service command routing', () => {
     ['open tronclass attendance', 'tronclass-attendance'],
     ['打開TronClass', 'school-courses'],
     ['打開ＷＯＷ Ｃｌａｓｓ', 'school-courses'],
-    ['打開玩課雲課程', 'school-courses'],
+    ['打開玩課雲課程', 'tronclass'],
     ['打開玩課雲作業', 'school-lms'],
     ['開啟請假核閱', 'leave-review'],
     ['打開課程申訴', 'appeals'],

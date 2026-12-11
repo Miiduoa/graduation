@@ -41,7 +41,7 @@ export type TronClassAccess = {
   request(input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
   download?(input: NativeTronClassDownloadInput): Promise<NativeTronClassDownloadedFile>;
   downloadSubmissionAttachment?(input: NativeTronClassSubmissionDownloadInput, signal?: AbortSignal): Promise<NativeTronClassDownloadedFile>;
-  upload(scope: TronClassUploadScope, bytes: Uint8Array, contentType: string): Promise<unknown>;
+  upload?(scope: TronClassUploadScope, bytes: Uint8Array, contentType: string): Promise<unknown>;
 };
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -424,9 +424,9 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       if (result.connected) return invalid();
       return result;
     },
-    async courses(expectedRevision: string) {
+    async courses(expectedRevision: string, includeSchedule = false) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision })) ?? invalid(), expectedRevision);
+      return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision, ...(includeSchedule ? { includeSchedule: true } : {}) })) ?? invalid(), expectedRevision);
     },
     /** Read-only exam list and the student's own published scores for one course. */
     async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
@@ -575,6 +575,7 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         !/^[a-f0-9]{64}$/.test(sha256)
       )
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      if (!access.upload) throw new NuniError(503, 'TRONCLASS_UPLOAD_UNAVAILABLE');
       const result = await access.upload(scope, bytes, contentType);
       assertCurrent();
       if (

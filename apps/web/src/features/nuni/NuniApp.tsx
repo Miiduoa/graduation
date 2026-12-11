@@ -30,7 +30,10 @@ import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
+import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { CampusIcon } from '@/components/CampusIcon';
+import studyStyles from './StudyWorkspace.module.css';
 import { useMinuteClock } from '@/lib/useMinuteClock';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -56,9 +59,7 @@ import { ClassroomSessions } from '@/features/platform/ClassroomSessions';
 import { CourseUnitSelect } from './CourseUnitSelect';
 import { selectCourseUnit } from './courseOutline';
 import styles from './NuniApp.module.css';
-import studyStyles from './StudyWorkspace.module.css';
 import workspaceStyles from './CourseWorkspace.module.css';
-import { CampusIcon } from '@/components/CampusIcon';
 import { useCoursePanel, type CoursePanel } from './useCoursePanel';
 import {
   assignmentReferenceTiming,
@@ -104,7 +105,7 @@ function ClassroomSignIn() {
     <CourseSignInPrompt
       headingLevel={1}
       title="登入後查看你的課程"
-      description="用 Google 帳號登入，就能加入課程、查看教材與繳交作業。"
+      description="登入後可查看玩課雲課表、加入 nuni 課程與繳交作業。"
       action={
         <LoginLink
           className="btn primary"
@@ -684,11 +685,26 @@ function TronClassAttendanceEntry({ context }: { context: string }) {
 }
 
 function TronClassEntry({ context }: { context: string }) {
-  const visible = useTronClassEntryVisible(context);
+  const [mode, setMode] = useState<'hidden' | 'connect' | 'open'>('hidden');
+  useEffect(() => {
+    const controller = new AbortController();
+    void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
+      (connection) => {
+        if (controller.signal.aborted) return;
+        setMode(connection.connected && connection.revision ? 'open' : 'connect');
+      },
+      (reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setMode(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'
+          ? 'hidden' : 'connect');
+      },
+    );
+    return () => controller.abort();
+  }, [context]);
 
   // Rendered last in the course list's side column, so its late arrival
   // never moves the courses or the panels above it.
-  if (!visible) return null;
+  if (mode === 'hidden') return null;
   return (
     <section className={studyStyles.sidePanel}>
       <div className={studyStyles.sideTitle}>
@@ -696,7 +712,7 @@ function TronClassEntry({ context }: { context: string }) {
         <h2>連接靜宜大學的玩課雲課程</h2>
       </div>
       <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass">
-        連接 TronClass <span aria-hidden="true">→</span>
+        {mode === 'open' ? '玩課雲課程' : '連接靜宜玩課雲'} <span aria-hidden="true">→</span>
       </Link>
       <TronClassAttendanceLink />
     </section>
@@ -756,7 +772,10 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
         session={session}
         paused={loading || !!error || pendingLogout}
         refreshSession={refresh}
-        sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
+        sidebarFooter={<>
+          <TronClassTimetable connectWhenDisconnected={false} />
+          <TronClassEntry key={session.context} context={session.context} />
+        </>}
       />
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;

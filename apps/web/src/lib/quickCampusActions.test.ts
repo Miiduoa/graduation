@@ -106,6 +106,13 @@ it.each([
   ]);
 });
 
+it('opens the nuni workspace when the catalog name 玩課雲課程 is requested', () => {
+  expect(getQuickCampusActions('打開玩課雲課程', false, 'school', true)).toEqual([
+    expect.objectContaining({ href: '/tronclass', name: '玩課雲課程', serviceId: 'tronclass' }),
+  ]);
+  expect(getQuickCampusActions('打開玩課雲課程')).toEqual([]);
+});
+
 it('prioritizes a named school platform while preserving generic course suggestions', () => {
   expect(getQuickCampusActions('TronClass 上的作業').map((action) => action.href)).toEqual([
     '/school-courses', '/classroom',
