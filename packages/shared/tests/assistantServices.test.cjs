@@ -129,7 +129,7 @@ describe('assistant service destinations', () => {
     }
   });
 
-  test('opens school attendance through a fixed intent without selecting a person or course', () => {
+  test('opens explicit school attendance without selecting a course or changing generic nuni attendance', () => {
     for (const audience of [undefined, 'school', 'platform']) {
       assert.equal(
         assistantServiceHref({
@@ -141,8 +141,14 @@ describe('assistant service destinations', () => {
         }, 'pu', audience),
         '/tronclass?tab=attendance&schoolId=pu',
       );
+      assert.equal(assistantServiceHref({ id: 'tronclass-attendance', href: 'https://untrusted.test/check-in',
+        courseId: 'someone-else-course', studentId: 'someone-else', revision: 'untrusted' }, 'pu', audience),
+      '/tronclass?tab=attendance&schoolId=pu');
       assert.equal(assistantServiceHref('attendance', 'pu', audience), '/classroom?schoolId=pu');
       assert.equal(assistantServiceHref('tronclass', 'pu', audience), '/tronclass?schoolId=pu');
+    }
+    for (const request of ['開啟點名', '開啟出席紀錄', 'open attendance']) {
+      assert.equal(resolveAssistantServiceIntent(request)?.service.id, 'attendance', request);
     }
     for (const request of ['幫我完成 TronClass 簽到', '幫我點名', '自動幫我簽到', '開啟 TronClass 點名並幫我簽到']) {
       assert.equal(resolveAssistantServiceIntent(request), null, request);

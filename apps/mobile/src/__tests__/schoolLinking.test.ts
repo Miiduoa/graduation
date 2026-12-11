@@ -120,9 +120,25 @@ test('同一個職涯連結在學校殼層與公開殼層都開在探索分頁�
     name: 'PublicExplore',
     state: {
       index: 1,
-      routes: [{ name: 'Explore' }, { name: 'Career', params: { schoolId: 'ncku' } }],
+      routes: [{ name: 'AIChat' }, { name: 'Career', params: { schoolId: 'ncku' } }],
     },
   });
+  expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
+});
+
+test('語言設定連結在學校與訪客殼層都開在我的並可返回', () => {
+  const path = 'settings/language';
+  const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
+  const guest = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
+  expect(school?.routes[0]).toMatchObject({
+    name: '我的',
+    state: { index: 1, routes: [{ name: 'MeHome' }, { name: 'LanguageSettings' }] },
+  });
+  expect(guest?.routes[0]).toMatchObject({
+    name: 'PublicMe',
+    state: { index: 1, routes: [{ name: 'LoginLanding' }, { name: 'LanguageSettings' }] },
+  });
+  expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
 });
 
@@ -179,7 +195,7 @@ test.each([
         name: 'PublicExplore',
         state: {
           index: 1,
-          routes: [{ name: 'Explore' }, { name: 'SchoolConnection', params: { feature: '社團' } }],
+          routes: [{ name: 'AIChat' }, { name: 'SchoolConnection', params: { feature: '社團' } }],
         },
       },
     ],
@@ -216,7 +232,10 @@ test('探索使用相同公開路徑，舊campus生活頁與地圖路徑仍可�
   });
   expect(getPathFromState(school!, schoolLinking.config)).toBe('/explore');
   const guest = preAuthLinking.getStateFromPath?.('explore', preAuthLinking.config);
-  expect(guest?.routes[0]).toMatchObject({ name: 'PublicExplore', state: { routes: [{ name: 'Explore' }] } });
+  expect(guest?.routes[0]).toMatchObject({
+    name: 'PublicExplore',
+    state: { index: 1, routes: [{ name: 'AIChat' }, { name: 'Explore' }] },
+  });
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe('/explore');
   const legacy = schoolLinking.getStateFromPath?.('campus', schoolLinking.config);
   expect(deepLastName(legacy)).toBe('CampusHome');
@@ -261,7 +280,7 @@ test('訪客容器的舊 AR 路徑也改開地圖並帶上目的地', () => {
         state: {
           index: 1,
           routes: [
-            { name: 'Explore' },
+            { name: 'AIChat' },
             { name: 'Map', params: { focusPoiId: 'lib-east', toPoiId: 'lib-east' } },
           ],
         },

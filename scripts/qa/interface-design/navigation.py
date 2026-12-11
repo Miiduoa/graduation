@@ -9,7 +9,7 @@ async def check_navigation_geometry(page, config, report):
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }''')
     navigation = page.get_by_role('navigation', name='主要導覽', exact=True)
-    await expect(navigation.get_by_role('link')).to_have_count(5)
+    await expect(navigation.get_by_role('link')).to_have_count(4)
     geometry = await navigation.evaluate('''nav => {
       const box = node => {
         const r = node.getBoundingClientRect();
@@ -21,18 +21,18 @@ async def check_navigation_geometry(page, config, report):
         contentPadding:parseFloat(getComputedStyle(document.body).paddingBottom),
         // The workspace heading is decorative; measure every real destination.
         items:[...nav.querySelectorAll(':scope > a[href]')].map(link => {
-          const label=link.querySelector('span'), icon=link.querySelector('svg');
+          const label=[...link.querySelectorAll('span')].find(node => node.textContent.trim());
+          const icon=link.querySelector('svg, img[data-nuni-design-icon], img');
           if (!label || !icon) throw new Error('Primary navigation link is missing its label or icon');
           const range=document.createRange(); range.selectNodeContents(label);
-          return {name:label.textContent,path:new URL(link.href).pathname,box:box(link),label:box(label),
+          return {name:label.textContent.trim(),path:new URL(link.href).pathname,box:box(link),label:box(label),
             glyphs:[...range.getClientRects()].map(r=>({left:r.left,right:r.right,top:r.top,bottom:r.bottom})),
             icon:icon.checkVisibility()?box(icon):null,
             current:link.getAttribute('aria-current') === 'page'};
         })};
     }''')
     assert [(item['name'], item['path']) for item in geometry['items']] == [
-        ('今天', '/'), ('探索', '/explore'), ('課務', '/timetable'),
-        ('交流', '/connect'), ('我的', '/profile'),
+        ('今天', '/'), ('助理', '/ai-assistant'), ('課務', '/classroom'), ('我的', '/profile'),
     ], geometry
     assert sum(item['current'] for item in geometry['items']) == 1, geometry
     for item in geometry['items']:

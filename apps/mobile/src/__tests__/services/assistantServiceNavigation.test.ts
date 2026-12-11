@@ -8,6 +8,7 @@ import {
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import Constants from 'expo-constants';
 import type { RootTabParamList } from '../../app/rootNavigation';
 import {
   mobileAssistantServiceDestination,
@@ -20,35 +21,59 @@ function navigator(routes: string[]) {
   return { navigate: jest.fn(), getState: () => ({ routeNames: routes }) };
 }
 
-test.each(['campus', 'platform', 'guest'] as const)(
-  'TronClass attendance uses a fixed native intent for %s and rechecks its reachable route', (audience) => {
-    const routes = ['TronClassWorkspace', 'NuniWorkspace'];
-    const nav = navigator(routes);
-    expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
-      kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
-    });
-    expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(true);
-    expect(nav.navigate).toHaveBeenCalledWith('TronClassWorkspace', { tab: 'attendance' });
-    nav.navigate.mockClear();
-    routes.splice(0, 1);
-    expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
-      kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance',
-    });
-    expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(false);
-    expect(nav.navigate).not.toHaveBeenCalled();
-  },
-);
-
-test('TronClass attendance crosses only a registered school learning tab', () => {
-  const root = navigator(['Today', '助理', '學習', '我的']);
-  const child = { ...navigator(['AIChat']), getParent: () => root };
-  expect(navigateMobileAssistantService('tronclass-attendance', 'campus', child)).toBe(true);
-  expect(child.navigate).toHaveBeenCalledWith('學習', {
-    screen: 'TronClassWorkspace', params: { tab: 'attendance' }, initial: false,
+describe('TronClass attendance navigation', () => {
+  const originalExtra = Constants.expoConfig?.extra;
+  beforeEach(() => {
+    Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
+      tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
   });
-  const isolated = navigator(['AIChat']);
-  expect(navigateMobileAssistantService('tronclass-attendance', 'guest', isolated)).toBe(false);
-  expect(isolated.navigate).not.toHaveBeenCalled();
+  afterEach(() => {
+    Object.assign(Constants.expoConfig!, { extra: originalExtra });
+  });
+
+  test.each(['campus', 'platform', 'guest'] as const)(
+    'preserves the explicit school attendance intent for %s and rechecks route availability', (audience) => {
+      const routes = ['TronClassWorkspace', 'NuniWorkspace'];
+      const nav = navigator(routes);
+      expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+        kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+      });
+      expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(true);
+      expect(nav.navigate).toHaveBeenCalledWith('TronClassWorkspace', { tab: 'attendance' });
+      nav.navigate.mockClear();
+      routes.splice(0, 1);
+      expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav, undefined, 'pu')).toEqual({
+        kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance&schoolId=pu',
+      });
+      expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(false);
+      expect(nav.navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  test('crosses a registered school learning tab and preserves the source return anchor', () => {
+    const root = navigator(['Today', '助理', '學習', '我的']);
+    const child = { ...navigator(['AIChat']), getParent: () => root };
+    expect(navigateMobileAssistantService('tronclass-attendance', 'campus', child)).toBe(true);
+    expect(child.navigate).toHaveBeenCalledWith('學習', {
+      screen: 'TronClassWorkspace', params: { tab: 'attendance' }, initial: false,
+    });
+    const isolated = navigator(['AIChat']);
+    expect(navigateMobileAssistantService('tronclass-attendance', 'guest', isolated)).toBe(false);
+    expect(isolated.navigate).not.toHaveBeenCalled();
+  });
+
+  test.each(['campus', 'platform', 'guest'] as const)(
+    'uses the fixed website fallback when the native workspace is disabled for %s', (audience) => {
+      Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
+        tronClassDataEnabled: false, tronClassWorkspaceEnabled: false } });
+      const nav = navigator(['TronClassWorkspace', 'NuniWorkspace', '學習']);
+      expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+        kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance',
+      });
+      expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(false);
+      expect(nav.navigate).not.toHaveBeenCalled();
+    },
+  );
 });
 
 test('platform assistant selects the actual public map and bus routes, not school-only aliases', () => {

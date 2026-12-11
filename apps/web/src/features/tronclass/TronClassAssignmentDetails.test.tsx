@@ -106,10 +106,9 @@ describe('current school settings in the assignment editor', () => {
     expect((screen.getByRole('textbox', { name: '作業內容' }) as HTMLTextAreaElement).value).toBe('我正在整理的答案');
     expect(screen.getByText('剩餘 0 次')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已確認課程、作業內容與附件正確' }));
-    const submit = screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
-    fireEvent.click(submit);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.getByRole('link', { name: '在 TronClass 查看原作業' }).getAttribute('href')).toBe(homework.href);
     expect(client.submit).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.prepare).toHaveBeenCalledTimes(2);

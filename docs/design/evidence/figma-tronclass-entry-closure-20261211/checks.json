@@ -1,0 +1,35 @@
+{
+  "sourceParent": "725822acd6561af49524efbfcb7e24c0af0aada6",
+  "typecheck": {
+    "mobile": {
+      "command": "tsc --noEmit --pretty false",
+      "exitCode": 0
+    },
+    "web": {
+      "command": "tsc --noEmit --pretty false",
+      "exitCode": 0
+    },
+    "shared": {
+      "command": "tsc --noEmit --pretty false",
+      "exitCode": 0
+    }
+  },
+  "webTypecheckExecutionNote": "After correcting the missing service capability, a concurrent invocation was terminated with exit 137. The final standalone invocation exited 0.",
+  "eslint": {
+    "files": 18,
+    "exitCode": 0,
+    "errors": 0,
+    "warnings": 1,
+    "warning": "Existing app.config.ts:146 no-explicit-any"
+  },
+  "sharedBuild": {
+    "command": "node scripts/build-functions-shared.cjs",
+    "exitCode": 0
+  },
+  "uiGate": {
+    "scope": "Working tree compared to origin/main",
+    "base": "9e2d9c65afbdc3585c49f40a2eb097c937ae9ff9",
+    "issues": 0
+  },
+  "externalRequests": "Mocked at fetch/token boundaries; no live attendance write or production deployment"
+}

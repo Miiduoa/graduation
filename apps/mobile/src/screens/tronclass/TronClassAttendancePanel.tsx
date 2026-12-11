@@ -5,13 +5,20 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassAttendanceConfirmed, type TronClassAttendanceSession, type TronClassAttendanceSnapshot } from '@campus/shared/src/tronClassAttendance';
 import { AIButton, AICard, aiTokens } from '../../ui/aiFirst';
 import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { theme } from '../../ui/theme';
 import { nativeTronClassError, tronClassConnectionLost, type NativeTronClassClient } from '../../services/tronClassIntegration';
+import {
+  readNativeTronClassAttendanceAttempts, rememberNativeTronClassAttendanceAttempts,
+  type AttendanceRetry as RetryEligibility, type AttendanceAttemptSession as AttemptSession,
+  type AttendanceAttempt as RollcallAttempt, type AttendanceAttempts as Attempts,
+} from '../../services/tronClassAttendanceAttempts';
 
 type Props = {
-  client: Pick<NativeTronClassClient, 'attendance' | 'checkInAttendance'>;
+  client: Pick<NativeTronClassClient, 'owner' | 'attendance' | 'checkInAttendance'>;
   revision: string;
   courseId: number;
   onConnectionChanged(reason: unknown): void;
+  onWriteBusy?(busy: boolean): void;
 };
 const statusLabels: Record<TronClassAttendanceSession['status'], string> = {
   present: '已出席', late: '遲到', absent: '缺席', excused: '請假',
@@ -25,16 +32,6 @@ const rejectedCodes = new Set([
 function deadlinePassed(session: TronClassAttendanceSession, now: number): boolean {
   return session.endsAt !== null && Date.parse(session.endsAt) <= now;
 }
-type RetryEligibility = Pick<TronClassAttendanceSession, 'id' | 'method' | 'endsAt'>;
-type AttemptSession = RetryEligibility & Pick<TronClassAttendanceSession, 'title' | 'startedAt'>;
-type RollcallAttempt = {
-  session: AttemptSession;
-  state: 'unknown' | 'rejected' | 'confirmed';
-  retry: RetryEligibility | null;
-  error: string;
-  notice: string;
-};
-type Attempts = Record<number, RollcallAttempt>;
 const unknownNotice = '校方結果尚未確認，請重新查詢。';
 function retryMatches(retry: RetryEligibility | null, session: RetryEligibility): boolean {
   return retry?.id === session.id && retry.method === session.method && retry.endsAt === session.endsAt;
@@ -80,10 +77,10 @@ const time = (value: string) => new Date(value).toLocaleString('zh-TW', {
 });
 
 export function TronClassAttendancePanel(props: Props) {
-  return <AttendanceSession key={`${props.revision}:${props.courseId}`} {...props} />;
+  return <AttendanceSession key={`${props.client.owner}:${props.revision}:${props.courseId}`} {...props} />;
 }
 
-function AttendanceSession({ client, revision, courseId, onConnectionChanged }: Props) {
+function AttendanceSession({ client, revision, courseId, onConnectionChanged, onWriteBusy }: Props) {
   useThemeVersion();
   const navigation = React.useContext(NavigationContext);
   const [snapshot, setSnapshot] = useState<TronClassAttendanceSnapshot | null>(null);
@@ -92,8 +89,11 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'sending' | 'blocked'>('loading');
   const [reading, setReading] = useState(false);
   const [now, setNow] = useState(0);
-  const [attempts, setAttempts] = useState<Attempts>({});
-  const attemptsRef = useRef<Attempts>({});
+  const [attempts, setAttempts] = useState<Attempts>(() => Object.fromEntries(
+    Object.entries(readNativeTronClassAttendanceAttempts({ owner: client.owner, revision, courseId }))
+      .map(([id, attempt]) => [id, { ...attempt, notice: attempt.state === 'unknown' ? unknownNotice : attempt.notice }]),
+  ));
+  const attemptsRef = useRef<Attempts>(attempts);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
@@ -104,14 +104,17 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clock = useRef<{ server: number; elapsed: number } | null>(null);
   const connectionChanged = useRef(onConnectionChanged);
+  const writeBusy = useRef(onWriteBusy);
   useLayoutEffect(() => {
     connectionChanged.current = onConnectionChanged;
-  }, [onConnectionChanged]);
+    writeBusy.current = onWriteBusy;
+  }, [onConnectionChanged, onWriteBusy]);
   const updateAttempts = useCallback((update: (previous: Attempts) => Attempts) => {
     const next = update(attemptsRef.current);
     attemptsRef.current = next;
+    rememberNativeTronClassAttendanceAttempts({ owner: client.owner, revision, courseId }, next);
     setAttempts(next);
-  }, []);
+  }, [client.owner, courseId, revision]);
   const clearRetries = useCallback(() => {
     updateAttempts((previous) => Object.fromEntries(Object.entries(previous)
       .map(([id, attempt]) => [id, { ...attempt, retry: null }])));
@@ -124,6 +127,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       request.current?.abort();
       locked.current = false;
       operation.current = null;
+      writeBusy.current?.(false);
       updateAttempts(() => ({}));
       snapshotRef.current = null;
       setSnapshot(null);
@@ -175,7 +179,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       snapshotRef.current = null;
       setSnapshot(null);
       setCodes({});
-      updateAttempts(() => ({}));
+      clearRetries();
       setError('');
       setPhase('loading');
     }
@@ -215,6 +219,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
     const generationRef = generation;
     const requestRef = request;
     const foregroundRef = foreground;
+    const writeBusyRef = writeBusy;
     let appActive = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
     let routeActive = navigation?.isFocused?.() !== false;
     locked.current = false;
@@ -259,6 +264,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       foregroundRef.current = false;
       ++generationRef.current;
       requestRef.current?.abort();
+      writeBusyRef.current?.(false);
       clearInterval(timer);
       subscription.remove();
       onFocus?.();
@@ -309,6 +315,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
     if (session.method === 'number' && !/^\d{4}$/.test(numberCode)) return;
     locked.current = true;
     operation.current = 'write';
+    writeBusy.current?.(true);
     const submitted: RollcallAttempt = { session: attemptSession(session), state: 'unknown', retry: null,
       error: '', notice: '' };
     updateAttempts((previous) => ({ ...previous, [session.id]: submitted }));
@@ -356,6 +363,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       if (!controller.signal.aborted && run === generation.current) {
         locked.current = false;
         operation.current = null;
+        writeBusy.current?.(false);
       }
     }
   }
@@ -364,7 +372,7 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
   const hasUnknown = Object.values(attempts).some((attempt) => attempt.state === 'unknown');
   const missingAttempts = Object.values(attempts).filter((attempt) => attempt.state !== 'confirmed' &&
     !snapshot?.sessions.some((session) => session.id === attempt.session.id));
-  const body = { color: aiTokens.text, lineHeight: 23, marginBottom: 12 };
+  const body = { color: aiTokens.text, fontSize: 16, lineHeight: 26, marginBottom: 12 };
   return <AICard title="TronClass 點名">
     <AIButton label={hasUnknown ? '重新確認點名結果' : '重新整理點名'} variant="ghost"
       disabled={busy || reading} onPress={() => void refresh()} />
@@ -381,17 +389,23 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
       const canCheckIn = phase === 'ready' && (!attempt || attempt.state === 'confirmed' || retry) &&
         session.canCheckIn && session.isOpen && !expired &&
         (session.method === 'number' || session.method === 'self_registration');
+      const statusTone = isTronClassAttendanceConfirmed(session.status) ? 'success'
+        : expired || session.status === 'absent' ? 'danger' : 'warning';
       return <View key={session.id} testID={`tronclass-rollcall-${session.id}`}
         style={{ paddingVertical: 18, borderTopWidth: 1, borderTopColor: aiTokens.border }}>
         <Text accessibilityRole="header" style={{ ...body, fontWeight: '600', fontSize: 17 }}>{session.title}</Text>
-        <Text style={body}>{expired && session.status === 'pending' ? '簽到期限已到' : statusLabels[session.status]}</Text>
+        <Text style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 4,
+          marginBottom: 12, borderRadius: theme.radius.full, fontSize: 13, lineHeight: 22,
+          backgroundColor: theme.colors[`${statusTone}Soft`], color: theme.colors[statusTone] }}>
+          {expired && session.status === 'pending' ? '簽到期限已到' : statusLabels[session.status]}
+        </Text>
         {session.startedAt ? <Text style={body}>{time(session.startedAt)}</Text> : null}
         {session.endsAt ? <Text style={body}>{time(session.endsAt)} 截止</Text> : null}
         {attempt?.error ? <Text accessibilityRole="alert" style={{ ...body, color: aiTokens.danger }}>{attempt.error}</Text> : null}
         {attempt?.notice ? <Text accessibilityLiveRegion="polite" style={body}>{attempt.notice}</Text> : null}
         {canCheckIn ? <View>
           {session.method === 'number' ? <>
-            <Text style={body}>點名碼</Text>
+            <Text style={body}>四位數點名碼</Text>
             <TextInput accessibilityLabel={`${session.title}的點名碼`} keyboardType="number-pad" maxLength={4}
               autoComplete="off" autoCorrect={false} placeholder="4 位數點名碼" placeholderTextColor={aiTokens.muted}
               value={codes[session.id] ?? ''} onChangeText={(value) => {
@@ -401,7 +415,9 @@ function AttendanceSession({ client, revision, courseId, onConnectionChanged }: 
               style={{ minHeight: 48, borderWidth: 1, borderColor: aiTokens.border, borderRadius: 10,
                 padding: 12, color: aiTokens.text, marginBottom: 12 }} />
           </> : null}
-          <AIButton label={`${retry ? '再次送出簽到' : '簽到'}：${session.title}`}
+          <AIButton label={retry ? '再次送出簽到' : '簽到'}
+            accessibilityLabel={`${retry ? '再次送出簽到' : '簽到'}：${session.title}`}
+            style={{ minHeight: 48 }}
             disabled={reading || (session.method === 'number' && !/^\d{4}$/.test(codes[session.id] ?? ''))}
             onPress={() => void checkIn(session)} />
         </View> : session.blockedReason ? <Text style={body}>{session.blockedReason}</Text> : null}

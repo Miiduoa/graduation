@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -42,11 +41,10 @@ import styles from './StudentToday.module.css';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
 import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
-import { TodayGreeting, TodayHero } from './TodayHero';
+import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
 import {
   pickTodayFocus,
-  todayGreeting,
   todoViewKey,
   TODAY_SOURCE_LABELS,
   type TodayWorkItem,
@@ -203,7 +201,7 @@ export function StudentToday(props: Props) {
     ) : null;
 
   const schedule = (
-    <Fragment key={'classes:' + (props.scopeKey ?? '')}>
+    <div className={styles.schedule} key={'classes:' + (props.scopeKey ?? '')}>
       {props.timetableStatus === 'ready' && props.nextDay && (
         <NextDayClasses
           day={props.nextDay}
@@ -223,7 +221,7 @@ export function StudentToday(props: Props) {
         importHref={props.importHref}
         timetableHref={props.timetableHref}
       />
-    </Fragment>
+    </div>
   );
   const work = (
     <TodoList
@@ -246,7 +244,6 @@ export function StudentToday(props: Props) {
   const hasClassAhead = nowMs !== null && props.classes.some((item) => item.endAt > nowMs);
   const hasWork = !props.unsigned && props.todos.length > 0;
   const signals = useMemo(() => ({ hour, hasClassAhead, hasWork }), [hour, hasClassAhead, hasWork]);
-  const greeting = props.now ? todayGreeting(props.now) : '';
 
   return (
     <div className={styles.screen} data-testid="student-today">
@@ -264,9 +261,9 @@ export function StudentToday(props: Props) {
           </h1>
           <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
         </div>
-        <p className={styles.greeting}>
-          {greeting ? <TodayGreeting key={greeting} text={greeting} /> : null}
-        </p>
+        <Link className={styles.calendarAction} href={props.timetableHref}>
+          查看課表
+        </Link>
       </header>
       {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
         <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
@@ -331,7 +328,7 @@ export function StudentToday(props: Props) {
                 : work
               : props.unsigned
                 ? schedule
-                : [schedule, work]}
+                : [work, schedule]}
           </div>
         </div>
       ) : null}

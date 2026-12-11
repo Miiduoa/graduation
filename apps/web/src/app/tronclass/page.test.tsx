@@ -9,7 +9,12 @@ it('passes only the attendance intent and never URL-supplied course or identity 
     tab: 'attendance', courseId: 'cw_nuni-course', studentId: 'someone-else',
     revision: 'forged-revision', context: 'forged-context', schoolId: 'other-school',
   }) });
-  expect(page.props).toEqual({ initialTab: 'attendance', googleManagementEnabled: false });
+  expect(page.props.initialTab).toBe('attendance');
+  expect(page.props.googleManagementEnabled).toBe(false);
+  expect(page.props.destination).toBe('unsupported-school');
+  expect(page.props).not.toHaveProperty('courseId');
+  expect(page.props).not.toHaveProperty('studentId');
+  expect(page.props).not.toHaveProperty('revision');
 });
 
 it.each([

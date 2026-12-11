@@ -11,6 +11,8 @@ export type PreAuthStackParamList = {
   LoginLanding: undefined;
   /** 公開殼層其他分頁的首頁（見 app/publicShell）。 */
   PublicTodayHome: undefined;
+  DeviceSettings: undefined;
+  LanguageSettings: undefined;
   PublicLearnHome: undefined;
   PublicConnectHome: undefined;
   /**
@@ -20,6 +22,9 @@ export type PreAuthStackParamList = {
   SchoolConnection: { feature?: string } | undefined;
   Explore: { workContext?: AssistantWorkContext } | undefined;
   AIChat: AssistantDraftParams;
+  AssistantAwareness: undefined;
+  AssistantMemory: undefined;
+  AssistantPermissions: undefined;
   Map: undefined;
   Library: undefined;
   LibraryCatalog: { initialQuery?: string; autoSearch?: boolean } | undefined;

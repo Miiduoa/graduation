@@ -11,7 +11,7 @@ const owner = 'firebase:agent-fixture';
 const revision = 'a'.repeat(32);
 const grant: TronClassRequiredAgentGrant = { revision, version: 'b'.repeat(32),
   permissions: { readCourseData: true, downloadMaterials: true, prepareHomework: true }, updatedAt: '2026-11-13T00:00:00.000Z' };
-const course = { id: 101, name: '資料庫', code: 'CS101', teachers: ['老師'], semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101' };
+const course = { id: 101, name: '資料庫', code: 'CS101', teachers: ['老師'], semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101', courseRole: 'student' as const };
 const homework = { id: 201, courseId: 101, courseName: course.name, title: '期末報告', deadline: null, deadlineLabel: '未設定截止時間', submitted: false as boolean | null, description: '請依課程要求準備。', href: 'https://tronclass.pu.edu.tw/course/101/homework/201' };
 const material = { id: 301, courseId: 101, courseName: course.name, title: '第一週教材', type: 'online_video', href: 'https://tronclass.pu.edu.tw/course/101/activity/301', files: [{ name: '講義.pdf', allowDownload: true, downloadHref: 'https://tronclass.pu.edu.tw/api/uploads/class-file/blob' }] };
 const snapshot: TronClassSnapshot = {
@@ -102,6 +102,67 @@ describe('scoped deterministic TronClass Agent tools', () => {
     expect(result.answer).toContain('另有 1 份的繳交狀態尚未確認');
     expect(result.snapshot?.announcements).toEqual([]);
     expect(result.steps).toContainEqual(expect.objectContaining({ tool: 'read_homework', status: 'completed' }));
+    expect(f.beforeResult).toHaveBeenCalledOnce();
+  });
+
+  it('shows teaching coursework without calling it the teacher’s own overdue work', async () => {
+    const f = fixture();
+    f.read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole: 'teacher' }] });
+    const result = await f.service.ask(owner, { question: '查 TronClass 作業', courseId: 101, revision });
+    expect(result.snapshot?.homework).toEqual(snapshot.homework);
+    expect(result.answer).toContain('授課課程的 3 份作業');
+    expect(result.answer).not.toContain('已確認 1 份作業尚未繳交');
+    expect(result.actions).toEqual([]);
+    expect(f.prepare).not.toHaveBeenCalled();
+  });
+
+  it('does not put teaching assignments into a pending-only result', async () => {
+    const f = fixture();
+    f.read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole: 'teacher' }] });
+    const result = await f.service.ask(owner, { question: '查 TronClass 未繳作業', courseId: 101, revision });
+    expect(result.snapshot?.homework).toEqual([]);
+    expect(result.snapshot?.courses[0].courseRole).toBe('teacher');
+    expect(result.answer).toContain('授課課程，不列入個人待繳作業');
+    expect(result.answer).not.toContain('沒有找到未繳交');
+    expect(result.actions).toEqual([]);
+  });
+
+  it.each(['unknown', undefined] as const)('keeps coursework readable while %s enrollment is unconfirmed', async courseRole => {
+    const f = fixture();
+    f.read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole }] });
+    const result = await f.service.ask(owner, { question: '查 TronClass 未繳作業', courseId: 101, revision });
+    expect(result.snapshot?.homework).toEqual(snapshot.homework);
+    expect(result.answer).toContain('修課身分');
+    expect(result.answer).toContain('不能據此判定已繳或未繳');
+    expect(result.actions).toEqual([]);
+    expect(result.steps).toContainEqual(expect.objectContaining({ tool: 'read_homework', status: 'partial' }));
+  });
+
+  it('uses each course’s role when the same account both studies and teaches', async () => {
+    const f = fixture();
+    const teacherCourse = { ...course, id: 102, name: '授課課程', courseRole: 'teacher' as const };
+    f.read.mockResolvedValue({ ...snapshot, courses: [course, teacherCourse], homework: [homework,
+      { ...homework, id: 301, courseId: 102, courseName: teacherCourse.name }] });
+    const studentResult = await f.service.ask(owner, { question: '查 TronClass 未交作業', courseId: 101, revision });
+    expect(studentResult.snapshot?.homework).toEqual([homework]);
+    expect(studentResult.answer).toContain('已確認 1 份作業尚未繳交');
+    expect(studentResult.actions).toEqual([expect.objectContaining({ kind: 'prepare_homework', courseId: 101 })]);
+    const teacherResult = await f.service.ask(owner, { question: '查 TronClass 未交作業', courseId: 102, revision });
+    expect(teacherResult.snapshot?.homework).toEqual([]);
+    expect(teacherResult.answer).toContain('授課課程');
+    expect(teacherResult.actions).toEqual([]);
+  });
+
+  it.each(['teacher', 'unknown', undefined] as const)('does not prepare a student submission for %s course context', async courseRole => {
+    const f = fixture();
+    f.read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole }] });
+    const result = await f.service.ask(owner, { question: '幫我準備 TronClass 期末報告作業', courseId: 101, revision, homeworkId: 201 });
+    expect(result.snapshot?.homework).toEqual(snapshot.homework);
+    expect(result.preparation).toBeNull();
+    expect(result.actions).toEqual([]);
+    expect(result.steps).toContainEqual(expect.objectContaining({ tool: 'prepare_homework', status: 'blocked' }));
+    expect(result.answer).toContain(courseRole === 'teacher' ? '授課課程' : '核對身分');
+    expect(f.prepare).not.toHaveBeenCalled();
     expect(f.beforeResult).toHaveBeenCalledOnce();
   });
 

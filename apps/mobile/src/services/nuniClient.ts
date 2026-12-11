@@ -180,7 +180,7 @@ export async function nuniBffRequest(
   if (
     tronClass &&
     (!input || typeof input.action !== 'string' || !['status', 'connect', 'disconnect', 'courses', 'sync',
-      'prepare', 'submit', 'reconcile', 'cancel-preparation', 'attendance', 'attendance-check-in'].includes(input.action))
+      'prepare', 'submit', 'reconcile', 'cancel-preparation', 'exams', 'attendance', 'attendance-check-in'].includes(input.action))
   )
     throw new NuniError(400, 'INVALID_REQUEST');
   if (signal?.aborted) throw new NuniError(0, 'REQUEST_CANCELLED');
@@ -228,7 +228,7 @@ export async function nuniBffRequest(
       externalSignal: signal,
       // A mutation may have committed before a timeout; only reads can wake-retry.
       retry: schoolSession ? false : tronClass
-        ? ['status', 'courses', 'sync', 'prepare', 'reconcile', 'attendance'].includes(String(input?.action))
+        ? ['status', 'courses', 'sync', 'prepare', 'reconcile', 'exams', 'attendance'].includes(String(input?.action))
         : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },
   );

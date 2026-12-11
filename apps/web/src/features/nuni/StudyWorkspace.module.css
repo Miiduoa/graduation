@@ -604,3 +604,18 @@
     padding-inline: 1rem;
   }
 }
+
+/* Classroom navigation follows the reviewed course / tasks / timetable flow. */
+.workspaceNavigation { display: flex; gap: .4rem; padding: .35rem; margin-bottom: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.workspaceNavigation :is(button, a) { flex: 1; display: inline-flex; justify-content: center; align-items: center; min-height: 48px; padding: .65rem 1rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.workspaceNavigation button[aria-pressed='true'] { background: var(--brand); color: var(--on-brand, #fff); }
+.workspace [hidden] { display: none !important; }
+.courseGrid { grid-template-columns: minmax(0, 1fr); gap: 0; padding-inline: 1.5rem; }
+.courseGrid li + li { border-block-start: 1px solid var(--border); }
+.courseCard { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) 1.125rem; align-items: center; gap: .875rem; min-height: 76px; padding: 1rem .5rem; border: 0; border-radius: 0; }
+.courseCard h3 { margin: 0; }
+.courseIdentity { justify-content: center; }
+.courseCard > svg { color: var(--muted); }
+.courseCardHighlight { border-radius: var(--radius-sm); }
+@media (min-width: 1061px) { .workspaceNavigation { max-width: 35rem; } }
+@media (max-width: 580px) { .courseGrid { padding-inline: 1rem; } .workspaceNavigation { margin-bottom: 1rem; } }

@@ -12,8 +12,8 @@ jest.mock('../ui/aiFirst', () => {
   return {
     aiTokens: { text: '#111', muted: '#555', border: '#ddd', danger: '#b00' },
     AICard: ({ title, children }: { title: string; children: React.ReactNode }) => <View><Text>{title}</Text>{children}</View>,
-    AIButton: ({ label, disabled, onPress }: { label: string; disabled: boolean; onPress(): void }) => (
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+    AIButton: ({ label, accessibilityLabel, disabled, onPress }: { label: string; accessibilityLabel?: string; disabled: boolean; onPress(): void }) => (
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled }}
         disabled={disabled} onPress={onPress}><Text>{label}</Text></Pressable>
     ),
   };
@@ -470,8 +470,9 @@ function twoSessions(
 function answer(rollcallId: number, value: TronClassAttendanceSnapshot | null, outcome: 'unknown' | 'confirmed' = 'unknown') {
   return { source: 'tronclass', schoolId: 'pu', courseId: 12, revision, rollcallId, outcome, snapshot: value };
 }
+let clientSequence = 0;
 function client() {
-  return { attendance: jest.fn().mockResolvedValue(snapshot()), checkInAttendance: jest.fn().mockResolvedValue({
+  return { owner: `platform:attendance-test-${++clientSequence}`, attendance: jest.fn().mockResolvedValue(snapshot()), checkInAttendance: jest.fn().mockResolvedValue({
     source: 'tronclass', schoolId: 'pu', courseId: 12, revision, rollcallId: 51,
     outcome: 'confirmed', snapshot: snapshot({ status: 'present', canCheckIn: false }),
   }) };
@@ -483,6 +484,61 @@ function deferred<T>() {
 }
 
 describe('native TronClass attendance', () => {
+  it('retains a dispatched unknown write after unmount and never restores its retry grant', async () => {
+    const api = client();
+    const sending = deferred<unknown>();
+    api.checkInAttendance.mockReturnValueOnce(sending.promise);
+    const onWriteBusy = jest.fn();
+    const props = { client: api, courseId: 12, revision, onConnectionChanged: jest.fn(), onWriteBusy };
+    const page = render(<TronClassAttendancePanel {...props} />);
+    fireEvent.changeText(await page.findByLabelText('課堂點名的點名碼'), '0123');
+    fireEvent.press(page.getByRole('button', { name: '簽到：課堂點名' }));
+    expect(onWriteBusy).toHaveBeenLastCalledWith(true);
+    page.unmount();
+    expect(onWriteBusy).toHaveBeenLastCalledWith(false);
+    expect((api.checkInAttendance.mock.calls[0][1] as AbortSignal).aborted).toBe(true);
+
+    const restored = render(<TronClassAttendancePanel {...props} />);
+    await restored.findByText('校方結果尚未確認，請重新查詢。');
+    await waitFor(() => expect(restored.queryByLabelText('正在讀取點名')).toBeNull());
+    expect(restored.queryByRole('button', { name: '簽到：課堂點名' })).toBeNull();
+    expect(restored.queryByRole('button', { name: '再次送出簽到：課堂點名' })).toBeNull();
+    await act(async () => sending.resolve(answer(51, snapshot({ status: 'present', canCheckIn: false }), 'confirmed')));
+    expect(restored.queryByText('簽到完成。')).toBeNull();
+    fireEvent.press(restored.getByRole('button', { name: '重新確認點名結果' }));
+    const retry = await restored.findByRole('button', { name: '再次送出簽到：課堂點名' });
+    expect(retry).toBeDisabled();
+    expect(restored.getByLabelText('課堂點名的點名碼').props.value).toBe('');
+    restored.unmount();
+
+    const revisited = render(<TronClassAttendancePanel {...props} />);
+    await revisited.findByText('校方結果尚未確認，請重新查詢。');
+    await waitFor(() => expect(revisited.queryByLabelText('正在讀取點名')).toBeNull());
+    expect(revisited.queryByRole('button', { name: '再次送出簽到：課堂點名' })).toBeNull();
+    expect(api.checkInAttendance).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['owner', 'revision', 'course'] as const)('does not restore another %s scope\'s uncertain attendance', async (changed) => {
+    const api = client();
+    api.checkInAttendance.mockResolvedValue(answer(51, snapshot()));
+    const props = { client: api, courseId: 12, revision, onConnectionChanged: jest.fn() };
+    const page = render(<TronClassAttendancePanel {...props} />);
+    fireEvent.changeText(await page.findByLabelText('課堂點名的點名碼'), '0123');
+    fireEvent.press(page.getByRole('button', { name: '簽到：課堂點名' }));
+    await page.findByText('校方結果尚未確認，請重新查詢。');
+    const otherScope = { ...props,
+      client: changed === 'owner' ? { ...api, owner: `${api.owner}-other` } : api,
+      revision: changed === 'revision' ? 'b'.repeat(32) : revision,
+      courseId: changed === 'course' ? 13 : 12,
+    };
+    api.attendance.mockResolvedValue({ ...snapshot(), revision: otherScope.revision, courseId: otherScope.courseId,
+      sessions: snapshot().sessions.map(session => ({ ...session, courseId: otherScope.courseId })) });
+    page.rerender(<TronClassAttendancePanel {...otherScope} />);
+    await page.findByRole('button', { name: '簽到：課堂點名' });
+    expect(page.queryByText('校方結果尚未確認，請重新查詢。')).toBeNull();
+    expect(api.checkInAttendance).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the four-digit code as text and waits for school readback', async () => {
     const api = client();
     const sending = deferred<unknown>();

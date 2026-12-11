@@ -8,6 +8,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import * as nativeTransport from '../services/tronClassNativeTransport';
 import { TronClassWorkspaceScreen } from '../screens/TronClassWorkspaceScreen';
+import { retainNativeTronClassAttendanceRevision } from '../services/tronClassAttendanceAttempts';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
@@ -127,16 +128,18 @@ jest.mock('../ui/aiFirst', () => {
     ),
     AIButton: ({
       label,
+      accessibilityLabel,
       disabled,
       onPress,
     }: {
       label: string;
+      accessibilityLabel?: string;
       disabled?: boolean;
       onPress: () => void;
     }) => (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={accessibilityLabel ?? label}
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={onPress}
@@ -175,6 +178,8 @@ async function defaultRequest(_path: string, _context: string, input: Record<str
   }
 }
 beforeEach(async () => {
+  retainNativeTronClassAttendanceRevision(`platform:${accountA}`, null);
+  retainNativeTronClassAttendanceRevision(`platform:${accountB}`, null);
   await AsyncStorage.clear();
   jest.clearAllMocks();
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
@@ -239,6 +244,20 @@ function attendanceSnapshot(courseId = 10) {
     }] };
 }
 
+it('keeps a verified teacher out of the student check-in flow while preserving exam access', async () => {
+  mockSnapshot = { ...snapshot, courses: snapshot.courses.map((course) => ({ ...course, courseRole: 'teacher' as const })) };
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = render(<TronClassWorkspaceScreen route={{ params: { tab: 'attendance' } }} />);
+  await chooseCourse(view);
+  const manage = await view.findByRole('button', { name: '到校方課程管理點名' });
+  expect(view.getByRole('button', { name: '測驗' })).toBeTruthy();
+  expect(view.queryByLabelText('課堂點名的點名碼')).toBeNull();
+  expect(actions('attendance')).toHaveLength(0);
+  expect(actions('attendance-check-in')).toHaveLength(0);
+  await act(async () => fireEvent.press(manage));
+  expect(openURL).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/course/10/content');
+});
+
 it('attendance entry requires a verified school course choice and never waits for homework sync', async () => {
   mockBffRequest.mockImplementation((path, context, input) => {
     if (input.action === 'sync') return new Promise(() => {});
@@ -266,6 +285,82 @@ it('attendance entry requires a verified school course choice and never waits fo
   fireEvent.press(view.getByRole('button', { name: '點名' }));
   await view.findByLabelText('課堂點名的點名碼');
   expect(actions('sync')).toHaveLength(1);
+});
+
+it('locks course, tab and account navigation during attendance writes and defers a new entry until readback', async () => {
+  let finish!: (value: unknown) => void;
+  const sending = new Promise((resolve) => { finish = resolve; });
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'attendance') return Promise.resolve(attendanceSnapshot(input.courseId));
+    if (input.action === 'attendance-check-in') return sending;
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen route={{ params: { tab: 'attendance' } }} />);
+  await chooseCourse(view);
+  fireEvent.changeText(await view.findByLabelText('課堂點名的點名碼'), '0123');
+  fireEvent.press(view.getByRole('button', { name: '簽到：課堂點名' }));
+  const signal = mockBffRequest.mock.calls.find(call => call[2].action === 'attendance-check-in')![5] as AbortSignal;
+  for (const name of ['作業', '公告', '教材', '測驗', '返回課程清單', '重新連接或切換校方帳號', '解除 TronClass 連接', '重新整理課程清單']) {
+    const control = view.getByRole('button', { name });
+    expect(control).toBeDisabled();
+    fireEvent.press(control);
+  }
+  view.rerender(<TronClassWorkspaceScreen route={{ params: { tab: 'attendance' } }} />);
+  expect(view.getByLabelText('正在送出並確認簽到')).toBeTruthy();
+  expect(signal.aborted).toBe(false);
+  expect(actions('status')).toHaveLength(1);
+  expect(actions('sync')).toHaveLength(0);
+  expect(actions('attendance-check-in')).toHaveLength(1);
+  await act(async () => finish({ source: 'tronclass', schoolId: 'pu', courseId: 10, revision,
+    rollcallId: 51, outcome: 'unknown', snapshot: attendanceSnapshot() }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  await chooseCourse(view);
+  await view.findByText('校方結果尚未確認，請重新查詢。');
+  await waitFor(() => expect(view.queryByLabelText('正在讀取點名')).toBeNull());
+  expect(view.queryByRole('button', { name: '簽到：課堂點名' })).toBeNull();
+  expect(view.queryByRole('button', { name: '再次送出簽到：課堂點名' })).toBeNull();
+});
+
+it.each(['tab', 'course', 'workspace'] as const)('requires a fresh manual result read after unknown attendance returns through %s navigation', async (change) => {
+  mockSnapshot = { ...snapshot, courses: [...snapshot.courses,
+    { ...snapshot.courses[0], id: 11, name: '資料庫' }] };
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'attendance') return Promise.resolve(attendanceSnapshot(input.courseId));
+    if (input.action === 'attendance-check-in') return Promise.resolve({
+      source: 'tronclass', schoolId: 'pu', courseId: input.courseId, revision, rollcallId: 51,
+      outcome: 'unknown', snapshot: attendanceSnapshot(input.courseId),
+    });
+    return defaultRequest(path, context, input);
+  });
+  const route = { params: { tab: 'attendance' as const } };
+  let view = render(<TronClassWorkspaceScreen route={route} />);
+  await chooseCourse(view);
+  fireEvent.changeText(await view.findByLabelText('課堂點名的點名碼'), '0123');
+  fireEvent.press(view.getByRole('button', { name: '簽到：課堂點名' }));
+  await view.findByText('校方結果尚未確認，請重新查詢。');
+  if (change === 'tab') {
+    fireEvent.press(view.getByRole('button', { name: '作業' }));
+    await view.findByRole('button', { name: homework.title });
+    fireEvent.press(view.getByRole('button', { name: '點名' }));
+  } else if (change === 'course') {
+    await chooseCourse(view, '資料庫 · 115-1 · CS101');
+    await view.findByRole('button', { name: '簽到：課堂點名' });
+    expect(view.queryByText('校方結果尚未確認，請重新查詢。')).toBeNull();
+    await chooseCourse(view);
+  } else {
+    view.unmount();
+    view = render(<TronClassWorkspaceScreen route={route} />);
+    await chooseCourse(view);
+  }
+  await view.findByText('校方結果尚未確認，請重新查詢。');
+  await waitFor(() => expect(view.queryByLabelText('正在讀取點名')).toBeNull());
+  expect(view.queryByRole('button', { name: '簽到：課堂點名' })).toBeNull();
+  expect(view.queryByRole('button', { name: '再次送出簽到：課堂點名' })).toBeNull();
+  expect(actions('attendance-check-in')).toHaveLength(1);
+  fireEvent.press(view.getByRole('button', { name: '重新確認點名結果' }));
+  expect(await view.findByRole('button', { name: '再次送出簽到：課堂點名' })).toBeDisabled();
+  expect(view.getByLabelText('課堂點名的點名碼').props.value).toBe('');
+  expect(actions('attendance-check-in')).toHaveLength(1);
 });
 
 it.each([undefined, { tab: 'unknown' }, { tab: ['attendance'] }, { courseId: 10 }])(
