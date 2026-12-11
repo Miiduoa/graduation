@@ -1045,10 +1045,11 @@ function ConnectedWorkspace({
   onDiscardDraft: (courseId: number, homeworkId: number) => void;
   onDraftChange: (draft: TronClassLocalDraft | null, courseId: number, homeworkId: number) => void;
 }) {
+  const [now, setNow] = useState(Date.now);
   const expiresAt = connection.expiresAt === null ? null : Date.parse(connection.expiresAt);
   const currentLanding = workLanding && workLanding.campus === connection.schoolId &&
     workLanding.revision === revision && buildTronClassWorkHref(workLanding) &&
-    (expiresAt === null || expiresAt > Date.now()) ? workLanding : null;
+    (expiresAt === null || expiresAt > now) ? workLanding : null;
   // A direct link selects only from fresh reads for this account and binding.
   const pendingTarget = useRef(navigation.intent);
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
@@ -1073,7 +1074,6 @@ function ConnectedWorkspace({
   const usesSnapshot = tab !== 'exams' && tab !== 'school' && tab !== 'attendance';
   const [courseQuery, setCourseQuery] = useState('');
   const [semester, setSemester] = useState('all');
-  const [now, setNow] = useState(Date.now);
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
   const [submissionBusy, setSubmissionBusy] = useState(false);
   const [selected, setSelected] = useState<TronClassHomeworkItem | null>(null);
