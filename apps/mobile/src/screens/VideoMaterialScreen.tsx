@@ -195,22 +195,24 @@ function VideoMaterialSession(props: RouteProps) {
           resizeMode={resizeMode}
           shouldPlay
           onError={() => setPlaybackFailed(true)}
-          onLoad={(s: { durationMillis?: number }) => {
-            setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
+          onLoad={(status) => {
+            // AVPlaybackStatusError has no duration; load payloads may still omit isLoaded.
+            const durationMillis = 'durationMillis' in status ? status.durationMillis : undefined;
+            setNativeDuration((current) => resolvePlaybackDuration(durationMillis, current, 0));
             setLoaded(true);
           }}
-          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean; error?: string }) => {
+          onPlaybackStatusUpdate={(status) => {
             // Native playback can report a fatal error through an unloaded status as well as onError.
-            if (s.isLoaded === false && s.error) {
+            if (status.isLoaded === false && status.error) {
               setPlaybackFailed(true);
               return;
             }
-            if (s.isLoaded) {
+            if (status.isLoaded) {
               // A loaded native status is sufficient even if onLoad is delayed or omitted.
               setLoaded(true);
-              const nextPosition = playbackSeconds(s.positionMillis);
+              const nextPosition = playbackSeconds(status.positionMillis);
               if (nextPosition !== undefined) setPosition(nextPosition);
-              setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
+              setNativeDuration((current) => resolvePlaybackDuration(status.durationMillis, current, 0));
             }
           }}
           style={{ flex: 1 }}
