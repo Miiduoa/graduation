@@ -220,14 +220,9 @@ export function AssistantServiceReply({
                 opacity: unavailable ? 0.5 : 1,
               })}
             >
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600' }}>
-                  {watchSettings ? '開啟通知設定' : service.label}
-                </Text>
-                <Text style={{ color: aiTokens.textSecondary, fontSize: 14, lineHeight: 21 }}>
-                  {service.summary}
-                </Text>
-              </View>
+              <Text style={{ flex: 1, color: aiTokens.text, fontSize: 16, fontWeight: '600' }}>
+                {watchSettings ? '開啟通知設定' : service.label}
+              </Text>
               {web ? (
                 <Text accessible={false} style={{ color: aiTokens.textSecondary, fontSize: 16 }}>
                   ↗
@@ -239,11 +234,6 @@ export function AssistantServiceReply({
           );
         })}
       </View>
-      {rows.some(({ destination }) => destination?.kind === 'web') ? (
-        <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21 }}>
-          標示 ↗ 的服務會在瀏覽器開啟，請在網頁確認登入帳號與學校。
-        </Text>
-      ) : null}
       {error ? (
         <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
           {error}
