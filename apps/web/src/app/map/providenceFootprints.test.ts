@@ -143,6 +143,44 @@ describe('Providence OSM building outlines', () => {
     }
   });
 
+  it('accepts independently published English spelling variants only for their audited building', () => {
+    // Synthetic rectangles near existing audited POI markers. Names alone
+    // do not verify the real outline, height, entrance or access.
+    const fixtures = [
+      { id: 255783866, poiId: 'pu-boduo', name: '伯鐸樓', lat: 24.22606, lon: 120.580649,
+        alias: 'St Peter Hall', canonical: 'St. Peter Hall', other: 'John Paul II Stadium' },
+      { id: 255784165, poiId: 'pu-gym', name: '若望保祿二世體育館', lat: 24.229194, lon: 120.581062,
+        alias: 'John Paul II Stadium', canonical: 'John Paul II Sports Hall', other: 'St Peter Hall' },
+    ];
+    for (const fixture of fixtures) {
+      const { id, poiId, name, lat, lon, alias, canonical, other } = fixture;
+      const outline = [
+        { lat: lat - 0.00005, lon: lon - 0.00005 },
+        { lat: lat - 0.00005, lon: lon + 0.00005 },
+        { lat: lat + 0.00005, lon: lon + 0.00005 },
+        { lat: lat + 0.00005, lon: lon - 0.00005 },
+        { lat: lat - 0.00005, lon: lon - 0.00005 },
+      ];
+      const parse = (tags: object) => parseProvidenceOsmFootprints({
+        elements: [way(id, outline, { building: 'yes', ...tags })],
+      });
+      for (const tags of [
+        { name: alias }, { 'name:en': alias },
+        { name: canonical, 'name:en': alias },
+        { name: alias, 'name:en': canonical },
+        { name: canonical },
+      ]) {
+        expect(parse(tags)).toMatchObject([{ poiId, name, heightBasis: 'illustrative' }]);
+      }
+      for (const tags of [
+        { name: other }, { 'name:en': other },
+        { name: other, 'name:zh': name },
+        { name, 'name:en': other },
+        { name: canonical, 'name:en': other },
+      ]) expect(parse(tags)).toEqual([]);
+    }
+  });
+
   it('uses localized traditional Chinese OSM names without allowing conflicting POI identities', () => {
     // Synthetic OSM tag drift: a matching name:zh is not enough when an
     // explicit Taiwanese/traditional name identifies a different building.
