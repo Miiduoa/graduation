@@ -196,7 +196,8 @@ test('the review relay has no source or credentials and withdrawal retains the p
   assert.match(relay, /permissions: \{\}/);
   assert.doesNotMatch(relay, /uses:|secrets\.|github\.token|checkout --|git fetch/);
   const withdrawal = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-revalidate.yml', import.meta.url), 'utf8');
-  assert.match(withdrawal, /types: \[requested, in_progress, completed\]/);
+  assert.match(withdrawal, /types: \[completed\]/);
+  assert.match(withdrawal, /cancel-in-progress: true/);
   assert.match(withdrawal, /environment: nuni-merge-gate/);
   assert.match(withdrawal, /group: nuni-merge-gate-publisher/);
   assert.doesNotMatch(withdrawal, /github\.event\.workflow_run\.head_sha/);
