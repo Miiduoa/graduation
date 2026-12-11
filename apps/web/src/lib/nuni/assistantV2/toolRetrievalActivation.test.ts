@@ -8,6 +8,7 @@ import {
 } from './fixtures';
 import { run } from './runner';
 import { augmentToolSelection } from './toolRetrieval';
+import routerArtifact from './toolRouterModel.json';
 import { selectTools } from './tools';
 
 const usage = { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 };
@@ -93,6 +94,9 @@ describe('trained retrieval activation in the actual assistant runner', () => {
         purpose: 'read-tool-selection',
         primaryModelId: 'nuni-tool-retrieval-v1-9a75b1c3c4b81cec',
         refinementModelId: 'nuni-tool-retrieval-v1-f01d6ff282b09df3',
+        routerModelId: routerArtifact.modelId,
+        routerSchemaVersion: routerArtifact.schemaVersion,
+        routerFeatureVersion: routerArtifact.featureVersion,
         selectedTools: offeredNames(model.mock.calls[0][0]),
       }),
     }));
