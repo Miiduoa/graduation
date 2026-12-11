@@ -1,4 +1,5 @@
 import { TOOL_RETRIEVAL_RUNTIME } from '@/lib/nuni/assistantV2/toolRetrieval';
+import { TOOL_ROUTER_RUNTIME } from '@/lib/nuni/assistantV2/toolRouter';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -28,7 +29,7 @@ export async function GET() {
       service: 'campus-one-web',
       status: legacyReady ? 'ready' : 'unavailable',
       revision,
-      assistantRetrieval: TOOL_RETRIEVAL_RUNTIME,
+      assistantRetrieval: { ...TOOL_RETRIEVAL_RUNTIME, ...TOOL_ROUTER_RUNTIME },
       legacy: legacyEnabled ? (legacyReady ? 'ready' : 'unavailable') : 'disabled',
     },
     {

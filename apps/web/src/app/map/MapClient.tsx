@@ -194,7 +194,7 @@ function MapContent({
   const [activeFocus, setActiveFocus] = useState(focus);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const routeHeadingRef = useRef<HTMLHeadingElement>(null);
-  const classroomRouteFocusPending = useRef(false);
+  const routeHeadingFocusPending = useRef(false);
   const routeNoteId = useId();
   const detailNoteId = useId();
   const classroomNoteId = useId();
@@ -368,11 +368,11 @@ function MapContent({
   const routeDestination = routeLocations?.[1] ?? (awaitingOrigin ? routeEnd : null);
   const routeReferencePlace = placeState.source === 'ready' && routeDestination &&
     classroomPlace?.id !== routeDestination.id ? routeDestination : null;
-  // Only a user-initiated classroom route edit moves focus. Loading a shared
+  // Only an explicit action completing a route moves focus. Loading a shared
   // route or refreshing the catalogue must not interrupt keyboard navigation.
   useEffect(() => {
-    if (!classroomRouteFocusPending.current) return;
-    classroomRouteFocusPending.current = false;
+    if (!routeHeadingFocusPending.current) return;
+    routeHeadingFocusPending.current = false;
     if (routeLocations) routeHeadingRef.current?.focus();
   }, [routeLocations]);
   const returnParams = new URLSearchParams({ schoolId: school });
@@ -441,7 +441,7 @@ function MapContent({
   function chooseClassroomDestination(candidate: MapLocation) {
     const endpoints = classroomDestinationWithOrigin(candidate);
     if (!endpoints) return;
-    classroomRouteFocusPending.current = true;
+    routeHeadingFocusPending.current = true;
     setRouteDraft({ from: { ...endpoints.from }, to: { ...endpoints.to } });
     setNotice('');
   }
@@ -1124,7 +1124,7 @@ function MapContent({
                 onClick={() => {
                   if (awaitingOrigin && routeEnd) {
                     if (!distinctWalkingPlaces(routeEnd, selected)) return;
-                    classroomRouteFocusPending.current = true;
+                    routeHeadingFocusPending.current = true;
                     setRouteDraft({ from: { ...selected }, to: { ...routeEnd } });
                   } else {
                     setRouteDraft({ from: selected, to: null });
@@ -1139,6 +1139,7 @@ function MapContent({
                   className="btn"
                   onClick={() => {
                     if (!distinctWalkingPlaces(routeStart, selected)) return;
+                    routeHeadingFocusPending.current = true;
                     setRouteDraft({ from: routeStart, to: selected });
                     setNotice('');
                   }}
