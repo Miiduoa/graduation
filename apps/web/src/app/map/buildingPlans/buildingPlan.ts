@@ -141,6 +141,10 @@ function source(value: unknown): BuildingPlan['source'] {
       throw new Error('來源網址格式不正確，請使用完整的 HTTPS 網址。');
     }
     requireValue(url.protocol === 'https:' && !url.username && !url.password, '來源網址需使用 HTTPS，且不可包含帳號密碼。');
+    // URL serialization percent-encodes Unicode and may expand a valid input.
+    // Enforce the same limit on the saved value so editing/exporting the plan
+    // cannot create a source URL that our own importer later rejects.
+    requireValue(url.href.length <= 2048, '來源網址編碼後不可超過 2048 字，請使用較短的原始網址。');
     result.url = url.href;
   }
   return result;
