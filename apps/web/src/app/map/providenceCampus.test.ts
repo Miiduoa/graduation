@@ -405,3 +405,25 @@ it('finds published teaching units in Renyuan, Boduo and Fangji without assignin
     expect(withProvidenceCampusPlaces('pu', [original, original]).filter((candidate) => candidate.id === id)).toEqual([original, original]);
   }
 });
+
+it.each([
+  ['Ｐ１', 'pu-parking-p1'],
+  ['ｐ２　停車場', 'pu-parking-p2'],
+  ['P1   停車場', 'pu-parking-p1'],
+  ['ＥＭＢＡ', 'pu-zhugu'],
+  ['Ｂ２　自習室', 'pu-library'],
+])('finds the same campus POI with width or space variations (%s)', (term, id) => {
+  const places = withProvidenceCampusPlaces('pu', []);
+  expect(places.filter((place) => locationMatchesSearch(place, term)).map((place) => place.id))
+    .toEqual([id]);
+});
+
+it('normalizes display labels without claiming an unknown room or changing campus identity', () => {
+  const fixture = { ...firestoreLibrary, name: 'Ａ１２３　測試空間' };
+  expect(locationMatchesSearch(fixture, 'a123 測試空間')).toBe(true);
+  expect(locationMatchesSearch(fixture, 'A124')).toBe(false);
+  expect(locationMatchesSearch(fixture, 'A123 入口')).toBe(false);
+  expect(locationMatchesSearch(fixture, '　 ')).toBe(true);
+  expect(providencePlaceSourceUrl('pu', fixture)).toBeNull();
+  expect(withProvidenceCampusPlaces('nthu', [])).toEqual([]);
+});
