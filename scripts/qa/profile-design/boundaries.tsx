@@ -26,6 +26,7 @@ export const useAuth = () => ({
   error: state === 'identity-error' ? new Error('Synthetic identity read failure') : null,
   signOutUser: async () => {},
 });
+export const useOptionalAuth = useAuth;
 
 export const useNuniSession = () => ({
   session: role === 'guest' || state === 'loading' ? null : session,
