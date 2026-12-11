@@ -1175,7 +1175,9 @@ function ConnectedWorkspace({
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
   const [submissionBusy, setSubmissionBusy] = useState(false);
   const submissionBusyRef = useRef(false);
-  submissionBusyRef.current = submissionBusy;
+  useLayoutEffect(() => {
+    submissionBusyRef.current = submissionBusy;
+  }, [submissionBusy]);
   const [selected, setSelected] = useState<TronClassHomeworkItem | null>(null);
   const [selectedDraft, setSelectedDraft] = useState<TronClassLocalDraft | undefined>();
   const alive = useRef(true);
