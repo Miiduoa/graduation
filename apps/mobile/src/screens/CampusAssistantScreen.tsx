@@ -196,8 +196,7 @@ function isTransientCampusSyncError(error: unknown): boolean {
 }
 
 /**
- * Flat reply/section. Sections in the tools panel keep a hairline rule; replies
- * drop it and keep only a quiet label, so the conversation does not read as a form.
+ * The tools panel separates sections with a rule. Chat replies use a heading.
  */
 function AssistantBlock({
   title,
@@ -231,10 +230,11 @@ function AssistantBlock({
         >
           {title ? (
             <Text
+              accessibilityRole="header"
               style={{
                 flexShrink: 1,
-                color: aiTokens.textSecondary,
-                fontSize: 13,
+                color: divider ? aiTokens.textSecondary : aiTokens.text,
+                fontSize: divider ? 13 : 18,
                 fontWeight: '600',
               }}
             >
@@ -244,7 +244,37 @@ function AssistantBlock({
           {badge ? <Text style={{ color: aiTokens[badgeTone], fontSize: 12 }}>{badge}</Text> : null}
         </View>
       ) : null}
-      <View style={{ gap: 8 }}>{children}</View>
+      <View style={{ gap: divider ? 8 : 12 }}>{children}</View>
+    </View>
+  );
+}
+
+function ReplySource({ children }: { children: string }) {
+  const [expanded, setExpanded] = useState(false);
+  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  return (
+    <View>
+      <ActionPressable
+        accessibilityRole="button"
+        accessibilityLabel="回覆來源"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={{
+          alignSelf: 'flex-start',
+          minHeight: 44,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+        }}
+      >
+        <Text style={{ color: aiTokens.textSecondary, fontSize: 14 }}>回覆來源</Text>
+        <DisclosureChevron expanded={expanded} color={aiTokens.muted} />
+      </ActionPressable>
+      {expanded && (
+        <Text selectable style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 24 }}>
+          {children}
+        </Text>
+      )}
     </View>
   );
 }
@@ -2427,7 +2457,6 @@ function AssistantConversation({
           </ReplyEntrance>
         ) : (
           <ReplyEntrance key={index} onLayout={(event) => revealReply(index, event)}>
-            {/* Typed replies keep a quiet label naming what was read; a plain answer needs none. */}
             <AssistantBlock
               divider={false}
               title={
@@ -2470,7 +2499,7 @@ function AssistantConversation({
             >
               {message.libraryDirectory ? (
                 <View style={{ gap: 8 }}>
-                  <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>
+                  <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>
                     {message.content}
                   </Text>
                   <OfficialLibraryReply
@@ -2654,7 +2683,7 @@ function AssistantConversation({
                 />
               ) : message.announcementRead ? (
                 <View style={{ gap: 10 }}>
-                  <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>
+                  <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>
                     {message.announcementRead.summary}
                   </Text>
                   <CampusAnnouncementRows
@@ -2682,7 +2711,7 @@ function AssistantConversation({
                   }}
                 />
               ) : (
-                <Text selectable style={{ color: aiTokens.text, lineHeight: 25 }}>
+                <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>
                   {message.plan ? message.plan.overview : message.content}
                 </Text>
               )}
@@ -2935,11 +2964,6 @@ function AssistantConversation({
                     }
                   />
                 ))}
-              {!platformTimetable && message.tool === 'public-course-catalog' && (
-                <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
-                  公開開課查詢需連網，不需下載 AI 模型或使用付費 AI。
-                </Text>
-              )}
               {message.classCalendarEvent && navigation?.navigate && (
                 <AIButton
                   label={`查看行程「${message.classCalendarEvent.title}」`}
@@ -2961,11 +2985,7 @@ function AssistantConversation({
                 />
               )}
               {message.tool === 'saved-academics' && message.academicRead ? (
-                <Text
-                  style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21, marginTop: 10 }}
-                >
-                  來源是這台手機的個人匯入紀錄，沒有重新查詢校方成績。
-                </Text>
+                <ReplySource>來源是這台手機的個人匯入紀錄，沒有重新查詢校方成績。</ReplySource>
               ) : (
                 !platformTimetable &&
                 message.source === 'device' &&
@@ -2975,7 +2995,7 @@ function AssistantConversation({
                 !message.serviceSelection &&
                 message.tool !== 'calendar-action' &&
                 message.tool !== 'class-calendar' && (
-                  <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 10 }}>
+                  <ReplySource>
                     {message.tool === 'local-agent'
                       ? '手機模型理解需求 · 本機工具核對資料 · 僅執行唯讀查詢'
                       : message.tool === 'campus-plan'
@@ -2985,7 +3005,7 @@ function AssistantConversation({
                           : message.tool
                             ? '本機規則／已保存資料 · 未進行雲端推論或即時校園查詢'
                             : '手機模型生成 · 未進行校園網路查詢，重要資訊請到正式服務確認'}
-                  </Text>
+                  </ReplySource>
                 )
               )}
               {message.serviceSelection ||

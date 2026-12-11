@@ -1235,13 +1235,22 @@ it.each(todayLinkCases.flatMap((linkCase) =>
   if (!external) fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.change(field, { target: { value: '目前校園' } });
   fireEvent.click(screen.getByRole('button', { name: /^送出/ }));
+  // Legacy replies now group external citations in a nested disclosure.
+  // Open it as a user would before exercising the actual Today panel.
+  if (external) {
+    const summary = await screen.findByText('參考來源', { selector: 'summary' });
+    const sources = summary.closest('details')!;
+    expect(sources.open).toBe(false);
+    fireEvent.click(summary);
+    expect(sources.open).toBe(true);
+  }
   const link = await screen.findByRole<HTMLAnchorElement>('link', { name: '回覆連結' });
   expect(link.getAttribute('href')).toBe(href);
   if (external) expect(link.target).toBe('_blank');
   fireEvent.click(screen.getByRole('button', { name: '朗讀回覆' }));
   expect(synthesis.speak).toHaveBeenCalledOnce();
 
-  const panel = link.closest('details')!;
+  const panel = link.closest<HTMLDetailsElement>('#today-voice-entry')!;
   expect(panel.open).toBe(true);
   link.focus();
   expect(document.activeElement).toBe(link);
