@@ -2420,11 +2420,15 @@ async def main():
                     await no_overflow(signed_page)
                 await signed_page.set_viewport_size({'width': 390, 'height': 844})
                 await goto_path(signed_page, f'/settings?campus={scope}&token=fixture-only&q=old-search#old-position')
-                breadcrumb = signed_page.get_by_role('navigation', name='目前位置').get_by_role(
+                # Settings is a header destination, so it no longer has a 我的 breadcrumb.
+                profile_tab = signed_page.get_by_role('navigation', name='主要導覽').get_by_role(
                     'link', name='我的', exact=True,
                 )
-                await expect(breadcrumb).to_be_visible()
-                await breadcrumb.click()
+                await expect(profile_tab).to_be_visible()
+                profile_destination = urlparse(await profile_tab.get_attribute('href'))
+                assert profile_destination.path == '/profile'
+                assert parse_qs(profile_destination.query) == expected_scope
+                await profile_tab.click()
                 await signed_page.wait_for_url(lambda value: urlparse(value).path == '/profile')
                 assert parse_qs(urlparse(signed_page.url).query) == expected_scope
                 assert not urlparse(signed_page.url).fragment

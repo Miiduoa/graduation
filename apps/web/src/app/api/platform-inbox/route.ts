@@ -10,11 +10,24 @@ import {
   requireSession,
 } from '@/lib/nuni/server';
 import { getFirebaseAdmin } from '@/lib/server/firebaseAdmin';
+import { createUidRateLimiter } from '@/lib/server/uidRateLimit';
 
 export const runtime = 'nodejs';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const invalid = () => new NuniError(400, 'INVALID_INPUT');
 const denied = () => new NuniError(403, 'ACCESS_DENIED');
+const inviteCodeLimit = createUidRateLimiter({ requestsPerMinute: 10 });
+
+function limitInviteCodes(uid: string) {
+  try {
+    inviteCodeLimit.check(uid);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted') {
+      throw new NuniError(429, 'TRY_LATER');
+    }
+    throw error;
+  }
+}
 
 async function handle(request: NextRequest) {
   try {
@@ -63,6 +76,7 @@ async function handle(request: NextRequest) {
     if (data.action === 'invite' || data.action === 'accept') {
       const name = typeof data.name === 'string' ? data.name.trim() : '';
       if (!name || name.length > 60) throw invalid();
+      limitInviteCodes(actor);
       if (data.action === 'invite') {
         const code = randomBytes(16).toString('hex');
         // Keep only the newest invitation for each sender. An accepted or replaced
