@@ -43,14 +43,9 @@ export async function writeAgentAwarenessWithReadback(
     return { status: 'confirmed', snapshot };
   } catch (writeError) {
     signal?.throwIfAborted();
-    // A session/permission failure cannot authorize a follow-up private read.
-    if (
-      writeError instanceof NuniError &&
-      (writeError.status === 401 ||
-        writeError.status === 403 ||
-        writeError.code === 'SESSION_CHANGED' ||
-        writeError.code === 'REQUEST_CANCELLED')
-    ) {
+    // Rejections and changed sessions stay rejected. A 4xx cannot authorize a
+    // follow-up private read; only a lost or invalid response can be reconciled.
+    if (writeError instanceof NuniError && writeError.status >= 400 && writeError.status < 500) {
       return { status: 'unconfirmed', latest: null, writeError };
     }
     try {

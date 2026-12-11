@@ -38,7 +38,8 @@ it('shows the latest account memory without claiming an uncertain write was save
 it('keeps a clear-memory request uncertain when the follow-up read is empty', async () => {
   vi.mocked(updateAgentAwareness).mockRejectedValue(new Error('response lost'));
   vi.mocked(readAgentAwareness).mockResolvedValueOnce(awarenessSnapshot())
-    .mockResolvedValueOnce({ ...awarenessSnapshot(), revision: 1, memories: [] });
+    // A later revision is not this CAS write, even if the list is already empty.
+    .mockResolvedValueOnce({ ...awarenessSnapshot(), revision: 2, memories: [] });
   const answer = await answerAgentAwarenessQuestion('清除全部記憶', awarenessAlice, signal());
   expect(answer).toContain('這次記憶變更的結果尚未確認');
   expect(answer).not.toContain('已清除');

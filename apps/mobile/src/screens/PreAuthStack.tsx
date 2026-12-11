@@ -59,6 +59,7 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'NuniWorkspace',
   'TronClassWorkspace',
   'OralExamDemo',
+  'AgentPerceptionSettings',
 ]);
 
 /** 堆疊的第一頁是分頁首頁：不顯示返回列。 */
@@ -259,6 +260,11 @@ export function PreAuthStack({
         name="NuniTimetableAssistant"
         getComponent={() => require('./NuniTimetableAssistantScreen').NuniTimetableAssistantScreen}
         options={{ title: '課表助理', headerShown: false }}
+      />
+      <Stack.Screen
+        name="AgentPerceptionSettings"
+        getComponent={() => require('./AgentPerceptionSettingsScreen').AgentPerceptionSettingsScreen}
+        options={{ title: 'nuni 注意到', headerShown: false }}
       />
       <Stack.Screen
         name="PersonalImport"
