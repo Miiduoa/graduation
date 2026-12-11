@@ -11,6 +11,7 @@ import { useNavigation } from '@react-navigation/native';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { playbackSessionKey, playbackSeconds, playbackProgressPercent, resolvePlaybackDuration } from '../utils/videoPlaybackState';
+import { legacyVideoPlayer } from '../utils/legacyVideoPlayer';
 import { CourseChipEmpty, CourseChipHeader, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import {
   TRONCLASS_DATA_DISABLED_MESSAGE,
@@ -29,17 +30,6 @@ type RouteProps = {
     };
   };
 };
-
-let Video: any = null;
-let ResizeMode: any = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const av = require('expo-av');
-  Video = av?.Video;
-  ResizeMode = av?.ResizeMode;
-} catch {
-  Video = null;
-}
 
 export default function VideoMaterialScreen(props: RouteProps) {
   const params = props.route?.params;
@@ -144,7 +134,7 @@ function VideoMaterialSession(props: RouteProps) {
     );
   }
 
-  if (!Video || playbackFailed) {
+  if (!legacyVideoPlayer || playbackFailed) {
     return (
       <View
         style={{
@@ -192,6 +182,7 @@ function VideoMaterialSession(props: RouteProps) {
     );
   }
 
+  const { Video, resizeMode } = legacyVideoPlayer;
   const progressPct = playbackProgressPercent(position, duration);
 
   return (
@@ -201,7 +192,7 @@ function VideoMaterialSession(props: RouteProps) {
         <Video
           source={{ uri: url }}
           useNativeControls
-          resizeMode={ResizeMode?.CONTAIN ?? 'contain'}
+          resizeMode={resizeMode}
           shouldPlay
           onError={() => setPlaybackFailed(true)}
           onLoad={(s: { durationMillis?: number }) => {
