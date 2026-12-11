@@ -72,6 +72,9 @@ import { ShellTabMemoryProvider, useShellTabMemory } from './src/app/shellTabMem
 import { shellTabForPublicTab } from './src/app/publicShell';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
+import { AgentNudgeHost } from './src/components/agentPerception/AgentNudgeHost';
+import { AgentNotificationTapBridge } from './src/components/agentPerception/AgentNotificationTapBridge';
+import { AgentPerceptionProvider } from './src/state/agentPerception';
 import { publicLinkingForHandoff } from './src/app/preAuthLinking';
 import { LaunchLinkProvider, useLaunchInitialURL } from './src/app/launchLink';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
@@ -393,6 +396,7 @@ function PublicNavigation() {
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
         <PublicTabNavigator />
         <AssistantContinuationHost navigationRef={publicNavigationRef} hasTabBar />
+        <AgentNudgeHost navigationRef={publicNavigationRef} hasTabBar nav="public" />
       </View>
     </NavigationContainer>
   );
@@ -646,6 +650,7 @@ function SchoolNavigation() {
         <AppTabNavigator />
         <HeaderDrawerHost />
         <AssistantContinuationHost navigationRef={rootNavigationRef} hasTabBar />
+        <AgentNudgeHost navigationRef={rootNavigationRef} hasTabBar nav="school" />
       </View>
     </NavigationContainer>
   );
@@ -702,7 +707,10 @@ function AppInner() {
                     <DemoProvider>
                       <DemoRoleProvider>
                         <DemoStoreProvider>
-                          <AppNavigation />
+                          <AgentPerceptionProvider>
+                            <AgentNotificationTapBridge />
+                            <AppNavigation />
+                          </AgentPerceptionProvider>
                         </DemoStoreProvider>
                       </DemoRoleProvider>
                     </DemoProvider>
