@@ -8,6 +8,7 @@
 import {
   PROVIDENCE_BUS_STOPS,
   PROVIDENCE_CAMPUS_PLACES,
+  locationSearchText,
   type CampusMapPlaceLike,
   type ProvidencePlace,
 } from './providenceCampus';
@@ -263,4 +264,18 @@ export function isProvidencePendingVerification(
 ): boolean {
   if (schoolId !== 'pu') return false;
   return findBundledProvidencePlace(location)?.verification === 'single-source';
+}
+
+// Normalize only user-facing search text, never IDs, coordinates, or provenance.
+// Full-width Latin letters/digits and ideographic spaces commonly come from
+// Chinese input methods and copied room/facility labels. Preserve the existing
+// substring rule: do not infer a room or combine unrelated search terms.
+function normalizeMapSearchText(value: string): string {
+  return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('zh-TW');
+}
+
+export function locationMatchesSearch(location: CampusMapPlaceLike, rawTerm: string): boolean {
+  const term = normalizeMapSearchText(rawTerm);
+  if (!term) return true;
+  return normalizeMapSearchText(locationSearchText(location)).includes(term);
 }
