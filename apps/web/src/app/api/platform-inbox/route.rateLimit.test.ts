@@ -40,11 +40,11 @@ vi.mock('@/lib/server/firebaseAdmin', () => ({
   }),
 }));
 
-async function invite() {
+async function invite(action: 'invite' | 'accept' = 'invite') {
   const req = new NextRequest('http://localhost/api/platform-inbox', {
     method: 'POST',
     headers: { Origin: 'http://localhost', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'invite', name: 'Rate-limited student' }),
+    body: JSON.stringify({ action, name: 'Rate-limited student', code: 'bad' }),
   });
   const res = await POST(req);
   return { status: res.status, data: await res.json() };
@@ -64,5 +64,33 @@ describe('platform inbox invite-code rate limit', () => {
     const limited = await invite();
     expect(limited.status).toBe(429);
     expect(limited.data).toEqual({ error: 'TRY_LATER' });
+  });
+
+  it('shares the invitation quota within one account, isolates other accounts and recovers after a minute', async () => {
+    const originalId = auth.id;
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      auth.id = 'pa_22222222-2222-4222-8222-222222222222';
+      for (let i = 0; i < 9; i += 1) {
+        expect((await invite()).status).toBe(200);
+      }
+      // Even a malformed acceptance attempt consumes the same quota.
+      expect((await invite('accept')).status).toBe(400);
+      expect((await invite()).status).toBe(429);
+      expect((await invite('accept')).status).toBe(429);
+
+      auth.id = 'pa_33333333-3333-4333-8333-333333333333';
+      expect((await invite()).status).toBe(200);
+
+      auth.id = 'pa_22222222-2222-4222-8222-222222222222';
+      clock.mockReturnValue(start + 59_999);
+      expect((await invite()).status).toBe(429);
+      clock.mockReturnValue(start + 60_000);
+      expect((await invite()).status).toBe(200);
+    } finally {
+      auth.id = originalId;
+      clock.mockRestore();
+    }
   });
 });

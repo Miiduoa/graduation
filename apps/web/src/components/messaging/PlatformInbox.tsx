@@ -25,6 +25,7 @@ export function PlatformInbox({
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState<'rate-limit' | 'send' | 'invitation' | null>(null);
   const [revision, refresh] = useState(0);
   const sending = useRef(false);
   const messageId = useRef('');
@@ -90,7 +91,7 @@ export function PlatformInbox({
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
-    setError('');
+    setActionError(null);
     try {
       if (action === 'send' && !messageId.current) messageId.current = crypto.randomUUID();
       const result = await api(thread?.id, {
@@ -107,12 +108,13 @@ export function PlatformInbox({
       }
       if (action === 'accept') setCode('');
       refresh((v) => v + 1);
-    } catch {
-      setError(
-        t(
-          '操作未完成，請確認連線和邀請碼後重試。',
-          'Could not complete the action. Check your connection or invitation code and retry.',
-        ),
+    } catch (failure) {
+      setActionError(
+        action === 'send'
+          ? 'send'
+          : failure instanceof Error && failure.message === '429'
+            ? 'rate-limit'
+            : 'invitation',
       );
     } finally {
       sending.current = false;
@@ -124,6 +126,7 @@ export function PlatformInbox({
     setMessages([]);
     setReady(false);
     setError('');
+    setActionError(null);
     setDraft('');
     messageId.current = '';
   }
@@ -142,6 +145,15 @@ export function PlatformInbox({
           <button className="btn" onClick={() => refresh((v) => v + 1)}>
             {t('重試', 'Retry')}
           </button>
+        </p>
+      )}
+      {actionError && (
+        <p role="alert">
+          {actionError === 'rate-limit'
+            ? t('邀請碼操作過於頻繁，請等候約 1 分鐘後再試。', 'Too many invitation attempts. Wait about a minute and try again.')
+            : actionError === 'send'
+              ? t('訊息尚未傳送，請再次按下傳送。', 'Message not sent. Press Send to try again.')
+              : t('操作未完成，請確認連線和邀請碼後重試。', 'Could not complete the action. Check your connection or invitation code and retry.')}
         </p>
       )}
       {!ready && !error && <p role="status">{t('載入中…', 'Loading…')}</p>}
