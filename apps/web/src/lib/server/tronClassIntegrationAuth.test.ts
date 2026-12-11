@@ -8,9 +8,9 @@ import { authenticateTronClassActor, type TronClassIntegrationAuthDependencies }
 const session = { sessionHandle: `ps_${'a'.repeat(43)}`, expiresAt: Date.now() + 3600_000 };
 const principal = { authenticated: true, platformAccountId: 'pa_12345678-1234-1234-1234-123456789abc', isPlatformOperator: false };
 
-function request(mode: 'web' | 'platform' | 'firebase' = 'web', method = 'POST') {
+function request(mode: 'web' | 'platform' | 'firebase' = 'web', method = 'POST', signal?: AbortSignal) {
   return new NextRequest('https://nuni.tw/api/tronclass/binding', {
-    method, headers: {
+    method, signal, headers: {
       Origin: 'https://nuni.tw', 'Sec-Fetch-Site': 'same-origin',
       ...(mode === 'web' ? { Cookie: `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, session)}`, 'X-Campus-Session': sessionContext(session) } : {}),
       ...(mode === 'platform' ? { Authorization: `Platform ${session.sessionHandle}` } : {}),
@@ -182,6 +182,73 @@ describe('TronClass actor resolution', () => {
       expect(doc).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['web', 'platform', 'firebase'] as const)('rejects an already cancelled %s request before any authority read', async mode => {
+    const { dependencies, verifyPlatformSession, getAdmin } = setup();
+    const abort = new AbortController();
+    abort.abort();
+    await expect(authenticateTronClassActor(request(mode, 'POST', abort.signal), dependencies))
+      .rejects.toMatchObject({ status: 499, code: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+    expect(getAdmin).not.toHaveBeenCalled();
+  });
+
+  it.each(['resolve', 'reject'] as const)('preserves cancellation when platform verification %ss', async outcome => {
+    const { dependencies, verifyPlatformSession, getAdmin } = setup();
+    const abort = new AbortController();
+    verifyPlatformSession.mockImplementation(async () => {
+      abort.abort();
+      if (outcome === 'reject') throw new NuniError(401, 'SIGN_IN_REQUIRED');
+      return principal;
+    });
+    await expect(authenticateTronClassActor(request('platform', 'POST', abort.signal), dependencies))
+      .rejects.toMatchObject({ status: 499, code: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(getAdmin).not.toHaveBeenCalled();
+  });
+
+  it('does not verify a token after Firebase initialization is cancelled', async () => {
+    const { dependencies, verifyIdToken, doc, verifyPlatformSession } = setup();
+    const abort = new AbortController();
+    const getAdmin = vi.fn(async () => {
+      const admin = await dependencies.getAdmin();
+      abort.abort();
+      return admin;
+    });
+    await expect(authenticateTronClassActor(request('firebase', 'POST', abort.signal), { ...dependencies, getAdmin }))
+      .rejects.toMatchObject({ status: 499, code: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(verifyIdToken).not.toHaveBeenCalled();
+    expect(doc).not.toHaveBeenCalled();
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['resolve', 'reject'] as const)('does not read the profile when cancelled token verification %ss', async outcome => {
+    const { dependencies, verifyIdToken, doc, verifyPlatformSession } = setup();
+    const abort = new AbortController();
+    const req = request('web', 'POST', abort.signal);
+    req.headers.set('Authorization', 'Bearer firebase-token');
+    verifyIdToken.mockImplementation(async () => {
+      abort.abort();
+      if (outcome === 'reject') throw new Error('private credential detail');
+      return { uid: 'pu-410123456' };
+    });
+    await expect(authenticateTronClassActor(req, dependencies))
+      .rejects.toMatchObject({ status: 499, code: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(doc).not.toHaveBeenCalled();
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['resolve', 'reject'] as const)('does not return an actor when a cancelled profile read %ss', async outcome => {
+    const { dependencies, get, verifyPlatformSession } = setup();
+    const abort = new AbortController();
+    get.mockImplementation(async () => {
+      abort.abort();
+      if (outcome === 'reject') throw new Error('private database detail');
+      return { exists: true, data: () => ({ status: 'active' }) };
+    });
+    await expect(authenticateTronClassActor(request('firebase', 'POST', abort.signal), dependencies))
+      .rejects.toMatchObject({ status: 499, code: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(verifyPlatformSession).not.toHaveBeenCalled();
+  });
 
   it('returns a stable authentication error instead of leaking a verifier exception', async () => {
     const { dependencies, verifyIdToken } = setup();
