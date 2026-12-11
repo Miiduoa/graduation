@@ -780,9 +780,13 @@ async function readOsmWithDeadline(): Promise<Snapshot> {
       try { controller.abort(); } catch { /* Cancellation may throw; the deadline still settles. */ }
       try {
         const shared = shortestAssignedCooldown();
+        // A long Retry-After from one mirror must not become a global
+        // outage when another mirror reaches the shared deadline without
+        // a provider pause. Keep each endpoint's own cooldown intact, but
+        // permit a new bounded refresh after the default failure window.
         reject(providerCooldownMs === null && shared <= 0 ? new Error('OSM request deadline exceeded')
           : new OverpassRateLimitError(providerCooldownMs === null ? shared
-            : shared > 0 ? Math.min(providerCooldownMs, shared) : providerCooldownMs));
+            : Math.min(providerCooldownMs, shared > 0 ? shared : ERROR_COOLDOWN_MS)));
       } catch {
         reject(new Error('OSM request deadline exceeded'));
       }
