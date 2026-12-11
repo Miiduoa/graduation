@@ -240,6 +240,11 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
 
       {uid || hasPlatformSession ? (
         <AISection title="AI 助理">
+          <AIRow
+            title="nuni 注意到"
+            hint="只在這支手機：留意課表、截止與你交代的事。調整留意、提醒與系統通知"
+            onPress={go('AgentPerceptionSettings')}
+          />
           {hasPlatformSession ? <AgentAwarenessSettings /> : null}
           <AIRow
             title="助理權限"
