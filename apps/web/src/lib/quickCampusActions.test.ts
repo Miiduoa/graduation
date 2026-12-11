@@ -63,6 +63,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/social',
     '/student-card',
     '/tronclass',
+    '/tronclass?tab=attendance',
   ]);
 });
 
