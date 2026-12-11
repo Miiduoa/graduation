@@ -71,6 +71,7 @@ import { withoutDeclinedPlanning } from './planningIntent';
 import { parseReadScope, readScopeAllowsTool, PUBLIC_READ_SCOPE_MESSAGE } from './readScope';
 import { parsePublicLibraryRequest } from './publicLibraryRequest';
 import { TOOL_RETRIEVAL_RUNTIME } from './toolRetrieval';
+import { TOOL_ROUTER_RUNTIME } from './toolRouter';
 import {
   createTools,
   schemas,
@@ -381,7 +382,7 @@ export async function run(input: RunInput) {
       stage: 'ask',
       provider: input.adapter.simulation ? 'fixture' : 'groq',
       model: 'openai/gpt-oss-120b',
-      toolRetrieval: { ...TOOL_RETRIEVAL_RUNTIME, selectedTools: selectedNames },
+      toolRetrieval: { ...TOOL_RETRIEVAL_RUNTIME, ...TOOL_ROUTER_RUNTIME, selectedTools: selectedNames },
       status: error ? Number((error as { status?: number }).status || 503) : 200,
       errorClass: error ? safeCode(error) : undefined,
       providerCode: error instanceof V2Error ? error.providerCode : undefined,

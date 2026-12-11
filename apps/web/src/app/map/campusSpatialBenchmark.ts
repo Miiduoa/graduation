@@ -171,6 +171,14 @@ export function validateCampusSpatialBenchmarkRows(rows: readonly unknown[]): Ca
           !text(row.visualRubric))) {
       issues.push(`${prefix}: performance comparison requires measured FPS and rated visual rubric`);
     }
+    // A failed building lookup is comparable only when the expected building
+    // is known and the result explicitly failed to identify it. Unknown or
+    // contradictory outcomes must not inflate a competitor's failure count.
+    if ((row.task === 'building-recognition' || row.task === 'timetable-to-building') &&
+        row.outcome === 'incorrect' &&
+        (row.groundTruthLevel === 'none' || row.buildingCorrect !== false)) {
+      issues.push(`${prefix}: building task failure requires building ground truth and explicit incorrect building`);
+    }
     // A building-only result is not a successful timetable-to-room task.
     // Keep unverified observations, but never count them as a paired room trial.
     if (row.task === 'timetable-to-room' && row.outcome !== 'unverified' &&
