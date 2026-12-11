@@ -148,7 +148,8 @@ async function handle(request: NextRequest) {
       for (const member of members)
         tx.update(boxes.doc(member).collection('threads').doc(thread.id), {
           updated: time,
-          unread: member !== actor,
+          // Sending is not a read receipt: only the explicit read action may clear unread.
+          ...(member !== actor ? { unread: true } : {}),
           lastMessage: message.id,
         });
     });
