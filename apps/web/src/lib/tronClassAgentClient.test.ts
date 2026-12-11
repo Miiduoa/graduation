@@ -16,7 +16,7 @@ it('sends only the current request and scoped auth to the Agent route', async ()
   expect(await client.ask({ question: '查 TronClass 未交作業' })).toEqual(reply);
   const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe('/api/tronclass/agent');
-  expect(init.headers).toEqual({ 'X-Campus-Session': 'platform-session', 'Content-Type': 'application/json' });
+  expect(init.headers).toEqual({ 'X-Campus-Session': 'platform-session', 'Content-Type': 'application/json', 'X-TronClass-Group-History': '1' });
   expect(init).toMatchObject({ method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error' });
   expect(JSON.parse(String(init.body))).toEqual({ action: 'ask', question: '查 TronClass 未交作業' });
 });

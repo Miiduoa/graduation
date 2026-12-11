@@ -208,7 +208,7 @@ it('adds the TronClass entry at the end of the side column so it never moves the
   });
   renderEligiblePuStudentApp();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
-  const entry = await within(aside).findByRole('link', { name: '連接玩課雲' });
+  const entry = await within(aside).findByRole('link', { name: '連接 TronClass' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
   expect(
@@ -235,7 +235,7 @@ it.each([
   await act(async () => { renderEligiblePuStudentApp(); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
-  expect(Boolean(within(aside).queryByRole('link', { name: '連接玩課雲' }))).toBe(visible);
+  expect(Boolean(within(aside).queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
   expect(
     within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
       name: '連接 TronClass',
@@ -334,8 +334,23 @@ it.each(['/admin', '/merchant?application=current#status', '/tronclass'])(
     window.history.replaceState({}, '', `${mocks.pathname}?${mocks.search}`);
     render(<NuniApp />);
     const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
-    expect(screen.getByText('這次登入沒有完成，請重新登入。')).toBeTruthy();
+    expect(screen.getByText('這次 Google 登入已取消。')).toBeTruthy();
     expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe(destination);
+  },
+);
+
+it.each(['issue=unknown', 'issue=cancelled&issue=expired', 'issue=__proto__'])(
+  'ignores an untrusted login issue while preserving the task: %s',
+  async (query) => {
+    mocks.signedIn = false;
+    mocks.pathname = '/classroom/login';
+    mocks.search = `returnUrl=${encodeURIComponent('/classroom/material-bookmarks?campus=pu')}&${query}`;
+    window.history.replaceState({}, '', `${mocks.pathname}?${mocks.search}`);
+    render(<NuniApp />);
+    const form = (await screen.findByRole('button', { name: '使用 Google 帳號繼續' })).closest('form')!;
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(new URL(form.action).searchParams.get('returnUrl')).toBe('/classroom/material-bookmarks?campus=pu');
+    expect((screen.getByRole('checkbox', { name: /我已閱讀/ }) as HTMLInputElement).checked).toBe(false);
   },
 );
 

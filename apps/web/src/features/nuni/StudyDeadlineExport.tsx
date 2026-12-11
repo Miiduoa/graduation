@@ -63,6 +63,10 @@ export function StudyDeadlineExport({
       </button>
       {expanded && (
         <>
+          <p>
+            從目前課程範圍勾選作業或測驗，再預覽匯出。時間皆為台灣時間，已繳、繳交狀態待確認、停止收件或缺少明確期限的項目已略過。
+          </p>
+          <p>{studyCalendarNotice}</p>
           {partial && <p role="status">{studyCalendarPartial}</p>}
           {!candidates.length && (
             <p>目前沒有可匯出的未繳期限。請更新待辦，或進入課程確認老師是否設定時間。</p>

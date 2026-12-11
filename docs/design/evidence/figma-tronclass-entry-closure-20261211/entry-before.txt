@@ -1,0 +1,1602 @@
+(node:11) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:23) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:38) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL src/__tests__/services/assistantServiceNavigation.test.ts
+  ● TronClass attendance navigation › preserves the explicit school attendance intent for campus and rechecks route availability
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: {"kind": "native", "params": {"tab": "attendance"}, "route": "TronClassWorkspace"}
+    Received: null
+
+      36 |       const routes = ['TronClassWorkspace', 'NuniWorkspace'];
+      37 |       const nav = navigator(routes);
+    > 38 |       expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+         |                                                                                        ^
+      39 |         kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+      40 |       });
+      41 |       expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(true);
+
+      at toEqual (src/__tests__/services/assistantServiceNavigation.test.ts:38:88)
+
+  ● TronClass attendance navigation › preserves the explicit school attendance intent for platform and rechecks route availability
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: {"kind": "native", "params": {"tab": "attendance"}, "route": "TronClassWorkspace"}
+    Received: null
+
+      36 |       const routes = ['TronClassWorkspace', 'NuniWorkspace'];
+      37 |       const nav = navigator(routes);
+    > 38 |       expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+         |                                                                                        ^
+      39 |         kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+      40 |       });
+      41 |       expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(true);
+
+      at toEqual (src/__tests__/services/assistantServiceNavigation.test.ts:38:88)
+
+  ● TronClass attendance navigation › preserves the explicit school attendance intent for guest and rechecks route availability
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: {"kind": "native", "params": {"tab": "attendance"}, "route": "TronClassWorkspace"}
+    Received: null
+
+      36 |       const routes = ['TronClassWorkspace', 'NuniWorkspace'];
+      37 |       const nav = navigator(routes);
+    > 38 |       expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+         |                                                                                        ^
+      39 |         kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+      40 |       });
+      41 |       expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(true);
+
+      at toEqual (src/__tests__/services/assistantServiceNavigation.test.ts:38:88)
+
+FAIL src/__tests__/LearnAiFirstScreen.test.tsx
+  ● release coursework remains reachable when the legacy LMS client is disabled
+
+    Unable to find an element with role: button, name: 靜宜玩課雲課程與作業
+
+    [36m<View>[39m
+      [36m<RCTScrollView[39m
+        [33mtestID[39m=[32m"learn-home"[39m
+      [36m>[39m
+        [36m<RCTRefreshControl />[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0m課務[0m
+            [36m</Text>[39m
+            [36m<Text>[39m
+              [0m1 門課程 · 0 項 7 天內到期[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<RCTScrollView[39m
+            [33maccessibilityLabel[39m=[32m"其他課務頁面"[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityHint[39m=[32m"一週、單日、匯入與空堂"[39m
+                [33maccessibilityLabel[39m=[32m"課表"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m課表[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityHint[39m=[32m"學期成績與課程回饋"[39m
+                [33maccessibilityLabel[39m=[32m"成績"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m成績[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityHint[39m=[32m"依修課資料檢查畢業條件"[39m
+                [33maccessibilityLabel[39m=[32m"學分規劃"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m學分規劃[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityHint[39m=[32m"學校行事曆與自己的安排"[39m
+                [33maccessibilityLabel[39m=[32m"行事曆"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m行事曆[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</RCTScrollView>[39m
+          [36m<View[39m
+            [33mstyle[39m=[32m{
+              {
+                "opacity": 0,
+              }
+            }[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<Text[39m
+                  [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                  [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                [36m>[39m
+                  [0m[0m
+                [36m</Text>[39m
+                [36m<TextInput[39m
+                  [33maccessibilityLabel[39m=[32m"搜尋課務"[39m
+                  [33mplaceholder[39m=[32m"搜尋作業、測驗或課程"[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m/>[39m
+              [36m</View>[39m
+              [36m<RCTScrollView[39m
+                [33maccessibilityLabel[39m=[32m"篩選近期課務"[39m
+              [36m>[39m
+                [36m<View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"全部"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "selected": true,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m全部[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"7 天內"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "selected": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m7 天內[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"作業"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "selected": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m作業[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"測驗"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "selected": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m測驗[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"點名"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "selected": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m點名[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</RCTScrollView>[39m
+            [36m</View>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<Text[39m
+                  [33maccessibilityRole[39m=[32m"header"[39m
+                [36m>[39m
+                  [0m近期課務[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m1 項[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<View[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<View>[39m
+                      [36m<Text>[39m
+                        [0m已逾期[0m
+                      [36m</Text>[39m
+                      [36m<Text>[39m
+                        [0m迴歸分析作業[0m
+                      [36m</Text>[39m
+                      [36m<Text>[39m
+                        [0m資料結構 · 報告尚未繳交[0m
+                      [36m</Text>[39m
+                    [36m</View>[39m
+                    [36m<Text[39m
+                      [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                      [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                    [36m>[39m
+                      [0m[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33mstyle[39m=[32m{
+              {
+                "opacity": 0,
+              }
+            }[39m
+          [36m>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0m課程與作業[0m
+            [36m</Text>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"資料結構，1 份作業，開啟課程"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0m資料結構[0m
+                    [36m</Text>[39m
+                    [36m<Text>[39m
+                      [0m1 份作業[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"資料結構，課程成績"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m課程成績[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0m其他入口[0m
+            [36m</Text>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0m匯入我的資料[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                  [36m>[39m
+                    [0m[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0m課程申訴[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                  [36m>[39m
+                    [0m[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0m課綱查詢[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                  [36m>[39m
+                    [0m[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<View>[39m
+              [36m<Text>[39m
+                [0m本校教學平台[0m
+              [36m</Text>[39m
+              [36m<Text>[39m
+                [0m請先確認所選學校，再查看教學平台。[0m
+              [36m</Text>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</RCTScrollView>[39m
+    [36m</View>[39m
+
+      112 |     const view = render(<LearnAiFirstScreen />);
+      113 |     await view.findByText('迴歸分析作業');
+    > 114 |     fireEvent.press(view.getByRole('button', { name: '靜宜玩課雲課程與作業' }));
+          |                          ^
+      115 |     expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+      116 |       initial: false, screen: 'TronClassWorkspace', params: undefined,
+      117 |     });
+
+      at Object.getByRole (src/__tests__/LearnAiFirstScreen.test.tsx:114:26)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+FAIL src/__tests__/PublicShellNavigation.test.tsx
+  ● 公開課務用正式工作區旗標開啟點名並保留登入續接與返回
+
+    Unable to find an element with testID: public-learn-tronclass
+
+    [36m<View>[39m
+      [36m<RNSScreenNavigationContainer>[39m
+        [36m<RNSScreen>[39m
+          [36m<View[39m
+            [33maria-hidden[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<RNSScreenStack>[39m
+                  [36m<RNSScreen[39m
+                    [33maria-hidden[39m=[32m{false}[39m
+                  [36m>[39m
+                    [36m<RNSScreenContentWrapper>[39m
+                      [36m<View[39m
+                        [33mtestID[39m=[32m"public-today"[39m
+                      [36m>[39m
+                        [36m<RCTScrollView>[39m
+                          [36m<View>[39m
+                            [36m<View>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"目前瀏覽靜宜大學，選擇其他學校"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"school-picker-open"[39m
+                                [36m>[39m
+                                  [36m<Text>[39m
+                                    [0m靜宜大學[0m
+                                  [36m</Text>[39m
+                                  [36m<Text>[39m
+                                    [0m切換[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text>[39m
+                                [0m靜宜大學[0m
+                              [36m</Text>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m今天[0m
+                              [36m</Text>[39m
+                            [36m</View>[39m
+                            [36m<View[39m
+                              [33mtestID[39m=[32m"public-today-account"[39m
+                            [36m>[39m
+                              [36m<Text[39m
+                                [33maccessibilityHint[39m=[32m"登入後，課程與作業、課表助理會出現在「課務」。"[39m
+                              [36m>[39m
+                                [0mnuni 帳號[0m
+                                [0m與學校帳號都在「我的」[0m
+                              [36m</Text>[39m
+                              [36m<View[39m
+                                [33maccessibilityRole[39m=[32m"button"[39m
+                                [33maccessible[39m=[32m{true}[39m
+                                [33mtestID[39m=[32m"public-today-open-me"[39m
+                              [36m>[39m
+                                [36m<Text>[39m
+                                  [0m前往「我的」[0m
+                                [36m</Text>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text[39m
+                                [33mtestID[39m=[32m"today-timetable-panel"[39m
+                              [36m>[39m
+                                [0m今天的課表[0m
+                              [36m</Text>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m行事曆與校園消息[0m
+                              [36m</Text>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"外觀與語言"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-settings"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m外觀與語言[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"個人行事曆"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-calendar"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m個人行事曆[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"公開公告"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-announcements"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m公開公告[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"校園活動"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-events"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m校園活動[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<View[39m
+                                [33mtestID[39m=[32m"workspace-start"[39m
+                              [36m>[39m
+                                [36m<View>[39m
+                                  [36m<TextInput[39m
+                                    [33maccessibilityLabel[39m=[32m"想交給 nuni 的事"[39m
+                                    [33mplaceholder[39m=[32m"問 nuni 課表或校園服務"[39m
+                                    [33mvalue[39m=[32m""[39m
+                                  [36m/>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityHint[39m=[32m"在對話中核對後送出。"[39m
+                                    [33maccessibilityLabel[39m=[32m"帶著問題開啟 nuni"[39m
+                                    [33maccessibilityRole[39m=[32m"button"[39m
+                                    [33maccessibilityState[39m=[32m{
+                                      {
+                                        "disabled": true,
+                                      }
+                                    }[39m
+                                    [33maccessible[39m=[32m{true}[39m
+                                  [36m/>[39m
+                                [36m</View>[39m
+                                [36m<View>[39m
+                                  [36m<View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityLabel[39m=[32m"問題範例"[39m
+                                      [33maccessibilityRole[39m=[32m"button"[39m
+                                      [33maccessibilityState[39m=[32m{
+                                        {
+                                          "expanded": false,
+                                        }
+                                      }[39m
+                                      [33maccessible[39m=[32m{true}[39m
+                                    [36m>[39m
+                                      [36m<Text>[39m
+                                        [0m問題範例[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityLabel[39m=[32m"探索更多 nuni 用法"[39m
+                                      [33maccessibilityRole[39m=[32m"button"[39m
+                                      [33maccessible[39m=[32m{true}[39m
+                                    [36m>[39m
+                                      [36m<Text>[39m
+                                        [0m探索用法[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                          [36m</View>[39m
+                        [36m</RCTScrollView>[39m
+                      [36m</View>[39m
+                    [36m</RNSScreenContentWrapper>[39m
+                    [36m<RNSScreenStackHeaderConfig[39m
+                      [33mpointerEvents[39m=[32m"box-none"[39m
+                      [33mtitle[39m=[32m"今天"[39m
+                    [36m/>[39m
+                  [36m</RNSScreen>[39m
+                [36m</RNSScreenStack>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</RNSScreen>[39m
+        [36m<RNSScreen>[39m
+          [36m<View[39m
+            [33maria-hidden[39m=[32m{false}[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<RNSScreenStack>[39m
+                  [36m<RNSScreen[39m
+                    [33maria-hidden[39m=[32m{false}[39m
+                  [36m>[39m
+                    [36m<RNSScreenContentWrapper>[39m
+                      [36m<View[39m
+                        [33mtestID[39m=[32m"public-learn"[39m
+                      [36m>[39m
+                        [36m<RCTScrollView>[39m
+                          [36m<View>[39m
+                            [36m<View>[39m
+                              [36m<Text>[39m
+                                [0m靜宜大學[0m
+                              [36m</Text>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m課務[0m
+                              [36m</Text>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m課程與作業[0m
+                              [36m</Text>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityHint[39m=[32m"登入nuni 帳號後使用"[39m
+                                  [33maccessibilityLabel[39m=[32m"課程與作業"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-learn-workspace"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m課程與作業[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m我的課表[0m
+                              [36m</Text>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"我的課表"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-learn-timetable"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m我的課表[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityHint[39m=[32m"支援 HTML、截圖、PDF、CSV，不必提供校務密碼。"[39m
+                                  [33maccessibilityLabel[39m=[32m"匯入課表、成績或活動"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-learn-import"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m匯入課表、成績或活動[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"個人行事曆"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-learn-calendar"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m個人行事曆[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"課綱查詢"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-learn-catalog"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m課綱查詢[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<View[39m
+                                [33mtestID[39m=[32m"school-connection-card"[39m
+                              [36m>[39m
+                                [36m<Text[39m
+                                  [33maccessibilityRole[39m=[32m"header"[39m
+                                [36m>[39m
+                                  [0m連接學校帳號[0m
+                                [36m</Text>[39m
+                                [36m<Text>[39m
+                                  [0m學校課表、成績、學業總覽與校內課程群組[0m
+                                  [0m需要連接學校帳號後才能使用。[0m
+                                  [0mnuni 帳號[0m
+                                  [0m與公開服務不受影響。[0m
+                                [36m</Text>[39m
+                                [36m<View[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"school-connect-start"[39m
+                                [36m>[39m
+                                  [36m<Text>[39m
+                                    [0m連接學校帳號[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                          [36m</View>[39m
+                        [36m</RCTScrollView>[39m
+                      [36m</View>[39m
+                    [36m</RNSScreenContentWrapper>[39m
+                    [36m<RNSScreenStackHeaderConfig[39m
+                      [33mpointerEvents[39m=[32m"box-none"[39m
+                      [33mtitle[39m=[32m"課務"[39m
+                    [36m/>[39m
+                  [36m</RNSScreen>[39m
+                [36m</RNSScreenStack>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</RNSScreen>[39m
+      [36m</RNSScreenNavigationContainer>[39m
+      [36m<View[39m
+        [33maccessibilityRole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"今天"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-Today"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View />[39m
+            [36m<Text>[39m
+              [0m今天[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"助理"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-助理"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+              [36m>[39m
+                [36m<Text[39m
+                  [33maccessible[39m=[32m{false}[39m
+                [36m>[39m
+                  [0mn[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<Text>[39m
+              [0m助理[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"課務"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "selected": true,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-學習"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View />[39m
+            [36m<Text>[39m
+              [0m課務[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"我的"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-我的"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View />[39m
+            [36m<Text>[39m
+              [0m我的[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+    [36m</View>[39m
+
+      292 |   await view.findByTestId('public-today');
+      293 |   fireEvent.press(view.getByTestId('public-tab-學習'));
+    > 294 |   expect(await view.findByTestId('public-learn-tronclass')).toBeTruthy();
+          |                     ^
+      295 |   const entry = await view.findByTestId('public-learn-tronclass-attendance');
+      296 |   expect(within(entry).getAllByText(/./).map((node) => node.props.children)).toEqual(['TronClass 點名']);
+      297 |   fireEvent.press(entry);
+
+      at Object.findByTestId (src/__tests__/PublicShellNavigation.test.tsx:294:21)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● 公開我的用正式工作區旗標連接 TronClass，返回後仍在原分頁
+
+    Unable to find an element with testID: school-tronclass-connect
+
+    [36m<View>[39m
+      [36m<RNSScreenNavigationContainer>[39m
+        [36m<RNSScreen>[39m
+          [36m<View[39m
+            [33maria-hidden[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<RNSScreenStack>[39m
+                  [36m<RNSScreen[39m
+                    [33maria-hidden[39m=[32m{false}[39m
+                  [36m>[39m
+                    [36m<RNSScreenContentWrapper>[39m
+                      [36m<View[39m
+                        [33mtestID[39m=[32m"public-today"[39m
+                      [36m>[39m
+                        [36m<RCTScrollView>[39m
+                          [36m<View>[39m
+                            [36m<View>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"目前瀏覽靜宜大學，選擇其他學校"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"school-picker-open"[39m
+                                [36m>[39m
+                                  [36m<Text>[39m
+                                    [0m靜宜大學[0m
+                                  [36m</Text>[39m
+                                  [36m<Text>[39m
+                                    [0m切換[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text>[39m
+                                [0m靜宜大學[0m
+                              [36m</Text>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m今天[0m
+                              [36m</Text>[39m
+                            [36m</View>[39m
+                            [36m<View[39m
+                              [33mtestID[39m=[32m"public-today-account"[39m
+                            [36m>[39m
+                              [36m<Text[39m
+                                [33maccessibilityHint[39m=[32m"登入後，課程與作業、課表助理會出現在「課務」。"[39m
+                              [36m>[39m
+                                [0mnuni 帳號[0m
+                                [0m與學校帳號都在「我的」[0m
+                              [36m</Text>[39m
+                              [36m<View[39m
+                                [33maccessibilityRole[39m=[32m"button"[39m
+                                [33maccessible[39m=[32m{true}[39m
+                                [33mtestID[39m=[32m"public-today-open-me"[39m
+                              [36m>[39m
+                                [36m<Text>[39m
+                                  [0m前往「我的」[0m
+                                [36m</Text>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text[39m
+                                [33mtestID[39m=[32m"today-timetable-panel"[39m
+                              [36m>[39m
+                                [0m今天的課表[0m
+                              [36m</Text>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m行事曆與校園消息[0m
+                              [36m</Text>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"外觀與語言"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-settings"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m外觀與語言[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"個人行事曆"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-calendar"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m個人行事曆[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"公開公告"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-announcements"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m公開公告[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"校園活動"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-today-events"[39m
+                                [36m>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m校園活動[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View>[39m
+                              [36m<View[39m
+                                [33mtestID[39m=[32m"workspace-start"[39m
+                              [36m>[39m
+                                [36m<View>[39m
+                                  [36m<TextInput[39m
+                                    [33maccessibilityLabel[39m=[32m"想交給 nuni 的事"[39m
+                                    [33mplaceholder[39m=[32m"問 nuni 課表或校園服務"[39m
+                                    [33mvalue[39m=[32m""[39m
+                                  [36m/>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityHint[39m=[32m"在對話中核對後送出。"[39m
+                                    [33maccessibilityLabel[39m=[32m"帶著問題開啟 nuni"[39m
+                                    [33maccessibilityRole[39m=[32m"button"[39m
+                                    [33maccessibilityState[39m=[32m{
+                                      {
+                                        "disabled": true,
+                                      }
+                                    }[39m
+                                    [33maccessible[39m=[32m{true}[39m
+                                  [36m/>[39m
+                                [36m</View>[39m
+                                [36m<View>[39m
+                                  [36m<View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityLabel[39m=[32m"問題範例"[39m
+                                      [33maccessibilityRole[39m=[32m"button"[39m
+                                      [33maccessibilityState[39m=[32m{
+                                        {
+                                          "expanded": false,
+                                        }
+                                      }[39m
+                                      [33maccessible[39m=[32m{true}[39m
+                                    [36m>[39m
+                                      [36m<Text>[39m
+                                        [0m問題範例[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityLabel[39m=[32m"探索更多 nuni 用法"[39m
+                                      [33maccessibilityRole[39m=[32m"button"[39m
+                                      [33maccessible[39m=[32m{true}[39m
+                                    [36m>[39m
+                                      [36m<Text>[39m
+                                        [0m探索用法[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                          [36m</View>[39m
+                        [36m</RCTScrollView>[39m
+                      [36m</View>[39m
+                    [36m</RNSScreenContentWrapper>[39m
+                    [36m<RNSScreenStackHeaderConfig[39m
+                      [33mpointerEvents[39m=[32m"box-none"[39m
+                      [33mtitle[39m=[32m"今天"[39m
+                    [36m/>[39m
+                  [36m</RNSScreen>[39m
+                [36m</RNSScreenStack>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</RNSScreen>[39m
+        [36m<RNSScreen>[39m
+          [36m<View[39m
+            [33maria-hidden[39m=[32m{false}[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<RNSScreenStack>[39m
+                  [36m<RNSScreen[39m
+                    [33maria-hidden[39m=[32m{false}[39m
+                  [36m>[39m
+                    [36m<RNSScreenContentWrapper>[39m
+                      [36m<View[39m
+                        [33mtestID[39m=[32m"login-landing"[39m
+                      [36m>[39m
+                        [36m<View>[39m
+                          [36m<View>[39m
+                            [36m<Text>[39m
+                              [0mnuni[0m
+                            [36m</Text>[39m
+                            [36m<View>[39m
+                              [36m<View[39m
+                                [33maccessibilityLabel[39m=[32m"目前瀏覽靜宜大學，選擇其他學校"[39m
+                                [33maccessibilityRole[39m=[32m"button"[39m
+                                [33maccessible[39m=[32m{true}[39m
+                                [33mtestID[39m=[32m"school-picker-open"[39m
+                              [36m>[39m
+                                [36m<Text>[39m
+                                  [0m靜宜大學[0m
+                                [36m</Text>[39m
+                              [36m</View>[39m
+                              [36m<View[39m
+                                [33maccessibilityLabel[39m=[32m"開啟課程與作業"[39m
+                                [33maccessibilityRole[39m=[32m"button"[39m
+                                [33maccessible[39m=[32m{true}[39m
+                                [33mtestID[39m=[32m"platform-workspace-start"[39m
+                              [36m>[39m
+                                [36m<Text>[39m
+                                  [0m課程與作業[0m
+                                [36m</Text>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                          [36m</View>[39m
+                        [36m</View>[39m
+                        [36m<RCTScrollView[39m
+                          [33mtestID[39m=[32m"login-landing-scroll"[39m
+                        [36m>[39m
+                          [36m<View>[39m
+                            [36m<View[39m
+                              [33mstyle[39m=[32m{
+                                {
+                                  "opacity": 0,
+                                }
+                              }[39m
+                            [36m>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m校園服務[0m
+                              [36m</Text>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityHint[39m=[32m"用 Google 登入，網頁與 App 共用同一個帳號。"[39m
+                                  [33maccessibilityLabel[39m=[32m"nuni 帳號"[39m
+                                  [33maccessibilityRole[39m=[32m"header"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"login-google-account"[39m
+                                [36m>[39m
+                                  [36m<Text[39m
+                                    [33maccessible[39m=[32m{false}[39m
+                                  [36m>[39m
+                                    [0mnuni 帳號[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"登入或建立帳號"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"login-start"[39m
+                                [36m>[39m
+                                  [36m<Text[39m
+                                    [33maccessible[39m=[32m{false}[39m
+                                  [36m>[39m
+                                    [0m登入或建立帳號[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                                [36m<View>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityLabel[39m=[32m"其他身分與工作入口"[39m
+                                    [33maccessibilityRole[39m=[32m"button"[39m
+                                    [33maccessibilityState[39m=[32m{
+                                      {
+                                        "expanded": false,
+                                      }
+                                    }[39m
+                                    [33maccessible[39m=[32m{true}[39m
+                                    [33mtestID[39m=[32m"account-work-guide"[39m
+                                  [36m>[39m
+                                    [36m<View>[39m
+                                      [36m<Text>[39m
+                                        [0m其他身分與工作入口[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                      [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                    [36m/>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityHint[39m=[32m"學校帳號與 Google 帳號分開驗證。"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"school-login-start"[39m
+                                [36m>[39m
+                                  [36m<Text>[39m
+                                    [0m使用學校帳號登入[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View[39m
+                              [33mstyle[39m=[32m{
+                                {
+                                  "opacity": 0,
+                                }
+                              }[39m
+                            [36m>[39m
+                              [36m<Text[39m
+                                [33maccessibilityRole[39m=[32m"header"[39m
+                              [36m>[39m
+                                [0m免登入可用[0m
+                              [36m</Text>[39m
+                              [36m<View[39m
+                                [33mtestID[39m=[32m"workspace-start"[39m
+                              [36m>[39m
+                                [36m<View>[39m
+                                  [36m<TextInput[39m
+                                    [33maccessibilityLabel[39m=[32m"想交給 nuni 的事"[39m
+                                    [33mplaceholder[39m=[32m"問 nuni 課表或校園服務"[39m
+                                    [33mvalue[39m=[32m""[39m
+                                  [36m/>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityHint[39m=[32m"在對話中核對後送出。"[39m
+                                    [33maccessibilityLabel[39m=[32m"帶著問題開啟 nuni"[39m
+                                    [33maccessibilityRole[39m=[32m"button"[39m
+                                    [33maccessibilityState[39m=[32m{
+                                      {
+                                        "disabled": true,
+                                      }
+                                    }[39m
+                                    [33maccessible[39m=[32m{true}[39m
+                                  [36m/>[39m
+                                [36m</View>[39m
+                                [36m<View>[39m
+                                  [36m<View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityLabel[39m=[32m"問題範例"[39m
+                                      [33maccessibilityRole[39m=[32m"button"[39m
+                                      [33maccessibilityState[39m=[32m{
+                                        {
+                                          "expanded": false,
+                                        }
+                                      }[39m
+                                      [33maccessible[39m=[32m{true}[39m
+                                    [36m>[39m
+                                      [36m<Text>[39m
+                                        [0m問題範例[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityLabel[39m=[32m"探索更多 nuni 用法"[39m
+                                      [33maccessibilityRole[39m=[32m"button"[39m
+                                      [33maccessible[39m=[32m{true}[39m
+                                    [36m>[39m
+                                      [36m<Text>[39m
+                                        [0m探索用法[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"校園地圖"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-Map"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m校園地圖[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"圖書館"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-Library"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m圖書館[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"公車查詢"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-BusSchedule"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m公車查詢[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"學校資訊"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-SchoolInfo"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m學校資訊[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityHint[39m=[32m"出示學生證，或核對對方的校園身分"[39m
+                                  [33maccessibilityLabel[39m=[32m"數位學生證"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-StudentCard"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m數位學生證[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"公開公告"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-公告總覽"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m公開公告[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"校園活動"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-活動總覽"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m校園活動[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"課綱查詢"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-CourseCatalog"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m課綱查詢[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"校園健康"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-Health"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m校園健康[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityHint[39m=[32m"設備問題僅存為個人備忘"[39m
+                                  [33maccessibilityLabel[39m=[32m"宿舍服務"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-Dormitory"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m宿舍服務[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"職涯資訊"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-Career"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m職涯資訊[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                              [36m<View>[39m
+                                [36m<Text[39m
+                                  [33mtestID[39m=[32m"today-timetable-panel"[39m
+                                [36m>[39m
+                                  [0m今天的課表[0m
+                                [36m</Text>[39m
+                                [36m<View>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityLabel[39m=[32m"個人行事曆"[39m
+                                    [33maccessibilityRole[39m=[32m"button"[39m
+                                    [33maccessible[39m=[32m{true}[39m
+                                    [33mtestID[39m=[32m"public-PersonalCalendar"[39m
+                                  [36m>[39m
+                                    [36m<View[39m
+                                      [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                      [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                    [36m/>[39m
+                                    [36m<View>[39m
+                                      [36m<Text>[39m
+                                        [0m個人行事曆[0m
+                                      [36m</Text>[39m
+                                    [36m</View>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                              [36m<View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityLabel[39m=[32m"外觀與語言"[39m
+                                  [33maccessibilityRole[39m=[32m"button"[39m
+                                  [33maccessible[39m=[32m{true}[39m
+                                  [33mtestID[39m=[32m"public-appearance-settings"[39m
+                                [36m>[39m
+                                  [36m<View[39m
+                                    [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                    [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                  [36m/>[39m
+                                  [36m<View>[39m
+                                    [36m<Text>[39m
+                                      [0m外觀與語言[0m
+                                    [36m</Text>[39m
+                                  [36m</View>[39m
+                                [36m</View>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                            [36m<View[39m
+                              [33mstyle[39m=[32m{
+                                {
+                                  "opacity": 0,
+                                }
+                              }[39m
+                            [36m>[39m
+                              [36m<View[39m
+                                [33maccessibilityHint[39m=[32m"匯入學校資料、失物招領"[39m
+                                [33maccessibilityLabel[39m=[32m"更多入口"[39m
+                                [33maccessibilityRole[39m=[32m"button"[39m
+                                [33maccessibilityState[39m=[32m{
+                                  {
+                                    "expanded": false,
+                                  }
+                                }[39m
+                                [33maccessible[39m=[32m{true}[39m
+                                [33mtestID[39m=[32m"login-more-entries"[39m
+                              [36m>[39m
+                                [36m<View>[39m
+                                  [36m<Text>[39m
+                                    [0m更多入口[0m
+                                  [36m</Text>[39m
+                                [36m</View>[39m
+                                [36m<View[39m
+                                  [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                                  [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                                [36m/>[39m
+                              [36m</View>[39m
+                            [36m</View>[39m
+                          [36m</View>[39m
+                        [36m</RCTScrollView>[39m
+                      [36m</View>[39m
+                    [36m</RNSScreenContentWrapper>[39m
+                    [36m<RNSScreenStackHeaderConfig[39m
+                      [33mpointerEvents[39m=[32m"box-none"[39m
+                      [33mtitle[39m=[32m"LoginLanding"[39m
+                    [36m/>[39m
+                  [36m</RNSScreen>[39m
+                [36m</RNSScreenStack>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</RNSScreen>[39m
+      [36m</RNSScreenNavigationContainer>[39m
+      [36m<View[39m
+        [33maccessibilityRole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"今天"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-Today"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View />[39m
+            [36m<Text>[39m
+              [0m今天[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"助理"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-助理"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+              [36m>[39m
+                [36m<Text[39m
+                  [33maccessible[39m=[32m{false}[39m
+                [36m>[39m
+                  [0mn[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<Text>[39m
+              [0m助理[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"課務"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-學習"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View />[39m
+            [36m<Text>[39m
+              [0m課務[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"我的"[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "selected": true,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+          [33mtestID[39m=[32m"public-tab-我的"[39m
+        [36m>[39m
+          [36m<View>[39m
+            [36m<View />[39m
+            [36m<View />[39m
+            [36m<Text>[39m
+              [0m我的[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+    [36m</View>[39m
+
+      332 |   await view.findByTestId('public-today');
+      333 |   fireEvent.press(view.getByTestId('public-tab-我的'));
+    > 334 |   fireEvent.press(await view.findByTestId('school-tronclass-connect'));
+          |                              ^
+      335 |   expect(navigation.getCurrentRoute()?.name).toBe('TronClassWorkspace');
+      336 |   expect(navigation.getCurrentRoute()?.params).toBeUndefined();
+      337 |   expect(await view.findByRole('button', { name: '前往 nuni 登入' })).toBeTruthy();
+
+      at Object.findByTestId (src/__tests__/PublicShellNavigation.test.tsx:334:30)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● 公開助理的實際堆疊保留點名意圖，不派送學校殼層的分頁
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: {"kind": "native", "params": {"tab": "attendance"}, "route": "TronClassWorkspace"}
+    Received: null
+
+      353 |   const source = { navigate: jest.fn(), getState: () => stack, getParent: () => navigation };
+      354 |   for (const audience of ['guest', 'platform'] as const) {
+    > 355 |     expect(mobileAssistantServiceDestination('tronclass-attendance', audience, source)).toEqual({
+          |                                                                                         ^
+      356 |       kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+      357 |     });
+      358 |     expect(navigateMobileAssistantService('tronclass-attendance', audience, source)).toBe(true);
+
+      at Object.toEqual (src/__tests__/PublicShellNavigation.test.tsx:355:89)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 3 failed, 3 total
+Tests:       7 failed, 121 skipped, 128 total
+Snapshots:   0 total
+Time:        9.086 s
+Ran all test suites within paths "src/__tests__/PublicShellNavigation.test.tsx", "src/__tests__/LearnAiFirstScreen.test.tsx", "src/__tests__/services/assistantServiceNavigation.test.ts".
+undefined
+/workspace/scratch/b15a20712ab1/graduation/apps/mobile:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: jest --runInBand --runTestsByPath src/__tests__/PublicShellNavigation.test.tsx src/__tests__/LearnAiFirstScreen.test.tsx src/__tests__/services/assistantServiceNavigation.test.ts --testNamePattern 公開課務用正式工作區旗標|公開我的用正式工作區旗標|release coursework remains|preserves the explicit school attendance intent|公開助理的實際堆疊

@@ -1,7 +1,8 @@
 /* eslint-disable */
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { CampusAssistantScreen } from './CampusAssistantScreen';
+import { AssistantHomeScreen } from './AssistantHomeScreen';
+import { AssistantAwarenessScreen, AssistantMemoryScreen } from './AssistantAccountScreens';
 import { MapStack } from './MapStack';
 import { useThemeMode } from '../state/theme';
 import { useStackScreenOptions } from '../ui/navigationTheme';
@@ -21,9 +22,11 @@ export function AssistantStack() {
     <Stack.Navigator id={undefined} initialRouteName="AIChat" screenOptions={screenOptions}>
       <Stack.Screen
         name="AIChat"
-        component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        component={AssistantHomeScreen}
+        options={{ title: 'nuni', headerShown: false }}
       />
+      <Stack.Screen name="AssistantAwareness" component={AssistantAwarenessScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="AssistantMemory" component={AssistantMemoryScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="校園"
         component={MapStack}

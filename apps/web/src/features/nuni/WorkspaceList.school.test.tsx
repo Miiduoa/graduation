@@ -4,9 +4,13 @@ import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 
-const state = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), load: vi.fn(), hook: vi.fn(), school: 'pu', owner: 'platform:pa_one', view: null as unknown as TronClassCourseworkView }));
+const state = vi.hoisted(() => ({
+  list: vi.fn(), refresh: vi.fn(), load: vi.fn(), hook: vi.fn(),
+  school: 'pu', owner: 'platform:pa_one', view: null as unknown as TronClassCourseworkView,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: () => ({ scope: { owner: state.owner, schoolId: state.school }, loading: false }) }));
+vi.mock('@/components/SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: () => ({ selectedSchoolId: state.school, loading: false, catalogStatus: 'ready' }) }));
 vi.mock('./Session', () => ({ useNuniSession: () => ({ refresh: state.refresh }) }));
 vi.mock('./CourseUI', () => ({
   useClasses: () => ({ list: state.list }),
@@ -19,6 +23,7 @@ vi.mock('@/lib/useTronClassCoursework', () => ({
 }));
 const revision = 'a'.repeat(32);
 const session = { platformAccountId: 'pa_one', context: 'context_one' };
+const boundSession = { ...session, courseworkRevision: revision };
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/classroom');
@@ -40,12 +45,15 @@ beforeEach(() => {
 });
 
 it('places school and nuni courses in one list and searches both without a second workspace', async () => {
-  render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
+  render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
   await screen.findByRole('link', { name: /平台程式設計/ });
   expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
-  expect(screen.getByRole('link', { name: /學校資料庫/ }).getAttribute('href')).toBe('/tronclass?campus=pu&courseId=41&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&tab=homework');
+  expect(screen.getByRole('link', { name: /學校資料庫/ }).getAttribute('href'))
+    .toBe(`/classroom/school/41?campus=pu&revision=${revision}`);
   expect(screen.queryByRole('heading', { name: /TronClass/ })).toBeNull();
-  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ session: { accountId: 'pa_one', context: 'context_one' }, paused: false }));
+  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({
+    session: { accountId: 'pa_one', context: 'context_one' }, loginRevision: revision, paused: false,
+  }));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ｄｂ４１' } });
   expect(screen.getByRole('link', { name: /學校資料庫/ })).toBeTruthy();
   expect(screen.queryByRole('link', { name: /平台程式設計/ })).toBeNull();
@@ -60,14 +68,14 @@ it('keeps school courses available when the nuni directory fails', async () => {
   await screen.findByRole('alert');
   expect(screen.getByRole('link', { name: /學校資料庫/ })).toBeTruthy();
   expect(screen.getByRole('searchbox')).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: '找教材' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
 });
 
-it('keeps the school-only directory without pretending native material search covers it', async () => {
+it('offers the shared material search for an account with school courses and no nuni courses', async () => {
   state.list.mockResolvedValue([]);
   render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
   await screen.findByRole('link', { name: /學校資料庫/ });
-  expect(screen.queryByRole('heading', { name: '找教材' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '先加入你的第一門課' })).toBeNull();
 });
 
@@ -90,12 +98,11 @@ it('updates both sources from the shared refresh action', async () => {
   expect(state.load).toHaveBeenCalledWith(true);
 });
 
-
 it('disables school reads when browsing another campus', async () => {
   state.school = 'tw-ntu';
   render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
   await screen.findByRole('link', { name: /平台程式設計/ });
-  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ schoolId: 'tw-ntu' }));
+  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ schoolId: null }));
   expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
 });
 

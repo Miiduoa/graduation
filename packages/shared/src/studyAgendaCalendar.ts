@@ -75,19 +75,37 @@ export type StudyCalendarEvent = {
   sourceLabel?: string;
 };
 
+function positiveSafeId(value: string | null): boolean {
+  return !!value && /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+function oneParam(url: URL, name: string): string | null {
+  const values = url.searchParams.getAll(name);
+  return values.length === 1 ? values[0] : null;
+}
+
 function supportedStudyCalendarUrl(url: URL): boolean {
   if (url.origin !== 'https://nuni.tw' || url.username || url.password) return false;
   if (url.pathname.startsWith('/classroom/course/')) return true;
+  const school = /^\/classroom\/school\/([1-9]\d{0,15})$/.exec(url.pathname);
+  if (school) {
+    if (url.hash) return false;
+    const allowed = ['campus', 'homework', 'revision', 'tab'];
+    if ([...url.searchParams.keys()].some(key => !allowed.includes(key))) return false;
+    if (oneParam(url, 'campus') !== 'pu' || !positiveSafeId(school[1]) ||
+      !positiveSafeId(oneParam(url, 'homework'))) return false;
+    const revision = oneParam(url, 'revision');
+    if (revision !== null && !/^[a-f0-9]{32}$/.test(revision)) return false;
+    const tab = oneParam(url, 'tab');
+    return tab === null || tab === 'homework';
+  }
   if (url.pathname !== '/tronclass' || url.hash) return false;
   const fields = ['campus', 'courseId', 'homeworkId', 'revision'];
   if ([...url.searchParams.keys()].some(key => !fields.includes(key)) ||
     fields.some(key => url.searchParams.getAll(key).length !== 1) ||
     url.searchParams.get('campus') !== 'pu' ||
     !/^[a-f0-9]{32}$/.test(url.searchParams.get('revision') ?? '')) return false;
-  return ['courseId', 'homeworkId'].every(key => {
-    const value = url.searchParams.get(key) ?? '';
-    return /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value));
-  });
+  return ['courseId', 'homeworkId'].every(key => positiveSafeId(url.searchParams.get(key)));
 }
 
 /** Each source decides eligibility before passing its selected events to this serializer. */

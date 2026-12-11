@@ -201,7 +201,7 @@ it('downloads both sources only after selection and preview, with school status 
   expect(content.match(/BEGIN:VEVENT/g)).toHaveLength(2);
   expect(content).toContain('UID:study-c:assignment:a@nuni.tw');
   expect(content).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
-  expect(content).toContain('URL:https://nuni.tw/tronclass?campus=pu&courseId=41&homeworkId=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   expect(content).not.toMatch(/學號A12345678|grade=99|token=secret|tronclass\.example|狀態待確認|校方已繳|只有日期/);
 });
 

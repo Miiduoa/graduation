@@ -7,7 +7,6 @@ const state = vi.hoisted(() => ({
   request: vi.fn(),
   refresh: vi.fn(),
   push: vi.fn(),
-  agenda: vi.fn(),
   /** 設為固定參數時，模擬 replaceState 不會更新 useSearchParams 的真實行為 */
   fixedSearchParams: null as string | null,
 }));
@@ -26,10 +25,7 @@ vi.mock('./Session', () => ({
     pendingLogout: false,
   }),
 }));
-vi.mock('./StudyAgenda', () => ({ StudyAgenda: (props: unknown) => {
-  state.agenda(props);
-  return <section aria-label="課業待辦測試" />;
-} }));
+vi.mock('./StudyAgenda', () => ({ StudyAgenda: () => <section aria-label="課業待辦測試" /> }));
 vi.mock('./CourseMaterialSearch', () => ({ CourseMaterialSearch: () => <p>教材檢索</p> }));
 
 const memberships: NuniWorkspace[] = [
@@ -63,7 +59,6 @@ beforeEach(() => {
   state.fixedSearchParams = null;
   window.history.replaceState({}, '', '/classroom');
   state.push.mockReset();
-  state.agenda.mockClear();
   state.refresh.mockReset();
   state.request.mockReset().mockImplementation(async (path: string) => {
     if (path === 'class-workspaces') return { workspaces: memberships };
@@ -78,14 +73,6 @@ it('keeps the device bookmark list reachable even with no current courses', asyn
     '/classroom/material-bookmarks',
   );
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
-});
-
-it('keeps the school-capable workload entry available when the nuni list fails', async () => {
-  state.request.mockRejectedValue(new NuniError(503, 'UPSTREAM_UNAVAILABLE'));
-  render(<WorkspaceList />);
-  await waitFor(() => expect(state.agenda.mock.calls.at(-1)?.[0])
-    .toMatchObject({ workspaces: [], platformIncomplete: true, platformLoading: false }));
-  expect(screen.getByRole('region', { name: '課業待辦測試' })).toBeTruthy();
 });
 
 it('carries the current course search and filters into device bookmarks without unrelated parameters', async () => {
@@ -113,7 +100,7 @@ it('carries the current course search and filters into device bookmarks without 
 
 it('combines role, archive and normalized name search, then clears an empty result back to active courses', async () => {
   render(<WorkspaceList />);
-  await screen.findByRole('link', { name: 'Data 資料庫系統，nuni 課程' });
+  await screen.findByRole('link', { name: 'Data 資料庫系統，nuni 課程，修課學生' });
   expect(screen.queryByRole('link', { name: /資料庫入門/ })).toBeNull();
   const filters = within(screen.getByRole('group', { name: '篩選課程' }));
   fireEvent.click(filters.getByRole('button', { name: /我教的課/ }));
@@ -181,8 +168,8 @@ it.each([
     expect(input.value).toBe('互動設計');
     expect(window.location.href).toBe(currentUrl);
     expect(screen.getByTestId('classroom-query-unique').getAttribute('href')).toBe(courseHref);
+    expect(screen.queryByText(/· 課表對應/)).toBeNull();
     expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
-  expect(screen.queryByText(/· 課表對應/)).toBeNull();
     expect(document.activeElement).toBe(input);
 
     if (startComposition) fireEvent.compositionEnd(input);
@@ -239,8 +226,8 @@ it('prefilters from /classroom?q=&from=timetable with unique, multi and zero mat
     '剛好找到「互動設計」這門課',
   );
   expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
-  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
+    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('link', { name: /Data 資料庫系統/ })).toBeNull();
   unique.unmount();
 
@@ -319,8 +306,8 @@ it('hits a unique course when timetable q carries name plus course code', async 
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
   expect(screen.getByRole('link', { name: /資料庫系統/ })).toBeTruthy();
   expect(screen.queryByRole('link', { name: /互動設計/ })).toBeNull();
-  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
+    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 });
 
 it('clears timetable attribution copy after the user edits search from from=timetable', async () => {
@@ -331,8 +318,8 @@ it('clears timetable attribution copy after the user edits search from from=time
   );
   render(<WorkspaceList />);
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
-  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
+    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋課程名稱' }), {
     target: { value: '不存在的課程' },
@@ -383,8 +370,8 @@ it('clears timetable attribution when the user changes course filter, and restor
   );
   const view = render(<WorkspaceList />);
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
-  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
+    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 
   const filters = within(screen.getByRole('group', { name: '篩選課程' }));
   // 互動設計仍在「我教的課」，但手動改篩選即離開課表歸因語意
@@ -410,8 +397,8 @@ it('clears timetable attribution when the user changes course filter, and restor
     view.rerender(<WorkspaceList />);
   });
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
-  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
+    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 });
 
 it('drops timetable attribution after search edit when useSearchParams stays stale after replaceState', async () => {
@@ -446,8 +433,8 @@ it('drops timetable attribution after search edit when useSearchParams stays sta
     view.rerender(<WorkspaceList />);
   });
   expect(await screen.findByTestId('classroom-query-unique')).toBeTruthy();
-  expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText(/· 課表對應/)).toBeNull();
+    expect(screen.getByTestId('classroom-query-unique').getAttribute('aria-current')).toBe('page');
 });
 
 it('restores URL filters and keeps campus, search and task context in course navigation', async () => {
@@ -490,10 +477,7 @@ it.each([
     const alert = await screen.findByRole('alert');
     await waitFor(() => expect(screen.getByRole('button', { name: '更新課程' })).toBeTruthy());
     expect(Boolean(screen.queryByRole('link', { name: /Data 資料庫系統/ }))).toBe(retains);
-    expect(screen.getByRole('region', { name: '課業待辦測試' })).toBeTruthy();
-    expect(state.agenda.mock.calls.at(-1)?.[0]).toMatchObject({
-      workspaces: retains ? memberships : [], platformIncomplete: true,
-    });
+    expect(Boolean(screen.queryByRole('region', { name: '課業待辦測試', hidden: true }))).toBe(retains);
     expect(alert.textContent?.includes('已保留目前的課程清單')).toBe(retains);
   },
 );

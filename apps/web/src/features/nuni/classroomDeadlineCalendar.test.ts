@@ -34,7 +34,7 @@ describe('unified coursework deadline export', () => {
     expect(content).toContain('來源：nuni');
     expect(content).toContain('來源：靜宜大學 TronClass');
     expect(content).toContain('URL:https://nuni.tw/classroom/course/41?view=assignments#assignment-1');
-    expect(content).toContain('URL:https://nuni.tw/tronclass?campus=pu&courseId=41&homeworkId=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     const later = buildClassroomCalendar(tasks, candidates.map(item => item.selectionKey), new Date('2026-12-01T00:00:00Z'));
     expect(later).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
   });

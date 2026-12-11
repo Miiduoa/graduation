@@ -1528,7 +1528,11 @@ it('uses the shared manual school read for Today and exact planning targets, the
   const planned = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks;
   expect(planned).toHaveLength(1);
   expect(planned[0].studyTarget).toEqual({ source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' });
-  expect(screen.getAllByRole('link').some(link => link.getAttribute('href')?.includes(`homeworkId=51&revision=${revision}`))).toBe(true);
+  expect(screen.getAllByRole('link').some(link => {
+    const href = link.getAttribute('href') ?? '';
+    return href.includes('/classroom/school/12?') && href.includes('homework=51') &&
+      href.includes(`revision=${revision}`);
+  })).toBe(true);
   state.coursework = { ...state.coursework, phase: 'checking', snapshot: null };
   await act(async () => view.rerender(<HomePage />));
   expect(screen.queryByText('校方期末實作')).toBeNull();

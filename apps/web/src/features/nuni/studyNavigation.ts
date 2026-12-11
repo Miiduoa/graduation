@@ -9,6 +9,7 @@ const contextKeys = [
   'school',
   'q',
   'courses',
+  'workspace',
   'task',
   'taskCourse',
   'from',
@@ -92,7 +93,7 @@ export function legacyCourseHref(
 }
 
 export function replaceStudyQuery(
-  key: 'q' | 'courses' | 'task' | 'taskCourse',
+  key: 'q' | 'courses' | 'task' | 'taskCourse' | 'workspace',
   value: string,
   defaultValue = '',
 ) {

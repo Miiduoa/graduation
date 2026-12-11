@@ -74,6 +74,13 @@ function Controls() {
         >
           查看生活服務
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => navigate('/connect?schoolId=pu&campus=pu')}
+        >
+          查看交流服務
+        </Button>
         <Button type="button" variant="ghost" onClick={() => navigate('/')}>
           返回今天
         </Button>

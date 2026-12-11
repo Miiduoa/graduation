@@ -46,7 +46,7 @@ it('shows both sources in one agenda, with school tasks opening their native cou
   await screen.findByRole('link', { name: /平台待交作業/ });
   expect(screen.getAllByRole('heading', { name: '課業待辦' })).toHaveLength(1);
   const school = screen.getByRole('link', { name: /學校待交作業/ });
-  expect(school.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=41&homeworkId=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  expect(school.getAttribute('href')).toBe('/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   expect(school.getAttribute('target')).toBeNull();
   expect(screen.queryByRole('link', { name: /學校待確認作業/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /學校已交作業/ })).toBeNull();

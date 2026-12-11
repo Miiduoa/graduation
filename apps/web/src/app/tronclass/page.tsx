@@ -1,19 +1,23 @@
 import { TronClassWorkspace } from '@/features/tronclass/TronClassWorkspace';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { parseTronClassWorkLanding } from '@/lib/tronClassWorkLanding';
-import { parseSchoolCourseDestination } from '@/lib/schoolCourseRoutes';
+import { parseSchoolCourseQuery } from '@/lib/schoolCourseRoutes';
+import { parseTronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'TronClass · nuni' };
+export const metadata = { title: '玩課雲課務 · nuni' };
 
 export default async function TronClassPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const params = await searchParams;
   const search = new URLSearchParams();
-  for (const [name, value] of Object.entries(await searchParams)) {
+  for (const [name, value] of Object.entries(params)) {
     if (typeof value === 'string') search.append(name, value);
     else if (Array.isArray(value)) for (const item of value) search.append(name, item);
   }
+  const destination = parseTronClassWorkspaceDestination(params);
+  const workLanding = parseTronClassWorkLanding(search) ?? parseSchoolCourseQuery(search);
   return <TronClassWorkspace googleManagementEnabled={googleAccountManagementEnabled()}
-    workLanding={parseTronClassWorkLanding(search) ?? parseSchoolCourseDestination(search)} />;
+    destination={destination} workLanding={workLanding} />;
 }

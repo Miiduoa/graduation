@@ -1,0 +1,133 @@
+.preferences {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 26px;
+}
+.card h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 600;
+}
+.card p {
+  margin: 0;
+}
+.card button {
+  min-height: 48px;
+  border-radius: 14px;
+}
+.categories {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.categories > div {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+}
+.categories dd {
+  margin: 0;
+  font-weight: 500;
+}
+.feedback {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 26px;
+}
+.feedback:empty {
+  display: none;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: min(100% - 32px, var(--page-width));
+  margin: 16px auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+}
+.banner > div:first-child {
+  flex: 1 1 320px;
+}
+.banner h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 26px;
+}
+.banner p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+}
+.banner p a {
+  display: inline-block;
+  min-height: 44px;
+  padding-block: 10px;
+  margin-inline-start: 8px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.actionButton,
+.linkButton {
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+.policyLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin-top: 12px;
+  color: var(--brand);
+}
+.actionButton:focus-visible,
+.linkButton:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 480px) {
+  .banner .actions {
+    width: 100%;
+  }
+  .banner .actions > * {
+    flex: 1 1 100%;
+  }
+}

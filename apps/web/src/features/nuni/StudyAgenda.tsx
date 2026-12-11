@@ -22,7 +22,7 @@ import {
 } from '@campus/shared/src/nuniStudyAgenda';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { CampusIcon } from '@/components/CampusIcon';
-import type { TronClassHomeworkItem } from '@/lib/tronClassIntegrationTypes';
+import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { classroomTasks, classroomTaskFocus, classroomTaskStatus, groupClassroomTasks, sortClassroomTasks, schoolCourseKey, type ClassroomTask } from './unifiedCoursework';
 import { useClientNow } from '@/lib/useMaterialClientState';
@@ -151,8 +151,12 @@ export function StudyAgenda({
   conflictSources,
   workspaces,
   schoolCoursework,
+  schoolSnapshot: schoolSnapshotProp = null,
+  schoolPending: schoolPendingProp = false,
+  schoolIncomplete: schoolIncompleteProp = false,
   platformLoading = false,
   platformIncomplete = false,
+  onRefreshSchool,
   filter,
   onFilter,
   context,
@@ -160,8 +164,12 @@ export function StudyAgenda({
   conflictSources?: readonly StudyDeadlineSource[];
   workspaces: NuniWorkspace[];
   schoolCoursework?: ReturnType<typeof useTronClassCoursework>;
+  schoolSnapshot?: TronClassSnapshot | null;
+  schoolPending?: boolean;
+  schoolIncomplete?: boolean;
   platformLoading?: boolean;
   platformIncomplete?: boolean;
+  onRefreshSchool?: () => void;
   filter: StudyAgendaFilter;
   onFilter: (filter: StudyAgendaFilter) => void;
   context: string;
@@ -184,9 +192,15 @@ export function StudyAgenda({
   const [visibleLimit, setVisibleLimit] = useState(6);
   const [taskCourse, setTaskCourse] = useState(() => params.get('taskCourse') || 'all');
   const now = useClientNow() ?? 0;
-  const schoolSnapshot = currentTronClassCourseworkSnapshot(schoolCoursework?.view, now);
-  const schoolPending = schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
-  const schoolIncomplete = !!schoolCoursework && schoolCoursework.view.phase !== 'disabled' && !schoolSnapshot;
+  const schoolSnapshot = schoolCoursework
+    ? currentTronClassCourseworkSnapshot(schoolCoursework.view, now)
+    : schoolSnapshotProp;
+  const schoolPending = schoolCoursework
+    ? schoolCoursework.view.phase === 'checking' || schoolCoursework.view.phase === 'reading'
+    : schoolPendingProp;
+  const schoolIncomplete = schoolCoursework
+    ? schoolCoursework.view.phase !== 'disabled' && !schoolSnapshot
+    : schoolIncompleteProp;
   const membershipKey = workspaces
     .map((item) => `${item.id}:${item.memberRole}:${item.state}:${item.title}`)
     .sort()
@@ -237,6 +251,7 @@ export function StudyAgenda({
   const refreshAgenda = () => {
     setEpoch(value => value + 1);
     if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
+    else onRefreshSchool?.();
   };
   const selectedCourse =
     taskCourse === 'all' || studentCourses.some((item) => item.id === taskCourse)

@@ -2,7 +2,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ExploreExperiences } from './ExploreExperiences';
 
-const navigation = vi.hoisted(() => ({ search: 'campus=pu' }));
+const navigation = vi.hoisted(() => ({ search: 'campus=pu', english: false }));
+vi.mock('@/lib/useWebLanguage', () => ({
+  useWebLanguage: () => (chinese: string, english: string) => navigation.english ? english : chinese,
+}));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
@@ -13,6 +16,7 @@ vi.mock('next/link', () => ({
 
 beforeEach(() => {
   navigation.search = 'campus=pu';
+  navigation.english = false;
   window.history.replaceState({ preserved: true }, '', '/explore?campus=pu');
 });
 afterEach(() => cleanup());
@@ -230,4 +234,28 @@ it('moves focus to the first revealed role when more roles are shown', () => {
   fireEvent.click(more);
   expect(within(roles).queryByRole('button', { name: '更多身分' })).toBeNull();
   expect(document.activeElement).toBe(within(roles).getByRole('button', { name: '店家' }));
+});
+
+it('finds localized example titles and related services without changing campus or draft content', () => {
+  navigation.english = true;
+  render(<ExploreExperiences />);
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'Search the library' } });
+  const example = screen.getByRole('article', { name: 'Search the library' });
+  const task = within(example).getByRole('link', { name: 'Search the library' });
+  const taskUrl = new URL(task.getAttribute('href')!, 'https://nuni.tw');
+  expect(taskUrl.searchParams.get('q')).toBe('查圖書館館藏入口');
+  expect(taskUrl.searchParams.get('campus')).toBe('pu');
+  const library = within(screen.getByRole('region', { name: 'Services' })).getByRole('link', { name: 'Library' });
+  expect(library.getAttribute('href')).toBe('/library?campus=pu');
+  fireEvent.change(search, { target: { value: 'Timetable' } });
+  expect(within(screen.getByRole('region', { name: 'Services' })).getByRole('link', { name: 'Timetable' })).toBeTruthy();
+  fireEvent.change(search, { target: { value: '圖書館' } });
+  expect(screen.getByRole('article', { name: 'Search the library' })).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Search the library' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Coursework' }));
+  expect(screen.getByRole('article', { name: 'Search the library' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
+  expect(screen.queryByRole('article', { name: 'Search the library' })).toBeNull();
+  expect(within(screen.getByRole('region', { name: 'Services' })).getByRole('link', { name: 'Library' })).toBeTruthy();
 });

@@ -6,7 +6,7 @@ import { handleTronClassIntegration, type TronClassRouteDependencies } from './t
 import type { LmsReadonlySource } from './tronClassLmsSource';
 import { TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 
-vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn() }));
+vi.mock('./tronClassIntegrationSource', () => ({ createTronClassIntegrationReader: vi.fn(), createTronClassCourseIndexReader: vi.fn(), createTronClassExamReader: vi.fn(), createTronClassCourseGradesReader: vi.fn() }));
 vi.mock('./tronClassSubmission', async (importOriginal) => ({
   ...await importOriginal<typeof import('./tronClassSubmission')>(),
   getDefaultTronClassSubmissionService: vi.fn(),
@@ -29,17 +29,20 @@ function setup({ attachmentWritesEnabled = false } = {}) {
     assertAttachmentWritesEnabled: vi.fn(() => {
       if (!attachmentWritesEnabled) throw new NuniError(503, 'TRONCLASS_WRITES_DISABLED');
     }),
-    prepare: vi.fn(), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(), cancelPreparation: vi.fn(),
+    prepare: vi.fn(), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(), cancelPreparation: vi.fn(), recoverOperationId: vi.fn(),
   };
   const authenticate = vi.fn().mockResolvedValue({ ownerKey, provider: 'platform' });
   const read = vi.fn().mockResolvedValue({ revision, fetchedAt: '2026-11-13T00:00:00.000Z', courses: [], homework: [], errors: [], partial: false });
   const courses = vi.fn().mockResolvedValue({ kind: 'course-index', revision, fetchedAt: '2026-11-18T00:00:00.000Z', courses: [], errors: [], partial: false });
+  const exams = vi.fn().mockResolvedValue({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 101, exams: [], partial: false });
+  const courseGrades = vi.fn().mockResolvedValue({ source: 'tronclass', schoolId: 'pu', courseId: 101, revision,
+    fetchedAt: '2026-12-06T00:00:00.000Z', totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
   const getSubmissions = vi.fn().mockResolvedValue(submissions);
-  const dependencies = { bindings, authenticate, read, courses, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
+  const dependencies = { bindings, authenticate, read, courses, exams, courseGrades, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
   const request = (input: unknown, headers: Record<string, string> = {}) => handleTronClassIntegration(new NextRequest('https://nuni.tw/api/tronclass', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw', ...headers }, body: JSON.stringify(input),
   }), dependencies);
-  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses };
+  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses, exams, courseGrades };
 }
 
 async function setupSourceRead() {
@@ -121,13 +124,19 @@ it.each((['sync', 'courses'] as const).flatMap(action =>
   expect(JSON.stringify(body)).not.toMatch(/private-course-fixture|private-homework-fixture/);
 });
 
-it.each([0, 2, '1', null, true])('rejects unsupported course context version %j before reading school data', async version => {
+it.each([0, 2, '1', null, true])('keeps unsupported course context version %j on the legacy contract without inventing roles', async version => {
   const { request, read, courses } = setup();
+  read.mockResolvedValue({ revision, fetchedAt: '2026-11-13T00:00:00.000Z',
+    courses: [{ id: 101, courseRole: 'student' }], homework: [], errors: [], partial: false });
+  courses.mockResolvedValue({ kind: 'course-index', revision, fetchedAt: '2026-11-18T00:00:00.000Z',
+    courses: [{ id: 101, courseRole: 'student' }], errors: [], partial: false });
   for (const action of ['sync', 'courses']) {
-    expect((await request({ action, revision, courseContextVersion: version })).status).toBe(422);
+    const response = await request({ action, revision, courseContextVersion: version });
+    expect(response.status).toBe(200);
+    expect((await response.json()).courses[0]).not.toHaveProperty('courseRole');
   }
-  expect(read).not.toHaveBeenCalled();
-  expect(courses).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalled();
+  expect(courses).toHaveBeenCalled();
 });
 
 it('gets status for the verified platform account without asking for a school portal', async () => {
@@ -146,6 +155,137 @@ it('requires authentication before any binding or school access', async () => {
   expect(response.status).toBe(401);
   expect(read).not.toHaveBeenCalled();
   expect(bindings.getStatus).not.toHaveBeenCalled();
+});
+
+it('keeps the read-only activity index behind selected-course sync and final actor reauthentication', async () => {
+  const { request, read, authenticate, getSubmissions } = setup();
+  const otherActivities = [{ id: 701, courseId: 101, title: '課堂點名', type: 'attendance',
+    href: 'https://tronclass.pu.edu.tw/course/101/content' }];
+  read.mockResolvedValue({ revision, fetchedAt: '2026-12-06T00:00:00.000Z', courses: [],
+    homework: [], announcements: [], materials: [], otherActivities, errors: [], partial: false });
+  const input = { action: 'sync', courseId: 101, revision, courseContextVersion: 1 };
+  const success = await request(input);
+  expect(success.status).toBe(200);
+  expect(await success.json()).toHaveProperty('otherActivities', otherActivities);
+  expect(read).toHaveBeenCalledExactlyOnceWith(ownerKey, { courseId: 101, revision }, expect.any(AbortSignal));
+  expect(success.headers.get('cache-control')).toBe('no-store, private');
+  authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'different-owner' });
+  const changed = await request(input);
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).not.toHaveProperty('otherActivities');
+  expect(getSubmissions).not.toHaveBeenCalled();
+});
+
+it('reads exams only with a checked course and binding and rechecks the actor before disclosure', async () => {
+  const { request, authenticate, exams, getSubmissions } = setup();
+  expect((await request({ action: 'exams', courseId: 101 })).status).toBe(422);
+  expect((await request({ action: 'exams', courseId: 0, revision })).status).toBe(422);
+  expect(exams).not.toHaveBeenCalled();
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, { courseId: 101, revision }, expect.any(AbortSignal));
+  authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'another-owner' });
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(409);
+  expect(getSubmissions).not.toHaveBeenCalled();
+});
+
+it('reads only the checked course’s own grades and reauthenticates before disclosure without starting any write service', async () => {
+  const { request, authenticate, courseGrades, getSubmissions } = setup();
+  const response = await request({ action: 'course-grades', courseId: 101, revision });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ source: 'tronclass', schoolId: 'pu', courseId: 101, revision,
+    totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
+  expect(courseGrades).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal), undefined);
+  expect(response.headers.get('cache-control')).toBe('no-store, private');
+  authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'another-owner' });
+  expect((await request({ action: 'course-grades', courseId: 101, revision })).status).toBe(409);
+  expect(getSubmissions).not.toHaveBeenCalled();
+});
+
+it.each([{ courseId: 0 }, { courseId: '101' }, { revision: undefined }, { userId: 12 }, { ownerKey: 'another-owner' },
+  { url: 'https://tronclass.pu.edu.tw/api/gradebook' }, { schoolId: 'pu' }])(
+  'rejects ambiguous or caller-selected grade identity fields (%#)', async change => {
+    const { request, courseGrades } = setup();
+    expect((await request({ action: 'course-grades', courseId: 101, revision, ...change })).status).toBe(422);
+    expect(courseGrades).not.toHaveBeenCalled();
+  },
+);
+
+it('authenticates before reading course grades and never returns raw school errors', async () => {
+  const { request, authenticate, courseGrades } = setup();
+  authenticate.mockRejectedValueOnce(new NuniError(401, 'SIGN_IN_REQUIRED'));
+  expect((await request({ action: 'course-grades', courseId: 101, revision })).status).toBe(401);
+  expect(courseGrades).not.toHaveBeenCalled();
+  courseGrades.mockRejectedValue(new NuniError(502, 'TRONCLASS_INVALID_SOURCE'));
+  const failed = await request({ action: 'course-grades', courseId: 101, revision });
+  expect(failed.status).toBe(502);
+  expect(await failed.json()).toMatchObject({ error: 'TRONCLASS_INVALID_SOURCE' });
+});
+
+it('shares the bounded personal-results quota with exams and leaves coursework sync independently available', async () => {
+  const { request, dependencies, authenticate, courseGrades } = setup();
+  delete dependencies.rateLimit;
+  authenticate.mockResolvedValue({ ownerKey: 'firebase:course-grades-rate-limit', provider: 'firebase' });
+  // The exam list has its own six-per-minute limit; its personal results also
+  // spend the shared fifteen-per-minute quota.
+  for (let i = 0; i < 6; i++) expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(429);
+  for (let i = 0; i < 9; i++) expect((await request({ action: 'course-grades', courseId: 101, revision })).status).toBe(200);
+  expect((await request({ action: 'course-grades', courseId: 101, revision })).status).toBe(429);
+  expect(courseGrades).toHaveBeenCalledTimes(9);
+  expect((await request({ action: 'sync', courseId: 101, revision })).status).toBe(200);
+});
+
+it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible with released clients', async action => {
+  const { request, courses, read } = setup();
+  const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: ['王老師'], semester: '115-1',
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+    errors: [], partial: false,
+    ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const response = await request({ action, revision });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.courses[0]).not.toHaveProperty('courseRole');
+  expect(body.courses[0]).toMatchObject({ id: 101, name: '資料庫' });
+  expect(source.courses[0].courseRole).toBe('teacher');
+});
+
+it.each(['courses', 'sync'] as const)('returns course context only for the supported %s contract version', async action => {
+  const { request, courses, read, authenticate } = setup();
+  const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+    errors: [], partial: false,
+    ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const response = await request({ action, revision, courseContextVersion: 1 });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(source);
+  expect(authenticate).toHaveBeenCalledTimes(2);
+  const [calledOwner, ...scope] = (action === 'courses' ? courses : read).mock.calls[0];
+  expect(calledOwner).toBe(ownerKey);
+  if (action === 'sync') expect(scope[0]).toEqual({ revision });
+  else expect(scope[1]).toBe(revision);
+});
+
+it.each([
+  ['courses', 2], ['sync', 2], ['courses', '1'], ['sync', null],
+  ['courses', { role: 'teacher' }], ['sync', ['teacher']],
+] as const)('ignores unsupported %s course-context version %j without inventing roles', async (action, courseContextVersion) => {
+  const { request, courses, read } = setup();
+  (action === 'courses' ? courses : read).mockResolvedValue({ courses: [{ id: 101, courseRole: 'student' }] });
+  const response = await request({ action, courseContextVersion });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ courses: [{ id: 101 }] });
+});
+
+it('does not accept context negotiation on binding actions or caller-supplied roles', async () => {
+  const { request, bindings, courses } = setup();
+  expect((await request({ action: 'status', courseContextVersion: 1 })).status).toBe(422);
+  expect((await request({ action: 'courses', courseContextVersion: 1, courseRole: 'teacher' })).status).toBe(422);
+  expect(bindings.getStatus).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
 });
 
 it('passes request cancellation to the sync reader separately from caller-supplied scope', async () => {
@@ -208,7 +348,7 @@ it('loads only the authenticated course index and forwards cancellation without 
   const response = await handleTronClassIntegration(request, dependencies);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ kind: 'course-index', courses: [], partial: false });
-  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined, undefined);
   expect(authenticate).toHaveBeenCalledTimes(2);
   expect(read).not.toHaveBeenCalled();
   expect(getSubmissions).not.toHaveBeenCalled();
@@ -519,4 +659,46 @@ it.each([undefined, 'false', 'TRUE'])('requires explicit integration opt-in befo
   expect((await request({ action: 'sync' })).status).toBe(503);
   expect(authenticate).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
+});
+
+it('reads one course\'s exams for the verified owner with the request\'s cancellation signal', async () => {
+  const { dependencies, read, courses } = setup();
+  const exams = vi.fn().mockResolvedValue({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 101, exams: [], partial: false });
+  const request = new NextRequest('https://nuni.tw/api/tronclass', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw' },
+    body: JSON.stringify({ action: 'exams', courseId: 101, revision }),
+  });
+  const response = await handleTronClassIntegration(request, { ...dependencies, exams });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ kind: 'course-exams', courseId: 101, exams: [] });
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, { courseId: 101, revision }, request.signal);
+  expect(read).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a missing course', { action: 'exams', revision }],
+  ['a missing binding revision', { action: 'exams', courseId: 101 }],
+  ['a non-numeric course', { action: 'exams', courseId: '101', revision }],
+  ['an exam id supplied by the caller', { action: 'exams', courseId: 101, revision, examId: 7 }],
+])('rejects an exam read with %s before contacting the school', async (_name, input) => {
+  const { request, dependencies } = setup();
+  const exams = vi.fn();
+  (dependencies as { exams?: unknown }).exams = exams;
+  const response = await request(input);
+  expect(response.status).toBe(422);
+  expect(exams).not.toHaveBeenCalled();
+});
+
+it('recovers only the caller’s matching operation reference without invoking a school mutation', async () => {
+  const s = setup();
+  const input = { action: 'recover-operation', courseId: 12, homeworkId: 51, revision, hint: operationId };
+  s.submissions.recoverOperationId.mockResolvedValue(operationId);
+  const response = await s.request(input);
+  expect(await response.json()).toEqual({ source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51, revision, operationId });
+  expect(s.submissions.recoverOperationId).toHaveBeenCalledWith(ownerKey, { courseId: 12, homeworkId: 51, revision, hint: operationId });
+  expect((await s.request({ ...input, studentId: 99 })).status).toBe(422);
+  expect(s.submissions.recoverOperationId).toHaveBeenCalledTimes(1);
+  expect(s.submissions.submit).not.toHaveBeenCalled();
+  expect(s.submissions.reconcile).not.toHaveBeenCalled();
 });
