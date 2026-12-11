@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createCourseAccess } from '@campus/shared/src/courseAccessClient';
 import type { CourseCandidate } from '@campus/shared/src/courseAccess';
 import { createNuniClasses, parseNuniAssignment, type NuniAssignment, type NuniWorkspace } from '@campus/shared/src/nuni';
+import { submitFirstNuniAssignment } from '@campus/shared/src/nuniAssignmentFirstSubmission';
 import type { AssistantAssignmentSubmissionTask } from '@campus/shared/src/assistantAssignmentSubmission';
 import {
   assignmentFilePlatformFromClasses, assignmentFileSubmitEnabled, createAssignmentFileService,
@@ -162,7 +163,8 @@ export function createAssignmentSubmissionAdapter(options: Options): AssignmentS
           check();
           dispatched = true;
           // The atomic API route is mandatory. Never fall back to the updating /submit endpoint.
-          return options.classes.submitFirst(workspaceId, assignmentId, body, idempotencyKey);
+          return submitFirstNuniAssignment(options.request, async () => options.account(),
+            workspaceId, assignmentId, body, idempotencyKey);
         },
       };
       const service = createAssignmentFileService({ platform, secret, stores, env, now: () => new Date(now()) });

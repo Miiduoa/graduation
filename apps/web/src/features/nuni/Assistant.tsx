@@ -36,6 +36,7 @@ import {
   isAssistantFollowthroughQuestion,
 } from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
 import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
@@ -93,6 +94,9 @@ import { readAssistantSubmissionJournal, saveAssistantSubmissionJournal,
   removeAssistantSubmissionJournal, markAssistantSubmissionJournalVerified } from '@/lib/assistantSubmissionJournal';
 import {
   assistantAnswerWithExecution,
+  assistantExecutionFollowupAnswer,
+  assistantExecutionFollowupSource,
+  assistantExecutionNeedsReadback,
   calendarExpectation,
   canConfirmAction,
   priorCalendarActionsVerified,
@@ -109,6 +113,7 @@ import {
 } from '@/lib/assistantCalendarExecution';
 import {
   readAssistantExecutionJournal,
+  markAssistantExecutionJournalVerified,
   saveAssistantExecutionJournal,
   removeAssistantExecutionJournal,
 } from '@/lib/assistantExecutionJournal';
@@ -534,6 +539,7 @@ function V2Conversation({
   const [turns, setTurns] = useState<V2Turn[]>([]);
   const [states, setStates] = useState<V2ActionStates>({});
   const actionStates = useRef<V2ActionStates>({});
+  const verifiedCalendarActions = useRef(new Set<string>());
   const restoredCalendarCards = useRef(new Set<string>());
   const journalReadyRef = useRef(false);
   const [journalReady, setJournalReady] = useState(false);
@@ -594,6 +600,9 @@ function V2Conversation({
     journalReadyRef.current = false;
     try {
       const entries = [...readAssistantExecutionJournal(journalScope), ...readAssistantSubmissionJournal(journalScope)];
+      verifiedCalendarActions.current = new Set(entries.filter(entry =>
+        entry.card.tool === 'propose_personal_event' && entry.status === 'verified')
+        .map(entry => entry.card.mutationId));
       verifiedSubmissionRecoveries.current = new Set(entries.filter(entry =>
         entry.card.tool === 'propose_assignment_submission' && 'status' in entry && entry.status === 'verified')
         .map(entry => entry.card.mutationId));
@@ -607,9 +616,10 @@ function V2Conversation({
           cards.map((card) => [
             card.mutationId,
             {
-              status: verifiedSubmissionRecoveries.current.has(card.mutationId) ? 'historical' as const : 'unknown' as const,
-              message: verifiedSubmissionRecoveries.current.has(card.mutationId)
-                ? '已找回先前核對過的作業，正在查詢目前紀錄。'
+              status: verifiedSubmissionRecoveries.current.has(card.mutationId) || verifiedCalendarActions.current.has(card.mutationId)
+                ? 'historical' as const : 'unknown' as const,
+              message: verifiedSubmissionRecoveries.current.has(card.mutationId) || verifiedCalendarActions.current.has(card.mutationId)
+                ? '已找回先前核對過的操作，正在查詢目前紀錄。'
                 : '已找回先前操作，等待核對原結果；不會重新送出。',
             },
           ]),
@@ -1315,6 +1325,48 @@ function V2Conversation({
       if (!scope.signal.aborted) { setPending(false); setAsking(false); }
     }
   }
+  async function askExecutionFollowup(current: string) {
+    if (!active() || busy.current) return;
+    if (!journalReadyRef.current) {
+      setError('先前操作紀錄尚未讀取完成，請先完成核對。');
+      return;
+    }
+    const source = assistantExecutionFollowupSource(turns, schoolId);
+    const lifetime = controller.current;
+    const operationActive = () => active() && controller.current === lifetime;
+    busy.current = true;
+    setPending(true);
+    setPendingAction('reconcile');
+    setError('');
+    setQuestion('');
+    try {
+      // Follow-up language only permits reading an existing operation. Review
+      // cards are left intact, including the original conversation and token.
+      const checks = (source?.reply.cards ?? [])
+        .filter(card => assistantExecutionNeedsReadback(card, actionStates.current[card.mutationId]))
+        .slice(0, 5);
+      for (const card of checks) {
+        if (!operationActive() || card.schoolId !== schoolId) return;
+        const checked = card.tool === 'propose_assignment_submission'
+          ? await checkSubmission(card) : await checkCalendar(card);
+        // A lost connection should not hold the conversation for every card.
+        if (!checked) break;
+      }
+      if (!operationActive()) return;
+      setTurns(previous => [...previous, {
+        question: current,
+        taskProfile,
+        reply: {
+          answer: assistantExecutionFollowupAnswer(source, actionStates.current, { schoolId, accountId }),
+          cards: [], steps: [], dataRead: true,
+        },
+      }]);
+      setRecoverableQuestion(previous => previous === current ? '' : previous);
+    } finally {
+      busy.current = false;
+      if (operationActive()) setPending(false);
+    }
+  }
   /**
    * A multi-clause request keeps the original cross-service planning for the
    * whole sentence. Its TronClass clauses are then answered by the Agent as
@@ -1322,6 +1374,7 @@ function V2Conversation({
    */
   async function askQuestion() {
     const current = question.trim();
+    if (parseAssistantExecutionFollowup(current)) return askExecutionFollowup(current);
     const assignmentIntent = parseAssistantAssignmentIntent(current);
     if (assignmentIntent) return askAssignmentSubmission(current, assignmentIntent);
     if (parseAgentAwarenessIntent(current)) return ask();
@@ -2047,6 +2100,11 @@ function V2Conversation({
     if (result.status === 'verified') {
       let localMessage = '';
       let verificationWarning = '';
+      verifiedCalendarActions.current.add(card.mutationId);
+      try { markAssistantExecutionJournalVerified(journalScope, card.mutationId, operationActive); }
+      catch {
+        verificationWarning = '行程已核對，但分頁的回復紀錄尚未更新；請保留目前回執。';
+      }
       try {
         await mirrorAssistantCalendarReceipt(result, localScope, operationActive);
       } catch (error) {
@@ -2068,10 +2126,10 @@ function V2Conversation({
             read: (input) => send('followup', input),
           });
           if (followup && followup.calendar !== 'matching')
-            verificationWarning =
+            verificationWarning +=
               '行程的最新狀態仍需確認，原安排與追蹤紀錄已保留。請重新核對或查看行事曆。';
         } catch (error) {
-          verificationWarning =
+          verificationWarning +=
             '行程已核對，但安排追蹤尚未接續。' +
             (error instanceof Error ? error.message : '請重新核對原操作。');
         }
@@ -2094,6 +2152,11 @@ function V2Conversation({
       setAction(card, {
         status: 'conflict',
         message: '這筆紀錄已變更，與確認內容不同；現有資料已保留，請開啟行事曆核對。',
+      });
+    else if (verifiedCalendarActions.current.has(card.mutationId))
+      setAction(card, {
+        status: 'historical',
+        message: '先前已核對的行程目前查不到相符紀錄，請查看個人行事曆；原操作只能繼續查核。',
       });
     else
       setAction(card, {
@@ -2170,7 +2233,9 @@ function V2Conversation({
         });
         return false;
       }
-      setAction(card, {
+      setAction(card, verifiedCalendarActions.current.has(card.mutationId) ? {
+        status: 'historical', message: '先前曾核對成功，這次無法讀取最新行程紀錄；原操作只能繼續查核。',
+      } : {
         status: 'unknown',
         message: '尚未核對執行結果。請重新核對同一筆操作，避免重複新增；後續安排已暫停。',
       });

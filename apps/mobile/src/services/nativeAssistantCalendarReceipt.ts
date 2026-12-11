@@ -25,15 +25,29 @@ export async function assertNativeAssistantCalendarReady(raw: unknown, scope: Pe
   })) throw new Error('這個時段與手機上的個人行程重疊，請先查看行事曆。');
 }
 
-/** Mirror one verified cloud row. This never uploads a second write or enables sync. */
-export async function mirrorNativeAssistantCalendarReceipt(raw: AssistantCalendarReceipt,
-  scope: PersonalImportScope, active: () => boolean) {
+function verifiedReceipt(raw: AssistantCalendarReceipt, scope: PersonalImportScope) {
   const event = { title: raw.record.title, date: raw.record.date, allDay: raw.record.allDay,
     ...Object.fromEntries(['endDate', 'startTime', 'endTime', 'location'].flatMap(key => {
       const value = raw.record[key as keyof typeof raw.record];
       return value === undefined ? [] : [[key, value]];
     })) };
-  const receipt = parseAssistantCalendarReceipt(raw, { schoolId: scope.schoolId, mutationId: raw.mutationId, event, storage: 'synced' });
+  return parseAssistantCalendarReceipt(raw, { schoolId: scope.schoolId, mutationId: raw.mutationId, event, storage: 'synced' });
+}
+
+/** Status reads must not emit ledger changes that could wake the reminder worker. */
+export async function readNativeAssistantCalendarReceipt(raw: AssistantCalendarReceipt,
+  scope: PersonalImportScope, active: () => boolean) {
+  check(active);
+  const receipt = verifiedReceipt(raw, scope), ledger = await snapshotPersonalImports(scope);
+  check(active);
+  if (ledger.sync?.pending || !personalImportRecordsEqual(ledger.records.filter(row => row.id === receipt.record.id), [receipt.record]))
+    throw new Error('雲端已核對行程；此裝置尚未核對相同行程，請更新此裝置的行程。');
+}
+
+/** Mirror one verified cloud row. This never uploads a second write or enables sync. */
+export async function mirrorNativeAssistantCalendarReceipt(raw: AssistantCalendarReceipt,
+  scope: PersonalImportScope, active: () => boolean) {
+  const receipt = verifiedReceipt(raw, scope);
   const record = receipt.record, revision = receipt.revision!;
   await mutatePersonalImportLedger(scope, active, ledger => {
     check(active);

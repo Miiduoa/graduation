@@ -1,3 +1,12 @@
+import {
+  parseAssistantCalendarEvent,
+  parseAssistantCalendarExecutionResult,
+} from '@campus/shared/src/assistantExecution';
+import {
+  parseAssistantAssignmentSubmissionArgs,
+  parseAssistantAssignmentSubmissionResult,
+} from '@campus/shared/src/assistantAssignmentSubmission';
+import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import type { V2ActionState, V2ActionStates, V2Card, V2Turn } from './types';
 
 /** A request deadline must not abort the whole account/school conversation. */
@@ -105,6 +114,85 @@ export function priorCalendarActionHint(
   if (state?.status === 'verified')
     return '前一筆行程已儲存，裝置資料或安排追蹤仍待核對。請先重新核對原操作，再繼續下一步。';
   return '前一筆個人行程尚未確認建立。請先完成並讀回前一筆，無法建立時須重新規劃後續步驟。';
+}
+
+/** Follow-up text can select existing evidence, never create or replace an action. */
+export function assistantExecutionFollowupSource(
+  turns: readonly V2Turn[],
+  schoolId: string,
+): V2Turn | undefined {
+  const latest = [...turns].reverse().find(turn =>
+    turn.reply.cards.length > 0 || turn.reply.assignmentDraft !== undefined);
+  // A newer foreign result must not expose an older local result as "the last task".
+  return latest?.reply.cards.some(card => card.schoolId !== schoolId) ? undefined : latest;
+}
+
+/** Every call selected here is a read of the original operation, including settled receipts. */
+export function assistantExecutionNeedsReadback(card: V2Card, state: V2ActionState | undefined): boolean {
+  if (!['propose_personal_event', 'propose_assignment_submission'].includes(card.tool) || !state) return false;
+  return ['verified', 'submitted', 'unknown', 'checking', 'executing', 'absent', 'conflict', 'historical']
+    .includes(state.status);
+}
+
+function executionLabel(card: V2Card): string {
+  try {
+    if (card.tool === 'propose_personal_event') return parseAssistantCalendarEvent(card.args).title;
+    if (card.tool === 'propose_assignment_submission') return parseAssistantAssignmentSubmissionArgs(card.args).assignmentTitle;
+  } catch { /* A malformed label cannot become receipt evidence. */ }
+  return card.tool === 'propose_assignment_submission' ? '作業'
+    : card.tool === 'propose_personal_event' ? '個人行程' : '服務操作';
+}
+
+/** Literal receipt facts stay in this conversation; no original answer or assignment body is copied. */
+export function assistantExecutionFollowupAnswer(
+  source: V2Turn | undefined,
+  states: V2ActionStates,
+  scope: { schoolId: string; accountId: string },
+): string {
+  if (source?.reply.assignmentDraft && !source.reply.cards.length)
+    return '這份作業還在準備內容。請在原本的作業欄位核對內容，再使用確認卡繳交。';
+  if (!source?.reply.cards.length || source.reply.cards.some(card => card.schoolId !== scope.schoolId))
+    return '這段對話目前沒有可接續核對的操作紀錄。請先提出要處理的事情。';
+  let savedCalendar = false;
+  const results = source.reply.cards.map(card => {
+    const label = `「${executionLabel(card)}」`;
+    const state = states[card.mutationId];
+    if (state?.status === 'verified' || state?.status === 'submitted') {
+      try {
+        if (state.status === 'verified' && card.tool === 'propose_personal_event') {
+          const receipt = parseAssistantCalendarExecutionResult(state.receipt, calendarExpectation(card));
+          if (receipt.status !== 'verified') throw new Error('Unverified receipt');
+          savedCalendar = true;
+          const event = receipt.record;
+          return `${label}已儲存並讀回確認：${event.date} ${event.allDay ? '全天' : `${event.startTime}–${event.endTime}`}。最後核對：${formatTaipeiDateTime(receipt.verifiedAt)}（台灣時間）。` +
+            (state.local === 'unavailable' ? '此裝置的行事曆資料尚待更新。' : '') +
+            (state.verificationWarning ? '這次核對或後續追蹤尚未完成，保留的是上述時間的核對結果。' : '');
+        }
+        if (state.status === 'submitted' && card.tool === 'propose_assignment_submission') {
+          const receipt = parseAssistantAssignmentSubmissionResult(state.receipt, {
+            schoolId: scope.schoolId, mutationId: card.mutationId, platformAccountId: scope.accountId,
+            args: parseAssistantAssignmentSubmissionArgs(card.args),
+          });
+          if (receipt.status !== 'verified') throw new Error('Unverified receipt');
+          return `${label}已繳交使用者提供的原文並讀回確認。繳交時間：${formatTaipeiDateTime(receipt.submittedAt)}；最後核對：${formatTaipeiDateTime(receipt.verifiedAt)}（台灣時間）。` +
+            (state.verificationWarning ? '這次核對尚未完成，保留的是上述時間的核對結果。' : '');
+        }
+      } catch { /* A mismatched receipt is never reported as completion. */ }
+      return `${label}的回執尚未通過核對，請重新核對原操作。`;
+    }
+    if (!state) return `${label}仍在等待確認，請使用原本的確認卡。`;
+    if (state.status === 'unknown' || state.status === 'checking' || state.status === 'executing')
+      return `${label}的執行結果尚未核對，請接續核對原操作。`;
+    if (state.status === 'absent') return `${label}尚未查到相符紀錄，請查看原確認卡的查核結果。`;
+    if (state.status === 'historical') return `${label}先前曾核對成功，目前紀錄仍待重新核對。`;
+    if (state.status === 'conflict') return `${label}目前紀錄與原確認內容不同，請先查看正式紀錄。`;
+    if (state.status === 'blocked') return `${label}尚未核對為完成，請查看原確認卡的阻擋原因。`;
+    if (state.status === 'cancelled') return `${label}的未執行提議已撤銷。`;
+    if (state.status === 'superseded') return `${label}已由新的提議取代，請使用新的確認卡。`;
+    return `${label}已備妥服務入口，尚未取得服務中的執行回執。`;
+  });
+  return `最近一組操作的核對結果：\n${results.join('\n')}` +
+    (savedCalendar ? '\n這段 Web 流程尚未設定裝置提醒。' : '');
 }
 
 /** Only observed results enter memory. Tokens, row IDs and source text stay in the UI. */

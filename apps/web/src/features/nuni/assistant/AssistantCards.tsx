@@ -238,7 +238,7 @@ function Status({
       <div className={styles.receipt} aria-label="作業繳交回執">
         <p className={`${styles.status} ${styles.statusOk}`}>已繳交，並核對原文與繳交紀錄</p>
         <p className={styles.when}>繳交時間：{formatTaipeiDateTime(value.receipt.submittedAt, { seconds: true })}（台灣時間）</p>
-        <p className={styles.note}>核對時間：{formatTaipeiDateTime(value.receipt.verifiedAt, { seconds: true })}（台灣時間）</p>
+        <p className={styles.when}>核對時間：{formatTaipeiDateTime(value.receipt.verifiedAt, { seconds: true })}（台灣時間）</p>
         {value.verificationWarning && <p className={styles.reason}>{value.verificationWarning}</p>}
         {href && <AssistantReplyLink className={styles.pageLink} href={href}>查看這份作業的繳交紀錄</AssistantReplyLink>}
         {onReconcile && <button type="button" className={styles.secondary} disabled={pending}

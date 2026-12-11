@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   readAssistantExecutionJournal,
+  markAssistantExecutionJournalVerified,
   removeAssistantExecutionJournal,
   saveAssistantExecutionJournal,
   type AssistantExecutionJournalScope,
@@ -338,4 +339,39 @@ it('keeps the pending card when removal fails rather than reporting a false clea
   expect(() => removeAssistantExecutionJournal(scope, input().card.mutationId, active)).toThrow();
   remove.mockRestore();
   expect(snapshot()).toBe(before);
+});
+
+it('retains an additive verified fence across reload and repeated saves without changing the signed card', async () => {
+  saveAssistantExecutionJournal(scope, input(), active);
+  expect(readAssistantExecutionJournal(scope)[0]).not.toHaveProperty('status');
+  markAssistantExecutionJournalVerified(scope, input().card.mutationId, active);
+  const before = snapshot();
+  expect(readAssistantExecutionJournal(scope)[0]).toEqual({ ...input(), savedAt: expect.any(String), status: 'verified' });
+  vi.resetModules();
+  const reloaded = await import('./assistantExecutionJournal');
+  expect(reloaded.readAssistantExecutionJournal(scope)[0].status).toBe('verified');
+  reloaded.saveAssistantExecutionJournal(scope, input(), active);
+  reloaded.markAssistantExecutionJournalVerified(scope, input().card.mutationId, active);
+  expect(snapshot()).toBe(before);
+});
+
+it('does not recreate a settled entry or erase evidence in another scope when marking a receipt', () => {
+  saveAssistantExecutionJournal(scope, input(), active);
+  const before = snapshot();
+  markAssistantExecutionJournalVerified({ ...scope, context: 'B'.repeat(43) }, input().card.mutationId, active);
+  expect(snapshot()).toBe(before);
+  removeAssistantExecutionJournal(scope, input().card.mutationId, active);
+  markAssistantExecutionJournalVerified(scope, input().card.mutationId, active);
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('fails closed when a verified fence cannot persist or its scope is no longer current', () => {
+  saveAssistantExecutionJournal(scope, input(), active);
+  const before = snapshot();
+  expect(() => markAssistantExecutionJournalVerified(scope, input().card.mutationId, () => false)).toThrow('已切換');
+  const set = vi.spyOn(methods(), 'setItem').mockImplementation(() => {});
+  expect(() => markAssistantExecutionJournalVerified(scope, input().card.mutationId, active)).toThrow('尚未確認');
+  set.mockRestore();
+  expect(snapshot()).toBe(before);
+  expect(readAssistantExecutionJournal(scope)[0]).not.toHaveProperty('status');
 });

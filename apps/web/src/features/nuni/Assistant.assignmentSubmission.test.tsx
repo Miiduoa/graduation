@@ -209,3 +209,47 @@ it('discards a late target response after the account conversation unmounts', as
   expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(actions()).not.toContain('assignment-preview');
 });
+
+it('keeps a submission review unexecuted when the user only says continue', async () => {
+  render(<Conversation {...scope} cloudEnabled={false} />);
+  await preview();
+  const before = requests.length;
+  await ask('繼續');
+  const result = await screen.findByText(/最近一組操作的核對結果：/);
+  expect(result.textContent).toContain('仍在等待確認');
+  expect(screen.getAllByRole('button', { name: '確認繳交' })).toHaveLength(1);
+  expect(requests).toHaveLength(before);
+});
+
+it('answers submission completion from a fresh original receipt without exposing the submitted body', async () => {
+  render(<Conversation {...scope} cloudEnabled={false} />);
+  await preview();
+  fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+  await screen.findByLabelText('作業繳交回執');
+  const before = requests.length;
+  await ask('剛才有完成嗎');
+  const result = await screen.findByText(/最近一組操作的核對結果：/);
+  expect(result.textContent).toContain('正規化作業');
+  expect(result.textContent).toContain('已繳交使用者提供的原文並讀回確認');
+  expect(result.textContent).toContain('最後核對');
+  expect(result.textContent).not.toContain(body);
+  expect(actions().slice(before)).toEqual(['reconcile']);
+  expect(requests.at(-1)?.input.conversationId).toBe('submission-conversation');
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  expect(actions()).not.toContain('ask');
+});
+
+it('continues a pending submission with readback only after a lost response', async () => {
+  options.lost = true; options.reconcileFailure = true;
+  render(<Conversation {...scope} cloudEnabled={false} />);
+  await preview();
+  fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+  await screen.findByText('繳交結果尚未核對，請讀回原操作結果；沒有重新送出。');
+  options.reconcileFailure = false;
+  const before = requests.length;
+  await ask('只續做未完成的步驟');
+  expect((await screen.findByText(/最近一組操作的核對結果：/)).textContent)
+    .toContain('已繳交使用者提供的原文並讀回確認');
+  expect(actions().slice(before)).toEqual(['reconcile']);
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+});

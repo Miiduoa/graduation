@@ -64,6 +64,7 @@ import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import {
   canAnswerTronClassQuestion,
   tronClassExplicitNavigationQuestion,
@@ -565,6 +566,7 @@ export function AssistantThread({
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
   const directRoute =
+    parseAssistantExecutionFollowup(question) !== null ||
     (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
     (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||

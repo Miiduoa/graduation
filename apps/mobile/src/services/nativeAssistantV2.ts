@@ -1,14 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NuniError } from '@campus/shared/src/nuni';
 import { parseAssistantCalendarEvent, parseAssistantCalendarExecutionResult,
-  type AssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
+  type AssistantCalendarEvent, type AssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
+import { parseAssistantCalendarIntent } from '@campus/shared/src/assistantCalendarIntent';
 import { ASSISTANT_ASSIGNMENT_SUBMISSION_MESSAGES, parseAssistantAssignmentSubmissionArgs, parseAssistantAssignmentSubmissionResult,
   parseAssistantAssignmentSubmissionTask, type AssistantAssignmentSubmissionArgs,
   type AssistantAssignmentSubmissionTask, type AssistantAssignmentSubmissionReceipt } from '@campus/shared/src/assistantAssignmentSubmission';
 import type { AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { parseAssistantAssignmentTargetRead, type AssistantAssignmentTargetRead } from '@campus/shared/src/assistantAssignmentTargets';
-import { assertNativeAssistantCalendarReady, mirrorNativeAssistantCalendarReceipt } from './nativeAssistantCalendarReceipt';
+import { assertNativeAssistantCalendarReady, mirrorNativeAssistantCalendarReceipt, readNativeAssistantCalendarReceipt } from './nativeAssistantCalendarReceipt';
 import { notifyNuniAssignmentChanged } from './nuniAssignmentChanges';
+import type { TimedLeadMinutes } from './personalEventReminderModel';
+import type { NativeAssistantReminder } from './nativeAssistantReminder';
 
 export type NativeAssistantAccess = {
   accountId: string; schoolId: string; context: string; isCurrent(): boolean;
@@ -20,14 +23,16 @@ export type NativeAssistantCard = {
   args: Record<string, unknown>; token: string; mutationId: string; schoolId: string;
   destination: string; conversationId: string;
 };
-export type NativeAssistantReply = { answer: string; cards: NativeAssistantCard[]; dataRead: boolean; blockedReason?: string };
+export type NativeAssistantReply = { answer: string; cards: NativeAssistantCard[]; dataRead: boolean;
+  tasks?: NativeAssistantTask[]; blockedReason?: string; executionFollowup?: true };
 export type NativeAssignmentDraft = { read: AssistantAssignmentTargetRead; body: string };
-export type NativeAssistantTask = { card: NativeAssistantCard } & (
+export type NativeAssistantTask = { card: NativeAssistantCard; reminder?: NativeAssistantReminder } & (
   | { state: 'review' | 'executing' | 'checking' | 'unknown' | 'blocked' | 'absent' | 'conflict' | 'revoked'; message?: string }
   | { state: 'verified'; receipt: AssistantCalendarReceipt; local: 'ready' | 'unavailable'; message?: string }
-  | { state: 'submitted'; receipt: AssistantAssignmentSubmissionReceipt }
+  | { state: 'submitted'; receipt: AssistantAssignmentSubmissionReceipt; message?: string }
 );
-type JournalEntry = { card: NativeAssistantCard; terminal: boolean; verified?: boolean };
+type ReminderAuthorization = { leadMinutes: TimedLeadMinutes; authorized: true; completed?: boolean };
+type JournalEntry = { card: NativeAssistantCard; terminal: boolean; verified?: boolean; reminder?: ReminderAuthorization };
 const stores = new Map<string, Promise<unknown>>();
 const operations = new Map<string, Promise<NativeAssistantTask>>();
 const keyFor = (access: Pick<NativeAssistantAccess, 'accountId' | 'schoolId'>) =>
@@ -53,6 +58,14 @@ function identifier(raw: unknown): string {
 function string(raw: unknown, max: number, empty = false): string {
   if (typeof raw !== 'string' || raw.length > max || (!empty && !raw.trim())) return invalid();
   return raw;
+}
+function reminderAuthorization(raw: unknown, card: NativeAssistantCard): ReminderAuthorization {
+  const value = record(raw);
+  if (Object.keys(value).some(key => !['leadMinutes', 'authorized', 'completed'].includes(key)) ||
+      value.authorized !== true || (value.completed !== undefined && typeof value.completed !== 'boolean') || ![0, 10, 30, 60].includes(value.leadMinutes as number) ||
+      card.tool !== 'propose_personal_event' || card.args.allDay !== false) return invalid();
+  return { leadMinutes: value.leadMinutes as TimedLeadMinutes, authorized: true,
+    ...(value.completed !== undefined ? { completed: value.completed as boolean } : {}) };
 }
 export function parseNativeAssistantCard(raw: unknown, schoolId: string, conversationId: string): NativeAssistantCard {
   const value = record(raw), tool = value.tool;
@@ -98,26 +111,30 @@ async function readJournal(access: NativeAssistantAccess): Promise<JournalEntry[
     const row = record(entry), card = record(row.card);
     if (typeof row.terminal !== 'boolean' || (row.verified !== undefined && typeof row.verified !== 'boolean') ||
         (row.verified === true && row.terminal !== true)) return invalid();
-    return { card: parseNativeAssistantCard(card, access.schoolId, identifier(card.conversationId)), terminal: row.terminal,
-      ...(row.verified === true ? { verified: true } : {}) };
+    const parsed = parseNativeAssistantCard(card, access.schoolId, identifier(card.conversationId));
+    return { card: parsed, terminal: row.terminal,
+      ...(row.verified === true ? { verified: true } : {}),
+      ...(row.reminder === undefined ? {} : { reminder: reminderAuthorization(row.reminder, parsed) }) };
   });
 }
 async function saveEntry(access: NativeAssistantAccess, card: NativeAssistantCard, terminal: boolean, verified = false,
-  requireUniqueTarget = false): Promise<boolean> {
+  requireUniqueTarget = false, reminder?: ReminderAuthorization): Promise<boolean> {
   return serial(keyFor(access), async () => {
     if (!access.isCurrent()) throw new NuniError(409, 'SESSION_CHANGED');
     const entries = await readJournal(access), existing = entries.find(entry => entry.card.mutationId === card.mutationId);
     if (existing && JSON.stringify(existing.card) !== JSON.stringify(card)) return invalid();
+    if (existing?.reminder && reminder && existing.reminder.leadMinutes !== reminder.leadMinutes) return invalid();
     if (requireUniqueTarget && entries.some(entry => !entry.terminal && entry.card.mutationId !== card.mutationId &&
         sameWriteTarget(entry.card, card))) throw new Error('相同要求的先前操作尚未核對，請先查閱原操作。');
-    if (existing) { existing.terminal = terminal; existing.verified = verified; }
+    if (existing) { existing.terminal = terminal; existing.verified = verified;
+      if (reminder) existing.reminder = reminder; }
     else {
       while (entries.length >= 64) {
-        const removable = entries.findIndex(entry => entry.terminal);
+        const removable = entries.findIndex(entry => entry.terminal && (!entry.verified || !entry.reminder || entry.reminder.completed));
         if (removable < 0) throw new Error('先前的操作尚未核對，請先處理原操作。');
         entries.splice(removable, 1);
       }
-      entries.push({ card, terminal, verified });
+      entries.push({ card, terminal, verified, ...(reminder ? { reminder } : {}) });
     }
     if (!access.isCurrent()) throw new NuniError(409, 'SESSION_CHANGED');
     const serialized = JSON.stringify({ version: 1, accountId: access.accountId, schoolId: access.schoolId, entries });
@@ -135,6 +152,7 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
   let disposed = false;
   let previewPending = false;
   const lifetime = new AbortController(), issued = new Map<string, NativeAssistantCard>();
+  const reminderIntents = new Map<string, ReminderAuthorization>();
   const scope = { owner: `nuni:${access.accountId}`, schoolId: access.schoolId };
   const current = () => !disposed && !lifetime.signal.aborted && access.isCurrent();
   const check = (signal?: AbortSignal) => {
@@ -157,11 +175,12 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
       signal?.removeEventListener('abort', cancel); lifetime.signal.removeEventListener('abort', cancel);
     }
   }
-  async function preview(action: 'ask' | 'assignment-preview', input: Record<string, unknown>, signal?: AbortSignal) {
+  async function preview(action: 'ask' | 'assignment-preview', input: Record<string, unknown>, signal?: AbortSignal,
+    reminder?: { leadMinutes: TimedLeadMinutes; event: AssistantCalendarEvent }) {
     check(signal);
     if (previewPending) throw new Error('請先完成或取消目前的查詢。');
     previewPending = true;
-    issued.clear();
+    issued.clear(); reminderIntents.clear();
     try {
     const pending = (await readJournal(access)).filter(entry => !entry.terminal);
     if (action === 'assignment-preview' && pending.some(entry => entry.card.tool === 'propose_assignment_submission' &&
@@ -177,6 +196,9 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     check(signal);
     if (raw.bootstrap === true) return invalid();
     const reply = parseReply(raw, access.schoolId, conversationId);
+    if (reminder && (reply.cards.length !== 1 || reply.cards[0].tool !== 'propose_personal_event' ||
+        JSON.stringify(parseAssistantCalendarEvent(reply.cards[0].args)) !== JSON.stringify(reminder.event)))
+      throw new Error('回覆中的行程與這次提醒要求不一致，請重新提供日期、時間與行程名稱。');
     const safeCards = reply.cards.filter(card => !pending.some(entry => sameWriteTarget(entry.card, card)));
     if (safeCards.length !== reply.cards.length) {
       reply.cards = safeCards;
@@ -184,16 +206,21 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     }
     issued.clear();
     reply.cards.forEach(card => issued.set(card.mutationId, card));
+    reply.tasks = reply.cards.map(card => {
+      if (!reminder) return { card, state: 'review' };
+      reminderIntents.set(card.mutationId, { leadMinutes: reminder.leadMinutes, authorized: true });
+      return { card, state: 'review', reminder: { leadMinutes: reminder.leadMinutes, status: 'review' } };
+    });
     return reply;
     } finally { previewPending = false; }
   }
-  async function outcome(card: NativeAssistantCard, raw: unknown): Promise<NativeAssistantTask> {
+  async function outcome(card: NativeAssistantCard, raw: unknown, allowMirror: boolean): Promise<NativeAssistantTask> {
     if (card.tool === 'propose_personal_event') {
       const result = parseAssistantCalendarExecutionResult(raw, { schoolId: access.schoolId,
         mutationId: card.mutationId, event: card.args, storage: 'synced' });
       if (result.status === 'verified') {
         let message: string | undefined;
-        try { await mirrorNativeAssistantCalendarReceipt(result, scope, current); }
+        try { await (allowMirror ? mirrorNativeAssistantCalendarReceipt : readNativeAssistantCalendarReceipt)(result, scope, current); }
         catch (error) { message = error instanceof Error ? error.message : '手機尚未更新，請重新核對。'; }
         check();
         return { card, state: 'verified', receipt: result, local: message ? 'unavailable' : 'ready', ...(message ? { message } : {}) };
@@ -219,19 +246,23 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     scope: { accountId: access.accountId, schoolId: access.schoolId },
     isCurrent: current,
     isIssued: (card: NativeAssistantCard) => current() && issued.get(card.mutationId) === card,
-    dispose() { disposed = true; lifetime.abort(); issued.clear(); },
+    dispose() { disposed = true; lifetime.abort(); issued.clear(); reminderIntents.clear(); },
     async capability(signal?: AbortSignal) {
       const value = record(await send('capability', undefined, signal));
       if (value.enabled !== true || value.version !== 2 || typeof value.ready !== 'boolean' || typeof value.writesEnabled !== 'boolean') return invalid();
       return { ready: value.ready, writesEnabled: value.writesEnabled };
     },
     ask(question: string, options: { consent: boolean; taskProfile: AssistantRoleProfileId;
-      history: { role: 'user' | 'assistant'; content: string }[]; signal?: AbortSignal }) {
+      history: { role: 'user' | 'assistant'; content: string }[]; signal?: AbortSignal; reminderLeadMinutes?: TimedLeadMinutes }) {
       if (options.consent !== true) throw new NuniError(422, 'CONSENT_REQUIRED');
       if (!question.trim() || question.length > 1000) throw new NuniError(422, 'INVALID_INPUT');
       const history = options.history.slice(-6).map(item => ({ role: item.role, content: item.content.trim().slice(0, 400) }))
         .filter(item => item.content);
-      return preview('ask', { question, consent: true, history, taskProfile: options.taskProfile }, options.signal);
+      const intent = options.reminderLeadMinutes === undefined ? null : parseAssistantCalendarIntent(question);
+      if (options.reminderLeadMinutes !== undefined && (!intent || intent.kind !== 'draft' ||
+          ![0, 10, 30, 60].includes(options.reminderLeadMinutes))) throw new NuniError(422, 'INVALID_INPUT');
+      return preview('ask', { question, consent: true, history, taskProfile: options.taskProfile }, options.signal,
+        intent?.kind === 'draft' ? { event: intent.event, leadMinutes: options.reminderLeadMinutes! } : undefined);
     },
     previewAssignment(raw: AssistantAssignmentSubmissionTask, signal?: AbortSignal) {
       return preview('assignment-preview', { task: parseAssistantAssignmentSubmissionTask(raw) }, signal);
@@ -244,16 +275,20 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     async restore(): Promise<NativeAssistantTask[]> {
       check();
       const entries = await readJournal(access); check();
-      return entries.filter(entry => !entry.terminal || entry.verified).map(({ card, verified }) => ({ card, state: 'unknown',
+      return entries.filter(entry => !entry.terminal || entry.verified).map(({ card, verified, reminder }) => ({ card, state: 'unknown',
+        ...(reminder ? { reminder: { leadMinutes: reminder.leadMinutes, status: 'unknown' as const } } : {}),
         message: verified ? '先前已有成功回執，請重新核對目前紀錄。' : '先前操作尚未核對，請查核原操作的結果。' }));
     },
-    async perform(action: 'confirm' | 'cancel' | 'reconcile', card: NativeAssistantCard): Promise<NativeAssistantTask> {
-      check();
+    async perform(action: 'confirm' | 'cancel' | 'reconcile' | 'continue', card: NativeAssistantCard, signal?: AbortSignal): Promise<NativeAssistantTask> {
+      check(signal);
       if (card.schoolId !== access.schoolId || !['propose_personal_event', 'propose_assignment_submission'].includes(card.tool)) return invalid();
       const key = keyFor(access) + ':' + card.mutationId;
       if (operations.has(key)) return operations.get(key)!;
       const task = (async (): Promise<NativeAssistantTask> => {
-        let chosen = action;
+        let chosen = action === 'continue' ? 'reconcile' : action;
+        let reminder = (await readJournal(access)).find(entry => entry.card.mutationId === card.mutationId)?.reminder;
+        let executeReminder = action === 'continue' && !!reminder;
+        check(signal);
         if (chosen === 'confirm') {
           if (issued.get(card.mutationId) !== card) chosen = 'reconcile';
           else {
@@ -261,22 +296,41 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
               try { await assertNativeAssistantCalendarReady(card.args, scope, current); }
               catch (error) { return { card, state: 'blocked', message: error instanceof Error ? error.message : '請核對手機行事曆。' }; }
             }
-            if (!(await saveEntry(guarded, card, false, false, true))) chosen = 'reconcile';
+            reminder = reminderIntents.get(card.mutationId);
+            if (!(await saveEntry(guarded, card, false, false, true, reminder))) chosen = 'reconcile';
+            else executeReminder = !!reminder;
             issued.delete(card.mutationId);
           }
         } else if (chosen === 'cancel') {
           await saveEntry(guarded, card, false); issued.delete(card.mutationId);
         }
-        check();
+        check(signal);
+        let observed: NativeAssistantTask | undefined;
         try {
-          const raw = await send(chosen, { conversationId: card.conversationId, token: card.token, args: card.args });
-          const result = await outcome(card, raw); check();
+          const raw = await send(chosen, { conversationId: card.conversationId, token: card.token, args: card.args }, signal);
+          const result = await outcome(card, raw, chosen === 'confirm' || action === 'continue'); check(signal);
+          observed = result;
           const terminal = ['verified', 'submitted', 'revoked'].includes(result.state);
           await saveEntry(guarded, card, terminal, result.state === 'verified' || result.state === 'submitted');
+          check(signal);
+          if (reminder) {
+            result.reminder = result.state === 'verified' && result.local === 'ready'
+              ? await (require('./nativeAssistantReminder') as typeof import('./nativeAssistantReminder')).nativeAssistantReminderOutcome(
+                result.receipt, scope, reminder.leadMinutes, () => current() && !signal?.aborted, executeReminder)
+              : { leadMinutes: reminder.leadMinutes, status: 'blocked' };
+            check(signal);
+            if (result.state === 'verified') await saveEntry(guarded, card, true, true, false,
+              { ...reminder, completed: result.reminder.status === 'scheduled' });
+          }
           return result;
         } catch (error) {
-          check();
-          return { card, state: 'unknown', message: error instanceof NuniError && error.code === 'ASSISTANT_PERMISSION_DENIED'
+          check(signal);
+          if (observed?.state === 'verified' || observed?.state === 'submitted') return {
+            ...observed, message: '已核對雲端結果；此裝置的後續紀錄尚未完整保存，請重新核對。',
+            ...(reminder && !observed.reminder ? { reminder: { leadMinutes: reminder.leadMinutes, status: 'unknown' as const } } : {}),
+          };
+          return { card, state: 'unknown', ...(reminder ? { reminder: { leadMinutes: reminder.leadMinutes, status: 'blocked' as const } } : {}),
+            message: error instanceof NuniError && error.code === 'ASSISTANT_PERMISSION_DENIED'
             ? '這項助理操作權限尚未開啟。請到助理權限設定確認，再重新核對這筆操作。'
             : error instanceof NuniError && Object.hasOwn(ASSISTANT_ASSIGNMENT_SUBMISSION_MESSAGES, error.code)
               ? ASSISTANT_ASSIGNMENT_SUBMISSION_MESSAGES[error.code]
@@ -291,6 +345,29 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
   };
 }
 export type NativeAssistantV2Client = ReturnType<typeof createNativeAssistantV2>;
+
+export function nativeAssistantReplyTasks(reply: NativeAssistantReply): NativeAssistantTask[] {
+  return reply.tasks ?? reply.cards.map(card => ({ card, state: 'review' }));
+}
+
+export function updateNativeAssistantTask(reply: NativeAssistantReply, task: NativeAssistantTask): NativeAssistantReply {
+  const same = (card: NativeAssistantCard) => card.mutationId === task.card.mutationId && card.token === task.card.token &&
+    card.conversationId === task.card.conversationId && card.schoolId === task.card.schoolId;
+  if (!reply.cards.some(same)) return reply;
+  const tasks = nativeAssistantReplyTasks(reply).map(item => same(item.card) ? task : item);
+  return { ...reply, tasks, ...(reply.executionFollowup && tasks.length === 1 ? { answer: nativeAssistantTaskSummary(tasks[0]) } : {}) };
+}
+
+export function nativeAssistantTaskSummary(task: NativeAssistantTask): string {
+  if (task.state === 'verified') return task.reminder
+    ? `已核對雲端行程。${(require('./nativeAssistantReminder') as typeof import('./nativeAssistantReminder')).nativeAssistantReminderCopy(task.reminder)}`
+    : '已讀回並核對雲端行程，這筆行程已完成。';
+  if (task.state === 'submitted') return '已讀回相同原文的繳交紀錄，這筆作業已完成。';
+  if (task.state === 'review') return '這筆操作尚未送出，請確認下方內容。';
+  if (task.state === 'revoked') return '這筆提議已取消。';
+  if (task.state === 'executing' || task.state === 'checking') return '正在核對這筆操作，請稍候。';
+  return task.message || '尚未確認原操作的結果，請核對原操作。';
+}
 
 export function nativeAssistantError(error: unknown): string {
   const code = (error as { code?: string })?.code;

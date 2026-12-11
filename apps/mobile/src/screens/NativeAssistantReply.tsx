@@ -3,33 +3,46 @@ import { Text, View } from 'react-native';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { nativeAssistantError, type NativeAssistantReply as Reply, type NativeAssistantTask, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
+import { nativeAssistantError, nativeAssistantReplyTasks, type NativeAssistantReply as Reply, type NativeAssistantTask, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
+import { nativeAssistantReminderCopy } from '../services/nativeAssistantReminder';
+import { openPersonalReminderSettings } from '../services/personalEventReminders';
 import { canNavigateToMobileService, mobileAssistantServiceDestination, navigateMobileAssistantService } from '../services/assistantServiceNavigation';
 import { safeNavigate } from '../utils/safeNavigate';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
-export function NativeAssistantReply({ reply, client, disabled, navigation, onBusy, recovered }: {
+export function NativeAssistantReply({ reply, client, disabled, navigation, onBusy, recovered, onTaskChange }: {
   reply?: Reply; recovered?: NativeAssistantTask[]; client: NativeAssistantV2Client; disabled: boolean;
-  navigation: ServiceScreenProps['navigation']; onBusy(value: boolean): void;
+  navigation: ServiceScreenProps['navigation']; onBusy(value: boolean): void; onTaskChange?(task: NativeAssistantTask): void;
 }) {
   useThemeVersion();
-  const [tasks, setTasks] = useState<NativeAssistantTask[]>(() => recovered ?? reply?.cards.map(card => ({ card, state: 'review' })) ?? []);
+  const [tasks, setTasks] = useState<NativeAssistantTask[]>(() => recovered ?? (reply ? nativeAssistantReplyTasks(reply) : []));
   const [error, setError] = useState(''), mounted = useRef(true), lock = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => { setTasks(recovered ?? (reply ? nativeAssistantReplyTasks(reply) : [])); }, [recovered, reply]);
   const current = () => mounted.current && client.isCurrent();
   const open = useAssistantContinuation(navigation, current);
-  const change = (task: NativeAssistantTask) => setTasks(items => items.map(item => item.card.mutationId === task.card.mutationId ? task : item));
-  const execute = async (action: 'confirm' | 'cancel' | 'reconcile', task: NativeAssistantTask) => {
+  const change = (task: NativeAssistantTask) => {
+    setTasks(items => items.map(item => item.card.mutationId === task.card.mutationId ? task : item));
+    onTaskChange?.(task);
+  };
+  const execute = async (action: 'confirm' | 'cancel' | 'reconcile' | 'continue', task: NativeAssistantTask) => {
     if (disabled || lock.current || !current()) return;
     lock.current = true; onBusy(true); setError('');
-    change({ card: task.card, state: action === 'confirm' ? 'executing' : 'checking' });
+    change({ card: task.card, reminder: task.reminder, state: action === 'confirm' ? 'executing' : 'checking' });
     try {
       const result = await client.perform(action, task.card);
       if (current()) change(result);
     } catch (failure) {
-      if (current()) { change({ card: task.card, state: 'unknown', message: '尚未確認原操作結果，請重新核對。' }); setError(nativeAssistantError(failure)); }
+      if (current()) { change({ card: task.card, reminder: task.reminder, state: 'unknown', message: '尚未確認原操作結果，請重新核對。' }); setError(nativeAssistantError(failure)); }
     } finally { lock.current = false; if (current()) onBusy(false); }
+  };
+  const openReminderSettings = async () => {
+    if (disabled || lock.current || !current()) return;
+    lock.current = true; onBusy(true); setError('');
+    try { await openPersonalReminderSettings(); }
+    catch { if (current()) setError('無法開啟通知設定，請稍後再試。'); }
+    finally { lock.current = false; if (current()) onBusy(false); }
   };
   return <View style={{ gap: 14 }}>
     {reply?.answer ? <Text style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>{reply.answer}</Text> : null}
@@ -57,6 +70,7 @@ export function NativeAssistantReply({ reply, client, disabled, navigation, onBu
           {card.args.location ? <Text style={{ color: aiTokens.textSecondary }}>{String(card.args.location)}</Text> : null}
         </> : null}
         {'message' in task && task.message ? <Text accessibilityRole="alert" style={{ color: aiTokens.warning }}>{task.message}</Text> : null}
+        {task.reminder ? <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text }}>{nativeAssistantReminderCopy(task.reminder)}</Text> : null}
         {task.state === 'verified' ? <>
           <Text style={{ color: aiTokens.text }}>已在雲端保存並核對行程。</Text>
           {task.local === 'ready' && canNavigateToMobileService(navigation, 'PersonalCalendar') ? <AIButton label="查看雲端已建立的行程" variant="ghost" disabled={disabled}
@@ -72,13 +86,20 @@ export function NativeAssistantReply({ reply, client, disabled, navigation, onBu
             }, { fallbackMessage: null })); }} /> : null}
         </> : null}
         {reviewing && (calendar || assignment) ? <View style={{ gap: 8 }}>
-          <AIButton label={assignment ? '確認繳交這段原文' : '確認加入雲端行事曆'} disabled={disabled}
+          <AIButton label={assignment ? '確認繳交這段原文' : task.reminder ? '確認行程與提醒' : '確認加入雲端行事曆'} disabled={disabled}
             onPress={() => void execute('confirm', task)} />
           <AIButton label="取消這筆提議" variant="ghost" disabled={disabled} onPress={() => void execute('cancel', task)} />
         </View> : handoff && handoff.kind === 'native' ? <AIButton label={`開啟${serviceName}`} variant="ghost" disabled={disabled}
           onPress={() => { if (current() && !lock.current) open(() => navigateMobileAssistantService(service,
             'platform', navigation, undefined, client.scope.schoolId)); }} /> : null}
         {calendar || assignment ? <>
+          {task.state === 'verified' && task.reminder?.status === 'permission_needed' ?
+            <AIButton label="開啟通知設定" variant="ghost" disabled={disabled} onPress={() => void openReminderSettings()} /> : null}
+          {task.state === 'verified' && task.local === 'unavailable' ?
+            <AIButton label="更新此裝置的行程" disabled={disabled} onPress={() => void execute('continue', task)} /> : null}
+          {task.state === 'verified' && task.local === 'ready' && task.reminder &&
+            ['not_set', 'pending', 'error', 'permission_needed', 'limit_deferred', 'unknown'].includes(task.reminder.status) ?
+            <AIButton label="繼續設定裝置提醒" disabled={disabled} onPress={() => void execute('continue', task)} /> : null}
           {!checking && !['review', 'revoked'].includes(task.state) ? <AIButton label="重新核對原操作" variant="ghost" disabled={disabled}
             onPress={() => void execute('reconcile', task)} /> : null}
           {!checking && ['absent', 'conflict', 'blocked'].includes(task.state) ? <AIButton label="取消原提議" variant="ghost" disabled={disabled}

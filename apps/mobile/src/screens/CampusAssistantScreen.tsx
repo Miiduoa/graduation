@@ -131,7 +131,8 @@ import { AssistantPublicCampusReply } from './AssistantPublicCampusReply';
 import { NativeAssistantControls } from './NativeAssistantControls';
 import { NativeAssistantReply } from './NativeAssistantReply';
 import { NativeAssignmentComposer } from './NativeAssignmentComposer';
-import { createNativeAssistantV2, nativeAssistantError, type NativeAssistantAccess, type NativeAssistantTask, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
+import { createNativeAssistantV2, nativeAssistantError, updateNativeAssistantTask, type NativeAssistantAccess, type NativeAssistantTask, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import { assistantPublicCampusRequest } from '../services/assistantPublicCampusRead';
 import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
@@ -794,6 +795,7 @@ function AssistantConversation({
   const [nativeBusy, setNativeBusy] = useState(false);
   const [nativeRecovery, setNativeRecovery] = useState<NativeAssistantTask[]>([]);
   const [nativeRecoveryError, setNativeRecoveryError] = useState('');
+  const nativeFailedAttempt = useRef(false);
   const studyLock = useRef(false);
   const [linkError, setLinkError] = useState('');
   const [moreStarters, setMoreStarters] = useState(false);
@@ -908,6 +910,17 @@ function AssistantConversation({
     });
     return () => { active = false; client.dispose(); };
   }, [nativeAccountId, platformContext, nativeBffRequest, schoolId]);
+  const changeNativeTask = (task: NativeAssistantTask) => {
+    if (!current() || !nativeAssistant?.isCurrent() || task.card.schoolId !== schoolId) return;
+    nativeFailedAttempt.current = false;
+    setMessages(previous => previous.map(message => {
+      if (!message.nativeReply) return message;
+      const nativeReply = updateNativeAssistantTask(message.nativeReply, task);
+      return { ...message, nativeReply, ...(nativeReply.executionFollowup ? { content: nativeReply.answer } : {}) };
+    }));
+    setNativeRecovery(previous => previous.map(item => item.card.mutationId === task.card.mutationId &&
+      item.card.token === task.card.token && item.card.conversationId === task.card.conversationId ? task : item));
+  };
   const openWithContinuation = useAssistantContinuation(navigation, current);
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
     openWithContinuation(() => safeNavigate(navigation, route, params));
@@ -1139,8 +1152,9 @@ function AssistantConversation({
         (message, index) =>
           message.calendarTask ||
           message.calendarBatch ||
+          message.nativeReply || message.nativeAssignmentDraft ||
           (message.role === 'user' &&
-            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch)),
+            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch || previous[index + 1]?.nativeReply || previous[index + 1]?.nativeAssignmentDraft)),
       ),
     );
     setError('');
@@ -1546,6 +1560,8 @@ function AssistantConversation({
               courseworkRequests,
               awareness,
               nativeAssistant,
+              nativeRecovery,
+              nativeContinuationBlocked: nativeFailedAttempt.current,
               cloudConsent: !shortcut && cloudConsent,
               ...(shortcut?.kind === 'coursework' && { courseworkChoice: shortcut.choice }),
             }
@@ -1620,6 +1636,7 @@ function AssistantConversation({
         return;
       }
       if (current()) {
+        for (const task of reply.nativeReply?.tasks ?? []) changeNativeTask(task);
         if (reply.calendarTask) calendarRecovery.updateTask(reply.calendarTask);
         if (reply.calendarBatch) calendarRecovery.updateBatch(reply.calendarBatch);
         const read = reply.courseworkRead;
@@ -1742,6 +1759,8 @@ function AssistantConversation({
       if (inFlight.current === controller) inFlight.current = null;
       lock.current = false;
       if (current()) {
+        if (answered) nativeFailedAttempt.current = false;
+        else if (nativeAssistant && !parseAssistantExecutionFollowup(question)) nativeFailedAttempt.current = true;
         if (!answered && !shortcut) {
           // Errors, cancellations and scope-validation failures all preserve the original question.
           if (draftRef.current.trim()) setRecoverableQuestion(question);
@@ -2395,7 +2414,7 @@ function AssistantConversation({
         disabled={busy || syncBusy || calendarBusy} onConsent={setCloudConsent} /> : null}
       {nativeAssistant && nativeRecovery.length ? <AssistantBlock title="先前操作">
         <NativeAssistantReply client={nativeAssistant} recovered={nativeRecovery} disabled={busy || syncBusy || calendarBusy}
-          navigation={navigation} onBusy={setNativeBusy} />
+          navigation={navigation} onBusy={setNativeBusy} onTaskChange={changeNativeTask} />
       </AssistantBlock> : null}
       {nativeRecoveryError ? <AssistantBlock><Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{nativeRecoveryError}</Text></AssistantBlock> : null}
       {canSavePlans && savedPlans.plans.length > 0 ? (
@@ -2537,7 +2556,7 @@ function AssistantConversation({
             >
               {message.nativeReply && nativeAssistant ? (
                 <NativeAssistantReply reply={message.nativeReply} client={nativeAssistant}
-                  disabled={busy || syncBusy || calendarBusy} navigation={navigation} onBusy={setNativeBusy} />
+                  disabled={busy || syncBusy || calendarBusy} navigation={navigation} onBusy={setNativeBusy} onTaskChange={changeNativeTask} />
               ) : message.nativeAssignmentDraft && nativeAssistant ? (
                 <NativeAssignmentComposer draft={message.nativeAssignmentDraft} client={nativeAssistant}
                   disabled={busy || syncBusy || calendarBusy} onBusy={setNativeBusy}

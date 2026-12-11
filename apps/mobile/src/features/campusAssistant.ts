@@ -49,7 +49,9 @@ import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
 import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
 import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
 import { selectAssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
-import type { NativeAssistantReply, NativeAssistantV2Client, NativeAssignmentDraft } from '../services/nativeAssistantV2';
+import { parseAssistantCalendarReminderIntent, parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
+import { nativeAssistantReplyTasks, nativeAssistantTaskSummary,
+  type NativeAssistantReply, type NativeAssistantTask, type NativeAssistantV2Client, type NativeAssignmentDraft } from '../services/nativeAssistantV2';
 
 export type ImportedAcademicRead = { owner: string; schoolId: string; checkedAt: string };
 
@@ -149,6 +151,8 @@ export async function askCampusAssistant(input: {
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
   nativeAssistant?: NativeAssistantV2Client;
+  nativeRecovery?: NativeAssistantTask[];
+  nativeContinuationBlocked?: boolean;
   cloudConsent?: boolean;
   courseworkChoice?: CourseworkChoice;
   courseworkStudyChoice?: CourseworkStudyChoice;
@@ -233,6 +237,27 @@ export async function askCampusAssistant(input: {
   if (input.nativeAssistant && (!platform || input.nativeAssistant.scope.accountId !== platform.accountId ||
       input.nativeAssistant.scope.schoolId !== input.scope.schoolId || !input.nativeAssistant.isCurrent()))
     throw new OnDeviceAssistantError('session-changed');
+  const executionFollowup = platform && input.nativeAssistant && parseAssistantExecutionFollowup(original);
+  if (executionFollowup && input.nativeAssistant) {
+    if (input.nativeContinuationBlocked) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '上一個要求尚未完成，請重試該要求，或在原操作卡片選擇要核對的事項。',
+      nativeReply: { answer: '上一個要求尚未完成，請重試該要求，或在原操作卡片選擇要核對的事項。', cards: [], dataRead: true } };
+    const previous = [...input.messages.slice(0, -1)].reverse().find(message => message.role === 'assistant');
+    if (previous?.nativeAssignmentDraft) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '請先在這份作業中選擇目標並提供要繳交的原文。', nativeAssignmentDraft: previous.nativeAssignmentDraft };
+    const tasks = (previous ? previous.nativeReply ? nativeAssistantReplyTasks(previous.nativeReply) : [] : input.nativeRecovery ?? [])
+      .filter(task => ['propose_personal_event', 'propose_assignment_submission'].includes(task.card.tool));
+    if (tasks.length !== 1) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: tasks.length ? '請在要繼續的操作卡片選擇重新核對或繼續提醒。' : '目前沒有可核對的原操作，請先提供要處理的要求。',
+      nativeReply: { answer: tasks.length ? '請選擇要核對的原操作。' : '目前沒有可核對的原操作。', cards: tasks.map(task => task.card), tasks, dataRead: true } };
+    const task = tasks[0];
+    const result = ['review', 'executing', 'checking'].includes(task.state) ? task
+      : await input.nativeAssistant.perform(executionFollowup === 'status' ? 'reconcile' : 'continue', task.card, input.signal);
+    scopeCheck(input, false); assertNotCancelled();
+    const answer = nativeAssistantTaskSummary(result);
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: answer,
+      nativeReply: { answer, cards: [result.card], tasks: [result], dataRead: true, executionFollowup: true } };
+  }
   const assignmentIntent = platform && input.nativeAssistant && parseAssistantAssignmentIntent(original);
   if (assignmentIntent && input.nativeAssistant) {
     if (!assignmentIntent.supported) return { source: 'device', tool: 'native-v2', hasActions: false,
@@ -259,11 +284,22 @@ export async function askCampusAssistant(input: {
     if (!result) throw new OnDeviceAssistantError('session-changed');
     return { ...result, source: 'device' };
   }
+  const explicitLocal = /(?:只用|使用|存到|加到|加入|存在|儲存(?:到|在)?)\s*(?:手機|本機|離線)|(?:手機|本機|離線)\s*(?:行事曆|功能|模式)/u.test(original);
+  const calendarReminder = platform && input.nativeAssistant && !explicitLocal ? parseAssistantCalendarReminderIntent(original) : null;
+  if (calendarReminder?.kind === 'invalid') return { source: 'device', tool: 'native-v2', hasActions: false, content: calendarReminder.message,
+    nativeReply: { answer: calendarReminder.message, cards: [], dataRead: true } };
+  if (calendarReminder?.kind === 'draft' && input.nativeAssistant) {
+    if (input.cloudConsent !== true) throw new Error('請先選擇「使用雲端助理」並同意資料傳送，再送出這個要求。');
+    const reply = await input.nativeAssistant.ask(calendarReminder.calendarQuestion, { consent: true, taskProfile: profile!.id,
+      history: [], signal: input.signal, reminderLeadMinutes: calendarReminder.leadMinutes });
+    scopeCheck(input, false); assertNotCancelled();
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
+  }
   if (platform && input.nativeAssistant && input.cloudConsent !== true &&
       /雲端|跨裝置|同步/u.test(original) && /行事曆|行程/u.test(original))
     throw new Error('請先選擇「使用雲端助理」並同意資料傳送，再送出這個要求。');
   if (platform && input.nativeAssistant && input.cloudConsent === true &&
-      !input.courseworkChoice && !input.courseworkStudyChoice && !/(?:只用|使用|存到|加到|加入|存在|儲存(?:到|在)?)\s*(?:手機|本機|離線)|(?:手機|本機|離線)\s*(?:行事曆|功能|模式)/u.test(original)) {
+      !input.courseworkChoice && !input.courseworkStudyChoice && !explicitLocal) {
     const reply = await input.nativeAssistant.ask(original.trim(), { consent: true, taskProfile: profile!.id,
       history: messages.slice(0, -1).filter(message => !parseAssistantAssignmentIntent(message.content)), signal: input.signal });
     scopeCheck(input, false); assertNotCancelled();

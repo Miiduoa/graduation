@@ -119,6 +119,19 @@ test('assignment literal preview and verified submission never use model ask or 
   expect(jest.mocked(AsyncStorage.setItem).mock.calls.every(([key]) => key.startsWith('campus.native-assistant.v2:'))).toBe(true);
 });
 
+test('a verified assignment receipt survives a final journal publication failure with a visible warning and no replay', async () => {
+  const client = setup(assignmentCard as typeof nativeCard);
+  const [card] = (await client.previewAssignment({ workspaceId: assignmentArgs.workspaceId,
+    assignmentId: assignmentArgs.assignmentId, body: assignmentArgs.body })).cards;
+  jest.mocked(AsyncStorage.setItem).mockImplementationOnce(savedSet).mockRejectedValueOnce(new Error('disk full'));
+  expect(await client.perform('confirm', card)).toMatchObject({ state: 'submitted', receipt: assignmentReceipt(),
+    message: '已核對雲端結果；此裝置的後續紀錄尚未完整保存，請重新核對。' });
+  expect(await client.restore()).toMatchObject([{ state: 'unknown', card }]);
+  expect(await client.perform('reconcile', card)).toMatchObject({ state: 'submitted', receipt: assignmentReceipt() });
+  expect(request.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(1);
+  expect(request.mock.calls.at(-1)?.[0]).toBe('assistant-native/reconcile');
+});
+
 test.each(['account', 'body', 'hash', 'operation'])('assignment %s mismatch remains unknown', async changed => {
   const client = setup(assignmentCard as typeof nativeCard);
   const [card] = (await client.previewAssignment({ workspaceId: assignmentArgs.workspaceId, assignmentId: assignmentArgs.assignmentId, body: assignmentArgs.body })).cards;
