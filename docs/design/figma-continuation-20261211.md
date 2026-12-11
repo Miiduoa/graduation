@@ -1,5 +1,7 @@
 # Figma 接續開發：我的、偏好、原生點名與外宿
 
+後續串接查核發現原生 HTTP transport 與建置旗標未接齊；已在[點名、測驗與入口串接修正](figma-tronclass-entry-closure-20261211.md)補上真實 client → transport 回歸。下列 489 項是本輪原有範圍，不代表當時已通過真實傳輸整合。
+
 本輪從 PR [#1142](https://github.com/Miiduoa/graduation/pull/1142) 的
 `3c3a3abed4334721a1e65989d9e41a59dcf2a628` 接續。核對時 main 為
 `9e2d9c65afbdc3585c49f40a2eb097c937ae9ff9`，已包含在該分支。

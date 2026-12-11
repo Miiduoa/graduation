@@ -1,0 +1,196 @@
+FAIL src/__tests__/appConfigTronClass.test.ts
+  TronClass build-to-runtime wiring in development
+    ✕ enables the workspace with an independent explicit opt-in (482 ms)
+    ✕ does not let inherited extra flags bypass DATA=false (4 ms)
+    ○ skipped keeps both paths off when unset
+    ○ skipped honors DATA=false ahead of the workspace opt-in
+    ○ skipped keeps a WORKSPACE=false opt-out off
+    ○ skipped keeps both explicit false values off
+    ○ skipped retains legacy true compatibility without the new setting
+    ○ skipped retains legacy true compatibility with WORKSPACE=false
+    ○ skipped accepts both explicit true settings
+    ○ skipped treats nonempty DATA="TRUE" as the existing offline opt-out
+    ○ skipped treats nonempty DATA="1" as the existing offline opt-out
+    ○ skipped treats nonempty DATA="invalid" as the existing offline opt-out
+    ○ skipped treats nonempty DATA=" true " as the existing offline opt-out
+    ○ skipped rejects a nontrue WORKSPACE="TRUE" opt-in
+    ○ skipped rejects a nontrue WORKSPACE="1" opt-in
+    ○ skipped rejects a nontrue WORKSPACE="invalid" opt-in
+    ○ skipped rejects a nontrue WORKSPACE=" true " opt-in
+    ○ skipped treats empty DATA="" as unset for a workspace-only build
+    ○ skipped treats empty DATA=" \t " as unset for a workspace-only build
+    ○ skipped keeps empty WORKSPACE="" off
+    ○ skipped keeps empty WORKSPACE=" \t " off
+    ○ skipped does not let inherited extra flags bypass DATA=invalid
+  TronClass build-to-runtime wiring in preview
+    ✕ enables the workspace with an independent explicit opt-in (1 ms)
+    ✕ does not let inherited extra flags bypass DATA=false (1 ms)
+    ○ skipped keeps both paths off when unset
+    ○ skipped honors DATA=false ahead of the workspace opt-in
+    ○ skipped keeps a WORKSPACE=false opt-out off
+    ○ skipped keeps both explicit false values off
+    ○ skipped retains legacy true compatibility without the new setting
+    ○ skipped retains legacy true compatibility with WORKSPACE=false
+    ○ skipped accepts both explicit true settings
+    ○ skipped treats nonempty DATA="TRUE" as the existing offline opt-out
+    ○ skipped treats nonempty DATA="1" as the existing offline opt-out
+    ○ skipped treats nonempty DATA="invalid" as the existing offline opt-out
+    ○ skipped treats nonempty DATA=" true " as the existing offline opt-out
+    ○ skipped rejects a nontrue WORKSPACE="TRUE" opt-in
+    ○ skipped rejects a nontrue WORKSPACE="1" opt-in
+    ○ skipped rejects a nontrue WORKSPACE="invalid" opt-in
+    ○ skipped rejects a nontrue WORKSPACE=" true " opt-in
+    ○ skipped treats empty DATA="" as unset for a workspace-only build
+    ○ skipped treats empty DATA=" \t " as unset for a workspace-only build
+    ○ skipped keeps empty WORKSPACE="" off
+    ○ skipped keeps empty WORKSPACE=" \t " off
+    ○ skipped does not let inherited extra flags bypass DATA=invalid
+  TronClass build-to-runtime wiring in production
+    ✕ enables the workspace with an independent explicit opt-in
+    ✕ does not let inherited extra flags bypass DATA=false (2 ms)
+    ○ skipped keeps both paths off when unset
+    ○ skipped honors DATA=false ahead of the workspace opt-in
+    ○ skipped keeps a WORKSPACE=false opt-out off
+    ○ skipped keeps both explicit false values off
+    ○ skipped retains legacy true compatibility without the new setting
+    ○ skipped retains legacy true compatibility with WORKSPACE=false
+    ○ skipped accepts both explicit true settings
+    ○ skipped treats nonempty DATA="TRUE" as the existing offline opt-out
+    ○ skipped treats nonempty DATA="1" as the existing offline opt-out
+    ○ skipped treats nonempty DATA="invalid" as the existing offline opt-out
+    ○ skipped treats nonempty DATA=" true " as the existing offline opt-out
+    ○ skipped rejects a nontrue WORKSPACE="TRUE" opt-in
+    ○ skipped rejects a nontrue WORKSPACE="1" opt-in
+    ○ skipped rejects a nontrue WORKSPACE="invalid" opt-in
+    ○ skipped rejects a nontrue WORKSPACE=" true " opt-in
+    ○ skipped treats empty DATA="" as unset for a workspace-only build
+    ○ skipped treats empty DATA=" \t " as unset for a workspace-only build
+    ○ skipped keeps empty WORKSPACE="" off
+    ○ skipped keeps empty WORKSPACE=" \t " off
+    ○ skipped does not let inherited extra flags bypass DATA=invalid
+
+  ● TronClass build-to-runtime wiring in development › enables the workspace with an independent explicit opt-in
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: undefined
+
+      104 |     const config = build();
+      105 |     expect(config.extra.tronClassDataEnabled).toBe(scenario.legacy);
+    > 106 |     expect(config.extra.tronClassWorkspaceEnabled).toBe(scenario.workspaceFlag);
+          |                                                    ^
+      107 |     expect(isTronClassDataFetchEnabled()).toBe(scenario.legacy);
+      108 |     expect(isTronClassDataFetchEnabled('legacy')).toBe(scenario.legacy);
+      109 |     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(scenario.workspaceGate);
+
+      at toBe (src/__tests__/appConfigTronClass.test.ts:106:52)
+
+  ● TronClass build-to-runtime wiring in development › does not let inherited extra flags bypass DATA=false
+
+    expect(received).toMatchObject(expected)
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+        "tronClassDataEnabled": false,
+    -   "tronClassWorkspaceEnabled": false,
+    +   "tronClassWorkspaceEnabled": true,
+      }
+
+      114 |     process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED = 'true';
+      115 |     const config = build({ tronClassDataEnabled: true, tronClassWorkspaceEnabled: true });
+    > 116 |     expect(config.extra).toMatchObject({ tronClassDataEnabled: false, tronClassWorkspaceEnabled: false });
+          |                          ^
+      117 |     expect(isTronClassDataFetchEnabled()).toBe(false);
+      118 |     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+      119 |   });
+
+      at toMatchObject (src/__tests__/appConfigTronClass.test.ts:116:26)
+
+  ● TronClass build-to-runtime wiring in preview › enables the workspace with an independent explicit opt-in
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: undefined
+
+      104 |     const config = build();
+      105 |     expect(config.extra.tronClassDataEnabled).toBe(scenario.legacy);
+    > 106 |     expect(config.extra.tronClassWorkspaceEnabled).toBe(scenario.workspaceFlag);
+          |                                                    ^
+      107 |     expect(isTronClassDataFetchEnabled()).toBe(scenario.legacy);
+      108 |     expect(isTronClassDataFetchEnabled('legacy')).toBe(scenario.legacy);
+      109 |     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(scenario.workspaceGate);
+
+      at toBe (src/__tests__/appConfigTronClass.test.ts:106:52)
+
+  ● TronClass build-to-runtime wiring in preview › does not let inherited extra flags bypass DATA=false
+
+    expect(received).toMatchObject(expected)
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+        "tronClassDataEnabled": false,
+    -   "tronClassWorkspaceEnabled": false,
+    +   "tronClassWorkspaceEnabled": true,
+      }
+
+      114 |     process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED = 'true';
+      115 |     const config = build({ tronClassDataEnabled: true, tronClassWorkspaceEnabled: true });
+    > 116 |     expect(config.extra).toMatchObject({ tronClassDataEnabled: false, tronClassWorkspaceEnabled: false });
+          |                          ^
+      117 |     expect(isTronClassDataFetchEnabled()).toBe(false);
+      118 |     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+      119 |   });
+
+      at toMatchObject (src/__tests__/appConfigTronClass.test.ts:116:26)
+
+  ● TronClass build-to-runtime wiring in production › enables the workspace with an independent explicit opt-in
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: undefined
+
+      104 |     const config = build();
+      105 |     expect(config.extra.tronClassDataEnabled).toBe(scenario.legacy);
+    > 106 |     expect(config.extra.tronClassWorkspaceEnabled).toBe(scenario.workspaceFlag);
+          |                                                    ^
+      107 |     expect(isTronClassDataFetchEnabled()).toBe(scenario.legacy);
+      108 |     expect(isTronClassDataFetchEnabled('legacy')).toBe(scenario.legacy);
+      109 |     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(scenario.workspaceGate);
+
+      at toBe (src/__tests__/appConfigTronClass.test.ts:106:52)
+
+  ● TronClass build-to-runtime wiring in production › does not let inherited extra flags bypass DATA=false
+
+    expect(received).toMatchObject(expected)
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+        "tronClassDataEnabled": false,
+    -   "tronClassWorkspaceEnabled": false,
+    +   "tronClassWorkspaceEnabled": true,
+      }
+
+      114 |     process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED = 'true';
+      115 |     const config = build({ tronClassDataEnabled: true, tronClassWorkspaceEnabled: true });
+    > 116 |     expect(config.extra).toMatchObject({ tronClassDataEnabled: false, tronClassWorkspaceEnabled: false });
+          |                          ^
+      117 |     expect(isTronClassDataFetchEnabled()).toBe(false);
+      118 |     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+      119 |   });
+
+      at toMatchObject (src/__tests__/appConfigTronClass.test.ts:116:26)
+
+Test Suites: 1 failed, 1 total
+Tests:       6 failed, 60 skipped, 66 total
+Snapshots:   0 total
+Time:        2.012 s, estimated 3 s
+Ran all test suites matching /src\/__tests__\/appConfigTronClass.test.ts/i with tests matching "independent explicit opt-in|inherited extra flags bypass DATA=false".

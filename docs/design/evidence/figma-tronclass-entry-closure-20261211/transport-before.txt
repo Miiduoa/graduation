@@ -1,0 +1,145 @@
+FAIL src/__tests__/tronClassNativeTransport.test.ts
+  ✕ loads attendance through the public client and real Platform transport with one wake retry (494 ms)
+  ✕ loads attendance through the public client and real Firebase transport with one wake retry (2 ms)
+  ✕ loads course exams through the public client and real Platform transport without exposing unpublished scores (1 ms)
+  ✕ loads course exams through the public client and real Firebase transport without exposing unpublished scores (1 ms)
+  ○ skipped uses POST at the fixed TronClass BFF with Platform authorization, without a browser cookie or legacy TC bridge
+  ○ skipped loads the independent course index through the real Platform transport with bounded read retry
+  ○ skipped loads the independent course index through the real Firebase transport with bounded read retry
+  ○ skipped never retries a connect whose reply was lost
+  ○ skipped never retries a disconnect whose reply was lost
+  ○ skipped never retries a submit whose reply was lost
+  ○ skipped never retries a cancel-preparation whose reply was lost
+  ○ skipped bounds Platform attendance and exam wake retries even when the second response fails
+  ○ skipped bounds Firebase attendance and exam wake retries even when the second response fails
+  ○ skipped validates attendance and exam scope after reading through Platform
+  ○ skipped validates attendance and exam scope after reading through Firebase
+  ○ skipped sends each explicitly confirmed check-in once through Platform and retains unknown results
+  ○ skipped sends each explicitly confirmed check-in once through Firebase and retains unknown results
+  ○ skipped accepts a Platform confirmed check-in only with the matching official attendance record
+  ○ skipped accepts a Firebase confirmed check-in only with the matching official attendance record
+  ○ skipped never repeats a Platform check-in after network loss, timeout, or a server error
+  ○ skipped never repeats a Firebase check-in after network loss, timeout, or a server error
+  ○ skipped validates explicit attendance inputs before the Platform transport is reached
+  ○ skipped validates explicit attendance inputs before the Firebase transport is reached
+  ○ skipped does not expand Platform actions through coercion or unsupported operation names
+  ○ skipped does not expand Firebase actions through coercion or unsupported operation names
+  ○ skipped preserves Platform access and binding failures without retrying or manufacturing a result
+  ○ skipped preserves Firebase access and binding failures without retrying or manufacturing a result
+  ○ skipped rejects Platform attendance requests and late replies after the active native session changes
+  ○ skipped rejects Firebase attendance requests and late replies after the active native session changes
+  ○ skipped does not dispatch attendance after the Firebase owner changes while obtaining its token
+  ○ skipped sends the school password through Platform only with the native redirect-refusing fetch, never the global fetch
+  ○ skipped sends the school password through Firebase only with the native redirect-refusing fetch, never the global fetch
+  ○ skipped rejects a Platform binding reply that reports any redirect, without sending the password again
+  ○ skipped rejects a Firebase binding reply that reports any redirect, without sending the password again
+  ○ skipped maps a refused Platform redirect to a network failure and never falls back to the global fetch
+  ○ skipped maps a refused Firebase redirect to a network failure and never falls back to the global fetch
+  ○ skipped fails closed for Platform when the native fetch is unavailable
+  ○ skipped fails closed for Firebase when the native fetch is unavailable
+  ○ skipped keeps non-credential TronClass reads on the existing transport
+  ○ skipped encodes only the upload scope at the fixed BFF and never retries a lost upload
+  ○ skipped uses a fresh Firebase token for a verified school owner without falling back to a different user
+  ○ skipped sanitizes Firebase error messages and does not replay school writes
+  ○ skipped sends preparation cancellation through Firebase once and never retries a lost result
+  ○ skipped binds submission attachment downloads to the same Firebase owner and copies input before obtaining its token
+  ○ skipped rejects invalid and already cancelled attachment requests before obtaining a Firebase token
+  ○ skipped discards attachment bytes if the Firebase owner changes during download
+
+  ● loads attendance through the public client and real Platform transport with one wake retry
+
+    expect(received).resolves.toEqual()
+
+    Received promise rejected instead of resolved
+    Rejected to value: [NuniError: INVALID_REQUEST]
+
+      152 |     .mockResolvedValue(jsonReply(attendanceSnapshot));
+      153 |   global.fetch = fetchMock as unknown as typeof fetch;
+    > 154 |   await expect(publicTronClassClient(transport).attendance(attendanceScope)).resolves.toEqual(attendanceSnapshot);
+          |         ^
+      155 |   expect(fetchMock).toHaveBeenCalledTimes(2);
+      156 |   for (const call of fetchMock.mock.calls) {
+      157 |     expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+
+      at expect (../../node_modules/expect/build/index.js:113:15)
+      at expect (src/__tests__/tronClassNativeTransport.test.ts:154:9)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:22:7
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:14:12
+      at apply (src/__tests__/tronClassNativeTransport.test.ts:164:2)
+
+  ● loads attendance through the public client and real Firebase transport with one wake retry
+
+    expect(received).resolves.toEqual()
+
+    Received promise rejected instead of resolved
+    Rejected to value: [NuniError: TRONCLASS_INVALID_INPUT]
+
+      152 |     .mockResolvedValue(jsonReply(attendanceSnapshot));
+      153 |   global.fetch = fetchMock as unknown as typeof fetch;
+    > 154 |   await expect(publicTronClassClient(transport).attendance(attendanceScope)).resolves.toEqual(attendanceSnapshot);
+          |         ^
+      155 |   expect(fetchMock).toHaveBeenCalledTimes(2);
+      156 |   for (const call of fetchMock.mock.calls) {
+      157 |     expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+
+      at expect (../../node_modules/expect/build/index.js:113:15)
+      at expect (src/__tests__/tronClassNativeTransport.test.ts:154:9)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:22:7
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:14:12
+      at apply (src/__tests__/tronClassNativeTransport.test.ts:164:2)
+
+  ● loads course exams through the public client and real Platform transport without exposing unpublished scores
+
+    expect(received).resolves.toEqual()
+
+    Received promise rejected instead of resolved
+    Rejected to value: [NuniError: INVALID_REQUEST]
+
+      168 |     .mockResolvedValue(jsonReply(courseExams));
+      169 |   global.fetch = fetchMock as unknown as typeof fetch;
+    > 170 |   await expect(publicTronClassClient(transport).exams(revision, 10)).resolves.toEqual(courseExams);
+          |         ^
+      171 |   expect(fetchMock).toHaveBeenCalledTimes(2);
+      172 |   for (const call of fetchMock.mock.calls) {
+      173 |     expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+
+      at expect (../../node_modules/expect/build/index.js:113:15)
+      at expect (src/__tests__/tronClassNativeTransport.test.ts:170:9)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:22:7
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:14:12
+      at apply (src/__tests__/tronClassNativeTransport.test.ts:180:2)
+
+  ● loads course exams through the public client and real Firebase transport without exposing unpublished scores
+
+    expect(received).resolves.toEqual()
+
+    Received promise rejected instead of resolved
+    Rejected to value: [NuniError: TRONCLASS_INVALID_INPUT]
+
+      168 |     .mockResolvedValue(jsonReply(courseExams));
+      169 |   global.fetch = fetchMock as unknown as typeof fetch;
+    > 170 |   await expect(publicTronClassClient(transport).exams(revision, 10)).resolves.toEqual(courseExams);
+          |         ^
+      171 |   expect(fetchMock).toHaveBeenCalledTimes(2);
+      172 |   for (const call of fetchMock.mock.calls) {
+      173 |     expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+
+      at expect (../../node_modules/expect/build/index.js:113:15)
+      at expect (src/__tests__/tronClassNativeTransport.test.ts:170:9)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:22:7
+      at ../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:14:12
+      at apply (src/__tests__/tronClassNativeTransport.test.ts:180:2)
+
+Test Suites: 1 failed, 1 total
+Tests:       4 failed, 42 skipped, 46 total
+Snapshots:   0 total
+Time:        3.197 s
+Ran all test suites matching /src\/__tests__\/tronClassNativeTransport.test.ts/i with tests matching "loads attendance through|loads course exams through".

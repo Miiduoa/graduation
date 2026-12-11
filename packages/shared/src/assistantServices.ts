@@ -41,6 +41,10 @@ const services = [
     summary: '登入 nuni 並連接自己的靜宜玩課雲帳號後，可從課程清單選擇要讀取的資料。',
   },
   {
+    id: 'tronclass-attendance', label: 'TronClass 點名', href: '/tronclass?tab=attendance', category: 'study', access: 'personal',
+    summary: '選擇本人校方課程，查看點名狀態並手動完成開放中的數字點名或自主簽到。',
+  },
+  {
     id: 'material-bookmarks', label: '教材收藏', href: '/classroom/material-bookmarks', category: 'study', access: 'personal',
     summary: '使用平台帳號查看此瀏覽器保存的教材收藏，開啟時重新核對課程與教材權限。',
   },
@@ -340,6 +344,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   timetable: ['課表', '我的課表', '個人課表', 'timetable', 'my timetable', 'schedule'],
   classroom: ['課程', '我的課程', '課程與作業', '課程作業', '作業', '教材', '測驗', 'classroom', 'courses', 'assignments', 'quizzes', 'materials'],
   tronclass: ['連接 TronClass', '連接靜宜玩課雲', '在 nuni 連接靜宜玩課雲', 'connect tronclass'],
+  'tronclass-attendance': ['TronClass 點名', 'TronClass 簽到', '玩課雲點名', '玩課雲簽到', 'WOW Class 點名', 'WOW Class 簽到', 'tronclass attendance', 'tronclass check-in'],
   'material-bookmarks': ['教材收藏', '我的教材收藏', '課程教材收藏', '教材書籤', '收藏教材', 'material bookmarks', 'saved materials'],
   calendar: ['行事曆', '日曆', '我的行事曆', '個人行事曆', 'calendar', 'my calendar'],
   grades: ['成績', '我的成績', '成績紀錄', '成績單', '學期成績', '校方成績', 'grades', 'my grades', 'transcript', 'semester grades'],
