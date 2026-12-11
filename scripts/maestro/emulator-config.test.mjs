@@ -104,6 +104,11 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
+  assert.match(nav, /id: messages-back/);
+  assert.match(
+    readFileSync('apps/mobile/src/screens/MessagesLandingScreen.tsx', 'utf8'),
+    /testID="messages-back"/,
+  );
   const sources = [
     readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
