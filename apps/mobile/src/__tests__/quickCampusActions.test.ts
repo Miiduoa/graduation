@@ -67,8 +67,8 @@ test('失物捷徑與平台 Google 入口一致，並支援從其他 tab 開啟'
     accessNote: '需登入 Google 帳號',
     description: '使用 Google 帳號查看、刊登與管理失物',
   });
-  expect(ROUTE_TO_TAB.PlatformLostFound).toBe('校園');
-  expect(ROUTE_TO_TAB.LostFound).toBe('校園');
+  expect(ROUTE_TO_TAB.PlatformLostFound).toBe('助理');
+  expect(ROUTE_TO_TAB.LostFound).toBe('助理');
 });
 
 test('校園管理入口標明校方管理或編輯權限', () => {

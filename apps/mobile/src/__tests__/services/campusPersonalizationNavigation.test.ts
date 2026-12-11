@@ -13,7 +13,7 @@ const navigation = {
       'NuniWorkspace',
       'PersonalTimetable',
       'PersonalCalendar',
-      'Map',
+      'MapV2',
       'BusSchedule',
       'PersonalImport',
     ],
@@ -48,7 +48,7 @@ test('all real recommendations retain a reachable native or fixed website destin
 test('campus and personal import links keep the exact local service and preserve import kind', () => {
   expect(
     campusRecommendationDestination('/map?campus=pu&schoolId=pu', 'platform', navigation),
-  ).toEqual({ kind: 'native', route: 'Map' });
+  ).toEqual({ kind: 'native', route: 'MapV2' });
   expect(
     campusRecommendationDestination('/import?kind=timetable&campus=pu', 'platform', navigation),
   ).toEqual({ kind: 'native', route: 'PersonalImport', params: { kind: 'timetable' } });

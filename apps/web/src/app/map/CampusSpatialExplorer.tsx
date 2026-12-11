@@ -442,6 +442,15 @@ function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, on
   const sceneContainer = useRef<HTMLDivElement | null>(null);
   const restartButton = useRef<HTMLButtonElement | null>(null);
   const manualOpenButton = useRef<HTMLButtonElement | null>(null);
+  const zoomInButton = useRef<HTMLButtonElement | null>(null);
+  const northButton = useRef<HTMLButtonElement | null>(null);
+  const resetCameraButton = useRef<HTMLButtonElement | null>(null);
+  // Move focus before native disabled removes the active button from the tab order.
+  const handoffCameraFocus = (source: HTMLButtonElement, target: HTMLButtonElement | null) => {
+    if (source.ownerDocument.activeElement === source && target && !target.disabled) {
+      target.focus();
+    }
+  };
   // Only move keyboard focus into the recovery UI when it was inside the 3D scene.
   // An observer pause caused by scrolling must not steal focus from directions or POI controls.
   const restoreFocusAfterPause = useRef(false);
@@ -1128,16 +1137,26 @@ function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, on
       <div className={styles.cameraTools} role="group" aria-label="調整空間視角">
         <button className="btn" type="button" aria-label="向左旋轉" title="向左旋轉" onClick={() => onCameraChange({ ...camera, bearing: camera.bearing - SPATIAL_ROTATION_STEP })}>↶</button>
         <button className="btn" type="button" aria-label="向右旋轉" title="向右旋轉" onClick={() => onCameraChange({ ...camera, bearing: camera.bearing + SPATIAL_ROTATION_STEP })}>↷</button>
-        <button className="btn" type="button" aria-label="縮小空間圖" title="縮小空間圖" disabled={camera.zoom <= MIN_SPATIAL_ZOOM} onClick={() => {
-          if (camera.zoom > MIN_SPATIAL_ZOOM) onCameraChange({ ...camera, zoom: camera.zoom / SPATIAL_ZOOM_FACTOR });
+        <button className="btn" type="button" aria-label="縮小空間圖" title="縮小空間圖" disabled={camera.zoom <= MIN_SPATIAL_ZOOM} onClick={(event) => {
+          if (camera.zoom <= MIN_SPATIAL_ZOOM) return;
+          const zoom = camera.zoom / SPATIAL_ZOOM_FACTOR;
+          if (zoom <= MIN_SPATIAL_ZOOM) handoffCameraFocus(event.currentTarget, zoomInButton.current);
+          onCameraChange({ ...camera, zoom });
         }}>−</button>
-        <button className="btn" type="button" aria-label="放大空間圖" title="放大空間圖" disabled={camera.zoom >= MAX_SPATIAL_ZOOM} onClick={() => {
-          if (camera.zoom < MAX_SPATIAL_ZOOM) onCameraChange({ ...camera, zoom: camera.zoom * SPATIAL_ZOOM_FACTOR });
+        <button ref={zoomInButton} className="btn" type="button" aria-label="放大空間圖" title="放大空間圖" disabled={camera.zoom >= MAX_SPATIAL_ZOOM} onClick={(event) => {
+          if (camera.zoom >= MAX_SPATIAL_ZOOM) return;
+          const zoom = camera.zoom * SPATIAL_ZOOM_FACTOR;
+          if (zoom >= MAX_SPATIAL_ZOOM) handoffCameraFocus(event.currentTarget, northButton.current);
+          onCameraChange({ ...camera, zoom });
         }}>＋</button>
-        <button className="btn" type="button" onClick={() => onCameraChange({ ...camera, bearing: 0 })}>回到北向</button>
+        <button ref={northButton} className="btn" type="button" onClick={() => onCameraChange({ ...camera, bearing: 0 })}>回到北向</button>
         <button className="btn" type="button" disabled={camera.zoom === 1}
-          onClick={() => onCameraChange({ ...camera, zoom: 1 })}>還原 100% 縮放</button>
-        <button className="btn" type="button" onClick={() => onCameraChange({ bearing: 0, zoom: 1 })}>北向 100%</button>
+          onClick={(event) => {
+            if (camera.zoom === 1) return;
+            handoffCameraFocus(event.currentTarget, resetCameraButton.current);
+            onCameraChange({ ...camera, zoom: 1 });
+          }}>還原 100% 縮放</button>
+        <button ref={resetCameraButton} className="btn" type="button" onClick={() => onCameraChange({ bearing: 0, zoom: 1 })}>北向 100%</button>
         <span role="status" aria-live="polite" aria-atomic="true">視角方位 {Math.round(camera.bearing) % 360}° · 縮放 {Math.round(camera.zoom * 100)}%</span>
         <span className={styles.compass}>
           <svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">

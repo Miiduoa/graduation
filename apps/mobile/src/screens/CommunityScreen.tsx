@@ -113,14 +113,6 @@ export function CommunityScreen(props: Record<string, unknown>) {
               <Ionicons name="add" size={18} color={theme.colors.onAccent} />
               <Text style={styles.composeText}>發文</Text>
             </Pressable>
-            <Pressable
-              onPress={() => stackNav?.navigate?.('CampusGame')}
-              accessibilityRole="button"
-              accessibilityLabel="校園漫步"
-              style={({ pressed }) => [styles.iconShortcut, pressed && { opacity: 0.85 }]}
-            >
-              <Ionicons name="game-controller-outline" size={20} color={theme.colors.accent} />
-            </Pressable>
           </View>
         </View>
 

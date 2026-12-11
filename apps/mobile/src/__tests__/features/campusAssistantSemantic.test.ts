@@ -8,7 +8,7 @@ let mockUid: string | null = 'A';
 let mockSchool = 'pu';
 const mockGenerate = jest.fn();
 const mockLoad = jest.fn(async () => true);
-const mockState = jest.fn(() => ({ status: 'ready', modelId: 'qwen2.5-0.5b' }));
+const mockState = jest.fn(() => ({ status: 'ready', modelId: 'smollm2-1.7b' }));
 const mockCallable = jest.fn();
 let mockContext: OnDeviceSchoolContext;
 
@@ -22,12 +22,12 @@ jest.mock('../../services/onDeviceSchoolContext', () => ({
   formatOnDeviceSchoolPrompt: jest.fn(() => '本機有限資訊'),
 }));
 jest.mock('../../services/localLLMInference', () => ({
-  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
   localLLM: {
     getRuntimeAvailability: () => ({ available: true }),
     getSavedModelId: async () => null,
     isModelDownloaded: async () => true,
-    getDownloadedModels: async () => ['qwen2.5-0.5b'],
+    getDownloadedModels: async () => ['smollm2-1.7b'],
     getState: () => mockState(), loadModel: () => mockLoad(),
     generate: (options: unknown) => mockGenerate(options),
   },
@@ -57,7 +57,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(Date, 'now').mockReturnValue(NOW);
   mockUid = 'A'; mockSchool = 'pu';
-  mockState.mockReturnValue({ status: 'ready', modelId: 'qwen2.5-0.5b' });
+  mockState.mockReturnValue({ status: 'ready', modelId: 'smollm2-1.7b' });
   mockGenerate.mockReset();
   mockContext = {
     schoolId: 'pu', schoolName: '靜宜大學', ownerUid: 'A', checkedAt: new Date(NOW).toISOString(),
@@ -173,7 +173,7 @@ test('does not send private context to fallback inference if the session changes
     // with the account/school switch just before fallback generation.
     mockState.mockImplementation(() => {
       mockSchool = 'other';
-      return { status: 'ready', modelId: 'qwen2.5-0.5b' };
+      return { status: 'ready', modelId: 'smollm2-1.7b' };
     });
     return selected([]);
   });
@@ -240,7 +240,7 @@ test('no local evidence means no extra selection inference', async () => {
 
 test('does not reload or steal another screen\'s model after selection', async () => {
   mockGenerate.mockImplementationOnce(async () => {
-    mockState.mockReturnValue({ status: 'generating', modelId: 'qwen2.5-3b' });
+    mockState.mockReturnValue({ status: 'generating', modelId: 'llama-3.2-3b' });
     return selected([]);
   });
   await expect(askCampusAssistant(request())).rejects.toMatchObject({ code: 'model-busy' });
