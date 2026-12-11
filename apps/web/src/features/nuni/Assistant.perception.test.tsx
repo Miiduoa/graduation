@@ -179,15 +179,42 @@ it('lists the device notes after the account memories and clears both stores tog
   expect(device.current().memories).toEqual([]);
 });
 
-it('falls back to the device, and says so, when the account side cannot be reached', async () => {
+it('keeps a lost account write unknown and offers a read instead of replaying it', async () => {
   stubCloud();
   const device = devicePerception(noticedMind());
   vi.mocked(answerAgentAwarenessQuestion).mockRejectedValueOnce(new Error('UNAVAILABLE'));
   renderAssistant(device);
   await send('記住：我週三不排讀書');
-  expect(await screen.findByText(/帳號端目前連不上，帳號記憶沒有變動；以下是這台裝置上的結果。/)).toBeTruthy();
+  expect(await screen.findByText(/帳號記憶的變更結果尚未確認[\s\S]*以下是這台裝置上的結果。/)).toBeTruthy();
+  expect(screen.queryByText(/帳號記憶沒有變動/)).toBeNull();
   expect(device.current().memories.map((memory) => memory.text).join()).toContain('週三不排讀書');
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(answerAgentAwarenessQuestion).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: '切換到這個問題' }));
+  expect((screen.getByLabelText('問題') as HTMLTextAreaElement).value).toBe('你記得我什麼');
+  expect(answerAgentAwarenessQuestion).toHaveBeenCalledOnce();
+  vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('你明確保存的記憶：\n• 筆記：我週三不排讀書');
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  await screen.findByText(/你明確保存的記憶：[\s\S]*我週三不排讀書/);
+  expect(answerAgentAwarenessQuestion).toHaveBeenLastCalledWith('你記得我什麼', expect.any(Object), expect.any(AbortSignal));
+  expect(device.ask).toHaveBeenCalledOnce();
+});
+
+it('keeps account-memory edits unknown without changing device notes or resending the edit', async () => {
+  stubCloud();
+  let mind = noticedMind();
+  mind = rememberInAgentMind(mind, analyzeAgentUtterance('我住在宿舍A棟').candidates[0], 'learned', Date.now()).state;
+  const device = devicePerception(mind);
+  vi.mocked(answerAgentAwarenessQuestion).mockRejectedValueOnce(new Error('Lost response after update'));
+  renderAssistant(device);
+  await send('把記憶「住在宿舍A棟」改成「住在宿舍B棟」');
+  await screen.findByRole('alert');
+  expect(device.ask).not.toHaveBeenCalled();
+  expect(device.forget).not.toHaveBeenCalled();
+  expect(device.current().memories.map(memory => memory.text)).toEqual(['住在宿舍A棟']);
+  fireEvent.click(screen.getByRole('button', { name: '切換到這個問題' }));
+  expect((screen.getByLabelText('問題') as HTMLTextAreaElement).value).toBe('你記得我什麼');
+  expect(answerAgentAwarenessQuestion).toHaveBeenCalledOnce();
 });
 
 it('changes nothing for a sentence the device has no part in', async () => {

@@ -113,6 +113,8 @@ export function agentMindFingerprint(state: AgentMindState): string {
     state.memories,
     state.watches,
     state.reminders,
+    // A follow-up and its removal are durable decisions, even when their timestamp is unchanged.
+    state.asked,
     state.stats,
     state.lastSeenAt,
     state.pausedUntil,

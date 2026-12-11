@@ -230,6 +230,9 @@ export function agentMindFingerprint(state: AgentMindState): string {
     state.memories,
     state.watches,
     state.reminders,
+    // A follow-up can be the only change. Keep its original clock and every clarification field,
+    // and save its removal so an interrupted conversation cannot reopen it after a restart.
+    state.asked,
     state.stats,
     state.lastSeenAt,
     state.pausedUntil,

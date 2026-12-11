@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AGENT_ASKED_WINDOW_MS, agentAskHeard, answerAgentAsk, parseAgentAsk } from '@campus/shared/src/agentAsk';
 import type { AgentInsightRecord } from '@campus/shared/src/agentInsights';
 import {
   createAgentMind,
@@ -18,6 +19,7 @@ import {
   AGENT_SETTLE_MS,
   createAgentMindEngine,
   type AgentEngineDeps,
+  type AgentMindEngine,
 } from '../services/agentPerception/engine';
 import { agentIdentityReader, agentMindIdentityFromScope, type AgentMindIdentity } from '../services/agentPerception/identity';
 import { publishAgentCourseworkReading, resetAgentReadings } from '../services/agentPerception/readings';
@@ -54,6 +56,15 @@ function engineFor(id: AgentMindIdentity, extra: Partial<AgentEngineDeps> = {}) 
     }),
     loadAnnouncements: jest.fn(async () => null),
     ...extra,
+  });
+}
+
+async function askEngine(engine: AgentMindEngine, question: string) {
+  return engine.decide((state, now) => {
+    const intent = parseAgentAsk(question, now, state);
+    if (!intent) throw new Error(`Unrecognized test question: ${question}`);
+    const answer = answerAgentAsk(state, intent, now);
+    return { state: answer.state, result: answer.reply };
   });
 }
 
@@ -267,6 +278,106 @@ describe('announcing', () => {
     expect(calls).toEqual([[agentReminderInsightId(first!)], [agentReminderInsightId(second!)]]);
     expect(engine.getState()!.insights.find((record) => record.id === agentReminderInsightId(first!))?.state).toBe('new');
     await engine.dispose();
+  });
+});
+
+describe('reminder follow-up across restarts', () => {
+  async function openQuestion() {
+    const engine = engineFor(nuni);
+    await engine.start();
+    await engine.refresh('foreground');
+    const reply = await askEngine(engine, '提醒我交作業');
+    expect(reply?.text).toContain('要什麼時候提醒你');
+    expect(engine.getState()!.reminders).toHaveLength(0);
+    return engine;
+  }
+
+  test('saves the open question immediately and completes it after a restart', async () => {
+    const engine = await openQuestion();
+    const stored = await readAgentMind(nuni);
+    expect(stored.status === 'ok' && stored.state.asked).toEqual({ text: '交作業', repeat: null, at: T0 });
+    // No final flush: a phone killed after the reply must already have saved the question.
+    await engine.dispose();
+    t += MINUTE;
+    const resumed = engineFor(nuni);
+    await resumed.start();
+    await askEngine(resumed, '明天早上九點');
+    expect(resumed.getState()!.asked).toBeUndefined();
+    expect(resumed.getState()!.reminders).toEqual([
+      expect.objectContaining({ text: '交作業', at: Date.parse('2026-11-03T09:00:00+08:00') }),
+    ]);
+    await resumed.dispose();
+  });
+
+  test('persists a renewed question clock without extending it again on restart', async () => {
+    const engine = await openQuestion();
+    t += 4 * MINUTE;
+    await askEngine(engine, '提醒我交作業');
+    const askedAt = t;
+    await engine.dispose();
+    t += 2 * MINUTE;
+    const resumed = engineFor(nuni);
+    await resumed.start();
+    expect(resumed.getState()!.asked?.at).toBe(askedAt);
+    expect(parseAgentAsk('明天早上九點', t, resumed.getState())?.type).toBe('remind_add');
+    await resumed.dispose();
+
+    t = askedAt + AGENT_ASKED_WINDOW_MS + 1;
+    const expired = engineFor(nuni);
+    await expired.start();
+    expect(expired.getState()!.asked?.at).toBe(askedAt);
+    expect(parseAgentAsk('明天早上九點', t, expired.getState())).toBeNull();
+    expect(expired.getState()!.reminders).toHaveLength(0);
+    await expired.dispose();
+  });
+
+  test.each(['cancel', 'unrelated'] as const)('does not reopen a %s question after a restart', async (action) => {
+    const engine = await openQuestion();
+    await engine.dispose();
+    t += MINUTE;
+    const current = engineFor(nuni);
+    await current.start();
+    expect(current.getState()!.asked?.text).toBe('交作業');
+    if (action === 'cancel') await askEngine(current, '算了');
+    else await current.mutate((state, now) => agentAskHeard(state, '今天有什麼公告', now));
+    expect(current.getState()!.asked).toBeUndefined();
+    await current.dispose();
+
+    const resumed = engineFor(nuni);
+    await resumed.start();
+    expect(resumed.getState()!.asked).toBeUndefined();
+    expect(parseAgentAsk('明天早上九點', t, resumed.getState())).toBeNull();
+    expect(resumed.getState()!.reminders).toHaveLength(0);
+    await resumed.dispose();
+  });
+
+  test('keeps the question within its owner and campus, including after switching back', async () => {
+    const engine = await openQuestion();
+    await engine.dispose();
+    for (const other of [identity('nuni:A2'), identity('nuni:A1', 'nchu')]) {
+      const foreign = engineFor(other);
+      await foreign.start();
+      expect(foreign.getState()!.asked).toBeUndefined();
+      expect(parseAgentAsk('明天早上九點', t, foreign.getState())).toBeNull();
+      await foreign.dispose();
+    }
+    const resumed = engineFor(nuni);
+    await resumed.start();
+    expect(resumed.getState()!.asked?.text).toBe('交作業');
+    expect(parseAgentAsk('明天早上九點', t, resumed.getState())?.type).toBe('remind_add');
+    await resumed.dispose();
+  });
+
+  test('does not use a stored question when the clock moved backwards', async () => {
+    const engine = await openQuestion();
+    await engine.dispose();
+    t -= 1;
+    const resumed = engineFor(nuni);
+    await resumed.start();
+    expect(resumed.getState()!.asked?.at).toBe(T0);
+    expect(parseAgentAsk('明天早上九點', t, resumed.getState())).toBeNull();
+    expect(resumed.getState()!.reminders).toHaveLength(0);
+    await resumed.dispose();
   });
 });
 

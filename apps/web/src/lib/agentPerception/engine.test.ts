@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { answerAgentAsk, parseAgentAsk } from '@campus/shared/src/agentAsk';
 import type { AgentInsightRecord } from '@campus/shared/src/agentInsights';
 import {
   cancelAgentReminders,
@@ -171,6 +172,15 @@ function addReminder(engine: AgentPerceptionEngine, at: number, text = '交資�
   return engine.mutate((state, now) => {
     const made = remindInAgentMind(state, { text, at }, now);
     return { state: made.state, result: made.reminder };
+  });
+}
+
+function askEngine(engine: AgentPerceptionEngine, question: string) {
+  return engine.mutate((state, now) => {
+    const intent = parseAgentAsk(question, now, state);
+    if (!intent) throw new Error(`Unrecognized test question: ${question}`);
+    const answer = answerAgentAsk(state, intent, now);
+    return { state: answer.state, result: answer.reply };
   });
 }
 
@@ -1132,6 +1142,27 @@ describe('adversarial: several tabs on one stored copy', () => {
     engine.mutate((state, now) => ({ state: cancelAgentReminders(state, [id], now), result: null }));
   }
 
+  it.each(['open', 'cancel'] as const)('does not let a pending visit undo another tab %s follow-up at the same time', (change) => {
+    const a = makeEngine().engine;
+    const b = makeEngine().engine;
+    a.start();
+    b.start();
+    if (change === 'cancel') {
+      askEngine(a, '提醒我交作業');
+      b.refresh();
+    }
+    b.visit('/announcements');
+    askEngine(a, change === 'open' ? '提醒我交作業' : '算了');
+    b.refresh();
+    window.dispatchEvent(new Event('pagehide'));
+    const expected = change === 'open' ? { text: '交作業', repeat: null, at: NOW } : undefined;
+    expect(stored()?.asked).toEqual(expected);
+    expect(b.getState()?.asked).toEqual(expected);
+    const resumed = makeEngine().engine;
+    resumed.start();
+    expect(resumed.getState()?.asked).toEqual(expected);
+  });
+
   it.each([0, -90 * SECOND])('does not let a pending visit undo another tab cancellation (clock delta %s)', (delta) => {
     const a = makeEngine().engine;
     const b = makeEngine().engine;
@@ -1251,6 +1282,29 @@ describe('adversarial: several tabs on one stored copy', () => {
 
 describe('adversarial: a hostile browser', () => {
   const writesTo = (setItem: { mock: { calls: unknown[][] } }) => setItem.mock.calls.filter(([key]) => key === KEY).length;
+
+  it('saves a follow-up refused by storage before the page leaves once storage recovers', () => {
+    const { engine } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+    const setItem = vi.spyOn(storageOwner(), 'setItem').mockImplementation(() => {
+      throw quotaError();
+    });
+    expect(askEngine(engine, '提醒我交作業').text).toContain('要什麼時候提醒你');
+    expect(stored()?.asked).toBeUndefined();
+    setItem.mockRestore();
+    window.dispatchEvent(new Event('pagehide'));
+    engine.dispose();
+
+    const resumed = makeEngine().engine;
+    resumed.start();
+    expect(resumed.getState()?.asked).toEqual({ text: '交作業', repeat: null, at: NOW + SECOND });
+    askEngine(resumed, '明天早上九點');
+    expect(stored()?.asked).toBeUndefined();
+    expect(stored()?.reminders).toEqual([
+      expect.objectContaining({ text: '交作業', at: Date.parse('2026-12-08T09:00:00+08:00') }),
+    ]);
+  });
 
   it('quota exceeded on every write: a background pass does not retry the same refused state all day', () => {
     const setItem = vi.spyOn(storageOwner(), 'setItem').mockImplementation(() => {

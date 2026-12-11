@@ -1372,23 +1372,27 @@ function V2Conversation({
         setRecoverableQuestion((previous) => (previous === current ? '' : previous));
       } catch (error) {
         if (!scopeSignal.aborted) {
-          // The account side cannot be reached: do what this device can do alone and say so,
-          // rather than leave the request undone. Editing an account memory has no device counterpart.
+          // A lost account reply may follow a committed write. Keep the device result
+          // separate and offer a read of account memory instead of replaying the command.
+          const memoryWrite = awareness.kind !== 'briefing' && awareness.kind !== 'memories';
           const handled =
             !pendingAsk.signal.aborted &&
             awareness.kind !== 'update-memory' &&
             deviceRoute(current) !== null &&
             (await deviceReply(
               current,
-              '帳號端目前連不上，帳號記憶沒有變動；以下是這台裝置上的結果。',
+              memoryWrite
+                ? '帳號記憶的變更結果尚未確認，請說「你記得我什麼」重新讀取；以下是這台裝置上的結果。'
+                : '帳號記憶目前讀不到；以下是這台裝置上的結果。',
             )) === 'done';
+          if (!scopeSignal.aborted && memoryWrite) setRecoverableQuestion('你記得我什麼');
           if (!handled && !scopeSignal.aborted) {
             setError(
               pendingAsk.signal.aborted
                 ? '已停止這次查詢；若剛剛送出記憶變更，請先查看最新記憶確認結果。'
                 : agentAwarenessErrorMessage(error),
             );
-            setRecoverableQuestion(current);
+            setRecoverableQuestion(memoryWrite ? '你記得我什麼' : current);
           }
         }
       } finally {
