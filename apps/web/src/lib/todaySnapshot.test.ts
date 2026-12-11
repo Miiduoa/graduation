@@ -4,6 +4,7 @@ import {
   computeSyncHealth,
   mergeTodaySnapshots,
   selectFocusTasks,
+  taskDueMs,
 } from '@campus/shared/src/todaySnapshot';
 
 describe('todaySnapshot canonical model', () => {
@@ -24,6 +25,57 @@ describe('todaySnapshot canonical model', () => {
     expect(classifyTaskUrgency('2026-12-04T06:00:00.000Z', nowMs).urgency).toBe('due_soon');
     expect(classifyTaskUrgency('2026-12-10T06:00:00.000Z', nowMs).urgency).toBe('upcoming');
     expect(classifyTaskUrgency(null, nowMs).urgency).toBe('undated');
+  });
+
+  it('treats a date-only deadline as the whole Taipei day, not as 08:00 that morning', () => {
+    const endOfDay = Date.parse('2026-12-07T23:59:59+08:00');
+    expect(taskDueMs('2026-12-07')).toBe(endOfDay);
+    expect(taskDueMs(' 2026-12-07 ')).toBe(endOfDay);
+    // Monday 09:00, 15:00 and 23:59 in Taipei are all still within the due day.
+    for (const clock of ['09:00:00', '15:00:00', '23:59:00']) {
+      const now = Date.parse(`2026-12-07T${clock}+08:00`);
+      expect(classifyTaskUrgency('2026-12-07', now)).toEqual({ dueMs: endOfDay, urgency: 'due_soon' });
+    }
+    expect(classifyTaskUrgency('2026-12-07', Date.parse('2026-12-08T00:00:00+08:00')).urgency).toBe('overdue');
+    expect(classifyTaskUrgency('2026-12-07', Date.parse('2026-12-01T09:00:00+08:00')).urgency).toBe('upcoming');
+  });
+
+  it('reads a deadline without a zone as Taipei wall time and keeps explicit zones', () => {
+    expect(taskDueMs('2026-12-07T10:00:00')).toBe(Date.parse('2026-12-07T10:00:00+08:00'));
+    expect(taskDueMs('2026-12-07 10:00')).toBe(Date.parse('2026-12-07T10:00:00+08:00'));
+    expect(taskDueMs('2026-12-07T10:00:00.000Z')).toBe(Date.parse('2026-12-07T10:00:00.000Z'));
+    expect(taskDueMs('2026-12-07T10:00:00-05:00')).toBe(Date.parse('2026-12-07T10:00:00-05:00'));
+  });
+
+  it('never invents a deadline from an impossible or unreadable date', () => {
+    for (const bad of ['2026-02-30', '2026-13-01', '2026-00-10', 'tomorrow', '', '   ', null, undefined]) {
+      expect(taskDueMs(bad as string | null)).toBeNull();
+      expect(classifyTaskUrgency(bad as string | null, nowMs)).toEqual({ dueMs: null, urgency: 'undated' });
+    }
+    expect(taskDueMs(42 as unknown as string)).toBeNull();
+  });
+
+  it('gives a date-only task its end-of-day instant in the merged snapshot', () => {
+    const now = Date.parse('2026-12-07T09:00:00+08:00');
+    const snapshot = mergeTodaySnapshots(
+      [
+        {
+          source: 'school',
+          loading: false,
+          updatedAt: new Date(now),
+          courses: [{ id: 'c1', name: '資料結構', role: 'student', unreadCount: 0 }],
+          tasks: [
+            { id: 'a', courseId: 'c1', courseName: '資料結構', title: '今天截止', dueAt: '2026-12-07' },
+            { id: 'b', courseId: 'c1', courseName: '資料結構', title: '今天中午截止', dueAt: '2026-12-07T12:00:00' },
+          ],
+        },
+      ],
+      now,
+    );
+    expect(snapshot.tasks.map((task) => [task.title, task.urgency, task.dueMs])).toEqual([
+      ['今天中午截止', 'due_soon', Date.parse('2026-12-07T12:00:00+08:00')],
+      ['今天截止', 'due_soon', Date.parse('2026-12-07T23:59:59+08:00')],
+    ]);
   });
 
   it('merges nuni and school sources, separates roles, and sorts tasks by urgency', () => {

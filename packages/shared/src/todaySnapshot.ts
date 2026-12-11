@@ -1,3 +1,5 @@
+import { parseTaipeiInstant, taipeiDayKey } from './taipeiTime';
+
 export type DataSourceId = 'nuni' | 'school' | 'tronclass' | 'personal_import';
 
 export type TaskUrgency = 'overdue' | 'due_soon' | 'upcoming' | 'undated';
@@ -127,13 +129,31 @@ export function isTeachingCourseRole(role: string): boolean {
   return TEACHING_ROLES.has(role);
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The instant a deadline falls on, or null when it cannot be read.
+ *
+ * A bare date ("2026-12-07") means the whole Taipei day, as course pages show it, so the work is due
+ * when that day ends. `Date.parse` reads it as UTC midnight, which is 08:00 in Taipei, and would call
+ * the work overdue all through its due day. A date-time without a zone is Taipei wall time, whatever
+ * zone the device is in.
+ */
+export function taskDueMs(dueAt: string | null | undefined): number | null {
+  if (typeof dueAt !== 'string') return null;
+  const text = dueAt.trim();
+  if (!DATE_ONLY.test(text)) return parseTaipeiInstant(text);
+  const end = parseTaipeiInstant(`${text}T23:59:59`);
+  // An impossible date ("02-30") rolls over into another day; it is not a deadline.
+  return end !== null && taipeiDayKey(end) === text ? end : null;
+}
+
 export function classifyTaskUrgency(dueAt: string | null, nowMs: number): {
   dueMs: number | null;
   urgency: TaskUrgency;
 } {
-  if (!dueAt) return { dueMs: null, urgency: 'undated' };
-  const parsed = Date.parse(dueAt);
-  if (!Number.isFinite(parsed)) return { dueMs: null, urgency: 'undated' };
+  const parsed = taskDueMs(dueAt);
+  if (parsed === null) return { dueMs: null, urgency: 'undated' };
   if (parsed < nowMs) return { dueMs: parsed, urgency: 'overdue' };
   if (parsed - nowMs <= DUE_SOON_WINDOW_MS) return { dueMs: parsed, urgency: 'due_soon' };
   return { dueMs: parsed, urgency: 'upcoming' };
@@ -250,7 +270,7 @@ export function mergeTodaySnapshots(
   });
 
   const recentFeedback = Array.from(feedbackMap.values())
-    .sort((a, b) => (Date.parse(b.reviewedAt ?? '') || 0) - (Date.parse(a.reviewedAt ?? '') || 0))
+    .sort((a, b) => (parseTaipeiInstant(b.reviewedAt ?? '') ?? 0) - (parseTaipeiInstant(a.reviewedAt ?? '') ?? 0))
     .slice(0, 8);
 
   const updatedTimestamps = sources
