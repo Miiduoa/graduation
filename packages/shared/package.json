@@ -6,7 +6,7 @@
   "main": "./src/index.ts",
   "scripts": {
     "lint": "eslint src --ext .ts",
-    "test:food": "node --test tests/nuniFood.test.cjs",
+    "test:food": "node --test tests/nuniFood.test.cjs tests/agentPerception.test.cjs tests/agentPerceptionAdapters.test.cjs tests/agentSources.test.cjs tests/agentActivity.test.cjs tests/agentLearning.test.cjs tests/agentWatch.test.cjs tests/agentReminders.test.cjs tests/agentInsights.test.cjs tests/agentInsightLog.test.cjs tests/agentMind.test.cjs tests/agentAsk.test.cjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build:cjs": "tsc -p tsconfig.cjs.json"
   },
