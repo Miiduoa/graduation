@@ -533,6 +533,59 @@ describe('TronClass verified school session', () => {
     if (phase !== 'mint') expect(test.store.docs.has(GRANT_PATH)).toBe(false);
   });
 
+  it('stops a cancelled exchange after authentication before charging the rate limit or reading the binding', async () => {
+    const test = setup();
+    const abort = new AbortController();
+    test.authenticate.mockImplementationOnce(async () => {
+      abort.abort();
+      return { ownerKey: OWNER, provider: 'platform' };
+    });
+    const response = await test.request(undefined, abort.signal);
+    expect(response.status).toBe(499);
+    expect(await response.json()).toEqual({ error: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(test.dependencies.rateLimit).not.toHaveBeenCalled();
+    expect(test.requireBinding).not.toHaveBeenCalled();
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+  });
+
+  it('does not recheck or rotate a binding after the platform owner read is cancelled', async () => {
+    const test = setup();
+    const abort = new AbortController();
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies: { session: 'rotated-fixture' } });
+    test.verifyOwner.mockImplementationOnce(async () => { abort.abort(); });
+    const response = await test.request(undefined, abort.signal);
+    expect(response.status).toBe(499);
+    expect(test.assertCurrent).not.toHaveBeenCalled();
+    expect(test.refreshCookies).not.toHaveBeenCalled();
+    expect(test.mint).not.toHaveBeenCalled();
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+  });
+
+  it('never persists a late cookie rotation when the binding recheck completes after cancellation', async () => {
+    const test = setup();
+    const abort = new AbortController();
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies: { session: 'rotated-fixture' } });
+    test.assertCurrent.mockImplementationOnce(async () => { abort.abort(); });
+    const response = await test.request(undefined, abort.signal);
+    expect(response.status).toBe(499);
+    expect(await response.json()).toEqual({ error: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(test.refreshCookies).not.toHaveBeenCalled();
+    expect(test.mint).not.toHaveBeenCalled();
+    expect(test.store.docs.has(GRANT_PATH)).toBe(false);
+  });
+
+  it('does not reauthenticate or deliver a token after cancellation during the final binding recheck', async () => {
+    const test = setup();
+    const abort = new AbortController();
+    test.assertCurrent.mockImplementationOnce(async () => {}).mockImplementationOnce(async () => { abort.abort(); });
+    const response = await test.request(undefined, abort.signal);
+    expect(response.status).toBe(499);
+    expect(await response.json()).toEqual({ error: 'CAMPUS_LOGIN_CANCELLED' });
+    expect(test.mint).toHaveBeenCalledTimes(1);
+    expect(test.authenticate).toHaveBeenCalledTimes(2);
+    expect(test.verifyOwner).toHaveBeenCalledTimes(1);
+  });
+
   it('never exposes raw school credentials or thrown error text', async () => {
     const test = setup();
     test.verifyIdentity.mockRejectedValue(new Error('password=private; cookie=server-only-cookie'));

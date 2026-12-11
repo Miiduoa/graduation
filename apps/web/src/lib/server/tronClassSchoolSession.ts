@@ -303,8 +303,10 @@ export async function handleTronClassSchoolSession(
     cancelled(request.signal);
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);
+    cancelled(request.signal);
     (dependencies.rateLimit ?? limiter.check)(actor.ownerKey);
     const input: unknown = await boundedJson(request, 1024);
+    cancelled(request.signal);
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
         Object.keys(input).some(key => key !== 'expectedRevision') || !('expectedRevision' in input) ||
         typeof input.expectedRevision !== 'string' || !revisionPattern.test(input.expectedRevision)) {
@@ -313,6 +315,7 @@ export async function handleTronClassSchoolSession(
     // The writer reads data only after checking exists; the Admin SDK's wider
     // optional-data snapshot type is compatible with that transactional contract.
     const db = dependencies.db ?? ((await getFirebaseAdmin())?.db as unknown as SchoolLoginFirestore | undefined);
+    cancelled(request.signal);
     const signer = dependencies.mint ? null : readServiceAccountSigner();
     if (!db || (!dependencies.mint && !signer)) throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
     const mint = dependencies.mint ?? (async (uid, claims) => signFirebaseCustomToken(signer!, uid, claims));
@@ -326,10 +329,12 @@ export async function handleTronClassSchoolSession(
       throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
     }
     const freshActor = await authenticate(request);
+    cancelled(request.signal);
     if (freshActor.ownerKey !== actor.ownerKey || freshActor.provider !== actor.provider) changed();
     const verifyOwner = dependencies.verifyOwner ?? assertTronClassPlatformOwner;
     if (actor.provider === 'platform') {
       const previous = await previousOwnedIssuance(db, actor, bound);
+      cancelled(request.signal);
       try {
         await verifyOwner(request, actor, identity.subject);
       } catch (error) {
@@ -339,7 +344,10 @@ export async function handleTronClassSchoolSession(
         throw error;
       }
     }
+    cancelled(request.signal);
     await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
+    // Do not rotate the persisted cookie jar for a cancelled school exchange.
+    cancelled(request.signal);
     if (identity.updatedCookies) await bindings.refreshCookies(actor.ownerKey, bound, identity.updatedCookies);
     cancelled(request.signal);
     const verifiedAt = (dependencies.now ?? Date.now)();
@@ -356,7 +364,9 @@ export async function handleTronClassSchoolSession(
       });
       cancelled(request.signal);
       await bindings.assertCurrent(actor.ownerKey, bound.revision, bound.userId);
+      cancelled(request.signal);
       const finalActor = await authenticate(request);
+      cancelled(request.signal);
       if (finalActor.ownerKey !== actor.ownerKey || finalActor.provider !== actor.provider) changed();
       if (actor.provider === 'platform') await verifyOwner(request, actor, identity.subject);
       cancelled(request.signal);
