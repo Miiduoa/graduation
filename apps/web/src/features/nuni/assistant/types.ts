@@ -44,6 +44,11 @@ export type V2Reply = {
   taskRetry?: import('@campus/shared/src/assistantTaskRetry').AssistantTaskRetry;
   /** Reviewed public catalogs; validate their envelope before rendering cards. */
   publicCourseResults?: import('@campus/shared/src/assistantPublicCourseResults').AssistantPublicCourseResult[];
+  /** User-provided text remains local to the submission flow, never model history. */
+  assignmentDraft?: {
+    targets: import('@campus/shared/src/assistantAssignmentTargets').AssistantAssignmentTarget[];
+    body: string; selector: string; partial: boolean;
+  };
 };
 
 export type V2Turn = {
@@ -72,10 +77,15 @@ export type V2Turn = {
 
 export type V2ActionState =
   | { status: 'executing' | 'checking' }
-  | { status: 'unknown' | 'blocked' | 'conflict'; message: string }
+  | { status: 'unknown' | 'blocked' | 'conflict' | 'historical'; message: string }
   | { status: 'absent'; retryable: boolean; message: string }
   | { status: 'cancelled' | 'superseded' }
   | { status: 'handoff'; href: string; message: string }
+  | {
+      status: 'submitted';
+      receipt: import('@campus/shared/src/assistantAssignmentSubmission').AssistantAssignmentSubmissionReceipt;
+      verificationWarning?: string;
+    }
   | {
       status: 'verified';
       receipt: import('@campus/shared/src/assistantExecution').AssistantCalendarReceipt;

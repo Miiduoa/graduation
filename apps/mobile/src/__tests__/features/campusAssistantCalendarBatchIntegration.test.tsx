@@ -203,7 +203,10 @@ test.each(['campus', 'dual-login-platform'] as const)(
       personalImportStorageKey(target),
       savedCampusPlansStorageKey(target),
     ]);
-    expect(jest.mocked(AsyncStorage.getItem).mock.calls.every(([key]) => allowed.has(key))).toBe(
+    const nativeRecoveryKey = audience === 'dual-login-platform'
+      ? `campus.native-assistant.v2:${encodeURIComponent(mockPlatform!.session.platformAccountId)}:${encodeURIComponent(target.schoolId)}`
+      : null;
+    expect(jest.mocked(AsyncStorage.getItem).mock.calls.every(([key]) => allowed.has(key) || key === nativeRecoveryKey)).toBe(
       true,
     );
     expect(jest.mocked(AsyncStorage.setItem).mock.calls.every(([key]) => allowed.has(key))).toBe(

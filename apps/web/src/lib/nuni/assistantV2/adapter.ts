@@ -25,6 +25,7 @@ import { readCampusMap } from './campusMapAdapter';
 import { readPublicSocial } from './publicSocialAdapter';
 import { readTeachingOverview } from './teacherWorkspaceAdapter';
 import { readMerchantOverview } from './merchantWorkspaceAdapter';
+import { createAssignmentSubmissionAdapter } from './assignmentSubmissionAdapter';
 function rows(raw: unknown, key: string, limit = 5): Obj[] {
   const v = object(raw);
   if (!Array.isArray(v[key])) throw new V2Error(502, 'INVALID_RESPONSE');
@@ -134,6 +135,17 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
   }
   const food = createNuniFoodClient((path, input, query) => request(path, input, query));
   const adapter: Adapter = {
+    assignmentSubmission: createAssignmentSubmissionAdapter({ session, schoolId, classes, request,
+      account: () => {
+        if (!verifiedPrincipal) throw new V2Error(401, 'UNAUTHENTICATED');
+        return verifiedPrincipal.platformAccountId;
+      },
+      check: () => {
+        signal.throwIfAborted();
+        operationSignal()?.throwIfAborted();
+        if (!verifiedPrincipal) throw new V2Error(401, 'UNAUTHENTICATED');
+      },
+    }),
     permissions: async () => {
       signal.throwIfAborted();
       operationSignal()?.throwIfAborted();

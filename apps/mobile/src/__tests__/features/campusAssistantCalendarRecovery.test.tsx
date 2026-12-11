@@ -155,7 +155,10 @@ test.each(['campus', 'dual-login-platform'] as const)('a fresh %s screen restore
   const allowed = new Set([assistantCalendarJournalStorageKey(scopeFor(value)), personalImportStorageKey(scopeFor(value)),
     assistantCalendarBatchStorageKey(scopeFor(value)), savedCampusPlansStorageKey(scopeFor(value))]);
   expect(jest.mocked(AsyncStorage.getItem).mock.calls.length).toBeGreaterThan(0);
-  expect(jest.mocked(AsyncStorage.getItem).mock.calls.every(([key]) => allowed.has(key))).toBe(true);
+  const nativeRecoveryKey = audience === 'dual-login-platform'
+    ? `campus.native-assistant.v2:${encodeURIComponent(mockPlatform!.session.platformAccountId)}:${encodeURIComponent(value.schoolId)}`
+    : null;
+  expect(jest.mocked(AsyncStorage.getItem).mock.calls.every(([key]) => allowed.has(key) || key === nativeRecoveryKey)).toBe(true);
   expect(ledgerWrites()).toHaveLength(0);
   expectNoModelCalls();
 });

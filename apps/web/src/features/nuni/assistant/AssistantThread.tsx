@@ -33,6 +33,9 @@ import {
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
+import { AssistantAssignmentComposer } from './AssistantAssignmentComposer';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import type { AssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
 import { AssistantTaskPlan } from './AssistantTaskPlan';
 import { AssistantCampusEvents } from './AssistantCampusEvents';
 import {
@@ -255,6 +258,7 @@ export function AssistantThread({
   onRecoverQuestion,
   onAsk,
   onStudyTarget,
+  onAssignmentSubmission,
   onEventTarget,
   eventBlockedReason,
   onTaskRetry,
@@ -294,6 +298,7 @@ export function AssistantThread({
   onRecoverQuestion: () => void;
   onAsk: () => void;
   onStudyTarget?: (target: AssistantCourseworkTarget, date?: string) => void;
+  onAssignmentSubmission?: (turn: V2Turn, target: AssistantAssignmentTarget, body: string) => void;
   onEventTarget?: (turn: V2Turn, target: AssistantCampusEventTarget) => void;
   eventBlockedReason?: string;
   onTaskRetry?: (turn: V2Turn, stepIds: string[]) => void;
@@ -560,6 +565,7 @@ export function AssistantThread({
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
   const directRoute =
+    (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
     (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
     (!!demoScope && !!accountDemoAssistantIntent(question)) ||
@@ -1011,6 +1017,12 @@ export function AssistantThread({
                     <ReplyBody reply={turn.reply} />
                   )}
                   {renderTronClass?.(turn)}
+                  {onAssignmentSubmission && turn.reply.assignmentDraft && taskProfile === 'student' && (
+                    <AssistantAssignmentComposer targets={turn.reply.assignmentDraft.targets}
+                      initialBody={turn.reply.assignmentDraft.body} selector={turn.reply.assignmentDraft.selector}
+                      expanded pending={pending || !!onStop}
+                      onPrepare={(target, body) => onAssignmentSubmission(turn, target, body)} />
+                  )}
                   {turn.reply.roleGuide && turn.reply.serviceIds && (
                     <AssistantServiceLinks
                       serviceIds={turn.reply.serviceIds}

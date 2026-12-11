@@ -27,7 +27,7 @@ beforeEach(() => {
   permissions.read.mockImplementation(async (accountId: string) => {
     expect(accountId).toBe(account);
     return { scope: 'platform-account', accountId, revision: 1,
-      permissions: { createPersonalEvent: true, prepareFoodOrder: false } };
+      permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false } };
   });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });

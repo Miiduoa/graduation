@@ -49,13 +49,13 @@ describe('selected coursework preview and verified execution', () => {
       const f = fixtureAdapter();
       f.adapter.permissions = vi.fn(async () => {
         if (state === 'unavailable') throw new Error('store unavailable');
-        return { createPersonalEvent: state === 'revoked', prepareFoodOrder: true };
+        return { createPersonalEvent: state === 'revoked', prepareFoodOrder: true, submitAssignment: false };
       });
       if (state === 'revoked') {
         const readWork = f.adapter.work;
         f.adapter.work = async (courseId) => {
           const tasks = await readWork(courseId);
-          f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+          f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
           return tasks;
         };
       }
@@ -71,11 +71,11 @@ describe('selected coursework preview and verified execution', () => {
   it('rechecks permission after the confirmation source guard reads coursework', async () => {
     const f = fixtureAdapter();
     const { cards: [card] } = await prepare(f);
-    f.adapter.permissions = async () => ({ createPersonalEvent: true, prepareFoodOrder: true });
+    f.adapter.permissions = async () => ({ createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false });
     const readWork = f.adapter.work;
     f.adapter.work = async (courseId) => {
       const tasks = await readWork(courseId);
-      f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+      f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
       return tasks;
     };
     await expect(confirm(binding, { token: card.token, args: card.args }, secret, now,

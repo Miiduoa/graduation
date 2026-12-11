@@ -7,17 +7,19 @@ import {
 import { resetAssignmentFileStores, setAssignmentFilePoolFactory } from './assignmentFileStore';
 import {
   createSqlPlatformAssistantPermissionStore,
+  PLATFORM_ASSISTANT_PERMISSION_SQL,
   resolvePlatformAssistantPermissionStore,
 } from './platformAssistantPermissionStore';
 
 const accountId = 'pa_11111111-1111-4111-8111-111111111111';
 const otherId = 'pa_22222222-2222-4222-8222-222222222222';
-const enabled = { createPersonalEvent: true, prepareFoodOrder: true };
-const row = (revision: number | null, calendar: unknown, food: unknown) => ({
+const enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
+const row = (revision: number | null, calendar: unknown, food: unknown, assignment: unknown = revision === null ? null : false) => ({
   account_id: accountId,
   revision,
   create_personal_event: calendar,
   prepare_food_order: food,
+  submit_assignment: assignment,
 });
 
 afterEach(() => resetAssignmentFileStores());
@@ -54,6 +56,8 @@ it.each([
   row(-1, true, true),
   row(0, true, true),
   row(null, true, null),
+  row(1, true, true, 'true'),
+  row(null, null, null, true),
   { ...row(1, true, true), account_id: otherId },
 ])('fails closed on corrupt or cross-account database state', async (value) => {
   const store = createSqlPlatformAssistantPermissionStore(async () => [value]);
@@ -157,4 +161,45 @@ it('accepts the unsaved default grant and rejects an unknown response field', ()
   expect(() =>
     parsePlatformAssistantPermissionState({ ...state, revision: 1, uid: 'other' }),
   ).toThrow();
+});
+
+it('normalizes a legacy database projection without granting assignment writes', async () => {
+  const legacy = row(7, false, true);
+  delete (legacy as { submit_assignment?: unknown }).submit_assignment;
+  const store = createSqlPlatformAssistantPermissionStore(async () => [legacy]);
+  expect(await store.read(accountId)).toMatchObject({ revision: 7,
+    permissions: { createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false } });
+});
+
+it('preserves an existing assignment choice when the old client omits that key', async () => {
+  const query = vi.fn().mockResolvedValue([row(3, false, true, true)]);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  expect((await store.save(accountId, 2, { createPersonalEvent: false, prepareFoodOrder: true })).permissions.submitAssignment).toBe(true);
+  expect(query).toHaveBeenCalledExactlyOnceWith(PLATFORM_ASSISTANT_PERMISSION_SQL.update,
+    [accountId, false, true, 2]);
+});
+
+it('does not accept an assignment save receipt that differs from the explicit choice', async () => {
+  const query = vi.fn().mockResolvedValue([row(2, true, true, false)]);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  await expect(store.save(accountId, 1, { ...enabled, submitAssignment: true })).rejects.toMatchObject({ status: 503 });
+});
+
+it('keeps original settings writable with an explicitly disabled new grant on the old schema', async () => {
+  const query = vi.fn().mockRejectedValueOnce({ code: '42703' }).mockResolvedValueOnce([row(2, false, true, null)]);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  expect(await store.save(accountId, 1, { ...enabled, createPersonalEvent: false })).toMatchObject({ revision: 2,
+    permissions: { createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false } });
+  expect(query).toHaveBeenNthCalledWith(2, PLATFORM_ASSISTANT_PERMISSION_SQL.update, [accountId, false, true, 1]);
+});
+
+it.each<[string, boolean, unknown]>([
+  ['an enabled grant on the old schema', true, { code: '42703' }],
+  ['an unknown network outcome', false, { code: 'ECONNRESET' }],
+  ['a database outage', false, new Error('unavailable')],
+])('does not fall back after %s', async (_label, submitAssignment, error) => {
+  const query = vi.fn().mockRejectedValue(error);
+  const store = createSqlPlatformAssistantPermissionStore(query);
+  await expect(store.save(accountId, 1, { ...enabled, submitAssignment })).rejects.toMatchObject({ status: 503 });
+  expect(query).toHaveBeenCalledTimes(1);
 });

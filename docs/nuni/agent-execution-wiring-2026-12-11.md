@@ -5,7 +5,7 @@
 使用者反映助理無法真正完成要求。本輪沿實際的問題入口、身分、資料讀取、工具呼叫與結果呈現追查，修正下列五個可由程式及回歸案例核對的問題。
 
 目前共同基底：`d1feef5e1f93e0d52e6b2ba39ba754858c5f285b`。
-本文件記錄這次工作樹的程式與合成資料驗證；新 PR 的完整 head、CI、審查與部署結果須另外查核。
+本文件記錄第一批讀取／入口修正的程式與合成資料驗證；後續真正寫入與 App 執行引擎串接見 [實際執行流程](./agent-real-execution-2026-12-11.md)。PR 的完整 head、CI、審查與部署結果須另外查核。
 
 ## 五個問題與修改後的行為
 
@@ -93,7 +93,7 @@ node ../../node_modules/vitest/vitest.mjs run \
 ## 尚未全面接通的部分
 
 - 專案仍有 nuni v2、nuni legacy BFF 與 Firebase Agent 三條執行路徑。Firebase 裡的請假、圖書館、維修、洗衣等工具，不能因為函式存在就宣稱 nuni v2 已能呼叫。
-- App 的一般自由問句尚未共用 Web v2 傳輸；原生平台憑證與 Web 同源 session 端點的契約不同。本輪接通的直接 reader 不代表已完成這項傳輸整合。
+- 第一批修正尚未共用 Web v2 傳輸。後續已補原生 Platform bearer 專用 admission 及 App 執行／回執流程，詳見 [實際執行流程](./agent-real-execution-2026-12-11.md)；正式發布狀態仍須另查。
 - v2 主線一般課務 adapter 仍以 nuni `class-workspaces` 為來源。TronClass 一般課務同源與草稿續接須接續既有 [#1128](https://github.com/Miiduoa/graduation/pull/1128)／[#1123](https://github.com/Miiduoa/graduation/pull/1123) 的整合工作。
 - Legacy BFF 的 `execute`／`enqueue` 仍回 `ASSISTANT_WRITE_UNAVAILABLE`；本輪沒有開放該舊路徑寫入。
 - v2 正式點餐 adapter 仍依既有付款契約交接到點餐頁，`submit` 不會在這個助理路徑建立需付款的訂單。備好品項不等於訂單已成立。

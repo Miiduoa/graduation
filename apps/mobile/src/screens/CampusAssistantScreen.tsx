@@ -128,6 +128,10 @@ import {
 import { CampusLocalReadResults } from './CampusLocalReadResults';
 import { PublicCourseAssistantReply } from './PublicCourseAssistantReply';
 import { AssistantPublicCampusReply } from './AssistantPublicCampusReply';
+import { NativeAssistantControls } from './NativeAssistantControls';
+import { NativeAssistantReply } from './NativeAssistantReply';
+import { NativeAssignmentComposer } from './NativeAssignmentComposer';
+import { createNativeAssistantV2, nativeAssistantError, type NativeAssistantAccess, type NativeAssistantTask, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
 import { assistantPublicCampusRequest } from '../services/assistantPublicCampusRead';
 import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
@@ -577,6 +581,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       platformTimetable={platformTimetable}
       platformContext={context}
       awareness={awareness}
+      nativeBffRequest={platformTimetable && platform ? platform.bffRequest : undefined}
       courseworkRequests={
         platformTimetable && context && platform
           ? {
@@ -614,6 +619,7 @@ type ConversationProps = {
   platformContext?: string;
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
+  nativeBffRequest?: NativeAssistantAccess['bffRequest'];
   schoolId: string;
   schoolName: string;
   initialPrompt: string;
@@ -728,6 +734,7 @@ function AssistantConversation({
   platformContext,
   courseworkRequests,
   awareness,
+  nativeBffRequest,
   schoolId,
   schoolName,
   initialPrompt,
@@ -754,7 +761,7 @@ function AssistantConversation({
       }
     >
   >([]);
-  const [draft, setDraft] = useState(initialPrompt.slice(0, 1600));
+  const [draft, setDraft] = useState(initialPrompt.slice(0, platformTimetable ? 10000 : 1600));
   const draftRef = useRef(draft);
   const composerInput = useRef<TextInput>(null);
   const [pendingQuestion, setPendingQuestion] = useState('');
@@ -783,6 +790,10 @@ function AssistantConversation({
   const [activeShortcut, setActiveShortcut] = useState<AssistantShortcut | null>(null);
   const [busy, setBusy] = useState(false);
   const [studyBusy, setStudyBusy] = useState(false);
+  const [cloudConsent, setCloudConsent] = useState(false);
+  const [nativeBusy, setNativeBusy] = useState(false);
+  const [nativeRecovery, setNativeRecovery] = useState<NativeAssistantTask[]>([]);
+  const [nativeRecoveryError, setNativeRecoveryError] = useState('');
   const studyLock = useRef(false);
   const [linkError, setLinkError] = useState('');
   const [moreStarters, setMoreStarters] = useState(false);
@@ -878,6 +889,25 @@ function AssistantConversation({
   }, [platformContext, platformTimetable, workContext]);
   const current = () =>
     mounted.current && isScopeCurrent() && (!platformTimetable || platformTimetable.isCurrent());
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const [nativeAssistant, setNativeAssistant] = useState<NativeAssistantV2Client>();
+  const nativeAccountId = platformTimetable?.accountId;
+  useEffect(() => {
+    if (!nativeAccountId || !platformContext || !nativeBffRequest) return;
+    // Each effect lifetime owns its client. StrictMode's setup/cleanup replay
+    // must not reuse an already disposed transport.
+    const client = createNativeAssistantV2({ accountId: nativeAccountId, schoolId, context: platformContext,
+      bffRequest: nativeBffRequest, isCurrent: () => currentRef.current() });
+    setNativeAssistant(client);
+    let active = true;
+    void client.restore().then(tasks => {
+      if (active && client.isCurrent()) setNativeRecovery(tasks);
+    }).catch(failure => {
+      if (active && client.isCurrent()) setNativeRecoveryError(nativeAssistantError(failure));
+    });
+    return () => { active = false; client.dispose(); };
+  }, [nativeAccountId, platformContext, nativeBffRequest, schoolId]);
   const openWithContinuation = useAssistantContinuation(navigation, current);
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
     openWithContinuation(() => safeNavigate(navigation, route, params));
@@ -940,6 +970,7 @@ function AssistantConversation({
   const batchIsBusy = (batch?: AssistantCalendarBatchView) =>
     batch?.state === 'running' || batch?.checking;
   const calendarBusy =
+    nativeBusy ||
     studyBusy ||
     calendarRecovery.loading ||
     messages.some(({ calendarTask }) => taskIsBusy(calendarTask)) ||
@@ -1514,6 +1545,8 @@ function AssistantConversation({
               taskProfile,
               courseworkRequests,
               awareness,
+              nativeAssistant,
+              cloudConsent: !shortcut && cloudConsent,
               ...(shortcut?.kind === 'coursework' && { courseworkChoice: shortcut.choice }),
             }
           : { senseSnapshot: currentSense }),
@@ -1657,6 +1690,8 @@ function AssistantConversation({
             announcementRead: reply.announcementRead,
             publicCourseRead: reply.publicCourseRead,
             publicCampusRead: reply.publicCampusRead,
+            nativeReply: reply.nativeReply,
+            nativeAssignmentDraft: reply.nativeAssignmentDraft,
             libraryDirectory: reply.libraryDirectory,
             proposals: reply.proposals,
           },
@@ -1674,7 +1709,7 @@ function AssistantConversation({
           setError(controller.signal.aborted ? '已取消公告與活動查詢。' : '這次無法完成公告與活動查詢，請再試一次。');
         } else if (platformTimetable) {
           setError(
-            controller.signal.aborted ? '已取消查詢。' : '暫時無法取得這次查詢，可以再試一次。',
+            controller.signal.aborted ? '已取消查詢。' : nativeAssistant ? nativeAssistantError(failure) : '暫時無法取得這次查詢，可以再試一次。',
           );
         } else if (failure instanceof OnDeviceAssistantError) {
           if (failure.code === 'model-required') {
@@ -1959,6 +1994,8 @@ function AssistantConversation({
                       ? '取消公開課程查詢'
                       : queryingPublicCampus
                         ? '取消公告與活動查詢'
+                      : nativeAssistant && cloudConsent
+                        ? '取消雲端查詢'
                       : '停止本機回答';
   // The short verb shown on the composer control; the full label stays its spoken name.
   const stopVerb = stopLabel?.startsWith('取消') ? '取消' : '停止';
@@ -2224,7 +2261,7 @@ function AssistantConversation({
               ref={composerInput}
               accessibilityLabel="詢問校園助理"
               value={draft}
-              maxLength={1600}
+              maxLength={platformTimetable ? 10000 : 1600}
               multiline
               editable={!studyBusy && !calendarBusy}
               onChangeText={editDraft}
@@ -2354,6 +2391,13 @@ function AssistantConversation({
           showExamples={!messages.length && !draft.trim() && !profileLocked}
         />
       ) : null}
+      {nativeAssistant ? <NativeAssistantControls client={nativeAssistant} consent={cloudConsent}
+        disabled={busy || syncBusy || calendarBusy} onConsent={setCloudConsent} /> : null}
+      {nativeAssistant && nativeRecovery.length ? <AssistantBlock title="先前操作">
+        <NativeAssistantReply client={nativeAssistant} recovered={nativeRecovery} disabled={busy || syncBusy || calendarBusy}
+          navigation={navigation} onBusy={setNativeBusy} />
+      </AssistantBlock> : null}
+      {nativeRecoveryError ? <AssistantBlock><Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{nativeRecoveryError}</Text></AssistantBlock> : null}
       {canSavePlans && savedPlans.plans.length > 0 ? (
         <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
           <AIButton
@@ -2450,7 +2494,9 @@ function AssistantConversation({
             <AssistantBlock
               divider={false}
               title={
-                message.courseworkStudy
+                message.tool === 'native-v2'
+                  ? undefined
+                  : message.courseworkStudy
                   ? '作業準備行程'
                   : message.calendarBatch
                     ? '多筆個人行程'
@@ -2489,7 +2535,18 @@ function AssistantConversation({
                                                   : undefined
               }
             >
-              {message.libraryDirectory ? (
+              {message.nativeReply && nativeAssistant ? (
+                <NativeAssistantReply reply={message.nativeReply} client={nativeAssistant}
+                  disabled={busy || syncBusy || calendarBusy} navigation={navigation} onBusy={setNativeBusy} />
+              ) : message.nativeAssignmentDraft && nativeAssistant ? (
+                <NativeAssignmentComposer draft={message.nativeAssignmentDraft} client={nativeAssistant}
+                  disabled={busy || syncBusy || calendarBusy} onBusy={setNativeBusy}
+                  onReply={reply => {
+                    if (!current()) return;
+                    setMessages(previous => previous.map((item, at) => at === index
+                      ? { ...item, content: reply.answer, nativeReply: reply, nativeAssignmentDraft: undefined } : item));
+                  }} />
+              ) : message.libraryDirectory ? (
                 <View style={{ gap: 8 }}>
                   <Text selectable style={{ color: aiTokens.text, lineHeight: 24 }}>
                     {message.content}

@@ -47,6 +47,9 @@ import { nuniAssistantDataIntent, type CourseworkListRead } from '../services/nu
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
 import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import { selectAssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
+import type { NativeAssistantReply, NativeAssistantV2Client, NativeAssignmentDraft } from '../services/nativeAssistantV2';
 
 export type ImportedAcademicRead = { owner: string; schoolId: string; checkedAt: string };
 
@@ -57,7 +60,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'public-campus' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'public-campus' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness' | 'native-v2';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -75,6 +78,8 @@ export type CampusAssistantMessage = {
   libraryDirectory?: { schoolId: string };
   courseworkStudy?: CourseworkStudySelection;
   courseworkStudyCheckedAt?: string;
+  nativeReply?: NativeAssistantReply;
+  nativeAssignmentDraft?: NativeAssignmentDraft;
 };
 export type CampusAssistantScope = { uid: string; schoolId: string };
 export type CampusAssistantMode = 'device' | 'campus';
@@ -143,6 +148,8 @@ export async function askCampusAssistant(input: {
   taskProfile?: AssistantRoleProfileId;
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
+  nativeAssistant?: NativeAssistantV2Client;
+  cloudConsent?: boolean;
   courseworkChoice?: CourseworkChoice;
   courseworkStudyChoice?: CourseworkStudyChoice;
   /** Optional per-request native cancellation; never cancels unrelated tasks. */
@@ -178,6 +185,8 @@ export async function askCampusAssistant(input: {
   libraryDirectory?: { schoolId: string };
   route?: string;
   proposals?: CampusAgentWriteProposal[];
+  nativeReply?: NativeAssistantReply;
+  nativeAssignmentDraft?: NativeAssignmentDraft;
 }> {
   const mode = input.mode ?? 'device';
   const assertNotCancelled = () => {
@@ -204,7 +213,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness'].includes(item.tool ?? ''));
+        (!!item.nativeAssignmentDraft || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -221,6 +230,27 @@ export async function askCampusAssistant(input: {
   const platform = mode === 'device' ? input.platformTimetable : undefined;
   const profile = platform ? getAssistantRoleProfile(input.taskProfile === undefined ? 'student' : input.taskProfile) : null;
   if (platform && !profile) throw new Error('Unknown assistant task profile');
+  if (input.nativeAssistant && (!platform || input.nativeAssistant.scope.accountId !== platform.accountId ||
+      input.nativeAssistant.scope.schoolId !== input.scope.schoolId || !input.nativeAssistant.isCurrent()))
+    throw new OnDeviceAssistantError('session-changed');
+  const assignmentIntent = platform && input.nativeAssistant && parseAssistantAssignmentIntent(original);
+  if (assignmentIntent && input.nativeAssistant) {
+    if (!assignmentIntent.supported) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '請提供要繳交的課堂作業與原文；目前僅能提交你提供的文字內容。' };
+    const read = await input.nativeAssistant.assignmentTargets(input.signal);
+    scopeCheck(input, false); assertNotCancelled();
+    const target = !read.partial || assignmentIntent.selector
+      ? selectAssistantAssignmentTarget(read.targets, assignmentIntent.selector) : null;
+    if (target && assignmentIntent.body) {
+      const reply = await input.nativeAssistant.previewAssignment({ workspaceId: target.workspaceId,
+        assignmentId: target.assignmentId, body: assignmentIntent.body }, input.signal);
+      scopeCheck(input, false); assertNotCancelled();
+      return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
+    }
+    return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: read.targets.length ? '請選擇這次要繳交的作業並貼上原文。' : '目前沒有可核對的文字作業。',
+      nativeAssignmentDraft: { read, body: assignmentIntent.body } };
+  }
   if (parseAgentAwarenessIntent(original)) {
     const result = await answerAgentAwarenessQuestion(original, platform ? input.awareness : undefined,
       () => input.isCurrent() && (!platform || platform.isCurrent()), input.signal);
@@ -228,6 +258,16 @@ export async function askCampusAssistant(input: {
     assertNotCancelled();
     if (!result) throw new OnDeviceAssistantError('session-changed');
     return { ...result, source: 'device' };
+  }
+  if (platform && input.nativeAssistant && input.cloudConsent !== true &&
+      /雲端|跨裝置|同步/u.test(original) && /行事曆|行程/u.test(original))
+    throw new Error('請先選擇「使用雲端助理」並同意資料傳送，再送出這個要求。');
+  if (platform && input.nativeAssistant && input.cloudConsent === true &&
+      !input.courseworkChoice && !input.courseworkStudyChoice && !/(?:只用|使用|存到|加到|加入|存在|儲存(?:到|在)?)\s*(?:手機|本機|離線)|(?:手機|本機|離線)\s*(?:行事曆|功能|模式)/u.test(original)) {
+    const reply = await input.nativeAssistant.ask(original.trim(), { consent: true, taskProfile: profile!.id,
+      history: messages.slice(0, -1).filter(message => !parseAssistantAssignmentIntent(message.content)), signal: input.signal });
+    scopeCheck(input, false); assertNotCancelled();
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
   }
   if (mode === 'device' && parseLibraryCatalogRead(original)) {
     const library = getAssistantLibraryCatalog(input.scope.schoolId);
