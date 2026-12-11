@@ -15,6 +15,7 @@ import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { isRetryableSchoolReadCode, loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
+import { agentTodayOwnerKey, publishAgentTodayReading } from '@/lib/agentPerception/readings';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import type { SchoolRole } from '@/lib/schoolRoles';
 import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
@@ -86,12 +87,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const sessionLoading = !hydrated || authLoading || nuni.loading;
   const blocked = nuni.pendingLogout || (Boolean(nuni.error) && !uid);
 
-  const ownerKey =
-    context && accountId
-      ? `nuni:${context}:${accountId}:school:${uid ?? ''}`
-      : uid
-        ? `school:${uid}`
-        : null;
+  // One definition, shared with the assistant, so a reading published below is always found by it.
+  const ownerKey = agentTodayOwnerKey({ context, accountId, uid });
 
   const activeSources = useMemo<ActiveSource[]>(() => {
     const list: ActiveSource[] = [];
@@ -342,6 +339,12 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     });
     return mergeTodaySnapshots(inputs, now?.getTime() ?? clockMs);
   }, [activeSources, sourceRows, now, clockMs]);
+
+  // The assistant notices the same coursework this page already loaded, without reading it again.
+  useEffect(() => {
+    if (!ownerKey || sessionLoading || blocked) return;
+    publishAgentTodayReading({ ownerKey, snapshot });
+  }, [ownerKey, sessionLoading, blocked, snapshot]);
 
   const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
   const loading = Object.values(sourceRows).some((row) => row?.loading);
