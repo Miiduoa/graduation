@@ -31,8 +31,8 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-3b' });
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-3b');
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'llama-3.2-3b' });
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.2-3b');
   jest.mocked(localLLM.subscribe).mockReturnValue(jest.fn());
   jest.mocked(localLLM.generate).mockImplementation(async (request) => responseFor(request.messages[0].content));
 });

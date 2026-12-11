@@ -21,16 +21,51 @@ function registeredPaths(
 }
 
 describe('navigation linking config', () => {
-  it('registers the dormitory deep link in the school-session campus tab', () => {
+  it('registers the dormitory deep link in the assistant nested campus stack', () => {
     expect(
       schoolLinking.getStateFromPath?.('dormitory?schoolId=pu', schoolLinking.config),
     ).toMatchObject({
       routes: [
         {
-          name: '校園',
+          name: '助理',
           state: {
             index: 1,
-            routes: [{ name: 'Explore' }, { name: 'Dormitory', params: { schoolId: 'pu' } }],
+            routes: [
+              { name: 'AIChat' },
+              {
+                name: '校園',
+                state: {
+                  index: 1,
+                  routes: [{ name: 'Explore' }, { name: 'Dormitory', params: { schoolId: 'pu' } }],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
+  it('rewrites retired AR navigation onto the nested campus map', () => {
+    expect(
+      schoolLinking.getStateFromPath?.('ar-nav/gate-2', schoolLinking.config),
+    ).toMatchObject({
+      routes: [
+        {
+          name: '助理',
+          state: {
+            routes: [
+              { name: 'AIChat' },
+              {
+                name: '校園',
+                state: {
+                  routes: [
+                    { name: 'Explore' },
+                    { name: 'MapV2', params: { focusPoiId: 'gate-2', toPoiId: 'gate-2' } },
+                  ],
+                },
+              },
+            ],
           },
         },
       ],

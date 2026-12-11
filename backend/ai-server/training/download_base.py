@@ -1,8 +1,9 @@
-"""Download or verify the exact public Qwen3-0.6B snapshot used by CPU runs.
+"""Download or verify the exact public SmolLM2-1.7B-Instruct snapshot used by CPU runs.
 
 The eight files, byte counts, and SHA-256 values below identify revision
-c1899de289a04d12100db370d81485cdf75e47ca of Qwen/Qwen3-0.6B. The weight hash
-also matches that revision's Hugging Face LFS metadata. No credentials,
+31b70e2e869a7173562077fd711b654946d38674 of HuggingFaceTB/SmolLM2-1.7B-Instruct.
+The weight hash was computed 2026-12-10 from a complete 3,422,777,952-byte
+download (small files re-verified the same day). No credentials,
 remote Python code, mutable branch names, or inference API are needed.
 
 Usage: python -m training.download_base --output /absolute/path/to/base
@@ -19,40 +20,40 @@ import tempfile
 import urllib.request
 
 
-REPOSITORY = "Qwen/Qwen3-0.6B"
-REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+REPOSITORY = "HuggingFaceTB/SmolLM2-1.7B-Instruct"
+REVISION = "31b70e2e869a7173562077fd711b654946d38674"
 BASE_FILES = {
-    "LICENSE": {
-        "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
-        "bytes": 11343,
-    },
     "config.json": {
-        "sha256": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
-        "bytes": 726,
+        "sha256": "994f50b16abb4ae00880baefe03c10260b5bd608d2bf586f7056ca05a534feea",
+        "bytes": 908,
     },
     "generation_config.json": {
-        "sha256": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
-        "bytes": 239,
+        "sha256": "87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013",
+        "bytes": 132,
     },
     "merges.txt": {
-        "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
-        "bytes": 1671853,
+        "sha256": "0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510",
+        "bytes": 466391,
     },
     "model.safetensors": {
-        "sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
-        "bytes": 1503300328,
+        "sha256": "f55217be716b6a997b97b9d8d7eb6fad02e00858f5010ec24f64603c3a98a0e8",
+        "bytes": 3422777952,
+    },
+    "special_tokens_map.json": {
+        "sha256": "2b7379f3ae813529281a5c602bc5a11c1d4e0a99107aaa597fe936c1e813ca52",
+        "bytes": 655,
     },
     "tokenizer.json": {
-        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
-        "bytes": 11422654,
+        "sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+        "bytes": 2104556,
     },
     "tokenizer_config.json": {
-        "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
-        "bytes": 9732,
+        "sha256": "4ec77d44f62efeb38d7e044a1db318f6a939438425312dfa333b8382dbad98df",
+        "bytes": 3764,
     },
     "vocab.json": {
-        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
-        "bytes": 2776833,
+        "sha256": "82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79",
+        "bytes": 800662,
     },
 }
 MANIFEST = "download_manifest.json"

@@ -37,8 +37,8 @@ function resultFor(prompt: string) {
 beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-3b' });
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-3b');
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'llama-3.2-3b' });
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.2-3b');
   jest.mocked(localLLM.subscribe).mockReturnValue(jest.fn());
   jest.mocked(localLLM.generate).mockImplementation(async (request) => resultFor(request.messages[0].content));
 });
@@ -165,7 +165,7 @@ it('retries invalid citations within a bounded range and never publishes invente
 
 it('does not start retry generation after the loaded model changes', async () => {
   jest.mocked(localLLM.generate).mockImplementation(async (request) => {
-    jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-7b');
+    jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.1-8b');
     return { ...resultFor(request.messages[0].content), finishReason: 'length' };
   });
   const result = await runMobilePersonalImportAi(sourceFor(8), options, new AbortController().signal);

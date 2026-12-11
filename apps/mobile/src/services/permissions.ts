@@ -309,7 +309,6 @@ export function hasAllPermissions(role: AppRole, permissions: Permission[]): boo
   return permissions.every((p) => userPerms.includes(p));
 }
 
-import { PRIMARY_DESTINATIONS } from '@campus/shared/src/primaryDestinations';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 
 // Tab configuration per role group
@@ -321,25 +320,16 @@ export type TabConfig = {
 };
 
 /**
- * 共用入口；交流由 tabsWithMessages 插入，保留各角色既有可見範圍。
+ * 手機分頁（2026-12 收斂：今天｜助理｜課務｜我的）。
+ * 校園探索由助理開啟、訊息收進「我的」，兩者以巢狀堆疊保留，不再是分頁。
+ * 與網頁共用的 PRIMARY_DESTINATIONS 保持不動，網頁導覽另行定義。
  */
-const PRIMARY_TAB_ICONS: Record<
-  (typeof PRIMARY_DESTINATIONS)[number]['id'],
-  GeneratedButtonIconId
-> = {
-  today: 'ic_tab_today',
-  study: 'ic_tab_study',
-  life: 'ic_tab_campus',
-  connect: 'ic_tab_messages',
-  me: 'ic_profile',
-};
-export const UNIFIED_TABS: TabConfig[] = PRIMARY_DESTINATIONS.filter(
-  (destination) => destination.id !== 'connect',
-).map((destination) => ({
-  key: destination.mobileTab,
-  label: destination.label,
-  icon: PRIMARY_TAB_ICONS[destination.id],
-}));
+export const UNIFIED_TABS: TabConfig[] = [
+  { key: 'Today', label: '今天', icon: 'ic_tab_today' },
+  { key: '助理', label: '助理', icon: 'ic_ai_sparkles' },
+  { key: '學習', label: '課務', icon: 'ic_tab_study' },
+  { key: '我的', label: '我的', icon: 'ic_profile' },
+];
 
 export function getTabsForRole(role: AppRole): TabConfig[] {
   // 四個入口一樣，角色差異在 Tab 內部處理；店家的第二格是店務，不叫課務

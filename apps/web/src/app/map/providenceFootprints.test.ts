@@ -185,6 +185,31 @@ describe('Providence OSM building outlines', () => {
     }
   });
 
+  it('uses a documented legacy building:height only without a canonical height tag', () => {
+    // Synthetic source tags; these are not measurements of the library.
+    for (const [legacy, metres] of [['18 m', 18], ['60 ft', 18.288], ['0.018 km', 18]] as const) {
+      const result = parseProvidenceOsmFootprints({
+        elements: [way(255784049, library, { building: 'yes', 'building:height': legacy })],
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0].heightBasis).toBe('osm-tag');
+      expect(result[0].heightMeters).toBeCloseTo(metres, 6);
+    }
+    for (const legacy of ['', null, 18, '18;20', '0', '101 m', '50 cubits']) {
+      expect(parseProvidenceOsmFootprints({
+        elements: [way(255784049, library, { building: 'yes', 'building:height': legacy })],
+      })).toEqual([]);
+    }
+    expect(parseProvidenceOsmFootprints({
+      elements: [way(255784049, library, { building: 'yes', height: '20 m', 'building:height': '18 m' })],
+    })).toMatchObject([{ heightMeters: 20, heightBasis: 'osm-tag' }]);
+    for (const height of ['', null, 'unknown']) {
+      expect(parseProvidenceOsmFootprints({
+        elements: [way(255784049, library, { building: 'yes', height, 'building:height': '18 m' })],
+      })).toEqual([]);
+    }
+  });
+
   it('keeps explicit metric OSM heights beyond two decimal places instead of inventing 12 m', () => {
     // Height values are OSM contributions, not official elevation measurements.
     // A precise decimal in metres remains an explicit tag even without a space

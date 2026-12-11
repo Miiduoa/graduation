@@ -15,7 +15,7 @@ The baseline looks only at the unordered set of declared tool names, predicts th
 | Whole-family development correct / classified | 420/780 | 23/53 |
 | First declared tool correct among tool targets (train) | 954/2535 | 43/156 |
 
-The membership shortcut predicts a substantial minority of development labels without understanding user intent. Different datasets and family structures prevent a causal comparison of v3 and v5. The v3 original primary regression remains 16/36 to 16/36 exact tool/arguments, no-tool structure 7/12 to 4/12; independent reserved48 manifest missing. v5 remains incomplete at 60 steps. No accepted Qwen candidate.
+The membership shortcut predicts a substantial minority of development labels without understanding user intent. Different datasets and family structures prevent a causal comparison of v3 and v5. The v3 original primary regression remains 16/36 to 16/36 exact tool/arguments, no-tool structure 7/12 to 4/12; independent reserved48 manifest missing. v5 remains incomplete at 60 steps. No accepted candidate; the base model used by this experiment has been retired (see scale-v2).
 
 For future experiments, require identical declaration sets for semantic counterfactuals, including positive/negative call pairs, parameter-only changes and synchronous order rotations. Use this diagnostic on development data before freezing the new experiment. Do not treat this score as acceptance or adjust a frozen corpus based on it. Freeze independently authored whole-family acceptance before fit; no acceptance-based checkpoint selection.
 
