@@ -412,4 +412,35 @@ describe('authenticated coursework reads', () => {
     expect(empty?.content).toContain('不能判定全部完成');
   });
 
+  it('reports a complete source failure when nuni throws and school has no verified binding', async () => {
+    vi.mocked(browserRequest).mockRejectedValue(new Error('nuni coursework unavailable'));
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue({
+      tasks: [], courseCount: 0, error: '學校課程尚未連接，這次未能核對校方作業。',
+    });
+    const result = await answer('我有哪些未交作業？', scope, options());
+    expect(result?.content).toContain('這次無法讀取課程與作業資料');
+    expect(result?.content).toContain('學校課程尚未連接');
+    expect(result?.content).not.toMatch(/沒有可核對的學生課程|不能判定全部完成/);
+    expect(result?.schoolCourseworkUnavailable).toBe(true);
+    expect(result?.courseworkTargets).toBeUndefined();
+    expect(await answer('我有哪些未交作業？', scope, { ...options(), fallbackOnMissing: true })).toBeNull();
+  });
+
+  it('keeps verified school homework when the nuni reader fails', async () => {
+    vi.mocked(browserRequest).mockRejectedValue(new Error('nuni coursework unavailable'));
+    const source = { source: 'tronclass' as const, courseId: 12, homeworkId: 51, revision: 'a'.repeat(32),
+      kind: 'assignment' as const, title: '校方實作', courseTitle: '校方資料庫' };
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue({
+      courseCount: 1, error: null,
+      binding: { revision: source.revision, grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() },
+      tasks: [{ source, dueAt: '2026-11-13T15:59:00Z', submitted: false }],
+    });
+    const result = await answer('我有哪些未交作業？', scope, options());
+    expect(result?.content).toContain('校方實作');
+    expect(result?.content).toContain('已核對此帳號已讀取的學校課程資料');
+    expect(result?.content).not.toContain('這次無法讀取課程與作業資料');
+    expect(result?.courseworkTargets).toEqual([{ ...source, dueAt: '2026-11-13T15:59:00Z' }]);
+    expect(result?.schoolCoursework).toMatchObject({ revision: source.revision });
+  });
+
 });

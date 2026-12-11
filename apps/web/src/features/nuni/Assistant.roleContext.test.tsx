@@ -237,12 +237,16 @@ describe('Assistant role task interaction', () => {
     await send('我有哪些未交作業？');
     await screen.findByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' });
     const sourceReads = vi.mocked(browserRequest).mock.calls.length;
+    const sourceFetches = fetcher.mock.calls.length;
+    expect(fetcher).toHaveBeenCalledWith('/api/nuni/assistant/capability', expect.any(Object));
+    expect(fetcher.mock.calls.some(([url]) => url === '/api/tronclass')).toBe(true);
+    expect(fetcher.mock.calls.every(([url]) => !String(url).includes('/ask'))).toBe(true);
     selectProfile('teacher');
     expect(screen.queryByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' })).toBeNull();
     await send('幫這份作業明天找半小時');
     await screen.findByText(/授課工作從你有權限的課程開始/);
     expect(browserRequest).toHaveBeenCalledTimes(sourceReads);
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(sourceFetches);
     expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
   });
 

@@ -172,7 +172,10 @@ it('preserves the student coursework reader and reports its actual source failur
   expect(answerAssistantPersonalQuestion).toHaveBeenCalledOnce();
   expect(browserRequest).toHaveBeenCalledOnce();
   expect(answerAssistantLocally).not.toHaveBeenCalled();
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith('/api/nuni/assistant/capability', expect.any(Object));
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/tronclass')).toBe(true);
+  expect(vi.mocked(fetch).mock.calls.every(([url]) => !String(url).includes('/ask'))).toBe(true);
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
 });
 
 it('keeps unrelated model questions disabled without consent instead of swallowing a submit', async () => {
