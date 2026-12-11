@@ -166,7 +166,7 @@ jest.mock('../screens/CampusContentScreens', () => {
 
 beforeEach(() => {
   Object.assign(Constants.expoConfig!, { extra: { ...originalExtra, appEnv: 'development' } });
-  setTronClassWorkspaceServerEnabled(true);
+  setTronClassWorkspaceServerEnabled(null);
   mockBrowsingSchoolId = 'pu';
   mockPlatformSession = null;
   mockInitialUrl = null;
@@ -317,6 +317,7 @@ test.each(['disabled', 'other-school', 'no-school'] as const)(
   '公開課務不顯示不可用的校方點名入口（%s）', async (condition) => {
     Object.assign(Constants.expoConfig!, { extra: { ...originalExtra, appEnv: 'development',
       tronClassDataEnabled: false, tronClassWorkspaceEnabled: condition !== 'disabled' } });
+    if (condition === 'disabled') setTronClassWorkspaceServerEnabled(null);
     if (condition === 'other-school') mockBrowsingSchoolId = 'nthu';
     if (condition === 'no-school') mockBrowsingSchoolId = '';
     const { view } = renderShell();

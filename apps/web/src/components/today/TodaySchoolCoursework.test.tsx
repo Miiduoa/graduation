@@ -59,12 +59,12 @@ it('loads course meeting times and homework together after sign-in when the work
   });
   render(<TronClassConnectProvider enabled={true}>{element()}</TronClassConnectProvider>);
   expect(await screen.findByText('週五 第 2 節')).toBeTruthy();
-  expect(await screen.findByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '在 TronClass 查看原作業：待交報告' })).toBeTruthy();
   expect(api.status).toHaveBeenCalledTimes(1);
   expect(api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision, true);
   expect(api.sync).toHaveBeenCalledTimes(1);
   fireEvent.focus(window);
-  await screen.findByRole('link', { name: '查看原作業：待交報告' });
+  await screen.findByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
   expect(api.sync).toHaveBeenCalledTimes(1);
 });
 
@@ -75,7 +75,7 @@ it('starts coursework if the workspace becomes available during initial binding 
   const result = render(<TronClassConnectProvider enabled={false}>{element()}</TronClassConnectProvider>);
   result.rerender(<TronClassConnectProvider enabled={true}>{element()}</TronClassConnectProvider>);
   await act(async () => confirm(connection()));
-  expect(await screen.findByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '在 TronClass 查看原作業：待交報告' })).toBeTruthy();
   expect(api.sync).toHaveBeenCalledTimes(1);
 });
 
@@ -90,7 +90,7 @@ it('refreshes an expired automatic overview while the verified workspace is visi
   vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
   await act(async () => { vi.advanceTimersByTime(60_000); });
   expect(api.sync).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' })).toBeTruthy();
 });
 
 it('cancels automatic directory and homework reads when the active account changes', async () => {
@@ -557,7 +557,7 @@ it('keeps the official assignment link as a separate action beside the internal 
   render(element());
   const detail = await read();
   expect(detail.getAttribute('href')).toContain('courseId=12&homeworkId=51');
-  const original = screen.getByRole('link', { name: '查看原作業：待交報告' });
+  const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
   expect(original.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
   expect(original.getAttribute('target')).toBe('_blank');
 });

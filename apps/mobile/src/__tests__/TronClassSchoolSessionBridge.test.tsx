@@ -49,7 +49,7 @@ const connection = { schoolId: 'pu', connected: true, revision, account: 'accoun
 beforeEach(() => {
   mockAccount = 'a'; mockCurrentUser = null; mockConnection = null;
   resetSchoolLoginProviderCache();
-  setTronClassWorkspaceServerEnabled(true);
+  setTronClassWorkspaceServerEnabled(null);
   Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockRefresh.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset().mockImplementation(async () => { mockCurrentUser = null; });

@@ -45,11 +45,11 @@ describe('tronClassDataEnabled', () => {
     expect(isTronClassDataFetchEnabled()).toBe(true);
   });
 
-  test('student-workspace stays off when only tronClassWorkspaceEnabled is true', () => {
+  test('student-workspace can use the nuni path when only tronClassWorkspaceEnabled is true', () => {
     mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true };
     expect(isTronClassDataFetchEnabled()).toBe(false);
     expect(isTronClassDataFetchEnabled('legacy')).toBe(false);
-    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
   });
 
   test('student-workspace stays off when both extra flags are omitted or false', () => {
@@ -57,19 +57,19 @@ describe('tronClassDataEnabled', () => {
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
   });
 
-  test('student-workspace requires both the build flag and the server sign-in-options flag', () => {
+  test('student-workspace follows the server sign-in-options flag when build extras stay off', () => {
     mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false };
     setTronClassWorkspaceServerEnabled(true);
     expect(isTronClassWorkspaceServerEnabled()).toBe(true);
     expect(isTronClassDataFetchEnabled()).toBe(false);
     expect(isTronClassDataFetchEnabled('legacy')).toBe(false);
-    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
-    mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true };
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
     setTronClassWorkspaceServerEnabled(false);
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+  });
+
+  test('DATA=true keeps student-workspace on without the server sign-in-options flag', () => {
     mockExpoConfig.extra = { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false };
-    setTronClassWorkspaceServerEnabled(true);
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
     expect(isTronClassDataFetchEnabled('legacy')).toBe(true);
   });

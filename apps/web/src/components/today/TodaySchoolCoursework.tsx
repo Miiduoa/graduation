@@ -155,7 +155,7 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
         <span className={styles.link}>查看作業</span>
       </Link>
       <a className={styles.link} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`查看原作業：${item.title}`}>校方原作業</a>
+        aria-label={`在 TronClass 查看原作業：${item.title}`}>校方原作業</a>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

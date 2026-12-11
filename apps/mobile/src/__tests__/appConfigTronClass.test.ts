@@ -107,11 +107,7 @@ describe.each(['development', 'preview', 'production'])('TronClass build-to-runt
     expect(config.extra.tronClassWorkspaceEnabled).toBe(scenario.workspaceFlag);
     expect(isTronClassDataFetchEnabled()).toBe(scenario.legacy);
     expect(isTronClassDataFetchEnabled('legacy')).toBe(scenario.legacy);
-    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
-    setTronClassWorkspaceServerEnabled(true);
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(scenario.workspaceGate);
-    setTronClassWorkspaceServerEnabled(false);
-    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
   });
 
   test.each(['false', 'invalid'])('does not let inherited extra flags bypass DATA=%s', data => {

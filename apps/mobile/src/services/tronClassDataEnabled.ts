@@ -1,11 +1,12 @@
 /**
- * The student workspace uses the nuni API. Both paths require a build-time opt-in.
- * app.config.ts emits both flags and makes an explicit DATA offline setting disable both paths.
+ * The student workspace uses the nuni API. Legacy school clients require
+ * an explicit build-time opt-in. An explicit DATA offline setting disables both
+ * baked-in paths; student-workspace can also follow sign-in-options.
  *
  * - DATA=true 保留舊版直接連線與工作區相容性；兩個旗標未設定時都關閉。
  * - WORKSPACE=true 可獨立開啟工作區，DATA 須未設定或空白；非空且非 true 的 DATA 優先停用兩者。
  * - 對應建置變數為 EXPO_PUBLIC_TRONCLASS_DATA_ENABLED 與 EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED。
- * - student-workspace 讀取還須 sign-in-options.tronClassWorkspace 為 true；兩邊都允許才開啟。
+ * - student-workspace 也可在執行期依 sign-in-options.tronClassWorkspace 開啟
  * - `tronClassClient` / `studentIdAuth` / `puDataCache.ensureTronClassSession` 統一讀此旗標
  */
 import Constants from 'expo-constants';
@@ -24,14 +25,11 @@ export function isTronClassWorkspaceServerEnabled(): boolean {
   return serverStudentWorkspace === true;
 }
 
-function buildAllowsStudentWorkspace(extra: Record<string, unknown>): boolean {
-  return extra.tronClassDataEnabled === true || extra.tronClassWorkspaceEnabled === true;
-}
-
 export function isTronClassDataFetchEnabled(scope: TronClassAccessScope = 'legacy'): boolean {
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
-  if (scope === 'legacy') return extra.tronClassDataEnabled === true;
-  return buildAllowsStudentWorkspace(extra) && serverStudentWorkspace === true;
+  return extra.tronClassDataEnabled === true ||
+    (scope === 'student-workspace' && extra.tronClassWorkspaceEnabled === true) ||
+    (scope === 'student-workspace' && serverStudentWorkspace === true);
 }
 
 const TRONCLASS_PU_HOST = 'tronclass.pu.edu.tw';
