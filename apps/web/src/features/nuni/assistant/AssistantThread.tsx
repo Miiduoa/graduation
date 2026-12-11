@@ -1026,7 +1026,6 @@ export function AssistantThread({
                       role="group"
                       aria-label="安排作業準備時間"
                     >
-                      <p className={styles.muted}>先找時段並預覽，確認後才加入個人行程。</p>
                       {parseAssistantCourseworkTargets(turn.reply.courseworkTargets).map(
                         (target) => (
                           <button
