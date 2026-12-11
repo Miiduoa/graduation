@@ -90,7 +90,18 @@ import { useAssistantSessionExpiry } from '../state/useAssistantSessionExpiry';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { useOptionalAgentPerception } from '../state/agentPerceptionContext';
+import { agentDevicePort } from '../services/agentPerception/chatRoute';
+import { AGENT_GUEST_OWNER } from '../services/agentPerception/identity';
+import { agentHrefOpens, agentRouteForHref, type AgentRoute } from '../services/agentPerception/routes';
+import type { AgentDevicePort } from '../services/agentPerception/types';
+import { isSchoolNavigationReady, rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
+import { AgentDeviceReply } from '../components/agentPerception/AgentDeviceReply';
+import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
 import {
+  agentDeviceReplyData,
+  agentLearnsFromTurn,
   askCampusAssistant,
   getOnDeviceAssistantReadiness,
   OnDeviceAssistantError,
@@ -613,6 +624,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       platformContext={context}
       awareness={awareness}
       nativeBffRequest={platformTimetable && platform ? platform.bffRequest : undefined}
+      platformAccountId={accountId}
       courseworkRequests={
         platformTimetable && context && platform
           ? {
@@ -642,7 +654,9 @@ type AssistantShortcut =
       question: typeof CURRENT_CLASS | typeof NEXT_CLASS | typeof CLASS_ROOM | typeof CLASS_END;
     }
   | { kind: 'gap'; question: string }
-  | { kind: 'selection'; question: string; checkedAt: string };
+  | { kind: 'selection'; question: string; checkedAt: string }
+  /** A follow-up offered under an answer from this phone. */
+  | { kind: 'suggestion'; question: string };
 
 type ConversationProps = {
   uid: string;
@@ -651,6 +665,8 @@ type ConversationProps = {
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
   nativeBffRequest?: NativeAssistantAccess['bffRequest'];
+  /** The nuni session's account, also outside the platform route; whose "nuni 注意到" may show here. */
+  platformAccountId?: string;
   schoolId: string;
   schoolName: string;
   initialPrompt: string;
@@ -766,6 +782,7 @@ function AssistantConversation({
   courseworkRequests,
   awareness,
   nativeBffRequest,
+  platformAccountId,
   schoolId,
   schoolName,
   initialPrompt,
@@ -954,6 +971,61 @@ function AssistantConversation({
   const openWithContinuation = useAssistantContinuation(navigation, current);
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
     openWithContinuation(() => safeNavigate(navigation, route, params));
+  // "nuni 注意到" on this phone, only when its mind belongs to the person and campus of this conversation.
+  const perception = useOptionalAgentPerception();
+  const deviceOwner = platformTimetable ? `nuni:${platformTimetable.accountId}`
+    : uid ? `firebase:${uid}` : platformAccountId ? `nuni:${platformAccountId}` : AGENT_GUEST_OWNER;
+  const deviceIdentity = perception?.identity ?? null;
+  const deviceFits = !!perception && !!deviceIdentity && !!schoolId && deviceIdentity.owner === deviceOwner &&
+    toPublicSchoolId(deviceIdentity.schoolId) === toPublicSchoolId(schoolId);
+  const deviceKey = deviceFits && perception.ready ? JSON.stringify([deviceIdentity.owner, deviceIdentity.schoolId]) : '';
+  const latestDeviceKey = useRef(deviceKey);
+  latestDeviceKey.current = deviceKey;
+  const latestPerception = useRef(perception);
+  latestPerception.current = perception;
+  const devicePort = useMemo<AgentDevicePort | null>(() => {
+    const port = deviceKey ? agentDevicePort(perception) : null;
+    if (!port) return null;
+    const key = deviceKey;
+    return {
+      ...port,
+      // An answer for a mind that is no longer this conversation's is never shown.
+      ask: async (text) => {
+        const reply = await port.ask(text);
+        if (latestDeviceKey.current !== key) throw new OnDeviceAssistantError('session-changed');
+        return reply;
+      },
+    };
+  }, [deviceKey, perception]);
+  const [forgottenMemories, setForgottenMemories] = useState<ReadonlySet<string>>(() => new Set());
+  /** Opens a screen named by an engine link, in this conversation's own navigation. */
+  const openAgentRoute = (route: AgentRoute) => openWithContinuation(() => {
+    if (route.nav === 'public') return safeNavigate(navigation, route.screen, route.params);
+    if (route.nest) return rootNavigateNested2(route.tab, route.nest, route.screen, route.params);
+    const nested = { screen: route.screen, initial: false, ...(route.params ? { params: route.params } : {}) };
+    if (typeof navigation?.navigate === 'function') {
+      try {
+        navigation.navigate(route.tab, nested);
+        return true;
+      } catch {
+        // The assistant overlay refuses a destination it cannot reach; the root navigation can.
+      }
+    }
+    return rootNavigateNested(route.tab, route.screen, route.params);
+  });
+  const openAgentHref = (href: string | null) => {
+    if (!current()) return;
+    openAgentRoute(agentRouteForHref(href, { nav: isSchoolNavigationReady() ? 'school' : 'public', schoolId }));
+  };
+  /** A link gets a button only where this navigation has a page for it. */
+  const agentLinkOpens = (href: string) =>
+    agentHrefOpens(href, { nav: isSchoolNavigationReady() ? 'school' : 'public', schoolId });
+  const openAgentSettings = () => {
+    if (!current()) return;
+    openAgentRoute(isSchoolNavigationReady()
+      ? { nav: 'school', tab: '我的', screen: 'AgentPerceptionSettings' }
+      : { nav: 'public', screen: 'AgentPerceptionSettings' });
+  };
   const calendarContext = { uid, schoolId, platformTimetable, isCurrent: current };
   const courseworkBatchChecks = useMemo(
     () =>
@@ -1573,6 +1645,7 @@ function AssistantConversation({
     changesDuringRead.current = duringRead;
     const asked: CampusAssistantMessage = { role: 'user', content: question };
     const next = [...messages, asked];
+    const askedDeviceKey = deviceKey;
     if (mode === 'campus') {
       campusSessionId.current ??=
         typeof globalThis.crypto?.randomUUID === 'function'
@@ -1603,7 +1676,12 @@ function AssistantConversation({
         ...(mode === 'campus' && campusSessionId.current
           ? { sessionId: campusSessionId.current }
           : {}),
+        ...(devicePort ? { perception: devicePort } : {}),
       });
+      if (reply.tool === 'agent-device' && latestDeviceKey.current !== askedDeviceKey) {
+        if (current()) setError('帳號或學校已變更，這次回覆已捨棄。');
+        return;
+      }
       const anchor =
         reply.classCalendarEvent ??
         reply.classGapRead ??
@@ -1672,6 +1750,19 @@ function AssistantConversation({
         const read = reply.courseworkRead;
         const changed =
           read?.result.kind === 'assignments' && duringRead?.get(read.result.workspace.id);
+        // The message really reached a model and was answered: what it says about the person may be
+        // noted on this phone (learning on, never a sensitive category), with a receipt to undo it.
+        const learner = latestPerception.current;
+        const learned =
+          askedDeviceKey && latestDeviceKey.current === askedDeviceKey && learner &&
+          agentLearnsFromTurn(reply, devicePort, question)
+            ? learner.learn(question)
+            : [];
+        const agentReply =
+          reply.agentReply ??
+          (learned.length
+            ? agentDeviceReplyData({ links: [], suggestions: [], basis: '', saved: learned })
+            : undefined);
         setMessages((previous) => [
           ...previous.map((message) => {
             let nextMessage = message;
@@ -1741,6 +1832,7 @@ function AssistantConversation({
             nativeAssignmentDraft: reply.nativeAssignmentDraft,
             libraryDirectory: reply.libraryDirectory,
             proposals: reply.proposals,
+            ...(agentReply ? { agentReply } : {}),
           },
         ]);
         answered = true;
@@ -2496,6 +2588,23 @@ function AssistantConversation({
         }}
         onChange={changeCalendarBatch}
       />
+      {!workContext && deviceFits && messages.length === 0 && !busy && !calendarBusy && !draft.trim() ? (
+        <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
+          <AgentNoticedCard
+            placement="assistant"
+            visible={panel === 'chat'}
+            nav={isSchoolNavigationReady() ? 'school' : 'public'}
+            onOpenSettings={openAgentSettings}
+            onOpenHref={openAgentHref}
+            onAsk={(question) => {
+              // Only fills the composer: the person still chooses whether to send it.
+              if (lock.current || studyLock.current || calendarBusy || !current()) return false;
+              editDraft(question);
+              return true;
+            }}
+          />
+        </View>
+      ) : null}
       {showsStarter ? (
         <AssistantBlock divider={false}>
           <Text
@@ -2544,6 +2653,8 @@ function AssistantConversation({
               title={
                 message.tool === 'native-v2'
                   ? undefined
+                  : message.tool === 'agent-device'
+                  ? 'nuni 注意到'
                   : message.courseworkStudy
                   ? '作業準備行程'
                   : message.calendarBatch
@@ -2827,7 +2938,44 @@ function AssistantConversation({
                   {message.plan ? message.plan.overview : message.content}
                 </Text>
               )}
-              {message.serviceSelection ? (
+                            {message.agentReply ? (() => {
+                const saved = message.agentReply.saved.filter((memory) => !forgottenMemories.has(memory.id));
+                const learner = perception;
+                return (
+                  <AgentDeviceReply
+                    reply={{
+                      ...message.agentReply,
+                      saved,
+                      links: message.agentReply.links.filter((link) => agentLinkOpens(link.href)),
+                    }}
+                    undone={saved.length < message.agentReply.saved.length}
+                    disabled={busy || syncBusy || calendarBusy}
+                    onOpenHref={openAgentHref}
+                    onSuggest={
+                      index === messages.length - 1
+                        ? (phrase) => {
+                            const route = devicePort?.route(phrase);
+                            if (route && (route.kind === 'instruction' || mode === 'device'))
+                              void send({ kind: 'suggestion', question: phrase });
+                            else editDraft(phrase);
+                          }
+                        : undefined
+                    }
+                    onUndo={
+                      learner && deviceKey && saved.length
+                        ? () => {
+                            if (!current() || latestDeviceKey.current !== deviceKey) return;
+                            learner.forget(saved.map((memory) => memory.id));
+                            setForgottenMemories(
+                              (previous) => new Set([...previous, ...saved.map((memory) => memory.id)]),
+                            );
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              })() : null}
+{message.serviceSelection ? (
                 <AssistantServiceReply
                   selection={message.serviceSelection}
                   audience={platformTimetable ? 'platform' : uid ? 'campus' : 'guest'}
@@ -3096,7 +3244,11 @@ function AssistantConversation({
                   }}
                 />
               )}
-              {message.tool === 'saved-academics' && message.academicRead ? (
+              {message.tool === 'agent-device' ? (
+                <Text style={{ color: aiTokens.text, fontSize: 12, marginTop: 10 }}>
+                  nuni 注意到 · 只用這支手機上的資料 · 沒有傳到雲端
+                </Text>
+              ) : message.tool === 'saved-academics' && message.academicRead ? (
                 <ReplySource>來源是這台手機的個人匯入紀錄，沒有重新查詢校方成績。</ReplySource>
               ) : (
                 !platformTimetable &&
@@ -3122,7 +3274,8 @@ function AssistantConversation({
                 )
               )}
               {message.serviceSelection ||
-              message.tool === 'calendar-action' ? null : platformTimetable &&
+              message.tool === 'calendar-action' ||
+              message.tool === 'agent-device' ? null : platformTimetable &&
                 message.route === '/timetable/import' ? (
                 <AIButton
                   label="匯入課表"

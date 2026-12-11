@@ -62,6 +62,16 @@ export type V2Turn = {
   taskProfile?: import('@campus/shared/src/assistantRoleProfiles').AssistantRoleProfileId;
   /** Local public lookup, outside the model conversation and signed action cards. */
   publicCourse?: { read?: PublicCourseAssistantRead };
+  /** Answered or noted on this device from what the assistant noticed. Never
+   * sent anywhere and never part of model history. */
+  perception?: {
+    links: { label: string; href: string }[];
+    suggestions: string[];
+    basis: string;
+    /** What this turn wrote to the device's memory, so it can be taken back. */
+    saved: { id: string; text: string }[];
+    undone?: true;
+  };
   /** A private, typed TronClass result never becomes cloud model history. */
   tronClass?: {
     result?: import('@/lib/tronClassAgentTypes').TronClassAgentReply;

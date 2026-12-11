@@ -84,6 +84,7 @@ import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
 import { SaveBar, saveStateOf } from './SaveBar';
+import { AgentPerceptionSettings } from './AgentPerceptionSettings';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -1049,6 +1050,7 @@ function SettingsContent({
           title="助理權限"
           description="管理記憶、持續留意的來源、提醒時機與代辦動作。"
         />
+        <AgentPerceptionSettings />
         {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && (
