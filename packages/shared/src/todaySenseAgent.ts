@@ -2,11 +2,12 @@ import { makeScopedStorageKey } from './tenant';
 import { formatTaipeiDateTime, type SenseCard } from './todaySense';
 
 export const AGENT_CONSENT_VERSION = 1 as const;
-export const AGENT_MODEL_ID = 'onnx-community/Qwen3-4B-ONNX';
+export const AGENT_MODEL_ID = 'onnx-community/Llama-3.2-3B-Instruct-ONNX';
 export const AGENT_MODEL_DTYPE = 'q4f16';
-export const AGENT_MODEL_ONNX_BYTES = 2_832_918_673;
+// 約 1.9 GB（q4f16 權重，實際大小以下載進度為準）。
+export const AGENT_MODEL_ONNX_BYTES = 1_930_000_000;
 export const AGENT_DOWNLOAD_FACTS =
-  '約 2.8 GB、會占這台裝置空間、建議用 Wi-Fi、只排先後不改課名與時間';
+  '約 1.9 GB、會占這台裝置空間、建議用 Wi-Fi、只排先後不改課名與時間';
 export const AGENT_DOWNLOAD_NOTE =
   `可下載裝置端模型，用來判斷今天先處理哪一件。${AGENT_DOWNLOAD_FACTS}。下載中可取消、下載後可刪除。沒同意就用規則版。`;
 export const AGENT_DOWNLOAD_ACTION = '下載並使用';
@@ -327,7 +328,6 @@ export function buildOrderPrompt(cards: SenseCard[]): string {
     '幾小時內截止的測驗，要排在已經過期但仍可補交的作業前面。',
     '不准輸出 title、why 或其他欄位。',
     `卡片：${JSON.stringify(locked)}`,
-    '/no_think',
   ].join('\n');
 }
 

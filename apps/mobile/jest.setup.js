@@ -138,6 +138,10 @@ jest.mock('expo-file-system', () => ({
   },
 }));
 
+// storage.ts 以 'expo-file-system/legacy' 匯入同一組 API；沒有這個 alias 時
+// 會拿到未 mock 的原生模組，getInfoAsync 回傳 undefined（NuniTimetableAssistantNavigation 失敗）。
+jest.mock('expo-file-system/legacy', () => jest.requireMock('expo-file-system'));
+
 jest.mock('expo-image-picker', () => ({
   MediaTypeOptions: { Images: 'Images' },
   requestCameraPermissionsAsync: jest.fn(async () => ({ granted: false })),

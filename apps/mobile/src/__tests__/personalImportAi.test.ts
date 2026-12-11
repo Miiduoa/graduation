@@ -47,8 +47,8 @@ const flush = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-3b' });
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-3b');
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'llama-3.2-3b' });
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.2-3b');
   jest.mocked(localLLM.generate).mockResolvedValue(response());
 });
 
@@ -91,20 +91,21 @@ test.each(['uninitialized', 'loading', 'downloading', 'generating', 'error'] as 
   },
 );
 
-test('unsupported native builds and incompatible loaded prompt templates stay unavailable', async () => {
+test('unsupported native builds stay unavailable; a ready state without a loaded model stays missing', async () => {
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: false });
   expect(getMobileImportAiAvailability().status).toBe('unavailable');
   jest.mocked(localLLM.getRuntimeAvailability).mockReturnValue({ available: true });
   jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'mistral-7b-v0.3' });
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('mistral-7b-v0.3');
-  expect(getMobileImportAiAvailability().title).toContain('Qwen2.5');
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue(null);
+  expect(getMobileImportAiAvailability().status).toBe('missing');
+  expect(getMobileImportAiAvailability().title).toBe('本機備援需要已下載的模型');
   const result = await runMobilePersonalImportAi(source, options, new AbortController().signal);
   expect(result.issues).toContainEqual(expect.objectContaining({ code: 'ai-processing-mode', message: expect.stringContaining('一般規則') }));
   expect(localLLM.generate).not.toHaveBeenCalled();
 });
 
 test('a changed model preference cannot authorize a different context still in memory', async () => {
-  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'qwen2.5-7b' });
+  jest.mocked(localLLM.getState).mockReturnValue({ status: 'ready', modelId: 'llama-3.1-8b' });
   jest.mocked(localLLM.getLoadedModelId).mockReturnValue('phi-3.5-mini');
   const result = await runMobilePersonalImportAi(source, options, new AbortController().signal);
   expect(result.issues).toContainEqual(expect.objectContaining({ code: 'ai-processing-mode', message: expect.stringContaining('一般規則') }));
@@ -120,7 +121,7 @@ test('a replaced native context invalidates the result instead of labelling it a
       }),
   );
   const result = runMobilePersonalImportAi(source, options, new AbortController().signal);
-  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('qwen2.5-7b');
+  jest.mocked(localLLM.getLoadedModelId).mockReturnValue('llama-3.1-8b');
   finish(response());
   expect((await result).rows).toEqual([]);
 });

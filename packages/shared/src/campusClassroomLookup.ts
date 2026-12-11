@@ -448,7 +448,19 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     // 2026 summer works notice; opening/completion unverified. Building lookup only.
     // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw
     '靜安227智慧大數據人才培育教室', '靜安樓227智慧大數據人才培育教室',
-    '靜安樓101演講廳', '靜安樓 101 演講廳']],
+    '靜安樓101演講廳', '靜安樓 101 演講廳',
+    // College of Science facilities directory (checked 2026-12-11):
+    // https://sc.pu.edu.tw/p/412-1003-1010.php?Lang=zh-tw
+    // Named venues and their published room wording only; outdoor hall lookup,
+    // not indoor coordinates, current access or a generalized room-code rule.
+    '理學院會議室', '理學院會議室(靜安101)',
+    '財工系金融智能實驗室', '財工系金融智能實驗室(靜安201)',
+    '財工系財經專業實作暨諮詢服務中心', '財工系財經專業實作暨諮詢服務中心(靜安323)',
+    '生物醫學數學中心', '生物醫學數學中心(靜安427)',
+    '精密儀器中心', '精密儀器中心(靜安132)',
+    '太陽能源實驗室', '太陽能源實驗室(靜安302)',
+    '統計專業教室', '統計專業教室(靜安227)',
+  ]],
   ['pu-siyuan', [
     // 2026 summer works notice; opening/completion unverified. Building lookup only.
     // https://dorac.pu.edu.tw/p/406-1059-71620%2Cr772.php?Lang=zh-tw

@@ -6,7 +6,8 @@ tags:
 
 ---
 # Guest access must not depend on a Google or university login.
-# 訪客開啟 App 是與學校相同的五分頁殼層，從「今天」開始，而不是登入長頁。
+# 訪客開啟 App 是與學校相同的四分頁殼層（今天｜助理｜課務｜我的），從「今天」開始，而不是登入長頁。
+# 分頁 testID 沿用學校殼層的 key：Today、助理、學習、我的（畫面上「課務」對應 public-tab-學習）。
 - launchApp:
     clearState: true
     stopApp: true
@@ -21,20 +22,18 @@ tags:
 - assertVisible:
     id: public-tab-Today
 - assertVisible:
-    id: public-tab-校園
+    id: public-tab-助理
 - assertVisible:
     id: public-tab-學習
 - assertVisible:
-    id: public-tab-訊息
-- assertVisible:
     id: public-tab-我的
 - takeScreenshot: guest_public_today
-# 需要學校的分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
+# 需要學校的課務分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
 - tapOn:
-    id: public-tab-訊息
+    id: public-tab-學習
 - extendedWaitUntil:
     visible:
-      id: public-connect
+      id: public-learn
     timeout: 20000
 - assertVisible:
     id: school-connection-card
