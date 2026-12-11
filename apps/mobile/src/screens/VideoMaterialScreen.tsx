@@ -196,7 +196,12 @@ function VideoMaterialSession(props: RouteProps) {
           shouldPlay
           onError={() => setPlaybackFailed(true)}
           onLoad={(status) => {
-            // AVPlaybackStatusError has no duration; load payloads may still omit isLoaded.
+            // Ignore explicitly unloaded events; a fatal error uses the existing fallback.
+            if (status.isLoaded === false) {
+              if (status.error) setPlaybackFailed(true);
+              return;
+            }
+            // Older load payloads may omit isLoaded; retain their timing behavior.
             const durationMillis = 'durationMillis' in status ? status.durationMillis : undefined;
             setNativeDuration((current) => resolvePlaybackDuration(durationMillis, current, 0));
             setLoaded(true);
