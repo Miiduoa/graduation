@@ -13,6 +13,7 @@ import { resolveNotificationDestination } from '../utils/notificationDestination
 import { personalReminderCategory } from '../services/personalReminderPayload';
 import { isDormLaundryReminderIdentifier } from '../services/dormLaundryReminder';
 import { isDormAnnouncementData } from '../utils/dormAnnouncementPush';
+import { isAgentNotificationData } from '../services/agentPerception/notificationPlan';
 import type { UserRole } from '../data/types';
 
 type NavigationLike = {
@@ -40,6 +41,8 @@ export function navigateFromNotificationData(
   schoolId?: string | null,
   uid?: string,
 ) {
+  // A "nuni 注意到" alarm is opened by AgentNotificationTapBridge; it never lands on 訊息.
+  if (isAgentNotificationData(rawData)) return false;
   if (isDormAnnouncementData(rawData)) {
     rootNavigateNested2('我的', '訊息', 'Notifications');
     return false;
@@ -136,8 +139,9 @@ export function usePushNotifications(
       }
       if (live) onDormTap?.(null);
       if (!uid) return;
-      // A live tap owned by the other handler still supersedes our previous destination.
-      pending = personalReminderCategory(response.notification?.request?.content?.data) ? null : response;
+      // A live tap owned by another handler (personal reminders, "nuni 注意到") still supersedes our
+      // previous destination, and is never routed or cleared here.
+      pending = personalReminderCategory(data) || isAgentNotificationData(data) ? null : response;
       flush();
     };
 
