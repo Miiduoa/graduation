@@ -78,7 +78,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'ai',
-    title: 'AI 與雲端辨識',
+    title: '助理與雲端辨識',
     content: (
       <>
         <p>
@@ -211,19 +211,16 @@ export default function PrivacyPage() {
           <li>
             <Link href="/privacy/requests">
               <strong>管理個人資料 <span aria-hidden="true">→</span></strong>
-              <span>查詢、取得副本、更正或申請刪除</span>
             </Link>
           </li>
           <li>
             <Link href="/cookies">
               <strong>Cookie 設定 <span aria-hidden="true">→</span></strong>
-              <span>查看必要儲存與重設選擇紀錄</span>
             </Link>
           </li>
           <li>
             <Link href="/unsubscribe">
               <strong>通知與行銷退訂 <span aria-hidden="true">→</span></strong>
-              <span>依訊息來源選擇停止方式</span>
             </Link>
           </li>
         </ul>
