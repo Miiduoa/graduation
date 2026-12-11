@@ -15,21 +15,21 @@
 
 .header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-h2-size);
   font-weight: 650;
 }
 
 .header p {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-body-sm-size);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 
 .steps {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -43,17 +43,11 @@
 }
 
 .number {
-  display: grid;
-  place-items: center;
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--panel);
+  flex: none;
+  min-width: 1.3em;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1;
+  font-size: var(--font-body-size);
+  line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
 
@@ -73,7 +67,7 @@
 .stepHeading h4 {
   min-width: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-body-size);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -81,7 +75,7 @@
 .status {
   flex-shrink: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-body-sm-size);
 }
 
 .step[data-status='completed'] .status {
@@ -89,10 +83,10 @@
 }
 
 .summary {
-  margin: 3px 0 0 !important;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
+  margin: 4px 0 0 !important;
+  color: var(--text);
+  font-size: var(--font-body-size);
+  line-height: 1.75;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -103,7 +97,7 @@
   min-height: 44px;
   padding: 8px 0;
   color: var(--brand);
-  font-size: 12px;
+  font-size: var(--font-body-sm-size);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -126,7 +120,7 @@
   background: var(--panel);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-body-sm-size);
   cursor: pointer;
 }
 
@@ -151,6 +145,6 @@
 .expired {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-body-sm-size);
   line-height: 1.6;
 }

@@ -1,0 +1,243 @@
+.panel {
+  display: grid;
+  gap: 14px;
+  color: var(--text);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+
+.heading h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.status,
+.meta,
+.copy {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.status,
+.meta {
+  color: var(--muted);
+}
+
+.copy {
+  color: var(--text);
+}
+
+.where {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.where > summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 14px 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.where > .copy {
+  padding: 0 16px 16px;
+}
+
+.section {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.section > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 48px;
+  padding: 14px 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.section > summary span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.content {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  min-height: 44px;
+  padding-block: 6px;
+}
+
+.row label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.row label strong {
+  font-weight: 600;
+}
+
+.row label span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.toggle {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 12px;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.toggle:disabled,
+.linkButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+
+.field input,
+.field select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface, var(--bg));
+  color: var(--text);
+  font: inherit;
+}
+
+.items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+}
+
+.item + .item {
+  border-block-start: 1px solid var(--border);
+}
+
+.item > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.item strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.item .meta {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.linkButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.danger {
+  color: var(--danger, #a0322b);
+}
+
+.notice {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.eraseRow {
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.eraseRow p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.section > summary:focus-visible,
+.where > summary:focus-visible,
+.linkButton:focus-visible,
+.toggle:focus-visible,
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 3px;
+}
