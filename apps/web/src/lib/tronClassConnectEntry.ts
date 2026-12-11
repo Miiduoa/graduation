@@ -66,10 +66,12 @@ export function isTronClassConnectSignedIn(input: {
   firebaseError?: boolean;
   firebaseAnonymous?: boolean;
 }): boolean {
+  // The Firebase school-session bridge can outlive the platform session
+  // briefly during explicit logout. Do not let that stale user reopen the entry.
+  if (input.platformPendingLogout) return false;
   const platformSignedIn = Boolean(
     input.platformSession &&
       !input.platformLoading &&
-      !input.platformPendingLogout &&
       !input.platformError,
   );
   const firebaseSignedIn = Boolean(
