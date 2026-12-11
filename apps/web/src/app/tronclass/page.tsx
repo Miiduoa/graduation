@@ -1,4 +1,5 @@
 import { TronClassWorkspace } from '@/features/tronclass/TronClassWorkspace';
+import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { parseTronClassWorkLanding } from '@/lib/tronClassWorkLanding';
 import { parseTronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
@@ -15,7 +16,13 @@ export default async function TronClassPage({ searchParams }: {
     if (typeof value === 'string') search.append(name, value);
     else if (Array.isArray(value)) for (const item of value) search.append(name, item);
   }
-  return <TronClassWorkspace googleManagementEnabled={googleAccountManagementEnabled()}
+  const fromStudentCard = values.from === 'student-card';
+  const { available } = await getTronClassCampusLoginCapability();
+  return <TronClassWorkspace
+    campusLoginAvailable={available}
+    googleManagementEnabled={googleAccountManagementEnabled()}
+    fromStudentCard={fromStudentCard}
     workLanding={parseTronClassWorkLanding(search)}
-    destination={parseTronClassWorkspaceDestination(values)} />;
+    destination={parseTronClassWorkspaceDestination(values)}
+  />;
 }

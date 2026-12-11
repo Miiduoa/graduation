@@ -1,0 +1,427 @@
+import 'server-only';
+import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
+import { NuniError, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import {
+  apiOrigin, fetchJson, HANDLE, nuniEnabled, publicOrigin, type PlatformSession,
+} from '../nuni/server';
+import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
+import { createPuCampusGateway, PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
+import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
+import { createTronClassBindingService, type TronClassBindingService } from './tronClassBinding';
+import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
+import { getFirebaseAdmin } from './firebaseAdmin';
+import { requireRateLimitSalt } from './loginRateLimit';
+
+const ASSERTION_ISSUER = 'https://nuni.tw';
+const ASSERTION_AUDIENCE = 'nuni-platform-campus-login';
+const MAX_ASSERTION_SECONDS = 60;
+const MAX_SESSION_SECONDS = 86_400;
+const MAX_PENDING_SESSION_SECONDS = 180;
+const MAX_FLOW_MS = 60_000;
+const CLEANUP_TIMEOUT_MS = 3_000;
+const DELIVERY_TIMEOUT_MS = 10_000;
+const ACCOUNT_ID = /^pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const RANDOM = /^[A-Za-z0-9_-]{43}$/;
+
+export type TronClassCampusLoginCapability = {
+  available: boolean;
+  schoolId: 'pu';
+  provider: 'tronclass';
+};
+
+export type TronClassCampusSignInInput = {
+  schoolId: 'pu';
+  account: string;
+  password: string;
+  consent: true;
+  mode: 'sign-in' | 'link-existing';
+};
+
+export type TronClassCampusSignInContext = {
+  signal?: AbortSignal;
+  /** Read and verified by the same-origin BFF, never supplied in request JSON. */
+  existingSession?: PlatformSession;
+};
+
+type LmsResult = { status: 'connected'; revision: string } | {
+  status: 'needs-connection';
+  reason: 'TRONCLASS_ACCOUNT_CONFLICT' | 'TRONCLASS_BINDING_CHANGED' | 'TRONCLASS_CONNECTION_UNAVAILABLE';
+};
+
+/** Server-only: the route seals session in the existing HttpOnly platform cookie. */
+export type TronClassCampusSignInResult = {
+  session: PlatformSession;
+  platformAccountId: string;
+  created: boolean;
+  lms: LmsResult;
+};
+
+type Configuration = { privateKey: KeyObject; keyId: string };
+type Transaction = { transactionId: string; nonce: string; expiresAt: number };
+type PlatformPath = 'campus-login/start' | 'campus-login/complete' | 'campus-login/cancel' |
+  'campus-login/deliver' | 'sessions/current' | 'logout';
+type PlatformRequest = (
+  path: PlatformPath,
+  input: Record<string, unknown> | undefined,
+  session: PlatformSession | undefined,
+  signal: AbortSignal,
+) => Promise<unknown>;
+type Binding = Pick<TronClassBindingService, 'getStatus' | 'connect' | 'requireBinding' | 'disconnect'>;
+
+export type TronClassCampusSignInDependencies = {
+  login?: PuCampusGateway['loginTronClass'];
+  request?: PlatformRequest;
+  /** A private authenticated session is handed only to the existing encrypted binding service. */
+  createBinding?: (login: PuCampusGateway['loginTronClass']) => Binding;
+  now?: () => number;
+};
+
+function plainRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null ? value as Record<string, unknown> : null;
+}
+
+function invalidResponse(): never { throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE'); }
+function cancelled(): NuniError { return new NuniError(499, 'CAMPUS_LOGIN_CANCELLED'); }
+
+async function readConfiguration(): Promise<Configuration | null> {
+  if (!nuniEnabled() || process.env.NUNI_CAMPUS_LOGIN_ENABLED !== 'true' ||
+      !isTronClassIntegrationEnabled() || process.env.TRONCLASS_RETENTION_ENABLED !== 'true') return null;
+  try {
+    publicOrigin();
+    apiOrigin();
+    const sessionSecret = process.env.BFF_SESSION_SECRET?.trim();
+    const bindingSecret = (process.env.TRONCLASS_SESSION_SECRET ?? process.env.BFF_SESSION_SECRET)?.trim();
+    const keyId = process.env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID;
+    const pem = process.env.NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY;
+    if (!sessionSecret || sessionSecret.length < 32 || !bindingSecret || bindingSecret.length < 32 ||
+        !keyId || !/^[A-Za-z0-9_-]{1,64}$/.test(keyId) || !pem || pem.length > 8192) return null;
+    const privateKey = createPrivateKey(pem);
+    if (privateKey.type !== 'private' || privateKey.asymmetricKeyType !== 'ed25519') return null;
+    requireRateLimitSalt();
+    // Initialization validates the configured project/credential; rate-limit and
+    // one-time handoff transactions still fail closed on any later store failure.
+    const admin = await getFirebaseAdmin();
+    if (!admin?.db) return null;
+    const [retention, closure, scheduler] = await Promise.all([
+      import('./tronClassRetentionScheduler'), import('./tronClassPlatformClosure'),
+      import('./tronClassPlatformClosureScheduler'),
+    ]);
+    if (!retention.isTronClassRetentionSchedulerReady() || !closure.readTronClassPlatformClosureConfig() ||
+        !scheduler.isTronClassPlatformClosureSchedulerReady()) return null;
+    return { privateKey, keyId };
+  } catch { return null; }
+}
+
+/** Public readiness contains no secrets and performs no school or platform API request. */
+export async function getTronClassCampusLoginCapability(): Promise<TronClassCampusLoginCapability> {
+  return { available: (await readConfiguration()) !== null, schoolId: 'pu', provider: 'tronclass' };
+}
+
+function checkedInput(value: TronClassCampusSignInInput, context: TronClassCampusSignInContext, now: number) {
+  const input = plainRecord(value);
+  if (!input || Object.keys(input).some(key => !['schoolId', 'account', 'password', 'consent', 'mode'].includes(key)) ||
+      input.schoolId !== 'pu' || typeof input.account !== 'string' || input.account.length > 100 ||
+      !canonicalizePuCampusAccount(input.account) || typeof input.password !== 'string' ||
+      !input.password || input.password.length > 1024 || typeof input.mode !== 'string' ||
+      !['sign-in', 'link-existing'].includes(input.mode)) {
+    throw new NuniError(422, 'CAMPUS_LOGIN_INPUT_INVALID');
+  }
+  if (input.consent !== true) throw new NuniError(403, 'CAMPUS_LOGIN_CONSENT_REQUIRED');
+  const existing = context.existingSession;
+  if ((input.mode === 'sign-in' && existing !== undefined) || (input.mode === 'link-existing' &&
+      (!existing || !HANDLE.test(existing.sessionHandle) || !Number.isSafeInteger(existing.expiresAt) ||
+        existing.expiresAt <= now || existing.pendingLogout))) {
+    throw new NuniError(401, 'CAMPUS_LOGIN_REAUTH_REQUIRED');
+  }
+  return { account: input.account.trim().toLowerCase(), password: input.password,
+    mode: input.mode as TronClassCampusSignInInput['mode'] };
+}
+
+function randomToken(value: unknown): value is string {
+  return typeof value === 'string' && RANDOM.test(value) && Buffer.from(value, 'base64url').toString('base64url') === value;
+}
+
+function checkedTransaction(value: unknown, now: number): Transaction {
+  const item = plainRecord(value);
+  if (!item || Object.keys(item).some(key => !['transactionId', 'nonce', 'expiresInSeconds'].includes(key)) ||
+      typeof item.transactionId !== 'string' || !item.transactionId.startsWith('cl_') ||
+      !randomToken(item.transactionId.slice(3)) || !randomToken(item.nonce) ||
+      typeof item.expiresInSeconds !== 'number' || !Number.isSafeInteger(item.expiresInSeconds) ||
+      item.expiresInSeconds <= 0 || item.expiresInSeconds > 300) return invalidResponse();
+  return { transactionId: item.transactionId, nonce: item.nonce, expiresAt: now + item.expiresInSeconds * 1000 };
+}
+
+function checkedSession(value: unknown, now: number) {
+  const item = plainRecord(value);
+  if (!item || Object.keys(item).some(key => !['sessionHandle', 'expiresInSeconds', 'platformAccountId', 'created'].includes(key)) ||
+      typeof item.sessionHandle !== 'string' || !HANDLE.test(item.sessionHandle) ||
+      !randomToken(item.sessionHandle.slice(3)) || typeof item.expiresInSeconds !== 'number' ||
+      !Number.isSafeInteger(item.expiresInSeconds) || item.expiresInSeconds <= 0 || item.expiresInSeconds > MAX_SESSION_SECONDS ||
+      typeof item.platformAccountId !== 'string' || !ACCOUNT_ID.test(item.platformAccountId) ||
+      typeof item.created !== 'boolean') return invalidResponse();
+  return { session: { sessionHandle: item.sessionHandle, expiresAt: now + item.expiresInSeconds * 1000 },
+    platformAccountId: item.platformAccountId, created: item.created, expiresInSeconds: item.expiresInSeconds };
+}
+
+function checkedSchoolSession(session: TronClassSession): TronClassSession {
+  const evidence = plainRecord(session?.identityEvidence);
+  const cookies = plainRecord(session?.cookies);
+  if (!evidence || Object.keys(evidence).some(key => !['schoolId', 'source', 'issuer', 'subject'].includes(key)) ||
+      evidence.schoolId !== 'pu' || evidence.source !== 'authenticated-profile' || evidence.issuer !== TRONCLASS_IDENTITY_ORIGIN ||
+      !Number.isSafeInteger(session?.userId) || session.userId! <= 0 || evidence.subject !== String(session.userId) ||
+      session.role !== '' || !cookies || Object.keys(cookies).filter(key => key.toLowerCase() === 'session').length !== 1 ||
+      typeof cookies.session !== 'string' || cookies.session.length > 32768 || !/^[\x21-\x3a\x3c-\x7e]+$/u.test(cookies.session)) {
+    throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+  }
+  return session;
+}
+
+function assertion(config: Configuration, transaction: Transaction, session: TronClassSession, now: number): string {
+  if (transaction.expiresAt <= now) throw new NuniError(401, 'CAMPUS_LOGIN_REAUTH_REQUIRED');
+  const iat = Math.floor(now / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: config.keyId })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    iss: ASSERTION_ISSUER, aud: ASSERTION_AUDIENCE, sub: session.identityEvidence!.subject,
+    schoolId: 'pu', sourceIssuer: TRONCLASS_IDENTITY_ORIGIN, source: 'authenticated-profile',
+    jti: transaction.transactionId, nonce: transaction.nonce, iat,
+    exp: Math.min(iat + MAX_ASSERTION_SECONDS, Math.floor(transaction.expiresAt / 1000)),
+  })).toString('base64url');
+  const content = `${header}.${claims}`;
+  return `${content}.${sign(null, Buffer.from(content), config.privateKey).toString('base64url')}`;
+}
+
+const defaultRequest: PlatformRequest = (path, input, session, signal) => fetchJson(
+  `${apiOrigin()}/v1/auth/platform/${path}`,
+  { method: input === undefined ? 'GET' : 'POST', headers: {
+    Accept: 'application/json', ...(input === undefined ? {} : { 'Content-Type': 'application/json' }),
+    ...(session ? { Authorization: `Platform ${session.sessionHandle}` } : {}),
+  }, ...(input === undefined ? {} : { body: JSON.stringify(input) }), signal },
+  8192,
+  // Start/complete/cancel are single-use operations. Never retry an unknown result.
+  { retry: false },
+);
+
+/** Credentials remain in this request only. No user/profile, school membership or role document is written. */
+export function createTronClassCampusSignIn(dependencies: TronClassCampusSignInDependencies = {}) {
+  const now = dependencies.now ?? Date.now;
+  const request = dependencies.request ?? defaultRequest;
+  return async (value: TronClassCampusSignInInput, context: TronClassCampusSignInContext = {}): Promise<TronClassCampusSignInResult> => {
+    if (context.signal?.aborted) throw cancelled();
+    const input = checkedInput(value, context, now());
+    const config = await readConfiguration();
+    if (!config) throw new NuniError(503, 'CAMPUS_LOGIN_DISABLED');
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    context.signal?.addEventListener('abort', abort, { once: true });
+    if (context.signal?.aborted) controller.abort();
+    const timer = setTimeout(abort, MAX_FLOW_MS);
+    const signal = controller.signal;
+    const check = () => { if (signal.aborted) throw cancelled(); };
+    const wait = async <T>(work: () => Promise<T>): Promise<T> => {
+      check();
+      let rejectCancellation!: (error: NuniError) => void;
+      const cancellation = new Promise<never>((_, reject) => { rejectCancellation = reject; });
+      const stop = () => rejectCancellation(cancelled());
+      signal.addEventListener('abort', stop, { once: true });
+      try { return await Promise.race([Promise.resolve().then(() => { check(); return work(); }), cancellation]); }
+      finally { signal.removeEventListener('abort', stop); }
+    };
+    const existing = input.mode === 'link-existing' ? context.existingSession : undefined;
+    let transaction: Transaction | undefined;
+    let issued: ReturnType<typeof checkedSession> | undefined;
+    let binding: Binding | undefined;
+    let bound: { ownerKey: string; revision: string } | undefined;
+    let finished = false;
+    let abandoned = false;
+    const cleanupTasks = new Map<string, Promise<void>>();
+    const cleanup = (key: string, path: 'campus-login/cancel' | 'logout', body: Record<string, unknown>, session?: PlatformSession) => {
+      const previous = cleanupTasks.get(key);
+      if (previous) return previous;
+      const cleanupController = new AbortController();
+      const timeout = setTimeout(() => cleanupController.abort(), CLEANUP_TIMEOUT_MS);
+      const operation = Promise.race([
+        Promise.resolve().then(() => request(path, body, session, cleanupController.signal)),
+        new Promise<void>(resolve => cleanupController.signal.addEventListener('abort', () => resolve(), { once: true })),
+      ]).then(() => {}, () => {}).finally(() => clearTimeout(timeout));
+      cleanupTasks.set(key, operation);
+      return operation;
+    };
+    const cancelTransaction = (current: Transaction) => cleanup(current.transactionId, 'campus-login/cancel', {
+      transactionId: current.transactionId, nonce: current.nonce,
+    }, existing);
+    const revokeIssued = (current: ReturnType<typeof checkedSession>) => existing
+      ? Promise.resolve() : cleanup(current.session.sessionHandle, 'logout', {}, current.session);
+    const discardBinding = async (current: { ownerKey: string; revision: string }, service: Binding) => {
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          service.disconnect(current.ownerKey, current.revision).catch(() => {}),
+          new Promise<void>(resolve => { deadline = setTimeout(resolve, CLEANUP_TIMEOUT_MS); }),
+        ]);
+      } finally { clearTimeout(deadline); }
+    };
+    try {
+      let existingAccountId: string | undefined;
+      if (existing) {
+        existingAccountId = parseNuniPrincipal(await wait(() => request('sessions/current', undefined, existing, signal))).platformAccountId;
+        check();
+      }
+      transaction = await wait(async () => {
+        let response: unknown;
+        try { response = await request('campus-login/start', {}, existing, signal); }
+        catch (error) {
+          if (error instanceof NuniError && error.status === 404) throw new NuniError(503, 'CAMPUS_LOGIN_DISABLED');
+          throw error;
+        }
+        const result = checkedTransaction(response, now());
+        if (abandoned || signal.aborted) await cancelTransaction(result);
+        return result;
+      });
+      check();
+      const login = dependencies.login ?? createPuCampusGateway().loginTronClass;
+      let source: TronClassSession;
+      try {
+        source = checkedSchoolSession(await wait(() => login(input.account, input.password, {
+          route: canonicalizePuStudentId(input.account) ? 'student' : 'teacher',
+          requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000, signal,
+        })));
+      } catch (error) {
+        check();
+        if (error instanceof PuCampusError) {
+          if (error.kind === 'credentials') throw new NuniError(401, 'CAMPUS_LOGIN_INVALID_CREDENTIALS');
+          if (error.kind === 'unverified') throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
+          throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+        }
+        if (error instanceof NuniError) throw error;
+        throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+      }
+      check();
+      const currentTransaction = transaction;
+      const proof = assertion(config, currentTransaction, source, now());
+      issued = await wait(async () => {
+        const result = checkedSession(await request('campus-login/complete', {
+          transactionId: currentTransaction.transactionId, nonce: currentTransaction.nonce, assertion: proof,
+        }, existing, signal), now());
+        if (abandoned || signal.aborted) await revokeIssued(result);
+        return result;
+      });
+      check();
+      // An older API may still mint a normal session before browser handoff.
+      // Reject it and clean up the known handle; delivery is the only extension.
+      if (!existing && issued.expiresInSeconds > MAX_PENDING_SESSION_SECONDS) return invalidResponse();
+      if (existing && (issued.session.sessionHandle !== existing.sessionHandle || issued.created ||
+          issued.platformAccountId !== existingAccountId)) return invalidResponse();
+      const principal = parseNuniPrincipal(await wait(() => request('sessions/current', undefined, issued!.session, signal)));
+      check();
+      if (principal.platformAccountId !== issued.platformAccountId) return invalidResponse();
+      const ownerKey = `platform:${principal.platformAccountId}`;
+      // This callback can only reuse the authenticated result for this exact request.
+      // It is not an HTTP import endpoint and never accepts a browser-supplied subject/cookie jar.
+      const verifiedLogin: PuCampusGateway['loginTronClass'] = async (account, _password, options) => {
+        check();
+        if (options?.signal?.aborted || canonicalizePuCampusAccount(account) !== canonicalizePuCampusAccount(input.account)) {
+          throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+        }
+        return source;
+      };
+      binding = (dependencies.createBinding ?? (verified => createTronClassBindingService({ login: verified })))(verifiedLogin);
+      let lms: LmsResult;
+      try {
+        const previous = await wait(() => binding!.getStatus(ownerKey));
+        check();
+        if (previous.account && canonicalizePuCampusAccount(previous.account) !== canonicalizePuCampusAccount(input.account)) {
+          lms = { status: 'needs-connection', reason: 'TRONCLASS_ACCOUNT_CONFLICT' };
+        } else {
+          if (previous.connected) {
+            const current = await wait(() => binding!.requireBinding(ownerKey, previous.revision!));
+            check();
+            if (current.userId !== source.userId) throw new NuniError(409, 'TRONCLASS_ACCOUNT_CONFLICT');
+          }
+          const connected = await wait(() => binding!.connect(ownerKey, {
+            schoolId: 'pu', account: input.account, password: input.password, expectedRevision: previous.revision,
+          }, signal));
+          if (!connected.connected || !connected.revision) throw new NuniError(503, 'TRONCLASS_CONNECTION_UNAVAILABLE');
+          bound = { ownerKey, revision: connected.revision };
+          check();
+          lms = { status: 'connected', revision: connected.revision };
+        }
+      } catch (error) {
+        check();
+        if (error instanceof NuniError && ['SIGN_IN_REQUIRED', 'ACCOUNT_UNAVAILABLE'].includes(error.code)) throw error;
+        const reason = error instanceof NuniError &&
+          (error.code === 'TRONCLASS_ACCOUNT_CONFLICT' || error.code === 'TRONCLASS_BINDING_CHANGED')
+          ? error.code : 'TRONCLASS_CONNECTION_UNAVAILABLE';
+        lms = { status: 'needs-connection', reason };
+      }
+      check();
+      finished = true;
+      return { session: existing ?? issued.session, platformAccountId: issued.platformAccountId, created: issued.created, lms };
+    } catch (error) {
+      abandoned = true;
+      await Promise.allSettled([
+        ...(transaction ? [cancelTransaction(transaction)] : []),
+        ...(issued ? [revokeIssued(issued)] : []),
+        ...(bound && binding ? [discardBinding(bound, binding)] : []),
+      ]);
+      if (signal.aborted) throw cancelled();
+      if (error instanceof NuniError) throw error;
+      throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+    } finally {
+      if (!finished) abandoned = true;
+      clearTimeout(timer);
+      context.signal?.removeEventListener('abort', abort);
+    }
+  };
+}
+
+export const signInWithTronClassCampus = createTronClassCampusSignIn();
+
+/**
+ * Extend the short-lived new session only after the BFF consumes its one-time
+ * handoff and re-verifies the owner. The caller owns logout on any unknown result.
+ * Explicit account linking keeps its existing session and never calls this method.
+ */
+export async function deliverTronClassCampusSession(
+  session: PlatformSession,
+  context: { signal?: AbortSignal } = {},
+): Promise<PlatformSession> {
+  if (context.signal?.aborted) throw cancelled();
+  if (!session || !HANDLE.test(session.sessionHandle) || !randomToken(session.sessionHandle.slice(3)) ||
+      !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now() || session.pendingLogout) {
+    throw new NuniError(401, 'CAMPUS_LOGIN_REAUTH_REQUIRED');
+  }
+  if (!(await readConfiguration())) throw new NuniError(503, 'CAMPUS_LOGIN_DISABLED');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  context.signal?.addEventListener('abort', abort, { once: true });
+  if (context.signal?.aborted) controller.abort();
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, DELIVERY_TIMEOUT_MS);
+  let rejectCancellation!: () => void;
+  const cancellation = new Promise<never>((_, reject) => { rejectCancellation = () => reject(cancelled()); });
+  controller.signal.addEventListener('abort', rejectCancellation, { once: true });
+  try {
+    if (controller.signal.aborted) throw cancelled();
+    const value = await Promise.race([
+      defaultRequest('campus-login/deliver', {}, session, controller.signal), cancellation,
+    ]);
+    if (controller.signal.aborted) throw cancelled();
+    const item = plainRecord(value);
+    if (!item || Object.keys(item).some(key => !['sessionHandle', 'expiresInSeconds'].includes(key)) ||
+        item.sessionHandle !== session.sessionHandle || typeof item.expiresInSeconds !== 'number' ||
+        !Number.isSafeInteger(item.expiresInSeconds) || item.expiresInSeconds <= 0 ||
+        item.expiresInSeconds > MAX_SESSION_SECONDS) return invalidResponse();
+    return { sessionHandle: session.sessionHandle, expiresAt: Date.now() + item.expiresInSeconds * 1000 };
+  } catch (error) {
+    if (context.signal?.aborted) throw cancelled();
+    if (timedOut) throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+    if (error instanceof NuniError) throw error;
+    throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+  } finally {
+    clearTimeout(timeout);
+    controller.signal.removeEventListener('abort', rejectCancellation);
+    context.signal?.removeEventListener('abort', abort);
+  }
+}

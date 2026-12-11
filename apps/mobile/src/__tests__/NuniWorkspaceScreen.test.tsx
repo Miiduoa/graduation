@@ -12,6 +12,14 @@ import { sha256 } from 'js-sha256';
 import { hasAdmittedTronClassSchoolSession, prepareSchoolSessionUser, TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionUser } from '@campus/shared/src/tronClassSchoolSession';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 
+const mockCampusLoginAvailable = jest.fn();
+jest.mock('../services/schoolLoginAvailability', () => ({
+  isCampusAccountLoginAvailable: () => mockCampusLoginAvailable(),
+}));
+const mockSetSelection = jest.fn();
+let mockBrowsingSchool: { selectionReady: boolean; schoolId: string | null; setSelection: typeof mockSetSelection } | null = null;
+jest.mock('../state/school', () => ({ useOptionalSchool: () => mockBrowsingSchool }));
+
 const mockCapability = jest.fn();
 let mockSchool: { user: SchoolSessionUser | null; loading: boolean } = { user: null, loading: false };
 jest.mock('../state/auth', () => ({ useAuth: () => mockSchool }));
@@ -96,6 +104,9 @@ const membership = (state: string) => ({
 });
 beforeEach(() => {
   mockSchool = { user: null, loading: false };
+  mockBrowsingSchool = null;
+  mockSetSelection.mockReset();
+  mockCampusLoginAvailable.mockReset().mockResolvedValue(false);
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   mockCapability.mockReturnValue({ available: true });
   mockClearFoodPending.mockReset().mockResolvedValue(undefined);
@@ -432,7 +443,7 @@ test.each([undefined, 'attendance'] as const)('successful native login returns t
   await waitFor(() => expect(navigation.isReady()).toBe(true));
   const origin = navigation.getCurrentRoute()?.key;
   act(() => navigation.navigate('NuniWorkspace', { returnTo: 'TronClassWorkspace', ...(tab && { tronClassTab: tab }) }));
-  expect(view.getByText('連接靜宜玩課雲')).toBeTruthy();
+  expect(view.getByText('靜宜玩課雲')).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
   mockAuth.signIn.mockImplementationOnce(async () => {
@@ -473,10 +484,10 @@ test('attendance login without an originating route resumes the native workspace
 test('the signed-in courses tab offers the Providence connector only when enabled', async () => {
   mockAuth.session = principal;
   const view = render(<NuniWorkspaceScreen />);
-  expect(view.queryByText('在 nuni 連接靜宜玩課雲')).toBeNull();
+  expect(view.queryByText('開啟靜宜玩課雲')).toBeNull();
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
   view.rerender(<NuniWorkspaceScreen />);
-  expect(view.getByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟靜宜玩課雲' })).toBeTruthy();
   await view.findByText(/目前沒有學校資格紀錄/, { includeHiddenElements: true });
 });
 
@@ -573,8 +584,8 @@ test('logout hides data immediately and retries an unconfirmed server logout', a
   );
   const view = render(<NuniWorkspaceScreen />);
   fireEvent.press(view.getByRole('tab', { name: '帳號' }));
-  await view.findByText('登出 Google 帳號');
-  fireEvent.press(view.getByText('登出 Google 帳號'));
+  await view.findByText('登出帳號');
+  fireEvent.press(view.getByText('登出帳號'));
   expect(view.queryByTestId('course-draft')).toBeNull();
   expect(view.queryByText('我的店家資料')).toBeNull();
   Object.assign(mockAuth, { session: null, pendingLogout: true, error: '無法完成登出' });
@@ -599,8 +610,8 @@ test('logout starts before slow storage cleanup and reports its failure only aft
   });
   const view = render(<NuniWorkspaceScreen />);
   fireEvent.press(view.getByRole('tab', { name: '帳號' }));
-  await view.findByText('登出 Google 帳號');
-  fireEvent.press(view.getByText('登出 Google 帳號'));
+  await view.findByText('登出帳號');
+  fireEvent.press(view.getByText('登出帳號'));
   expect(mockAuth.logout).toHaveBeenCalledTimes(1);
   expect(mockClearFoodPending).toHaveBeenCalledWith(principal.platformAccountId);
   expect(view.queryByTestId('course-draft')).toBeNull();
@@ -636,8 +647,8 @@ test.each([
     );
     const view = render(<NuniWorkspaceScreen />);
     fireEvent.press(view.getByRole('tab', { name: '帳號' }));
-    await view.findByText('登出 Google 帳號');
-    fireEvent.press(view.getByText('登出 Google 帳號'));
+    await view.findByText('登出帳號');
+    fireEvent.press(view.getByText('登出帳號'));
     mockAuth.session = newSession;
     view.rerender(<NuniWorkspaceScreen />);
     expect(view.getByTestId('course-draft').props.value).toBe('');
@@ -851,11 +862,11 @@ test('explicit logout drops same-account drafts before that account signs in aga
   const view = render(<NuniWorkspaceScreen />);
   fireEvent.changeText(view.getByTestId('course-draft'), '登出前的草稿');
   fireEvent.press(view.getByRole('tab', { name: '帳號' }));
-  await view.findByText('登出 Google 帳號');
+  await view.findByText('登出帳號');
   mockAuth.logout.mockImplementation(async () => {
     Object.assign(mockAuth, { session: null, loading: false });
   });
-  await act(async () => fireEvent.press(view.getByText('登出 Google 帳號')));
+  await act(async () => fireEvent.press(view.getByText('登出帳號')));
   mockAuth.session = { ...principal, context: 'same-account-new-login' };
   view.rerender(<NuniWorkspaceScreen />);
   expect(view.getByTestId('course-draft').props.value).toBe('');
@@ -1045,4 +1056,43 @@ test.each(['admitted', 'account-only'])('does not send a second PU verification 
   fireEvent.changeText(view.getByLabelText('學校配發信箱'), 'student@other.edu.tw');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '申請其他學校資格' })));
   expect(mockAuth.request).toHaveBeenCalledWith('memberships', principal.context, { claimedEmail: 'student@other.edu.tw' });
+});
+
+test.each([null, 'pu'])('uses primary TronClass login from workspace with selected campus %p', async schoolId => {
+  mockBrowsingSchool = { selectionReady: true, schoolId, setSelection: mockSetSelection };
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockCampusLoginAvailable.mockResolvedValue(true);
+  mockAuth.signIn.mockResolvedValue('signed-in');
+  const view = render(<NuniWorkspaceScreen />);
+  const submit = await view.findByRole('button', { name: '使用 TronClass 登入' });
+  expect(submit).toBeDisabled();
+  const checkbox = view.getByRole('checkbox');
+  fireEvent.changeText(view.getByLabelText('TronClass 帳號'), 'student-fixture');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'fixture-password');
+  fireEvent.press(checkbox);
+  fireEvent.changeText(view.getByLabelText('TronClass 帳號'), 'corrected-account');
+  expect(submit).toBeDisabled();
+  fireEvent.press(checkbox);
+  await act(async () => fireEvent.press(submit));
+  expect(mockAuth.signIn).toHaveBeenCalledWith({ account: 'corrected-account', password: 'fixture-password', consent: true });
+  if (schoolId) expect(mockSetSelection).not.toHaveBeenCalled();
+  else expect(mockSetSelection).toHaveBeenCalledWith({ schoolId: 'pu', code: 'PU' });
+});
+
+test('retains a newly selected campus if it changes during primary sign-in', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockCampusLoginAvailable.mockResolvedValue(true);
+  mockBrowsingSchool = { selectionReady: true, schoolId: null, setSelection: mockSetSelection };
+  let finish!: () => void;
+  mockAuth.signIn.mockReturnValue(new Promise<string>(resolve => { finish = () => resolve('signed-in'); }));
+  const view = render(<NuniWorkspaceScreen />);
+  const submit = await view.findByRole('button', { name: '使用 TronClass 登入' });
+  fireEvent.changeText(view.getByLabelText('TronClass 帳號'), 'student-fixture');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'fixture-password');
+  fireEvent.press(view.getByRole('checkbox'));
+  fireEvent.press(submit);
+  mockBrowsingSchool = { ...mockBrowsingSchool, schoolId: 'nthu' };
+  view.rerender(<NuniWorkspaceScreen />);
+  await act(async () => finish());
+  expect(mockSetSelection).not.toHaveBeenCalled();
 });

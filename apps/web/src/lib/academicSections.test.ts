@@ -22,7 +22,7 @@ it('keeps a stable academic secondary-nav vocabulary', () => {
     '校方課程',
     '校方作業與教材',
   ]);
-  expect(TRONCLASS_SECTION).toEqual({ path: '/tronclass', label: '連接 TronClass' });
+  expect(TRONCLASS_SECTION).toEqual({ path: '/tronclass', label: '玩課雲課程' });
 });
 
 it('derives student section labels and order from shared academicSections', () => {

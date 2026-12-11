@@ -75,6 +75,20 @@ afterEach(() => {
 });
 
 describe('Google link status confirmation', () => {
+  it('labels a verified campus login method without claiming student or teacher identity', async () => {
+    mocks.fetch.mockResolvedValue(
+      response(available({ currentMethod: 'tronclass', methods: ['tronclass'] })),
+    );
+    render(<GoogleLinkEntry result="" />);
+    expect(await screen.findByText('目前使用 靜宜校園帳號 登入。')).toBeTruthy();
+    expect(screen.getByRole('list', { name: '已連結的登入方式' }).textContent).toContain(
+      '靜宜校園帳號 已連結',
+    );
+    expect(screen.getByRole('checkbox', { name: consentLabel })).toBeTruthy();
+    expect(screen.queryByText('學生認證成功')).toBeNull();
+    expect(screen.queryByText('教師認證成功')).toBeNull();
+  });
+
   it('uses a session-bound read before offering a newly confirmed link, even with a forged success URL', async () => {
     const pending = deferred<Response>();
     mocks.fetch.mockReturnValue(pending.promise);
@@ -386,4 +400,18 @@ describe('Google link scope and consent lifetime', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
     vi.useRealTimers();
   });
+});
+
+it('lets an existing Google user add TronClass to the verified account', async () => {
+  mocks.fetch.mockResolvedValue(response(linked({ currentMethod: 'google', methods: ['google'] })));
+  render(<GoogleLinkEntry result="" campusLoginAvailable />);
+  const link = await screen.findByRole('link', { name: '連結 TronClass 到目前帳號' });
+  expect(link.getAttribute('href')).toBe('/auth/platform/campus?mode=link-existing&returnUrl=%2Fclassroom%2Faccount');
+});
+
+it('omits the add-TronClass action when the verified account already has the method', async () => {
+  mocks.fetch.mockResolvedValue(response(linked({ currentMethod: 'google', methods: ['google', 'tronclass'] })));
+  render(<GoogleLinkEntry result="" campusLoginAvailable />);
+  await screen.findByRole('list', { name: '已連結的登入方式' });
+  expect(screen.queryByRole('link', { name: '連結 TronClass 到目前帳號' })).toBeNull();
 });
