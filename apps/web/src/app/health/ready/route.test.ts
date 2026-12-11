@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 import primaryArtifact from '@/lib/nuni/assistantV2/toolRetrievalModel.json';
 import refinementArtifact from '@/lib/nuni/assistantV2/toolRetrievalRefinementModel.json';
+import routerArtifact from '@/lib/nuni/assistantV2/toolRouterModel.json';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -18,6 +19,9 @@ describe('web readiness', () => {
       featureVersion: primaryArtifact.featureVersion,
       primaryModelId: primaryArtifact.modelId,
       refinementModelId: refinementArtifact.modelId,
+      routerModelId: routerArtifact.modelId,
+      routerSchemaVersion: routerArtifact.schemaVersion,
+      routerFeatureVersion: routerArtifact.featureVersion,
     });
   });
 
