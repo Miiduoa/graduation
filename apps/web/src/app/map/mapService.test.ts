@@ -359,7 +359,7 @@ it('reads only the authenticated accounts school favorites and validates their i
   });
 });
 
-it.each(['', ' ', ' pu', 'pu ', '\\tpu', 'pu\\u3000', '.', '..', 'pu/other'])(
+it.each(['', ' ', ' pu', 'pu ', '\tpu', 'pu\u3000', '.', '..', 'pu/other'])(
   'rejects noncanonical school scope %j before reading or writing', async (schoolId) => {
     await expect(loadMapLocations(schoolId)).rejects.toThrow('Map source unavailable');
     await expect(loadMapFavorites('alice', schoolId)).rejects.toThrow('Invalid school');
