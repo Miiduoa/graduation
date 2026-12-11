@@ -29,6 +29,7 @@ export type TronClassPublicSubmitInput = OperationInput & {
 };
 export type TronClassPublicSubmissionResult = TronClassSubmissionResult | TronClassAcknowledgedReadbackResult;
 export type TronClassPublicSubmissionService = {
+  recoverOperationId(ownerKey: string, scope: TronClassHomeworkScope & { revision: string; hint?: string }): Promise<string | null>;
   assertAttachmentWritesEnabled(): void;
   prepare(ownerKey: string, scope: TronClassHomeworkScope & { revision?: string }, signal?: AbortSignal, snapshot?: TronClassSubmissionBinding): Promise<TronClassPreparedSubmission>;
   upload(ownerKey: string, input: TronClassPublicUploadInput, signal?: AbortSignal): Promise<TronClassUploadedAttachment>;
@@ -44,6 +45,8 @@ export type TronClassPublicSubmissionDependencies = {
   legacyReconcile(ownerKey: string, input: { operationId: string; revision: string }, snapshot?: TronClassSubmissionBinding): Promise<TronClassSubmissionResult>;
   /** Explicit server-owned tenant evidence; neither an HTTP field nor an environment toggle. */
   contractVerified?: boolean;
+  /** Production PU release is course-scoped and covers only a new, personal, text-only submission. */
+  firstTextRelease?: (courseId: number) => Promise<boolean>;
   enabled?: () => boolean;
   authorization?: TronClassControlledSubmissionDependencies['authorize'];
   /** Independently verified attachment destination policy; not needed for text-only writes. */
@@ -96,26 +99,32 @@ function assignmentShape(assignment: TronClassAssignment) {
 
 /**
  * Public DTO adapter for the existing v2 journal/candidates. The production
- * factory supplies the PU read-only authorization reader but no verified CSRF,
- * final-acknowledgment contract or storage policy; contractVerified stays false.
- * A runtime flag alone cannot enable this path.
+ * factory uses a course-scoped release plus current school authorization for text writes.
  * No v2 upload/final call ever passes through the legacy v1 writer or receipt parser.
  */
 export function createTronClassPublicSubmissionService(dependencies: TronClassPublicSubmissionDependencies): TronClassPublicSubmissionService {
   const { db, bindings, readonlyPrepare, legacyReconcile, now = Date.now } = dependencies;
-  const authorization = dependencies.authorization;
-  const resolveStorageTarget = dependencies.resolveStorageTarget;
+  const release = dependencies.firstTextRelease;
+  const schoolAuthorization = dependencies.authorization;
+  const authorization: typeof schoolAuthorization = release && schoolAuthorization
+    ? async (...args) => {
+      if (!await release(args[1].courseId)) fail(503, 'TRONCLASS_COURSE_WRITE_NOT_RELEASED');
+      const checked = await schoolAuthorization(...args);
+      if (!await release(args[1].courseId)) fail(503, 'TRONCLASS_COURSE_WRITE_NOT_RELEASED');
+      return checked;
+    } : schoolAuthorization;
+  const resolveStorageTarget = release ? undefined : dependencies.resolveStorageTarget;
   const attachmentsConfigured = typeof resolveStorageTarget === 'function';
-  const contractVerified = dependencies.contractVerified === true;
+  const hasContractCheck = dependencies.contractVerified === true || typeof release === 'function';
   const runtimeEnabled = dependencies.enabled ?? (() => false);
   const readHistory = dependencies.readHistory ?? createTronClassRawSubmissionHistoryReader({ bindings, now });
   const journal = createTronClassControlledJournal({ db, bindings, now });
   const reconcile = createTronClassOperationReconciler({ db, bindings, legacyReconcile, readHistory, now });
-  const enabled = () => runtimeEnabled() === true && contractVerified &&
+  const enabled = () => runtimeEnabled() === true && hasContractCheck &&
     typeof authorization === 'function';
   const guardWrites = () => {
     if (runtimeEnabled() !== true) fail(503, 'TRONCLASS_WRITES_DISABLED');
-    if (!contractVerified || typeof authorization !== 'function') unavailable();
+    if (!hasContractCheck || typeof authorization !== 'function') unavailable();
   };
   const guardAttachmentWrites = () => {
     guardWrites();
@@ -164,12 +173,14 @@ export function createTronClassPublicSubmissionService(dependencies: TronClassPu
     if (tronClassFinalCandidateDigest(payload) !== attempt.payloadDigest) conflict();
   }
   return {
+    recoverOperationId: journal.recoverOperationId,
     async cancelPreparation(ownerKey, input) {
       operation(ownerKey, input);
       if (Object.keys(input).some(key => !['courseId', 'homeworkId', 'revision', 'operationId'].includes(key))) invalid();
       // Stopping an unclaimed preparation remains available when writes are off.
       // The journal transaction, never a client phase or absent response, decides.
-      return journal.cancelPreparation(ownerKey, input, enabled);
+      const canCreate = !release || (enabled() && await release(input.courseId));
+      return journal.cancelPreparation(ownerKey, input, () => canCreate && enabled());
     },
     async prepare(ownerKey, input, signal, snapshot) {
       return withTronClassPreparationRead(signal, async read => {
@@ -194,7 +205,17 @@ export function createTronClassPublicSubmissionService(dependencies: TronClassPu
           ...(base.availability === undefined ? {} : { availability: base.availability }),
         };
         if (preparation.blockedReason) return preparation;
-        const granted: TronClassCandidateAuthorization = structuredClone(await read.wait(() => authorization!(ownerKey, scope, read.signal, pinned)));
+        let granted: TronClassCandidateAuthorization;
+        try {
+          granted = structuredClone(await read.wait(() => authorization!(ownerKey, scope, read.signal, pinned)));
+        } catch (error) {
+          if (!(error instanceof NuniError) || !['TRONCLASS_COURSE_WRITE_NOT_RELEASED', 'TRONCLASS_SUBMISSION_BLOCKED',
+            'TRONCLASS_SUBMISSION_UNAVAILABLE'].includes(error.code)) throw error;
+          await read.wait(() => current(ownerKey, base.revision, binding.userId, read, pinned));
+          return { ...preparation, canSubmit: false, blockedReason: error.code === 'TRONCLASS_COURSE_WRITE_NOT_RELEASED'
+            ? '這門課目前尚未開放站內繳交，請到玩課雲繳交。'
+            : '這份作業目前需到玩課雲繳交。' };
+        }
         await read.wait(() => current(ownerKey, base.revision, binding.userId, read, pinned));
         if (!granted?.binding || granted.binding.revision !== base.revision || granted.binding.userId !== binding.userId ||
           granted.binding.schoolId !== binding.schoolId) fail(409, 'TRONCLASS_BINDING_CHANGED');
@@ -284,7 +305,7 @@ export function createTronClassPublicSubmissionService(dependencies: TronClassPu
         // process restarts. Never retry dispatch or release its lock here.
         if (!(error instanceof NuniError) || ![
           'TRONCLASS_CANDIDATE_TIMEOUT', 'TRONCLASS_CANDIDATE_UNCONFIRMED', 'TRONCLASS_CANDIDATE_ALREADY_DISPATCHED',
-          'TRONCLASS_CANDIDATE_DISABLED', 'TRONCLASS_CANDIDATE_CSRF_UNVERIFIED', 'TRONCLASS_SUBMISSION_BLOCKED',
+          'TRONCLASS_CANDIDATE_DISABLED', 'TRONCLASS_CANDIDATE_CSRF_UNVERIFIED', 'TRONCLASS_SUBMISSION_BLOCKED', 'TRONCLASS_COURSE_WRITE_NOT_RELEASED',
         ].includes(error.code)) throw error;
         const attempt = await journal.readAttempt(ownerKey, input.operationId, input.revision);
         if (!attempt) throw error;

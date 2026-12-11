@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CampusIcon } from './CampusIcon';
+import { NuniDesignIcon } from './NuniDesignIcon';
 import styles from './VoiceDictationButton.module.css';
 
 interface SpeechResult {
@@ -73,9 +74,11 @@ function releaseRecognition(recognition: SpeechRecognizer, abort = true) {
 export function VoiceDictationButton({
   onTranscript,
   disabled = false,
+  designIcon = false,
 }: {
   onTranscript: (text: string) => void;
   disabled?: boolean;
+  designIcon?: boolean;
 }) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
@@ -228,7 +231,7 @@ export function VoiceDictationButton({
         title={!supported ? '瀏覽器尚不支援；可使用手機鍵盤的語音輸入' : '語音轉文字，不會自動送出'}
         onClick={toggle}
       >
-        <CampusIcon name="microphone" size={19} />
+        {designIcon ? <NuniDesignIcon name="microphone" /> : <CampusIcon name="microphone" size={19} />}
         <span>{listening ? '停止' : '語音'}</span>
       </button>
       {listening && (

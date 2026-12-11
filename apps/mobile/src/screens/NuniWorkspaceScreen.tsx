@@ -45,6 +45,7 @@ import { NuniCourses } from './nuni/NuniCourses';
 import { NuniMerchant } from './nuni/NuniMerchant';
 import { NuniFood } from './nuni/NuniFood';
 import { safeNavigate } from '../utils/safeNavigate';
+import { tronClassWorkspaceReturnPath } from '../utils/tronClassWorkspaceEntry';
 
 type Tab = 'courses' | 'food' | 'merchant' | 'account';
 
@@ -516,6 +517,7 @@ export function NuniWorkspaceScreen({
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
   const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
+  const tronClassAttendanceEntry = tronClassEntry && target?.tronClassTab === 'attendance';
   const selectedSchool = useOptionalSchool();
   const latestSelection = useRef(selectedSchool);
   useLayoutEffect(() => { latestSelection.current = selectedSchool; }, [selectedSchool]);
@@ -558,13 +560,13 @@ export function NuniWorkspaceScreen({
       if (routes[index - 1]?.name === 'TronClassWorkspace') {
         navigation.goBack();
       } else {
-        navigation.dispatch(CommonActions.setParams({ returnTo: undefined }));
-        safeNavigate(navigation, 'TronClassWorkspace');
+        navigation.dispatch(CommonActions.setParams({ returnTo: undefined, tronClassTab: undefined }));
+        safeNavigate(navigation, 'TronClassWorkspace', tronClassAttendanceEntry ? { tab: 'attendance' } : undefined);
       }
     };
     if (navigation.isFocused()) resume();
     else return navigation.addListener('focus', resume);
-  }, [navigation, resumeTronClass]);
+  }, [navigation, resumeTronClass, tronClassAttendanceEntry]);
   const active = useRef<{ epoch: number; id: number } | null>(null);
   const nextOperation = useRef(0);
   const mounted = useRef(true);
@@ -640,7 +642,7 @@ export function NuniWorkspaceScreen({
   const accountEntry = target?.tab === 'account';
   const openWeb = () => {
     const path = tronClassEntry
-      ? '/classroom/login?returnUrl=%2Ftronclass'
+      ? `/classroom/login?returnUrl=${encodeURIComponent(tronClassWorkspaceReturnPath(tronClassAttendanceEntry ? 'attendance' : undefined))}`
       : merchantEntry
         ? '/merchant'
         : target?.tab === 'courses'

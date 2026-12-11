@@ -1,5 +1,8 @@
 'use client';
 
+import { AccountConsent } from '@/components/legal/AccountConsent';
+import { readLoginIssue, type LoginIssue } from '@/lib/loginIssue';
+
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
@@ -123,7 +126,7 @@ function LoginForm({
 }: {
   destination: string;
   reconnect: boolean;
-  issue: boolean;
+  issue?: LoginIssue;
 }) {
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
@@ -140,6 +143,7 @@ function LoginForm({
   const options = useSignInOptions(selectedSchoolId, schoolDirectoryReady, 'school');
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
+  const [consented, setConsented] = useState(false);
   const busyRef = useRef<'school' | 'platform' | null>(null);
   const returning = useRef(false);
   const request = useRef<AbortController | null>(null);
@@ -248,7 +252,7 @@ function LoginForm({
   }, [hasSchoolIdentity, schoolLoading, destination, reconnect, continueSchoolSession]);
   async function login(event: FormEvent) {
     event.preventDefault();
-    if (!acceptsAccount) return;
+    if (!acceptsAccount || !consented) return;
     await runSchoolLogin(studentId.trim().toUpperCase(), password);
   }
   async function runSchoolLogin(account: string, secret: string, targetSchoolId = selectedSchoolId) {
@@ -443,6 +447,7 @@ function LoginForm({
           autoComplete="current-password"
           disabled={locked || !acceptsAccount}
         />
+        <AccountConsent disabled={locked} onChange={setConsented} />
         {busy && (
           <p role="status" className={loginStyles.progress}>
             {puStudentPaused ? '正在驗證教師帳號…' : '正在驗證帳號與建立校務資料連線…'}
@@ -458,7 +463,7 @@ function LoginForm({
           type="submit"
           fullWidth
           loading={busy}
-          disabled={locked || !acceptsAccount || !studentId.trim() || !password}
+          disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
         >
           {schoolLoading
             ? '正在確認學校帳號…'
@@ -658,7 +663,7 @@ function LoginRoute() {
       key={`${destination}:${reconnect}`}
       destination={destination}
       reconnect={reconnect}
-      issue={params.has('issue')}
+      issue={readLoginIssue(params)}
     />
   );
 }

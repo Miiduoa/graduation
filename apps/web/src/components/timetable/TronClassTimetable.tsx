@@ -63,7 +63,7 @@ export function TronClassCourseList({ accountId, context, revision }: { accountI
   </section>;
 }
 
-export function TronClassTimetable() {
+export function TronClassTimetable({ connectWhenDisconnected = true }: { connectWhenDisconnected?: boolean } = {}) {
   const enabled = useTronClassConnectEnabled();
   const nuni = useOptionalNuniSession();
   const school = useOptionalSelectedSchool();
@@ -80,6 +80,7 @@ export function TronClassTimetable() {
       accountId={session.accountId} context={session.context} revision={view.connection.revision} />;
   }
   if (view.phase === 'disconnected') {
+    if (!connectWhenDisconnected) return null;
     return <Link className="btn" href="/tronclass?campus=pu">{view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}</Link>;
   }
   if (view.phase === 'error') {

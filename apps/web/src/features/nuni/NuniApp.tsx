@@ -26,10 +26,14 @@ import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
 import { NuniSignIn } from '@/components/NuniSignIn';
+import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
+import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { CampusIcon } from '@/components/CampusIcon';
+import studyStyles from './StudyWorkspace.module.css';
 import { useMinuteClock } from '@/lib/useMinuteClock';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -44,7 +48,7 @@ import { LoginLink } from '@/components/LoginLink';
 import { StatusView } from '@/components/ui/StatusView';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { CourseAssignments } from './CourseAssignments';
-import { WorkspaceList } from './WorkspaceList';
+import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { courseRoleLabels } from './courseTasks';
 import { CourseMaterials } from './CourseMaterials';
 import { MaterialBookmarks } from './MaterialBookmarks';
@@ -124,7 +128,7 @@ function Login() {
   const query = params.toString();
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
   return (
-    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={params.has('issue')} />
+    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={readLoginIssue(params)} />
   );
 }
 
@@ -651,6 +655,38 @@ function AccountMembershipEntry({
   ) : null;
 }
 
+function TronClassEntry({ context }: { context: string }) {
+  const [mode, setMode] = useState<'hidden' | 'connect' | 'open'>('hidden');
+  useEffect(() => {
+    const controller = new AbortController();
+    void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
+      (connection) => {
+        if (controller.signal.aborted) return;
+        setMode(connection.connected && connection.revision ? 'open' : 'connect');
+      },
+      (reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setMode(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'
+          ? 'hidden' : 'connect');
+      },
+    );
+    return () => controller.abort();
+  }, [context]);
+
+  if (mode === 'hidden') return null;
+  return (
+    <section className={studyStyles.sidePanel}>
+      <div className={studyStyles.sideTitle}>
+        <CampusIcon name="course" size={20} />
+        <h2>連接靜宜大學的玩課雲課程</h2>
+      </div>
+      <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass">
+        {mode === 'open' ? '玩課雲課程' : '連接靜宜玩課雲'} <span aria-hidden="true">→</span>
+      </Link>
+    </section>
+  );
+}
+
 function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const pathname = usePathname() || '/';
   const campusSearch = useCampusNavigationSearch(useSearchParams());
@@ -699,9 +735,15 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      <WorkspaceList
+      <UnifiedWorkspaceList
         key={session.context}
-        sidebarFooter={<TronClassTimetable />}
+        session={session}
+        paused={loading || !!error || pendingLogout}
+        refreshSession={refresh}
+        sidebarFooter={<>
+          <TronClassTimetable connectWhenDisconnected={false} />
+          <TronClassEntry key={session.context} context={session.context} />
+        </>}
       />
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;

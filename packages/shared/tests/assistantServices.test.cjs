@@ -130,6 +130,22 @@ describe('assistant service destinations', () => {
     }
   });
 
+  test('opens explicit school attendance without selecting a course or changing generic nuni attendance', () => {
+    for (const audience of [undefined, 'school', 'platform']) {
+      assert.equal(assistantServiceHref({ id: 'tronclass-attendance', href: 'https://untrusted.test/check-in',
+        courseId: 'someone-else-course', studentId: 'someone-else', revision: 'untrusted' }, 'pu', audience),
+      '/tronclass?tab=attendance&schoolId=pu');
+      assert.equal(assistantServiceHref('attendance', 'pu', audience), '/classroom?schoolId=pu');
+      assert.equal(assistantServiceHref('tronclass', 'pu', audience), '/tronclass?schoolId=pu');
+    }
+    for (const request of ['開啟點名', '開啟出席紀錄', 'open attendance']) {
+      assert.equal(resolveAssistantServiceIntent(request)?.service.id, 'attendance', request);
+    }
+    for (const request of ['幫我完成 TronClass 簽到', '幫我點名', '自動幫我簽到', '開啟 TronClass 點名並幫我簽到']) {
+      assert.equal(resolveAssistantServiceIntent(request), null, request);
+    }
+  });
+
   test('opens the public career directory with its exact Web and registered native destinations', () => {
     const service = getAssistantService('career');
     assert.equal(service.access, 'public');
@@ -335,6 +351,10 @@ describe('assistant service command routing', () => {
     ['打開首頁', 'today'],
     ['打開我的帳號', 'account'],
     ['打開連接 TronClass', 'tronclass'],
+    ['開啟 TronClass 點名', 'tronclass-attendance'],
+    ['請幫我打開玩課雲簽到', 'tronclass-attendance'],
+    ['開啟 ＷＯＷ Ｃｌａｓｓ 點名頁面', 'tronclass-attendance'],
+    ['open tronclass attendance', 'tronclass-attendance'],
     ['打開TronClass', 'school-courses'],
     ['打開ＷＯＷ Ｃｌａｓｓ', 'school-courses'],
     ['打開玩課雲課程', 'tronclass'],

@@ -60,9 +60,10 @@ function config(overrides, skipPlugins) {
 }
 
 test('an explicit TronClass env opt-in still opens the student workspace', () => {
-  const app = config({ EXPO_PUBLIC_TRONCLASS_DATA_ENABLED: 'true' });
-  assert.equal(app.extra.tronClassDataEnabled, true);
-  assert.equal(app.extra.tronClassWorkspaceEnabled, true);
+  const data = config({ EXPO_PUBLIC_TRONCLASS_DATA_ENABLED: 'true' });
+  assert.equal(data.extra.tronClassDataEnabled, true);
+  const workspace = config({ EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED: 'true' });
+  assert.equal(workspace.extra.tronClassWorkspaceEnabled, true);
 });
 
 test('production resolves with public service configuration and no school account dependency', () => {

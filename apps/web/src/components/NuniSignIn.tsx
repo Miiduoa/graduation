@@ -7,7 +7,9 @@ import { platformDestination } from '@/lib/accountDestination';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { getLoginIssueCopy, type LoginIssue } from '@/lib/loginIssue';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { AccountConsent } from '@/components/legal/AccountConsent';
 import { Button } from '@/components/ui/Button';
 import { StatusView } from '@/components/ui/StatusView';
 import styles from './NuniSignIn.module.css';
@@ -108,14 +110,14 @@ function CheckGlyph() {
 
 export function NuniSignIn({
   returnUrl,
-  issue = false,
+  issue,
   disabled = false,
   onStart,
   showFacts = true,
   campusLoginAvailable,
 }: {
   returnUrl?: string;
-  issue?: boolean;
+  issue?: LoginIssue;
   disabled?: boolean;
   onStart?: () => boolean;
   /** The login page lists Google and school facts together in one disclosure. */
@@ -132,8 +134,10 @@ export function NuniSignIn({
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
   const [starting, setStarting] = useState(false);
+  const [consented, setConsented] = useState(false);
   const destination = platformDestination(returnUrl);
   const platformReady = !!auth.session && !auth.loading && !auth.pendingLogout && !auth.error;
+  const issueCopy = getLoginIssueCopy(issue);
   const taskUrl = new URL(destination, 'https://campus.local');
   const taskPath = taskUrl.pathname;
   const purpose = signInPurpose(taskPath);
@@ -235,7 +239,7 @@ export function NuniSignIn({
         method="post"
         aria-busy={starting}
         onSubmit={(event) => {
-          if (disabled || submitting.current || onStart?.() === false) {
+          if (!consented || disabled || submitting.current || onStart?.() === false) {
             event.preventDefault();
             return;
           }
@@ -243,7 +247,8 @@ export function NuniSignIn({
           setStarting(true);
         }}
       >
-        <Button variant={campusAvailable ? 'default' : 'primary'} type="submit" fullWidth loading={starting} disabled={disabled}>
+        <AccountConsent disabled={disabled} onChange={setConsented} />
+        <Button variant={campusAvailable ? 'default' : 'primary'} type="submit" fullWidth loading={starting} disabled={disabled || !consented}>
           {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
         </Button>
       </form>
@@ -282,10 +287,16 @@ export function NuniSignIn({
         </h2>
         <p>{purpose}</p>
       </div>
-      {issue && (
-        <p role="alert" className={styles.issue}>
-          這次登入沒有完成，請重新登入。
-        </p>
+      {issueCopy && (
+        <div role="alert" className={styles.issue}>
+          <p>{issueCopy.title}</p>
+          <p>
+            {platformReady
+              ? '你可以直接選擇「繼續使用」；若要改用另一個帳號，請先「登出並切換帳號」。'
+              : issueCopy.recovery}
+          </p>
+          {!platformReady && <Link href="/search">先瀏覽公開資訊</Link>}
+        </div>
       )}
       <fieldset className={styles.slot} disabled={disabled}>
         {campusAvailable && !starting && (

@@ -24,6 +24,8 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   // ── Today tab ──────────────────────────────────────────
   TodayHome: 'Today',
   AIChat: '助理',
+  AssistantAwareness: '助理',
+  AssistantMemory: '助理',
   NuniTimetableAssistant: '我的',
   公告總覽: 'Today',
   公告詳情: 'Today',

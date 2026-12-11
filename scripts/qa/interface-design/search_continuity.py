@@ -80,7 +80,7 @@ async def check_directory_submit(page, config, report, capture):
         if destination == '生活':
             await page.get_by_role('button', name='查看生活服務', exact=True).click()
         else:
-            await page.get_by_role('navigation', name='主要導覽', exact=True).get_by_role('link', name=destination, exact=True).click()
+            await page.get_by_role('button', name='查看交流服務', exact=True).click()
         form = page.get_by_role('search', name=name, exact=True)
         field = form.get_by_role('searchbox', name='快速找服務', exact=True)
         results = page.locator('[id="' + await field.get_attribute('aria-controls') + '"]')

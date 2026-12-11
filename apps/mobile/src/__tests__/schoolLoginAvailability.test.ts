@@ -160,8 +160,10 @@ test('the nuni student workspace follows sign-in-options even when school SSO st
   try {
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
     await expect(loadTronClassWorkspaceCapability()).resolves.toBe(true);
-    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
     expect(isTronClassDataFetchEnabled()).toBe(false);
+    Object.assign(Constants.expoConfig!.extra!, { tronClassWorkspaceEnabled: true });
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
     expect(request).toHaveBeenCalledWith(
       'https://nuni.tw/api/nuni/sign-in-options?scope=school&schoolId=pu',
       expect.objectContaining({ credentials: 'omit', redirect: 'error' }),

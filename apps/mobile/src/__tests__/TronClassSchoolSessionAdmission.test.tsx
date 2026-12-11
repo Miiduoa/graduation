@@ -101,7 +101,7 @@ function View() {
 beforeEach(() => {
   mockAccount = 'pa_a'; mockCurrentUser = null; renders.length = 0; reads.length = 0;
   resetSchoolLoginProviderCache();
-  setTronClassWorkspaceServerEnabled(null);
+  setTronClassWorkspaceServerEnabled(true);
   Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockProfile.mockReset().mockImplementation(async (ref: { path: string }) => ({
     exists: () => true,

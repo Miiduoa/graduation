@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEve
 import { useSearchParams } from 'next/navigation';
 import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
+import { ServiceIcon, type ServiceIconName } from './services/ServiceWorkspace';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
@@ -21,7 +22,6 @@ import {
   isDirectlyAvailable,
   readJourneyFilters,
   serviceJourneyGroup,
-  serviceJourneyIcon,
   writeJourneyFilters,
   type JourneyFilters,
   type ServiceJourney,
@@ -49,7 +49,7 @@ function directoryReturnState(state: unknown): DirectoryReturn | null {
   if (!saved || typeof saved !== 'object') return null;
   const value = saved as Partial<DirectoryReturn>;
   return typeof value.token === 'string' &&
-    (value.journey === 'life' || value.journey === 'connect') &&
+    (value.journey === 'life' || value.journey === 'connect' || value.journey === 'all') &&
     typeof value.url === 'string' &&
     typeof value.scope === 'string' &&
     (value.ownerToken === undefined || typeof value.ownerToken === 'string') &&
@@ -114,6 +114,18 @@ function serviceAccessDescription(service: CampusService) {
   return parts.length ? parts.join('，') : undefined;
 }
 
+const DIRECTORY_ICONS: Record<string, ServiceIconName> = {
+  '/food': 'food', '/cafeteria': 'food', '/orders': 'orders', '/library': 'library',
+  '/map': 'map', '/bus': 'bus', '/dormitory': 'repair', '/events': 'calendar',
+  '/leave': 'course', '/teacher': 'course', '/classroom': 'course', '/course': 'course',
+  '/calendar': 'calendar', '/timetable': 'timetable', '/grades': 'course',
+  '/profile': 'profile', '/student-card': 'profile', '/friends': 'people', '/clubs': 'people',
+  '/dms': 'people', '/messages': 'people', '/career': 'course', '/lost-found': 'search',
+};
+function directoryIcon(href: string): ServiceIconName {
+  return DIRECTORY_ICONS[href.split('?')[0]!] ?? 'services';
+}
+
 function ServiceRow({
   service,
   scope,
@@ -153,7 +165,7 @@ function ServiceRow({
         aria-describedby={access ? accessId : undefined}
       >
         <span className={styles.icon} aria-hidden="true">
-          <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
+          <ServiceIcon name={directoryIcon(service.href)} />
         </span>
         <div className={styles.serviceBody}>
           <Heading id={`${id}-name`}>{service.name}</Heading>
@@ -163,7 +175,7 @@ function ServiceRow({
             </small>
           ) : null}
         </div>
-        <CampusIcon name="arrow" size={18} />
+        <ServiceIcon name="arrow" className={styles.serviceArrow} />
         <NavigationLinkFeedback label={service.name} />
       </Link>
       {children.length > 0 && (
@@ -192,7 +204,7 @@ function ServiceRow({
                         {childAccess}
                       </small>
                     ) : null}
-                    <CampusIcon name="arrow" size={16} />
+                    <ServiceIcon name="arrow" className={styles.serviceArrow} />
                     <NavigationLinkFeedback label={child.name} />
                   </Link>
                 </li>
@@ -344,7 +356,7 @@ export function ServiceDirectory({
       serviceHref,
       destination: campusServiceHref(serviceHref, scope).split('#', 1)[0]!,
       returnHref: campusServiceHref(
-        journey === 'life' ? '/life' : '/connect',
+        journey === 'all' ? '/services' : journey === 'life' ? '/life' : '/connect',
         returnParams.toString(),
       ),
     });
@@ -448,7 +460,7 @@ export function ServiceDirectory({
       <div className={styles.finder}>
         <form
           role="search"
-          aria-label={journey === 'life' ? '生活服務搜尋' : '交流服務搜尋'}
+          aria-label={journey === 'all' ? '搜尋全部服務' : journey === 'life' ? '生活服務搜尋' : '交流服務搜尋'}
           onSubmit={(event) => {
             event.preventDefault();
             if (composing.current) return;
@@ -487,7 +499,7 @@ export function ServiceDirectory({
                     updateFilters({ ...filters, query: '' });
                   }
                 }}
-                placeholder={journey === 'life' ? '借書、公車、取餐…' : '話題、訊息、好友…'}
+                placeholder={journey === 'all' ? '搜尋服務' : journey === 'life' ? '借書、公車、取餐…' : '話題、訊息、好友…'}
                 autoComplete="off"
                 enterKeyHint="search"
                 maxLength={journey === 'life' ? 80 : 100}
@@ -618,7 +630,7 @@ export function ServiceDirectory({
                 {(filters.group !== 'all' || searching) && (
                   <button type="button" className={styles.recoveryAction} onClick={broadenResults}>
                     {filters.group !== 'all' ? '搜尋所有分類' : '清除關鍵字'}
-                    <CampusIcon name="arrow" size={16} />
+                    <ServiceIcon name="arrow" className={styles.serviceArrow} />
                   </button>
                 )}
                 {filters.publicOnly && (
@@ -628,7 +640,7 @@ export function ServiceDirectory({
                     onClick={() => removeFilter('publicOnly')}
                   >
                     不限登入狀態
-                    <CampusIcon name="arrow" size={16} />
+                    <ServiceIcon name="arrow" className={styles.serviceArrow} />
                   </button>
                 )}
               </div>

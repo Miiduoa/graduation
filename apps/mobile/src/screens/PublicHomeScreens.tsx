@@ -10,6 +10,7 @@ import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoo
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
+import { useI18n } from '../i18n';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { TodayTimetablePanel } from '../components/TodayTimetablePanel';
 import { WorkspaceStart } from '../components/WorkspaceStart';
@@ -300,6 +301,7 @@ type HomeProps<Route extends keyof PreAuthStackParamList> = NativeStackScreenPro
 /** 「今天」：今天的課表、個人行事曆與公開公告活動。 */
 export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome'>) {
   const s = useThemeStyleSheet(createStyles);
+  const { language } = useI18n();
   const { platform, ready: platformReady } = usePlatformReady();
   const { school, selectionReady, hasSchool } = useBrowsingSchool();
   const session = platform.session;
@@ -368,6 +370,7 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
             行事曆與校園消息
           </Text>
           <View style={s.list}>
+            <Row testID="public-today-settings" title={language === 'en' ? 'Appearance and language' : '外觀與語言'} onPress={() => safeNavigate(navigation, 'DeviceSettings')} />
             <Row testID="public-today-calendar" title="個人行事曆" onPress={() => safeNavigate(navigation, 'PersonalCalendar')} />
             <Row
               testID="public-today-announcements"
@@ -439,13 +442,21 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
               />
             ) : null}
             {hasWorkspace ? (
-              <Row
-                testID="public-learn-tronclass"
-                title="在 nuni 連接靜宜玩課雲"
-                detail="使用靜宜 TronClass 帳號登入後查看課程。"
-                divider
-                onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
-              />
+              <>
+                <Row
+                  testID="public-learn-tronclass"
+                  title="在 nuni 連接靜宜玩課雲"
+                  detail="使用靜宜 TronClass 帳號登入後查看課程。"
+                  divider
+                  onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
+                />
+                <Row
+                  testID="public-learn-tronclass-attendance"
+                  title="TronClass 點名"
+                  divider
+                  onPress={() => safeNavigate(navigation, 'TronClassWorkspace', { tab: 'attendance' })}
+                />
+              </>
             ) : null}
           </View>
         </View>

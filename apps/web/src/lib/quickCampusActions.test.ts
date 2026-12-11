@@ -42,7 +42,13 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
   const serviceRoutes = CAMPUS_SERVICES.map(row => row.href);
   const serviceSet = new Set(serviceRoutes);
   const shortcutSet = new Set<string>(
-    CAMPUS_QUICK_DESTINATIONS.map(href => href === '/grades' ? '/grades?tab=semester' : href),
+    CAMPUS_QUICK_DESTINATIONS.map((href) =>
+      href === '/grades'
+        ? '/grades?tab=semester'
+        : href === '/dms' || href === '/messages'
+          ? `${href}?inbox=school`
+          : href,
+    ),
   );
 
   expect(serviceRoutes.length).toBe(serviceSet.size);
@@ -54,15 +60,26 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
   // Explicit service-open requests are covered separately by assistantServices;
   // publishing a directory entry does not authorize a mutation through speech.
   expect(serviceRoutes.filter(href => !shortcutSet.has(href)).sort()).toEqual([
+    '/account-deletion/status',
     '/career',
     '/classroom/material-bookmarks',
+    '/cookies',
+    '/dms?inbox=platform',
     '/leave',
     '/leave/review',
+    '/merchant/apply',
+    '/merchant/workspace',
+    '/messages?inbox=platform',
     '/orders',
+    '/privacy/manage',
+    '/privacy/requests',
     '/school-lms',
+    '/school/admin',
     '/social',
+    '/staff/dorm',
     '/student-card',
     '/tronclass',
+    '/unsubscribe',
   ]);
 });
 
@@ -114,7 +131,7 @@ it.each([
   ['我的課程群組', '/groups'],
   ['我的取餐訂單', '/food'],
   ['校園社群', '/community'],
-  ['查看私訊', '/dms'],
+  ['查看私訊', '/dms?inbox=school'],
   ['學校資格驗證', '/classroom/account'],
   ['刪除帳號', '/account-deletion'],
 ])('matches the existing service directory for %s', (utterance, expected) => {
@@ -253,7 +270,7 @@ it.each([
   ["成績在哪裡查詢？",["/grades?tab=semester"]],
   ["行事曆在哪裡查看？",["/calendar"]],
   ["公告在哪裡看？",["/announcements"]],
-  ["通知在哪裡看？",["/messages"]],
+  ["通知在哪裡看？",["/messages?inbox=school"]],
   ["課表在哪裡看？教室怎麼走？",["/map","/timetable"]],
   ["作業在哪裡交？圖書館在哪裡？",["/map","/classroom"]],
   ["作業在哪一間教室交？",["/map","/classroom"]],
@@ -439,4 +456,12 @@ it.each([
   ["Where are the classrooms, I don't plan to renew my books; show my calendar",["/map","/calendar"]],
 ])('respects library negation, correction and independent service requests: %s', (phrase, expected) => {
   expect(getQuickCampusActions(phrase).map(action => action.href)).toEqual(expected);
+});
+
+it.each(['school', 'platform'] as const)('resolves legacy inbox destinations to the %s account without dropping the shortcut', (audience) => {
+  for (const [phrase, route] of [['查看私訊', '/dms'], ['通知在哪裡看？', '/messages']]) {
+    const actions = getQuickCampusActions(phrase, false, audience);
+    expect(actions.map((action) => action.href)).toContain(`${route}?inbox=${audience}`);
+    expect(actions.find((action) => action.href === `${route}?inbox=${audience}`)?.access).toBe(audience);
+  }
 });

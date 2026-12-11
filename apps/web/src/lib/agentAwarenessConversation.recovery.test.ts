@@ -51,7 +51,27 @@ it.each([
   expect(requests).toEqual(['GET', 'POST', 'GET']);
 });
 
-it.each(['unchanged', 'newer', 'missing-value', 'other-account', 'other-campus', 'read-unavailable'])
+it.each(['unchanged', 'newer', 'missing-value'] as const)
+('keeps the outcome unknown when readback is %s', async failure => {
+  let reads = 0;
+  const requests: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    requests.push(init.method!);
+    if (init.method === 'POST') throw new TypeError('Connection lost after dispatch');
+    if (++reads === 1) return awarenessJson(awarenessSnapshot());
+    return awarenessJson({ ...awarenessSnapshot(),
+      revision: failure === 'unchanged' ? 0 : failure === 'newer' ? 2 : 1,
+      memories: failure === 'missing-value' ? awarenessSnapshot().memories : [],
+    });
+  }));
+  const answer = await answerAgentAwarenessQuestion('清除全部記憶', awarenessAlice, new AbortController().signal);
+  expect(answer).toContain('這次記憶變更的結果尚未確認');
+  expect(answer).not.toContain('已清除');
+  expect(requests).toEqual(['GET', 'POST', 'GET']);
+  expect(Object.keys(localStorage)).toEqual([]);
+});
+
+it.each(['other-account', 'other-campus', 'read-unavailable'] as const)
 ('keeps the outcome unknown when readback is %s', async failure => {
   let reads = 0;
   const requests: string[] = [];
@@ -61,11 +81,8 @@ it.each(['unchanged', 'newer', 'missing-value', 'other-account', 'other-campus',
     if (++reads === 1) return awarenessJson(awarenessSnapshot());
     if (failure === 'read-unavailable') throw new TypeError('Read is still offline');
     const scope = failure === 'other-account' ? awarenessBob
-      : failure === 'other-campus' ? { ...awarenessAlice, schoolId: 'nthu' } : awarenessAlice;
-    return awarenessJson({ ...awarenessSnapshot(scope),
-      revision: failure === 'unchanged' ? 0 : failure === 'newer' ? 2 : 1,
-      memories: failure === 'missing-value' ? awarenessSnapshot().memories : [],
-    });
+      : { ...awarenessAlice, schoolId: 'nthu' };
+    return awarenessJson({ ...awarenessSnapshot(scope), revision: 1, memories: [] });
   }));
   await expect(answerAgentAwarenessQuestion('清除全部記憶', awarenessAlice, new AbortController().signal)).rejects.toBeTruthy();
   expect(requests).toEqual(['GET', 'POST', 'GET']);

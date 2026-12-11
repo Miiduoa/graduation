@@ -55,6 +55,7 @@ const capabilityDescriptions = {
     tools: ['list_courses', 'get_course_work', 'get_due_work', 'get_materials', 'propose_study_plan', 'get_teaching_overview'],
   },
   tronclass: handoff('可開啟玩課雲課程；連接、選課與同步仍在原頁完成。'),
+  'tronclass-attendance': handoff('可開啟 TronClass 點名頁；課程選擇、狀態查詢與簽到仍由本人在原頁完成，本助理不會代查或代送。'),
   'material-bookmarks': handoff('可開啟教材收藏；本助理尚未讀取裝置收藏或代替收藏。'),
   calendar: {
     modes: ['read', 'prepare'],
@@ -171,6 +172,19 @@ const capabilityDescriptions = {
   },
   admin: handoff('可開啟平台管理；本助理不會取得管理權限或代替管理操作。'),
   support: handoff('可開啟使用說明與支援；本助理不會代送聯絡訊息。'),
+  'school-notifications': handoff('可開啟校內通知；正式服務尚未接入本助理的通知查詢。'),
+  'school-messages': handoff('可開啟校內私訊；本助理尚未讀取或傳送學校帳號對話。'),
+  'platform-messages': handoff('可開啟平台私訊；本助理尚未讀取或傳送 nuni 帳號對話。'),
+  'platform-notifications': handoff('可開啟平台新訊息通知；本助理尚未讀取未讀對話。'),
+  'merchant-apply': handoff('可開啟店家進駐申請；送出與審核仍在原頁完成。'),
+  'merchant-workspace': handoff('可開啟授權門市工作區；接單與菜單變更仍由原頁確認。'),
+  'school-admin': handoff('可開啟校方管理；資格核對與管理操作仍由原頁確認。'),
+  'dorm-admin': handoff('可開啟宿舍管理；報修與住戶資料處理仍由原頁確認。'),
+  'privacy-manage': handoff('可開啟隱私與資料管理；本助理不會代送個資申請。'),
+  'privacy-requests': handoff('可開啟個人資料申請；信件內容與送出仍由本人確認。'),
+  cookies: handoff('可開啟 Cookie 設定；本助理不會自行更改儲存偏好。'),
+  unsubscribe: handoff('可開啟通知與退訂；取消推播與退訂信仍由本人確認。'),
+  'account-deletion-status': handoff('可開啟刪除進度查詢；此入口不會提出或執行刪帳。'),
 } satisfies Record<AssistantServiceId, CapabilityDescription>;
 
 export const ASSISTANT_SERVICE_CAPABILITIES: readonly AssistantServiceCapability[] = Object.freeze(

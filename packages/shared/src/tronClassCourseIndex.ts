@@ -1,3 +1,5 @@
+import { isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
+
 /** A course picker can load before any homework, announcement or material feed. */
 export type TronClassCourseSummary = {
   id: number;
@@ -6,8 +8,11 @@ export type TronClassCourseSummary = {
   teachers: string[];
   semester: string | null;
   scheduleText?: string;
+  schedule?: string;
   status: string;
   href: string;
+  /** Context only, not authorization. Omitted by older servers; treat as unknown. */
+  courseRole?: TronClassCourseRole;
 };
 
 export type TronClassCourseIndexError = {
@@ -45,12 +50,14 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
   const courses: TronClassCourseSummary[] = [];
   const seen = new Set<number>();
   for (const row of value.courses) {
-    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'status', 'href']) ||
+    if (!record(row) || !only(row, ['id', 'name', 'code', 'teachers', 'semester', 'scheduleText', 'schedule', 'status', 'href', 'courseRole']) ||
       typeof row.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id) ||
       !text(row.name, 300) || !row.name.trim() || !text(row.code, 100) ||
       !Array.isArray(row.teachers) || row.teachers.length > 30 ||
       (row.scheduleText !== undefined && !text(row.scheduleText, 300)) ||
-      !(row.semester === null || text(row.semester, 100)) || !text(row.status, 40) ||
+      !(row.semester === null || text(row.semester, 100)) ||
+      (row.schedule !== undefined && !text(row.schedule, 500)) || !text(row.status, 40) ||
+      (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
       row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
     const teachers: string[] = [];
     for (const name of row.teachers) {
@@ -62,7 +69,9 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       id: row.id, name: row.name, code: row.code, teachers,
       semester: typeof row.semester === 'string' ? row.semester : null,
       ...(typeof row.scheduleText === 'string' ? { scheduleText: row.scheduleText } : {}),
+      ...(typeof row.schedule === 'string' ? { schedule: row.schedule } : {}),
       status: row.status, href: row.href,
+      ...(isTronClassCourseRole(row.courseRole) ? { courseRole: row.courseRole } : {}),
     });
   }
   const errors: TronClassCourseIndexError[] = [];

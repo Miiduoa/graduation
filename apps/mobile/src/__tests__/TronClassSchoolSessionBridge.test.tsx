@@ -49,7 +49,7 @@ const connection = { schoolId: 'pu', connected: true, revision, account: 'accoun
 beforeEach(() => {
   mockAccount = 'a'; mockCurrentUser = null; mockConnection = null;
   resetSchoolLoginProviderCache();
-  setTronClassWorkspaceServerEnabled(null);
+  setTronClassWorkspaceServerEnabled(true);
   Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockRefresh.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset().mockImplementation(async () => { mockCurrentUser = null; });
@@ -152,8 +152,9 @@ test('permits the release student workspace when the legacy data adapter is disa
   expect(mockRequest).toHaveBeenCalledWith('tronclass/school-session', 'context-a', { expectedRevision: revision }, undefined, undefined, expect.any(AbortSignal));
 });
 
-test('permits the release student workspace when sign-in-options enable it', async () => {
-  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false });
+test('permits the release student workspace when the build flag and sign-in-options both enable it', async () => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true });
+  setTronClassWorkspaceServerEnabled(null);
   const priorFetch = globalThis.fetch;
   globalThis.fetch = jest.fn().mockResolvedValue({
     ok: true,

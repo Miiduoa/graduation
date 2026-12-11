@@ -1,0 +1,262 @@
+{
+  "baseline": "3c3a3abed4334721a1e65989d9e41a59dcf2a628",
+  "recordedAt": "2026-12-11T17:13:15.190291+08:00",
+  "webTests": 104,
+  "mobileTests": 489,
+  "webSuites": 5,
+  "mobileSuites": 15,
+  "webTypecheck": "passed",
+  "mobileTypecheck": "passed",
+  "uiDesignGate": "passed",
+  "files": [
+    {
+      "path": "apps/mobile/src/__tests__/DeviceSettingsScreen.test.tsx",
+      "sha256": "43ea3263be135485af570422b5b98d627120c80a626f007c3abfffff5afafb77"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/DormWorkflow.test.tsx",
+      "sha256": "d9bbe1dbf1a99940bbd264711836c326d83f4b539fe3d5e5fdcf4c31656e1c14"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/NuniAttendance.test.tsx",
+      "sha256": "af0b1b7fcb3a045063cbef7471b873749e83d9e6dbb07f98b525ec91f262f1f3"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/NuniWorkspaceScreen.test.tsx",
+      "sha256": "4e840f3064f5d37e040bb0a257d4e1c04d7d9ece267bc366b8e8cfa72b588cff"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/PreferenceScreens.test.tsx",
+      "sha256": "aba3e555d900f1651ae9e0308e061f0a0829642ff5ebaf9863d83cd2c56abfbe"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/PublicShellNavigation.test.tsx",
+      "sha256": "79875a2a6d2e8cc36fa9aa1ad546f53000417932f0f16db0d802b79c00e8ab56"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/SettingsAiFirstScreen.test.tsx",
+      "sha256": "ff919960920fd5900a852025c4e269ca8d977a19cc221d33df9579847f7ae006"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassAttendancePanel.test.tsx",
+      "sha256": "abedace74a633726327e9730be27546233af64c99eed610af9897151b121c7c7"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassWorkspaceScreen.test.tsx",
+      "sha256": "ae4a7b3181bd082805b4318004c18c10cc9138049fd5efee1dedc0c0a814d35e"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/schoolLinking.test.ts",
+      "sha256": "9efcc9f3df39e83bd03a7f7d3b75e4eacfbf193e52e8efb83adcf4d029c10a59"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassAttendanceAttempts.test.ts",
+      "sha256": "eaa38f2231b3682255569a144131c8f7b16e2aacaed35b7dfe278dd858b0ec0c"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassAttendanceClient.test.ts",
+      "sha256": "02640a771b1b1797ed39ef6a4bab3e394aadea58e530b8d3b9022cc5ea52f498"
+    },
+    {
+      "path": "apps/mobile/src/app/CampusTabBar.tsx",
+      "sha256": "c985923cdfaba7340d6152f7546d4ab44e1d81a6bf1c1bfe9580ceab3f571650"
+    },
+    {
+      "path": "apps/mobile/src/app/preAuthLinking.ts",
+      "sha256": "ec972db169c5ebd92e548ffc4d9a0a8a7f210015ba156c873a49b93c4c0b7ede"
+    },
+    {
+      "path": "apps/mobile/src/app/rootNavigation.ts",
+      "sha256": "45429eed5ed7691a84e0f6509028257084e4556fa7084f90e7d190e237d5b88b"
+    },
+    {
+      "path": "apps/mobile/src/app/schoolLinking.ts",
+      "sha256": "07d14b5d071d33c87ead762e563f6eec4094b0a2db3526bab6417d3f38dd4a4f"
+    },
+    {
+      "path": "apps/mobile/src/components/ShellTabBar.tsx",
+      "sha256": "7adf5927b84f938596fe7667a21228e2dab8c60c836ba94a24e1a170de2ea312"
+    },
+    {
+      "path": "apps/mobile/src/components/dorm/DormWorkflow.tsx",
+      "sha256": "6270225311c36e78b8bb0763e6741c1206d95f979613f6d614e234d259761e69"
+    },
+    {
+      "path": "apps/mobile/src/i18n/index.ts",
+      "sha256": "aea74e3a557ae8442d46aa808564b4d690b5ffe2c7dadf1af397aaa9334fed07"
+    },
+    {
+      "path": "apps/mobile/src/screens/DeviceSettingsScreen.tsx",
+      "sha256": "558aa462aa514ac72920409c20618248f6bbb22f371e582b3906f3958b1d1074"
+    },
+    {
+      "path": "apps/mobile/src/screens/LanguageSettingsScreen.tsx",
+      "sha256": "d0e036eb4cfc7d335ed33e36121e91c19a85259ffeae078ffd62ad3c59624af6"
+    },
+    {
+      "path": "apps/mobile/src/screens/LoginLandingScreen.tsx",
+      "sha256": "345017f422ae59c5f8f2f3653b22cd5c06368b6677c9df6e65af1881fd3c6531"
+    },
+    {
+      "path": "apps/mobile/src/screens/NuniWorkspaceScreen.tsx",
+      "sha256": "fd87996c16f44aa8f7882be0b9de8501d631d68bbc75050df2341e55bc8496d7"
+    },
+    {
+      "path": "apps/mobile/src/screens/PreAuthStack.tsx",
+      "sha256": "c7a83042e7a925e23001ab55b9ba46dccae3992a20e3abd80b48c709f2e545d7"
+    },
+    {
+      "path": "apps/mobile/src/screens/PublicHomeScreens.tsx",
+      "sha256": "5dc2b6c964a953c6514a02c4476c7ef5064e348071193f2b150623b00adc553f"
+    },
+    {
+      "path": "apps/mobile/src/screens/SettingsAiFirstScreen.tsx",
+      "sha256": "c476edf57b40f312dad92c8b6593a150ff3b6f4338962c2f79810cf614d7f122"
+    },
+    {
+      "path": "apps/mobile/src/screens/TronClassWorkspaceScreen.tsx",
+      "sha256": "3d1e9f6ed794bdd55e65af9354facfbc97106686c1b4fd2bf76253afb8900fdb"
+    },
+    {
+      "path": "apps/mobile/src/screens/nuni/NuniAttendance.tsx",
+      "sha256": "a84d097bec3d8a0b5094af440a95ccdabfa3c76f866f38ef84cb5b5cad6fb7d1"
+    },
+    {
+      "path": "apps/mobile/src/screens/preAuthTypes.ts",
+      "sha256": "ec8d7c97de04840d333e233f9ffed874f46a9b72941e9f4d3901f7ea66ac08e5"
+    },
+    {
+      "path": "apps/mobile/src/screens/tronclass/TronClassAttendancePanel.tsx",
+      "sha256": "94e84ca5f13817231bce40d578f32c4c5c7220213dff0a99d94fdb5cdfe1ae73"
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassAttendanceAttempts.ts",
+      "sha256": "5f236fd4b3c67fe39b29f767cdfdd17c43816aa850f1f2ab762a689aa2b2821b"
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassIntegration.ts",
+      "sha256": "4581f130b57d057d99bd78a1a829622344eb7e2c11f2852d027981e9ef59cbd4"
+    },
+    {
+      "path": "apps/mobile/src/state/appearancePreference.ts",
+      "sha256": "75ec59ad8aac06747f95df781e6e7bd0d378779ec75f6d474938e591ebd910ba"
+    },
+    {
+      "path": "apps/mobile/src/state/theme.tsx",
+      "sha256": "2542382b2e39c5b0f76035b8f8ee769dc5e1285d32a91b83bc3713869c805219"
+    },
+    {
+      "path": "apps/mobile/src/ui/theme.ts",
+      "sha256": "64cf891ed3957239344e48636ef4d2f338ca974cd925510ca0820466841e9f77"
+    },
+    {
+      "path": "apps/mobile/src/utils/tronClassWorkspaceEntry.ts",
+      "sha256": "5c2ee3c71f81d1802c643f2eb995e641c9d2ab8a550ae9ae166fcd552f8b3fbe"
+    },
+    {
+      "path": "apps/web/public/design/profile/arrow.svg",
+      "sha256": "8e2bc141b2f4659972eb1588d1dab92add31c2aee4b0a3fc457e3921eb2baa41"
+    },
+    {
+      "path": "apps/web/public/design/profile/social.svg",
+      "sha256": "9766dc887b0d737c2bc997a6e12ae24bea8b4346b447d00a9ecebe214042545c"
+    },
+    {
+      "path": "apps/web/src/app/profile/ProfileServiceLink.tsx",
+      "sha256": "2a1dea51210ac8d451cb6e5eb294c5765f6f98f077bd3c0cbe4944dd168cb1f9"
+    },
+    {
+      "path": "apps/web/src/app/profile/page.test.tsx",
+      "sha256": "7f58caf1ff0cfa78a7f1e9e8602837bd8efdc1b389517dc2414566f56faad89d"
+    },
+    {
+      "path": "apps/web/src/app/profile/page.tsx",
+      "sha256": "77e47f8cd0f4c7009499776553f9797410c7d359562e2154fac333ccecbea4aa"
+    },
+    {
+      "path": "apps/web/src/app/profile/profile.module.css",
+      "sha256": "16f38ab4e2b7813b77a075a43d0aaa62754f7e5b9e30d437f189a88189ad60f2"
+    },
+    {
+      "path": "apps/web/src/app/settings/AgentMemorySettings.module.css",
+      "sha256": "fcd83ea178e3e2d6310b401194f9a76353a37580430e83940269c24e55229e19"
+    },
+    {
+      "path": "apps/web/src/app/settings/AgentMemorySettings.test.tsx",
+      "sha256": "44dc4b977e18c72baa0e273a54b5ab9cd94a827e277cd5f99e14abee02ca853f"
+    },
+    {
+      "path": "apps/web/src/app/settings/AgentMemorySettings.tsx",
+      "sha256": "38e486899fcf49c2d962c2668dde4702ed52ab4f960df720e6a6b3a03572b915"
+    },
+    {
+      "path": "apps/web/src/app/settings/AgentPerceptionSettings.module.css",
+      "sha256": "431c05ddbfbdcbe99106e72018975a53aa078c8ecc211614b5054993f8063407"
+    },
+    {
+      "path": "apps/web/src/app/settings/AgentPerceptionSettings.test.tsx",
+      "sha256": "b0becfd9b11c49d214d29f4e4fe39c5af6087ab59da47d91deae6397f051e2ed"
+    },
+    {
+      "path": "apps/web/src/app/settings/AgentPerceptionSettings.tsx",
+      "sha256": "d1363473743ef2ab8230ea63aa9cfd6bb641718c801a6cb2056831d55c8d8e48"
+    },
+    {
+      "path": "apps/web/src/app/settings/useSettingsAnchor.ts",
+      "sha256": "5f1a37cc8498ded3af69efda0451240cda58eaac721ff9c963d1fe2234133b9e"
+    },
+    {
+      "path": "apps/web/src/components/ExploreExperiences.test.tsx",
+      "sha256": "a8f165e5881aec5e88d36ddda791d90c1b1aca0f525c322887cd3426333d8b3d"
+    },
+    {
+      "path": "apps/web/src/components/ExploreExperiences.tsx",
+      "sha256": "19df4cc31e94efa4fbb2eb9701cec690aa8786b2c061ebd9e53781db01a16d93"
+    },
+    {
+      "path": "apps/web/src/lib/campusServices.ts",
+      "sha256": "2d18c4d6791abe712fc224ededa42d27bc1cbbbb6f7880fd60b72779d135a42c"
+    },
+    {
+      "path": "packages/shared/src/assistantExperiences.ts",
+      "sha256": "d0ee61b468a64f7af2af86d20b17c8792bd27d69dc09d29549f66a61157ced0e"
+    },
+    {
+      "path": "scripts/qa/preferences-design/README.md",
+      "sha256": "d53ef3ccfdf92eb4f5cdba6c3b4f0028869f8edf304f22380a2dde6559b72e84"
+    },
+    {
+      "path": "scripts/qa/preferences-design/build.mjs",
+      "sha256": "a4cafaedd9ae36be8be3b146e634e04b0c9698e195645adc6fc515235b138212"
+    },
+    {
+      "path": "scripts/qa/preferences-design/check.py",
+      "sha256": "b852e86d57bc7225e140cf621f566f74348dd190fa920a223ce8c5fa0badedf0"
+    },
+    {
+      "path": "scripts/qa/preferences-design/fixture.tsx",
+      "sha256": "79cc91d20b2438952d029ec23c6eda9c1c64f16c46c7fe207f457e07a38a8f30"
+    },
+    {
+      "path": "scripts/qa/profile-design/README.md",
+      "sha256": "fffa4ada5e3e7505f02dc1a5da6f1b19b57ad71b3f4b15348bcd74faef148136"
+    },
+    {
+      "path": "scripts/qa/profile-design/boundaries.tsx",
+      "sha256": "e452c0ff4c8386f1fbce1a6fb5aeeb6750d03b4aa363d8e29b35a89c0c948ff2"
+    },
+    {
+      "path": "scripts/qa/profile-design/build.mjs",
+      "sha256": "55f59b82b298313eff8205523a989ea250c74603f00a3f5284c10037d6c1644a"
+    },
+    {
+      "path": "scripts/qa/profile-design/check.py",
+      "sha256": "c730a525db56ec990189bc906adc6df74cd257f81432f3a071f53da857589837"
+    },
+    {
+      "path": "scripts/qa/profile-design/fixture.tsx",
+      "sha256": "8a4576d4782f0d9847b1313d1ba8bad0ab8b8f04a06cad35261bddf1b41cfb73"
+    }
+  ],
+  "scope": "Source files present for the recorded tests and isolated previews. Synthetic identities and data; no production write, native-device or deployment verification."
+}

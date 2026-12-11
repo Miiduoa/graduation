@@ -131,7 +131,7 @@ it('網址中的分類只接受生活頁分類，過長查詢與控制字元會�
   const current = new URL(window.location.href);
   expect(current.searchParams.has('q')).toBe(false);
   expect(current.searchParams.has('category')).toBe(false);
-  expect(screen.getAllByRole('link')).toHaveLength(11);
+  expect(screen.getAllByRole('link')).toHaveLength(12);
   expect(document.activeElement).toBe(search);
 });
 
@@ -235,5 +235,5 @@ it('瀏覽器拒絕更新網址時仍能搜尋與清除', () => {
   expect(screen.getAllByRole('link')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect((search as HTMLInputElement).value).toBe('');
-  expect(screen.getAllByRole('link')).toHaveLength(11);
+  expect(screen.getAllByRole('link')).toHaveLength(12);
 });

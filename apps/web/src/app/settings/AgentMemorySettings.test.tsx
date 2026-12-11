@@ -35,6 +35,7 @@ async function server(_url: string, init: RequestInit): Promise<Response> {
   return json(stored);
 }
 beforeEach(() => {
+  window.history.replaceState({}, '', '/settings?section=assistant');
   identity.accountId = alice.accountId; identity.context = alice.context; identity.schoolId = alice.schoolId; identity.loading = false;
   stored = snapshot(); mutations = [];
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
@@ -57,6 +58,22 @@ it('loads a compact collapsed editor and persists scope-specific settings only a
   await ready();
   expect(screen.getByText('資料來源與提醒方式', { selector: 'summary' }).closest('details')).toBe(sourceSection);
   expect(sourceSection?.open).toBe(true);
+});
+
+it('opens the requested cloud memory only after its account read resolves, preserving the campus and making no writes', async () => {
+  window.history.replaceState({}, '', '/settings?section=assistant&schoolId=pu#agent-memory-settings');
+  const pendingRead = deferred<Response>();
+  fetcher.mockImplementationOnce(() => pendingRead.promise);
+  render(<AgentMemorySettings />);
+  expect(document.getElementById('agent-memory-settings')).toBeNull();
+  await act(async () => pendingRead.resolve(json(stored)));
+  await ready();
+  const memory = document.getElementById('agent-memory-settings') as HTMLDetailsElement;
+  expect(memory.open).toBe(true);
+  expect(document.activeElement).toBe(memory);
+  expect(screen.getByText('資料來源與提醒方式', { selector: 'summary' }).closest('details')?.open).toBe(false);
+  expect(new URL(window.location.href).searchParams.get('schoolId')).toBe('pu');
+  expect(mutations).toEqual([]);
 });
 
 it('preserves a conflicting draft and merges only locally changed fields before a new save', async () => {

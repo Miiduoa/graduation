@@ -74,7 +74,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
     setPreferences({ theme: 'dark' });
     render(<AppearancePreferences />);
     for (const meta of metas) {
-      expect(meta.content).toBe('#000000');
+      expect(meta.content).toBe('#171f1b');
       expect(meta.hasAttribute('media')).toBe(false);
     }
     act(() => {
@@ -82,17 +82,17 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       setPreferences({ theme: 'light' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#f7f8f4')).toBe(true);
     act(() => {
       setPreferences({ theme: 'system' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#000000')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#171f1b')).toBe(true);
     act(() => {
       systemDark = false;
       change?.();
     });
-    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#f7f8f4')).toBe(true);
   } finally {
     metas.forEach((meta) => meta.remove());
   }

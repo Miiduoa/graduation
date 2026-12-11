@@ -1,0 +1,33 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:20) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/tronClassIntegration.test.ts
+PASS src/__tests__/features/assistantServiceIntegration.test.ts (7.343 s)
+PASS src/__tests__/TronClassSchoolSessionAdmission.test.tsx
+PASS src/__tests__/TronClassSchoolSessionBridge.test.tsx
+PASS src/__tests__/TronClassWorkspaceScreen.test.tsx (36.577 s)
+PASS src/__tests__/GuestLoginScreens.test.tsx
+PASS src/__tests__/LoginLandingImportAccess.test.tsx
+(node:28) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/PublicShellNavigation.test.tsx (6.553 s)
+PASS src/__tests__/LearnAiFirstScreen.test.tsx
+(node:36) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/TronClassExamList.test.tsx (5.457 s)
+PASS src/__tests__/appConfigTronClass.test.ts
+PASS src/__tests__/TronClassAttendancePanel.test.tsx
+PASS src/__tests__/tronClassNativeTransport.test.ts
+PASS src/__tests__/services/assistantServiceNavigation.test.ts
+PASS src/__tests__/appConfigRelease.test.ts
+PASS src/__tests__/nuniClient.test.ts
+PASS src/__tests__/tronClassAttendanceClient.test.ts
+PASS src/__tests__/services/tronClassDataEnabled.test.ts
+
+Test Suites: 18 passed, 18 total
+Tests:       721 passed, 721 total
+Snapshots:   0 total
+Time:        80.318 s
+Ran all test suites within paths "src/__tests__/tronClassNativeTransport.test.ts", "src/__tests__/nuniClient.test.ts", "src/__tests__/tronClassIntegration.test.ts", "src/__tests__/tronClassAttendanceClient.test.ts", "src/__tests__/TronClassAttendancePanel.test.tsx", "src/__tests__/TronClassWorkspaceScreen.test.tsx", "src/__tests__/TronClassExamList.test.tsx", "src/__tests__/PublicShellNavigation.test.tsx", "src/__tests__/LearnAiFirstScreen.test.tsx", "src/__tests__/GuestLoginScreens.test.tsx", "src/__tests__/LoginLandingImportAccess.test.tsx", "src/__tests__/services/assistantServiceNavigation.test.ts", "src/__tests__/features/assistantServiceIntegration.test.ts", "src/__tests__/services/tronClassDataEnabled.test.ts", "src/__tests__/appConfigRelease.test.ts", "src/__tests__/appConfigTronClass.test.ts", "src/__tests__/TronClassSchoolSessionBridge.test.tsx", "src/__tests__/TronClassSchoolSessionAdmission.test.tsx".
+Test results written to: ../../../../../../tmp/nuni-closure-mobile.json
