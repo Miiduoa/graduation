@@ -376,15 +376,22 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
 
   const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
   const loading = activeSources.some(source => !sourceRows[source] || sourceRows[source]?.loading);
-  const failed = Object.values(sourceRows).some((row) => Boolean(row?.error));
+  // A school LMS that still needs connecting is an empty setup state, not a
+  // failed read. Keep its row message for the connect entry, but do not hide
+  // nuni joining or treat the snapshot as incomplete work.
+  const failed = Object.values(sourceRows).some(
+    (row) => Boolean(row?.error) && !row?.requiresConnection,
+  );
   const error = failed ? '部分課程資料尚未讀到，請重試。' : '';
   const updatedAt = Object.values(sourceRows).find((row) => row?.updatedAt)?.updatedAt ?? null;
   const busy = sessionLoading || (Boolean(ownerKey) && !mergedHomeData && !error);
+  const sourceReady = (source: ActiveSource, row: SourceState | undefined) => {
+    if (!row) return false;
+    if (source === 'tronclass' && row.requiresConnection) return true;
+    return Boolean(row.updatedAt) && !row.error && !row.data?.tasksError;
+  };
   const courseDataResolved =
-    activeSources.length > 0 && activeSources.every((source) => {
-      const row = sourceRows[source];
-      return Boolean(row?.updatedAt) && !row?.error && !row?.data?.tasksError;
-    });
+    activeSources.length > 0 && activeSources.every((source) => sourceReady(source, sourceRows[source]));
   const lmsUnconnected =
     session.signedIn &&
     Boolean(mergedHomeData) &&

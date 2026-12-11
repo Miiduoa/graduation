@@ -108,6 +108,20 @@ it.each(['account', 'campus', 'loading', 'error', 'logout'] as const)(
   },
 );
 
+it('treats an unconnected school source as empty setup instead of a failed read', async () => {
+  state.status.mockResolvedValue({
+    schoolId: 'pu', connected: false, revision: null, account: null, userName: null, expiresAt: null,
+  });
+  const { result } = renderHook(useTodaySnapshot);
+  await waitFor(() => expect(result.current.sourceRows.tronclass?.requiresConnection).toBe(true));
+  await waitFor(() => expect(result.current.courseDataResolved).toBe(true));
+  expect(result.current.failed).toBe(false);
+  expect(result.current.error).toBe('');
+  expect(result.current.lmsUnconnected).toBe(true);
+  expect(result.current.mergedHomeData?.courses).toEqual([]);
+  expect(result.current.snapshot.tasks).toEqual([]);
+});
+
 it('retries only the school source and keeps unrelated pending work available', async () => {
   state.sync.mockRejectedValueOnce(new Error('offline'));
   const { result } = renderHook(useTodaySnapshot);

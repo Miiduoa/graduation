@@ -762,6 +762,24 @@ it('offers course joining for a verified empty nuni account', async () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('still offers course joining when the school LMS is not connected', async () => {
+  state.session = { context: 'test', platformAccountId: 'student' };
+  state.campusCatalogStatus = 'ready';
+  state.coursework = {
+    phase: 'disconnected',
+    connection: null,
+    snapshot: null,
+    message: '連接學校帳號後，可在這裡查看校方作業。',
+    reconnect: false,
+  };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  render(<HomePage />);
+  const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
+  expect(join.getAttribute('href')).toMatch(/^\/classroom(?:\?|$)/);
+  expect(screen.queryByText('部分課程資料尚未讀到，請重試。')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('waits for the assignment response after courses arrive before choosing an empty-state action', async () => {
   state.uid = null;
   state.session = { context: 'test', platformAccountId: 'student' };
