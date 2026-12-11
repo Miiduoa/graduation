@@ -1,0 +1,129 @@
+.region {
+  position: fixed;
+  z-index: 61;
+  inset-inline-end: 24px;
+  inset-block-end: 84px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.nudge {
+  position: relative;
+  padding: 14px 44px 6px 16px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--brand);
+  border-radius: var(--radius, 14px);
+  background: var(--surface-raised, var(--surface));
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--font-body-sm-size, 0.875rem);
+  line-height: 1.55;
+  pointer-events: auto;
+  animation: nudgeAppear var(--motion-enter, 220ms) var(--ease-out, ease-out);
+}
+
+.nudge[data-level='now'] {
+  border-inline-start-color: var(--warning);
+}
+
+.nudge p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.actions button,
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.close {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--text);
+}
+
+.actions button:focus-visible,
+.actions a:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@keyframes nudgeAppear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 700px) {
+  .region {
+    inset-inline-end: 16px;
+    inset-block-end: calc(var(--mobile-nav-offset, 76px) + 72px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nudge {
+    animation: none;
+  }
+}
+
+@media print {
+  .region {
+    display: none;
+  }
+}

@@ -29,6 +29,10 @@ vi.mock('@/features/nuni/Session', () => ({
     session: identity.platformAccountId ? { platformAccountId: identity.platformAccountId } : null,
     loading: identity.loading, error: identity.error, pendingLogout: identity.pendingLogout,
   }),
+  useOptionalNuniSession: () => ({
+    session: identity.platformAccountId ? { platformAccountId: identity.platformAccountId } : null,
+    loading: identity.loading, error: identity.error, pendingLogout: identity.pendingLogout,
+  }),
 }));
 vi.mock('./TronClassConnectProvider', () => ({
   TronClassConnectProvider: ({ children }: { children: ReactNode }) => children,
