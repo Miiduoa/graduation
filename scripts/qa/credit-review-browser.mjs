@@ -15,6 +15,7 @@ const dist = path.join(fixture, 'dist');
 const report = { sourceHead: process.env.SOURCE_HEAD_SHA || '', checks: [], screenshots: [], errors: [] };
 await mkdir(fixture, { recursive: true }); await mkdir(output, { recursive: true });
 const authStub = `export function useAuth(){return {user:{uid:'fixture-student'},loading:false,error:null};}
+export const useOptionalAuth = useAuth;
 export function getAuth(){return {currentUser:window.__fixtureOwner===null?null:{uid:window.__fixtureOwner}};}`;
 await writeFile(path.join(fixture, 'identity.ts'), authStub);
 await writeFile(path.join(fixture, 'link.tsx'), `import React from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,...props}){return <a {...props}>{children}</a>;}`);

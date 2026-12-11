@@ -34,7 +34,7 @@ const result = await build({
     builder.onResolve({ filter: /^firebase\/firestore$/ }, () => ({ path: path.join(directory, 'firestore-fixture.ts') }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({
       contents: name === 'guest-auth'
-        ? 'export const useAuth=()=>({user:null,loading:false,error:null});'
+        ? 'export const useAuth=()=>({user:null,loading:false,error:null});export const useOptionalAuth=useAuth;'
         : name === 'plain-link'
         ? 'import {createElement} from "react"; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement("a",props,children)}'
         : 'export const isFirebaseConfigured=()=>true; export const getAuth=()=>({currentUser:null}); export const getDb=()=>null;',
