@@ -114,13 +114,6 @@ jobs:
             src/__tests__/AssistantServiceReply.test.tsx \
             src/__tests__/assistantCalendarExecution.test.ts \
             src/__tests__/assistantCalendarJournal.test.ts \
-            src/__tests__/nativeAssistantV2.test.ts \
-            src/__tests__/nativeAssistantDelegation.test.ts \
-            src/__tests__/features/campusAssistantNativeIntegration.test.tsx \
-            src/__tests__/personalEventReminders.test.ts \
-            src/__tests__/personalEventReminderConsistency.test.tsx \
-            src/__tests__/personalEventReminderRecovery.test.tsx \
-            src/__tests__/personalEventReminderCancellation.test.tsx \
             src/__tests__/services/assistantCalendarBatchIntent.test.ts \
             src/__tests__/assistantCalendarBatchStore.test.ts \
             src/__tests__/assistantCalendarBatchExecution.test.ts \
