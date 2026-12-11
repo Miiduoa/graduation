@@ -138,7 +138,7 @@ function LoginForm({
     : campusSearch;
   const href = (path: string) => campusServiceHref(path, navigationSearch);
   const importHref = href('/import');
-  const options = useSignInOptions(selectedSchoolId ?? 'pu', schoolDirectoryReady, 'school');
+  const options = useSignInOptions(selectedSchoolId, schoolDirectoryReady, 'school');
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
   const busyRef = useRef<'school' | 'platform' | null>(null);
@@ -189,8 +189,8 @@ function LoginForm({
     optionsLoading: options.loading,
     optionsError: Boolean(options.error),
   });
-  const campusLoginAvailable = (isProvidenceSchoolId(confirmedSchool?.id) ||
-    (!selectedSchoolId && schoolDirectoryReady && !selection?.requestedUnavailable)) && options.campusAccountLogin &&
+  // A general or explicitly cleared campus scope is not a verified Providence selection.
+  const campusLoginAvailable = isProvidenceSchoolId(confirmedSchool?.id) && options.campusAccountLogin &&
     !schoolTask && isStudentLoginDestination(taskPath) && !options.loading && !options.error && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
   const campusReturn = generalEntry ? '/tronclass?campus=pu' : destination;

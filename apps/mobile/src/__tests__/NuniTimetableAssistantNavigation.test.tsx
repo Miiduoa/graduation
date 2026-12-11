@@ -94,6 +94,12 @@ jest.mock('../state/school', () => ({
     selection: { code: 'PU', schoolId: mockSchool.id },
     selectionReady: mockSchoolSelectionReady,
   }),
+  useOptionalSchool: () => ({
+    school: mockSchool,
+    schoolId: mockSchool.id,
+    selection: { code: 'PU', schoolId: mockSchool.id },
+    selectionReady: mockSchoolSelectionReady,
+  }),
 }));
 jest.mock('../state/theme', () => ({
   useThemeMode: () => ({ mode: 'light' }),

@@ -1526,6 +1526,16 @@ it('opens the campus-first flow with coursework as the default destination', () 
   expect(screen.getByTestId('platform-sign-in').closest('details')?.open).toBe(false);
 });
 
+it.each(['all', 'personal'])('does not offer Providence login for an explicitly cleared %s campus even when the capability is available', campus => {
+  state.user = null;
+  state.params = new URLSearchParams({ campus, returnUrl: '/profile' });
+  state.selectedSchoolId = null;
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/profile');
+});
+
 it('offers TronClass when the confirmed campus uses the internal Providence id', () => {
   state.params = new URLSearchParams({ returnUrl: '/timetable?campus=tw-pu' });
   state.selectedSchoolId = 'tw-pu';
