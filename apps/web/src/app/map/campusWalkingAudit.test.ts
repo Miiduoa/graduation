@@ -714,6 +714,9 @@ describe('trusted OSM walking segment audit bridge', () => {
       [{ 'oneway:foot': 'yes', 'foot:forward': 'no' }, 'forward', false],
       [{ 'oneway:foot': 'reversible' }, 'both', false],
       [{ 'foot:forward:conditional': 'no @ (Mo-Fr)' }, 'forward', false],
+      [{ 'foot:backward:conditional': 'no @ (Mo-Fr)' }, 'reverse', false],
+      [{ 'access:forward:conditional': 'no @ (Su)' }, 'forward', false],
+      [{ 'access:backward:conditional': 'no @ (Su)' }, 'reverse', false],
       [{ 'oneway:foot:conditional': 'yes @ (Mo-Fr)' }, 'both', false],
       [{ oneway: 'yes' }, 'forward', false],
       [{ oneway: 'yes', 'oneway:foot': 'no' }, 'both', true],
@@ -727,7 +730,8 @@ describe('trusted OSM walking segment audit bridge', () => {
         ],
       }, 'fixture', bounds, now)!;
       const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit(1, 2, { direction })], now)!;
-      expect(graph.edges[0].access).toBe(allowed ? 'reviewed-open' : 'unknown');
+      const timed = Object.keys(tags).some(key => key.endsWith(':conditional'));
+      expect(graph.edges[0].access).toBe(allowed ? 'reviewed-open' : timed ? 'restricted' : 'unknown');
       expect(!!findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBe(allowed && direction !== 'reverse');
       expect(!!findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBe(allowed && direction !== 'forward');
     }
@@ -780,6 +784,11 @@ describe('trusted OSM walking segment audit bridge', () => {
       [{ open: 'full' }, false],
       [{ open: 'partial' }, false],
       [{ 'bicycle:conditional': 'no @ (Mo-Fr)' }, false],
+      [{ 'access:forward:conditional': 'no @ (Su)' }, true],
+      [{ 'access:backward:conditional': '' }, true],
+      [{ 'foot:forward:conditional': 'no @ (Mo-Fr)' }, true],
+      [{ 'foot:backward:conditional': '' }, true],
+      [{ 'oneway:foot:conditional': 'yes @ (Mo-Fr)' }, true],
     ];
     for (const [tags, restricted] of cases) {
       for (const location of ['way', 'from', 'to']) {
@@ -830,6 +839,9 @@ describe('trusted OSM walking segment audit bridge', () => {
         { type: 'way', id: 101, nodes: [1, 2], tags: { highway: 'footway' }, ...revision },
       ],
     }, 'fixture', bounds, now)!;
-    expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)?.edges[0].access).toBe('unknown');
+    const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)!;
+    expect(graph.edges[0].access).toBe('restricted');
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBeNull();
   });
 });

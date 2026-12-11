@@ -121,6 +121,47 @@ describe('campus spatial benchmark evidence gate', () => {
     expect(result.issues.join(' ')).toContain('mismatched destinationId');
   });
 
+  it.each(['building-recognition', 'timetable-to-building'] as const)(
+    'requires explicit, grounded failures for %s', (task) => {
+      const rows = ['building-1', 'building-2', 'building-3'].flatMap(fixture)
+        .map((row): CampusSpatialBenchmarkRow => ({ ...row, task }));
+      const failed = rows[0];
+      Object.assign(failed, { outcome: 'incorrect', destinationLevel: 'none', buildingCorrect: false });
+      const known = validateCampusSpatialBenchmarkRows(rows);
+      expect(known.valid).toBe(true);
+      expect(known.completeTrials).toBe(3);
+      expect(known.reviewableTasks).toEqual([task]);
+
+      for (const buildingCorrect of [null, true]) {
+        failed.buildingCorrect = buildingCorrect;
+        const invalid = validateCampusSpatialBenchmarkRows(rows);
+        expect(invalid.valid).toBe(false);
+        expect(invalid.issues.join(' ')).toContain('building task failure requires building ground truth');
+        expect(invalid.completeTrials).toBe(2);
+        expect(invalid.reviewableTasks).toEqual([]);
+      }
+
+      failed.buildingCorrect = false;
+      // An entire trial can lack destination evidence, without a condition mismatch.
+      for (const row of rows.slice(0, CAMPUS_SPATIAL_PRODUCTS.length)) {
+        Object.assign(row, { groundTruthLevel: 'none', destinationLevel: 'none',
+          buildingCorrect: false, outcome: 'incorrect' });
+      }
+      const noGroundTruth = validateCampusSpatialBenchmarkRows(rows);
+      expect(noGroundTruth.valid).toBe(false);
+      expect(noGroundTruth.issues.join(' ')).toContain('building task failure requires building ground truth');
+      expect(noGroundTruth.completeTrials).toBe(2);
+
+      for (const row of rows.slice(0, CAMPUS_SPATIAL_PRODUCTS.length)) {
+        Object.assign(row, { buildingCorrect: null, outcome: 'unverified' });
+      }
+      const unknown = validateCampusSpatialBenchmarkRows(rows);
+      expect(unknown.valid).toBe(true);
+      expect(unknown.completeTrials).toBe(2);
+      expect(unknown.reviewableTasks).toEqual([]);
+    },
+  );
+
   it('never counts building-only evidence as a correct room or walking route', () => {
     const rooms = fixture('synthetic-1');
     rooms[0] = { ...rooms[0], destinationLevel: 'room', roomCorrect: true };
@@ -239,6 +280,9 @@ describe('campus spatial benchmark evidence gate', () => {
         for (const level of ['entrance', 'floor', 'room'] as const) {
           const rows = fixture('synthetic-levels');
           for (const row of rows) {
+            // Interface failure can coexist with correct building recognition.
+            row.task = 'accessibility';
+            row.accessibilityMode = 'interface';
             row.groundTruthLevel = groundTruthLevel;
             row.destinationLevel = groundTruthLevel;
             row.outcome = outcome;
