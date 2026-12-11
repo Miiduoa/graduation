@@ -81,6 +81,7 @@ export type AssistantTabParamList = {
 export type MeTabParamList = {
   MeHome: Record<string, unknown> | undefined;
   Settings: Record<string, unknown> | undefined;
+  LanguageSettings: undefined;
   NotificationSettings: Record<string, unknown> | undefined;
   ProfileEdit: Record<string, unknown> | undefined;
   QRCode: Record<string, unknown> | undefined;

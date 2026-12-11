@@ -87,6 +87,10 @@ jest.mock('../state/theme', () => ({
   useThemeMode: () => ({
     themeMode: 'light',
     mode: 'light',
+    appearanceMode: 'system',
+    setMode: jest.fn(),
+    accent: 'campus',
+    setAccent: jest.fn(),
     theme: require('../ui/theme').getCurrentTheme(),
   }),
   useTheme: () => require('../ui/theme').getCurrentTheme(),
@@ -417,7 +421,6 @@ test.each([
   ['groups', 'PublicMe', '群組'],
   ['inbox', 'PublicMe', '訊息'],
   ['cafeteria', 'PublicExplore', '校園餐廳'],
-  ['settings', 'PublicMe', '設定'],
   ['calendar', 'PublicToday', '校園行事曆'],
 ] as const)('學校專屬連結 %s 只開啟連接學校帳號說明，不帶連結參數', (path, tab, feature) => {
   const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
@@ -597,3 +600,47 @@ test('公開分頁與學校分頁一一對應', () => {
   }
   expect(shellTabForPublicTab('Today')).toBeNull();
 });
+
+test('未選校可從我的開啟外觀與語言並返回原分頁', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-我的'));
+  fireEvent.press(await view.findByTestId('public-appearance-settings'));
+  expect(await view.findByRole('radio', { name: '深色' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
+  expect(focusedTab(navigation).name).toBe('PublicMe');
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+  fireEvent.press(view.getByText('其他語言'));
+  expect(await view.findByRole('radio', { name: '日本語' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('LanguageSettings');
+  act(() => navigation.goBack());
+  expect(await view.findByRole('radio', { name: '深色' })).toBeTruthy();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('login-landing')).toBeTruthy();
+  expect(mockSetSelection).not.toHaveBeenCalled();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('今天的外觀設定入口不要求選校且保留四分頁', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  fireEvent.press(await view.findByTestId('public-today-settings'));
+  expect(await view.findByTestId('device-settings')).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
+  expect(view.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual(['今天', '助理', '課務', '我的']);
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('public-today')).toBeTruthy();
+  expect(mockSetSelection).not.toHaveBeenCalled();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test.each([['settings', 'DeviceSettings'], ['settings/language', 'LanguageSettings']])(
+  '訪客設定深連結 %s 直接開啟設定並保留我的返回入口',
+  (path, screen) => {
+    const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
+    expect(state?.routes[0].name).toBe('PublicMe');
+    expect(state?.routes[0].state?.routes.map((route) => route.name)).toEqual(['LoginLanding', screen]);
+  },
+);

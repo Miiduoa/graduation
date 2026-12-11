@@ -7,6 +7,7 @@ import { AssistantTabMark } from '../ui/AssistantTabMark';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { useTabLabel } from '../i18n';
 
 export type ShellTab = { key: string; label: string; icon: GeneratedButtonIconId };
 
@@ -30,6 +31,7 @@ export function ShellTabBar({
   testIDPrefix?: string;
 }) {
   useThemeVersion();
+  const tabLabel = useTabLabel();
   const insets = useSafeAreaInsets();
   const reportHeight = useContext(BottomTabBarHeightCallbackContext);
 
@@ -56,7 +58,7 @@ export function ShellTabBar({
         accessibilityState={focused ? { selected: true } : {}}
         accessibilityLabel={
           options.tabBarAccessibilityLabel ??
-          `${config?.label ?? route.name}${showUnreadBadge ? `，${unreadMessages} 則未讀訊息` : ''}`
+          `${tabLabel(config?.label ?? route.name)}${showUnreadBadge ? `，${unreadMessages} 則未讀訊息` : ''}`
         }
         onPress={() => {
           const event = navigation.emit({
@@ -115,7 +117,7 @@ export function ShellTabBar({
               letterSpacing: 0,
             }}
           >
-            {config?.label ?? route.name}
+            {tabLabel(config?.label ?? route.name)}
           </Text>
         </View>
       </Pressable>

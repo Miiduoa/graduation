@@ -55,6 +55,7 @@ const meLinking: PathConfig<MeTabParamList> = {
   screens: {
     MeHome: 'profile',
     Settings: 'settings',
+    LanguageSettings: 'settings/language',
     NotificationSettings: 'notification-settings',
     ProfileEdit: 'profile/edit',
     QRCode: 'qrcode',

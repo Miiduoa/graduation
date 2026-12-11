@@ -126,6 +126,22 @@ test('同一個職涯連結在學校殼層與公開殼層都開在探索分頁�
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
 });
 
+test('語言設定連結在學校與訪客殼層都開在我的並可返回', () => {
+  const path = 'settings/language';
+  const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
+  const guest = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
+  expect(school?.routes[0]).toMatchObject({
+    name: '我的',
+    state: { index: 1, routes: [{ name: 'MeHome' }, { name: 'LanguageSettings' }] },
+  });
+  expect(guest?.routes[0]).toMatchObject({
+    name: 'PublicMe',
+    state: { index: 1, routes: [{ name: 'LoginLanding' }, { name: 'LanguageSettings' }] },
+  });
+  expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
+  expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
+});
+
 test('TronClass 連結在學校與平台登入容器保留入口與返回路徑', () => {
   const path = 'tronclass?schoolId=pu';
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);

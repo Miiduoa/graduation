@@ -18,6 +18,7 @@ import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { motionDuration, motionEasing, motionSpring } from '../ui/motion/tokens';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { useTabLabel } from '../i18n';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
 
@@ -71,6 +72,7 @@ export function CampusTabBarView({
   unreadMessages,
 }: BottomTabBarProps & { tabs: CampusTabItem[]; unreadMessages: number }) {
   useThemeVersion();
+  const tabLabel = useTabLabel();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const haptics = useHaptics();
@@ -123,7 +125,7 @@ export function CampusTabBarView({
     const { options } = descriptors[route.key];
     const focused = route.key === focusedKey;
     const config = tabs.find((tab) => tab.key === route.name);
-    const label = config?.label ?? route.name;
+    const label = tabLabel(config?.label ?? route.name);
     const isMe = route.name === '我的';
     const showUnreadBadge = isMe && unreadMessages > 0;
     const color = focused ? theme.colors.accent : theme.colors.textSecondary;

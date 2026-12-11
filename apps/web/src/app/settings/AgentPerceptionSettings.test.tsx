@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { analyzeAgentUtterance, answerAgentAsk, parseAgentAsk } from '@campus/shared/src/agentAsk';
 import { AGENT_INSIGHT_GROUPS } from '@campus/shared/src/agentInsights';
@@ -7,7 +7,7 @@ import { AgentPerceptionContext, type AgentPerceptionValue } from '@/components/
 import { devicePerception, noticedMind } from '@/components/agentPerception/perception.testSupport';
 import { AgentPerceptionSettings } from './AgentPerceptionSettings';
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); window.history.replaceState({}, '', '/'); });
 
 /** A mind the user has already taught: one memory, one standing watch, one reminder. */
 function taughtMind(patch: Partial<AgentMindState['settings']> = {}): AgentMindState {
@@ -36,6 +36,23 @@ it('renders nothing where the attention layer is not mounted or has not looked y
   const device = devicePerception(noticedMind());
   const waiting = renderSettings({ ...device.value, ready: false, state: null });
   expect(waiting.container.innerHTML).toBe('');
+});
+
+it('opens and focuses the requested memory panel when the device scope becomes ready without changing preferences', async () => {
+  window.history.replaceState({}, '', '/settings?section=assistant#agent-perception-memory');
+  const device = devicePerception(taughtMind());
+  const view = renderSettings({ ...device.value, ready: false, state: null });
+  expect(document.getElementById('agent-perception-memory')).toBeNull();
+  view.rerender(
+    <AgentPerceptionContext.Provider value={device.value}>
+      <AgentPerceptionSettings />
+    </AgentPerceptionContext.Provider>,
+  );
+  const memory = document.getElementById('agent-perception-memory') as HTMLDetailsElement;
+  await waitFor(() => expect(memory.open).toBe(true));
+  expect(document.activeElement).toBe(memory);
+  expect(device.value.updateSettings).not.toHaveBeenCalled();
+  expect(device.value.forget).not.toHaveBeenCalled();
 });
 
 it('says plainly where the data lives and that nothing is reminded once the browser is closed', () => {

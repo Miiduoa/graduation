@@ -50,6 +50,8 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'PublicTodayHome',
   'PublicLearnHome',
   'PublicConnectHome',
+  'DeviceSettings',
+  'LanguageSettings',
   'SchoolConnection',
   'Explore',
   'AIChat',
@@ -154,6 +156,8 @@ export function PreAuthStack({
       <Stack.Screen name="PublicTodayHome" component={PublicTodayHomeScreen} options={{ headerShown: false, title: '今天' }} />
       <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
       <Stack.Screen name="PublicConnectHome" component={PublicConnectHomeScreen} options={{ headerShown: false, title: '交流' }} />
+      <Stack.Screen name="DeviceSettings" getComponent={() => require('./DeviceSettingsScreen').DeviceSettingsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="LanguageSettings" getComponent={() => require('./LanguageSettingsScreen').LanguageSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="SchoolConnection" component={SchoolConnectionScreen} options={{ title: '需要學校連線' }} />
       {/* 「探索」分頁的首頁與學校殼層一樣自帶標題；從其他頁面開啟時沿用原生標題列與返回。 */}
       <Stack.Screen

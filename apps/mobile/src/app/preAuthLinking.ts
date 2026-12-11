@@ -67,6 +67,8 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
     },
   },
   PublicMe: {
+    DeviceSettings: 'settings',
+    LanguageSettings: 'settings/language',
     StudentCard: 'student-card',
     NuniWorkspace: 'campus-one',
     SSOLogin: 'sso-login',

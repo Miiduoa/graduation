@@ -39,6 +39,7 @@ import {
   type AccountWorkRole,
 } from '@campus/shared/src/accountWork';
 import { useAccountWork } from '../hooks/useAccountWork';
+import { useI18n } from '../i18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -115,6 +116,7 @@ function LandingRow({
 }
 
 export default function LoginLandingScreen() {
+  const { language } = useI18n();
   const navigation = useNavigation();
   const auth = useNuniSession();
   const { school, selectionReady } = useSchool();
@@ -603,6 +605,16 @@ export default function LoginLandingScreen() {
             </View>
           ) : null}
           {!platformReady && hasSchool ? personalPlanner : null}
+          <View style={s.list}>
+            <LandingRow
+              first
+              styles={s}
+              testID="public-appearance-settings"
+              title={language === 'en' ? 'Appearance and language' : '外觀與語言'}
+              icon="color-palette-outline"
+              onPress={() => safeNavigate(navigation, 'DeviceSettings')}
+            />
+          </View>
         </FadeIn>
 
         {/* Zone 3 — everything else, one tap away. */}

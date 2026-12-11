@@ -617,6 +617,7 @@ export function searchCampusServices(
   category: ServiceCategory | 'all' = 'all',
   schoolLmsEnabled = false,
   tronClassConnectEnabled = false,
+  localizedTerms?: (service: CampusService) => string,
 ) {
   const terms = query
     .normalize('NFKC')
@@ -636,7 +637,7 @@ export function searchCampusServices(
           .map((item) => `${item.name} ${item.text} ${item.keywords}`)
           .join(' ');
     const content =
-      `${service.name} ${service.text} ${service.keywords} ${childText} ${'note' in service && service.note ? service.note : ''}`
+      `${service.name} ${service.text} ${service.keywords} ${childText} ${'note' in service && service.note ? service.note : ''} ${localizedTerms?.(service) ?? ''}`
         .normalize('NFKC')
         .toLocaleLowerCase('zh-TW');
     return (

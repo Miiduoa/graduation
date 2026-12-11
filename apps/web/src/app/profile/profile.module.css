@@ -1,20 +1,38 @@
-/* 我的: account summary first, then the student card, connected accounts as
-   status rows, and settings as list rows. Rows press with a background change
-   only; nothing here transforms an ancestor of the fixed app shell. */
+/* N13: the identity, connections and preferences are separate, named cards. */
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: clamp(28px, 4vw, 48px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    'identity preferences'
+    'connections preferences'
+    'services accounts'
+    'social social';
   align-items: start;
-}
-
-.accountStack,
-.sideStack {
-  display: grid;
-  gap: 28px;
+  gap: 16px 24px;
   min-width: 0;
 }
 
+.identityCard {
+  grid-area: identity;
+}
+.connectionCard {
+  grid-area: connections;
+}
+.preferencesCard {
+  grid-area: preferences;
+}
+.servicesCard {
+  grid-area: services;
+}
+.accountsCard {
+  grid-area: accounts;
+}
+.socialArea {
+  grid-area: social;
+  min-width: 0;
+}
+
+.card,
 .section {
   display: grid;
   gap: 12px;
@@ -22,19 +40,19 @@
   scroll-margin-top: 150px;
 }
 
-.sectionTitle {
-  margin: 0;
-  font-size: var(--font-h3-size);
-  line-height: var(--font-h3-line-height);
-  font-weight: 650;
+.card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
-.sectionDescription {
+.sectionTitle {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
-  text-wrap: pretty;
+  color: var(--text);
+  font-size: var(--font-h3-size);
+  font-weight: 600;
+  line-height: 1.5294117647;
 }
 
 .srOnly {
@@ -44,90 +62,151 @@
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }
 
-/* ── Account summary ── */
 .summary {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
-  padding: clamp(18px, 3vw, 24px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
   overflow-wrap: anywhere;
 }
 
 .summary > h3 {
   margin: 0;
   font-size: var(--font-h3-size);
-  font-weight: 650;
+  font-weight: 600;
+  line-height: 1.5294117647;
 }
 
-.summary > p {
+.summary > p,
+.currentState {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
+  color: var(--text);
+  font-size: var(--font-body-size);
+  line-height: 1.625;
 }
 
 .summary > :global(.btn) {
   justify-self: start;
 }
+.summary > .state {
+  padding: 0;
+}
 
 .identity {
   display: flex;
-  align-items: center;
+  align-items: start;
   flex-wrap: wrap;
-  gap: 14px 16px;
+  gap: 4px 12px;
+  min-width: 0;
 }
 
 .identityText {
   display: grid;
-  gap: 2px;
+  gap: 12px;
   flex: 1 1 160px;
   min-width: 0;
 }
 
 .identityText h3 {
   margin: 0;
-  font-size: var(--font-h2-size);
-  line-height: var(--font-h2-line-height);
-  font-weight: 650;
+  color: var(--text);
+  font-size: var(--font-h3-size);
+  font-weight: 600;
+  line-height: 1.5294117647;
 }
 
-.label,
-.email {
+.department {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
+  color: var(--text);
+  font-size: var(--font-body-size);
+  line-height: 1.625;
 }
 
-/* A read failure sits in the summary card's place; the card supplies the padding. */
-.summary > .state {
-  padding: 0;
+.editProfile {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--brand);
+  font-size: calc(var(--font-body-size) - 0.0625rem);
+  font-weight: 500;
+  line-height: 1.6;
+  text-underline-offset: 4px;
 }
 
 .skeletonText {
   display: grid;
-  gap: 8px;
-  flex: 1 1 160px;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
 }
 
-.avatar {
+.identityLinks,
+.links {
   display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  flex: 0 0 52px;
-  border-radius: 50%;
-  background: var(--accent-soft);
+  gap: 12px;
+  min-width: 0;
+}
+
+.service {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--surface);
+  font-size: calc(var(--font-body-size) - 0.0625rem);
+  font-weight: 500;
+  line-height: 1.6;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.serviceName {
+  flex: 1;
+  min-width: 0;
+}
+
+.profileIcon {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  background-color: var(--brand);
+  mask-image: var(--profile-icon);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: 24px 24px;
+}
+
+.personalDetails {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+
+.personalDetails > summary {
+  display: list-item;
+  min-height: 44px;
+  padding-block: 10px;
   color: var(--brand);
-  font-size: 22px;
-  font-weight: 600;
+  font-size: calc(var(--font-body-size) - 0.0625rem);
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.email {
+  margin: 0 0 8px;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .details {
@@ -135,93 +214,49 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 24px;
   margin: 0;
-  border-top: 1px solid var(--border);
 }
 
 .details > div {
   display: grid;
   gap: 2px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
 .details dt {
   color: var(--muted);
   font-size: var(--font-body-sm-size);
 }
-
 .details dd {
   margin: 0;
 }
-
 .details dd[data-empty='true'] {
   color: var(--muted);
 }
-
+.bio {
+  margin-block-start: 12px;
+}
 .bio h4 {
   margin: 0 0 4px;
-  font-size: var(--font-body-sm-size);
-  color: var(--muted);
+  font-size: var(--font-body-size);
   font-weight: 600;
 }
-
 .bio p {
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
-.note {
+/* Actual account states and permission editors remain independent and mounted. */
+.statusList {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
-}
-
-/* ── Student card entry (same row language as StudentCardEntry) ── */
-.studentCard {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 12px 16px;
+  padding: 0 16px;
+  list-style: none;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  color: var(--text);
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
-}
-
-.studentCard > svg:first-child {
-  flex-shrink: 0;
-  color: var(--brand);
-}
-
-.studentCard > svg:last-child {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-
-.studentCard strong {
-  font-weight: 600;
-}
-
-.cardAction {
-  margin-inline-start: auto;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-}
-
-/* ── Connected accounts: status rows ── */
-.statusList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--border);
 }
 
 .statusRow {
@@ -231,154 +266,103 @@
   flex-wrap: wrap;
   gap: 10px 16px;
   min-height: 60px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+  padding-block: 12px;
 }
 
+.statusRow + .statusRow {
+  border-top: 1px solid var(--border);
+}
 .statusText {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
-
 .statusText strong {
   font-weight: 600;
 }
-
 .statusState {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
+  color: var(--text);
+  font-size: calc(var(--font-body-size) - 0.0625rem);
+  line-height: 1.6;
 }
-
 .statusDot {
   width: 8px;
   height: 8px;
-  flex: 0 0 auto;
-  border-radius: 50%;
+  flex: 0 0 8px;
   border: 1.5px solid var(--muted);
+  border-radius: 50%;
 }
-
 .statusRow[data-tone='ok'] .statusDot {
   border-color: var(--success);
   background: var(--success);
 }
-
 .statusRow[data-tone='ok'] .statusState {
   color: var(--success);
 }
-
 .statusRow[data-tone='pending'] .statusDot {
   border-color: var(--warning);
 }
-
 .statusRow[data-tone='error'] .statusDot {
   border-color: var(--danger);
   background: var(--danger);
 }
-
 .statusRow[data-tone='error'] .statusState {
   color: var(--danger);
 }
 
-/* ── Settings and services: list rows with a chevron ── */
-.links {
-  border-top: 1px solid var(--border);
-}
-
-.service {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 52px;
-  margin-inline: -12px;
-  padding: 8px 12px;
-  color: var(--text);
-  font-weight: 500;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.service > svg {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
-/* The separator stays aligned with the column while the pressed background
-   reaches a little past the text. */
-.service::after {
-  content: '';
-  position: absolute;
-  inset: auto 12px 0;
-  height: 1px;
-  background: var(--border);
+.layout :is(a, button, summary):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 @media (hover: hover) {
   .service:hover {
-    background: var(--bg-soft);
+    background: var(--accent-soft);
   }
-
-  .studentCard:hover {
-    border-color: var(--border-strong);
-    background: var(--bg-soft);
+  .editProfile:hover {
+    text-decoration: underline;
   }
 }
-
-.service:active,
-.studentCard:active {
+.service:active {
   background: var(--panel2);
 }
 
-.studentCard:focus-visible,
-.service:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-@media (max-width: 760px) {
+@media (max-width: 800px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+    grid-template-areas: 'identity' 'connections' 'preferences' 'services' 'accounts' 'social';
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 360px) {
+  .card {
+    padding: 14px;
+  }
+  .service {
+    padding-inline: 8px;
+  }
   .details {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .service,
-  .studentCard {
+  .service {
     transition: none;
   }
 }
-
-:global(:root[data-reduced-motion='true']) :is(.service, .studentCard) {
+:global(:root[data-reduced-motion='true']) .service {
   transition: none;
 }
-
-/* Approved M34 cards and name-only service rows. Account evidence stays live. */
-.layout { gap: 24px; }
-.accountStack, .sideStack { gap: 20px; }
-.sectionTitle { font-size: 17px; line-height: 26px; font-weight: 600; }
-.summary { padding: 16px; border-radius: 14px; background: var(--surface); border-color: var(--border); }
-.summary > p, .currentState { margin: 0; color: var(--text); font-size: 16px; line-height: 26px; }
-.identityText h3 { font-size: 20px; line-height: 30px; }
-.links { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.service { min-height: 60px; gap: 12px; margin: 0; padding: 12px 16px; font-size: 15px; line-height: 24px; }
-.serviceName { flex: 1; }
-.service::after { inset-inline: 16px; background: var(--border); }
-.service:last-child::after { display: none; }
-.statusList { padding: 0 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.statusRow:last-child { border-bottom: none; }
-.statusState { font-size: 15px; line-height: 24px; color: var(--text); }
-@media (max-width: 760px) { .layout { gap: 20px; } }
+@media (forced-colors: active) {
+  .profileIcon {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  .card {
+    border-color: CanvasText;
+  }
+}
