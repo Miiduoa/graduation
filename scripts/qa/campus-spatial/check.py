@@ -375,18 +375,21 @@ async def camera_controls(page, _requests, _resources):
         ("縮小空間圖", 65, "Minus", "向右旋轉", "放大空間圖"),
     ]:
         button = dialog.get_by_role("button", name=name, exact=True)
+        await button.focus()
         for _ in range(12):
             if await button.is_disabled():
                 break
-            await button.click()
+            await expect(button).to_be_focused()
+            await page.keyboard.press("Enter")
         await expect(button).to_be_disabled()
+        await expect(dialog.get_by_role("button", name=after_name, exact=True)).to_be_focused()
         await expect(button).not_to_have_attribute("aria-disabled", "true")
         await expect_zoom_status(dialog, bound)
         await dialog.get_by_role("button", name=before_name, exact=True).focus()
         await page.keyboard.press("Tab")
         await expect(dialog.get_by_role("button", name=after_name, exact=True)).to_be_focused()
         assert (await camera_readout(page))["zoomPercent"] == bound
-        states[f"limit{bound}"] = {"zoomPercent": bound, "disabledSkippedByTab": True}
+        states[f"limit{bound}"] = {"zoomPercent": bound, "disabledSkippedByTab": True, "focusHandoff": True}
         await host.focus()
         await page.keyboard.press(key)
         assert (await camera_readout(page))["zoomPercent"] == bound
@@ -414,9 +417,17 @@ async def camera_controls(page, _requests, _resources):
     await click_camera("放大空間圖")
     states["northReset"] = await click_camera("回到北向")
     assert states["northReset"] == {"northDegrees": 0, "zoomPercent": 125}
-    states["restoreZoomButton"] = await click_camera("還原 100% 縮放")
+    restore = dialog.get_by_role("button", name="還原 100% 縮放", exact=True)
+    await restore.focus()
+    before = await clears(page)
+    await page.keyboard.press("Space")
+    await wait_for_repaint(page, before)
+    await assert_same_scene(page, canvas, context, selected)
+    states["restoreZoomButton"] = await camera_readout(page)
     assert states["restoreZoomButton"] == {"northDegrees": 0, "zoomPercent": 100}
-    await expect(dialog.get_by_role("button", name="還原 100% 縮放", exact=True)).to_be_disabled()
+    await expect(restore).to_be_disabled()
+    await expect(dialog.get_by_role("button", name="北向 100%", exact=True)).to_be_focused()
+    states["restoreZoomFocusHandoff"] = True
     await click_camera("放大空間圖")
     await host.focus()
     before = await clears(page)
