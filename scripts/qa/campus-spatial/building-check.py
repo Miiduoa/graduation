@@ -824,6 +824,19 @@ async def building_desktop(page, _requests, _resources):
     await room.focus()
     await page.keyboard.press('Enter')
     await expect(room).to_have_attribute('aria-pressed', 'true')
+    host = preview(page).get_by_role('group', name='立體圖面', exact=True)
+    await room.focus()
+    await expect(room).to_be_focused()
+    original_style = await host.get_attribute('style')
+    await host.evaluate("host => { host.style.height = '0px'; }")
+    try:
+        await expect(room).to_have_attribute('hidden', '')
+        await expect(host).to_be_focused()
+    finally:
+        await host.evaluate('(host, style) => style === null ? host.removeAttribute(\'style\') : host.setAttribute(\'style\', style)', original_style)
+    await expect(room).to_be_visible()
+    await expect(host).to_be_focused()
+    await expect(room).to_have_attribute('aria-pressed', 'true')
     await page.wait_for_timeout(400)
     before = await page.evaluate('window.__campusSpatialProbe.draws')
     await page.wait_for_timeout(600)
@@ -832,7 +845,7 @@ async def building_desktop(page, _requests, _resources):
     await expect(spatial.dialog_for(page)).to_be_visible()
     await expect(page.locator(CANVAS)).to_have_count(0)
     await expect(spatial.dialog_for(page).get_by_role('heading', name=spatial.LIBRARY['name'])).to_be_visible()
-    return {'webgl': info, 'singleDialog': True, 'roomKeyboardSelection': True, 'idleRenderer': True}
+    return {'webgl': info, 'singleDialog': True, 'roomKeyboardSelection': True, 'roomFocusAfterZeroSize': True, 'idleRenderer': True}
 
 
 async def building_mobile(page, _requests, _resources):
