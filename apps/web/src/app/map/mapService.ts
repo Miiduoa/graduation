@@ -28,8 +28,11 @@ export type MapLocation = {
   transitStopIds?: unknown;
 };
 
-function validId(value: string) {
-  return value.length > 0 && !value.includes('/');
+function validId(value: unknown): value is string {
+  // Match the spatial/classroom identity boundary. Never normalize a scope ID
+  // into a different school or account, or address an ambiguous saved POI.
+  return typeof value === 'string' && value.length > 0 && value.trim() === value &&
+    value !== '.' && value !== '..' && !value.includes('/');
 }
 
 /** 地點來源最多等這麼久；連線卡住時不能讓畫面永遠停在「正在載入」。 */
