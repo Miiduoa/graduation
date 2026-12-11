@@ -152,7 +152,7 @@ export function PlatformInbox({
           {actionError === 'rate-limit'
             ? t('邀請碼操作過於頻繁，請等候約 1 分鐘後再試。', 'Too many invitation attempts. Wait about a minute and try again.')
             : actionError === 'send'
-              ? t('訊息尚未傳送，請再次按下傳送。', 'Message not sent. Press Send to try again.')
+              ? t('無法確認訊息是否傳送成功，請再次按下傳送。', 'Could not confirm delivery. Press Send to try again.')
               : t('操作未完成，請確認連線和邀請碼後重試。', 'Could not complete the action. Check your connection or invitation code and retry.')}
         </p>
       )}
