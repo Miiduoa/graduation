@@ -154,7 +154,7 @@ describe('TronClass actor resolution', () => {
     await expect(authenticateTronClassActor(request('firebase'), dependencies)).rejects.toMatchObject({ status: 401 });
   });
 
-  it.each(['auth/internal-error', 'app/network-error', 'app/network-timeout', 'auth/network-request-failed', 4, 14])(
+  it.each(['auth/internal-error', 'app/network-error', 'app/network-timeout', 'auth/network-request-failed', 4, 8, 10, 13, 14])(
     'does not treat a verifier dependency failure (%s) as an expired login or fall back to a cookie',
     async code => {
       const { dependencies, verifyIdToken, verifyPlatformSession, doc } = setup();
