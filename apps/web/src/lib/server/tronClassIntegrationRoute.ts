@@ -279,12 +279,15 @@ export async function handleTronClassIntegration(
           break;
         }
         case 'courses': {
-          only(input, ['action', 'revision', 'courseContextVersion', 'coursePeriod']);
+          only(input, ['action', 'revision', 'includeSchedule', 'courseContextVersion', 'coursePeriod']);
+          if (input.includeSchedule !== undefined && typeof input.includeSchedule !== 'boolean')
+            throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
           const version = courseContextVersion(input.courseContextVersion);
           const coursePeriod = readCoursePeriod(input);
           if (!dependencies.rateLimit) courseIndexLimiter.check(actor.ownerKey);
           const index = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
-            input.revision === undefined ? undefined : revision(input.revision), coursePeriod);
+            input.revision === undefined ? undefined : revision(input.revision),
+            coursePeriod ?? (input.includeSchedule === true));
           readRevision = index.revision;
           result = courseContextResponse(index, version);
           break;

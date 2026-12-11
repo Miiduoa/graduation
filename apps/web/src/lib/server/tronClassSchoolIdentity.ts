@@ -18,7 +18,6 @@ const COOKIE_VALUE = /^[\x21-\x3a\x3c-\x7e]+$/u;
 const TEACHER_ROLES = new Set(['teacher', 'instructor', 'faculty', 'professor']);
 const ROLE_FIELDS = ['role', 'user_type', 'userType'] as const;
 const STUDENT_FIELDS = ['student_id', 'studentId', 'student_no', 'studentNo', 'student_number', 'studentNumber'] as const;
-const LOGIN_FIELDS = ['login_name', 'user_name', 'userName'] as const;
 
 export type TronClassSchoolIdentity = Readonly<{
   schoolId: 'pu';
@@ -225,8 +224,7 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
   const nested = record(profile.user);
   const sources = nested ? [profile, nested] : [profile];
   // The evidence parser has already required matching, explicit login aliases.
-  const login = LOGIN_FIELDS.map(key => profile[key]).find(value => typeof value === 'string');
-  const account = canonicalizePuCampusAccount(login);
+  const account = canonicalizePuCampusAccount(bound.account);
   if (!account) return unverified();
   const candidateStudentId = canonicalizePuStudentId(account);
   for (const source of sources) {

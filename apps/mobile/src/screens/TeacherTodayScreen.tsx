@@ -1,3 +1,4 @@
+import { TronClassTimetableCourses } from '../components/TronClassTimetableCourses';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -194,6 +195,7 @@ export default function TeacherTodayScreen({
             importantForAccessibility="no-hide-descendants"
           />
         ) : null}
+        <TronClassTimetableCourses schoolId={schoolId} />
         <WorkspaceStart navigation={navigation} scope={scope} workContext="teacher" />
         {loading && !data ? (
           // Same shape as the course cards that replace it.

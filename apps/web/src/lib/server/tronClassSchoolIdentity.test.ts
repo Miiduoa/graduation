@@ -45,6 +45,16 @@ describe('authenticated TronClass school profile', () => {
     expect(JSON.stringify(await f.result)).not.toMatch(/synthetic-school-session|cookies|csrftoken|password/);
   });
 
+  it.each([
+    { user_no: 'S1234567@pu.edu.tw', login_name: null },
+    { user_no: '1234567', login_name: '', user: { user_name: 's1234567' } },
+  ])('accepts a matching explicit user_no from the school profile (%j)', async identifiers => {
+    const body = { id: 57, ...identifiers };
+    expect(await run(body).result).toMatchObject({ account: '1234567', role: 'unknown', studentId: null });
+    expect(await run({ ...body, role: 'student' }).result)
+      .toMatchObject({ account: '1234567', role: 'student', studentId: '1234567' });
+  });
+
   it.each(['teacher', 'instructor', 'faculty', 'professor'])('recognizes explicit %s evidence without a student card number', async role => {
     const f = run({ id: 57, login_name: 'test.teacher@pu.edu.tw', role, user: { user_type: 'teacher' }, name: '測試教師' },
       { ...binding, account: 'TEST.TEACHER' });

@@ -14,6 +14,7 @@ import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
+import { TronClassCourseList, TronClassTimetable } from '@/components/timetable/TronClassTimetable';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
@@ -281,13 +282,25 @@ export default function HomePage() {
           onRetryTodos={retryIncompleteSources}
         />
       )}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
+      {!blocked && !teacherOnly && platformSession && tronClassConnectEnabled && schoolCourseworkView?.connection?.revision ? (
+        <TronClassCourseList
+          key={JSON.stringify([platformSession.accountId, platformSession.context, schoolCourseworkView.connection.revision])}
+          accountId={platformSession.accountId}
+          context={platformSession.context}
+          revision={schoolCourseworkView.connection.revision}
+        />
+      ) : null}
       {blocked && assistant}
       {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
         <p className={styles.todayNotice}>
           <Link className="btn" href="/tronclass">
             {schoolCourseworkView?.connection?.connected &&
               (schoolCourseworkView.phase === 'ready' || schoolCourseworkView.phase === 'reading')
-              ? '管理學校連接' : '連接 TronClass'}
+              ? '管理學校連接'
+              : schoolCourseworkView?.phase === 'disconnected'
+                ? '連接 TronClass'
+                : '開啟玩課雲'}
           </Link>
         </p>
       ) : !sessionLoading && uid && !platformSession ? (

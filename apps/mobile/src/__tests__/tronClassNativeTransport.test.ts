@@ -1,4 +1,4 @@
-import { nuniBffFilePut, nuniBffRequest } from '../services/nuniClient';
+import { nuniBffFilePut, nuniBffRequest, startNativeCampusLogin } from '../services/nuniClient';
 import type { TronClassAttendanceCheckInInput, TronClassAttendanceSnapshot } from '@campus/shared/src/tronClassAttendance';
 import type { TronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { createNativeTronClassClient } from '../services/tronClassIntegration';
@@ -561,4 +561,24 @@ it('discards attachment bytes if the Firebase owner changes during download', as
   });
   await expect(nativeTronClassFirebaseSubmissionDownload('school-a', () => true, submissionInput))
     .rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+});
+
+it('sends a primary campus password once to the native BFF and accepts only a pending receipt', async () => {
+  const transport = jest.fn();
+  global.fetch = transport;
+  const pending = { sessionHandle: handle, platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', expiresInSeconds: 60 };
+  const credentials = { account: 'fixture', password: 'fixture-only', consent: true as const };
+  const signal = new AbortController().signal;
+  mockExpoFetch!.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(pending) });
+  await expect(startNativeCampusLogin(credentials, signal)).resolves.toEqual(pending);
+  expect(mockExpoFetch).toHaveBeenCalledWith('https://nuni.tw/api/nuni/native/campus-login', expect.objectContaining({
+    method: 'POST', redirect: 'error', credentials: 'omit', signal,
+    headers: expect.objectContaining({ 'X-Nuni-Native': '1' }), body: JSON.stringify({ schoolId: 'pu', ...credentials }),
+  }));
+  mockExpoFetch!.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...pending, expiresInSeconds: 86400 }) });
+  await expect(startNativeCampusLogin(credentials, signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  mockExpoFetch!.mockResolvedValue({ ok: false, status: 307 });
+  await expect(startNativeCampusLogin(credentials, signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  expect(mockExpoFetch).toHaveBeenCalledTimes(3);
+  expect(transport).not.toHaveBeenCalled();
 });

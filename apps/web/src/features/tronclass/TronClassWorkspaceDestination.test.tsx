@@ -11,6 +11,11 @@ import { tronClassCourseDirectoryAccessName } from '@campus/shared/src/tronClass
 
 const account = vi.hoisted(() => ({ signedIn: true, owner: 'synthetic' }));
 const browseNavigation = vi.hoisted(() => ({ params: null as URLSearchParams | null, replace: vi.fn() }));
+vi.mock('@/lib/server/tronClassCampusSignIn', () => ({
+  getTronClassCampusLoginCapability: vi.fn(async () => ({
+    available: false, schoolId: 'pu', provider: 'tronclass',
+  })),
+}));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => browseNavigation.params,
   usePathname: () => '/tronclass',

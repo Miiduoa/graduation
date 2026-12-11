@@ -526,6 +526,24 @@ describe('TronClass account isolation and course reads', () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it('offers a guest direct campus sign-in for the student card without a platform session', () => {
+  state.platform.session = null;
+  render(<TronClassWorkspace fromStudentCard campusLoginAvailable />);
+  const login = screen.getByRole('link', { name: '使用 TronClass 登入 nuni' });
+  const href = new URL(login.getAttribute('href')!, 'https://campus.local');
+  expect(href.pathname).toBe('/auth/platform/campus');
+  expect(href.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu&from=student-card');
+});
+
+it('preserves the student card destination through a platform sign-in', () => {
+  state.platform.session = null;
+  render(<TronClassWorkspace fromStudentCard />);
+  expect(screen.getByRole('link', { name: '返回數位學生證' }).getAttribute('href')).toBe('/student-card?campus=pu');
+  const login = screen.getByRole('link', { name: '登入 nuni' });
+  expect(new URL(login.getAttribute('href')!, 'https://campus.local').searchParams.get('returnUrl'))
+    .toBe('/tronclass?campus=pu&from=student-card');
+});
+
 it('opens Google login management separately from coursework only when enabled for a verified platform session', async () => {
     const linkName = '管理 nuni 的 Google 登入方式（另開分頁）';
     const view = render(<TronClassWorkspace />);

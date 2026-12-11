@@ -170,6 +170,19 @@ describe('independent TronClass source', () => {
     });
   });
 
+  it('returns available schedule text to timetable clients while preserving the legacy index shape', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週二 10:10–12:00 資訊樓' }, { ...course, id: 102, classroom_schedule: null }]
+      : []);
+    const read = createTronClassCourseIndexReader({ source, bindings });
+    const oldIndex = await read('platform:pa_fixture', undefined, binding.revision);
+    expect(oldIndex.courses[0]).not.toHaveProperty('scheduleText');
+    const index = await read('platform:pa_fixture', undefined, binding.revision, true);
+    expect(index.courses[0].scheduleText).toBe('週二 10:10–12:00 資訊樓');
+    expect(index.courses[1]).not.toHaveProperty('scheduleText');
+  });
+
   it('returns a separate course index while an overview homework request is still waiting', async () => {
     const { reader, source, bindings } = setup();
     let finish!: (value: LmsReadResult<LmsHomeworkPage>) => void;

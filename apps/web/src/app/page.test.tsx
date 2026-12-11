@@ -363,7 +363,7 @@ it('shows a TronClass connect entry on the main home shell for a signed-in platf
     </TronClassConnectProvider>,
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
-  const entries = screen.getAllByRole('link', { name: '連接 TronClass' });
+  const entries = screen.getAllByRole('link', { name: '開啟玩課雲' });
   expect(entries.some((link) => link.getAttribute('href') === '/tronclass')).toBe(true);
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
 });

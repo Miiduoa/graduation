@@ -59,6 +59,7 @@ import {
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
@@ -359,21 +360,23 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
   return (
     <div role="region" aria-label="靜宜玩課雲期限" aria-busy={busy}>
       {busy && <p role="status">{view.phase === 'checking' ? '正在確認玩課雲連接…' : '正在讀取玩課雲期限…'}</p>}
-      {readMessage && !busy && view.phase !== 'disconnected' && <p role={view.phase === 'error' ? 'alert' : 'status'}>{readMessage}</p>}
+      {readMessage && !busy && <p role={view.phase === 'error' ? 'alert' : 'status'}>{readMessage}</p>}
       {view.phase === 'ready' && !snapshot && <p role="status">學校作業期限尚未讀取。</p>}
       {coverage.incomplete && <p role="status">部分學校課務尚未取得，請重新讀取期限。</p>}
       {coverage.unconfirmedCourses > 0 && <p role="status">部分學校課程的修課身分尚未確認，請重新讀取期限。</p>}
       {coverage.undated > 0 && <p role="status">有 {coverage.undated} 份學校作業的截止日期尚未確認。</p>}
       <div className={styles.actions}>
-        {view.phase === 'ready' && !snapshot && view.connection && (
-          <button type="button" className="btn" onClick={() => void load(true)}>讀取玩課雲期限</button>
+        {(view.phase === 'ready' || view.phase === 'reading') && view.connection && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void load(true)}>
+            {view.phase === 'reading' ? '正在讀取玩課雲期限…' : snapshot ? '更新玩課雲期限' : '讀取玩課雲期限'}
+          </button>
         )}
         {view.phase === 'error' && (
           <button type="button" className="btn" onClick={() => void load(false)}>重新確認玩課雲連接</button>
         )}
-        {view.phase === 'disconnected' && <Link className="btn" href="/tronclass?campus=pu">
-          {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
-        </Link>}
+        <Link className="btn" href="/tronclass?campus=pu">
+          {view.phase === 'disconnected' ? view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲' : '前往玩課雲課程'}
+        </Link>
       </div>
     </div>
   );
@@ -406,7 +409,9 @@ function PersonalCalendarWorkspace({
   [nuniAccountId, nuniContext, scope.owner]);
   const refreshSession = nuni?.refresh;
   const refreshInvalidatedSession = useCallback(() => { void refreshSession?.(); }, [refreshSession]);
+  const automaticallyRead = useTronClassConnectEnabled();
   const tronClass = useTronClassCoursework({
+    automaticallyRead,
     session: tronClassSession,
     schoolId: scope.schoolId,
     paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,

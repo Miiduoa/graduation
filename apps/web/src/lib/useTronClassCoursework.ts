@@ -26,6 +26,7 @@ export type TronClassCourseworkOptions = {
   overviewContents?: boolean;
   /** Read the existing, server-verified owner binding on entry. */
   autoRead?: boolean;
+  automaticallyRead?: boolean;
   onSessionInvalidated?: () => void;
 };
 
@@ -64,7 +65,7 @@ function checkedSnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
  * One read lifecycle for home and calendar. Only a freshly checked platform
  * binding can restore dated all-course data. A campus login can automatically read its own binding revision; this hook never grants submission or agent permissions.
  */
-export function useTronClassCoursework({ session, schoolId, paused, loginRevision, timetableOnly, overviewContents, autoRead, onSessionInvalidated }: TronClassCourseworkOptions) {
+export function useTronClassCoursework({ session, schoolId, paused, loginRevision, timetableOnly, overviewContents, autoRead, automaticallyRead = false, onSessionInvalidated }: TronClassCourseworkOptions) {
   const accountId = session?.accountId ?? null;
   const context = session?.context ?? null;
   const enabled = !!accountId && !!context && isProvidenceSchoolId(schoolId) && !paused;
@@ -88,6 +89,9 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
   const needsExplicitRead = useRef(false);
   // A local status read only checks the binding's lifetime, not the upstream cookie.
   const rejectedRevision = useRef<string | null>(null);
+  const shouldAutoRead = automaticallyRead || autoRead === true;
+  const autoReadRef = useRef(shouldAutoRead);
+  useLayoutEffect(() => { autoReadRef.current = shouldAutoRead; }, [shouldAutoRead]);
   const invalidated = useRef(onSessionInvalidated);
   useLayoutEffect(() => { invalidated.current = onSessionInvalidated; }, [onSessionInvalidated]);
   const publish = useCallback((next: TronClassCourseworkView) => {
@@ -157,7 +161,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       const verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
       bindingVerified = true;
       if (!read && !verifiedSnapshot && !changed && !needsExplicitRead.current &&
-        (connection.revision === loginRevision || autoRead === true)) {
+        (connection.revision === loginRevision || autoReadRef.current)) {
         read = true;
         expectedRevision = connection.revision;
       }
@@ -265,7 +269,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         }
       }
     }
-  }, [autoRead, client, loginRevision, overviewContents, publish, snapshotScope, timetableOnly]);
+  }, [client, loginRevision, overviewContents, publish, snapshotScope, timetableOnly]);
 
   useEffect(() => {
     if (!snapshotScope) return;
@@ -300,7 +304,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
       window.removeEventListener('pageshow', recheck);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [load, publish, snapshotScope]);
+  }, [load, publish, shouldAutoRead, snapshotScope]);
   // A page left open must not keep displaying a snapshot after the shared
   // cache expires or another mounted consumer invalidates/replaces it.
   const displayedSnapshot = view.snapshot;
@@ -319,9 +323,10 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         // or interrupting an explicit refresh already in progress.
         const shouldRecheck = current.phase === 'ready' && !request.current &&
           document.visibilityState !== 'hidden' &&
-          readTronClassSnapshot(snapshotScope, displayedConnection) !== null;
+          (autoReadRef.current || readTronClassSnapshot(snapshotScope, displayedConnection) !== null);
         publish({ ...current, snapshot: null,
-          message: current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });
+          message: autoReadRef.current && shouldRecheck ? ''
+            : current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });
         if (shouldRecheck) void load(false);
         return;
       }

@@ -141,12 +141,16 @@ function landingTarget(workLanding: SchoolCourseLanding | null | undefined): Tro
 
 export function TronClassWorkspace({
   googleManagementEnabled = false,
+  fromStudentCard = false,
+  campusLoginAvailable = false,
   destination = null,
   workLanding = null,
   fixedDestination = false,
   onNavigate,
 }: {
+  campusLoginAvailable?: boolean;
   googleManagementEnabled?: boolean;
+  fromStudentCard?: boolean;
   destination?: TronClassWorkspaceDestination;
   workLanding?: SchoolCourseLanding | null;
   fixedDestination?: boolean;
@@ -209,7 +213,10 @@ export function TronClassWorkspace({
     },
   };
   // This workspace belongs to Providence, even when another campus is saved for public browsing.
-  const returnUrl = (workLanding && schoolCourseLandingHref(workLanding)) || currentAddress(address.target);
+  const destinationUrl = (workLanding && schoolCourseLandingHref(workLanding)) || currentAddress(address.target);
+  const returnUrl = fromStudentCard
+    ? `${destinationUrl}${destinationUrl.includes('?') ? '&' : '?'}from=student-card`
+    : destinationUrl;
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
   const firebase = useAuth();
@@ -296,6 +303,7 @@ export function TronClassWorkspace({
         className={styles.workspace}
         data-course-page={address.target?.courseId && !address.target.homeworkId ? true : undefined}
       >
+        {fromStudentCard && <Link className={styles.back} href="/student-card?campus=pu">返回數位學生證</Link>}
         {fixedDestination && <Link className={styles.back} href="/classroom?campus=pu">返回我的課程</Link>}
         {/* 課程清單上方已有課務導覽，這裡只放帳號設定。 */}
         {ready && platformSession && googleManagementEnabled && (
@@ -326,14 +334,16 @@ export function TronClassWorkspace({
                   {platform?.pendingLogout
                     ? '請先完成登出，再登入要連接課程的帳號。'
                     : platform?.error ||
-                      '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
+                      (campusLoginAvailable
+                        ? '使用靜宜玩課雲帳號登入。'
+                        : '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。')}
                 </p>
                 <div className={styles.actions}>
                   <Link
                     className="btn primary"
-                    href={`/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`}
+                    href={`${campusLoginAvailable ? '/auth/platform/campus' : '/classroom/login'}?returnUrl=${encodeURIComponent(returnUrl)}`}
                   >
-                    登入 nuni
+                    {campusLoginAvailable ? '使用 TronClass 登入 nuni' : '登入 nuni'}
                   </Link>
                   {platform?.error && (
                     <button className="btn" onClick={() => void platform.refresh()}>
