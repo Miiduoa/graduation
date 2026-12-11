@@ -274,8 +274,21 @@ function normalizeMapSearchText(value: string): string {
   return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('zh-TW');
 }
 
+function mapClientSearchText(location: CampusMapPlaceLike): string {
+  // Sourced markers may already carry a description (print, dorm rules). Still
+  // search the published unit/facility copy used when that field is empty, so
+  // directory phrases such as「B2 自習室」match the building without writing
+  // over identity, coordinates, or the live description.
+  const published = findBundledProvidencePlace(location)
+    ? PUBLISHED_BUILDING_UNITS.get(location.id)
+    : undefined;
+  return [locationSearchText(location), published?.description, ...(published?.terms ?? [])]
+    .filter(Boolean)
+    .join(' ');
+}
+
 export function locationMatchesSearch(location: CampusMapPlaceLike, rawTerm: string): boolean {
   const term = normalizeMapSearchText(rawTerm);
   if (!term) return true;
-  return normalizeMapSearchText(locationSearchText(location)).includes(term);
+  return normalizeMapSearchText(mapClientSearchText(location)).includes(term);
 }
