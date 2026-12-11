@@ -11,6 +11,7 @@ import { SegmentedControl } from '../ui/interactive/SegmentedControl';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useThemeMode } from '../state/theme';
+import { AccentControl } from './DeviceSettingsScreen';
 import { getLegalUrl } from '../services/release';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
@@ -225,6 +226,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
             />
           </View>
         </AICard>
+        <AccentControl />
         <AIRow
           testID="settings-accessibility"
           title="無障礙設定"

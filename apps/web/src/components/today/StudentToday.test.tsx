@@ -364,13 +364,13 @@ it('labels an overnight deadline with its Taipei calendar day', () => {
   ).toBe('10/26 週一 08:00 截止');
 });
 
-it('orders the unified flow as classes, due work, then unread notifications', () => {
+it('orders the unified flow as next action, due work, classes, then notifications', () => {
   view({ classes: [klass()], todos: [todo()] });
   const flow = screen.getByTestId('today-unified-flow');
   const sections = within(flow)
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
-  expect(sections.slice(0, 3)).toEqual(['下一件事', TODAY_FLOW_CLASS_TITLE, TODAY_FLOW_WORK_TITLE]);
+  expect(sections.slice(0, 3)).toEqual(['下一件事', TODAY_FLOW_WORK_TITLE, TODAY_FLOW_CLASS_TITLE]);
   expect(
     flow.compareDocumentPosition(screen.getByTestId('today-notifications')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -405,7 +405,7 @@ it('puts the due-work row before later classes and keeps one task with separate 
   const headings = within(screen.getByTestId('today-unified-flow'))
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
-  expect(headings.slice(0, 3)).toEqual(['下一件事', TODAY_FLOW_CLASS_TITLE, TODAY_FLOW_WORK_TITLE]);
+  expect(headings.slice(0, 3)).toEqual(['下一件事', TODAY_FLOW_WORK_TITLE, TODAY_FLOW_CLASS_TITLE]);
   const detail = within(row).getByRole('link', { name: /作業三 繳交/ });
   const submit = within(row).getByRole('link', { name: TODAY_COPY.goSubmit });
   expect(detail.getAttribute('href')).toBe('/course/cs-db#assignment-hw-3');
@@ -815,8 +815,8 @@ it('keeps an imminent lesson first when there is also a deadline today', () => {
   const headings = within(flow).getAllByRole('heading', { level: 2 });
   expect(headings.slice(0, 3).map((heading) => heading.textContent)).toEqual([
     '下一件事',
-    TODAY_FLOW_CLASS_TITLE,
     TODAY_FLOW_WORK_TITLE,
+    TODAY_FLOW_CLASS_TITLE,
   ]);
   const next = within(screen.getByTestId('next-action'));
   expect(next.getByRole('link', { name: /資料庫系統/ }).getAttribute('href')).toBe(
@@ -996,9 +996,10 @@ it('labels where each task came from only when Today mixes sources', () => {
   expect(screen.queryByText('校園課程')).toBeNull();
 });
 
-it('shows a greeting from the Taipei clock and keeps its line before the clock is known', () => {
+it('keeps the today heading and timetable action while the Taipei date is loading', () => {
   const page = view({ now: new Date('2026-10-25T20:00:00+08:00') });
-  expect(screen.getByText('晚安')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe('/timetable?campus=pu');
+  expect(screen.queryByText('晚安')).toBeNull();
   page.rerender(todayElement({ now: null }));
   expect(screen.queryByText(/早安|午安|晚安/)).toBeNull();
   expect(screen.getByRole('heading', { level: 1, name: '今天' })).toBeTruthy();

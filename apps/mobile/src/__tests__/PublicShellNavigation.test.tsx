@@ -31,6 +31,7 @@ import {
 import type { RootTabParamList } from '../app/rootNavigation';
 import { SchoolSessionExpiredNotice } from '../components/SchoolSessionExpiredNotice';
 import { useUnreadMessagingCount } from '../hooks/useUnreadMessagingCount';
+import { mobileAssistantServiceDestination, navigateMobileAssistantService } from '../services/assistantServiceNavigation';
 import {
   resetSchoolLoginProviderCache,
   setSchoolLoginProviderKinds,
@@ -87,6 +88,10 @@ jest.mock('../state/theme', () => ({
   useThemeMode: () => ({
     themeMode: 'light',
     mode: 'light',
+    appearanceMode: 'system',
+    setMode: jest.fn(),
+    accent: 'campus',
+    setAccent: jest.fn(),
     theme: require('../ui/theme').getCurrentTheme(),
   }),
   useTheme: () => require('../ui/theme').getCurrentTheme(),
@@ -122,6 +127,12 @@ jest.mock('../screens/NuniWorkspaceScreen', () => ({
   NuniWorkspaceScreen: () => {
     const { Text } = require('react-native');
     return <Text testID="platform-workspace">nuni 帳號</Text>;
+  },
+}));
+jest.mock('../screens/CampusAssistantScreen', () => ({
+  CampusAssistantScreen: ({ route }: { route?: { name?: string } }) => {
+    const { Text } = require('react-native');
+    return <Text testID="assistant-conversation-home">{route?.name}</Text>;
   },
 }));
 jest.mock('../screens/SSOLoginScreen', () => ({
@@ -240,8 +251,23 @@ test('每個分頁顯示能用的公開內容，需要學校的分頁改顯示�
   expect(within(me).getByTestId('school-login-start')).toBeTruthy();
 
   fireEvent.press(view.getByTestId('public-tab-助理'));
+  await view.findByTestId('assistant-conversation-home');
+  expect(navigation.getCurrentRoute()?.name).toBe('AIChat');
+  expect(view.getByTestId('assistant-conversation-home')).toHaveTextContent('AIChat');
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('nuni 帳號的助理分頁沿用已驗證的個人課表對話，探索路由仍可返回', async () => {
+  mockPlatformSession = { platformAccountId: 'acct-1', expiresAt: Date.now() + 60_000, context: 'ctx' };
+  const { view, navigation, onUnhandledAction } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-助理'));
+  expect(await view.findByTestId('assistant-conversation-home')).toHaveTextContent('NuniTimetableAssistant');
+  act(() => navigation.navigate('PublicExplore', { screen: 'Explore' }));
   await view.findByTestId('explore-screen');
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  act(() => navigation.goBack());
+  expect(navigation.getCurrentRoute()?.name).toBe('AIChat');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -257,6 +283,83 @@ test('只登入 nuni 帳號時，課務分頁提供課程工作區與課表助�
   expect(focusedTab(navigation).name).toBe('PublicLearn');
   act(() => navigation.goBack());
   expect(await view.findByTestId('public-learn-assistant')).toBeTruthy();
+});
+
+test('公開課務用正式工作區旗標開啟點名並保留登入續接與返回', async () => {
+  Object.assign(Constants.expoConfig!, { extra: { ...originalExtra, appEnv: 'development',
+    tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+  const { view, navigation, onUnhandledAction } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-學習'));
+  expect(await view.findByTestId('public-learn-tronclass')).toBeTruthy();
+  const entry = await view.findByTestId('public-learn-tronclass-attendance');
+  expect(within(entry).getAllByText(/./).map((node) => node.props.children)).toEqual(['TronClass 點名']);
+  fireEvent.press(entry);
+  expect(navigation.getCurrentRoute()).toMatchObject({ name: 'TronClassWorkspace', params: { tab: 'attendance' } });
+  expect(navigation.getCurrentRoute()?.params).toEqual({ tab: 'attendance' });
+  fireEvent.press(await view.findByRole('button', { name: '前往 nuni 登入' }));
+  await view.findByTestId('platform-workspace');
+  expect(navigation.getCurrentRoute()).toMatchObject({ name: 'NuniWorkspace',
+    params: { returnTo: 'TronClassWorkspace', tronClassTab: 'attendance' } });
+  expect(focusedTab(navigation).name).toBe('PublicLearn');
+  act(() => navigation.goBack());
+  expect(await view.findByRole('button', { name: '前往 nuni 登入' })).toBeTruthy();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('public-learn-tronclass-attendance')).toBeTruthy();
+  expect(view.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual(['今天', '助理', '課務', '我的']);
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test.each(['disabled', 'other-school', 'no-school'] as const)(
+  '公開課務不顯示不可用的校方點名入口（%s）', async (condition) => {
+    Object.assign(Constants.expoConfig!, { extra: { ...originalExtra, appEnv: 'development',
+      tronClassDataEnabled: false, tronClassWorkspaceEnabled: condition !== 'disabled' } });
+    if (condition === 'other-school') mockBrowsingSchoolId = 'nthu';
+    if (condition === 'no-school') mockBrowsingSchoolId = '';
+    const { view } = renderShell();
+    await view.findByTestId('public-today');
+    fireEvent.press(view.getByTestId('public-tab-學習'));
+    await view.findByTestId('public-learn');
+    expect(view.queryByTestId('public-learn-tronclass')).toBeNull();
+    expect(view.queryByTestId('public-learn-tronclass-attendance')).toBeNull();
+  },
+);
+
+test('公開我的用正式工作區旗標連接 TronClass，返回後仍在原分頁', async () => {
+  Object.assign(Constants.expoConfig!, { extra: { ...originalExtra, appEnv: 'development',
+    tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+  const { view, navigation, onUnhandledAction } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-我的'));
+  fireEvent.press(await view.findByTestId('school-tronclass-connect'));
+  expect(navigation.getCurrentRoute()?.name).toBe('TronClassWorkspace');
+  expect(navigation.getCurrentRoute()?.params).toBeUndefined();
+  expect(await view.findByRole('button', { name: '前往 nuni 登入' })).toBeTruthy();
+  expect(focusedTab(navigation).name).toBe('PublicMe');
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('school-tronclass-connect')).toBeTruthy();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('公開助理的實際堆疊保留點名意圖，不派送學校殼層的分頁', async () => {
+  Object.assign(Constants.expoConfig!, { extra: { ...originalExtra, appEnv: 'development',
+    tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+  const { view, navigation } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-助理'));
+  await view.findByTestId('assistant-conversation-home');
+  const stack = focusedTab(navigation).state!;
+  expect(stack.routeNames).toContain('TronClassWorkspace');
+  const source = { navigate: jest.fn(), getState: () => stack, getParent: () => navigation };
+  for (const audience of ['guest', 'platform'] as const) {
+    expect(mobileAssistantServiceDestination('tronclass-attendance', audience, source)).toEqual({
+      kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+    });
+    expect(navigateMobileAssistantService('tronclass-attendance', audience, source)).toBe(true);
+  }
+  expect(source.navigate.mock.calls).toEqual([
+    ['TronClassWorkspace', { tab: 'attendance' }], ['TronClassWorkspace', { tab: 'attendance' }],
+  ]);
 });
 
 test('「連接學校帳號」在目前分頁開啟學校登入，不會回到登入長頁', async () => {
@@ -396,7 +499,6 @@ test.each([
   ['groups', 'PublicMe', '群組'],
   ['inbox', 'PublicMe', '訊息'],
   ['cafeteria', 'PublicExplore', '校園餐廳'],
-  ['settings', 'PublicMe', '設定'],
   ['calendar', 'PublicToday', '校園行事曆'],
 ] as const)('學校專屬連結 %s 只開啟連接學校帳號說明，不帶連結參數', (path, tab, feature) => {
   const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
@@ -576,3 +678,47 @@ test('公開分頁與學校分頁一一對應', () => {
   }
   expect(shellTabForPublicTab('Today')).toBeNull();
 });
+
+test('未選校可從我的開啟外觀與語言並返回原分頁', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-我的'));
+  fireEvent.press(await view.findByTestId('public-appearance-settings'));
+  expect(await view.findByRole('radio', { name: '深色' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
+  expect(focusedTab(navigation).name).toBe('PublicMe');
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+  fireEvent.press(view.getByText('其他語言'));
+  expect(await view.findByRole('radio', { name: '日本語' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('LanguageSettings');
+  act(() => navigation.goBack());
+  expect(await view.findByRole('radio', { name: '深色' })).toBeTruthy();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('login-landing')).toBeTruthy();
+  expect(mockSetSelection).not.toHaveBeenCalled();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('今天的外觀設定入口不要求選校且保留四分頁', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  fireEvent.press(await view.findByTestId('public-today-settings'));
+  expect(await view.findByTestId('device-settings')).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
+  expect(view.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual(['今天', '助理', '課務', '我的']);
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('public-today')).toBeTruthy();
+  expect(mockSetSelection).not.toHaveBeenCalled();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test.each([['settings', 'DeviceSettings'], ['settings/language', 'LanguageSettings']])(
+  '訪客設定深連結 %s 直接開啟設定並保留我的返回入口',
+  (path, screen) => {
+    const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
+    expect(state?.routes[0].name).toBe('PublicMe');
+    expect(state?.routes[0].state?.routes.map((route) => route.name)).toEqual(['LoginLanding', screen]);
+  },
+);

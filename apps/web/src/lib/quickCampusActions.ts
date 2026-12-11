@@ -8,14 +8,23 @@ type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'
   note?: string;
 };
 
+/** Keep legacy semantic destinations while choosing the actual signed-in inbox. */
+export function campusInboxHref(href: string, audience: AssistantServiceAudience): string {
+  return href === '/dms' || href === '/messages' ? `${href}?inbox=${audience}` : href;
+}
+
 export function resolveCampusActions(
   destinations: readonly CampusQuickDestination[],
   schoolLmsEnabled = false,
   tronClassConnectEnabled = false,
+  audience: AssistantServiceAudience = 'school',
 ): QuickCampusAction[] {
   const services = visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
   return destinations.flatMap((destination) => {
-    const href = destination === '/grades' ? '/grades?tab=semester' : destination;
+    const href = campusInboxHref(
+      destination === '/grades' ? '/grades?tab=semester' : destination,
+      audience,
+    );
     const service = services.find((item) => item.href === href);
     return service ? [{ ...presentCampusService(service), destination }] : [];
   });
@@ -30,8 +39,9 @@ export function getQuickCampusActions(
 ): QuickCampusAction[] {
   const intent = resolveAssistantServiceIntent(input);
   if (intent?.kind === 'open') {
-    const href = assistantServiceHref(intent.service.id, undefined, audience);
-    if (!href) return [];
+    const destination = assistantServiceHref(intent.service.id, undefined, audience);
+    if (!destination) return [];
+    const href = campusInboxHref(destination, audience);
     const directoryService = CAMPUS_SERVICES.find((item) => item.href === href);
     if (
       directoryService &&
@@ -59,6 +69,7 @@ export function getQuickCampusActions(
     suggestCampusDestinations(input),
     schoolLmsEnabled,
     tronClassConnectEnabled,
+    audience,
   );
 }
 

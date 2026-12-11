@@ -12,6 +12,7 @@ import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeA
 import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
 import { boundedBytes as readBoundedBytes } from '../server/boundedBytes';
+import { validAccountConsentReceipt, type AccountConsentReceipt } from '../accountConsent';
 
 export const boundedBytes = readBoundedBytes as (
   source: Request | Response, limit: number,
@@ -29,6 +30,8 @@ export type PlatformSession = {
   sessionHandle: string;
   expiresAt: number;
   pendingLogout?: true;
+  /** Evidence of this browser's explicit entry confirmation, not a durable audit or guardian verification. */
+  consent?: AccountConsentReceipt;
   /** Legacy cookie field; ignored on read and removed on update. */
   restrictedServices?: { social?: true; cloudAi?: true };
 };
@@ -167,6 +170,8 @@ export function readSession(request: NextRequest): PlatformSession | null {
     sessionHandle: value.sessionHandle,
     expiresAt: value.expiresAt,
     ...(value.pendingLogout === true ? { pendingLogout: true } : {}),
+    ...(validAccountConsentReceipt(value.consent, Date.now(), 31 * 86400_000)
+      ? { consent: value.consent } : {}),
   };
 }
 

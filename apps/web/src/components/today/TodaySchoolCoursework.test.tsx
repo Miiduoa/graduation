@@ -24,7 +24,7 @@ function connection(overrides: Partial<TronClassConnection> = {}): TronClassConn
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return {
     revision, fetchedAt: '2026-12-01T11:00:00Z', partial: false, errors: [],
-    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], courseRole: 'student', semester: null, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [
       { id: 51, courseId: 12, courseName: '資料庫', title: '待交報告', deadline: '2026-12-02T15:59:00Z',
         deadlineLabel: '12/2 23:59', submitted: false, description: '', href: 'https://wrong.example/homework' },
@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-it('checks only the platform binding before an explicit read, then keeps submission states and source links distinct', async () => {
+it('checks only the platform binding before an explicit read, then opens pending schoolwork inside nuni', async () => {
   const persist = vi.spyOn(Storage.prototype, 'setItem');
   render(element());
   await screen.findByRole('button', { name: '讀取校方待辦' });
@@ -73,17 +73,6 @@ it('checks only the platform binding before an explicit read, then keeps submiss
   expect(persist).not.toHaveBeenCalled();
 });
 
-it('restores the same dated overview after focus verification without another school sync', async () => {
-  render(element());
-  await read();
-  fireEvent.focus(window);
-  expect(screen.queryByText('待交報告')).toBeNull();
-  await screen.findByRole('link', { name: '處理作業：待交報告' });
-  expect(api.status).toHaveBeenCalledTimes(3);
-  expect(api.sync).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
-});
-
 it('uses the supplied homepage read and keeps pending work in the unified timeline', () => {
   const load = vi.fn();
   render(element({ integrated: true, coursework: { load,
@@ -94,6 +83,69 @@ it('uses the supplied homepage read and keeps pending work in the unified timeli
   expect(screen.getByRole('link', { name: '處理作業：尚待核對報告' }).getAttribute('href')).toContain('homeworkId=53');
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   expect(load).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it('keeps teaching coursework out of personal submission counts while retaining the course entry', async () => {
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({
+    courses: [{ ...data.courses[0], courseRole: 'teacher' }],
+    homework: [data.homework[0], { ...data.homework[0], id: 54, title: '授課已截止報告', deadline: '2026-11-30T11:00:00Z' }, data.homework[1]],
+  }));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByRole('heading', { name: '已確認待交 0' });
+  expect(screen.queryByText('已過截止', { selector: 'summary' })).toBeNull();
+  expect(screen.queryByText(/份已繳交，未列入待辦/)).toBeNull();
+  expect(screen.queryByRole('link', { name: '處理作業：待交報告' })).toBeNull();
+  fireEvent.click(screen.getByText('授課課程', { selector: 'summary' }));
+  const course = screen.getByRole('link', { name: '查看授課課程：資料庫' });
+  expect(course.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=12');
+  expect(screen.getByText(/授課課程請從下方入口查看/)).toBeTruthy();
+});
+
+it.each(['unknown', undefined] as const)('keeps legacy and unknown course roles reviewable without claiming personal work (%s)', async courseRole => {
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({ courses: [{ ...data.courses[0], courseRole }] }));
+  render(element());
+  await read();
+  expect(screen.getByRole('heading', { name: '已確認待交 0' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '課程角色待確認的作業 3' })).toBeTruthy();
+  expect(screen.getByText(/有 1 門課程的角色尚未確認/)).toBeTruthy();
+  expect(screen.queryByText(/未發現已確認待交|全部完成/)).toBeNull();
+  expect(screen.queryByText(/份已繳交，未列入待辦/)).toBeNull();
+  fireEvent.click(screen.getByText('查看角色待確認的課程', { selector: 'summary' }));
+  expect(screen.getByRole('link', { name: '查看角色待確認課程：資料庫' })).toBeTruthy();
+});
+
+it('uses each course role for a person who studies, teaches and has unconfirmed coursework', async () => {
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({
+    courses: [data.courses[0],
+      { ...data.courses[0], id: 13, name: '授課課程甲', courseRole: 'teacher' },
+      { ...data.courses[0], id: 14, name: '待確認課程乙', courseRole: 'unknown' }],
+    homework: [data.homework[0],
+      { ...data.homework[0], courseId: 13, courseName: '授課課程甲', title: '教師發布作業' },
+      { ...data.homework[0], courseId: 14, courseName: '待確認課程乙', title: '未知角色作業' }],
+  }));
+  render(element());
+  await read();
+  const personal = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
+  expect(within(personal).getAllByRole('link', { name: /^處理作業：/ })).toHaveLength(1);
+  expect(within(personal).getByRole('link', { name: '處理作業：待交報告' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '處理作業：教師發布作業' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '課程角色待確認的作業 1' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '處理作業：未知角色作業' })).toBeTruthy();
+});
+
+it('restores the same dated overview after focus verification without another school sync', async () => {
+  render(element());
+  await read();
+  fireEvent.focus(window);
+  expect(screen.queryByText('待交報告')).toBeNull();
+  await screen.findByRole('link', { name: '處理作業：待交報告' });
+  expect(api.status).toHaveBeenCalledTimes(3);
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
 });
 
 it('keeps a dated overview on transient sync failure and on a single feed 403', async () => {
@@ -151,11 +203,12 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   expect(earlier.hasAttribute('open')).toBe(false);
   const pendingGroup = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
   expect(within(pendingGroup).queryByRole('link', { name: '處理作業：先前未交作業 1' })).toBeNull();
-  expect(within(pendingGroup).getAllByRole('link')).toHaveLength(1);
+  expect(within(pendingGroup).getAllByRole('link', { name: /^處理作業：/ })).toHaveLength(1);
   fireEvent.click(summary);
   expect(earlier.hasAttribute('open')).toBe(true);
   expect(within(earlier).getByRole('link', { name: '處理作業：先前未交作業 1' })).toBeTruthy();
   expect(within(earlier).getByText(/是否仍可補交，請開啟校方原作業確認/)).toBeTruthy();
+  expect(within(earlier).queryByText(/開啟作業可查看補交條件/)).toBeNull();
   expect(within(earlier).queryByText('尚待核對報告')).toBeNull();
   fireEvent.click(within(earlier).getByRole('button', { name: '顯示其餘 1 份作業' }));
   expect(within(earlier).getByRole('link', { name: '處理作業：先前未交作業 5' })).toBeTruthy();
@@ -454,4 +507,14 @@ it('rejects duplicated homework with contradictory submission states', async () 
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
   await screen.findByText(/這次作業來源無法核對/);
   expect(screen.queryByText('待交報告')).toBeNull();
+});
+
+
+it('keeps the official assignment link as a separate action beside the internal detail', async () => {
+  render(element());
+  const detail = await read();
+  expect(detail.getAttribute('href')).toContain('courseId=12&homeworkId=51');
+  const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
+  expect(original.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
+  expect(original.getAttribute('target')).toBe('_blank');
 });

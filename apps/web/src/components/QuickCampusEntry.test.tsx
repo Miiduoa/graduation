@@ -241,13 +241,14 @@ it('keeps labels and submitted result focus local when two quick entries are mou
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
 
-it('offers an explicit private-message destination without sending the instruction to a model', () => {
+it.each(['school', 'platform'] as const)('offers an explicit %s private-message destination without sending the instruction to a model', (audience) => {
+  state.platform = audience === 'platform';
   render(<QuickCampusEntry />);
   fireEvent.change(screen.getByRole('searchbox', { name: '想做什麼？' }), {
     target: { value: '開啟私人訊息' },
   });
-  const link = screen.getByRole('link', { name: /^訊息$/ });
-  expect(link.getAttribute('href')).toBe('/dms');
+  const link = screen.getByRole('link', { name: audience === 'platform' ? /^平台私訊$/ : /^校內私訊$/ });
+  expect(link.getAttribute('href')).toBe(`/dms?inbox=${audience}`);
   expect(screen.queryByRole('button', { name: '找相關服務' })).toBeNull();
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });

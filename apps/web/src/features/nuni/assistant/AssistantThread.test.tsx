@@ -83,7 +83,7 @@ it('shows a compound task result once and retains the answer if its task contrac
 it('shows empty state, suggestion chips and a labelled composer', () => {
   render(<AssistantThread {...base} />);
   expect(screen.getByRole('heading', { name: '今天想處理什麼？' })).toBeTruthy();
-  expect(screen.getByText('草稿可先修改再送出；安排行程會先顯示確認卡。')).toBeTruthy();
+  expect(screen.queryByText('草稿可先修改再送出；安排行程會先顯示確認卡。')).toBeNull();
   fireEvent.click(screen.getByText('這禮拜有什麼要交的'));
   expect(base.onQuestion).toHaveBeenCalledWith('這禮拜有什麼要交的');
   expect(screen.getByLabelText('問題')).toBeTruthy();

@@ -1,0 +1,80 @@
+(node:7) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:19) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:34) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL src/__tests__/LoginLandingImportAccess.test.tsx (9.707 s)
+  ✕ leads with the one account action, then guest shortcuts, and keeps school imports one tap further (7388 ms)
+  ○ skipped checks the newly selected school without keeping the previous school entry
+  ○ skipped offers a retry after a failed availability check without claiming the school is closed (LMS enabled: false)
+  ○ skipped offers a retry after a failed availability check without claiming the school is closed (LMS enabled: true)
+  ○ skipped lets the school picker handle the first result tap while its keyboard is open
+  ○ skipped prioritizes the available course entry without moving manual import ahead of Google (LMS enabled: false)
+  ○ skipped prioritizes the available course entry without moving manual import ahead of Google (LMS enabled: true)
+  ○ skipped keeps 確認 Google 帳號 above school entry and never starts either login automatically
+  ○ skipped keeps 處理未完成的登出 above school entry and never starts either login automatically
+  ○ skipped keeps 查看登入問題 above school entry and never starts either login automatically
+  ○ skipped provides a named header shortcut to the platform workspace without starting sign-in
+  ○ skipped keeps manual import independent of provider availability (false)
+  ○ skipped keeps manual import independent of provider availability (true)
+  ○ skipped preserves the account recovery state: 登入或建立帳號
+  ○ skipped preserves the account recovery state: 確認 Google 帳號
+  ○ skipped preserves the account recovery state: 處理未完成的登出
+  ○ skipped preserves the account recovery state: 查看登入問題
+  ○ skipped opens public Map without starting an account or school login
+  ○ skipped opens public StudentCard without starting an account or school login
+  ○ skipped offers student card verification when the selected school has no official card service
+  ○ skipped opens a task-specific login without asking for school credentials or granting a role
+  ○ skipped opens the platform without selecting or verifying a school (Google session: false)
+  ○ skipped opens the platform without selecting or verifying a school (Google session: true)
+  ○ skipped a verified Google account resumes named tasks before setup without querying or assuming a school role
+  ○ skipped hands only a generic prompt to the existing assistant route for the verified account, without sending or reading
+  ○ skipped does not wire the assistant handoff when { name: 'signed out', patch: {} }
+  ○ skipped does not wire the assistant handoff when { name: 'account check running', patch: [Object] }
+  ○ skipped does not wire the assistant handoff when { name: 'pending logout', patch: [Object] }
+  ○ skipped does not wire the assistant handoff when { name: 'account error', patch: [Object] }
+  ○ skipped only a verified operator session gets the direct platform work entry: {"operator": true, "patch": [Object], "visible": true}
+  ○ skipped only a verified operator session gets the direct platform work entry: {"operator": false, "patch": [Object], "visible": false}
+  ○ skipped only a verified operator session gets the direct platform work entry: {"operator": true, "patch": [Object], "visible": false}
+  ○ skipped only a verified operator session gets the direct platform work entry: {"operator": true, "patch": [Object], "visible": false}
+  ○ skipped only a verified operator session gets the direct platform work entry: {"operator": true, "patch": [Object], "visible": false}
+  ○ skipped keeps the school credential action available without duplicating the primary LMS action
+  我的工作 from confirmed account evidence
+    ○ skipped a student-only account gets no empty work list
+    ○ skipped lists teaching, merchant and platform work in a fixed order and opens each destination
+    ○ skipped opens the course list when the account teaches several courses
+    ○ skipped keeps a failed lookup as unknown with a retry, then shows the confirmed work
+    ○ skipped never shows a previous account's work after switching accounts
+    ○ skipped removes owned work from the access guide but keeps the school staff entry
+
+  ● leads with the one account action, then guest shortcuts, and keeps school imports one tap further
+
+    expect(received).toHaveLength(expected)
+
+    Expected length: 12
+    Received length: 13
+    Received array:  [{"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}, …]
+
+      195 |   expect(view.getAllByTestId('public-BusSchedule')).toHaveLength(1);
+      196 |   expect(view.getAllByTestId('public-Library')).toHaveLength(1);
+    > 197 |   expect(view.getAllByTestId(/^public-/)).toHaveLength(12);
+          |                                           ^
+      198 |   expect(view.getByTestId('public-StudentCard').props.accessibilityLabel).toBe('數位學生證');
+      199 |   expect(view.getByTestId('public-活動總覽').props.accessibilityLabel).toBe('校園活動');
+      200 |   expect(safeNavigate).not.toHaveBeenCalled();
+
+      at Object.toHaveLength (src/__tests__/LoginLandingImportAccess.test.tsx:197:43)
+      at asyncGeneratorStep (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+(node:42) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 40 skipped, 41 total
+Snapshots:   0 total
+Time:        10.414 s
+Ran all test suites within paths "src/__tests__/LoginLandingImportAccess.test.tsx".
+undefined
+/workspace/scratch/b15a20712ab1/graduation/apps/mobile:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: jest --runInBand --runTestsByPath src/__tests__/LoginLandingImportAccess.test.tsx --testNamePattern leads with the one account action

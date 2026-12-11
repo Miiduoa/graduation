@@ -3,7 +3,8 @@ import { parseAgentAwarenessIntent, agentMemoryCommandFromIntent,
 import type { AgentAwarenessCommand, AgentAwarenessSnapshot } from '@campus/shared/src/agentAwareness';
 import { NuniError } from '@campus/shared/src/nuni';
 import { announceAgentAwarenessChange, readAgentAwareness, refreshAgentAwarenessSources,
-  updateAgentAwareness, type AgentAwarenessScope } from './agentAwarenessClient';
+  type AgentAwarenessScope } from './agentAwarenessClient';
+import { writeAgentAwarenessWithReadback } from './agentAwarenessWriteReadback';
 
 /** A later revision may include other edits, so it cannot acknowledge this original CAS write. */
 function confirmsMemoryChange(previous: AgentAwarenessSnapshot, current: AgentAwarenessSnapshot,
@@ -15,7 +16,14 @@ function confirmsMemoryChange(previous: AgentAwarenessSnapshot, current: AgentAw
       memory.kind === command.memory.kind && memory.text === command.memory.text && memory.expiresAt === command.memory.expiresAt);
     case 'memory.delete': return current.memories.every(memory => memory.id !== command.id);
     case 'memory.clear': return current.memories.length === 0;
-    default: return false;
+    case 'preferences.update':
+    case 'notification.read':
+    case 'notification.dismiss':
+      return false;
+    default: {
+      const _exhaustive: never = command;
+      return _exhaustive;
+    }
   }
 }
 
@@ -32,18 +40,27 @@ export async function answerAgentAwarenessQuestion(question: string, scope: Agen
   if (result.status === 'not_found') return '找不到全文相同的記憶。請說「你記得我什麼」，再指定要修改或刪除的完整內容。';
   if (result.status === 'ambiguous') return '有多筆內容相同的記憶，請到助理設定選擇要修改或刪除的那一筆。';
   if (result.status !== 'command') return null;
-  try {
-    await updateAgentAwareness(scope, { schoolId: scope.schoolId, expectedRevision: snapshot.revision, command: result.command }, signal);
-  } catch (error) {
-    signal.throwIfAborted();
+  const outcome = await writeAgentAwarenessWithReadback(scope,
+    { schoolId: scope.schoolId, expectedRevision: snapshot.revision, command: result.command }, signal);
+  signal.throwIfAborted();
+  if (outcome.status === 'unconfirmed') {
     // Rejections and changed sessions stay rejected. Only a lost/invalid response can
     // be reconciled, with one scoped read and never another mutation or source refresh.
-    if (error instanceof NuniError && error.status >= 400 && error.status < 500) throw error;
-    const current = await readAgentAwareness(scope, signal);
-    signal.throwIfAborted();
-    if (!confirmsMemoryChange(snapshot, current, result.command)) throw error;
+    if (outcome.writeError instanceof NuniError && outcome.writeError.status >= 400 &&
+      outcome.writeError.status < 500) throw outcome.writeError;
+    // Exact next revision plus matching memory identity can acknowledge this CAS write.
+    // Matching values alone cannot: the helper still reports unconfirmed, and another
+    // device may have written the same text.
+    if (outcome.latest && confirmsMemoryChange(snapshot, outcome.latest, result.command)) {
+      // Fall through to the confirmed acknowledgement below.
+    } else if (!outcome.latest) {
+      throw outcome.writeError;
+    } else {
+      // A scoped read helps the user inspect the current contents; it cannot
+      // establish that this particular write committed, even if values match.
+      return '這次記憶變更的結果尚未確認。\n\n重新讀取的帳號記憶：\n' + formatAgentMemories(outcome.latest);
+    }
   }
-  signal.throwIfAborted();
   announceAgentAwarenessChange(scope);
   if (intent.kind === 'clear-memory') return '已清除這個帳號與校園的全部助理記憶。';
   if (intent.kind === 'forget') return '已從你的帳號記憶中刪除這筆內容。';

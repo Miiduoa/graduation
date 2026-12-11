@@ -97,7 +97,7 @@ function TodayConversation({
   return (
     <section className={styles.conversation} aria-label="校園助理對話入口" hidden={paused} inert={paused}>
       <div className={styles.tools}>
-        {canAsk && <p className={styles.hint}>語音聽寫可能由瀏覽器的語音服務處理。</p>}
+        {canAsk && account.kind === 'school' && <p className={styles.hint}>語音聽寫可能由瀏覽器的語音服務處理。</p>}
         <button
           type="button"
           className={styles.serviceToggle}

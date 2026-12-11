@@ -7,6 +7,7 @@ import type { TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassPreparation, TronClassSubmissionResult } from '@/lib/tronClassIntegrationTypes';
 import { TronClassAssignment } from './TronClassAssignment';
 import type { TronClassLocalDraft } from './tronClassLocalDraft';
+import { pendingOperationKey } from './tronClassPendingOperation';
 
 const owner = 'platform:handoff-student';
 const revision = 'a'.repeat(32);
@@ -135,7 +136,7 @@ describe('fresh preparation accepts a local draft without accepting old submissi
     const f = fixture();
     const id = issued(f.draft);
     const oldOperation = 'old_submission_operation_123';
-    const key = `nuni.tronclass.pending:${owner}:12:51`;
+    const key = pendingOperationKey(owner, null, revision, 12, 51);
     sessionStorage.setItem(key, oldOperation);
     const oldResult: TronClassSubmissionResult = { status: 'submitted', operationId: oldOperation,
       receipt: { source: 'tronclass', status: 'submitted', id: 'old-receipt', courseId: 12, homeworkId: 51,

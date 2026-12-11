@@ -11,6 +11,8 @@ import type { TronClassSubmissionFirestore, TronClassSubmissionRef } from './tro
 import type { TronClassSubmissionBinding } from './tronClassSubmissionSource';
 
 vi.mock('server-only', () => ({}));
+import { createTronClassFirstTextReleaseReader } from './tronClassFirstTextRelease';
+
 const NOW = Date.parse('2026-11-18T10:00:00.000Z');
 const SECRET = 'synthetic-acceptance-binding-secret-32-characters';
 const OWNER = 'firebase:synthetic-acceptance';
@@ -227,6 +229,33 @@ const confirmation = (plan: { operationId: string; contentSha256: string }) => (
 });
 
 describe('controlled first-text acceptance entry', () => {
+  it('ties a revocable course release to an actual acknowledged journal and the private readback proof', async () => {
+    const f = fixture();
+    const release = createTronClassFirstTextReleaseReader(f.db, SECRET, () => NOW);
+    const path = '_tronClassWriteReleases/pu-first-text-101';
+    const plan = await f.service().preflight(input());
+    expect(await release(101)).toBe(false);
+    const result = await f.service().dispatch(input(), plan, confirmation(plan));
+    if (result.status !== 'confirmed') throw Error('expected the synthetic school readback to match');
+    const approved = { state: 'approved', protocol: 'pu-first-individual-text-v1', courseId: 101,
+      reviewedAt: new Date(NOW).toISOString(), expiresAt: new Date(NOW + 3600_000).toISOString(),
+      teacherConfirmedSubmissionId: result.confirmation.submissionId, teacherReceiptRef: 'mock-review-101',
+      acceptance: { ...result, contractVerified: false } };
+    f.rows.set(path, approved);
+    expect(await release(101)).toBe(true);
+    expect(await release(102)).toBe(false);
+    expect(await createTronClassFirstTextReleaseReader(f.db, 'a-different-32-byte-server-secret-12345', () => NOW)(101)).toBe(false);
+    for (const change of [{ state: 'revoked' }, { teacherReceiptRef: '' }, { teacherConfirmedSubmissionId: 1 },
+      { reviewedAt: '2020-03-01T00:00:00.000Z' }, { expiresAt: new Date(NOW).toISOString() }, { courseId: 102 },
+      { acceptance: { ...approved.acceptance, releaseProof: { ...result.releaseProof, signature: '0'.repeat(64) } } },
+      { acceptance: { ...approved.acceptance, confirmation: { ...result.confirmation, homeworkId: 999 } } }]) {
+      f.rows.set(path, { ...approved, ...change });
+      expect(await release(101)).toBe(false);
+    }
+    f.rows.set(path, approved);
+    f.rows.delete(`_tronClassSubmissionOperations/${result.releaseProof.documentId}`);
+    expect(await release(101)).toBe(false);
+  });
   it('preflights without any claim, journal mutation, upload or final request and seals a short private plan', async () => {
     const f = fixture();
     const plan = await f.service().preflight(input());

@@ -162,6 +162,12 @@ export default ({ config, projectRoot = __dirname }: any) => {
     !isProduction && parseBoolean(process.env.EXPO_PUBLIC_ENABLE_UNIVERSAL_DEV_ACCOUNTS, true);
   const allowLocalMockAuth =
     appEnv === 'development' && process.env.EXPO_PUBLIC_ALLOW_LOCAL_MOCK_AUTH === 'true';
+  const tronClassDataSetting = process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED;
+  const tronClassDataEnabled = parseBoolean(tronClassDataSetting, false);
+  // Preserve an explicit legacy offline setting even when the new workspace opts in.
+  const tronClassExplicitOffline = Boolean(tronClassDataSetting?.trim()) && !tronClassDataEnabled;
+  const tronClassWorkspaceEnabled = !tronClassExplicitOffline &&
+    parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED, false);
 
   const firebase = {
     apiKey: requireReleaseValue(
@@ -458,8 +464,9 @@ export default ({ config, projectRoot = __dirname }: any) => {
       enableMockSSO: !isReleaseLike && process.env.EXPO_PUBLIC_ENABLE_MOCK_SSO === 'true',
       enableUniversalDevAccounts,
       allowLocalMockAuth,
-      /** 僅在 `EXPO_PUBLIC_TRONCLASS_DATA_ENABLED=true` 時對 TronClass 發網路請求；未設定或非 true 則關閉，學校連線預設關閉。 */
-      tronClassDataEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
+      /** 兩條路徑預設關閉；工作區可獨立啟用，明確的 DATA 離線設定則同時停用兩者。 */
+      tronClassDataEnabled,
+      tronClassWorkspaceEnabled,
       assignmentFileSubmit: parseBoolean(
         process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED,
         false,

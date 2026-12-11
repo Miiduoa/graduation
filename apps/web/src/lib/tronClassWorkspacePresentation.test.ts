@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import {
   compareTronClassHomework,
+  tronClassCourseDirectoryAccessName,
   tronClassCourseLabel,
   tronClassCourseMeta,
   tronClassCourseStatusLabel,
@@ -115,5 +116,18 @@ describe('TronClass course presentation', () => {
     ['', null], ['unknown', null], ['active', null], ['ONGOING', null],
   ])('labels only a recognised course lifecycle value: %s', (status, expected) => {
     expect(tronClassCourseStatusLabel(status!)).toBe(expected);
+  });
+
+  it('puts teacher, role and status in the directory action name without repeating the course title', () => {
+    expect(tronClassCourseDirectoryAccessName(course())).toBe(
+      '開啟 資料庫管理 · 115-1 · CS01 · 林老師 · 課程身分待確認 · 進行中',
+    );
+    expect(tronClassCourseDirectoryAccessName(course({
+      teachers: [' 林老師 ', '', '林老師', '陳老師'],
+      courseRole: 'student',
+      status: 'archived',
+    }))).toBe('開啟 資料庫管理 · 115-1 · CS01 · 林老師、陳老師 · 修課學生 · 已封存');
+    expect(tronClassCourseDirectoryAccessName(course({ teachers: [], status: 'mystery' })))
+      .toBe('開啟 資料庫管理 · 115-1 · CS01 · 課程身分待確認');
   });
 });
