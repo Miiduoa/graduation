@@ -321,16 +321,34 @@ it('aborts and rejects a read whose result arrives after logout', async () => {
   await result;
 });
 it('restores the school login revision only after verifying its platform account', async () => {
-  const { controller, credential, campusLogin, request } = setup();
+  const { controller, credential, campusLogin, request, persisted } = setup();
+  campusLogin.mockResolvedValueOnce({
+    platformAccountId: account,
+    sessionHandle: handle,
+    expiresInSeconds: 60,
+    campusLogin: true,
+    courseworkRevision: 'a'.repeat(32),
+  });
   await controller.refresh();
   request.mockResolvedValueOnce({ sessionHandle: handle, expiresInSeconds: 86400 })
     .mockResolvedValueOnce(principal);
-  await expect(controller.signIn({ account: 'fixture', password: 'fixture', consent: true })).resolves.toBe('signed-in');
+  await controller.signInCampus('fixture', 'fixture');
+  expect(JSON.parse(persisted()!)).toMatchObject({
+    sessionHandle: handle,
+    platformAccountId: account,
+    campusLogin: true,
+    courseworkRevision: 'a'.repeat(32),
+  });
+  await controller.refresh();
   expect(campusLogin).toHaveBeenCalledWith(
     { account: 'fixture', password: 'fixture', consent: true },
     expect.anything(),
   );
-  expect(controller.state.session).toMatchObject({ platformAccountId: account });
+  expect(controller.state.session).toMatchObject({
+    platformAccountId: account,
+    campusLogin: true,
+    courseworkRevision: 'a'.repeat(32),
+  });
   expect(credential).not.toHaveBeenCalled();
 });
 it('uses the same consumer transaction as Web, verifies current session, and stores no cached principal role', async () => {

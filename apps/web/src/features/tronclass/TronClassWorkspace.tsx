@@ -2047,9 +2047,6 @@ function ConnectedWorkspace({
               )}
             </div>
           )}
-          {!campusOverview && course === 'all' && snapshot && (
-            <p className={styles.sortHint}>公告與教材請進入個別課程查看。</p>
-          )}
           {!showingDirectory && usesSnapshot && (
             <div className={`${styles.filters} ${styles.contentTools}`}>
               {snapshot && (

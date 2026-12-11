@@ -570,11 +570,6 @@
   font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
-.panel .sortHint {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 10px 0 0;
-}
 .resultCount {
   color: var(--muted);
   font-size: 12px;

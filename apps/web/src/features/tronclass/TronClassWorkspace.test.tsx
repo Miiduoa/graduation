@@ -2717,7 +2717,7 @@ describe('TronClass coursework continuity', () => {
       expect(screen.queryByRole('button', { name: tab })).toBeNull();
     }
     expect(screen.queryByRole('button', { name: '成績與其他活動' })).toBeNull();
-    expect(screen.getByText('公告與教材請進入個別課程查看。')).toBeTruthy();
+    expect(screen.queryByText('公告與教材請進入個別課程查看。')).toBeNull();
     expect(screen.getByRole('list', { name: '作業清單' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: '課程清單' })).toBeNull();
     expect(calls('sync')).toHaveLength(1);

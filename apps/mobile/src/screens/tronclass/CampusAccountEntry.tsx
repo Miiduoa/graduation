@@ -116,7 +116,7 @@ export function CampusGoogleLink({ accountId, context }: { accountId: string; co
     setStatus('checking');
     let tx: ReturnType<typeof parseNuniLoginTransaction> | undefined;
     try {
-      tx = parseNuniLoginTransaction(await request('account-links/google/start', context, {}), true);
+      tx = parseNuniLoginTransaction(await request('account-links/google/start', context, {}), 'link');
       if (!active.current || !isSessionCurrent(accountId, context)) return;
       const idToken = await requestGoogleCredential(tx.clientId, tx.nonce);
       if (!active.current || !isSessionCurrent(accountId, context)) return;
