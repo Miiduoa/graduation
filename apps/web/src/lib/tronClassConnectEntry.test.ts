@@ -190,6 +190,15 @@ describe('isTronClassConnectSignedIn', () => {
     expect(isTronClassConnectSignedIn({ firebaseUid: 'google-uid-abc' })).toBe(true);
   });
 
+  it.each([true, false])('hides a stale Firebase bridge during explicit platform logout (platform session: %s)', (platformSession) => {
+    expect(isTronClassConnectSignedIn({
+      platformSession,
+      platformPendingLogout: true,
+      firebaseUid: 'pu-1110700321',
+      firebaseAnonymous: false,
+    })).toBe(false);
+  });
+
   it('does not treat guests, anonymous Firebase, or in-flight platform logout as signed in', () => {
     expect(isTronClassConnectSignedIn({})).toBe(false);
     expect(isTronClassConnectSignedIn({ firebaseUid: 'anon', firebaseAnonymous: true })).toBe(false);
