@@ -33,23 +33,26 @@ export function AssistantServiceLinks({
   const links = (items: typeof services) => (
     <nav className={styles.grid} aria-label="接續服務">
       {items.map((service) => (
-        <AssistantReplyLink className={styles.link} href={service.href} key={service.id}>
-          <strong>開啟{service.label}</strong>
-          {service.id === 'career' ? (
-            <span>送出需在頁面確認；外部申請依原始公告另行辦理</span>
-          ) : null}
+        <AssistantReplyLink
+          className={styles.link}
+          href={service.href}
+          key={service.id}
+          aria-label={`開啟${service.label}`}
+        >
+          {service.label}
+          <span aria-hidden="true">›</span>
         </AssistantReplyLink>
       ))}
     </nav>
   );
   return services.length > 6 ? (
     <details className={styles.catalog} open>
-      <summary>服務總覽 · {services.length} 項</summary>
+      <summary>服務總覽</summary>
       {Object.entries(ASSISTANT_SERVICE_CATEGORY_LABELS).map(([id, label], index) => {
         const group = services.filter((service) => service.category === id);
         return group.length ? (
           <details className={styles.category} key={id} open={index === 0}>
-            <summary>{label} · {group.length} 項</summary>
+            <summary>{label}</summary>
             {links(group)}
           </details>
         ) : null;
