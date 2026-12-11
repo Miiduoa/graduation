@@ -7,7 +7,7 @@ function denied(): never { throw new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DEN
 /**
  * Official public course module 22033 (66297.9aa2f6d5.js) reads courseId and
  * tests enrollment-is-student against the exact server-rendered value "True".
- * A normalized course.role can default to student, so it is not this evidence.
+ * A normalized course.role is not this evidence, even when it is student.
  * Call only for the fixed authenticated course GET, never caller-supplied HTML.
  * This checks one enrollment observation; it grants no submission permission.
  */

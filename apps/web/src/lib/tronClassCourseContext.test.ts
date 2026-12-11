@@ -1,7 +1,12 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { parseTronClassResult } from './tronClassIntegrationClient';
+
+const { normalizeTcCourse } = createRequire(import.meta.url)(
+  '../../../../backend/functions/tronClassScraper.js',
+) as { normalizeTcCourse: (course: Record<string, unknown>, status: string) => Record<string, unknown> };
 
 const course = { id: 12, name: '資料結構', code: 'CS301', teachers: ['測試老師'],
   semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' };
@@ -17,6 +22,23 @@ describe('authenticated course role context', () => {
     [{ account: 's1234567', studentId: '1234567', teachers: [] }, 'unknown'],
   ])('does not infer or upgrade course context from %j', (value, expected) => {
     expect(parseTronClassCourseRole(value)).toBe(expected);
+  });
+
+  it.each([
+    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'],
+    [{ role: 'teacher', enroll_role: 'teacher' }, 'teacher'],
+    [{}, 'unknown'], [{ role: 'unknown' }, 'unknown'], [{ role: 'student', enroll_role: 'teacher' }, 'unknown'],
+    [{ role: 'student', enroll_role: null }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
+    [{ account: 's1234567', studentId: '1234567', teachers: [] }, 'unknown'],
+  ])('keeps unknown after scraper normalize for missing or conflicting %j', (value, expected) => {
+    const row = value as Record<string, unknown>;
+    const normalized = normalizeTcCourse({ id: 12, name: '資料結構', ...row }, 'ongoing');
+    expect(parseTronClassCourseRole(normalized)).toBe(expected);
+    if (!Object.hasOwn(row, 'role') && !Object.hasOwn(row, 'enroll_role')) {
+      expect(normalized).not.toHaveProperty('role');
+      expect(normalized).not.toHaveProperty('enroll_role');
+    }
+    if (Object.hasOwn(row, 'enroll_role')) expect(normalized.enroll_role).toBe(row.enroll_role);
   });
 
   it('does not execute accessors or trust inherited role evidence', () => {

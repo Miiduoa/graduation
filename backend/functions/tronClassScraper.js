@@ -762,6 +762,11 @@ async function tcFetchMyCourses(cookies, status = 'ongoing', deadline, signal) {
   }));
 }
 
+function ownCourseField(course, key) {
+  return Boolean(course) && typeof course === 'object' && !Array.isArray(course)
+    && Object.prototype.hasOwnProperty.call(course, key);
+}
+
 function normalizeTcCourse(course, fallbackStatus) {
   const department =
     course.department && typeof course.department === 'object' ? course.department : null;
@@ -771,7 +776,7 @@ function normalizeTcCourse(course, fallbackStatus) {
     ? Number(rawCredit) : typeof rawCredit === 'number' ? rawCredit : null;
   const credit = parsedCredit !== null && Number.isFinite(parsedCredit) && parsedCredit >= 0 ? parsedCredit : null;
 
-  return {
+  const normalized = {
     id: course.id,
     name: course.name,
     course_code: course.course_code || '',
@@ -788,11 +793,16 @@ function normalizeTcCourse(course, fallbackStatus) {
     start_date: course.start_date ?? null,
     end_date: course.end_date ?? null,
     status: course.status ?? fallbackStatus,
-    role: course.role ?? course.enroll_role ?? 'student',
     cover_image_url: course.cover_image_url ?? course.cover?.url ?? null,
     student_count: course.student_count ?? course.course_attributes?.student_count ?? 0,
     classroom_schedule: course.classroom_schedule ?? null,
   };
+  // Keep the authenticated role fields as-is. Do not invent student when both
+  // are missing; parseTronClassCourseRole needs enroll_role to detect conflicts.
+  if (ownCourseField(course, 'role')) normalized.role = course.role;
+  else if (ownCourseField(course, 'enroll_role')) normalized.role = course.enroll_role;
+  if (ownCourseField(course, 'enroll_role')) normalized.enroll_role = course.enroll_role;
+  return normalized;
 }
 
 async function tcFetchModules(cookies, courseId) {
@@ -1132,7 +1142,7 @@ async function tcFetchHomeworkActivityStrict(cookies, activityId, readOptions = 
 
 // The official prerequisite controller reads the server-rendered courseId and
 // enrollment-is-student hidden inputs. This is raw read-only evidence, never a
-// student-role inference from normalizeTcCourse's display fallback.
+// student-role inference from a missing or display-only course role.
 /** @param {TronClassReadOptions} readOptions @returns {Promise<string>} */
 async function tcFetchCoursePageForAuthorization(cookies, courseId, readOptions = {}) {
   requireHomeworkReadId(courseId);
@@ -1632,6 +1642,7 @@ module.exports = {
   setCampusHttpFetch,
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchModules,
   tcFetchActivities,
   tcFetchAttendance,

@@ -1,9 +1,14 @@
 // @vitest-environment node
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
+
+const { normalizeTcCourse } = createRequire(import.meta.url)(
+  '../../../../../backend/functions/tronClassScraper.js',
+) as { normalizeTcCourse: (course: Record<string, unknown>, status: string) => Record<string, unknown> };
 
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
 
@@ -35,6 +40,19 @@ describe('independent TronClass source', () => {
     const { reader, source, bindings } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
       ? [{ ...course, ...patch, classroom_schedule: ['每週三下午', '教室另行公告'] }] : []);
+    const snapshot = await reader('platform:pa_fixture');
+    expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toEqual(snapshot.courses[0]);
+  });
+
+  it.each([
+    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'unknown'],
+    [{ role: 'student', enroll_role: 'teacher' }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
+  ])('derives the same course context from scraper-normalized rows %j', async (patch, expected) => {
+    const { reader, source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [normalizeTcCourse({ ...course, ...patch, classroom_schedule: ['每週三下午', '教室另行公告'] }, 'ongoing')] : []);
     const snapshot = await reader('platform:pa_fixture');
     expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');

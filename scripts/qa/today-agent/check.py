@@ -234,7 +234,7 @@ async def track_lifecycle(page, result, label, baseline):
 
 async def track_account_scope(page, result, label, baseline):
     await page.evaluate('window.__todayAgentQA.switchAccount()')
-    await expect(page.get_by_text('目前讀到的 nuni 課程沒有待安排的作業或測驗。', exact=True)).to_be_visible()
+    await expect(page.get_by_text('目前讀到的課程沒有待安排的作業或測驗。', exact=True)).to_be_visible()
     await expect(tracked(page)).to_have_count(0)
     await expect(page.get_by_text('資料結構作業', exact=True)).to_have_count(0)
     other = await snapshot(page)

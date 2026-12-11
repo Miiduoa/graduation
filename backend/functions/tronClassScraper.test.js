@@ -8,6 +8,7 @@ const https = require('https');
 const {
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchProfile,
   tcFetchIdentityProfile,
   tcFetchHomeworkActivitiesPage,
@@ -138,6 +139,27 @@ describe('tronClassScraper', () => {
       student_count: 42,
       role: 'student',
     });
+    expect(courses[0]).not.toHaveProperty('enroll_role');
+  });
+
+  test.each([
+    [{}, {}],
+    [{ enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: 'teacher' }, { role: 'student', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: null }, { role: 'student', enroll_role: null }],
+    [{ role: 'assistant' }, { role: 'assistant' }],
+  ])('preserves raw course role fields without inventing student: %j', async (patch, expected) => {
+    mockHttpsResponse({
+      body: JSON.stringify({
+        courses: [{ id: 9, name: '角色核對課程', ...patch }],
+        paging: { pages: 1 },
+      }),
+    });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject({ id: 9, name: '角色核對課程', ...expected });
+    if (!Object.hasOwn(expected, 'role')) expect(course).not.toHaveProperty('role');
+    if (!Object.hasOwn(expected, 'enroll_role')) expect(course).not.toHaveProperty('enroll_role');
+    expect(normalizeTcCourse({ id: 9, name: '角色核對課程', ...patch }, 'ongoing')).toEqual(course);
   });
 
   test('treats unauthorized profile responses as expired TronClass sessions', async () => {
