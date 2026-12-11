@@ -6,7 +6,8 @@ import { act, render } from '@testing-library/react-native';
 import { PersonalEventReminderBridge } from '../components/PersonalEventReminderBridge';
 import { createNativeAssistantV2, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
 import * as Reminder from '../services/nativeAssistantReminder';
-import { __resetPersonalEventReminderWorkerForTests, disablePersonalEventReminder, reconcilePersonalEventReminders } from '../services/personalEventReminders';
+import { __resetPersonalEventReminderWorkerForTests, disablePersonalEventReminder, enableTimedPersonalEventReminder, reconcilePersonalEventReminders } from '../services/personalEventReminders';
+import { mutatePersonalEventReminderJournal } from '../services/personalEventReminderJournal';
 import { loadPersonalImports } from '../services/personalImports';
 import { calendarReceipt, nativeAccount, nativeCard } from './helpers/nativeAssistantFixtures';
 
@@ -179,6 +180,90 @@ test('journal capacity never evicts cloud-complete operations whose authorized r
   await expect(target.perform('confirm', card)).rejects.toThrow('尚未核對');
   expect((await target.restore()).map(task => task.card.mutationId)).toEqual(entries.map(entry => entry.card.mutationId));
   expect(request.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(0);
+});
+
+test.each(['elapsed', 'changed'] as const)('a verified %s reminder does not permanently block the next task at journal capacity', async status => {
+  const target = client(), [card] = (await ask(target)).cards;
+  if (status === 'elapsed') jest.setSystemTime(new Date('2027-02-02T18:31:00+08:00'));
+  await target.perform('confirm', card);
+  if (status === 'changed') {
+    await disablePersonalEventReminder(scope, calendarReceipt().record, () => active);
+    expect(await target.perform('continue', card)).toMatchObject({ state: 'verified', reminder: { status } });
+  }
+  const journal = JSON.parse((await AsyncStorage.getItem(journalKey))!);
+  expect(journal.entries[0]).toMatchObject({ terminal: true, verified: true,
+    reminder: { authorized: true, completed: false, settled: status } });
+  const pending = Array.from({ length: 63 }, (_, index) => ({
+    card: { ...nativeCard, mutationId: 'av2_' + index.toString(16).padStart(32, '0'), conversationId: 'conv' },
+    terminal: index % 2 === 0, verified: index % 2 === 0,
+    reminder: { authorized: true, leadMinutes: 30, completed: false },
+  }));
+  journal.entries.push(...pending);
+  await AsyncStorage.setItem(journalKey, JSON.stringify(journal));
+  target.dispose();
+  const restored = client();
+  expect(await restored.restore()).toHaveLength(64);
+
+  const nextCard = { ...nativeCard, mutationId: 'av2_' + 'b'.repeat(32), args: { ...nativeCard.args, date: '2027-02-03' } };
+  const nextReceipt = { ...calendarReceipt(), mutationId: nextCard.mutationId, revision: 2,
+    record: { ...calendarReceipt().record, ...nextCard.args, id: nextCard.mutationId, batchId: nextCard.mutationId } };
+  request.mockImplementation(async (path, _context, input) => path === 'assistant-native/ask'
+    ? input.routeToken ? { answer: '請確認行程', cards: [nextCard] }
+      : { bootstrap: true, conversationId: 'conv-next', routeToken: 'route-next' }
+    : nextReceipt);
+  const [next] = (await restored.ask('幫我 2027-02-03 19:00 到 20:00 安排英文讀書', {
+    consent: true, taskProfile: 'student', history: [],
+  })).cards;
+  expect(await restored.perform('confirm', next)).toMatchObject({ state: 'verified', local: 'ready' });
+  const saved = JSON.parse((await AsyncStorage.getItem(journalKey))!);
+  expect(saved.entries).toHaveLength(64);
+  expect(saved.entries.map((entry: { card: { mutationId: string } }) => entry.card.mutationId))
+    .toEqual([...pending.map(entry => entry.card.mutationId), nextCard.mutationId]);
+  expect(request.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(2);
+});
+
+test('a concurrent journal update with the same reminder preference stays unresolved', async () => {
+  const target = client(), [card] = (await ask(target)).cards;
+  await target.perform('confirm', card);
+  jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockImplementationOnce(async () => {
+    await mutatePersonalEventReminderJournal(scope, () => active, journal => ({
+      journal: { ...journal, entries: { ...journal.entries, [card.mutationId]: {
+        ...journal.entries[card.mutationId], updatedAt: '2027-02-01T01:03:00.000Z',
+      } } }, result: undefined,
+    }));
+    return [...os.values()];
+  });
+  expect(await target.perform('reconcile', card)).toMatchObject({ state: 'verified', reminder: { status: 'changed' } });
+  const saved = JSON.parse((await AsyncStorage.getItem(journalKey))!);
+  expect(saved.entries[0].reminder.completed).toBe(false);
+  expect(saved.entries[0].reminder).not.toHaveProperty('settled');
+});
+
+test('a manually re-enabled reminder loses its old settlement while notification permission remains missing', async () => {
+  const target = client(), [card] = (await ask(target)).cards;
+  await target.perform('confirm', card);
+  await disablePersonalEventReminder(scope, calendarReceipt().record, () => active);
+  await target.perform('continue', card);
+  mockPermission = { granted: false, canAskAgain: false, status: 'denied' };
+  await enableTimedPersonalEventReminder(scope, calendarReceipt().record, 30, () => active);
+  expect(await target.perform('reconcile', card)).toMatchObject({ state: 'verified', reminder: { status: 'permission_needed' } });
+  const saved = JSON.parse((await AsyncStorage.getItem(journalKey))!);
+  expect(saved.entries[0].reminder.completed).toBe(false);
+  expect(saved.entries[0].reminder).not.toHaveProperty('settled');
+});
+
+test.each(['cloud', 'reminder'] as const)('a failed %s recheck cannot keep an older reminder settlement', async failure => {
+  const target = client(), [card] = (await ask(target)).cards;
+  await target.perform('confirm', card);
+  await disablePersonalEventReminder(scope, calendarReceipt().record, () => active);
+  await target.perform('continue', card);
+  if (failure === 'cloud') request.mockRejectedValueOnce(new Error('cloud unavailable'));
+  else jest.spyOn(Reminder, 'nativeAssistantReminderOutcome').mockRejectedValueOnce(new Error('OS unavailable'));
+  await target.perform('reconcile', card);
+  const saved = JSON.parse((await AsyncStorage.getItem(journalKey))!);
+  expect(saved.entries[0].reminder.completed).toBe(false);
+  expect(saved.entries[0].reminder).not.toHaveProperty('settled');
+  expect(request.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(1);
 });
 
 test('scope changes while Android channel creation is pending never reach the OS scheduler', async () => {

@@ -7,6 +7,8 @@ import { computePersonalEventReminderTrigger, timedPreference,
 export type NativeAssistantReminder = {
   leadMinutes: TimedLeadMinutes;
   status: PersonalEventReminderStatus | 'review' | 'not_set' | 'changed' | 'unknown' | 'blocked';
+  /** No continuation remains after expiry or a verified change to the user's preference. */
+  settled?: 'elapsed' | 'changed';
   checkedAt?: string;
   scheduledTriggerAt?: number;
   message?: string;
@@ -20,14 +22,20 @@ export async function nativeAssistantReminderOutcome(
   const check = () => { if (!active()) throw new Error('帳號或校園已變更。'); };
   check();
   const trigger = computePersonalEventReminderTrigger(receipt.record, timedPreference(leadMinutes), new Date());
-  if (trigger.ok === false) return { leadMinutes, status: trigger.reason === 'elapsed' ? 'elapsed' : 'blocked', checkedAt: new Date().toISOString() };
+  if (trigger.ok === false) return { leadMinutes, status: trigger.reason === 'elapsed' ? 'elapsed' : 'blocked',
+    ...(trigger.reason === 'elapsed' ? { settled: 'elapsed' as const } : {}), checkedAt: new Date().toISOString() };
   try {
     let read = await readPersonalEventReminderReceipt(scope, receipt.record, leadMinutes, active); check();
     if (execute && ['not_set', 'pending', 'error', 'permission_needed', 'limit_deferred'].includes(read.status)) {
       await enableTimedPersonalEventReminder(scope, receipt.record, leadMinutes, active); check();
       read = await readPersonalEventReminderReceipt(scope, receipt.record, leadMinutes, active); check();
     }
+    // `changed` alone can also mean a concurrent OS/journal read. Retire only
+    // an explicitly disabled or different preference, never an uncertain read.
+    const changedPreference = read.status === 'changed' && read.entry && (!read.entry.preference.enabled ||
+      read.entry.preference.mode !== 'timed' || read.entry.preference.leadMinutes !== leadMinutes);
     return { leadMinutes, status: read.status, checkedAt: new Date().toISOString(),
+      ...(read.status === 'elapsed' ? { settled: 'elapsed' as const } : changedPreference ? { settled: 'changed' as const } : {}),
       ...(read.status === 'scheduled' ? { scheduledTriggerAt: trigger.triggerAt.getTime() } : {}) };
   } catch {
     check();

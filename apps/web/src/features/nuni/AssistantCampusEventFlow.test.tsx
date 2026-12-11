@@ -321,6 +321,78 @@ it.each(['calendar', 'food'] as const)(
   },
 );
 
+it.each(['failure', 'stop'] as const)(
+  'does not report a newer completed task after an old activity preview ends in %s',
+  async (ending) => {
+    let firstRead = true;
+    const requests = mockServer({
+      override: (request) => {
+        if (request.action === 'ask' && request.body.routeToken) {
+          if (firstRead) {
+            firstRead = false;
+            return;
+          }
+          return json({
+            version: 2,
+            answer: '另一筆讀書安排已備妥。',
+            steps: [],
+            cards: [original()],
+          });
+        }
+        if (request.action === 'event-preview') {
+          if (ending === 'failure') throw new Error('新的活動預覽讀取中斷');
+          return new Promise<Response>((_resolve, reject) => {
+            request.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('Cancelled', 'AbortError')),
+              { once: true },
+            );
+          });
+        }
+      },
+    });
+    render(<Assistant />);
+    const question = await readEvents();
+    fireEvent.change(question, { target: { value: '幫我另外安排讀書計畫' } });
+    fireEvent.click(screen.getByRole('button', { name: '送出' }));
+    fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+    await screen.findByText('已核對並加入個人行事曆');
+
+    // The older activity list remains actionable after the later task finishes.
+    await waitFor(() =>
+      expect((screen.getByRole('button', {
+        name: '將校園音樂工作坊加入個人行事曆',
+      }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    selectEvent();
+    await waitFor(() =>
+      expect(requests.filter((request) => request.action === 'event-preview')).toHaveLength(1),
+    );
+    if (ending === 'stop') fireEvent.click(screen.getByRole('button', { name: '停止回答' }));
+    await screen.findByText(ending === 'failure'
+      ? '新的活動預覽讀取中斷' : '已停止這次活動預覽，原本的結果與確認內容仍保留。');
+
+    fireEvent.change(question, { target: { value: '剛才有完成嗎' } });
+    fireEvent.click(screen.getByRole('button', { name: '送出' }));
+    await screen.findByText('這段對話目前沒有可接續核對的操作紀錄。請先提出要處理的事情。');
+    expect(screen.queryByText(/最近一組操作的核對結果：/)).toBeNull();
+    expect(requests.filter((request) => request.action === 'reconcile')).toHaveLength(0);
+    expect(requests.filter((request) => request.action === 'confirm')).toHaveLength(1);
+
+    // Explicit recovery still checks the exact original operation.
+    fireEvent.click(screen.getByRole('button', { name: '重新核對結果' }));
+    await waitFor(() =>
+      expect(requests.filter((request) => request.action === 'reconcile')).toHaveLength(1),
+    );
+    expect(requests.at(-1)?.body).toMatchObject({
+      conversationId: 'main-conversation',
+      token: original().token,
+      args: original().args,
+    });
+    await screen.findByText('已核對並加入個人行事曆');
+  },
+);
+
 it('allows a separate event preview only after explicit cancellation, preserving the cancelled card', async () => {
   const requests = mockServer({ initialCards: [original()] });
   render(<Assistant />);

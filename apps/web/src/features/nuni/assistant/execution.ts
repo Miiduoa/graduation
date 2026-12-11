@@ -7,6 +7,7 @@ import {
   parseAssistantAssignmentSubmissionResult,
 } from '@campus/shared/src/assistantAssignmentSubmission';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import type { V2ActionState, V2ActionStates, V2Card, V2Turn } from './types';
 
 /** A request deadline must not abort the whole account/school conversation. */
@@ -120,11 +121,26 @@ export function priorCalendarActionHint(
 export function assistantExecutionFollowupSource(
   turns: readonly V2Turn[],
   schoolId: string,
+  requestStart = 0,
 ): V2Turn | undefined {
-  const latest = [...turns].reverse().find(turn =>
-    turn.reply.cards.length > 0 || turn.reply.assignmentDraft !== undefined);
-  // A newer foreign result must not expose an older local result as "the last task".
-  return latest?.reply.cards.some(card => card.schoolId !== schoolId) ? undefined : latest;
+  if (!Number.isInteger(requestStart) || requestStart < 0 || requestStart > turns.length) return undefined;
+  let compoundQuestion: string | undefined;
+  for (let index = turns.length - 1; index >= requestStart; index--) {
+    const turn = turns[index];
+    const hasOperation = turn.reply.cards.length > 0 || turn.reply.assignmentDraft !== undefined;
+    // Repeated receipt questions refer to the same task. Any new request without
+    // an operation is a boundary, including a refusal or an empty read result.
+    if (!hasOperation && parseAssistantExecutionFollowup(turn.question)) continue;
+    if (!hasOperation && turn.tronClass?.compoundQuestion) {
+      if (compoundQuestion && compoundQuestion !== turn.tronClass.compoundQuestion) return undefined;
+      compoundQuestion = turn.tronClass.compoundQuestion;
+      continue;
+    }
+    if (!hasOperation || (compoundQuestion && turn.question !== compoundQuestion)) return undefined;
+    // A newer foreign result must not expose an older local result as "the last task".
+    return turn.reply.cards.some(card => card.schoolId !== schoolId) ? undefined : turn;
+  }
+  return undefined;
 }
 
 /** Every call selected here is a read of the original operation, including settled receipts. */

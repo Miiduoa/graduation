@@ -22,7 +22,8 @@ const receipt = (target = card) => createAssistantCalendarReceipt({
     source: { type: 'paste', line: 1, rawText: '', name: '助理確認' } },
 });
 let requests: { action: string; input: Record<string, unknown> }[];
-let options: { lost?: boolean; readFailure?: boolean; conflict?: boolean; absent?: boolean; cards?: V2Card[] };
+let options: { lost?: boolean; readFailure?: boolean; conflict?: boolean; absent?: boolean; cards?: V2Card[];
+  askFailure?: boolean; holdAsk?: boolean };
 const actions = () => requests.map(request => request.action);
 async function ask(text: string) {
   fireEvent.change(await screen.findByLabelText('問題'), { target: { value: text } });
@@ -54,7 +55,13 @@ beforeEach(() => {
     const action = url.split('/').at(-1)!;
     if (action === 'capability') return json({ version: 2, enabled: true, ready: true });
     const input = JSON.parse(String(init?.body)); requests.push({ action, input });
-    if (action === 'ask') return json({ answer: '請核對複習時段', steps: [], cards: options.cards ?? [card] });
+    if (action === 'ask') {
+      if (options.askFailure) throw new Error('下一個任務讀取中斷');
+      if (options.holdAsk) return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
+      });
+      return json({ answer: '請核對複習時段', steps: [], cards: options.cards ?? [card] });
+    }
     if (action === 'confirm') {
       if (options.lost) throw new Error('Response lost');
       return json(receipt(input.token === nextCard.token ? nextCard : card));
@@ -171,6 +178,60 @@ it('reads an earlier finished item while leaving a later review step unconfirmed
   expect(answer).toContain('「網路複習」仍在等待確認');
   expect(actions()).toEqual(['ask', 'confirm', 'reconcile']);
   expect(screen.getAllByRole('button', { name: '確認' })).toHaveLength(1);
+});
+
+it.each(['verified', 'unknown'] as const)('does not revive an old %s action after a newer unsupported request, while preserving its explicit check', async status => {
+  options.lost = status === 'unknown';
+  options.readFailure = status === 'unknown';
+  render(<Conversation {...scope} />);
+  await plan();
+  fireEvent.click(screen.getByRole('button', { name: '確認' }));
+  if (status === 'unknown') await screen.findByText(/尚未核對執行結果。請重新核對同一筆操作/);
+  else await screen.findByText('已核對並加入個人行事曆');
+  await ask('請不要繳交作業');
+  await screen.findByText('這次沒有準備作業繳交。請指定要交的作業與文字內容。');
+  await ask('繼續');
+  await screen.findByText('這段對話目前沒有可接續核對的操作紀錄。請先提出要處理的事情。');
+  expect(screen.queryByText(/最近一組操作的核對結果：/)).toBeNull();
+  const beforeCheck = status === 'unknown' ? ['ask', 'confirm', 'reconcile'] : ['ask', 'confirm'];
+  expect(actions()).toEqual(beforeCheck);
+  options.readFailure = false;
+  fireEvent.click(screen.getByRole('button', { name: '重新核對結果' }));
+  await screen.findByText('已核對並加入個人行事曆');
+  await waitFor(() => expect(actions()).toEqual([...beforeCheck, 'reconcile']));
+  expect(requests.at(-1)?.input.token).toBe(card.token);
+});
+
+it('does not fall back to a completed action when a newer model request failed without appending a turn', async () => {
+  render(<Conversation {...scope} />);
+  await plan();
+  fireEvent.click(screen.getByRole('button', { name: '確認' }));
+  await screen.findByText('已核對並加入個人行事曆');
+  fireEvent.click(screen.getByRole('checkbox'));
+  options.askFailure = true;
+  await ask('幫我安排另一個新計畫');
+  await screen.findByText('下一個任務讀取中斷');
+  await ask('剛才有完成嗎');
+  await screen.findByText('這段對話目前沒有可接續核對的操作紀錄。請先提出要處理的事情。');
+  expect(screen.queryByText(/最近一組操作的核對結果：/)).toBeNull();
+  expect(actions()).toEqual(['ask', 'confirm', 'ask']);
+});
+
+it('does not continue an older action after the user stops a newer request', async () => {
+  render(<Conversation {...scope} />);
+  await plan();
+  fireEvent.click(screen.getByRole('button', { name: '確認' }));
+  await screen.findByText('已核對並加入個人行事曆');
+  fireEvent.click(screen.getByRole('checkbox'));
+  options.holdAsk = true;
+  await ask('幫我安排另一個新計畫');
+  await waitFor(() => expect(actions()).toEqual(['ask', 'confirm', 'ask']));
+  fireEvent.click(await screen.findByRole('button', { name: '停止回答' }));
+  await screen.findByText('已停止這次回答。原問題已保留，沒有執行任何確認操作。');
+  await ask('繼續');
+  await screen.findByText('這段對話目前沒有可接續核對的操作紀錄。請先提出要處理的事情。');
+  expect(screen.queryByText(/最近一組操作的核對結果：/)).toBeNull();
+  expect(actions()).toEqual(['ask', 'confirm', 'ask']);
 });
 
 it('never reopens confirmation when a previously verified calendar is later absent', async () => {

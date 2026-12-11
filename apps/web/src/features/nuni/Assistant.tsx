@@ -537,6 +537,9 @@ function V2Conversation({
   const question = inlineDraft?.text ?? localQuestion;
   const setQuestion = inlineDraft?.setText ?? setLocalQuestion;
   const [turns, setTurns] = useState<V2Turn[]>([]);
+  // A failed or stopped request may add no turn. It must still prevent an
+  // ambiguous follow-up from selecting an earlier, unrelated operation.
+  const executionFollowupStart = useRef(0);
   const [states, setStates] = useState<V2ActionStates>({});
   const actionStates = useRef<V2ActionStates>({});
   const verifiedCalendarActions = useRef(new Set<string>());
@@ -856,6 +859,7 @@ function V2Conversation({
           (parseAssistantTaskPlan(turn.reply.taskPlan)?.steps.find((step) => step.id === stepIds[0])
             ?.label || '未完成項目')
         : '重查未完成項目');
+    executionFollowupStart.current = turns.length;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -955,6 +959,7 @@ function V2Conversation({
   }
   async function requestCampusMap(task: CampusMapCommand, current: string) {
     if (!active() || busy.current || !journalReadyRef.current) return;
+    executionFollowupStart.current = turns.length;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -1072,6 +1077,7 @@ function V2Conversation({
       'discovery' in input
         ? { discovery: input.discovery }
         : { event: campusEventIdentity(input.target) };
+    executionFollowupStart.current = turns.length;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -1258,6 +1264,7 @@ function V2Conversation({
   async function previewAssignment(turn: V2Turn, target: AssistantAssignmentTarget, body: string) {
     if (!active() || busy.current || taskProfile !== 'student' || !turns.includes(turn) ||
         !turn.reply.assignmentDraft?.targets.some(t => t.workspaceId === target.workspaceId && t.assignmentId === target.assignmentId)) return;
+    executionFollowupStart.current = turns.length;
     const request = new AbortController(), scope = controller.current!;
     const abort = () => request.abort();
     scope.signal.addEventListener('abort', abort, { once: true });
@@ -1280,6 +1287,7 @@ function V2Conversation({
   }
   async function askAssignmentSubmission(current: string, intent: AssistantAssignmentIntent) {
     if (!active() || busy.current) return;
+    executionFollowupStart.current = turns.length;
     if (taskProfile !== 'student' || !intent.supported) {
       setTurns(previous => [...previous, { question: current, reply: {
         answer: '這次沒有準備作業繳交。請指定要交的作業與文字內容。', cards: [], steps: [], dataRead: true,
@@ -1331,7 +1339,7 @@ function V2Conversation({
       setError('先前操作紀錄尚未讀取完成，請先完成核對。');
       return;
     }
-    const source = assistantExecutionFollowupSource(turns, schoolId);
+    const source = assistantExecutionFollowupSource(turns, schoolId, executionFollowupStart.current);
     const lifetime = controller.current;
     const operationActive = () => active() && controller.current === lifetime;
     busy.current = true;
@@ -1423,6 +1431,7 @@ function V2Conversation({
       ((selection || tronClassSelection) && taskProfile !== 'student')
     )
       return;
+    if (!tronClassSelection?.compoundQuestion) executionFollowupStart.current = turns.length;
     if (!selection && !tronClassSelection && parseAgentAwarenessIntent(current)) {
       if (!active()) return;
       busy.current = true;
@@ -2417,6 +2426,7 @@ function V2Conversation({
     if (!cleared.ok)
       return { ok: false, message: cleared.message || '草稿尚未確認清除，這次操作尚未送出。' };
 
+    executionFollowupStart.current = turns.length;
     // Keep the original signed cards intact. A failed cancellation is never
     // permission to create another operation with the same intended outcome.
     revisionTurns.current.add(turn);
@@ -2678,6 +2688,7 @@ function V2Conversation({
     const cleared = clearTurnDraft(turn);
     if (!cleared.ok)
       return { ok: false, message: cleared.message || '原草稿尚未確認清除，這次尚未送出。' };
+    if (!cancellingAll) executionFollowupStart.current = turns.length;
     attempts.add(turn);
     if (turn.reply.cards.some((card) => actionStates.current[card.mutationId] === undefined))
       await cancel(turn, 0);

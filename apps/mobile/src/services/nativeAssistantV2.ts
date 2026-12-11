@@ -31,7 +31,8 @@ export type NativeAssistantTask = { card: NativeAssistantCard; reminder?: Native
   | { state: 'verified'; receipt: AssistantCalendarReceipt; local: 'ready' | 'unavailable'; message?: string }
   | { state: 'submitted'; receipt: AssistantAssignmentSubmissionReceipt; message?: string }
 );
-type ReminderAuthorization = { leadMinutes: TimedLeadMinutes; authorized: true; completed?: boolean };
+type ReminderAuthorization = { leadMinutes: TimedLeadMinutes; authorized: true; completed?: boolean;
+  settled?: NativeAssistantReminder['settled'] };
 type JournalEntry = { card: NativeAssistantCard; terminal: boolean; verified?: boolean; reminder?: ReminderAuthorization };
 const stores = new Map<string, Promise<unknown>>();
 const operations = new Map<string, Promise<NativeAssistantTask>>();
@@ -61,11 +62,13 @@ function string(raw: unknown, max: number, empty = false): string {
 }
 function reminderAuthorization(raw: unknown, card: NativeAssistantCard): ReminderAuthorization {
   const value = record(raw);
-  if (Object.keys(value).some(key => !['leadMinutes', 'authorized', 'completed'].includes(key)) ||
+  if (Object.keys(value).some(key => !['leadMinutes', 'authorized', 'completed', 'settled'].includes(key)) ||
       value.authorized !== true || (value.completed !== undefined && typeof value.completed !== 'boolean') || ![0, 10, 30, 60].includes(value.leadMinutes as number) ||
+      (value.settled !== undefined && (value.settled !== 'elapsed' && value.settled !== 'changed' || value.completed === true)) ||
       card.tool !== 'propose_personal_event' || card.args.allDay !== false) return invalid();
   return { leadMinutes: value.leadMinutes as TimedLeadMinutes, authorized: true,
-    ...(value.completed !== undefined ? { completed: value.completed as boolean } : {}) };
+    ...(value.completed !== undefined ? { completed: value.completed as boolean } : {}),
+    ...(value.settled !== undefined ? { settled: value.settled as NativeAssistantReminder['settled'] } : {}) };
 }
 export function parseNativeAssistantCard(raw: unknown, schoolId: string, conversationId: string): NativeAssistantCard {
   const value = record(raw), tool = value.tool;
@@ -130,7 +133,8 @@ async function saveEntry(access: NativeAssistantAccess, card: NativeAssistantCar
       if (reminder) existing.reminder = reminder; }
     else {
       while (entries.length >= 64) {
-        const removable = entries.findIndex(entry => entry.terminal && (!entry.verified || !entry.reminder || entry.reminder.completed));
+        const removable = entries.findIndex(entry => entry.terminal && (!entry.verified || !entry.reminder ||
+          entry.reminder.completed || entry.reminder.settled !== undefined));
         if (removable < 0) throw new Error('先前的操作尚未核對，請先處理原操作。');
         entries.splice(removable, 1);
       }
@@ -286,9 +290,16 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
       if (operations.has(key)) return operations.get(key)!;
       const task = (async (): Promise<NativeAssistantTask> => {
         let chosen = action === 'continue' ? 'reconcile' : action;
-        let reminder = (await readJournal(access)).find(entry => entry.card.mutationId === card.mutationId)?.reminder;
+        const existing = (await readJournal(access)).find(entry => entry.card.mutationId === card.mutationId);
+        let reminder = existing?.reminder;
         let executeReminder = action === 'continue' && !!reminder;
         check(signal);
+        if (existing && reminder && (reminder.completed || reminder.settled)) {
+          // Protect the operation until both parts of this new check finish.
+          // A failed network/OS read cannot retain an older eviction receipt.
+          reminder = { leadMinutes: reminder.leadMinutes, authorized: true, completed: false };
+          await saveEntry(guarded, card, existing.terminal, existing.verified, false, reminder);
+        }
         if (chosen === 'confirm') {
           if (issued.get(card.mutationId) !== card) chosen = 'reconcile';
           else {
@@ -320,7 +331,8 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
               : { leadMinutes: reminder.leadMinutes, status: 'blocked' };
             check(signal);
             if (result.state === 'verified') await saveEntry(guarded, card, true, true, false,
-              { ...reminder, completed: result.reminder.status === 'scheduled' });
+              { leadMinutes: reminder.leadMinutes, authorized: true, completed: result.reminder.status === 'scheduled',
+                ...(result.reminder.settled ? { settled: result.reminder.settled } : {}) });
           }
           return result;
         } catch (error) {

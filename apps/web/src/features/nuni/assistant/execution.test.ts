@@ -215,6 +215,40 @@ describe('literal execution follow-up', () => {
     expect(assistantExecutionFollowupAnswer(source, {}, scope)).toContain('還在準備內容');
   });
 
+  it.each([
+    { question: '改查未交作業', answer: '目前沒有尚未繳交的作業。' },
+    { question: '幫我處理另一件事情', answer: '這項操作尚未接通。' },
+    { question: '幫我繳交新的作業', answer: '請先開啟作業讀取權限。' },
+  ])('does not skip the newer request $question to reuse an old operation', ({ question, answer }) => {
+    const older = turn([calendarCard('older-operation')]);
+    const latest: V2Turn = { question, reply: { answer, cards: [], steps: [], dataRead: true } };
+    const followup: V2Turn = { question: '繼續', reply: { answer: '', cards: [], steps: [], dataRead: true } };
+    expect(assistantExecutionFollowupSource([older, latest, followup], 'pu')).toBeUndefined();
+  });
+
+  it('honours a newer request boundary even when failure or cancellation appended no result', () => {
+    const older = turn([calendarCard('older-operation')]);
+    const followup: V2Turn = { question: '剛才有完成嗎', reply: { answer: '', cards: [], steps: [], dataRead: true } };
+    expect(assistantExecutionFollowupSource([older], 'pu', 1)).toBeUndefined();
+    expect(assistantExecutionFollowupSource([older, followup], 'pu', 1)).toBeUndefined();
+    const latest = turn([calendarCard('latest-operation')]);
+    expect(assistantExecutionFollowupSource([older, latest, followup], 'pu', 1)).toBe(latest);
+    for (const boundary of [-1, 0.5, 4, NaN])
+      expect(assistantExecutionFollowupSource([older], 'pu', boundary)).toBeUndefined();
+  });
+
+  it('keeps same-request TronClass supplements with their planner without crossing an unrelated request', () => {
+    const older = turn([calendarCard('older-operation')]);
+    const planner = { ...turn([calendarCard('latest-operation')]), question: '查作業並安排複習' };
+    const supplement: V2Turn = { question: '查作業', reply: { answer: '', cards: [], steps: [], dataRead: true },
+      tronClass: { compoundQuestion: planner.question } };
+    const followup: V2Turn = { question: '繼續', reply: { answer: '', cards: [], steps: [], dataRead: true } };
+    expect(assistantExecutionFollowupSource([older, planner, supplement, followup], 'pu', 1)).toBe(planner);
+    expect(assistantExecutionFollowupSource([older, supplement, followup], 'pu')).toBeUndefined();
+    const unrelated: V2Turn = { question: '換一件事', reply: { answer: '', cards: [], steps: [] } };
+    expect(assistantExecutionFollowupSource([planner, unrelated, supplement, followup], 'pu')).toBeUndefined();
+  });
+
   it('reports a verified receipt with its timestamp and leaves reminder completion unclaimed', () => {
     const card = calendarCard('verified-operation');
     const answer = assistantExecutionFollowupAnswer(turn([card]), { [card.mutationId]: verified(card) }, scope);
