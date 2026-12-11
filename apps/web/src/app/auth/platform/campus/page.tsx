@@ -12,10 +12,20 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
+function campusDestination(returnUrl: string | string[] | undefined): string {
+  if (returnUrl === undefined) return '/?campus=pu';
+  const destination = platformDestination(typeof returnUrl === 'string' ? returnUrl : null);
+  const url = new URL(destination, 'https://campus.local');
+  if (['campus', 'schoolId', 'school'].some(key => url.searchParams.get(key)?.trim())) return destination;
+  url.searchParams.set('campus', 'pu');
+  const scoped = `${url.pathname}${url.search}${url.hash}`;
+  return platformDestination(scoped) === scoped ? scoped : destination;
+}
+
 export default async function CampusAccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnUrl?: string | string[] }>;
+  searchParams: Promise<{ returnUrl?: string | string[]; mode?: string | string[] }>;
 }) {
   const capability = await getTronClassCampusLoginCapability().catch(() => ({
     available: false,
@@ -24,16 +34,15 @@ export default async function CampusAccountPage({
   }));
   const params = await searchParams;
   return (
-    <SiteShell title="靜宜校園帳號">
+    <SiteShell title="TronClass 登入">
       <CampusAccountEntry
         capability={{
           available: capability.available === true,
           schoolId: capability.schoolId,
           provider: capability.provider,
         }}
-        returnUrl={params.returnUrl === undefined ? '/tronclass?campus=pu' : platformDestination(
-          typeof params.returnUrl === 'string' ? params.returnUrl : null,
-        )}
+        {...(params.mode === 'link-existing' ? { linkExistingOnly: true } : {})}
+        returnUrl={campusDestination(params.returnUrl)}
       />
     </SiteShell>
   );

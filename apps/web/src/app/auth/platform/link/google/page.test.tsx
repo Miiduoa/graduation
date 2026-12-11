@@ -7,6 +7,13 @@ const { managementEnabled, redirect, notFound } = vi.hoisted(() => ({
   notFound: vi.fn(() => { throw new Error('not-found'); }),
 }));
 vi.mock('@/lib/nuni/googleAccountLink', () => ({ googleAccountManagementEnabled: managementEnabled }));
+vi.mock('@/lib/server/tronClassCampusSignIn', () => ({
+  getTronClassCampusLoginCapability: vi.fn(async () => ({
+    available: false,
+    schoolId: 'pu',
+    provider: 'tronclass',
+  })),
+}));
 vi.mock('next/navigation', () => ({ redirect, notFound }));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: () => null }));
 vi.mock('./GoogleLinkEntry', () => ({ GoogleLinkEntry: () => null }));

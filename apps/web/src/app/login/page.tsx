@@ -16,7 +16,6 @@ import {
   getSchoolTronClassEntry,
   TRONCLASS_LOGIN_DIRECTORY,
 } from '@campus/shared/src/schoolLearningPlatforms';
-import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import { isPuTeacherAccount } from '@/lib/server/puIdentity';
 import { useAuth } from '@/components/AuthGuard';
@@ -174,6 +173,10 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
+  const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+    !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
+    !platformAuth.session && platformDestination(destination) === destination &&
+    isStudentLoginDestination(taskPath);
   const generalEntry = !schoolTask && taskPath === '/';
   const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
@@ -193,11 +196,6 @@ function LoginForm({
     optionsLoading: options.loading,
     optionsError: Boolean(options.error),
   });
-  // A general or explicitly cleared campus scope is not a verified Providence selection.
-  const campusLoginAvailable = isProvidenceSchoolId(confirmedSchool?.id) && options.campusAccountLogin &&
-    !schoolTask && isStudentLoginDestination(taskPath) && !options.loading && !options.error && !platformAuth.loading &&
-    !platformAuth.error && !platformAuth.pendingLogout;
-  const campusReturn = generalEntry ? '/tronclass?campus=pu' : destination;
   let schoolHeading = '用學校帳號登入';
   if (puStudentPaused) schoolHeading = '靜宜教師登入';
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
@@ -324,6 +322,7 @@ function LoginForm({
       issue={issue}
       disabled={busy}
       showFacts={false}
+      campusLoginAvailable={selectedSchoolId ? Boolean(campusSignIn) : undefined}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -358,15 +357,15 @@ function LoginForm({
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
-  const nuniWorkspaceLink = workspaceAvailable && !campusLoginAvailable ? (
+  const nuniWorkspaceLink = workspaceAvailable ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
-      在 nuni 連接靜宜玩課雲
+      {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
     </Link>
   ) : null;
   const schoolPortals = officialLms ? (
     <div className={loginStyles.portal}>
       <p className={loginStyles.note}>
-        {campusLoginAvailable ? '登入後即可查看玩課雲課務。' : workspaceAvailable
+        {campusSignIn ? '使用 TronClass 登入後，可從課程清單選擇要讀取的資料。' : workspaceAvailable
           ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
           : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
       </p>
@@ -550,7 +549,7 @@ function LoginForm({
             : '登入'
       }
       subtitle={
-        schoolRequired
+        campusSignIn ? undefined : schoolRequired
           ? publicDestination
             ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
             : '驗證學校帳號後，返回你原本的頁面。'
@@ -558,10 +557,9 @@ function LoginForm({
             ? `這個頁面要用學校帳號，${ACCOUNT_TERMS.platformAccount}無法代替。`
             : destination !== '/'
               ? '登入後會返回原本的頁面。'
-              : campusLoginAvailable ? '使用靜宜 TronClass 登入後，可綁定 Google 帳號。'
               : guestEntry
-                ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
-                : `不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 登入 ${ACCOUNT_TERMS.platformAccount}。`
+                ? '選擇學校查看課程入口，也可以登入 nuni。'
+                : `不登入也能看校園資訊。需要課程、交流或店家服務時，登入 ${ACCOUNT_TERMS.platformAccount}。`
       }
     >
       <div className={loginStyles.flow}>
@@ -590,17 +588,7 @@ function LoginForm({
           </section>
         )}
         <div className={loginStyles.methods}>
-          {campusLoginAvailable && (
-            <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn })}`}>
-              {platformAuth.session ? '綁定靜宜 TronClass 帳號' : '使用靜宜 TronClass 登入'}
-            </Link>
-          )}
-          {campusLoginAvailable && !platformAuth.session ? (
-            <details className={loginStyles.disclosure} open={issue ? true : undefined}>
-              <summary>使用既有 nuni 帳號</summary>
-              {platformSignIn}
-            </details>
-          ) : platformSignIn}
+          {platformSignIn}
           {schoolSignIn}
         </div>
         {courseEntry}

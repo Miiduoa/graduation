@@ -108,6 +108,7 @@ test('release coursework remains reachable when the legacy LMS client is disable
   Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
     tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
   const actual = jest.requireActual<typeof import('../services/tronClassDataEnabled')>('../services/tronClassDataEnabled');
+  actual.setTronClassWorkspaceServerEnabled(true);
   jest.mocked(isTronClassDataFetchEnabled).mockImplementation(actual.isTronClassDataFetchEnabled);
   try {
     const view = render(<LearnAiFirstScreen />);
@@ -120,6 +121,7 @@ test('release coursework remains reachable when the legacy LMS client is disable
     expect(actual.isTronClassDataFetchEnabled()).toBe(false);
   } finally {
     Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    actual.setTronClassWorkspaceServerEnabled(null);
     jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   }
 });

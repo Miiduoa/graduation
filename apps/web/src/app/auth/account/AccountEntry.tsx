@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { platformDestination } from '@/lib/accountDestination';
+import { useSignInOptions } from '@/lib/signInOptions';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -76,6 +79,11 @@ export function AccountEntry() {
   const generation = useRef(0);
   const queryField = useRef<HTMLInputElement>(null);
   const providers = usableSchoolProviders(school?.providerKinds);
+  const campusSignIn = useSignInOptions('pu',
+    !campusLogin && !schoolOnly && gate === 'unsigned' && platformDestination(returnPath) === returnPath &&
+      !returnPath.startsWith('/merchant') && !returnPath.startsWith('/admin') && !returnPath.startsWith('/school/admin'),
+    'school',
+  ).campusAccountLogin;
 
   useEffect(
     () => () => {
@@ -231,9 +239,14 @@ export function AccountEntry() {
             : `有校園帳號可以向學校驗證身分。店家、課班成員也可以用 Google 登入自己的 ${ACCOUNT_TERMS.platformAccount}，第一次登入會建立帳號。`}
         </p>
         <section className={styles.actions} aria-label="登入方式">
+          {campusSignIn && !busy && (
+            <Link className={`btn primary ${styles.primary}`} href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: returnPath })}`}>
+              使用靜宜 TronClass 登入 nuni
+            </Link>
+          )}
           <button
             type="button"
-            className={`btn primary ${styles.primary}`}
+            className={`btn ${campusSignIn ? '' : 'primary'} ${styles.primary}`}
             disabled={busy !== null}
             onClick={() => void beginCampusLogin()}
           >

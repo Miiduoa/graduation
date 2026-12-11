@@ -1,6 +1,6 @@
 # Nuni API deployment source
 
-Build TronClass primary sign-in and Google account linking with `build.py --tronclass-entry-source <API checkout>`. See the [account-linking host configuration and tests](account-linking/README.md#prepare-and-exercise-the-host).
+TronClass primary sign-in and optional Google linking use the [account-linking host overlay](account-linking/README.md#prepare-and-exercise-the-host).
 
 Campus One uses the existing `api.nuni.tw` database and API. The running API's source repository, `Miiduoa/nuni-prod`, is archived; `Miiduoa/nuni-v2` is a separate rewrite and is not the source currently running in production.
 

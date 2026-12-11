@@ -23,7 +23,7 @@ import { SchoolSessionOwnerContext } from './schoolSessionOwner';
 
 const KEY = 'campus-one.nuni.native-session.v1';
 type Auth = NativeNuniState &
-  Pick<NuniSessionController, 'refresh' | 'signIn' | 'signInCampus' | 'logout' | 'request' | 'upload' | 'bffRequest' | 'tronClassDownload' | 'tronClassSubmissionDownload' | 'isSessionCurrent' | 'recognizeImportImage'>;
+  Pick<NuniSessionController, 'refresh' | 'signIn' | 'linkGoogle' | 'logout' | 'request' | 'upload' | 'bffRequest' | 'tronClassDownload' | 'tronClassSubmissionDownload' | 'isSessionCurrent' | 'recognizeImportImage'>;
 const Context = createContext<Auth | null>(null);
 
 function createController(drafts: NuniDraftScopeStore) {
@@ -97,7 +97,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
         isSessionCurrent: controller.isSessionCurrent,
         refresh: controller.refresh,
         signIn: controller.signIn,
-        signInCampus: controller.signInCampus,
+        linkGoogle: controller.linkGoogle,
         logout: controller.logout,
         request: controller.request,
         upload: controller.upload,

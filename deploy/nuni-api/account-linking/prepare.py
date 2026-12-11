@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare an API source directory with TronClass entry and Google account linking."""
+"""Prepare an API source directory with TronClass entry and optional Google linking."""
 import argparse
 import shutil
 import subprocess
@@ -17,7 +17,7 @@ MODULES = (
 MIGRATION = '287_platform_tronclass_entry_and_google_link.sql'
 
 
-def prepare(source: Path, revision: str, output: Path) -> str:
+def prepare(source: Path, revision: str, output: Path) -> None:
     if output.exists():
         raise SystemExit(f'Output already exists: {output}')
     tree = subprocess.check_output(
@@ -42,22 +42,11 @@ def prepare(source: Path, revision: str, output: Path) -> str:
         runtime = api / 'account-linking'
         runtime.mkdir()
         for name in MODULES:
-            module = runtime / name
-            shutil.copyfile(HERE / name, module)
-            module.chmod(0o644)
+            shutil.copyfile(HERE / name, runtime / name)
         ddl = [HERE / 'campus-login-schema.candidate.sql', HERE / 'schema.candidate.sql']
-        migration = migrations / MIGRATION
-        migration.write_bytes(b'\n'.join(path.read_bytes() for path in ddl))
-        # The API build copies SQL into dist preserving its permissions. The image
-        # runs as node, even when a root builder assembles it under a private umask.
-        migration.chmod(0o644)
-        # The export only contains tracked base files and the overlay. Include tracked
-        # files even if newer ignore rules would hide them in a freshly initialized index.
-        subprocess.run(['git', 'add', '--force', '.'], cwd=stage, check=True)
-        candidate = subprocess.check_output(['git', 'write-tree'], cwd=stage, text=True).strip()
+        (migrations / MIGRATION).write_bytes(b'\n'.join(path.read_bytes() for path in ddl))
         stage.rename(output)
-    print(f'{output} (input tree {tree}, candidate tree {candidate}, migration {MIGRATION})')
-    return candidate
+    print(f'{output} (input tree {tree}, migration {MIGRATION})')
 
 
 if __name__ == '__main__':

@@ -38,7 +38,7 @@ type PendingLogin = {
   lms: LmsStatus;
 };
 
-async function rateLimit(request: NextRequest, account: string): Promise<void> {
+export async function rateLimitCampusAccountLogin(request: NextRequest, account: string): Promise<void> {
   const admin = await getFirebaseAdmin();
   if (!admin) throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
   const context = { db: admin.db as unknown as RateLimitFirestore, salt: requireRateLimitSalt() };
@@ -52,7 +52,7 @@ async function rateLimit(request: NextRequest, account: string): Promise<void> {
 const defaults = {
   capability: getTronClassCampusLoginCapability,
   signIn: signInWithTronClassCampus,
-  rateLimit,
+  rateLimit: rateLimitCampusAccountLogin,
   beginHandoff: async (browserFlow: string, state: string, now: number) =>
     (await campusLoginHandoffStore()).begin(browserFlow, state, now),
   createHandoff: async (state: string, handle: string, expiresAt: number, browserFlow: string) =>
@@ -215,6 +215,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
           signal.throwIfAborted();
           if (!validSession(existing, deps.now(), 31 * 86400_000))
             throw new NuniError(401, 'SIGN_IN_REQUIRED');
+          // Linking never replaces the existing session cookie, even if another tab changes accounts.
           const response = jsonResponse({ linked: true, returnUrl, lms });
           if (result.lms.status === 'connected') {
             if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))

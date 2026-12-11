@@ -135,6 +135,10 @@ export const useAuth = () => ({
   error: null,
   signOutUser: async () => {},
 });
+export const useOptionalAuth = useAuth;
+export function schoolPreferenceKey(ownerKey: string | null) {
+  return `campus.browse-school.v1:${ownerKey === null ? 'guest' : `account:${encodeURIComponent(ownerKey)}`}`;
+}
 const refresh = async () => update({ revision: state.revision + 1 });
 const logout = async () => switchFixtureAccount('guest');
 export const useNuniSession = () => {

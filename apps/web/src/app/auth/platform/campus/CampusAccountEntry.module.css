@@ -100,11 +100,6 @@
   overflow-wrap: anywhere;
 }
 
-.scope {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--border);
-}
-
 .result {
   color: var(--text);
 }

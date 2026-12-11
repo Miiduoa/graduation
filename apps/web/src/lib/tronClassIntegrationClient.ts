@@ -540,7 +540,14 @@ export function createTronClassClient(identity: TronClassIdentity) {
       if (!isId(target.courseId) || !isRevision(target.revision)) return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請重新選擇課程後再查看成績。'));
       return request<TronClassCourseGradesResult>('course-grades', target, signal);
     },
-    courses: (signal?: AbortSignal, revision?: string, coursePeriod?: 'ended') => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1, coursePeriod }, signal),
+    courses: (signal?: AbortSignal, revision?: string, includeScheduleOrPeriod: boolean | 'ended' = false) => {
+      const includeSchedule = includeScheduleOrPeriod === true;
+      const coursePeriod = includeScheduleOrPeriod === 'ended' ? 'ended' as const : undefined;
+      return request<TronClassCourseIndex>('courses', {
+        revision,
+        ...(includeSchedule ? { includeSchedule: true } : { courseContextVersion: 1, coursePeriod }),
+      }, signal);
+    },
     sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false, coursePeriod?: 'ended') =>
       request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, coursePeriod, ...(overviewContents ? { overviewContents: true } : {}) }, signal),
     /** Read-only exam list and the student's own published scores for one course. */

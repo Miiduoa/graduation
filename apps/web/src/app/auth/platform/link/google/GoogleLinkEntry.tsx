@@ -42,12 +42,14 @@ function VerifiedGoogleLinkEntry({
   result,
   returnUrl,
   isPlatformOperator,
+  campusLoginAvailable,
 }: {
   platformAccountId: string;
   context: string;
   result: string;
   returnUrl?: string;
   isPlatformOperator: boolean;
+  campusLoginAvailable: boolean;
 }) {
   const [revision, setRevision] = useState(0);
   const [inventory, setInventory] = useState<InventoryState | null>(null);
@@ -171,6 +173,11 @@ function VerifiedGoogleLinkEntry({
               </li>
             ))}
           </ul>
+          {campusLoginAvailable && !busy && !isPlatformOperator && !verified.methods.includes('tronclass') && (
+            <Link className="btn" href="/auth/platform/campus?mode=link-existing&returnUrl=%2Fclassroom%2Faccount">
+              連結 TronClass 到目前帳號
+            </Link>
+          )}
           {verified.googleLink === 'linked' ? (
             <p role="status">已確認此 nuni 帳號連結了 Google，可以保留目前的登入方式繼續使用。</p>
           ) : isPlatformOperator || verified.googleLink === 'restricted' ? (
@@ -225,7 +232,15 @@ function VerifiedGoogleLinkEntry({
   );
 }
 
-export function GoogleLinkEntry({ result, returnUrl }: { result: string; returnUrl?: string }) {
+export function GoogleLinkEntry({
+  result,
+  returnUrl,
+  campusLoginAvailable = false,
+}: {
+  result: string;
+  returnUrl?: string;
+  campusLoginAvailable?: boolean;
+}) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
   return (
     <section
@@ -253,6 +268,7 @@ export function GoogleLinkEntry({ result, returnUrl }: { result: string; returnU
           context={session.context}
           returnUrl={returnUrl}
           result={result}
+          campusLoginAvailable={campusLoginAvailable}
           isPlatformOperator={session.isPlatformOperator}
         />
       )}

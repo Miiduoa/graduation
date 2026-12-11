@@ -14,8 +14,8 @@ const capability: CampusLoginCapability = {
   provider: 'tronclass',
 };
 const syntheticPassword = 'synthetic-password-not-a-real-account';
-const signInConsent = '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號。';
-const linkConsent = '我確認這是自己的校園帳號，並同意連結到目前的 nuni 帳號。';
+const signInConsent = '我同意使用本人的 TronClass 帳號登入或建立 nuni 帳號，並連接我的課務資料。';
+const linkConsent = '我同意將本人的 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。';
 const unknownMessage = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
 const browserRequired = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const anotherWindow = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
@@ -863,4 +863,11 @@ describe('origin-wide campus login coordination', () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
   });
+});
+
+it('asks the user to recover their existing account if it expired on the way to adding TronClass', () => {
+  render(entry({ linkExistingOnly: true }));
+  expect(screen.getByRole('status').textContent).toContain('請先登入原本的 nuni 帳號');
+  expect(screen.queryByRole('form')).toBeNull();
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });

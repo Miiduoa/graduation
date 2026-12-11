@@ -14,6 +14,7 @@ import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
+import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
@@ -267,7 +268,17 @@ export default function HomePage() {
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <TronClassTimetable embedded /> : null}
+            ? <TronClassTimetable connectWhenDisconnected={false} /> : null}
+          schoolCoursework={
+            platformSession && schoolCourseworkCampusId ? (
+              <TodaySchoolCoursework
+                session={platformSession}
+                schoolId={schoolCourseworkCampusId}
+                loginRevision={platformSession.courseworkRevision}
+                onSessionInvalidated={() => void refreshSession()}
+              />
+            ) : null
+          }
           now={now}
           updatedAt={updatedAt}
           signedIn={signedIn}
@@ -281,11 +292,12 @@ export default function HomePage() {
           onRetryTodos={retryIncompleteSources}
         />
       )}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
       {blocked && assistant}
       {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && !rows.tronclass ? (
         <p className={styles.todayNotice}>
           <Link className="btn" href="/tronclass">
-            {platformSession.courseworkRevision ? 'TronClass 課務' : '連接 TronClass'}
+            {platformSession.courseworkRevision ? 'TronClass 課務' : '開啟玩課雲'}
           </Link>
         </p>
       ) : !sessionLoading && uid && !platformSession ? (

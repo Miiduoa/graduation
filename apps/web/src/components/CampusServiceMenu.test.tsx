@@ -207,7 +207,7 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '成績回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(screen.getByRole('link', { name: '校方課程' }).getAttribute('href')).toBe(
     '/school-courses',
   );
@@ -240,7 +240,7 @@ it('hides the TronClass connect entry when the workspace is off', () => {
   );
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
 });
 
 it('shows the TronClass connect entry for an eligible student', () => {
@@ -251,7 +251,7 @@ it('shows the TronClass connect entry for an eligible student', () => {
   );
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '玩課雲課程' }).getAttribute('href')).toBe(
     '/tronclass',
   );
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices(false, true).length + 1);

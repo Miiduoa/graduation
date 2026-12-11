@@ -1,3 +1,4 @@
+import { TronClassTimetableCourses } from '../components/TronClassTimetableCourses';
 import { PersonalCalendarExport } from '../components/PersonalCalendarExport';
 import { ClassReminderToggle } from '../components/ClassReminderToggle';
 import { ClassExceptions } from '../components/ClassExceptions';
@@ -41,7 +42,6 @@ import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
-import { CampusTimetable } from './tronclass/CampusTimetable';
 import { usePersonalImportScope } from '../state/personalImportScope';
 import { findSavedClassOccurrences } from '../services/nextSavedClasses';
 import type { PreAuthStackParamList } from './preAuthTypes';
@@ -108,7 +108,7 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
   const bottomPadding = useTabBarContentBottomPadding();
   const navigation = useNavigation();
   const auth = useAuth();
-  const { school, selectionReady } = useSchool();
+  const { school } = useSchool();
   const schoolId = school?.id || 'pu';
   const profile = periodProfileForSchool(schoolId);
   const periods = profile ? periodSlots(profile) : [];
@@ -274,6 +274,7 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
   if (!timetable) {
     return (
       <Screen title={title}>
+        {loadError ? <TronClassTimetableCourses schoolId={importScope?.schoolId} /> : null}
         <Text
           accessibilityRole={loadError ? 'alert' : undefined}
           style={{ color: theme.colors.muted, fontSize: 15, lineHeight: 22, paddingVertical: 16 }}
@@ -474,7 +475,7 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
         </View>
       ) : null}
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingTop: 8, paddingHorizontal: theme.layout.screenHorizontalPadding, paddingBottom: bottomPadding }}>
-        {selectionReady && <CampusTimetable schoolId={school?.id} />}
+        <TronClassTimetableCourses schoolId={importScope?.schoolId} />
         {initialCourseId ? <View
           style={{ borderLeftWidth: 3, borderLeftColor: colors.accent, paddingLeft: 10, paddingVertical: 4, gap: 4 }}
         >

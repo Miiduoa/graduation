@@ -18,11 +18,11 @@ beforeEach(() => {
     .mockResolvedValue({ available: true, schoolId: 'pu', provider: 'tronclass' });
 });
 
-async function page(returnUrl?: string | string[]) {
-  const view = await CampusAccountPage({ searchParams: Promise.resolve({ returnUrl }) });
+async function page(returnUrl?: string | string[], mode?: string) {
+  const view = await CampusAccountPage({ searchParams: Promise.resolve({ returnUrl, mode }) });
   return (
     view.props as {
-      children: ReactElement<{ capability: CampusLoginCapability; returnUrl: string }>;
+      children: ReactElement<{ capability: CampusLoginCapability; returnUrl: string; linkExistingOnly?: boolean }>;
     }
   ).children.props;
 }
@@ -65,15 +65,32 @@ it('closes the credential page if capability readiness cannot be confirmed', asy
   });
 });
 
-it('opens the Providence coursework workspace after a direct login', async () => {
-  expect((await page()).returnUrl).toBe('/tronclass?campus=pu');
-});
-
 it.each([
   ['/', '/tronclass'],
   'https://other.example.test',
   '//other.example.test',
   '/auth/platform/campus',
 ])('sanitizes server returnUrl %s', async (returnUrl) => {
-  expect((await page(returnUrl)).returnUrl).toBe('/classroom');
+  expect((await page(returnUrl)).returnUrl).toBe('/classroom?campus=pu');
+});
+
+it.each([
+  [undefined, '/?campus=pu'],
+  ['/', '/?campus=pu'],
+  ['/student-card', '/student-card?campus=pu'],
+  ['/student-card?campus=', '/student-card?campus=pu'],
+  ['/classroom?section=latest#courses', '/classroom?section=latest&campus=pu#courses'],
+  ['/calendar?schoolId=ntu', '/calendar?schoolId=ntu'],
+  ['/social?campus=all', '/social?campus=all'],
+])('opens %s after PU login with its campus context', async (requested, destination) => {
+  expect((await page(requested)).returnUrl).toBe(destination);
+});
+
+it('keeps a valid requested page when the additional campus parameter would exceed the return URL limit', async () => {
+  const destination = '/classroom?filter='.padEnd(1200, 'a');
+  expect((await page(destination)).returnUrl).toBe(destination);
+});
+
+it('preserves an explicit link-only intent from the account settings page', async () => {
+  expect((await page('/classroom/account', 'link-existing')).linkExistingOnly).toBe(true);
 });

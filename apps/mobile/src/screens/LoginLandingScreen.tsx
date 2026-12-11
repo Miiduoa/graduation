@@ -178,7 +178,7 @@ export default function LoginLandingScreen() {
   const accountActionLabel = platformReady
     ? '回到我的課程'
     : auth.loading
-      ? '確認登入帳號'
+      ? '確認 nuni 帳號'
       : auth.pendingLogout
         ? '處理未完成的登出'
         : auth.error
@@ -190,14 +190,6 @@ export default function LoginLandingScreen() {
   const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
   // Only a settled guest gets the "sign in to nuni first" wording; recovery states keep theirs.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
-  const campusLoginAvailable = hasWorkspace || (
-    selectionReady !== false && !school.id && isTronClassDataFetchEnabled('student-workspace')
-  );
-  const showCampusSignIn = guest && campusLoginAvailable;
-  const campusCourses = platformReady && auth.session?.campusLogin && campusLoginAvailable;
-  const openMyCourses = () => campusCourses
-    ? safeNavigate(navigation, 'TronClassWorkspace')
-    : safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' });
   // The school's course destination sits with the account actions; a second one waits under 更多入口.
   const courseAction = hasWorkspace ? 'workspace' : tronClassEntry ? 'portal' : null;
   const portalInMore = hasWorkspace && !!tronClassEntry;
@@ -241,7 +233,7 @@ export default function LoginLandingScreen() {
     </Text>
   ) : null;
   const zoneFootnote = courseAction === 'workspace'
-    ? '以靜宜 TronClass 帳號查看課務。'
+    ? guest ? '使用靜宜 TronClass 帳號登入後查看課程。' : '查看你的 TronClass 課程。'
     : courseAction === 'portal'
       ? portalNote
       : null;
@@ -300,7 +292,7 @@ export default function LoginLandingScreen() {
               accessibilityRole="button"
               accessibilityLabel="開啟課程與作業"
               pressScale={1}
-              onPress={openMyCourses}
+              onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })}
               style={({ pressed }) => [s.headerAction, pressed && s.rowPressed]}
             >
               <Text style={s.headerActionText}>課程與作業</Text>
@@ -326,11 +318,11 @@ export default function LoginLandingScreen() {
               collapsable={false}
               accessible
               accessibilityRole="header"
-              accessibilityLabel={showCampusSignIn ? '靜宜校園帳號' : ACCOUNT_TERMS.platformAccount}
-              accessibilityHint={platformReady || showCampusSignIn ? undefined : ACCOUNT_TERMS.platformAccountHint}
+              accessibilityLabel={ACCOUNT_TERMS.platformAccount}
+              accessibilityHint={platformReady ? undefined : ACCOUNT_TERMS.platformAccountHint}
             >
               <Text accessible={false} style={s.groupLabel}>
-                {showCampusSignIn ? '靜宜校園帳號' : ACCOUNT_TERMS.platformAccount}
+                {ACCOUNT_TERMS.platformAccount}
               </Text>
             </View>
             {auth.pendingLogout || auth.error ? (
@@ -345,16 +337,16 @@ export default function LoginLandingScreen() {
             <ActionPressable
               testID="login-start"
               accessibilityRole="button"
-              accessibilityLabel={showCampusSignIn ? '使用 TronClass 登入' : accountActionLabel}
+              accessibilityLabel={accountActionLabel}
               style={({ pressed }) => [s.primaryButton, pressed && s.primaryPressed]}
               onPress={() =>
                 platformReady
-                  ? openMyCourses()
-                  : showCampusSignIn ? safeNavigate(navigation, 'TronClassWorkspace') : safeNavigate(navigation, 'NuniWorkspace')
+                  ? safeNavigate(navigation, 'NuniWorkspace', { tab: 'courses' })
+                  : safeNavigate(navigation, 'NuniWorkspace')
               }
             >
               <Text accessible={false} style={s.primaryButtonText}>
-                {showCampusSignIn ? '使用 TronClass 登入' : accountActionLabel}
+                {accountActionLabel}
               </Text>
             </ActionPressable>
             {platformReady ? (
@@ -556,7 +548,7 @@ export default function LoginLandingScreen() {
                   style={({ pressed }) => [s.secondaryButton, pressed && s.secondaryPressed]}
                   onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
                 >
-                  <Text style={s.secondaryButtonText}>{campusCourses ? '查看 TronClass 課務' : '在 nuni 連接靜宜玩課雲'}</Text>
+                  <Text style={s.secondaryButtonText}>在 nuni 連接靜宜玩課雲</Text>
                 </ActionPressable>
               ) : null}
               {courseAction === 'portal' && tronClassEntry ? (
@@ -700,8 +692,8 @@ export default function LoginLandingScreen() {
                   testID="platform-lost-found-start"
                   title="失物招領"
                   accessibilityLabel="開啟平台失物招領"
-                  accessibilityHint="需登入 Google 帳號"
-                  detail="需登入 Google 帳號"
+                  accessibilityHint="需登入 nuni 帳號"
+                  detail="需登入 nuni 帳號"
                   icon="search-outline"
                   onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
                 />

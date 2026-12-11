@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
+import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { useTronClassCoursework, type TronClassCourseworkOptions, type TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
@@ -72,6 +73,9 @@ vi.mock('@/components/AppHeader', () => ({
 }));
 vi.mock('@/components/SiteFooter', () => ({ SiteFooter: () => null }));
 vi.mock('@/features/nuni/TodayAgent', () => ({ TodayAgent: vi.fn(() => null) }));
+vi.mock('@/components/today/TodaySchoolCoursework', () => ({
+  TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
+}));
 vi.mock('@/lib/useTronClassCoursework', () => ({
   useTronClassCoursework: vi.fn((options: TronClassCourseworkOptions) => ({
     view: options.session && options.schoolId === 'pu' && !options.paused ? state.coursework
@@ -209,17 +213,26 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(work.getAttribute('href')).toBe('/classroom/school/12?campus=pu&homework=51');
   expect(screen.getAllByText('校方期末報告')).toHaveLength(1);
   expect(screen.queryByRole('region', { name: '靜宜玩課雲待辦' })).toBeNull();
-  const props = vi.mocked(useTronClassCoursework).mock.calls.at(-1)![0];
-  expect(props.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
-  expect(props.schoolId).toBe('pu');
-  expect(props.onSessionInvalidated).toBeTypeOf('function');
+  expect(await screen.findByRole('region', { name: '測試校方作業來源' })).toBeTruthy();
+  const courseworkProps = vi.mocked(useTronClassCoursework).mock.calls.at(-1)![0];
+  expect(courseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
+  expect(courseworkProps.schoolId).toBe('pu');
+  expect(courseworkProps.onSessionInvalidated).toBeTypeOf('function');
   expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].schoolCoursework).toMatchObject({ source: 'tronclass',
     tasks: [{ id: '51', courseId: '12', href: '/classroom/school/12?campus=pu&homework=51' }], loading: false });
-  act(() => props.onSessionInvalidated?.());
-  expect(state.refresh).toHaveBeenCalledTimes(1);
+  const schoolCourseworkProps = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
+  expect(schoolCourseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
+  expect(schoolCourseworkProps.schoolId).toBe('pu');
+  expect(schoolCourseworkProps.onSessionInvalidated).toBeTypeOf('function');
+  act(() => {
+    courseworkProps.onSessionInvalidated?.();
+    schoolCourseworkProps.onSessionInvalidated?.();
+  });
+  expect(state.refresh).toHaveBeenCalled();
   state.session = null;
   await act(async () => view.rerender(<HomePage />));
   expect(screen.queryByText('校方期末報告')).toBeNull();
+  expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
   expect(state.uid).toBe('alice');
 });
 
@@ -239,6 +252,7 @@ it.each([
     vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
     const view = render(<HomePage />);
     await screen.findByText('校方期末報告');
+    await screen.findByRole('region', { name: '測試校方作業來源' });
     if (boundary === 'campus') state.selectedSchoolId = 'nchu';
     if (boundary === 'selection-loading') state.campusLoading = true;
     if (boundary === 'catalog-loading') state.campusCatalogStatus = 'loading';
@@ -248,6 +262,7 @@ it.each([
     if (boundary === 'logout') state.pendingLogout = true;
     await act(async () => view.rerender(<HomePage />));
     expect(screen.queryByText('校方期末報告')).toBeNull();
+    expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
     expect(state.uid).toBe('alice');
   },
 );
@@ -331,7 +346,7 @@ it('shows a TronClass connect entry on the main home shell for a signed-in platf
     </TronClassConnectProvider>,
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
-  const entries = screen.getAllByRole('link', { name: '連接 TronClass' });
+  const entries = screen.getAllByRole('link', { name: '開啟玩課雲' });
   expect(entries.some((link) => link.getAttribute('href') === '/tronclass')).toBe(true);
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
 });

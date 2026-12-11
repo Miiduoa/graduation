@@ -120,7 +120,11 @@ jest.mock('../components/TodayTimetablePanel', () => ({
 jest.mock('../services/schoolLoginAvailability', () => ({
   getSchoolLoginAvailabilityState: () => 'unavailable',
   isSchoolLoginEntryAvailable: () => false,
+  isCampusAccountLoginAvailable: async () => false,
   loadSchoolLoginProviderKinds: async () => [],
+}));
+jest.mock('../components/TronClassTimetableCourses', () => ({
+  TronClassTimetableCourses: () => null,
 }));
 jest.mock('../firebase', () => ({
   getAuthInstance: jest.fn(() => {
@@ -263,7 +267,7 @@ test('from the signed-in public landing to the exact saved class and back, using
 });
 
 test.each([
-  { schoolId: 'pu', schoolName: '靜宜大學', signInLabel: '使用 TronClass 登入' },
+  { schoolId: 'pu', schoolName: '靜宜大學', signInLabel: '登入或建立帳號' },
   { schoolId: 'nthu', schoolName: '國立清華大學', signInLabel: '登入或建立帳號' },
 ])(
   'signed-out $schoolName landing has no timetable assistant shortcut and a restored private route requires a session',

@@ -16,7 +16,7 @@ export const ACADEMIC_LMS_SECTIONS = [
   { path: '/school-lms', label: '校方作業與教材' },
 ] as const;
 
-export const TRONCLASS_SECTION = { path: '/tronclass', label: '連接 TronClass' } as const;
+export const TRONCLASS_SECTION = { path: '/tronclass', label: '玩課雲課程' } as const;
 
 export type AcademicSectionPath =
   | (typeof ACADEMIC_SECTIONS)[number]['path']

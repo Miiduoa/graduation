@@ -223,8 +223,8 @@ function CampusAccountForm({
     outcome?.status !== 'unsupported';
   const intent = linking ? '將校園帳號連到目前 nuni 帳號' : '使用校園帳號登入';
   const consentLabel = linking
-    ? '我確認這是自己的校園帳號，並同意連結到目前的 nuni 帳號。'
-    : '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號。';
+    ? '我同意將本人的 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。'
+    : '我同意使用本人的 TronClass 帳號登入或建立 nuni 帳號，並連接我的課務資料。';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -362,10 +362,6 @@ function CampusAccountForm({
   return (
     <>
       <h2>{intent}</h2>
-      <p className={entryStyles.scope}>
-        nuni 會將這次帳密送至靜宜玩課雲驗證，不保存密碼；成功後保存你的課務連線，
-        並自動顯示課表、作業、公告與教材。你可以在 TronClass 工作區解除連線。
-      </p>
       {outcome?.status === 'success' ? (
         <p role="status" className={entryStyles.result}>
           {linking ? '已連結到目前的 nuni 帳號。' : '已使用校園帳號登入 nuni。'}
@@ -453,9 +449,11 @@ function CampusAccountForm({
 export function CampusAccountEntry({
   capability,
   returnUrl,
+  linkExistingOnly = false,
 }: {
   capability: CampusLoginCapability;
   returnUrl: string;
+  linkExistingOnly?: boolean;
 }) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
   const destination = platformDestination(returnUrl);
@@ -477,6 +475,8 @@ export function CampusAccountEntry({
             重新確認帳號
           </button>
         </>
+      ) : linkExistingOnly && !session ? (
+        <p role="status">請先登入原本的 nuni 帳號，再從帳號設定連結 TronClass。</p>
       ) : (
         <CampusAccountForm
           key={JSON.stringify([session?.platformAccountId, session?.context, destination])}
@@ -486,10 +486,6 @@ export function CampusAccountEntry({
           refresh={refresh}
         />
       )}
-      <p className={entryStyles.scope}>
-        校園帳號可用來登入 nuni。課程身分與課務資料依 TronClass
-        的課程資訊確認，學生證資格由校方服務另行確認。
-      </p>
       <div className={entryStyles.actions}>
         <Link href={session ? '/classroom/account' : otherLogin} className="btn">
           {session ? '返回帳號設定' : '其他登入方式'}

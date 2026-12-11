@@ -216,7 +216,7 @@ it.each([false, true])('prioritizes the available course entry without moving ma
 });
 
 it.each([
-  { label: '確認登入帳號', patch: { loading: true } },
+  { label: '確認 nuni 帳號', patch: { loading: true } },
   { label: '處理未完成的登出', patch: { pendingLogout: true } },
   { label: '查看登入問題', patch: { error: '目前無法連線' } },
 ])('keeps $label above school entry and never starts either login automatically', async ({ label, patch }) => {
@@ -256,7 +256,7 @@ it.each([false, true])('keeps manual import independent of provider availability
 
 it.each([
   { label: '登入或建立帳號', patch: {} },
-  { label: '確認登入帳號', patch: { loading: true } },
+  { label: '確認 nuni 帳號', patch: { loading: true } },
   { label: '處理未完成的登出', patch: { pendingLogout: true } },
   { label: '查看登入問題', patch: { error: '目前無法連線' } },
 ])('preserves the account recovery state: $label', async ({ label, patch }) => {
@@ -336,9 +336,9 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
     expect(googleHeading.props.accessibilityLabel).toBe('nuni 帳號');
     expect(view.getByLabelText('nuni 帳號')).toBe(googleHeading);
     expect(view.getByText('nuni 帳號')).toBeTruthy();
-    expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
+    expect(view.queryByText('網頁與 App 共用同一個 nuni 帳號。')).toBeNull();
     expect(view.getByTestId('login-google-account').props.accessibilityHint).toBe(
-      '用 Google 登入，網頁與 App 共用同一個帳號。',
+      '網頁與 App 共用同一個 nuni 帳號。',
     );
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
@@ -363,7 +363,7 @@ it('a verified Google account resumes named tasks before setup without querying 
   expect(view.getByRole('header', { name: '我的校園' })).toBeTruthy();
   expect(view.getByText('nuni 帳號')).toBeTruthy();
   expect(view.queryByText('Google 帳號')).toBeNull();
-  expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
+  expect(view.queryByText('網頁與 App 共用同一個 nuni 帳號。')).toBeNull();
   expect(view.getAllByTestId('today-timetable-panel')).toHaveLength(1);
   expect(view.getAllByTestId('public-PersonalCalendar')).toHaveLength(1);
   await openMoreEntries(view);
@@ -580,21 +580,22 @@ describe('我的工作 from confirmed account evidence', () => {
 });
 
 
-it.each(['pu', ''])('opens campus sign-in and then returns to the signed-in student’s TronClass courses (school %s)', async id => {
+it('opens TronClass workspace from the Providence landing and keeps it after a campus session', async () => {
   mockTronClassEnabled = true;
-  mockSchool = { id, name: id ? '靜宜大學' : '選擇學校' };
+  mockSchool = { id: 'pu', name: '靜宜大學' };
   const view = await landing();
-  expect(view.getByLabelText('靜宜校園帳號')).toBeTruthy();
-  await fireEventAsync.press(view.getByRole('button', { name: '使用 TronClass 登入' }));
+  expect(view.getByTestId('school-tronclass-connect')).toBeTruthy();
+  await fireEventAsync.press(view.getByTestId('school-tronclass-connect'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'TronClassWorkspace');
   mockAuth.session = {
     platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', isPlatformOperator: false,
     context: 'campus-context', expiresAt: Date.now() + 60_000, campusLogin: true,
   };
   await view.rerenderAsync(<LoginLandingScreen />);
+  await fireEventAsync.press(view.getByTestId('school-tronclass-connect'));
   await fireEventAsync.press(view.getByTestId('login-start'));
   await fireEventAsync.press(view.getByTestId('platform-workspace-start'));
   expect(jest.mocked(safeNavigate).mock.calls.map(call => call[1])).toEqual([
-    'TronClassWorkspace', 'TronClassWorkspace', 'TronClassWorkspace',
+    'TronClassWorkspace', 'TronClassWorkspace', 'NuniWorkspace', 'NuniWorkspace',
   ]);
 });

@@ -57,6 +57,14 @@ vi.mock('@/components/AuthGuard', () => ({
 vi.mock('./Session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./Session')>()),
   NuniSessionProvider: ({ children }: { children: unknown }) => children,
+  useOptionalNuniSession: () => ({
+    session: mocks.signedIn ? {
+      platformAccountId: principalId,
+      context: mocks.context,
+      ...(mocks.courseworkRevision ? { courseworkRevision: mocks.courseworkRevision } : {}),
+    } : null,
+    loading: mocks.loading, pendingLogout: false, error: '', refresh: mocks.refresh,
+  }),
   useNuniSession: () => ({
     session: mocks.signedIn
       ? { platformAccountId: principalId, context: mocks.context, courseworkRevision: mocks.courseworkRevision, isPlatformOperator: false }
@@ -67,10 +75,6 @@ vi.mock('./Session', async (importOriginal) => ({
     refresh: mocks.refresh,
     logout: vi.fn(),
   }),
-  useOptionalNuniSession: () => mocks.courseworkRevision ? {
-    session: { platformAccountId: principalId, context: mocks.context, courseworkRevision: mocks.courseworkRevision },
-    loading: mocks.loading, pendingLogout: false, error: '',
-  } : null,
   browserRequest: (...args: unknown[]) => mocks.request(...args),
 }));
 vi.mock('@/features/platform/platformFetch', async (importOriginal) => ({
@@ -195,7 +199,7 @@ it('offers one compact way in on the signed-out course list and keeps the list a
   expect(login.searchParams.get('returnUrl')).toBe('/classroom?q=design&courses=studying');
   // The course list never asks for data while signed out.
   expect(mocks.request).not.toHaveBeenCalledWith('class-workspaces', expect.anything());
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
 });
 
 it('shows verified school courses in the shared directory before coursework finishes', async () => {
@@ -231,17 +235,32 @@ it('adds the TronClass entry at the end of the side column so it never moves the
   });
   renderEligiblePuStudentApp();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
-  const entry = await within(aside).findByRole('link', { name: '連接 TronClass' });
+  const entry = await within(aside).findByRole('link', { name: '連接靜宜玩課雲' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
   expect(
     new URL(
       within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
-        name: '連接 TronClass',
+        name: '玩課雲課程',
       }).getAttribute('href')!,
       'https://campus.local',
     ).pathname,
   ).toBe('/tronclass');
+});
+
+it('shows the current TronClass courses on the signed-in classroom landing page', async () => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockImplementation(async (path: string) =>
+    path === 'class-workspaces' ? { workspaces: [] } : { google: true, tronClassWorkspace: true });
+  mocks.tronClassStatus.mockResolvedValue({ connected: true, revision: 'a'.repeat(32), expiresAt: null });
+  mocks.tronClassCourses.mockResolvedValue({ courses: [
+    { id: 8, name: '微積分', href: 'https://tronclass.pu.edu.tw/course/8/content',
+      teachers: [], scheduleText: '週二 10:00' },
+  ], partial: false, errors: [] });
+  renderEligiblePuStudentApp();
+  expect(await screen.findByText('週二 10:00')).toBeTruthy();
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
+  expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
 });
 
 it.each([
@@ -258,10 +277,10 @@ it.each([
   await act(async () => { renderEligiblePuStudentApp(); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
-  expect(Boolean(within(aside).queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  expect(Boolean(within(aside).queryByRole('button', { name: '重試載入課表' }))).toBe(visible);
   expect(
     within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
-      name: '連接 TronClass',
+      name: '玩課雲課程',
     }),
   ).toBeTruthy();
 });

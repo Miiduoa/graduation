@@ -1,6 +1,7 @@
 'use client';
 
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 
 import { PERSONAL_IMPORT_MAX_ID_LENGTH } from '@campus/shared/src/imports/types';
 import { MonthCalendar } from './MonthCalendar';
@@ -60,6 +61,7 @@ import {
 } from '@/lib/personalImports';
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
@@ -381,9 +383,14 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
         {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}
       </>}
       {view.phase === 'disconnected' && (
-        <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
-          {view.reconnect ? '重新登入學校帳號' : '登入學校帳號'}
-        </Link>
+        <>
+          <Link className="btn" href="/tronclass">
+            {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
+          </Link>
+          <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
+            {view.reconnect ? '重新登入學校帳號' : '登入學校帳號'}
+          </Link>
+        </>
       )}
     </div>
   );
@@ -416,7 +423,9 @@ function PersonalCalendarWorkspace({
   [nuniAccountId, nuniContext, scope.owner]);
   const refreshSession = nuni?.refresh;
   const refreshInvalidatedSession = useCallback(() => { void refreshSession?.(); }, [refreshSession]);
+  const automaticallyRead = useTronClassConnectEnabled();
   const tronClass = useTronClassCoursework({
+    automaticallyRead,
     session: tronClassSession,
     loginRevision: nuni?.session?.courseworkRevision,
     schoolId: scope.schoolId,
@@ -1523,10 +1532,26 @@ function PersonalCalendarWorkspace({
                   {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
                     ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                <Link className="btn primary" href={item.href}
-                  aria-label={item.source === 'tronclass' ? `查看作業：${item.title}` : undefined}>
-                  {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
-                </Link>
+                {item.source === 'tronclass' ? (
+                  <>
+                    <Link className="btn primary" href={item.href} aria-label={`查看作業：${item.title}`}>
+                      {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
+                    </Link>
+                    <a
+                      className="btn"
+                      href={tronClassActivityHref(Number(item.courseId), Number(item.id.slice(item.id.lastIndexOf(':') + 1)))}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`查看原作業：${item.title}`}
+                    >
+                      查看原作業 ↗
+                    </a>
+                  </>
+                ) : (
+                  <Link className="btn primary" href={item.href}>
+                    {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

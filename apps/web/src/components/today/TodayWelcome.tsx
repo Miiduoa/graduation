@@ -134,7 +134,7 @@ export function TodayWelcome({
         <div className={styles.accountStep}>
           <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
           {tronClassConnectEnabled ? (
-            <Link href={campusServiceHref('/tronclass', campusSearch)}>連接 TronClass</Link>
+            <Link href={campusServiceHref('/tronclass', campusSearch)}>查看玩課雲課程</Link>
           ) : null}
           <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
         </div>

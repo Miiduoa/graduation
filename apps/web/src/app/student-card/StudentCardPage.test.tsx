@@ -28,6 +28,11 @@ const state = vi.hoisted(() => ({
     error: '',
   },
   demoRequest: vi.fn(),
+  verified: null as { schoolId: string; scopeKey: string } | null,
+}));
+vi.mock('@campus/shared/src/tronClassSchoolSession', async importOriginal => ({
+  ...await importOriginal<typeof import('@campus/shared/src/tronClassSchoolSession')>(),
+  readVerifiedTronClassSchoolAccount: () => state.verified,
 }));
 vi.mock('@/features/nuni/Session', () => ({
   useOptionalNuniSession: () => state.platform,
@@ -67,6 +72,7 @@ vi.mock('qrcode', () => ({ default: { toDataURL: state.qr } }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.verified = null;
   state.signedIn = true;
   state.schoolId = 'pu';
   state.user.uid = 'alice';
@@ -310,6 +316,19 @@ function signInPlatform() {
   state.signedIn = false;
   state.platform.session = { platformAccountId: demoAccountId, context: 'platform-session-a' };
 }
+
+it('shows pending student eligibility only for the verified platform session', async () => {
+  signInPlatform();
+  state.verified = { schoolId: 'pu', scopeKey: JSON.stringify([demoAccountId, 'platform-session-a']) };
+  state.demoRequest.mockResolvedValue({ demo: null });
+  const view = render(<StudentCardPage />);
+  await screen.findByText('學校帳號已驗證，校方尚未確認學生身分。');
+  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  state.platform.session = { platformAccountId: demoAccountId, context: 'other-session' };
+  view.rerender(<StudentCardPage />);
+  await screen.findByRole('link', { name: '登入學校帳號' });
+  expect(state.read).not.toHaveBeenCalled();
+});
 
 it.each(['503', 'network', 'schema', 'revalidation'])(
   'keeps the official card usable after a demo %s failure without restoring demo data',

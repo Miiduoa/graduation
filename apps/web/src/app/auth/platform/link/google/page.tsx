@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { platformDestination } from '@/lib/accountDestination';
 import { notFound, redirect } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
+import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { GoogleLinkEntry } from './GoogleLinkEntry';
 
@@ -23,9 +24,14 @@ export default async function GoogleLinkPage({
     if (!returnUrl) notFound();
     redirect(returnUrl);
   }
+  const campus = await getTronClassCampusLoginCapability();
   return (
     <SiteShell title="管理登入方式">
-      <GoogleLinkEntry returnUrl={returnUrl} result={typeof params.result === 'string' ? params.result : ''} />
+      <GoogleLinkEntry
+        campusLoginAvailable={campus.available}
+        returnUrl={returnUrl}
+        result={typeof params.result === 'string' ? params.result : ''}
+      />
     </SiteShell>
   );
 }

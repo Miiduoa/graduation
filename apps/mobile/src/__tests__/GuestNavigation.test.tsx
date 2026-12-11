@@ -111,12 +111,14 @@ jest.mock('../state/nuniSession', () => ({
     loading: false,
     error: '',
     pendingLogout: false,
+    isSessionCurrent: () => true,
   }),
   useOptionalNuniSession: () => ({
     session: mockPlatformSession,
     loading: false,
     error: '',
     pendingLogout: false,
+    isSessionCurrent: () => true,
   }),
 }));
 jest.mock('../state/schedule', () => ({
@@ -566,8 +568,7 @@ test.each([
   expect(navigation.getCurrentRoute()?.name).toBe(route);
   act(() => navigation.goBack());
   fireEvent.press(await view.findByTestId('login-start'));
-  await view.findByRole('button', { name: '使用 TronClass 登入' });
-  expect(navigation.getCurrentRoute()?.name).toBe('TronClassWorkspace');
+  await view.findByTestId('platform-workspace');
 });
 
 test.each([

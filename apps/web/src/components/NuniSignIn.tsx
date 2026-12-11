@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
-import { resolveBrowseQuerySchoolId, useOptionalSelectedSchool } from './SelectedSchoolProvider';
+import { resolveBrowseQuerySchoolId, useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { getLoginIssueCopy, type LoginIssue } from '@/lib/loginIssue';
@@ -20,7 +20,7 @@ function signInPurpose(path: string): string {
     return '登入後確認管理權限，再回到管理台。';
   if (path === '/school/admin')
     return '登入後回到學校管理頁。請使用平台營運人員替你加入學校時填的那個 Google 帳號。';
-  if (path === '/tronclass') return '登入後會回到靜宜玩課雲連接頁，再使用自己的校方帳號取得課程資料。';
+  if (path === '/tronclass') return '登入後回到靜宜玩課雲，查看自己的課程。';
   if (path.startsWith('/classroom/course/'))
     return '登入後回到這門課，繼續查看或繳交作業。';
   if (path === '/classroom/grades' || path === '/grades')
@@ -74,12 +74,8 @@ export function SignInPolicyLinks({
 }) {
   return (
     <p className={styles.policy}>
-      <Link href={privacyHref} target="_blank" rel="noopener noreferrer">
-        隱私政策（另開分頁）
-      </Link>
-      <Link href={termsHref} target="_blank" rel="noopener noreferrer">
-        服務條款（另開分頁）
-      </Link>
+      <Link href={privacyHref}>隱私政策</Link>
+      <Link href={termsHref}>服務條款</Link>
     </p>
   );
 }
@@ -133,7 +129,7 @@ export function StudentSignIn({ returnUrl, issue }: { returnUrl?: string; issue?
   }
   const loginIssue: LoginIssue | undefined = typeof issue === 'boolean'
     ? (issue ? 'expired' : undefined) : issue;
-  const google = <NuniSignIn returnUrl={destination} issue={loginIssue} />;
+  const google = <NuniSignIn returnUrl={destination} issue={loginIssue} campusLoginAvailable={false} />;
   if (eligible && options.error) {
     // Google sign-in stays available; a failed school-options read must not
     // surface as a login-issue alert for untrusted `issue` query values.
@@ -160,6 +156,7 @@ export function NuniSignIn({
   disabled = false,
   onStart,
   showFacts = true,
+  campusLoginAvailable,
 }: {
   returnUrl?: string;
   issue?: LoginIssue;
@@ -167,6 +164,8 @@ export function NuniSignIn({
   onStart?: () => boolean;
   /** The login page lists Google and school facts together in one disclosure. */
   showFacts?: boolean;
+  /** Supplied by login pages that have already checked the selected campus. */
+  campusLoginAvailable?: boolean;
 }) {
   const auth = useNuniSession();
   // A failed check is an error (Google may still be on); only the server's own
@@ -184,6 +183,8 @@ export function NuniSignIn({
   const taskUrl = new URL(destination, 'https://campus.local');
   const taskPath = taskUrl.pathname;
   const purpose = signInPurpose(taskPath);
+  const selection = useOptionalSelectedSchool();
+  const schoolId = taskUrl.searchParams.get('campus') || taskUrl.searchParams.get('schoolId') || selection?.selectedSchoolId;
   useEffect(() => {
     const restore = () => {
       submitting.current = false;
@@ -210,6 +211,13 @@ export function NuniSignIn({
     };
   }, [auth.session, auth.pendingLogout, auth.loading, auth.error, attempt]);
 
+  const canStartCampusLogin = !disabled && !auth.session && !auth.pendingLogout && !auth.loading && !auth.error &&
+    (!selection || (!selection.loading && !selection.requestedUnavailable && selection.catalogStatus === 'ready')) &&
+    (!schoolId || schoolId === 'all' || isProvidenceSchoolId(schoolId)) &&
+    taskPath !== '/school/admin' && !taskPath.startsWith('/admin') && !taskPath.startsWith('/merchant');
+  const campusOptions = useSignInOptions('pu', canStartCampusLogin && campusLoginAvailable === undefined, 'school');
+  const campusAvailable = canStartCampusLogin && (campusLoginAvailable ?? campusOptions.campusAccountLogin);
+
   // Account recovery must not race a credential check owned by the page. The
   // disabled fieldset below disables these buttons; the guard covers scripts.
   const guarded = (action: () => unknown) => () => {
@@ -217,6 +225,7 @@ export function NuniSignIn({
   };
   const recheck = guarded(() => {
     setAvailability('checking');
+    campusOptions.retry();
     setAttempt((value) => value + 1);
   });
 
@@ -281,7 +290,7 @@ export function NuniSignIn({
         }}
       >
         <AccountConsent disabled={disabled} onChange={setConsented} />
-        <Button variant="primary" type="submit" fullWidth loading={starting} disabled={disabled || !consented}>
+        <Button variant={campusAvailable ? 'default' : 'primary'} type="submit" fullWidth loading={starting} disabled={disabled || !consented}>
           {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
         </Button>
       </form>
@@ -332,15 +341,20 @@ export function NuniSignIn({
         </div>
       )}
       <fieldset className={styles.slot} disabled={disabled}>
-        {state}
+        {campusAvailable && !starting && (
+          <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: destination })}`}>
+            使用靜宜 TronClass 登入 nuni
+          </Link>
+        )}
+        {(availability === 'available' || !campusAvailable) && state}
       </fieldset>
-      {!platformReady && (
+      {!platformReady && (!campusAvailable || availability === 'available') && (
         <p className={styles.scope}>
           <ShieldGlyph />
           {GOOGLE_SCOPE_NOTE}
         </p>
       )}
-      {showFacts && !platformReady && (
+      {showFacts && !platformReady && (!campusAvailable || availability === 'available') && (
         <details className={styles.more}>
           <summary>登入會分享什麼？</summary>
           <GoogleSignInFacts />

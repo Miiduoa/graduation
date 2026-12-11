@@ -456,7 +456,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
                 <Row
                   testID="public-learn-tronclass"
                   title="在 nuni 連接靜宜玩課雲"
-                  detail="需登入 nuni 並連接靜宜帳號。"
+                  detail="使用靜宜 TronClass 帳號登入後查看課程。"
                   divider
                   onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
                 />

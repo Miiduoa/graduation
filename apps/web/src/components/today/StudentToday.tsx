@@ -66,6 +66,7 @@ type Props = {
   workspaces?: ReactNode;
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
+  schoolCoursework?: ReactNode;
   personalization?: ReactNode;
   /** Only passed once the signed-in account's current campus data is fully confirmed. */
   conflict?: TodayClassCalendarConflictItem | null;
@@ -106,6 +107,7 @@ type BoundProps = {
   workspaces?: ReactNode;
   agent?: ReactNode;
   schoolTimetable?: ReactNode;
+  schoolCoursework?: ReactNode;
   now: Date | null;
   updatedAt?: Date | null;
   signedIn: boolean;
@@ -334,6 +336,7 @@ export function StudentToday(props: Props) {
           </div>
         </div>
       ) : null}
+      {props.schoolCoursework}
       {!props.skeleton && showPlanner && !props.unsigned && (
         <TodayUnreadNotifications unsigned={false} />
       )}
@@ -815,6 +818,7 @@ export function StudentTodayPage(props: BoundProps) {
       workspaces={props.workspaces}
       agent={props.agent}
       schoolTimetable={props.schoolTimetable}
+      schoolCoursework={props.schoolCoursework}
       personalization={
         // Home preferences belong to a chosen campus; before that they are noise.
         !scope.loading && props.now && scope.scope.schoolId !== 'personal' ? (
