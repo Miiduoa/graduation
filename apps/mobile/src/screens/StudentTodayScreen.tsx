@@ -14,6 +14,9 @@ import { ClassroomMapButton } from '../components/ClassroomMapButton';
 import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
 import { QuickCampusEntry } from '../components/QuickCampusEntry';
 import { TodayClassCalendarOverlap } from '../components/TodayClassCalendarOverlap';
+import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
+import { publishAgentCourseworkReading } from '../services/agentPerception/readings';
+import { usePersonalImportScope } from '../state/personalImportScope';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { CampusPersonalization } from '../components/CampusPersonalization';
 import { DisclosureChevron } from '../components/DisclosureChevron';
@@ -143,6 +146,12 @@ export default function StudentTodayScreen() {
   const scope = JSON.stringify([uid, schoolId, profile?.role]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
+  // "nuni 注意到" files readings under the campus id of the signed-in scope; the profile may name
+  // the same campus by another alias, and a reading under the wrong alias would never be found.
+  const agentScope = usePersonalImportScope();
+  const readingSchool = useRef<string | undefined>(schoolId);
+  readingSchool.current = agentScope && schoolId &&
+    toPublicSchoolId(agentScope.schoolId) === toPublicSchoolId(schoolId) ? agentScope.schoolId : schoolId;
   const [state, setState] = useState<HomeState>({ scope, status: 'loading' });
   const [now, setNow] = useState(() => new Date());
   const [refreshState, setRefreshState] = useState<{ scope: string; request: number } | null>(null);
@@ -204,6 +213,18 @@ export default function StudentTodayScreen() {
             lmsConnected: connected,
             updatedAt: new Date(),
           });
+          // Hand the same reading to "nuni 注意到", so it notices this coursework without a second read.
+          // Only a load that is still this account's and campus's gets here.
+          const school = readingSchool.current;
+          if (school && Array.isArray(tasks)) {
+            publishAgentCourseworkReading({
+              ownerKey: `firebase:${uid}`,
+              schoolId: school,
+              checkedAt: Date.now(),
+              complete: tasksComplete === true,
+              value: { tasks },
+            });
+          }
         }
       } catch {
         if (request === generation.current && currentScope.current === scope)
@@ -438,6 +459,14 @@ export default function StudentTodayScreen() {
             profile?.role === 'student'
               ? () => rootNavigateNested('我的', 'StudentCard')
               : undefined
+          }
+        />
+        <AgentNoticedCard
+          placement="today"
+          nav="school"
+          onOpenSettings={() => rootNavigateNested('我的', 'AgentPerceptionSettings')}
+          onAsk={(question) =>
+            safeNavigate(navigation, 'AIChat', { prompt: question }, { fallbackMessage: null })
           }
         />
         <QuickCampusEntry
