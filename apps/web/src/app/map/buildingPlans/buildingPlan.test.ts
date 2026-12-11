@@ -302,6 +302,29 @@ describe('building plan sources and resource budgets', () => {
     expect(parse({ ...plan, floors: [{ ...plan.floors[0], source }] }).ok).toBe(false);
   });
 
+  it.each(['building', 'floor'] as const)('rejects an oversized encoded %s source before saving an unusable plan', (target) => {
+    const plan = drawing();
+    const url = 'https://campus.example.edu/' + '圖'.repeat(230);
+    expect(url.length).toBeLessThan(2048);
+    expect(new URL(url).href.length).toBeGreaterThan(2048);
+    const targetPlan = target === 'building' ? plan : plan.floors[0];
+    targetPlan.source = { label: '來源', url };
+    expectRejected(plan, /來源網址編碼後不可超過 2048/);
+  });
+
+  it.each(['building', 'floor'] as const)('keeps a valid Unicode %s source reusable after export', (target) => {
+    const plan = drawing();
+    const url = 'https://campus.example.edu/校園/樓層?lang=zh-TW';
+    const targetPlan = target === 'building' ? plan : plan.floors[0];
+    targetPlan.source = { label: '來源', url };
+    const result = parse(plan);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.message);
+    const saved = target === 'building' ? result.plan : result.plan.floors[0];
+    expect(saved.source?.url).toBe(new URL(url).href);
+    expect(parse(result.plan)).toEqual(result);
+  });
+
   it('preserves a full HTTPS source URL without fetching it', () => {
     const source = { label: '樓層配置來源', url: 'https://campus.example.edu/maps/building?lang=zh-TW#floor-1' };
     const result = parse({ ...drawing(), source });
