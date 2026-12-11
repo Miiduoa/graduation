@@ -67,5 +67,23 @@ describe.skipIf(!local)('platform mailboxes on Firestore', () => {
       200,
     );
     expect((await request(1)).data.threads[0].unread).toBe(false);
+    // A reply from another device may be sent without seeing an incoming message.
+    const incoming = { action: 'send', text: 'New unread message', id: randomUUID() };
+    const reply = { action: 'send', text: 'Reply from another device', id: randomUUID() };
+    expect((await request(0, incoming, thread.id)).status).toBe(200);
+    expect((await request(0)).data.threads[0].unread).toBe(false);
+    expect((await request(1)).data.threads[0].unread).toBe(true);
+    expect((await request(1, reply, thread.id)).status).toBe(200);
+    expect((await request(1)).data.threads[0].unread).toBe(true);
+    expect((await request(0)).data.threads[0].unread).toBe(true);
+    // A delayed acknowledgement cannot dismiss newer messages.
+    expect((await request(1, { action: 'read', lastMessage: incoming.id }, thread.id)).status).toBe(200);
+    expect((await request(1)).data.threads[0].unread).toBe(true);
+    const displayed = (await request(1, undefined, thread.id)).data.messages;
+    expect(displayed.map((message: { id: string }) => message.id)).toContain(incoming.id);
+    expect(displayed[displayed.length - 1].id).toBe(reply.id);
+    expect((await request(1, { action: 'read', lastMessage: reply.id }, thread.id)).status).toBe(200);
+    expect((await request(1)).data.threads[0].unread).toBe(false);
+    expect((await request(0)).data.threads[0].unread).toBe(true);
   }, 30000);
 });

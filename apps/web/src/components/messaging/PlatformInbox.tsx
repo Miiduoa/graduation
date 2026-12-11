@@ -82,10 +82,19 @@ function PlatformInboxSession({ context, notifications }: Props) {
           const items: Message[] = snapshot.messages;
           setMessages(items);
           const last = items.at(-1);
-          if (last && !last.mine)
-            await api(thread.id, { action: 'read', lastMessage: last.id }, signal);
-        } else setThreads(snapshot.threads);
-        if (!signal.aborted) {
+          // The conversation is usable even if updating its read receipt fails.
+          setReady(true);
+          setError('');
+          // Another device may have replied without reading an incoming message.
+          if (last && !document.hidden) {
+            try {
+              await api(thread.id, { action: 'read', lastMessage: last.id }, signal);
+            } catch {
+              // The next visible refresh retries; do not hide successfully loaded messages.
+            }
+          }
+        } else {
+          setThreads(snapshot.threads);
           setReady(true);
           setError('');
         }

@@ -202,3 +202,51 @@ it('clears old-account drafts and ignores a late invitation response after a con
     ),
   ).toBe(true);
 });
+
+
+it.each([true, false])('keeps loaded messages visible while retrying a failed read receipt (mine=%s)', async (mine) => {
+  language.english = true;
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const reads: Record<string, unknown>[] = [];
+  let finishRead!: (response: Response) => void;
+  let unread = true;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        reads.push(body);
+        if (reads.length === 1) {
+          return new Promise<Response>((resolve) => {
+            finishRead = resolve;
+          });
+        }
+        unread = false;
+        return new Response('{}');
+      }
+      return new Response(JSON.stringify(url.includes('?thread=')
+        ? { messages: [
+            { id: 'incoming', text: 'Earlier incoming message', mine: false, time: 1 },
+            { id: 'latest', text: 'Latest message', mine, time: 2 },
+          ] }
+        : { threads: [{ id: 'thread-a', name: 'Peer', unread }] }));
+    }),
+  );
+  render(<PlatformInbox context="platform-test" notifications />);
+  fireEvent.click(await screen.findByRole('button', { name: /Peer/ }));
+  await screen.findByText('Earlier incoming message');
+  expect(screen.getByText('Latest message')).toBeTruthy();
+  await waitFor(() => expect(reads).toEqual([{ action: 'read', lastMessage: 'latest' }]));
+  await act(async () => {
+    finishRead(new Response('{}', { status: 503 }));
+  });
+  expect(screen.getByText('Latest message')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await waitFor(() => expect(reads).toHaveLength(2));
+  expect(reads[1]).toEqual({ action: 'read', lastMessage: 'latest' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+  await screen.findByText('No unread messages');
+});
