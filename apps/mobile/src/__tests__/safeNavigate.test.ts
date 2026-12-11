@@ -45,20 +45,26 @@ describe('resolveTabForRoute', () => {
     expect(resolveTabForRoute('TodayCockpit')).toBe('學習');
   });
 
-  test('校園 tab 的 route', () => {
-    expect(resolveTabForRoute('餐廳總覽')).toBe('校園');
-    expect(resolveTabForRoute('Ordering')).toBe('校園');
-    expect(resolveTabForRoute('Career')).toBe('校園');
+  test('助理 tab 的校園 route', () => {
+    expect(resolveTabForRoute('餐廳總覽')).toBe('助理');
+    expect(resolveTabForRoute('Ordering')).toBe('助理');
+    expect(resolveTabForRoute('Career')).toBe('助理');
   });
 
-  test('訊息 tab 的 route', () => {
-    expect(resolveTabForRoute('Inbox')).toBe('訊息');
+  test('我的 tab 的訊息 route', () => {
+    expect(resolveTabForRoute('Inbox')).toBe('我的');
   });
 
   test('我的 tab 的 route', () => {
     expect(resolveTabForRoute('Achievements')).toBe('我的');
     expect(resolveTabForRoute('Settings')).toBe('我的');
     expect(resolveTabForRoute('StudentCard')).toBe('我的');
+    expect(resolveTabForRoute('BlockedUsers')).toBe('我的');
+  });
+
+  test('已下架的 Map 不再當成現行分頁路由', () => {
+    expect(resolveTabForRoute('Map')).toBeNull();
+    expect(resolveTabForRoute('MapV2')).toBe('助理');
   });
 
   test('未知 route → null', () => {
@@ -217,9 +223,9 @@ test.each([
 ])('%s 從其他分區進入交流，既有同堆疊路由仍原地開啟', (route) => {
   const fromMe = makeNavigation(['MeHome']);
   expect(safeNavigate(fromMe, route, { postId: 'p1' })).toBe(true);
-  expect(fromMe.navigate).toHaveBeenCalledWith('訊息', {
-    screen: route,
-    params: { postId: 'p1' },
+  expect(fromMe.navigate).toHaveBeenCalledWith('我的', {
+    screen: '訊息',
+    params: { screen: route, params: { postId: 'p1' }, initial: false },
     initial: false,
   });
   const currentStack = makeNavigation(['Inbox', route]);
@@ -233,14 +239,60 @@ test.each([
 test('通知的跨分區入口屬於交流，舊我的堆疊仍可直接返回原處', () => {
   const fromToday = makeNavigation(['TodayHome']);
   expect(safeNavigate(fromToday, 'Notifications')).toBe(true);
-  expect(fromToday.navigate).toHaveBeenCalledWith('訊息', {
-    screen: 'Notifications',
-    params: undefined,
+  expect(fromToday.navigate).toHaveBeenCalledWith('我的', {
+    screen: '訊息',
+    params: { screen: 'Notifications', params: undefined, initial: false },
     initial: false,
   });
   const legacyMe = makeNavigation(['MeHome', 'Notifications']);
   expect(safeNavigate(legacyMe, 'Notifications')).toBe(true);
   expect(legacyMe.navigate).toHaveBeenCalledWith('Notifications', undefined);
+});
+
+test('in-app navigate(Map) nests into assistant MapV2', () => {
+  const nav = makeNavigation(['TodayHome']);
+  expect(safeNavigate(nav, 'Map', { query: '圖書館' })).toBe(true);
+  expect(nav.navigate).toHaveBeenCalledWith('助理', {
+    screen: '校園',
+    params: { screen: 'MapV2', params: { query: '圖書館' }, initial: false },
+    initial: false,
+  });
+  expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+test('in-app navigate(ARNavigation) keeps the destination on MapV2', () => {
+  const nav = makeNavigation(['TodayHome']);
+  expect(safeNavigate(nav, 'ARNavigation', { destinationId: 'hall-1' })).toBe(true);
+  expect(nav.navigate).toHaveBeenCalledWith('助理', {
+    screen: '校園',
+    params: {
+      screen: 'MapV2',
+      params: {
+        destinationId: 'hall-1',
+        focusPoiId: 'hall-1',
+        toPoiId: 'hall-1',
+        poiId: 'hall-1',
+      },
+      initial: false,
+    },
+    initial: false,
+  });
+});
+
+test('guest PreAuth still opens the registered Map route in place', () => {
+  const nav = makeNavigation(['LoginLanding', 'Map']);
+  expect(safeNavigate(nav, 'Map')).toBe(true);
+  expect(nav.navigate).toHaveBeenCalledWith('Map', undefined);
+});
+
+test('live Clubs still opens the campus stack instead of the deprecated today remap', () => {
+  const nav = makeNavigation(['TodayHome']);
+  expect(safeNavigate(nav, 'Clubs')).toBe(true);
+  expect(nav.navigate).toHaveBeenCalledWith('助理', {
+    screen: '校園',
+    params: { screen: 'Clubs', params: undefined, initial: false },
+    initial: false,
+  });
 });
 
 test('備用的跨分頁入口也保留該分頁首頁', () => {
@@ -251,9 +303,9 @@ test('備用的跨分頁入口也保留該分頁首頁', () => {
       fallbackParams: { filter: 'unread' },
     }),
   ).toBe(true);
-  expect(navigation.navigate).toHaveBeenCalledWith('訊息', {
-    screen: 'Notifications',
-    params: { filter: 'unread' },
+  expect(navigation.navigate).toHaveBeenCalledWith('我的', {
+    screen: '訊息',
+    params: { screen: 'Notifications', params: { filter: 'unread' }, initial: false },
     initial: false,
   });
   expect(Alert.alert).not.toHaveBeenCalled();

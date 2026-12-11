@@ -3,17 +3,16 @@ import type { RootTabName } from './rootNavigation';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 
 /**
- * 公開殼層（訪客與只登入 nuni 帳號）的五個分頁。
+ * 公開殼層（訪客與只登入 nuni 帳號）的四個分頁。
  *
- * 畫面上的分頁名稱、圖示與順序和學校殼層相同（見 ShellTabBar），但 route key 刻意不同：
+ * 畫面上的分頁名稱、圖示與順序和學校殼層相同（見 CampusTabBar／ShellTabBar），但 route key 刻意不同：
  * 公開容器裡沒有任何學校分頁，safeNavigate／canNavigateToMobileService 依 routeRegistry
- * 推得的學校分頁名稱（Today、學習…）在這裡找不到，就不會把學校專屬路由派送到公開容器。
+ * 推得的學校分頁名稱（Today、助理…）在這裡找不到，就不會把學校專屬路由派送到公開容器。
  */
 export type PublicTabParamList = {
   PublicToday: NavigatorScreenParams<PreAuthStackParamList> | undefined;
   PublicExplore: NavigatorScreenParams<PreAuthStackParamList> | undefined;
   PublicLearn: NavigatorScreenParams<PreAuthStackParamList> | undefined;
-  PublicConnect: NavigatorScreenParams<PreAuthStackParamList> | undefined;
   PublicMe: NavigatorScreenParams<PreAuthStackParamList> | undefined;
 };
 
@@ -28,12 +27,11 @@ type PublicTab = {
   home: PublicRouteName;
 };
 
-/** 順序與學校殼層的分頁列一致：今天｜探索｜課務｜交流｜我的。 */
+/** 順序與學校殼層的分頁列一致：今天｜助理｜課務｜我的。 */
 export const PUBLIC_TABS: readonly PublicTab[] = [
   { name: 'PublicToday', shellTab: 'Today', home: 'PublicTodayHome' },
-  { name: 'PublicExplore', shellTab: '校園', home: 'Explore' },
+  { name: 'PublicExplore', shellTab: '助理', home: 'Explore' },
   { name: 'PublicLearn', shellTab: '學習', home: 'PublicLearnHome' },
-  { name: 'PublicConnect', shellTab: '訊息', home: 'PublicConnectHome' },
   { name: 'PublicMe', shellTab: '我的', home: 'LoginLanding' },
 ];
 

@@ -77,16 +77,16 @@ async function waitForDownload(): Promise<void> {
 
 test('cancel stops the native transfer, cleans the incomplete GGUF and leaves no ready marker', async () => {
   const progress = jest.fn();
-  const pending = engine.downloadModel('qwen2.5-0.5b', progress);
+  const pending = engine.downloadModel('smollm2-1.7b', progress);
   await waitForDownload();
   expect(engine.getState().status).toBe('downloading');
-  expect(await engine.cancelDownload('qwen2.5-7b')).toBe(false);
+  expect(await engine.cancelDownload('llama-3.1-8b')).toBe(false);
   expect(mockCancelNative).not.toHaveBeenCalled();
-  expect(await engine.cancelDownload('qwen2.5-0.5b')).toBe(true);
+  expect(await engine.cancelDownload('smollm2-1.7b')).toBe(true);
   await expect(pending).resolves.toBe(false);
   expect(mockCancelNative).toHaveBeenCalledTimes(1);
   expect(mockDelete).toHaveBeenCalledWith(
-    expect.stringContaining('Qwen2.5-0.5B-Instruct-Q4_K_M.gguf'), { idempotent: true },
+    expect.stringContaining('smollm2-1.7b-instruct-q4_k_m.gguf'), { idempotent: true },
   );
   expect(engine.getState()).toMatchObject({ status: 'uninitialized', error: undefined });
   const storageModule = require('@react-native-async-storage/async-storage');
@@ -96,14 +96,14 @@ test('cancel stops the native transfer, cleans the incomplete GGUF and leaves no
 });
 
 test('parallel model downloads and context loading are rejected instead of racing the filesystem', async () => {
-  const pending = engine.downloadModel('qwen2.5-0.5b');
+  const pending = engine.downloadModel('smollm2-1.7b');
   await waitForDownload();
-  await expect(engine.downloadModel('qwen2.5-7b')).resolves.toBe(false);
-  await expect(engine.loadModel('qwen2.5-7b')).resolves.toBe(false);
+  await expect(engine.downloadModel('llama-3.1-8b')).resolves.toBe(false);
+  await expect(engine.loadModel('llama-3.1-8b')).resolves.toBe(false);
   await expect(engine.release()).rejects.toThrow('正在執行其他工作');
-  await expect(engine.deleteModel('qwen2.5-0.5b')).rejects.toThrow('正在使用中');
+  await expect(engine.deleteModel('smollm2-1.7b')).rejects.toThrow('正在使用中');
   expect(mockCreateDownload).toHaveBeenCalledTimes(1);
-  await engine.cancelDownload('qwen2.5-0.5b');
+  await engine.cancelDownload('smollm2-1.7b');
   await expect(pending).resolves.toBe(false);
 });
 
@@ -112,8 +112,8 @@ test('loading a model is idempotent and never releases the native context during
     uri.endsWith('.gguf')
       ? { exists: true, size: 5_000_000_000 }
       : { exists: true, isDirectory: true });
-  await expect(engine.loadModel('qwen2.5-0.5b')).resolves.toBe(true);
-  await expect(engine.loadModel('qwen2.5-0.5b')).resolves.toBe(true);
+  await expect(engine.loadModel('smollm2-1.7b')).resolves.toBe(true);
+  await expect(engine.loadModel('smollm2-1.7b')).resolves.toBe(true);
   expect(mockInitLlama).toHaveBeenCalledTimes(1);
   expect(mockContextRelease).not.toHaveBeenCalled();
 
@@ -123,8 +123,8 @@ test('loading a model is idempotent and never releases the native context during
     messages: [{ role: 'user', content: '今天要做什麼？' }],
   });
   expect(engine.getState().status).toBe('generating');
-  await expect(engine.loadModel('qwen2.5-7b')).resolves.toBe(false);
-  await expect(engine.deleteModel('qwen2.5-0.5b')).rejects.toThrow('正在使用中');
+  await expect(engine.loadModel('llama-3.1-8b')).resolves.toBe(false);
+  await expect(engine.deleteModel('smollm2-1.7b')).rejects.toThrow('正在使用中');
   expect(mockContextRelease).not.toHaveBeenCalled();
 
   engine.abort();
@@ -137,14 +137,14 @@ test('loading a model is idempotent and never releases the native context during
 
 test('a failed filesystem check resets loading state instead of leaving a permanent busy indicator', async () => {
   mockGetInfo.mockRejectedValueOnce(new Error('storage unavailable'));
-  await expect(engine.loadModel('qwen2.5-0.5b')).resolves.toBe(false);
-  expect(engine.getState()).toMatchObject({ status: 'error', modelId: 'qwen2.5-0.5b' });
+  await expect(engine.loadModel('smollm2-1.7b')).resolves.toBe(false);
+  expect(engine.getState()).toMatchObject({ status: 'error', modelId: 'smollm2-1.7b' });
   expect(engine.getState().error).toContain('storage unavailable');
 });
 
 test('a pre-cancelled external signal never returns a generated answer', async () => {
   mockGetInfo.mockResolvedValue({ exists: true, size: 5_000_000_000 });
-  await engine.loadModel('qwen2.5-0.5b');
+  await engine.loadModel('smollm2-1.7b');
   const controller = new AbortController();
   controller.abort();
   const result = await engine.generate({
@@ -158,12 +158,12 @@ test('a pre-cancelled external signal never returns a generated answer', async (
 
 test('changing the saved model preference cannot impersonate an already loaded context', async () => {
   mockGetInfo.mockResolvedValue({ exists: true, size: 5_000_000_000 });
-  await expect(engine.loadModel('qwen2.5-0.5b')).resolves.toBe(true);
+  await expect(engine.loadModel('smollm2-1.7b')).resolves.toBe(true);
   const before = engine.getState();
-  expect(before).toMatchObject({ status: 'ready', modelId: 'qwen2.5-0.5b' });
-  await expect(engine.setActiveModel('qwen2.5-7b')).resolves.toBe(true);
-  await expect(engine.getSavedModelId()).resolves.toBe('qwen2.5-7b');
-  expect(engine.getState()).toMatchObject({ status: 'ready', modelId: 'qwen2.5-0.5b' });
+  expect(before).toMatchObject({ status: 'ready', modelId: 'smollm2-1.7b' });
+  await expect(engine.setActiveModel('llama-3.1-8b')).resolves.toBe(true);
+  await expect(engine.getSavedModelId()).resolves.toBe('llama-3.1-8b');
+  expect(engine.getState()).toMatchObject({ status: 'ready', modelId: 'smollm2-1.7b' });
   expect(mockInitLlama).toHaveBeenCalledTimes(1);
 });
 
@@ -188,9 +188,9 @@ test('generates with the token format of the actually loaded GGUF model', async 
   expect(phiParams.prompt).toContain('<|user|>\nPlan today');
   expect(phiParams.stop).toContain('<|end|>');
 
-  await expect(engine.loadModel('qwen2.5-0.5b')).resolves.toBe(true);
+  await expect(engine.loadModel('smollm2-1.7b')).resolves.toBe(true);
   await engine.generate({ messages });
-  const qwenParams = mockCompletion.mock.calls.at(-1)?.[0];
-  expect(qwenParams.prompt).toContain('<|im_start|>user\nPlan today');
-  expect(qwenParams.stop).toEqual(['<|im_end|>', '<|im_start|>']);
+  const chatMlParams = mockCompletion.mock.calls.at(-1)?.[0];
+  expect(chatMlParams.prompt).toContain('<|im_start|>user\nPlan today');
+  expect(chatMlParams.stop).toEqual(['<|im_end|>', '<|im_start|>']);
 });

@@ -6,7 +6,6 @@
  * - TodayHome: RoleAwareTodayScreen（今天）
  * - 公告/活動詳情
  * - 校園社群（舊連結相容入口，主要入口在交流）
- * - CampusGame：校園漫步原型（`campus://home/campus-game`）
  * - 智慧行事曆
  *
  * 校園問答走 AIChat 畫面，不再用全域覆蓋層。
@@ -39,7 +38,6 @@ import { PostDetailScreen } from './social/PostDetailScreen';
 import { StoryComposeScreen } from './social/StoryComposeScreen';
 import { CreatorProfileScreen } from './social/CreatorProfileScreen';
 import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
-import { CampusGameScreen } from './CampusGameScreen';
 
 import { useThemeMode } from '../state/theme';
 import { useStackScreenOptions } from '../ui/navigationTheme';
@@ -50,7 +48,6 @@ const Stack = createNativeStackNavigator<any, undefined>();
 const HOME_ROUTE_ROLE_REQUIREMENTS: Record<string, CampusActorRole[]> = {
   TodayHome: ['student', 'teacher', 'staff', 'department', 'admin', 'school'],
   CampusSocialScreen: ['student', 'teacher', 'staff', 'department', 'admin', 'school'],
-  CampusGame: ['student', 'teacher', 'staff', 'department', 'admin', 'school'],
 };
 
 export function getHomeRouteRoleRequirements(routeName: string): CampusActorRole[] {
@@ -116,11 +113,6 @@ export function HomeStack() {
         name="CampusSocialScreen"
         component={CommunityScreen}
         options={{ title: '校園社群', headerShown: false }}
-      />
-      <Stack.Screen
-        name="CampusGame"
-        component={CampusGameScreen}
-        options={{ title: '校園漫步' }}
       />
       <Stack.Screen name="BoardDetail" component={BoardDetailScreen} options={{ title: '看板' }} />
       {/* Separate route keeps the general anonymous draft mounted and untouched. */}

@@ -4682,6 +4682,42 @@ it('controls camera without changing the place or recreating its context and res
   expect(scene.create).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  { label: '縮小空間圖', from: 0.7, bound: MIN_SPATIAL_ZOOM, fallback: '放大空間圖' },
+  { label: '放大空間圖', from: 2.1, bound: MAX_SPATIAL_ZOOM, fallback: '回到北向' },
+  { label: '還原 100% 縮放', from: 1.25, bound: 1, fallback: '北向 100%' },
+])('hands focus to an enabled camera control before disabling $label', async ({ label, from, bound, fallback }) => {
+  render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const changed = scene.create.mock.calls[0][2].onCameraChange;
+  act(() => changed({ bearing: 30, zoom: from }));
+  const button = dialog.getByRole('button', { name: label }) as HTMLButtonElement;
+  const next = dialog.getByRole('button', { name: fallback });
+  act(() => button.focus());
+  expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  expect(button.disabled).toBe(true);
+  expect(document.activeElement).toBe(next);
+  expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: 'library', bearing: 30, zoom: bound }));
+  expect(scene.create).toHaveBeenCalledTimes(1);
+});
+
+it('keeps intermediate camera focus and never redirects focus from an unrelated control', async () => {
+  render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const zoomIn = dialog.getByRole('button', { name: '放大空間圖' }) as HTMLButtonElement;
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' });
+  act(() => zoomIn.focus());
+  fireEvent.click(zoomIn);
+  expect(zoomIn.disabled).toBe(false);
+  expect(document.activeElement).toBe(zoomIn);
+  act(() => scene.create.mock.calls[0][2].onCameraChange({ bearing: 30, zoom: 2.1 }));
+  act(() => picker.focus());
+  fireEvent.click(zoomIn);
+  expect(zoomIn.disabled).toBe(true);
+  expect(document.activeElement).toBe(picker);
+});
+
 it('reflects gesture camera changes in accessible bounded controls without reloading graphics', async () => {
   render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
   const dialog = await open();

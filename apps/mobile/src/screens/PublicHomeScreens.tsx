@@ -27,7 +27,8 @@ import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import type { PreAuthStackParamList } from './preAuthTypes';
 
 /*
- * 訪客與只登入 nuni 帳號時，五個分頁的首頁（「探索」沿用 ExploreScreen，「我的」沿用 LoginLanding）。
+ * 訪客與只登入 nuni 帳號時，四個分頁的首頁（「助理」沿用 ExploreScreen，「我的」沿用 LoginLanding）。
+ * 這些畫面只放公開內容、本機資料與 nuni 帳號內容；學校資料一律由學校 session 守門。
  * 校方課表與課務由 CampusTimetable 核對 TronClass 登入工作階段後顯示。
  */
 

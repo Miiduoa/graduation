@@ -18,7 +18,7 @@ import { useNuniSession } from '../state/nuniSession';
 import { usePermissions } from '../hooks/usePermissions';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
-import { rootNavigateNested } from '../app/rootNavigation';
+import { rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
 import { accountRows, isMeRowVisible, meRowGroups, type AccountRow } from './meRowModel';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
@@ -103,7 +103,7 @@ export default function MeAiFirstScreen() {
   const go = (screen: string) => () => safeNavigate(navigation, screen);
   const openRow = (row: AccountRow) => () => {
     if (row.id === 'publicSocialPage') {
-      if (uid) rootNavigateNested('訊息', 'CreatorProfile', { memberUid: uid });
+      if (uid) rootNavigateNested2('我的', '訊息', 'CreatorProfile', { memberUid: uid });
       return;
     }
     if (!row.screen) return;
@@ -149,6 +149,12 @@ export default function MeAiFirstScreen() {
   }, [uid, currentLogoutScope, unified, platform, signOutWithWarning, confirmSignedOut]);
 
   return (
+    <View
+      testID="me-home"
+      collapsable={false}
+      accessibilityLabel={displayName}
+      style={s.screen}
+    >
     <AIScreen contentContainerStyle={s.content} bottomPadding={bottomPadding} delayContentTouches={false}>
       <View style={s.identityBlock}>
         <View style={s.identityHeader}>
@@ -161,7 +167,6 @@ export default function MeAiFirstScreen() {
           </View>
           <View style={s.identityCopy}>
             <Text
-              testID="me-home"
               accessibilityRole="header"
               accessibilityLabel={displayName}
               style={s.displayName}
@@ -254,11 +259,13 @@ export default function MeAiFirstScreen() {
         </ActionPressable>
       </View>
     </AIScreen>
+    </View>
   );
 }
 
 const createStyles = () =>
   StyleSheet.create({
+    screen: { flex: 1 },
     content: {
       width: '100%',
       maxWidth: 680,
