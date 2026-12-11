@@ -584,9 +584,9 @@ export function createTronClassSubmissionService({ db, bindings, source, readAva
 
 /** Request-local construction; credentials and sessions never enter a client bundle. */
 export async function getDefaultTronClassSubmissionService(): Promise<TronClassPublicSubmissionService> {
-  const [{ getFirebaseAdmin }, { createTronClassBindingService }, { createTronClassSubmissionSource }, { createTronClassPublicSubmissionService }, { createTronClassPuAuthorizationReader }, { createTronClassSubmissionAvailabilityReader }] = await Promise.all([
+  const [{ getFirebaseAdmin }, { createTronClassBindingService }, { createTronClassSubmissionSource }, { createTronClassPublicSubmissionService }, { createTronClassPuAuthorizationReader }, { createTronClassSubmissionAvailabilityReader }, { createTronClassFirstTextReleaseReader }] = await Promise.all([
     import('./firebaseAdmin'), import('./tronClassBinding'), import('./tronClassSubmissionSource'), import('./tronClassPublicSubmissionService'), import('./tronClassPuAuthorization'),
-    import('./tronClassSubmissionAvailability'),
+    import('./tronClassSubmissionAvailability'), import('./tronClassFirstTextRelease'),
   ]);
   const runtime = await getFirebaseAdmin();
   if (!runtime?.db) unavailable();
@@ -598,9 +598,6 @@ export async function getDefaultTronClassSubmissionService(): Promise<TronClassP
     db, bindings, readonlyPrepare: legacy.prepare, legacyReconcile: legacy.reconcile,
     authorization: createTronClassPuAuthorizationReader({ bindings }),
     enabled: () => process.env.TRONCLASS_HOMEWORK_WRITE_ENABLED === 'true',
-    // The PU reader confirms ordinary-window, first-attempt permissions only.
-    // Live CSRF/final acknowledgment and attachment storage remain unverified;
-    // an environment flag cannot enable this production writer by itself.
-    contractVerified: false,
+    firstTextRelease: createTronClassFirstTextReleaseReader(db, process.env.TRONCLASS_SESSION_SECRET ?? process.env.BFF_SESSION_SECRET),
   });
 }

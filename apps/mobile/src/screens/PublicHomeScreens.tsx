@@ -374,6 +374,7 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
             行事曆與校園消息
           </Text>
           <View style={s.list}>
+            <Row testID="public-today-appearance" title={language === 'en' ? 'Appearance and language' : '外觀與語言'} onPress={() => safeNavigate(navigation, 'DeviceSettings')} />
             <Row testID="public-today-calendar" title="個人行事曆" onPress={() => safeNavigate(navigation, 'PersonalCalendar')} />
             <Row
               testID="public-today-announcements"
@@ -420,7 +421,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
   const { ready: platformReady } = usePlatformReady();
   const { school, hasSchool } = useBrowsingSchool();
   const tronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
-  const hasWorkspace = !!tronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const hasWorkspace = !!tronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
 
   return (
     <SafeAreaView testID="public-learn" edges={['top', 'left', 'right']} style={s.page}>
@@ -451,13 +452,21 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
               />
             ) : null}
             {hasWorkspace ? (
-              <Row
-                testID="public-learn-tronclass"
-                title="在 nuni 連接靜宜玩課雲"
-                detail="需登入 nuni 並連接靜宜帳號。"
-                divider
-                onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
-              />
+              <>
+                <Row
+                  testID="public-learn-tronclass"
+                  title="在 nuni 連接靜宜玩課雲"
+                  detail="需登入 nuni 並連接靜宜帳號。"
+                  divider
+                  onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
+                />
+                <Row
+                  testID="public-learn-tronclass-attendance"
+                  title="TronClass 點名"
+                  divider
+                  onPress={() => safeNavigate(navigation, 'TronClassWorkspace', { tab: 'attendance' })}
+                />
+              </>
             ) : null}
           </View>
         </View>

@@ -530,8 +530,9 @@ test.each([
 test('batch review survives mode changes, remains outside cloud history and restores without cloud mode or approval', async () => {
   const view = render(<CampusAssistantScreen />);
   await send(view, batchQuestion(2));
-  fireEvent.press(view.getByRole('tab', { name: '校園工具' }));
-  fireEvent.press(view.getByText('校園即時 · 需網路'));
+  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
   expect(view.getByRole('button', { name: '確認加入 2 筆行程' })).toBeTruthy();
   await send(view, '說明校園助理的使用方式');
   expect(mockCallable).toHaveBeenCalledWith(
@@ -545,7 +546,8 @@ test('batch review survives mode changes, remains outside cloud history and rest
   const reopened = render(<CampusAssistantScreen />);
   await reopened.findByText('找回的多筆行程');
   await reopened.findByRole('button', { name: '確認加入 2 筆行程' });
-  expect(reopened.getByText('靜宜大學 · 手機本地')).toBeTruthy();
+  expect(reopened.queryByText('靜宜大學 · 手機本地')).toBeNull();
+  expect(reopened.getByRole('radio', { name: '本機模式' })).toHaveAccessibilityState({ checked: true });
   expect(reopened.queryByText('說明校園助理的使用方式')).toBeNull();
   expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(0);
   expect(ledgerWrites()).toHaveLength(0);

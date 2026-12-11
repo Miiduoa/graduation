@@ -23,12 +23,14 @@ vi.mock('@/lib/server/firebaseAdmin', () => ({
           }),
         }),
       }),
-      runTransaction: async (run: (tx: {
-        get: () => Promise<{ get: () => undefined }>;
-        delete: () => void;
-        create: () => void;
-        set: () => void;
-      }) => Promise<void>) => {
+      runTransaction: async (
+        run: (tx: {
+          get: () => Promise<{ get: () => undefined }>;
+          delete: () => void;
+          create: () => void;
+          set: () => void;
+        }) => Promise<void>,
+      ) => {
         await run({
           get: async () => ({ get: () => undefined }),
           delete: () => undefined,
@@ -60,6 +62,8 @@ describe('platform inbox invite-code rate limit', () => {
       const result = await invite();
       expect(result.status).toBe(200);
       expect(result.data.code).toMatch(/^[a-f0-9]{32}$/);
+      expect(result.data.expiresAt).toBeGreaterThan(Date.now() + 86_390_000);
+      expect(result.data.expiresAt).toBeLessThanOrEqual(Date.now() + 86_400_000);
     }
     const limited = await invite();
     expect(limited.status).toBe(429);

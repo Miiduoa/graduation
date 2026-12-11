@@ -1,5 +1,5 @@
 /* eslint-disable */
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 
@@ -378,38 +378,57 @@ type I18nContextValue = {
 };
 
 const I18nContext = createContext<I18nContextValue | null>(null);
+let pendingLanguageWrite = Promise.resolve();
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>('zh-TW');
-  const [initialized, setInitialized] = useState(false);
+  const savedLanguage = useRef<Language>('zh-TW');
+  const choiceVersion = useRef(0);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    loadLanguage();
+    mounted.current = true;
+    let active = true;
+    void (async () => {
+      try {
+        await pendingLanguageWrite;
+        const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+        const saved = stored && translations[stored as Language]
+          ? stored as Language
+          : getDeviceLanguage();
+        if (active && choiceVersion.current === 0) {
+          savedLanguage.current = saved;
+          setLanguageState(saved);
+        }
+      } catch (error) {
+        console.error('Failed to load language:', error);
+        if (active && choiceVersion.current === 0) setLanguageState(getDeviceLanguage());
+      }
+    })();
+    return () => {
+      active = false;
+      mounted.current = false;
+    };
   }, []);
 
-  const loadLanguage = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
-      if (stored && translations[stored as Language]) {
-        setLanguageState(stored as Language);
-      } else {
-        const deviceLang = getDeviceLanguage();
-        setLanguageState(deviceLang);
-      }
-    } catch (e) {
-      console.error('Failed to load language:', e);
-      setLanguageState(getDeviceLanguage());
-    } finally {
-      setInitialized(true);
-    }
-  };
-
   const setLanguage = async (lang: Language) => {
+    const version = ++choiceVersion.current;
+    const write = pendingLanguageWrite.then(() => AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, lang));
+    pendingLanguageWrite = write.catch(() => undefined);
     try {
-      await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
-      setLanguageState(lang);
+      await write;
+      savedLanguage.current = lang;
+      if (mounted.current && choiceVersion.current === version) setLanguageState(lang);
     } catch (e) {
       console.error('Failed to save language:', e);
+      let restoredLanguage = savedLanguage.current;
+      try {
+        const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+        if (stored && translations[stored as Language]) restoredLanguage = stored as Language;
+      } catch {
+        // If storage is unavailable, retain the last confirmed successful choice.
+      }
+      if (mounted.current && choiceVersion.current === version) setLanguageState(restoredLanguage);
     }
   };
 

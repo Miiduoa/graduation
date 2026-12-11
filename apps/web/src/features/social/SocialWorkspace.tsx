@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { SiteShell } from '@/components/SiteShell';
 import { useWebLanguage } from '@/lib/useWebLanguage';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
@@ -44,7 +44,13 @@ function parseAction(value: unknown) {
   return row;
 }
 
-export function SocialWorkspace({ boardHome = false }: { boardHome?: boolean }) {
+export function SocialWorkspace({
+  boardHome = false,
+  children,
+}: {
+  boardHome?: boolean;
+  children?: ReactNode;
+}) {
   const t = useWebLanguage();
   const auth = useNuniSession();
   const params = useSearchParams();
@@ -68,6 +74,7 @@ export function SocialWorkspace({ boardHome = false }: { boardHome?: boolean }) 
           </Link>
         </nav>
       )}
+      {children}
       {auth.session ? (
         <Workspace
           boardHome={boardHome}

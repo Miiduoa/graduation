@@ -278,6 +278,7 @@ it.each([false, true])(
     await waitFor(() =>
       expect(api.call).toHaveBeenCalledWith({ action: 'workspace', schoolId: 'pu' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: '外宿審核' }));
     expect(await screen.findByText('其他住宿生返家')).toBeTruthy();
     expect(onTonight).toHaveBeenLastCalledWith(approved);
     fireEvent.click(screen.getByText('回學生服務'));
@@ -285,6 +286,25 @@ it.each([false, true])(
     expect(onTonight).toHaveBeenLastCalledWith(approved);
   },
 );
+
+it.each([true, false])('resident withdrawal reads the final decision when the reviewer acts first=%s', async (reviewed) => {
+  let status = 'pending';
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: false, packages: false };
+    if (data.action === 'withdrawLeave') {
+      expect(data.id).toBe('my-leave');
+      status = reviewed ? 'approved' : 'withdrawn';
+      if (reviewed) throw new Error('這筆申請已審核，無法撤回。');
+      return { success: true };
+    }
+    return { leaves: [{ id: 'my-leave', date: '2099-03-08', building: 'A', room: '101', status, reason: '返家', history: [] }] };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} />);
+  fireEvent.click(await screen.findByRole('button', { name: '撤回外宿申請' }));
+  expect(await screen.findByText(`2099-03-08 · A 101 · ${reviewed ? '已核可' : '已撤回'}`)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '撤回外宿申請' })).toBeNull();
+  expect(api.call.mock.calls.filter(([input]) => input.action === 'withdrawLeave')).toHaveLength(1);
+});
 
 it('authorized leave reviewers see applicant name and only masked student ID', async () => {
   api.config.repairs = true;
@@ -302,7 +322,13 @@ it('authorized leave reviewers see applicant name and only masked student ID', a
     },
   ];
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '外宿審核' }));
   expect(await screen.findByText('申請人：王同學 · 學號 ***456')).toBeTruthy();
+  expect(screen.queryByText('撤回外宿申請')).toBeNull();
+  fireEvent.click(screen.getByText('核可外宿'));
+  await waitFor(() => expect(api.call).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'decideLeave', id: 'leave', status: 'approved' }),
+  ));
   expect(screen.queryByText('123456')).toBeNull();
 });
 it('loads the next workspace page with server cursors', async () => {
@@ -843,4 +869,22 @@ it('a staff workspace network failure is still a read failure', async () => {
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
   expect(await screen.findByText('讀取失敗，請重試。')).toBeTruthy();
   expect(screen.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
+});
+
+it('reports a confirmed withdrawal separately when the subsequent read fails, then recovers without resubmission', async () => {
+  let withdrawn = false;
+  let readsAfterWrite = 0;
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'withdrawLeave') { withdrawn = true; return { success: true }; }
+    if (withdrawn && readsAfterWrite++ === 0) throw new Error('connection interrupted');
+    return { ...api.rows, leaves: [{ id: 'my-leave', date: '2099-03-08', building: 'A', room: '101', status: withdrawn ? 'withdrawn' : 'pending', reason: '返家', history: [] }] };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} />);
+  fireEvent.click(await screen.findByRole('button', { name: '撤回外宿申請' }));
+  expect(await screen.findByText('外宿紀錄已更新，請重新整理以讀取最新狀態。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  expect(await screen.findByText('2099-03-08 · A 101 · 已撤回')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '撤回外宿申請' })).toBeNull();
+  expect(api.call.mock.calls.filter(([data]) => data.action === 'withdrawLeave')).toHaveLength(1);
 });

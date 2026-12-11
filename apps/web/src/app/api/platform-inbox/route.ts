@@ -22,7 +22,12 @@ function limitInviteCodes(uid: string) {
   try {
     inviteCodeLimit.check(uid);
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted') {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'resource-exhausted'
+    ) {
       throw new NuniError(429, 'TRY_LATER');
     }
     throw error;
@@ -79,6 +84,7 @@ async function handle(request: NextRequest) {
       limitInviteCodes(actor);
       if (data.action === 'invite') {
         const code = randomBytes(16).toString('hex');
+        const expiresAt = Date.now() + 86400000;
         // Keep only the newest invitation for each sender. An accepted or replaced
         // code can never establish another conversation.
         const mailbox = boxes.doc(actor);
@@ -86,10 +92,10 @@ async function handle(request: NextRequest) {
           const previous = (await tx.get(mailbox)).get('invitation');
           if (previous) tx.delete(invites.doc(previous));
           const next = hash(code);
-          tx.create(invites.doc(next), { actor, name, expires: new Date(Date.now() + 86400000) });
+          tx.create(invites.doc(next), { actor, name, expires: new Date(expiresAt) });
           tx.set(mailbox, { invitation: next }, { merge: true });
         });
-        return jsonResponse({ code });
+        return jsonResponse({ code, expiresAt });
       }
       if (typeof data.code !== 'string' || !/^[a-f0-9]{32}$/.test(data.code)) throw invalid();
       const invitation = invites.doc(hash(data.code));

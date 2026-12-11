@@ -165,10 +165,16 @@ export function MessagingShell({
   const inboxPath = section === 'notifications' ? '/messages' : '/dms';
   const listPage = !returnUrl || returnUrl.split('?')[0] === inboxPath;
   const explicitPlatformInbox = listPage && params?.get('inbox') === 'platform';
-  const platformBox = listPage && (!user || explicitPlatformInbox);
-  const inboxQuery = explicitPlatformInbox ? '?inbox=platform' : '';
+  const explicitSchoolInbox = listPage && params?.get('inbox') === 'school';
+  const platformBox = listPage && !explicitSchoolInbox && (!user || explicitPlatformInbox);
+  const inboxQuery = explicitPlatformInbox ? '?inbox=platform' : explicitSchoolInbox ? '?inbox=school' : '';
+  function inboxReturn(kind: 'platform' | 'school') {
+    const url = new URL(returnUrl ?? inboxPath, 'https://nuni.tw');
+    url.searchParams.set('inbox', kind);
+    return campusServiceHref(url.pathname + url.search, campusSearch);
+  }
   const platformReady = platform?.session && !platform.pendingLogout && !platform.error && !platform.loading;
-  const uid = !loading ? (user?.uid ?? '') : '';
+  const uid = !loading && !platformBox ? (user?.uid ?? '') : '';
   const subscribe = useCallback(
     (receive: (session: MessagingSession) => void, fail: (reason: MessagingFailure) => void) => {
       if (!uid) return () => {};
@@ -193,7 +199,7 @@ export function MessagingShell({
             {t('通知', 'Notifications')}
           </Link>
         </nav>
-        {listPage && user && platformReady && <Link href={campusServiceHref(platformBox ? inboxPath : inboxPath + '?inbox=platform', campusSearch)}>
+        {listPage && platformReady && <Link className={styles.button} href={campusServiceHref(inboxPath + (platformBox ? '?inbox=school' : '?inbox=platform'), campusSearch)}>
           {platformBox ? t('查看校內收件匣', 'School inbox') : t('查看平台收件匣', 'Platform inbox')}
         </Link>}
         {loading || (platformBox && platform?.loading) ? (
@@ -203,11 +209,8 @@ export function MessagingShell({
         ) : platformBox ? (
           <div className={styles.notice}>
             <h2>{t('登入後開啟收件匣', 'Sign in to open your inbox')}</h2>
-            <Link className={styles.primary} href={loginHref(campusServiceHref(
-              returnUrl ?? inboxPath,
-              explicitPlatformInbox ? ['inbox=platform', campusSearch].filter(Boolean).join('&') : campusSearch,
-            ))}>{t('登入 nuni', 'Sign in to Nuni')}</Link>
-            <Link className={styles.button} href={schoolLoginHref(campusServiceHref(returnUrl ?? inboxPath, campusSearch))}>{t('使用校內收件匣', 'Use school inbox')}</Link>
+            <Link className={styles.primary} href={loginHref(inboxReturn('platform'))}>{t('登入 nuni', 'Sign in to Nuni')}</Link>
+            <Link className={styles.button} href={schoolLoginHref(inboxReturn('school'))}>{t('使用校內收件匣', 'Use school inbox')}</Link>
           </div>
         ) : !uid ? (
           <section className={styles.notice}>
@@ -215,9 +218,7 @@ export function MessagingShell({
             <p>校內訊息只提供已確認學校身分、且具備對話或通知存取資格的成員。Google 平台登入不會自動連結校內帳號或讀取私人對話。</p>
             <Link
               className={styles.primary}
-              href={schoolLoginHref(campusServiceHref(
-                returnUrl ?? (section === 'notifications' ? '/messages' : '/dms'), campusSearch,
-              ))}
+              href={schoolLoginHref(listPage ? inboxReturn('school') : campusServiceHref(returnUrl!, campusSearch))}
             >
               連結學校帳號
             </Link>

@@ -211,7 +211,7 @@ it('logged-out visitors do not subscribe to private data', async () => {
   expect(screen.getByRole('link', { name: '通知' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: '訊息' }).getAttribute('aria-current')).toBeNull();
   expect(screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')).toBe(
-    '/login?reconnect=school&returnUrl=%2Fmessages',
+    '/login?reconnect=school&returnUrl=%2Fmessages%3Finbox%3Dschool',
   );
   expect(screen.getByRole('link', { name: '登入 nuni' })).toBeTruthy();
 });
@@ -243,12 +243,12 @@ it.each([
     expect(watchAccountNotifications).not.toHaveBeenCalled();
 
     const schoolHref = screen.getByRole('link', { name: '查看校內收件匣' }).getAttribute('href')!;
-    expect(new URL(schoolHref, window.location.origin).searchParams.has('inbox')).toBe(false);
+    expect(new URL(schoolHref, window.location.origin).searchParams.get('inbox')).toBe('school');
     window.history.replaceState(null, '', schoolHref);
     view.rerender(destination === '/dms' ? <DmsListPage /> : <MessagesPage />);
     await waitFor(() => expect(screen.queryByTestId('platform-inbox')).toBeNull());
     const otherTab = screen.getByRole('link', { name: destination === '/dms' ? '通知' : '訊息' });
-    expect(new URL(otherTab.getAttribute('href')!, window.location.origin).searchParams.has('inbox')).toBe(false);
+    expect(new URL(otherTab.getAttribute('href')!, window.location.origin).searchParams.get('inbox')).toBe('school');
     await waitFor(() => expect(destination === '/dms' ? watchPrivateConversations : watchAccountNotifications).toHaveBeenCalled());
   } finally {
     window.history.replaceState(null, '', originalUrl);
@@ -277,7 +277,7 @@ it.each([
     const schoolReturn = new URL(schoolLogin.searchParams.get('returnUrl')!, window.location.origin);
     expect(schoolLogin.searchParams.get('reconnect')).toBe('school');
     expect(schoolReturn.pathname).toBe(path);
-    expect(schoolReturn.searchParams.has('inbox')).toBe(false);
+    expect(schoolReturn.searchParams.get('inbox')).toBe('school');
     expect(schoolReturn.searchParams.get('campus')).toBe('pu');
     expect(schoolReturn.searchParams.get('view')).toBe(view);
     platformAccount.session = { context: 'platform-context' };
@@ -1195,7 +1195,7 @@ it('opens only the verified campus inbox and preserves unread intent through sch
       screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')!,
       window.location.origin,
     );
-    expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&campus=ntu');
+    expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&inbox=school&campus=ntu');
     account.user = { uid: 'alice' };
     page.rerender(<MessagesPage />);
     await screen.findByText('目前帳號未連結這個校園');
@@ -1213,4 +1213,20 @@ it('opens only the verified campus inbox and preserves unread intent through sch
   } finally {
     window.history.replaceState(null, '', '/');
   }
+});
+
+it('an explicit school inbox does not fall back to a signed-in platform account or read school data before school login', () => {
+  const originalUrl = window.location.pathname + window.location.search;
+  account.user = null;
+  platformAccount.session = { context: 'platform-only' };
+  window.history.replaceState(null, '', '/dms?inbox=school&campus=pu');
+  try {
+    render(<DmsListPage />);
+    expect(screen.queryByTestId('platform-inbox')).toBeNull();
+    const link = new URL(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!, window.location.origin);
+    expect(link.searchParams.get('returnUrl')).toBe('/dms?inbox=school&campus=pu');
+    expect(watchMessagingSession).not.toHaveBeenCalled();
+    expect(watchPrivateConversations).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: '查看平台收件匣' }).getAttribute('href')).toBe('/dms?inbox=platform&campus=pu');
+  } finally { window.history.replaceState(null, '', originalUrl); }
 });

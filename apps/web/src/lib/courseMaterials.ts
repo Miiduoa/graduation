@@ -490,11 +490,13 @@ function windowTypo(token: string, haystack: string): boolean {
   return false;
 }
 
-export function materialSearchHaystack(item: SearchableMaterial): string {
+type MaterialSearchText = Pick<SearchableMaterial, 'title' | 'courseTitle' | 'unitTitle' | 'body'>;
+
+export function materialSearchHaystack(item: MaterialSearchText): string {
   return [item.title, item.courseTitle, item.unitTitle ?? '', item.body].join('\n');
 }
 
-export function materialSearchScore(query: string, item: SearchableMaterial): number {
+export function materialSearchScore(query: string, item: MaterialSearchText): number {
   const raw = query.trim();
   if (!raw) return 0;
   const haystack = materialSearchHaystack(item);

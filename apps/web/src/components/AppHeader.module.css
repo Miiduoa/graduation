@@ -48,8 +48,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   overflow: hidden;
   border-radius: 2px;
   line-height: 0;
@@ -57,8 +57,15 @@
 
 .mark img {
   display: block;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
+}
+
+.destinationIcon {
+  display: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
 
 .nav {
@@ -93,7 +100,8 @@
     background-color var(--motion-fast) var(--ease-out);
 }
 
-.nav > a > svg {
+.nav > a > svg,
+.destinationIcon img {
   display: none;
   flex-shrink: 0;
   width: 22px;
@@ -633,7 +641,7 @@
     z-index: var(--z-nav);
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: stretch;
     gap: 0;
     /* The measured offset is shared with content and floating panels. It must
@@ -679,7 +687,12 @@
     border-radius: var(--radius-sm);
   }
 
-  .nav > a > svg {
+  .nav > a > svg,
+  .destinationIcon img {
+    display: block;
+  }
+
+  .destinationIcon {
     display: block;
   }
 
@@ -853,7 +866,7 @@
     flex-direction: column;
     gap: 24px;
     width: var(--workspace-navigation-width);
-    padding: 14px 14px 22px;
+    padding: 24px 24px 22px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -864,7 +877,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    gap: 2px;
+    gap: 8px;
   }
 
   :global([data-workspace-shell='true']) .navigationRail .nav {
@@ -883,7 +896,7 @@
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
-    min-height: 44px;
+    min-height: 52px;
     padding: 9px 12px;
     border-radius: var(--radius-sm);
     color: var(--muted);
@@ -901,7 +914,8 @@
     font-size: var(--font-body-size);
   }
 
-  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg {
+  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg,
+  :global([data-workspace-shell='true']) .navigationRail .destinationIcon img {
     display: block;
     width: 20px;
     height: 20px;
@@ -909,6 +923,10 @@
 
   :global([data-workspace-shell='true']) .navigationRail .navLabel {
     text-align: start;
+  }
+
+  .destinationIcon {
+    display: block;
   }
 
   :global([data-workspace-shell='true']) .navigationRail .nav > a::after {

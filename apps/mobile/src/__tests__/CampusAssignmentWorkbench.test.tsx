@@ -178,7 +178,7 @@ test('the assistant preserves workbench search across tabs and clears it on scho
   jest.mocked(refreshCampusSenseSnapshot).mockResolvedValueOnce(snapshot(137));
   const navigate = jest.fn();
   const view = render(<CampusAssistantScreen navigation={{ navigate }} />);
-  fireEvent.press(view.getByText('校園工具'));
+  fireEvent.press(view.getByText('工作工具'));
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
   expect(view.queryByLabelText('搜尋已同步作業')).toBeNull();
   fireEvent.press(view.getByText('查看與篩選已同步作業'));
@@ -186,7 +186,7 @@ test('the assistant preserves workbench search across tabs and clears it on scho
   fireEvent.press(view.getByRole('tab', { name: '對話' }));
   expect(view.queryByLabelText('搜尋已同步作業')).toBeNull();
   expect(view.queryByText('任務 136')).toBeNull();
-  fireEvent.press(view.getByRole('tab', { name: '校園工具' }));
+  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
   expect(view.getByLabelText('搜尋已同步作業').props.value).toBe('任務 136');
   expect(view.getByText('符合條件 1 筆 · 已同步 137 筆')).toBeTruthy();
   fireEvent.press(view.getByText('查看這份作業'));
@@ -201,7 +201,7 @@ test('the assistant preserves workbench search across tabs and clears it on scho
   await act(async () => {
     view.rerender(<CampusAssistantScreen navigation={{ navigate }} />);
   });
-  fireEvent.press(view.getByText('校園工具'));
+  fireEvent.press(view.getByText('工作工具'));
   expect(view.queryByText('任務 136')).toBeNull();
   expect(view.queryByLabelText('搜尋已同步作業')).toBeNull();
 });
@@ -219,12 +219,13 @@ test('manual sync reports progress, blocks concurrent send/mode changes, and rel
   });
   const view = render(<CampusAssistantScreen />);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '保留這個問題');
-  fireEvent.press(view.getByText('校園工具'));
+  fireEvent.press(view.getByText('工作工具'));
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
   expect(view.getByText('正在核對作業：50 / 137 筆')).toBeTruthy();
   fireEvent.press(view.getByText('對話'));
   expect(view.queryByRole('button', { name: '送出問題' })).toBeNull();
-  fireEvent.press(view.getByText('校園即時 · 需網路'));
+  fireEvent.press(view.getByText('校園模式'));
+  expect(view.queryByRole('button', { name: '同意並使用校園模式' })).toBeNull();
   expect(askCampusAssistant).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '取消這次同步' })));
   expect(signal.aborted).toBe(true);
@@ -232,7 +233,7 @@ test('manual sync reports progress, blocks concurrent send/mode changes, and rel
   expect(view.getByText(/已取消這次同步/)).toBeTruthy();
   fireEvent.press(view.getByText('對話'));
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('保留這個問題');
-  fireEvent.press(view.getByText('校園工具'));
+  fireEvent.press(view.getByText('工作工具'));
   jest.mocked(refreshCampusSenseSnapshot).mockResolvedValueOnce(snapshot(1));
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
   act(() => oldProgress({ phase: 'complete', loaded: 137, total: 137, pages: 3, pageLimit: 8 }));
@@ -250,7 +251,7 @@ test('cancelling one-tap planning during sync never starts local generation', as
       }),
   );
   const view = render(<CampusAssistantScreen />);
-  fireEvent.press(view.getByText('校園工具'));
+  fireEvent.press(view.getByText('工作工具'));
   await act(async () => fireEvent.press(view.getByText('今日重點')));
   await act(async () => fireEvent.press(view.getByRole('button', { name: '取消這次同步' })));
   expect(askCampusAssistant).not.toHaveBeenCalled();

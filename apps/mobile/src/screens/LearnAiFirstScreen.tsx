@@ -799,7 +799,7 @@ export default function LearnAiFirstScreen({
           其他入口
         </Text>
         <View style={s.list}>
-          {isTronClassDataFetchEnabled() && (
+          {isTronClassDataFetchEnabled('student-workspace') && (
             <LearnRow
               first
               title="靜宜玩課雲課程與作業"
@@ -808,7 +808,7 @@ export default function LearnAiFirstScreen({
             />
           )}
           <LearnRow
-            first={!isTronClassDataFetchEnabled()}
+            first={!isTronClassDataFetchEnabled('student-workspace')}
             title="匯入我的資料"
             onPress={() => safeNavigate(navigation, 'PersonalImport')}
             styles={s}
