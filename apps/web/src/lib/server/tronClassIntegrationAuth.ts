@@ -61,8 +61,11 @@ export async function authenticateTronClassActor(
       const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
       if (code === 'auth/internal-error' || code === 'app/network-error' ||
           code === 'app/network-timeout' || code === 'auth/network-request-failed' ||
-          // Firestore gRPC: deadline exceeded, resource exhausted, aborted, internal, unavailable.
-          code === 4 || code === 8 || code === 10 || code === 13 || code === 14) {
+          // Admin credentials/project permissions are service configuration, not user credentials.
+          code === 'auth/invalid-credential' || code === 'auth/insufficient-permission' ||
+          code === 'auth/project-not-found' ||
+          // Firestore gRPC: deadline, permission, quota, aborted, internal, unavailable, service authentication.
+          code === 4 || code === 7 || code === 8 || code === 10 || code === 13 || code === 14 || code === 16) {
         throw new NuniError(503, 'TRONCLASS_AUTH_UNAVAILABLE');
       }
       throw new NuniError(401, 'SIGN_IN_REQUIRED');
