@@ -7,6 +7,8 @@ import type { User } from 'firebase/auth';
 import { AuthProvider, useAuth } from '../state/auth';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { TronClassSchoolSessionBridge } from '../components/TronClassSchoolSessionBridge';
+import { setTronClassWorkspaceServerEnabled } from '../services/tronClassDataEnabled';
+import { resetSchoolLoginProviderCache } from '../services/schoolLoginAvailability';
 
 let mockAccount: string | null = 'pa_a';
 let mockCurrentUser: User | null = null;
@@ -98,6 +100,8 @@ function View() {
 }
 beforeEach(() => {
   mockAccount = 'pa_a'; mockCurrentUser = null; renders.length = 0; reads.length = 0;
+  resetSchoolLoginProviderCache();
+  setTronClassWorkspaceServerEnabled(null);
   Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockProfile.mockReset().mockImplementation(async (ref: { path: string }) => ({
     exists: () => true,

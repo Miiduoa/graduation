@@ -1,3 +1,4 @@
+import { parseAccountLoginMethods } from '@campus/shared/src/accountLoginMethods';
 import { requestPersonalImportCloudImage } from '@campus/shared/src/imports/aiCloudImage';
 import {
   NuniError,
@@ -12,6 +13,9 @@ import {
   nuniBffRequest,
   parseNuniLoginSession,
   parseNuniLoginTransaction,
+  parseNuniSessionReceipt,
+  startNativeCampusLogin,
+  type NativeCampusCredentials,
   type NuniTransport,
 } from './nuniClient';
 import {
@@ -58,6 +62,7 @@ export type NuniSessionDependencies = {
   /** Revoke in-memory input synchronously, including callbacks held by closed routes. */
   invalidateLocalDrafts(): void;
   request: NuniTransport;
+  campusLogin?: typeof startNativeCampusLogin;
   credential(clientId: string, nonce: string): Promise<string>;
   clearCredential(): Promise<void>;
   now?: () => number;
@@ -357,7 +362,37 @@ export class NuniSessionController {
         });
     }
   };
-  signIn = async (): Promise<'signed-in' | 'cancelled'> => {
+  private async googleSession(run: number) {
+    const startedAt = this.now();
+    const tx = parseNuniLoginTransaction(
+      await this.call('login-transactions', undefined, { kind: 'google-consumer' }),
+    );
+    if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
+    const idToken = await this.deps.credential(tx.clientId, tx.nonce);
+    if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
+    if (this.now() - startedAt >= tx.expiresInSeconds * 1000)
+      throw new NuniError(401, 'LOGIN_EXPIRED');
+    return parseNuniLoginSession(
+      await this.call('sessions', undefined, {
+        kind: 'google-consumer',
+        transactionId: tx.transactionId,
+        nonce: tx.nonce,
+        idToken,
+      }),
+    );
+  }
+  private async campusSession(credentials: NativeCampusCredentials) {
+    const controller = new AbortController();
+    this.controllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 60_000);
+    try {
+      return await (this.deps.campusLogin ?? startNativeCampusLogin)(credentials, controller.signal);
+    } finally {
+      clearTimeout(timeout);
+      this.controllers.delete(controller);
+    }
+  }
+  signIn = async (credentials?: NativeCampusCredentials): Promise<'signed-in' | 'cancelled'> => {
     if (this.disposed || this.signingIn || this.loggingOut || this.state.loading || this.credentialCleanups)
       throw new NuniError(409, 'SIGN_IN_BUSY');
     if (this.record || this.state.pendingLogout) throw new NuniError(409, 'SIGN_OUT_REQUIRED');
@@ -367,31 +402,20 @@ export class NuniSessionController {
     let issued: StoredSession | null = null;
     this.update({ session: null, loading: true, error: '', pendingLogout: false });
     try {
-      const startedAt = this.now();
-      const tx = parseNuniLoginTransaction(
-        await this.call('login-transactions', undefined, { kind: 'google-consumer' }),
-      );
-      if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
-      const idToken = await this.deps.credential(tx.clientId, tx.nonce);
-      if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
-      if (this.now() - startedAt >= tx.expiresInSeconds * 1000)
-        throw new NuniError(401, 'LOGIN_EXPIRED');
-      const result = parseNuniLoginSession(
-        await this.call('sessions', undefined, {
-          kind: 'google-consumer',
-          transactionId: tx.transactionId,
-          nonce: tx.nonce,
-          idToken,
-        }),
-      );
+      const result = credentials ? await this.campusSession(credentials) : await this.googleSession(run);
       issued = {
         sessionHandle: result.sessionHandle,
         platformAccountId: result.platformAccountId,
         expiresAt: this.now() + result.expiresInSeconds * 1000,
         pendingLogout: false,
       };
-      // Platform Google stores sessionHandle only. No Firebase customToken or uid.
       if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
+      if (credentials) {
+        const delivered = parseNuniSessionReceipt(await this.call('campus-login/deliver', issued.sessionHandle, {}));
+        if (delivered.sessionHandle !== issued.sessionHandle) throw new NuniError(502, 'INVALID_RESPONSE');
+        issued.expiresAt = this.now() + delivered.expiresInSeconds * 1000;
+        if (!this.current(run)) throw new NuniError(409, 'SESSION_CHANGED');
+      }
       const principal = parseNuniPrincipal(
         await this.call('sessions/current', issued.sessionHandle),
       );
@@ -447,13 +471,46 @@ export class NuniSessionController {
               ? '登出尚未完成，請重試以結束這次登入。'
               : cancelled
                 ? ''
-                : '登入沒有完成，請重新連線後再試。',
+                : credentials && error instanceof NuniError && error.code === 'CAMPUS_LOGIN_INVALID_CREDENTIALS'
+                  ? 'TronClass 未接受這組帳號密碼，請重新登入。'
+                  : credentials && error instanceof NuniError && error.status === 429
+                    ? '登入嘗試過於頻繁，請稍後再試。'
+                    : '登入沒有完成，請重新連線後再試。',
           pendingLogout: this.logoutPending || !!this.record?.pendingLogout,
         });
       if (cancelled) return 'cancelled';
       throw error;
     } finally {
       this.signingIn = false;
+    }
+  };
+  linkGoogle = async (context: string): Promise<'linked' | 'already-linked' | 'cancelled' | 'reauth-required' | 'unavailable' | 'restricted'> => {
+    const owner = this.state.session?.platformAccountId;
+    if (!owner || !this.isSessionCurrent(owner, context)) throw new NuniError(409, 'SESSION_CHANGED');
+    const path = 'account-links/google/';
+    const inventory = parseAccountLoginMethods(await this.request(path + 'status', context));
+    if (inventory.platformAccountId !== owner) throw new NuniError(409, 'SESSION_CHANGED');
+    if (inventory.methods.includes('google')) return 'already-linked';
+    if (inventory.googleLink !== 'available') return inventory.googleLink;
+    if (inventory.currentMethod !== 'tronclass') return 'reauth-required';
+    const startedAt = this.now();
+    const transaction = parseNuniLoginTransaction(await this.request(path + 'start', context, {}), 'link');
+    const { transactionId, nonce } = transaction;
+    try {
+      if (!this.isSessionCurrent(owner, context)) throw new NuniError(409, 'SESSION_CHANGED');
+      const idToken = await this.deps.credential(transaction.clientId, nonce);
+      if (this.now() - startedAt >= transaction.expiresInSeconds * 1000)
+        throw new NuniError(401, 'GOOGLE_LINK_REAUTH_REQUIRED');
+      const receipt = nuniRecord(await this.request(path + 'complete', context, { transactionId, nonce, idToken }));
+      if (receipt.platformAccountId !== owner || (receipt.status !== 'linked' && receipt.status !== 'already-linked'))
+        throw new NuniError(502, 'INVALID_RESPONSE');
+      return receipt.status;
+    } catch (error) {
+      if (this.isSessionCurrent(owner, context)) {
+        await this.request(path + 'cancel', context, { transactionId, nonce }).catch(() => undefined);
+      }
+      if ((error as { code?: string } | null)?.code === 'CANCELLED') return 'cancelled';
+      throw error;
     }
   };
   logout = async (): Promise<void> => {

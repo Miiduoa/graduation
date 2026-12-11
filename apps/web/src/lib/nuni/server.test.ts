@@ -29,6 +29,7 @@ const workspace = { id, title: '設計專題', state: 'active', memberRole: 'own
 const response = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const fetcher = vi.fn();
+vi.mock('../server/tronClassCampusSignIn', () => ({ getTronClassCampusLoginCapability: vi.fn() }));
 
 const consentFields = { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' };
 
@@ -296,6 +297,27 @@ describe('Nuni additive classroom configuration', () => {
 });
 
 describe('independent school sign-in capability', () => {
+  it.each([true, false])('checks local campus sign-in readiness with Google and school ID login disabled (%s)', async (available) => {
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', 'true');
+    vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true');
+    vi.stubEnv('SCHOOL_STUDENT_ID_LOGIN_ENABLED', 'false');
+    vi.stubEnv('PLATFORM_GOOGLE_LOGIN_ENABLED', 'false');
+    const service = await import('../server/tronClassCampusSignIn');
+    const readiness = vi.spyOn(service, 'getTronClassCampusLoginCapability').mockResolvedValue({
+      available, schoolId: 'pu', provider: 'tronclass',
+    });
+    try {
+      const result = await handleNuni(request('api/nuni/sign-in-options?scope=school&schoolId=pu'), ['sign-in-options']);
+      expect(await result.json()).toEqual({
+        studentId: false, tronClassWorkspace: true, ...(available ? { campusAccountLogin: true } : {}),
+      });
+      expect(readiness).toHaveBeenCalledOnce();
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      readiness.mockRestore();
+    }
+  });
+
   it.each([
     { flag: 'true', schoolId: 'pu', available: true },
     { flag: 'true', schoolId: 'tw-pu', available: true },

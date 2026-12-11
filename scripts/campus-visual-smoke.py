@@ -2497,9 +2497,21 @@ async def main():
                     'link', name='我的', exact=True,
                 )
                 await expect(profile_tab).to_be_visible()
+                if scope == 'pu':
+                    # goto_path is a full page.goto. The primary nav copies campus=
+                    # from the URL on first paint, then schoolId/school after the
+                    # catalog hydrates the explicit URL browsing scope — the same
+                    # enrichment the desktop 返回個人資料 link waits for above.
+                    # Asserting the raw first-paint query would pass a campus-only
+                    # href and miss a later swap to the saved NTHU preference.
+                    await expect(profile_tab).to_have_attribute(
+                        'href', re.compile(r'(?:\?|&)schoolId=pu(?:&|$)'),
+                    )
                 profile_destination = urlparse(await profile_tab.get_attribute('href'))
                 assert profile_destination.path == '/profile'
-                assert parse_qs(profile_destination.query) == expected_scope
+                assert parse_qs(profile_destination.query) == expected_scope, (
+                    profile_destination.geturl(), expected_scope,
+                )
                 await profile_tab.click()
                 await signed_page.wait_for_url(lambda value: urlparse(value).path == '/profile')
                 assert parse_qs(urlparse(signed_page.url).query) == expected_scope

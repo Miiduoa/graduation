@@ -152,7 +152,13 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
     if (signInQuery?.schoolOnly) {
       const tronClassWorkspace = isProvidenceSchoolId(signInQuery.schoolId) &&
         isTronClassIntegrationEnabled();
+      let campusAvailable = false;
+      if (tronClassWorkspace && process.env.NUNI_CAMPUS_LOGIN_ENABLED === 'true') {
+        const { getTronClassCampusLoginCapability } = await import('../server/tronClassCampusSignIn');
+        campusAvailable = (await getTronClassCampusLoginCapability()).available;
+      }
       return jsonResponse({
+        ...(campusAvailable ? { campusAccountLogin: true } : {}),
         studentId: studentIdSignInOption(signInQuery.schoolId),
         ...(tronClassWorkspace ? { tronClassWorkspace: true } : {}),
       });

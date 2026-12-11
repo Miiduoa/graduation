@@ -77,7 +77,7 @@ it.each([
   ['/classroom/course/cs101', '課程與作業', 'timetable'],
   ['/classroom/material-bookmarks', '課程與作業', 'timetable'],
   ['/school-courses', '校方課程', 'timetable'],
-  ['/tronclass', '連接 TronClass', 'timetable'],
+  ['/tronclass', '玩課雲課程', 'timetable'],
   ['/school-lms', '校方作業與教材', 'timetable'],
   ['/school-lms/homework/10001/20001', '校方作業與教材', 'timetable'],
   ['/grades', '成績', 'grades'],
@@ -202,19 +202,19 @@ it('hides readonly homework navigation by default and keeps shared labels', () =
   ).toEqual(defaultLabels);
   expect(destination('課表').pathname).toBe('/timetable');
   expect(destination('課程與作業').pathname).toBe('/classroom');
-  expect(destination('連接 TronClass').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
   expect(destination('校方課程').pathname).toBe('/school-courses');
 });
 
 it('hides the TronClass connect entry from guests and when the workspace is off', () => {
   renderShell(true, false);
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(destination('課表').pathname).toBe('/timetable');
 });
 
 it('shows the TronClass connect entry for an eligible student', () => {
   renderShell(true, true);
-  expect(destination('連接 TronClass').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
 });
 
 describe('academic strip visibility', () => {

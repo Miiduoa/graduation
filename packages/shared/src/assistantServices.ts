@@ -37,7 +37,7 @@ const services = [
     summary: '從已加入的課班查看教材、作業、測驗與繳交紀錄。', mobileRoute: 'CoursesHome',
   },
   {
-    id: 'tronclass', label: '連接 TronClass', href: '/tronclass', category: 'study', access: 'personal',
+    id: 'tronclass', label: '玩課雲課程', href: '/tronclass', category: 'study', access: 'personal',
     summary: '登入 nuni 並連接自己的靜宜玩課雲帳號後，可從課程清單選擇要讀取的資料。',
   },
   {
@@ -343,7 +343,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   today: ['今天', '今日', '今天首頁', '今日首頁', '首頁', 'today', 'home'],
   timetable: ['課表', '我的課表', '個人課表', 'timetable', 'my timetable', 'schedule'],
   classroom: ['課程', '我的課程', '課程與作業', '課程作業', '作業', '教材', '測驗', 'classroom', 'courses', 'assignments', 'quizzes', 'materials'],
-  tronclass: ['連接 TronClass', '連接靜宜玩課雲', '在 nuni 連接靜宜玩課雲', 'connect tronclass'],
+  tronclass: ['玩課雲課程', '連接 TronClass', '連接靜宜玩課雲', '在 nuni 連接靜宜玩課雲', 'connect tronclass'],
   'tronclass-attendance': ['TronClass 點名', 'TronClass 簽到', '玩課雲點名', '玩課雲簽到', 'WOW Class 點名', 'WOW Class 簽到', 'tronclass attendance', 'tronclass check-in'],
   'material-bookmarks': ['教材收藏', '我的教材收藏', '課程教材收藏', '教材書籤', '收藏教材', 'material bookmarks', 'saved materials'],
   calendar: ['行事曆', '日曆', '我的行事曆', '個人行事曆', 'calendar', 'my calendar'],
@@ -351,7 +351,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'grade-feedback': ['成績回饋', '課程成績回饋', '作業回饋', '測驗回饋', '老師評語', 'grade feedback', 'assignment feedback'],
   credits: ['學分', '我的學分', '學分規劃', '我的學分規劃', '修課規劃', '畢業學分', 'credits', 'credit planner'],
   import: ['匯入', '資料匯入', '個人資料匯入', '匯入我的資料', '匯入中心', 'import', 'data import'],
-  'school-courses': ['校方課程', '校務課程', '學校課程', '玩課雲課程', 'TronClass', 'WOW Class', 'school courses'],
+  'school-courses': ['校方課程', '校務課程', '學校課程', 'TronClass', 'WOW Class', 'school courses'],
   'school-lms': ['玩課雲作業', '玩課雲作業與教材', '校方作業與教材', 'WOW Class 作業', 'TronClass 作業', 'school lms'],
   attendance: ['點名', '出席', '點名與出席', '出席紀錄', '點名紀錄', 'attendance'],
   announcements: ['公告', '校園公告', '學校公告', '公告總覽', 'announcements'],

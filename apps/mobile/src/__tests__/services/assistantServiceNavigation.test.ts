@@ -9,6 +9,7 @@ import {
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
+import { setTronClassWorkspaceServerEnabled } from '../../services/tronClassDataEnabled';
 import type { RootTabParamList } from '../../app/rootNavigation';
 import {
   mobileAssistantServiceDestination,
@@ -26,9 +27,11 @@ describe('TronClass attendance navigation', () => {
   beforeEach(() => {
     Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
       tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+    setTronClassWorkspaceServerEnabled(null);
   });
   afterEach(() => {
     Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    setTronClassWorkspaceServerEnabled(null);
   });
 
   test.each(['campus', 'platform', 'guest'] as const)(
@@ -66,6 +69,7 @@ describe('TronClass attendance navigation', () => {
     'uses the fixed website fallback when the native workspace is disabled for %s', (audience) => {
       Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
         tronClassDataEnabled: false, tronClassWorkspaceEnabled: false } });
+      setTronClassWorkspaceServerEnabled(null);
       const nav = navigator(['TronClassWorkspace', 'NuniWorkspace', '學習']);
       expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
         kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance',

@@ -257,7 +257,7 @@ it('loads only the authenticated course index and forwards cancellation without 
   const response = await handleTronClassIntegration(request, dependencies);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ kind: 'course-index', courses: [], partial: false });
-  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined, undefined);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined, false);
   expect(authenticate).toHaveBeenCalledTimes(2);
   expect(read).not.toHaveBeenCalled();
   expect(getSubmissions).not.toHaveBeenCalled();
@@ -297,6 +297,14 @@ it.each(['before binding load', 'after binding load'])('rejects a course index a
   expect(await unscoped.json()).toMatchObject({ revision: replacement.revision });
   expect(source.fetchCourses).toHaveBeenCalledTimes(2);
   expect(source.fetchCourses).toHaveBeenCalledWith(replacement.cookies, { userId: 34, status: 'ongoing' }, expect.anything());
+});
+
+it('passes the optional schedule flag only for a validated course request', async () => {
+  const { request, courses } = setup();
+  expect((await request({ action: 'courses', revision, includeSchedule: 'true' })).status).toBe(422);
+  expect(courses).not.toHaveBeenCalled();
+  expect((await request({ action: 'courses', revision, includeSchedule: true })).status).toBe(200);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, expect.anything(), revision, true);
 });
 
 it('requires authentication before loading a course index', async () => {

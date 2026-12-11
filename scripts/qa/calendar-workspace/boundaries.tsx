@@ -12,6 +12,7 @@ import {
 export const fixtureOptions = new URLSearchParams(location.search);
 const tronClassMode = fixtureOptions.get('tronclass') === '1';
 let tronClassPartial = false;
+let tronClassConnected = true;
 const schools = [
   { id: 'pu', code: 'PU', name: '靜宜大學', shortName: '靜宜', status: 'open' },
   { id: 'nchu', code: 'NCHU', name: '國立中興大學', shortName: '中興', status: 'open' },
@@ -287,8 +288,9 @@ window.fetch = async (input, init) => {
     const revision = (state.uid === 'synthetic-calendar-one' ? 'a' : 'b').repeat(32);
     if (action === 'sync' && expected !== revision) throw new Error('Unexpected binding revision');
     const value = action === 'status' ? {
-      schoolId: 'pu', connected: true, revision, account: state.uid,
-      userName: '合成玩課雲帳號', expiresAt: '2028-01-02T00:00:00Z',
+      schoolId: 'pu', connected: tronClassConnected, revision: tronClassConnected ? revision : null,
+      account: tronClassConnected ? state.uid : null,
+      userName: tronClassConnected ? '合成玩課雲帳號' : null, expiresAt: tronClassConnected ? '2028-01-02T00:00:00Z' : null,
     } : {
       revision, fetchedAt: new Date().toISOString(), partial: tronClassPartial,
       courses: [{ id: 81, name: '合成資料庫課程', code: 'QA-81', teachers: [],
@@ -308,6 +310,7 @@ window.fetch = async (input, init) => {
 Object.assign(window, {
   __calendarQA: {
     setTronClassPartial: (partial: boolean) => { tronClassPartial = partial; },
+      setTronClassConnected: (connected: boolean) => { tronClassConnected = connected; },
     snapshot: () => ({
       ...ledger,
       state,

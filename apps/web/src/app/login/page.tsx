@@ -175,6 +175,9 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
+  const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+    !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
+    !platformAuth.session && platformDestination(destination) === destination;
   const generalEntry = !schoolTask && taskPath === '/';
   const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
@@ -320,6 +323,7 @@ function LoginForm({
       issue={issue}
       disabled={busy}
       showFacts={false}
+      campusLoginAvailable={selectedSchoolId ? Boolean(campusSignIn) : undefined}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -356,13 +360,13 @@ function LoginForm({
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
   const nuniWorkspaceLink = workspaceAvailable ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
-      在 nuni 連接靜宜玩課雲
+      {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
     </Link>
   ) : null;
   const schoolPortals = officialLms ? (
     <div className={loginStyles.portal}>
       <p className={loginStyles.note}>
-        {workspaceAvailable
+        {campusSignIn ? '使用 TronClass 登入後，可從課程清單選擇要讀取的資料。' : workspaceAvailable
           ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
           : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
       </p>
@@ -546,7 +550,7 @@ function LoginForm({
             : t('登入', 'Sign in')
       }
       subtitle={
-        schoolRequired
+        campusSignIn ? undefined : schoolRequired
           ? publicDestination
             ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
             : '驗證學校帳號後，返回你原本的頁面。'
@@ -555,8 +559,8 @@ function LoginForm({
             : destination !== '/'
               ? '登入後會返回原本的頁面。'
               : guestEntry
-                ? t('用 Google 登入即可開啟平台課程與交流。查學校課表或成績時，再選擇你的學校。', 'Continue with Google for courses and the campus board. Choose your school when you need school records.')
-                : t('用 Google 登入即可使用交流、平台訊息與課程。只有讀取校務資料時才需要學校帳號。', 'Sign in with Google for the campus board, messages and courses. Use your school account for school records.')
+                ? t('選擇學校查看課程入口，也可以登入 nuni。', 'Choose a school to see course entry points, or sign in to nuni.')
+                : t(`不登入也能看校園資訊。需要課程、交流或店家服務時，登入 ${ACCOUNT_TERMS.platformAccount}。`, `You can browse campus information without signing in. Sign in to ${ACCOUNT_TERMS.platformAccount} for courses, the campus board, or merchant services.`)
       }
     >
       <div className={loginStyles.flow}>

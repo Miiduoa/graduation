@@ -111,12 +111,14 @@ jest.mock('../state/nuniSession', () => ({
     loading: false,
     error: '',
     pendingLogout: false,
+    isSessionCurrent: () => true,
   }),
   useOptionalNuniSession: () => ({
     session: mockPlatformSession,
     loading: false,
     error: '',
     pendingLogout: false,
+    isSessionCurrent: () => true,
   }),
 }));
 jest.mock('../state/schedule', () => ({

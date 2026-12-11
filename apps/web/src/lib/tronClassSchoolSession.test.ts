@@ -148,6 +148,29 @@ describe('TronClass school session bridge', () => {
     expect(scope.exchange).not.toHaveBeenCalled();
   });
 
+  it('reuses a current school grant on startup even when the binding is still connected', async () => {
+    const initial = user();
+    const f = fixture(initial);
+    f.verifyExisting.mockResolvedValue(true);
+    const scope = f.scope('a');
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(f.verifyExisting).toHaveBeenCalledWith(initial);
+    expect(scope.exchange).not.toHaveBeenCalled();
+    expect(f.signIn).not.toHaveBeenCalled();
+    expect(hasAdmittedTronClassSchoolSession(initial, scope.key)).toBe(true);
+  });
+
+  it('uses the school exchange when a connected binding cannot restore its grant', async () => {
+    const f = fixture(user());
+    f.verifyExisting.mockRejectedValue(new Error('Mirror unavailable'));
+    const scope = f.scope('a');
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledWith(revision, expect.any(AbortSignal));
+    expect(hasAdmittedTronClassSchoolSession(f.current(), scope.key)).toBe(true);
+  });
+
   it('retains a current campus grant when only the LMS cookie expires', async () => {
     const initial = user();
     const f = fixture(initial);

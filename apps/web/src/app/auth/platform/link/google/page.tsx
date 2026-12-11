@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
+import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { GoogleLinkEntry } from './GoogleLinkEntry';
 
@@ -17,10 +18,10 @@ export default async function GoogleLinkPage({
   searchParams: Promise<{ result?: string | string[] }>;
 }) {
   if (!googleAccountManagementEnabled()) notFound();
-  const params = await searchParams;
+  const [params, campus] = await Promise.all([searchParams, getTronClassCampusLoginCapability()]);
   return (
     <SiteShell title="管理登入方式">
-      <GoogleLinkEntry result={typeof params.result === 'string' ? params.result : ''} />
+      <GoogleLinkEntry campusLoginAvailable={campus.available} result={typeof params.result === 'string' ? params.result : ''} />
     </SiteShell>
   );
 }

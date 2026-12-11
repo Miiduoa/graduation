@@ -13,6 +13,7 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
+import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
@@ -288,11 +289,12 @@ export default function HomePage() {
           onRetryTodos={retryIncompleteSources}
         />
       )}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
       {blocked && assistant}
       {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
         <p className={styles.todayNotice}>
           <Link className="btn" href="/tronclass">
-            連接 TronClass
+            開啟玩課雲
           </Link>
         </p>
       ) : !sessionLoading && uid && !platformSession ? (

@@ -1,3 +1,4 @@
+import { TronClassTimetableCourses } from '../../components/TronClassTimetableCourses';
 import { startAssignmentLive, assignmentReader, assignmentSyncLabel, type AssignmentSync } from '@campus/shared/src/assignmentLive';
 import NetInfo from '@react-native-community/netinfo';
 import React, {
@@ -871,6 +872,7 @@ function CourseScope({
               我的課程
             </Text>
           </View>
+          {active && focused ? <TronClassTimetableCourses schoolId="pu" /> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Button
               label={searchOpen ? '收起教材搜尋' : '跨課找教材'}
