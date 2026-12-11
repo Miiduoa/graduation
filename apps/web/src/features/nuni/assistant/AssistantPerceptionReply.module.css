@@ -1,0 +1,62 @@
+.extras {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+
+.saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.saved span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.undo {
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.undo:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.links a:focus-visible,
+.undo:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 3px;
+}

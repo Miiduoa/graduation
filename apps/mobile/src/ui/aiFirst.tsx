@@ -531,6 +531,7 @@ export function AIButton({
   style,
   static: isStatic = false,
   disabled = false,
+  accessibilityLabel,
 }: {
   label: string;
   onPress?: () => void;
@@ -540,6 +541,8 @@ export function AIButton({
   style?: ViewStyle;
   static?: boolean;
   disabled?: boolean;
+  /** Read instead of the label where the same label repeats on a screen; it should start with the label. */
+  accessibilityLabel?: string;
 }) {
   useVisualTheme();
   const variantMap = {
@@ -567,7 +570,7 @@ export function AIButton({
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={!interactive ? { disabled: true } : undefined}
       style={({ pressed }) => [
         {
