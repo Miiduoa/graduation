@@ -39,6 +39,7 @@ export type PreAuthStackParamList = {
   TronClassWorkspace: TronClassWorkspaceParams;
   /** `prompt` only pre-fills the composer; the student still chooses to send it. */
   NuniTimetableAssistant: AssistantDraftParams;
+  AgentPerceptionSettings: undefined;
   PersonalImport: { kind?: 'timetable' | 'grades' | 'events' } | undefined;
   PersonalTimetable: { term?: string; courseId?: string; schoolId?: string; date?: string; originalDate?: string; startAt?: number; reminderScope?: string } | undefined;
   PersonalCalendar: { eventId?: string; eventScope?: string } | undefined;
