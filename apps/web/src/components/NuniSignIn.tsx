@@ -119,8 +119,9 @@ export function StudentSignIn({ returnUrl, issue = false }: { returnUrl?: string
   }, selection?.selectedSchoolId ?? null);
   const guest = !session && !loading && !error && !pendingLogout;
   const eligible = guest && isStudentLoginDestination(pathname) && !selection?.requestedUnavailable &&
-    (!schoolId || isProvidenceSchoolId(schoolId));
-  const options = useSignInOptions(schoolId ?? 'pu', eligible && !selection?.loading, 'school');
+    schoolId !== null && isProvidenceSchoolId(schoolId);
+  // An explicitly cleared or unspecified campus must not inherit Providence login.
+  const options = useSignInOptions(schoolId, eligible && !selection?.loading, 'school');
   if (eligible && (selection?.loading || options.loading)) {
     return <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
   }
