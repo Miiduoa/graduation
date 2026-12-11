@@ -470,6 +470,11 @@ export function createCampusSpatialScene(
       // and invalidate the old dimensions so reopening at the same size redraws.
       width = 0;
       height = 0;
+      // Move focus before making the marker layer inert or hiding its buttons.
+      // Only reclaim a marker's focus; an external control must keep its focus.
+      if (container.isConnected && labelLayer.contains(container.ownerDocument.activeElement)) {
+        container.focus({ preventScroll: true });
+      }
       syncMarkerFocus(false);
       // Do not expose the old screen positions when the map reopens before
       // its next WebGL frame has projected the current camera and labels.
