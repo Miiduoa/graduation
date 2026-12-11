@@ -6,6 +6,7 @@ import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import type { Announcement } from '@/lib/firebase';
 import { loadAnnouncementFeed, type AnnouncementSourceHealth } from './publicAnnouncements';
+import { agentAnnouncementRows, publishAgentAnnouncements } from '@/lib/agentPerception/readings';
 import {
   ANNOUNCEMENT_ALL_VIEW_LABEL,
   ANNOUNCEMENT_EMPTY_CONNECTED_TEXT,
@@ -151,6 +152,8 @@ function AnnouncementReader({
     return loadAnnouncementFeed(schoolId)
       .then(
         (feed) => {
+          // The assistant's standing watches look at what this page just loaded; nothing is read twice.
+          publishAgentAnnouncements({ schoolId, at: Date.now(), rows: agentAnnouncementRows(feed.announcements) });
           if (mounted.current && request === generation.current) {
             setState({
               status: 'ready',
