@@ -7,10 +7,11 @@ import tempfile
 import types
 import unittest
 
+from training import download_base
 from training.distillation_data import native_tool_schemas
 from training.torch_distill import (
     ADAPTER_FILES, CANDIDATE_MANIFEST, INPUT_MANIFEST, EncodedExample, assistant_loss,
-    atomic_json, canonical, encode_example, identify_base, normalize_prefix,
+    atomic_json, build_parser, canonical, encode_example, identify_base, normalize_prefix,
     read_frozen_inputs, select_validation_indices, sha_bytes, sha_file,
     verify_candidate, verify_fingerprint, verify_resume, with_fingerprint,
 )
@@ -33,6 +34,23 @@ class Tokenizer:
 
     def encode(self, text, **_kwargs):
         return list(map(ord, text))
+
+
+class TorchParserContracts(unittest.TestCase):
+    def test_defaults_match_pinned_download_snapshot(self):
+        required = ["--model", "base", "--train", "train", "--valid", "valid",
+                    "--dataset-manifest", "manifest", "--output", "output"]
+        args = build_parser().parse_args(required)
+        self.assertEqual((args.repository, args.revision),
+                         (download_base.REPOSITORY, download_base.REVISION))
+
+    def test_explicit_snapshot_identity_is_preserved(self):
+        required = ["--model", "base", "--train", "train", "--valid", "valid",
+                    "--dataset-manifest", "manifest", "--output", "output"]
+        repo = "Qwen/Qwen3-0.6B"
+        revision = "c1899de289a04d12100db370d81485cdf75e47ca"
+        args = build_parser().parse_args(required + ["--repository", repo, "--revision", revision])
+        self.assertEqual((args.repository, args.revision), (repo, revision))
 
 
 class TorchDataContracts(unittest.TestCase):

@@ -3,12 +3,14 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import {
   NavigationContainer,
   createNavigationContainerRef,
+  getActionFromState,
   type ParamListBase,
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { schoolLinking } from '../app/schoolLinking';
 import {
   rootNavigateNested,
+  rootNavigateNested2,
   rootNavigationRef,
   type RootTabParamList,
 } from '../app/rootNavigation';
@@ -21,6 +23,7 @@ import Constants from 'expo-constants';
 import { HomeStack } from '../screens/HomeStack';
 import { LearnStack } from '../screens/LearnStack';
 import { MeStack } from '../screens/MeStack';
+import { AssistantStack } from '../screens/AssistantStack';
 import { MapStack } from '../screens/MapStack';
 import { MessagesStack } from '../screens/MessagesStack';
 import { ensureLmsV2DemoSignIn } from '../services/lmsV2DemoSignIn';
@@ -72,7 +75,7 @@ jest.mock('../features/campusAssistant', () => ({
   getOnDeviceAssistantReadiness: jest.fn(async () => ({
     available: true,
     ready: false,
-    modelId: 'qwen2.5-0.5b',
+    modelId: 'smollm2-1.7b',
     reason: '尚未下載免費模型',
   })),
 }));
@@ -1029,9 +1032,8 @@ async function mountRootTabs() {
       <NavigationContainer ref={rootNavigationRef} onUnhandledAction={onUnhandledAction}>
         <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
-          <Tabs.Screen name="校園" component={MapStack} />
-          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
@@ -1142,7 +1144,7 @@ test.each([
 // A nested navigator uses the same tab/screen navigation contract as AppTabNavigator.
 // Its sibling stacks catch the silent cross-tab failure that a single-stack mount misses.
 const JourneyStack = createNativeStackNavigator<
-  Record<'Today' | '學習' | '校園' | '訊息' | '我的', undefined>,
+  Record<'Today' | '學習' | '助理' | '我的', undefined>,
   undefined
 >();
 function RoleJourneyNavigation() {
@@ -1150,8 +1152,7 @@ function RoleJourneyNavigation() {
     <JourneyStack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
       <JourneyStack.Screen name="Today" component={HomeStack} />
       <JourneyStack.Screen name="學習" component={LearnStack} />
-      <JourneyStack.Screen name="校園" component={MapStack} />
-      <JourneyStack.Screen name="訊息" component={MessagesStack} />
+      <JourneyStack.Screen name="助理" component={AssistantStack} />
       <JourneyStack.Screen name="我的" component={MeStack} />
     </JourneyStack.Navigator>
   );
@@ -1512,10 +1513,10 @@ test('交流的通知入口留在同一堆疊，返回仍保有對話入口', as
 });
 
 test.each([
-  ['community', 'CampusSocialScreen', '訊息', 'Inbox'],
-  ['post/shared-post', 'PostDetail', '訊息', 'Inbox'],
-  ['notifications', 'Notifications', '訊息', 'Inbox'],
-  ['career?schoolId=pu', 'Career', '校園', 'Explore'],
+  ['community', 'CampusSocialScreen', '我的', 'Inbox'],
+  ['post/shared-post', 'PostDetail', '我的', 'Inbox'],
+  ['notifications', 'Notifications', '我的', 'Inbox'],
+  ['career?schoolId=pu', 'Career', '助理', 'Explore'],
   ['settings', 'Settings', '我的', 'MeHome'],
   ['personal-timetable', 'PersonalTimetable', '學習', 'LearnHome'],
   ['grades', 'Grades', '學習', 'LearnHome'],
@@ -1531,9 +1532,8 @@ test.each([
       <NavigationContainer ref={navigation} initialState={initialState}>
         <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
-          <Tabs.Screen name="校園" component={MapStack} />
-          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
@@ -1551,6 +1551,42 @@ test.each([
   expect(navigation.getCurrentRoute()?.name).toBe(home);
   state = navigation.getRootState();
   expect(state.routes[state.index].name).toBe(tab);
+});
+
+test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀堆疊', async () => {
+  const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
+  const navigation = createNavigationContainerRef<RootTabParamList>();
+  const exploreState = schoolLinking.getStateFromPath?.('explore', schoolLinking.config);
+  expect(exploreState).toBeDefined();
+  if (!exploreState) {
+    throw new Error('explore linking must resolve to a navigation state');
+  }
+  const exploreAction = getActionFromState(exploreState, schoolLinking.config);
+  expect(exploreAction).toBeDefined();
+  if (!exploreAction) {
+    throw new Error('explore linking must resolve to a navigation action');
+  }
+  render(
+    <mockAuthContext.Provider value={mockAuth}>
+      <NavigationContainer ref={navigation} initialState={exploreState}>
+        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+          <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
+          <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="我的" component={MeStack} />
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </mockAuthContext.Provider>,
+  );
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Explore'));
+  act(() => navigation.dispatch(exploreAction));
+  act(() => navigation.navigate('學習'));
+  act(() => navigation.dispatch(exploreAction));
+  // Tab bar first visit must name MeHome; bare navigate('我的') can open 訊息/Inbox.
+  act(() => navigation.navigate('我的', { screen: 'MeHome' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  const me = navigation.getRootState().routes.find((route) => route.name === '我的');
+  expect(me?.state?.routes.map((route) => route.name) ?? ['MeHome']).toEqual(['MeHome']);
 });
 
 const courseTaskCases: Array<{
@@ -1671,12 +1707,12 @@ test('首次從通知開啟指定課程，保留來源參數與課務首頁回�
   ).toEqual(['LearnHome', 'CourseHub']);
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('LearnHome');
-  act(() => navigation.navigate('訊息'));
+  act(() => navigation.navigate('我的'));
   expect(navigation.getCurrentRoute()).toEqual(notifications);
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
-test.each(['Today', '訊息'] as const)(
+test.each(['Today', '我的'] as const)(
   '從%s開啟作業時保留既有課務堆疊、參數與返回順序',
   async (sourceTab) => {
     const { navigation, onUnhandledAction } = await mountRootTabs();
@@ -1719,11 +1755,14 @@ test.each(['root', 'safe'] as const)('%s 首次由我的開啟公開社群頁，
   const { navigation, onUnhandledAction } = await mountRootTabs();
   act(() => navigation.navigate('我的'));
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
-  expect(
-    navigation.getRootState().routes.find((route) => route.name === '訊息')?.state,
-  ).toBeUndefined();
+  const messagesState = () =>
+    navigation
+      .getRootState()
+      .routes.find((route) => route.name === '我的')
+      ?.state?.routes.find((route: any) => route.name === '訊息')?.state;
+  expect(messagesState()).toBeUndefined();
   act(() => {
-    if (entry === 'root') rootNavigateNested('訊息', 'CreatorProfile', { memberUid: 'u1' });
+    if (entry === 'root') rootNavigateNested2('我的', '訊息', 'CreatorProfile', { memberUid: 'u1' });
     else safeNavigate(navigation, 'CreatorProfile', { memberUid: 'u1' });
   });
   expect(navigation.getCurrentRoute()).toMatchObject({
@@ -1733,7 +1772,7 @@ test.each(['root', 'safe'] as const)('%s 首次由我的開啟公開社群頁，
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
   const state = navigation.getRootState();
-  expect(state.routes[state.index].name).toBe('訊息');
+  expect(state.routes[state.index].name).toBe('我的');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -1741,26 +1780,28 @@ test.each(['root', 'safe'] as const)(
   '%s 再次跨入已開啟交流堆疊，保留原看板與返回路徑',
   async (entry) => {
     const { navigation, onUnhandledAction } = await mountRootTabs();
-    act(() => navigation.navigate('訊息'));
+    act(() => navigation.navigate('我的', { screen: '訊息' }));
     act(() =>
-      navigation.navigate('訊息', {
-        screen: 'BoardDetail',
-        params: { boardId: 'board-1', boardName: '原看板' },
+      navigation.navigate('我的', {
+        screen: '訊息',
+        params: { screen: 'BoardDetail', params: { boardId: 'board-1', boardName: '原看板' } },
       }),
     );
     const stackBefore = navigation
       .getRootState()
-      .routes.find((route) => route.name === '訊息')?.state;
+      .routes.find((route) => route.name === '我的')
+      ?.state?.routes.find((route: any) => route.name === '訊息')?.state;
     const keysBefore = stackBefore?.routes.map((route) => route.key);
     act(() => navigation.navigate('我的'));
     act(() => {
-      if (entry === 'root') rootNavigateNested('訊息', 'PostDetail', { postId: 'post-1' });
+      if (entry === 'root') rootNavigateNested2('我的', '訊息', 'PostDetail', { postId: 'post-1' });
       else safeNavigate(navigation, 'PostDetail', { postId: 'post-1' });
     });
     expect(navigation.getCurrentRoute()?.name).toBe('PostDetail');
     const stackAfter = navigation
       .getRootState()
-      .routes.find((route) => route.name === '訊息')?.state;
+      .routes.find((route) => route.name === '我的')
+      ?.state?.routes.find((route: any) => route.name === '訊息')?.state;
     expect(stackAfter?.routes.slice(0, -1).map((route) => route.key)).toEqual(keysBefore);
     act(() => navigation.goBack());
     expect(navigation.getCurrentRoute()).toMatchObject({
@@ -1783,30 +1824,30 @@ test('career announcements open Today while Explore preserves the selected-schoo
       <NavigationContainer ref={navigation} onUnhandledAction={onUnhandledAction}>
         <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
-          <Tabs.Screen name="校園" component={MapStack} />
-          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
     </mockAuthContext.Provider>,
   );
   await waitFor(() => expect(navigation.isReady()).toBe(true));
-  act(() => navigation.navigate('校園'));
+  // 四分頁：助理分頁首頁是 AIChat；校園探索須明確進巢狀「校園」，其首頁才是 Explore。
+  act(() => navigation.navigate('助理', { screen: '校園' }));
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
-  act(() => navigation.navigate('校園', { screen: 'Career' }));
+  act(() => navigation.navigate('助理', { screen: '校園', params: { screen: 'Career' } }));
   expect(await view.findByRole('button', { name: '前往成大生涯發展與就業輔導組' })).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '查看校方公告' }));
   expect(navigation.getCurrentRoute()?.name).toBe('公告總覽');
   let state = navigation.getRootState();
   expect(state.routes[state.index].name).toBe('Today');
   expect(view.getByText('AnnouncementsListAiFirstScreen')).toBeTruthy();
-  act(() => navigation.navigate('校園'));
+  act(() => navigation.navigate('助理'));
   expect(navigation.getCurrentRoute()?.name).toBe('Career');
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
   state = navigation.getRootState();
-  expect(state.routes[state.index].name).toBe('校園');
+  expect(state.routes[state.index].name).toBe('助理');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -1827,7 +1868,7 @@ test('club discovery and details keep the Explore stack and return through the s
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
   const state = navigation.getRootState();
-  expect(state.routes[state.index].name).toBe('校園');
+  expect(state.routes[state.index].name).toBe('助理');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -1847,9 +1888,8 @@ test.each(['clubs', 'clubs/photo'])(
         >
           <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
             <Tabs.Screen name="Today" component={HomeStack} />
+            <Tabs.Screen name="助理" component={AssistantStack} />
             <Tabs.Screen name="學習" component={LearnStack} />
-            <Tabs.Screen name="校園" component={MapStack} />
-            <Tabs.Screen name="訊息" component={MessagesStack} />
             <Tabs.Screen name="我的" component={MeStack} />
           </Tabs.Navigator>
         </NavigationContainer>

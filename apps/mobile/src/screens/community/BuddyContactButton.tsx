@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { rootNavigateNested } from '../../app/rootNavigation';
+import { rootNavigateNested, rootNavigateNested2 } from '../../app/rootNavigation';
 import { isFirebaseMockMode } from '../../firebase';
 import { isDemoUid } from '../../services/demoSession';
 import {
@@ -66,7 +66,7 @@ export function BuddyContactButton({ match }: { match: BuddyMatch }) {
       const route = await resolveBuddyChatRoute(access.peer, controller.signal);
       if (request.current !== controller) return;
       setAttempt(null);
-      rootNavigateNested('訊息', 'Chat', route);
+      rootNavigateNested2('我的', '訊息', 'Chat', route);
     } catch (error) {
       if (request.current !== controller) return;
       setAttempt({ scope, status: 'error', message: buddyContactFailureMessage(error) });
@@ -102,7 +102,7 @@ export function BuddyContactButton({ match }: { match: BuddyMatch }) {
             icon="search-outline"
             fullWidth
             onPress={() => {
-              rootNavigateNested('訊息', 'FriendSearch', searchRoute);
+              rootNavigateNested2('我的', '訊息', 'FriendSearch', searchRoute);
             }}
           />
         ) : null}
