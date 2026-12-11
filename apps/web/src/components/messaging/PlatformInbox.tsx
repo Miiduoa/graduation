@@ -62,7 +62,8 @@ export function PlatformInbox({
           const items: Message[] = snapshot.messages;
           setMessages(items);
           const last = items.at(-1);
-          if (last && !last.mine)
+          // A reply from another device may be newer than an unread incoming message.
+          if (last && !document.hidden)
             await api(thread.id, { action: 'read', lastMessage: last.id }, signal);
         } else setThreads(snapshot.threads);
         if (!signal.aborted) {

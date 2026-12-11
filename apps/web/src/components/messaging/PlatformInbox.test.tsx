@@ -60,3 +60,34 @@ it.each([
   expect(field.value).toBe('Student');
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
 });
+
+it.each([true, false])('acknowledges the latest visible message regardless of sender (mine=%s)', async (mine) => {
+  language.english = true;
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  let unread = true;
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const input = JSON.parse(String(init.body));
+      if (input.action === 'read' && input.lastMessage === 'latest') unread = false;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    return new Response(JSON.stringify(url.endsWith('?thread=thread-1')
+      ? { messages: [
+          { id: 'incoming', text: 'Earlier incoming message', mine: false, time: 1 },
+          { id: 'latest', text: 'Latest message', mine, time: 2 },
+        ] }
+      : { threads: [{ id: 'thread-1', name: 'Peer', unread }] }), { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<PlatformInbox context="platform-test" notifications />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Peer Unread' }));
+  await screen.findByText('Earlier incoming message', { exact: false });
+  await screen.findByText('Latest message', { exact: false });
+  await waitFor(() => expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1));
+  const [url, init] = fetcher.mock.calls.find(([, request]) => request?.method === 'POST')!;
+  expect(url).toBe('/api/platform-inbox?thread=thread-1');
+  expect(JSON.parse(String(init?.body))).toEqual({ action: 'read', lastMessage: 'latest' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+  await screen.findByText('No unread messages');
+  expect(screen.queryByRole('button', { name: 'Peer Unread' })).toBeNull();
+});
