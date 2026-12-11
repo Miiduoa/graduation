@@ -359,6 +359,42 @@ it('reads only the authenticated accounts school favorites and validates their i
   });
 });
 
+it.each(['', ' ', ' pu', 'pu ', '\\tpu', 'pu\\u3000', '.', '..', 'pu/other'])(
+  'rejects noncanonical school scope %j before reading or writing', async (schoolId) => {
+    await expect(loadMapLocations(schoolId)).rejects.toThrow('Map source unavailable');
+    await expect(loadMapFavorites('alice', schoolId)).rejects.toThrow('Invalid school');
+    await expect(setMapFavorite('alice', schoolId, location, true, () => true))
+      .rejects.toThrow('Invalid favorite');
+    expect(getDocsFromServer).not.toHaveBeenCalled();
+    expect(state.read).not.toHaveBeenCalled();
+    expect(state.set).not.toHaveBeenCalled();
+  },
+);
+
+it.each([' ', ' library', 'library ', '.', '..', 'library/other'])(
+  'rejects malformed favorite identity %j without hiding a valid saved place', async (itemId) => {
+    respond(snapshot(
+      entry('poi_' + itemId, { type: 'poi', itemId, schoolId: 'pu' }),
+      entry('poi_library', { type: 'poi', itemId: 'library', schoolId: 'pu' }),
+    ));
+    expect(await loadMapFavorites('alice', 'pu')).toEqual(['library']);
+    await expect(setMapFavorite('alice', 'pu', { ...location, id: itemId }, true, () => true))
+      .rejects.toThrow('Invalid favorite');
+    expect(state.read).not.toHaveBeenCalled();
+    expect(state.set).not.toHaveBeenCalled();
+  },
+);
+
+it.each([' alice', 'alice ', '.', '..'])(
+  'rejects a malformed authenticated account scope %j even when the SDK identity matches', async (uid) => {
+    state.uid = uid;
+    await expect(loadMapFavorites(uid, 'pu')).rejects.toThrow('Account changed');
+    await expect(setMapFavorite(uid, 'pu', location, true, () => true)).rejects.toThrow('Account changed');
+    expect(getDocsFromServer).not.toHaveBeenCalled();
+    expect(state.read).not.toHaveBeenCalled();
+  },
+);
+
 it('times out a stalled school-scoped favorites read instead of waiting indefinitely', async () => {
   vi.useFakeTimers();
   try {
