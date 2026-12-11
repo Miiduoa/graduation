@@ -200,7 +200,7 @@ test('one sentence reaches the public API, shows verified courses, and retains s
   expect(view.getByText('找到 1 筆「資料庫」開課資料。')).toBeTruthy();
   expect(view.getByText('校方資料擷取：2026-11-07 14:00（台灣時間；非校方更新時間）')).toBeTruthy();
   expect(view.getByText('公開課程目錄不代表你已修課、已取得學分或選課成功。')).toBeTruthy();
-  expect(view.getByText('公開開課查詢需連網，不需下載 AI 模型或使用付費 AI。')).toBeTruthy();
+  expect(view.queryByText('公開開課查詢需連網，不需下載 AI 模型或使用付費 AI。')).toBeNull();
   expect(view.queryByText('手機離線工具')).toBeNull();
   expect(view.queryByText(/未進行雲端推論或即時校園查詢/)).toBeNull();
   expect(new URL(fetchSource.mock.calls[0][0]).searchParams.get('schoolId')).toBe('nthu');
