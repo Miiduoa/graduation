@@ -574,7 +574,7 @@ function createDormWorkflowHandler({
         leaves: repairs
           ? await page(
               'dormLeaves',
-              input.includeHistory === true ? ['pending', 'approved', 'rejected'] : ['pending'],
+              input.includeHistory === true ? ['pending', 'approved', 'rejected', 'withdrawn'] : ['pending'],
               'createdAt',
             )
           : [],
@@ -764,6 +764,24 @@ function createDormWorkflowHandler({
       });
       return { success: true, id: ref.id };
     }
+    if (action === 'withdrawLeave') {
+      const ref = await resolveRef('dormLeaves', required(input.id, 200));
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new HttpsError('not-found', '找不到外宿申請');
+        const row = snap.data();
+        if (row.userId !== uid) throw new HttpsError('permission-denied', '只能撤回自己的外宿申請');
+        if (row.status === 'withdrawn') return;
+        if (row.status !== 'pending')
+          throw new HttpsError('failed-precondition', '這筆申請已審核，無法撤回。');
+        tx.update(ref, {
+          status: 'withdrawn',
+          history: [...(row.history || []), { status: 'withdrawn', at: Date.now() }],
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+      return { success: true };
+    }
     if (action === 'repairStatus' || action === 'repairDetails' || action === 'decideLeave') {
       const ref = await resolveRef(
         action !== 'decideLeave' ? 'dormRepairs' : 'dormLeaves',
@@ -820,6 +838,8 @@ function createDormWorkflowHandler({
         } else {
           staff('repairs');
           inBuilding(row);
+          if (row.status === 'withdrawn')
+            throw new HttpsError('failed-precondition', '住宿生已撤回這筆外宿申請。');
           const residence = await activeResidence(tx, row.userId);
           if (residence.building !== row.building || residence.room !== row.room)
             throw new HttpsError('failed-precondition', '住宿名冊已變更，請重新申請');

@@ -586,7 +586,11 @@ async def run_scenario(browser, origin, config):
         if not route.request.url.startswith(origin + '/'):
             external.append(route.request.url)
             return await route.abort()
-        if url.path not in ('/', '/index.html', '/fixture.js', '/fixture.css', '/icons/mark.svg'):
+        local_design_assets = {
+            '/' + asset.relative_to(OUTPUT).as_posix()
+            for asset in (OUTPUT / 'design').rglob('*.svg')
+        }
+        if url.path not in ('/', '/index.html', '/fixture.js', '/fixture.css', '/icons/mark.svg') and url.path not in local_design_assets:
             unexpected_assets.append(url.path)
             return await route.abort()
         await route.continue_()

@@ -1,0 +1,99 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
+import { WorkspaceList } from './WorkspaceList';
+import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
+
+const state = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), load: vi.fn(), hook: vi.fn(), school: 'pu', view: null as unknown as TronClassCourseworkView }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock('@/components/SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: () => ({ selectedSchoolId: state.school, loading: false, catalogStatus: 'ready' }) }));
+vi.mock('./Session', () => ({ useNuniSession: () => ({ refresh: state.refresh }) }));
+vi.mock('./CourseUI', () => ({
+  useClasses: () => ({ list: state.list }),
+  MutationForm: ({ children }: { children: React.ReactNode }) => <form>{children}</form>,
+}));
+vi.mock('./CourseMaterialSearch', () => ({ CourseMaterialSearch: () => null }));
+vi.mock('./StudyAgenda', () => ({ StudyAgenda: () => <section aria-label="共同課業待辦" /> }));
+vi.mock('@/lib/useTronClassCoursework', () => ({
+  useTronClassCoursework: (options: unknown) => { state.hook(options); return { view: state.view, load: state.load }; },
+}));
+const revision = 'a'.repeat(32);
+const session = { platformAccountId: 'pa_one', context: 'context_one', courseworkRevision: revision };
+
+beforeEach(() => {
+  window.history.replaceState({}, '', '/classroom');
+  state.school = 'pu';
+  state.list.mockReset().mockResolvedValue([{ id: 'cw_11111111-1111-4111-8111-111111111111', title: '平台程式設計', state: 'active', memberRole: 'student' }]);
+  state.load.mockReset().mockResolvedValue(undefined);
+  state.hook.mockReset();
+  state.view = {
+    phase: 'ready', message: '', reconnect: false,
+    connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: 'Student', expiresAt: null },
+    snapshot: { revision, fetchedAt: new Date().toISOString(), partial: false, errors: [], homework: [], announcements: [], materials: [],
+      courses: [
+        { id: 41, name: '學校資料庫', code: 'DB41', teachers: [], semester: '115-1', status: 'ongoing', href: '', courseRole: 'student' },
+        { id: 42, name: '角色待確認課程', code: 'DB42', teachers: [], semester: '115-1', status: 'ongoing', href: '' },
+      ],
+    },
+  };
+});
+
+it('places school and nuni courses in one list and searches both without a second workspace', async () => {
+  render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
+  expect(screen.getByRole('link', { name: /學校資料庫/ }).getAttribute('href')).toBe('/classroom/school/41?campus=pu');
+  expect(screen.queryByRole('heading', { name: /TronClass/ })).toBeNull();
+  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ session: { accountId: 'pa_one', context: 'context_one' }, loginRevision: revision, paused: false }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ｄｂ４１' } });
+  expect(screen.getByRole('link', { name: /學校資料庫/ })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /平台程式設計/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '篩選課程' })).getByRole('button', { name: '我教的課' }));
+  expect(screen.queryByRole('link', { name: /角色待確認課程/ })).toBeNull();
+});
+
+it('keeps school courses available when the nuni directory fails', async () => {
+  state.list.mockRejectedValue(new Error('unavailable'));
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('alert');
+  expect(screen.getByRole('link', { name: /學校資料庫/ })).toBeTruthy();
+  expect(screen.getByRole('searchbox')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
+});
+
+it('offers the shared material search for an account with school courses and no nuni courses', async () => {
+  state.list.mockResolvedValue([]);
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /學校資料庫/ });
+  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '先加入你的第一門課' })).toBeNull();
+});
+
+it('removes invalidated school data immediately while retaining the independent nuni directory', async () => {
+  const result = render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  const cleared: TronClassCourseworkView = { phase: 'disconnected', connection: null, snapshot: null, reconnect: true, message: '學校連線已失效' };
+  result.rerender(<WorkspaceList schoolCoursework={{ view: cleared, load: state.load }} />);
+  expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /平台程式設計/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新連接學校帳號' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '先加入你的第一門課' })).toBeNull();
+});
+
+it('updates both sources from the shared refresh action', async () => {
+  render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '更新課程' })));
+  await waitFor(() => expect(state.list).toHaveBeenCalledTimes(2));
+  expect(state.load).toHaveBeenCalledWith(true);
+});
+
+
+it('disables school reads when browsing another campus', async () => {
+  state.school = 'tw-ntu';
+  render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ schoolId: null }));
+  expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
+});

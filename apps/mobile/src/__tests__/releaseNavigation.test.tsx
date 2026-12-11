@@ -1262,8 +1262,9 @@ test.each(['AIChat', 'AIAgentConsole'])(
   async (route) => {
     const { view, navigation } = await mount(HomeStack);
     act(() => navigation.navigate(route));
-    fireEvent.press(view.getByText('校園工具'));
-    fireEvent.press(view.getByText('校園即時 · 需網路'));
+    fireEvent.press(view.getByText('工作工具'));
+    fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
     fireEvent.changeText(view.getByLabelText('詢問校園助理'), '本週有哪些活動？');
     await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
     expect(askCampusAssistant).toHaveBeenCalledTimes(1);

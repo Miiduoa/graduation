@@ -84,6 +84,15 @@ function visit(href: string) {
   vi.stubGlobal('location', { ...window.location, pathname: url.pathname, search: url.search, hash: url.hash, assign, replace });
 }
 
+function acceptSchoolConsent() {
+  const terms = screen.getByRole('checkbox', { name: /我已閱讀.*隱私權政策.*服務條款/ }) as HTMLInputElement;
+  const adult = screen.getByRole('checkbox', { name: '我已滿 18 歲。' }) as HTMLInputElement;
+  expect(terms.checked).toBe(false);
+  expect(adult.checked).toBe(false);
+  fireEvent.click(terms);
+  fireEvent.click(adult);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -123,6 +132,7 @@ it.each(['nthu', null])(
     expect(screen.queryByText('Google 登入')).toBeNull();
     fireEvent.change(screen.getByLabelText('學號'), { target: { value: 's123' } });
     fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'password' } });
+    acceptSchoolConsent();
     fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
     expect(signIn).toHaveBeenCalledWith('S123', 'password', expect.any(AbortSignal), 'pu');
@@ -187,6 +197,7 @@ it.each(['nthu', null])('teacher tasks keep their explicit PU campus during the 
   expect(screen.queryByText('Google 登入')).toBeNull();
   fireEvent.change(teacherAccount, { target: { value: 'teacher.yang' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'password' } });
+  acceptSchoolConsent();
   fireEvent.submit(teacherAccount.closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledWith('TEACHER.YANG', 'password', expect.any(AbortSignal), 'pu');
@@ -279,6 +290,7 @@ it.each(['notifications', 'account'])('returns school connection to the %s setti
   expect(screen.queryByText('Google 登入')).toBeNull();
   fireEvent.change(screen.getByLabelText('學號'), { target: { value: 's123' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'password' } });
+  acceptSchoolConsent();
   fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
 });

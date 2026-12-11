@@ -1,0 +1,311 @@
+{
+  "mobile": {
+    "passed": 721,
+    "failed": 0,
+    "files": 18,
+    "fileResults": [
+      {
+        "path": "apps/mobile/src/__tests__/tronClassIntegration.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 69,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/features/assistantServiceIntegration.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 28,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/TronClassSchoolSessionAdmission.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 11,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/TronClassSchoolSessionBridge.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 13,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/TronClassWorkspaceScreen.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 145,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/GuestLoginScreens.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 57,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/LoginLandingImportAccess.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 41,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/PublicShellNavigation.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 62,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 15,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/TronClassExamList.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 21,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/appConfigTronClass.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 66,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/TronClassAttendancePanel.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 28,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/tronClassNativeTransport.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 46,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/services/assistantServiceNavigation.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 51,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/appConfigRelease.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 21,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/nuniClient.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 32,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/tronClassAttendanceClient.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 6,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/services/tronClassDataEnabled.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 9,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      }
+    ]
+  },
+  "web": {
+    "passed": 234,
+    "failed": 0,
+    "files": 8,
+    "fileResults": [
+      {
+        "path": "apps/web/src/components/ExploreExperiences.test.tsx",
+        "status": "passed",
+        "assertions": {
+          "passed": 12,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/assistantExperiences.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/campusServices.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 36,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/server/tronClassAttendance.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 61,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/server/tronClassAttendanceRoute.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 18,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/server/tronClassAttendanceTransport.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 70,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/runnerServiceFallback.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 23,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/serviceConnections.test.ts",
+        "status": "passed",
+        "assertions": {
+          "passed": 10,
+          "failed": 0,
+          "pending": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      }
+    ]
+  },
+  "shared": {
+    "passed": 100,
+    "failed": 0,
+    "files": 2,
+    "paths": [
+      "packages/shared/tests/assistantServices.test.cjs",
+      "packages/shared/tests/assistantTaskPlan.test.cjs"
+    ]
+  }
+}

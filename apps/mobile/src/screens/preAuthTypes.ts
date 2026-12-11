@@ -2,6 +2,7 @@
 import type { PublicCourseFilters } from '@campus/shared/src/publicCourseFilters';
 import type { AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import type { TronClassWorkspaceParams } from '../utils/tronClassWorkspaceEntry';
 
 export type AssistantDraftParams = { prompt?: string; taskProfile?: AssistantRoleProfileId; draftEntryId?: string } | undefined;
 
@@ -10,6 +11,8 @@ export type PreAuthStackParamList = {
   LoginLanding: undefined;
   /** 公開殼層其他分頁的首頁（見 app/publicShell）。 */
   PublicTodayHome: undefined;
+  DeviceSettings: undefined;
+  LanguageSettings: undefined;
   PublicLearnHome: undefined;
   PublicConnectHome: undefined;
   /**
@@ -19,6 +22,9 @@ export type PreAuthStackParamList = {
   SchoolConnection: { feature?: string } | undefined;
   Explore: { workContext?: AssistantWorkContext } | undefined;
   AIChat: AssistantDraftParams;
+  AssistantAwareness: undefined;
+  AssistantMemory: undefined;
+  AssistantPermissions: undefined;
   Map: undefined;
   Library: undefined;
   LibraryCatalog: { initialQuery?: string; autoSearch?: boolean } | undefined;
@@ -35,7 +41,7 @@ export type PreAuthStackParamList = {
   PlatformLostFound: { id?: string; schoolId?: string } | undefined;
   Career: undefined;
   SSOLogin: undefined;
-  TronClassWorkspace: undefined;
+  TronClassWorkspace: TronClassWorkspaceParams;
   /** `prompt` only pre-fills the composer; the student still chooses to send it. */
   NuniTimetableAssistant: AssistantDraftParams;
   AgentPerceptionSettings: undefined;
@@ -45,6 +51,7 @@ export type PreAuthStackParamList = {
   OralExamDemo: undefined;
   NuniWorkspace: {
     returnTo?: 'TronClassWorkspace';
+    tronClassTab?: 'attendance';
     tab?: 'courses' | 'food' | 'merchant' | 'account';
     assistantAccountId?: string;
     workspaceId?: string;

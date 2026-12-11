@@ -160,6 +160,33 @@ test('leave is owner-only, requires one staff decision and validates real dates'
   expect((await call('student', { action: 'mine' })).leaves[0].status).toBe('approved');
   expect((await call('staff', { action: 'mine' })).leaves).toEqual([]);
 });
+test('resident withdraws pending leave, removing it from the duty queue but retaining its history', async () => {
+  const { call, data, sendPushToUser } = fixture();
+  data.set('schools/pu/dormResidents/123', { userId: 'student', building: 'A', room: '101', active: true });
+  const request = { action: 'requestLeave', date: '2099-01-01', reason: '返家', key: 'return-home' };
+  await call('student', request);
+  const mine = (await call('student', { action: 'mine' })).leaves[0];
+  const duty = (await call('staff', { action: 'workspace' })).leaves[0];
+  const withdraw = { action: 'withdrawLeave', id: mine.id };
+  await expect(call('staff', withdraw)).rejects.toMatchObject({ code: 'permission-denied' });
+  await call('student', withdraw);
+  await call('student', withdraw);
+  expect((await call('student', { action: 'mine' })).leaves[0]).toMatchObject({
+    id: mine.id, status: 'withdrawn', history: [{ status: 'pending' }, { status: 'withdrawn' }],
+  });
+  expect((await call('staff', { action: 'workspace' })).leaves).toEqual([]);
+  expect((await call('staff', { action: 'workspace', includeHistory: true })).leaves[0]).toMatchObject({
+    id: duty.id, status: 'withdrawn',
+  });
+  await expect(call('staff', { action: 'decideLeave', id: duty.id, status: 'approved' }))
+    .rejects.toMatchObject({ code: 'failed-precondition' });
+  expect(sendPushToUser).not.toHaveBeenCalled();
+
+  const { id } = await call('student', { ...request, key: 'new-request' });
+  await call('staff', { action: 'decideLeave', id, status: 'approved' });
+  await expect(call('student', { action: 'withdrawLeave', id })).rejects.toMatchObject({ code: 'failed-precondition' });
+  expect((await call('student', { action: 'mine' })).leaves.find(row => row.id === id).status).toBe('approved');
+});
 test('packages require roster, retry is idempotent, all waiting packages are collected', async () => {
   const { call, data } = fixture();
   const request = {

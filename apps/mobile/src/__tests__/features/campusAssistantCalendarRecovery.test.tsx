@@ -392,8 +392,9 @@ test('restored task records survive a mode switch without becoming cloud convers
   jest.clearAllMocks();
   const view = render(<CampusAssistantScreen />);
   await view.findByText(VERIFIED);
-  fireEvent.press(view.getByRole('tab', { name: '校園工具' }));
-  fireEvent.press(view.getByText('校園即時 · 需網路'));
+  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
   expect(view.getByText(VERIFIED)).toBeTruthy();
   await send(view, '說明校園助理的使用方式');
   expect(mockCallable).toHaveBeenCalledWith(expect.objectContaining({

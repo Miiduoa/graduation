@@ -1,0 +1,24 @@
+.panel {
+  margin-block: 12px 24px;
+}
+.grades {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.grades > div {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.grades dt {
+  font-size: 1rem;
+}
+.grades dd {
+  margin: 8px 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

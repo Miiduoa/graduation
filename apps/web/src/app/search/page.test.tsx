@@ -141,7 +141,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
   expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');
-  expect(screen.getByRole('link', { name: /^宿舍/ }).getAttribute('href')).toBe('/dormitory');
+  expect(screen.getByRole('link', { name: /^宿舍$/ }).getAttribute('href')).toBe('/dormitory');
   expect(screen.getByRole('link', { name: /^課程與群組/ }).getAttribute('href')).toBe('/groups');
   expect(screen.getByRole('link', { name: /^成績回饋/ }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
@@ -165,7 +165,7 @@ it('combines category filters with keyword search and restores all services afte
   fireEvent.click(screen.getByRole('button', { name: '校園生活' }));
   expect(screen.queryByRole('link', { name: /^課表/ })).toBeNull();
   expandDirectory();
-  expect(screen.getAllByRole('link')).toHaveLength(11);
+  expect(screen.getAllByRole('link')).toHaveLength(12);
   expect(screen.queryByRole('link', { name: /^數位學生證/ })).toBeNull();
   fireEvent.change(screen.getByRole('searchbox', { name: '想找什麼？' }), {
     target: { value: '借書' },

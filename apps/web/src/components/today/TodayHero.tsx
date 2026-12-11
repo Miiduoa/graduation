@@ -57,6 +57,7 @@ export function TodayHero({
       }
       aria-labelledby="today-next-title"
       data-testid="next-action"
+      data-focus-kind={focus?.kind ?? 'none'}
     >
       <div className={styles.heroHeading}>
         <h2 id="today-next-title" className={styles.heroEyebrow}>

@@ -1,16 +1,18 @@
 import { readLifeFilters } from '@/app/life/lifeFilters';
 import type { CampusIconName } from '@/components/CampusIcon';
 import {
+  SERVICE_CATEGORIES,
   presentCampusService,
   searchCampusServices,
   visibleCampusServices,
   type CampusService,
 } from './campusServices';
 
-export type ServiceJourney = 'life' | 'connect';
+export type ServiceJourney = 'life' | 'connect' | 'all';
 
 /** Only grouping lives here; names, access requirements and feature flags use the service catalog. */
 export const SERVICE_JOURNEY_GROUPS = {
+  all: SERVICE_CATEGORIES,
   life: [
     { id: 'travel', label: '出門與交通' },
     { id: 'daily', label: '吃飯與住宿' },
@@ -30,6 +32,7 @@ export function isDirectlyAvailable(service: CampusService) {
 }
 
 export function serviceJourneyGroup(journey: ServiceJourney, service: CampusService): string {
+  if (journey === 'all') return service.category;
   const href = service.parentHref || service.href;
   if (journey === 'life') {
     if (href === '/map' || href === '/bus') return 'travel';
@@ -37,7 +40,7 @@ export function serviceJourneyGroup(journey: ServiceJourney, service: CampusServ
     return 'resources';
   }
   if (href === '/social' || href === '/community') return 'topics';
-  if (href === '/dms' || href === '/friends') return 'people';
+  if (href.split('?')[0] === '/dms' || href === '/friends') return 'people';
   return 'updates';
 }
 
@@ -47,11 +50,11 @@ export function journeyServices(
   schoolLmsEnabled = false,
   tronClassConnectEnabled = false,
 ) {
-  const category = journey === 'life' ? 'campus' : 'connect';
+  const category = journey === 'all' ? 'all' : journey === 'life' ? 'campus' : 'connect';
   const candidates =
     filters.publicOnly && !filters.query.trim()
       ? visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled)
-          .filter((service) => service.category === category)
+          .filter((service) => category === 'all' || service.category === category)
           .map(presentCampusService)
       : searchCampusServices(filters.query, category, schoolLmsEnabled, tronClassConnectEnabled);
   const accessible = filters.publicOnly ? candidates.filter(isDirectlyAvailable) : candidates;
@@ -76,7 +79,7 @@ export function readJourneyFilters(
   params: URLSearchParams,
   journey: ServiceJourney,
 ): JourneyFilters {
-  const group = params.get('group');
+  const group = params.get('group') ?? (journey === 'all' ? params.get('category') : null);
   return {
     // Remove ASCII control characters from URL search terms.
     query:

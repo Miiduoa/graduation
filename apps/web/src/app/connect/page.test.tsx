@@ -42,8 +42,8 @@ afterEach(() => {
 it('把私人對話與服務通知分開，保留同一個已選校園', () => {
   render(<ConnectPage />);
   for (const [name, pathname] of [
-    ['訊息', '/dms'],
-    ['通知', '/messages'],
+    ['校內私訊', '/dms'],
+    ['校內通知', '/messages'],
     ['公告', '/announcements'],
   ]) {
     const href = new URL(
@@ -56,7 +56,7 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
   }
   expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
   const idleCount = screen.getByRole('status');
-  expect(idleCount.textContent).toBe('共 6 項服務');
+  expect(idleCount.textContent).toBe('共 7 項服務');
   expect(idleCount.className).toMatch(/srOnly/);
 });
 
