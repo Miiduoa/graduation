@@ -228,6 +228,9 @@ const officialEnglishNameToChinese = new Map([
   ['Providence Hall', '主顧樓'],
   ['Anthony Kuo Hall', '任垣樓'],
   ['St. Peter Hall', '伯鐸樓'],
+  // Registrar's bilingual building table, 2026-05-06:
+  // https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw
+  ['St Peter Hall', '伯鐸樓'],
   ['Bishop Kupfer Hall', '文興樓'],
   ['Theodore Guerin Hall', '格倫樓'],
   ['St. Francis Hall', '方濟樓'],
@@ -241,6 +244,9 @@ const officialEnglishNameToChinese = new Map([
   ['Yi Yuan Cafeteria', '宜園餐廳'],
   ['St. Bosco Hall', '思高學苑'],
   ['John Paul II Sports Hall', '若望保祿二世體育館'],
+  // Official continuing education facilities page, checked 2026-12-11:
+  // https://dpcd.pu.edu.tw/p/412-1047-3561.php
+  ['John Paul II Stadium', '若望保祿二世體育館'],
   ['Indoor Swimming Pool', '溫水游泳池'],
 ].map(([english, chinese]) => [english.toLowerCase(), chinese] as const));
 
