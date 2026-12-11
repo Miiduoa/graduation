@@ -1,6 +1,7 @@
 import { formatTaipeiDateTime, parseTaipeiInstant, taipeiParts } from './taipeiTime';
 
 export const TRONCLASS_ORIGIN = 'https://tronclass.pu.edu.tw';
+export const LMS_MATERIAL_TEXT_MAX = 8_000;
 export const LMS_SNAPSHOT_TTL_MS = 10 * 60 * 1000;
 export const LMS_COURSE_CONCURRENCY = 3;
 export const HOMEWORK_PAGE_SIZE = 50;
@@ -15,6 +16,8 @@ const NON_MATERIAL_TYPES = new Set([
   'live',
   'attendance',
   'survey',
+  'forum',
+  'discussion',
   'announcement',
   'notification',
 ]);
@@ -45,11 +48,11 @@ export function isMobileUploadDownloadable(upload: { allow_download?: unknown })
 }
 
 export function isMaterialActivityType(type: unknown): boolean {
-  return !NON_MATERIAL_TYPES.has(String(type || '').toLowerCase());
+  return !NON_MATERIAL_TYPES.has(String(type || '').trim().toLowerCase());
 }
 
 export function isAnnouncementActivityType(type: unknown): boolean {
-  const value = String(type || '').toLowerCase();
+  const value = String(type || '').trim().toLowerCase();
   return value === 'announcement' || value === 'notification';
 }
 
@@ -293,20 +296,25 @@ function decodeEntity(value: string, index: number): { text: string; next: numbe
   return mapped === undefined ? null : { text: mapped, next: cursor + 1 };
 }
 
-function htmlToPlainText(value: string): string {
+const BLOCK_TAGS = new Set(['p', 'br', 'div', 'li', 'tr', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+function htmlToPlainText(value: string, preserveLines = false): string {
   let index = 0;
   let out = '';
   let pendingSpace = false;
+  let pendingLine = false;
   const emit = (chunk: string) => {
     for (let i = 0; i < chunk.length; i += 1) {
       const code = chunk.charCodeAt(i);
       if (isHtmlSpace(code) || code === 160) {
+        if (preserveLines && (code === 10 || code === 13)) pendingLine = out.length > 0;
         pendingSpace = out.length > 0;
         continue;
       }
       if (pendingSpace) {
-        out += ' ';
+        out += pendingLine ? '\n' : ' ';
         pendingSpace = false;
+        pendingLine = false;
       }
       out += chunk.charAt(i);
     }
@@ -349,6 +357,7 @@ function htmlToPlainText(value: string): string {
         continue;
       }
       index = skipUntilGt(value, tag.next);
+      if (preserveLines && BLOCK_TAGS.has(tag.name)) pendingLine = out.length > 0;
       pendingSpace = out.length > 0;
       continue;
     }
@@ -371,6 +380,15 @@ export function homeworkDescriptionText(value: unknown, max = 8_000): string {
   const input = value.length > DESCRIPTION_INPUT_MAX ? value.slice(0, DESCRIPTION_INPUT_MAX) : value;
   const text = htmlToPlainText(input);
   return text.length > max ? text.slice(0, max) : text;
+}
+
+/** Keep paragraphs readable and mark any source or display truncation. */
+export function materialDescriptionText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const text = htmlToPlainText(value.slice(0, DESCRIPTION_INPUT_MAX), true);
+  if (!text) return '';
+  if (text.length <= LMS_MATERIAL_TEXT_MAX && value.length <= DESCRIPTION_INPUT_MAX) return text;
+  return text.slice(0, LMS_MATERIAL_TEXT_MAX - 1).trimEnd() + '…';
 }
 
 export function cacheStillFresh(expiresAt: unknown, nowMs: number): boolean {

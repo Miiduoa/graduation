@@ -11,21 +11,23 @@
 
 .header {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
 }
 
 .titleRow {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .title {
   margin: 0;
   color: var(--text);
-  font: 650 var(--font-body-size) / 1.5 var(--font-heading);
+  font: 700 1.75rem / 1.4 var(--font-heading);
   letter-spacing: 0;
 }
 
@@ -37,9 +39,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-.date {
+.calendarAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: var(--brand);
-  font-weight: 550;
+  text-decoration: none;
+  font-size: var(--font-body-sm-size);
+}
+
+.calendarAction:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 /* The greeting waits for the client clock; its line is reserved so nothing
@@ -222,11 +238,20 @@
   min-width: 0;
 }
 
+.schedule { display: grid; min-width: 0; gap: 24px; }
+
 @media (min-width: 960px) {
-  .lists {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  .planner:has([data-testid='today-classes']):has(.hero) {
+    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
     align-items: start;
-    column-gap: clamp(32px, 4vw, 56px);
+    gap: 24px;
+  }
+  .planner:has(.hero) > .lists { display: contents; }
+  .planner:has(.hero) > :not(.lists),
+  .planner:has(.hero) [data-testid='today-work'] { grid-column: 1; }
+  .planner:has(.hero) .schedule {
+    grid-column: 2;
+    grid-row: 1 / span 3;
   }
 }
 
@@ -237,12 +262,42 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
-  max-inline-size: 46rem;
-  padding: 18px 20px 20px;
+  max-inline-size: none;
+  padding: 24px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   font-size: var(--font-body-size);
+}
+
+.hero[data-focus-kind='class'] {
+  background: var(--brand);
+  color: var(--on-brand);
+  border-color: var(--brand);
+}
+
+.hero[data-focus-kind='class'] :is(.heroEyebrow, .heroTime, .heroTime small, .heroTitle, .heroMeta) {
+  color: inherit;
+}
+
+.hero[data-focus-kind='class'] .heroTime {
+  font-size: var(--font-body-size);
+  font-weight: 500;
+}
+
+.hero[data-focus-kind='class'] .heroTitle {
+  font-size: var(--font-h2-size);
+  margin-block: 8px;
+}
+
+.hero[data-focus-kind='class'] .heroState {
+  background: color-mix(in srgb, var(--on-brand) 14%, transparent);
+  color: var(--on-brand);
+}
+
+.hero[data-focus-kind='class'] .heroAction {
+  background: var(--surface);
+  color: var(--brand);
 }
 
 .heroQuiet {
@@ -416,8 +471,10 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding-block: 4px 8px;
-  border-top: 1px solid var(--border);
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   font-size: var(--font-body-size);
 }
 

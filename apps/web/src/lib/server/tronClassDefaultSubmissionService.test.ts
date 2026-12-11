@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 
 // The production authorization reader is server-only; Vitest runs outside
 // Next's react-server condition while exercising this server-side factory.
@@ -15,7 +16,7 @@ vi.mock('./tronClassSubmissionSource', () => ({ createTronClassSubmissionSource:
 vi.mock('./tronClassPuAuthorization', () => ({ createTronClassPuAuthorizationReader: runtime.createAuthorization }));
 vi.mock('./tronClassSubmissionAvailability', () => ({ createTronClassSubmissionAvailabilityReader: runtime.createAvailability }));
 
-import { getDefaultTronClassSubmissionService } from './tronClassSubmission';
+import { getDefaultTronClassSubmissionService, type TronClassSubmissionTransaction } from './tronClassSubmission';
 import type { TronClassSubmissionBinding, TronClassSubmissionSource } from './tronClassSubmissionSource';
 import type { TronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 
@@ -31,9 +32,13 @@ function setup() {
     cookies: { session: 'private-synthetic-cookie' }, expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
   };
   const bindings = { requireBinding: vi.fn(async () => binding), assertCurrent: vi.fn(async () => {}) };
+  const bindingPath = `_tronClassBindings/${createHash('sha256').update(ownerKey).digest('hex')}`;
+  const rows = new Map<string, Record<string, unknown>>([[bindingPath, { ownerKey, schoolId: 'pu', state: 'connected',
+    revision, userId: binding.userId, expiresAt: Date.parse(binding.expiresAt), updatedAt: Date.now() }]]);
+  const write = vi.fn(() => { throw new Error('disabled writer must not create or update a ledger'); });
   const db = {
-    doc: vi.fn(() => ({ path: 'fixture', get: vi.fn(async () => ({ exists: false, data: () => undefined })) })),
-    runTransaction: vi.fn(async () => { throw new Error('disabled writer must not create a ledger'); }),
+    doc: vi.fn((path: string) => ({ path, get: async () => ({ exists: rows.has(path), data: () => rows.get(path) }) })),
+    runTransaction: vi.fn(async <T>(run: (tx: TronClassSubmissionTransaction) => Promise<T>) => run({ get: ref => ref.get(), set: write })),
   };
   const source: TronClassSubmissionSource = {
     contractVerified: false,
@@ -61,7 +66,7 @@ function setup() {
   };
   const readAvailability = vi.fn(async () => structuredClone(availability));
   runtime.createAvailability.mockReturnValue(readAvailability);
-  return { binding, bindings, db, source, authorization, availability, readAvailability };
+  return { binding, bindings, db, write, source, authorization, availability, readAvailability };
 }
 
 beforeEach(() => vi.resetAllMocks());
@@ -70,12 +75,14 @@ afterEach(() => vi.unstubAllEnvs());
 describe('production default public submission factory', () => {
   it.each(['false', 'true'])('keeps verified school writes disabled with the legacy env flag %s', async flag => {
     vi.stubEnv('TRONCLASS_HOMEWORK_WRITE_ENABLED', flag);
+    vi.stubEnv('TRONCLASS_SESSION_SECRET', 'synthetic-default-factory-secret-at-least-32-characters');
     const s = setup();
     const service = await getDefaultTronClassSubmissionService();
     const prepared = await service.prepare(ownerKey, scope);
     expect(prepared).toMatchObject({ ...scope, revision, title: '合成作業', description: '保留唯讀詳情', canSubmit: false });
     expect(prepared.rules.status).toBe('unknown');
     expect(prepared.receipt).toBeNull();
+    expect(prepared.blockedReason).toContain(flag === 'true' ? '這門課目前尚未開放' : '目前暫停');
     expect(runtime.createAvailability).toHaveBeenCalledExactlyOnceWith({ bindings: s.bindings });
     expect(s.readAvailability).toHaveBeenCalledExactlyOnceWith(ownerKey, scope, revision, expect.any(AbortSignal), s.binding);
     expect(prepared.availability).toEqual(s.availability);
@@ -84,12 +91,14 @@ describe('production default public submission factory', () => {
     await expect(service.upload(ownerKey, { ...scope, revision, operationId, fileId, name: '作業.txt', contentType: 'text/plain',
       bytes: new TextEncoder().encode('合成內容') })).rejects.toMatchObject({ status: 503 });
     await expect(service.submit(ownerKey, { ...scope, revision, operationId, content: '合成內容', attachments: [], confirmed: true }))
-      .rejects.toMatchObject({ status: 503 });
+      .rejects.toMatchObject({ status: 503, code: flag === 'true' ? 'TRONCLASS_COURSE_WRITE_NOT_RELEASED' : 'TRONCLASS_WRITES_DISABLED' });
     expect(s.source.uploadFile).not.toHaveBeenCalled();
     expect(s.source.submit).not.toHaveBeenCalled();
     expect(runtime.createAuthorization).toHaveBeenCalledExactlyOnceWith({ bindings: s.bindings });
     expect(s.authorization).not.toHaveBeenCalled();
-    expect(s.db.runTransaction).not.toHaveBeenCalled();
+    expect(s.write).not.toHaveBeenCalled();
+    if (flag === 'true') expect(s.db.doc).toHaveBeenCalledWith('_tronClassWriteReleases/pu-first-text-101');
+    else expect(s.db.runTransaction).not.toHaveBeenCalled();
     expect(JSON.stringify(prepared)).not.toContain('private-synthetic-cookie');
   });
 

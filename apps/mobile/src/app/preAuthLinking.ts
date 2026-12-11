@@ -41,6 +41,9 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
   PublicExplore: {
     Explore: 'explore',
     AIChat: 'assistant',
+    AssistantAwareness: 'assistant/awareness',
+    AssistantMemory: 'assistant/memory',
+    AssistantPermissions: 'assistant/permissions',
     Map: 'map',
     Library: 'library',
     LibraryCatalog: 'library/catalog',

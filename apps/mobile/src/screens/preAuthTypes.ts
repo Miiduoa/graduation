@@ -19,6 +19,9 @@ export type PreAuthStackParamList = {
   SchoolConnection: { feature?: string } | undefined;
   Explore: { workContext?: AssistantWorkContext } | undefined;
   AIChat: AssistantDraftParams;
+  AssistantAwareness: undefined;
+  AssistantMemory: undefined;
+  AssistantPermissions: undefined;
   Map: undefined;
   Library: undefined;
   LibraryCatalog: { initialQuery?: string; autoSearch?: boolean } | undefined;

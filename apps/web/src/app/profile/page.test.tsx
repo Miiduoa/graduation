@@ -156,6 +156,14 @@ it('preserves the browsing campus on school records, student card, library and s
     [/外觀與閱讀/, '/settings', { section: 'appearance' }],
     [/隱私與資料/, '/settings', { section: 'privacy' }],
     [/所有設定/, '/settings', {}],
+    ['全部服務', '/services', {}],
+    ['平台私訊', '/dms', { inbox: 'platform' }],
+    ['校內私訊', '/dms', { inbox: 'school' }],
+    ['好友與邀約', '/friends', {}],
+    ['探索', '/explore', {}],
+    ['校園生活', '/life', {}],
+    ['社群與交流', '/connect', {}],
+    ['個人資料申請與政策', '/privacy/manage', {}],
   ];
   for (const [name, pathname, extra] of destinations) {
     const target = linkUrl(name);
@@ -223,7 +231,7 @@ it('shows a retryable failure without presenting empty records as success', asyn
   await screen.findByRole('alert');
   expect(screen.getByText(/暫時讀不到資料，請稍後再試/)).toBeTruthy();
   expect(screen.queryByText(/請確認網路後再試/)).toBeNull();
-  expect(screen.queryByText('尚未填寫個人資料，可以到帳號設定補上。')).toBeNull();
+  expect(screen.queryByText('尚未填寫個人資料')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   await screen.findByText('私人資料 A');
 });
@@ -239,7 +247,7 @@ it('asks to check the network only when a profile read fails at the network laye
 it('distinguishes a missing profile from a failed read', async () => {
   state.read.mockResolvedValue({ exists: () => false });
   render(<ProfilePage />);
-  await screen.findByText('尚未填寫個人資料，可以到帳號設定補上。');
+  await screen.findByText('尚未填寫個人資料');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 it('clears the prior account immediately and ignores a response after logout', async () => {
@@ -308,7 +316,7 @@ it('keeps mixed account records separate from course membership', async () => {
   render(<ProfilePage />);
   await screen.findByText('私人資料 A');
   expect(screen.getByText('nuni 帳號已登入')).toBeTruthy();
-  expect(screen.getByText('學校帳號個人資料')).toBeTruthy();
+  expect(screen.queryByText('學校帳號個人資料')).toBeNull();
   expect(screen.queryByRole('link', { name: '用 Google 登入平台服務' })).toBeNull();
   expect(screen.getByText(/老師、協同教師或學生身分依各課程的成員資格決定/)).toBeTruthy();
   expect(state.read).toHaveBeenCalledWith('users/a');

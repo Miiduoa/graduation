@@ -71,6 +71,8 @@ export type MessagesStackParamList = {
 
 /** 助理分頁：AIChat 為首頁，校園服務為巢狀堆疊（MapStack）。 */
 export type AssistantTabParamList = {
+  AssistantAwareness: undefined;
+  AssistantMemory: undefined;
   AIChat: Record<string, unknown> | undefined;
   校園: NavigatorScreenParams<CampusStackParamList>;
 };

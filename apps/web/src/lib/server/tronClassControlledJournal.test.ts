@@ -607,3 +607,44 @@ describe('controlled Firestore journal', () => {
     await expect(journal.claimAttachment(claim())).rejects.toMatchObject({ code: 'TRONCLASS_JOURNAL_UNAVAILABLE', message: 'TRONCLASS_JOURNAL_UNAVAILABLE' });
   });
 });
+
+describe('recovering the original submission operation', () => {
+  const scope = { courseId: 10, homeworkId: 20, revision: REVISION };
+  it('looks up only the verified student and owner’s lock, without a school write or journal mutation', async () => {
+    const s = setup();
+    await s.journal.claimFinal(finalAttempt({ uploads: [] }));
+    s.transactions.length = 0;
+    expect(await s.journal.recoverOperationId(OWNER, scope)).toBe(OPERATION);
+    expect(await s.journal.recoverOperationId(OWNER, { ...scope, homeworkId: 21, hint: OPERATION })).toBeNull();
+    s.rows.set(bindingPath(OTHER), bindingRow(OTHER, 30));
+    expect(await s.journal.recoverOperationId(OTHER, scope)).toBeNull();
+    expect(await s.journal.recoverOperationId(OTHER, { ...scope, hint: OPERATION })).toBeNull();
+    const next = 'f'.repeat(32);
+    s.rows.set(bindingPath(), bindingRow(OWNER, 31, next));
+    expect(await s.journal.recoverOperationId(OWNER, { ...scope, revision: next, hint: OPERATION })).toBeNull();
+    s.rows.set(bindingPath(), bindingRow(OWNER, 30, next));
+    expect(await s.journal.recoverOperationId(OWNER, { ...scope, revision: next })).toBe(OPERATION);
+    expect(s.transactions.flatMap(transaction => transaction.writes)).toEqual([]);
+  });
+
+  it('validates an unclaimed preparation hint and refuses a changed binding during the lookup', async () => {
+    const s = setup();
+    await s.journal.claimAttachment(claim());
+    expect(await s.journal.recoverOperationId(OWNER, scope)).toBeNull();
+    expect(await s.journal.recoverOperationId(OWNER, { ...scope, hint: OPERATION })).toBe(OPERATION);
+    s.beforeNext(() => s.rows.set(bindingPath(), bindingRow(OWNER, 31, 'e'.repeat(32))));
+    await expect(s.journal.recoverOperationId(OWNER, { ...scope, hint: OPERATION }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+  });
+
+  it('checks both sides of a legacy task lock before returning its operation ID', async () => {
+    const s = setup();
+    const identity = { ownerKey: OWNER, studentId: 30, schoolId: 'pu', ...scope, operationId: OPERATION };
+    s.rows.set(operationPath(), { ...identity, version: 1, state: 'unknown' });
+    s.rows.set(lockPath(), { ...identity, state: 'submitting' });
+    expect(await s.journal.recoverOperationId(OWNER, scope)).toBe(OPERATION);
+    s.rows.set(lockPath(), { ...identity, state: 'submitting', ownerKey: OTHER });
+    expect(await s.journal.recoverOperationId(OWNER, { ...scope, hint: OPERATION })).toBeNull();
+    expect(s.transactions.flatMap(transaction => transaction.writes)).toEqual([]);
+  });
+});

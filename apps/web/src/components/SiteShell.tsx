@@ -17,6 +17,7 @@ export function SiteShell(props: {
   schoolName?: string;
   schoolCode?: string;
   compactHeading?: boolean;
+  showAcademicNavigation?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -42,7 +43,7 @@ export function SiteShell(props: {
       )}
       {props.schoolName && <SchoolDataScope schoolName={props.schoolName} />}
       <Suspense fallback={null}>
-        <AcademicNavigation />
+        {props.showAcademicNavigation !== false && <AcademicNavigation />}
         <AccountDemoFeature />
       </Suspense>
       <Suspense fallback={<PageLoadingCard message="載入中…" />}>{props.children}</Suspense>

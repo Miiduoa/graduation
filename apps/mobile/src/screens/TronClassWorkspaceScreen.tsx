@@ -1,3 +1,4 @@
+import { TronClassExamList } from './tronclass/TronClassExamList';
 import { canPreviewNativeTronClassMaterial, createNativeTronClassMaterialPreview, type NativeTronClassMaterialPreview } from '../services/tronClassNativeMaterialPreview';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -61,7 +62,7 @@ const field = {
 
 const MAX_LOCAL_DRAFTS = 5;
 type HomeworkFilter = 'all' | TronClassHomeworkState;
-type CourseTab = 'homework' | 'announcements' | 'materials';
+type CourseTab = 'homework' | 'announcements' | 'materials' | 'exams';
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
   { value: 'pending', label: '待繳交' },
@@ -1060,14 +1061,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             variant="ghost" disabled={courseLoading}
             onPress={() => void selectCourse(courseId)} />
           {courseId !== null ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-            {(['homework', 'announcements', 'materials'] as const).map((value) => (
+            {(['homework', 'announcements', 'materials', 'exams'] as const).map((value) => (
               <Pressable key={value} accessibilityRole="button"
-                accessibilityLabel={value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
+                accessibilityLabel={value === 'homework' ? '作業' : value === 'announcements' ? '公告' : value === 'exams' ? '測驗' : '教材'}
                 accessibilityState={{ selected: tab === value }} onPress={() => { if (tab !== value) clearMaterialPreview(); setTab(value); }}
                 style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16,
                   borderRadius: 8, borderWidth: 1, borderColor: tab === value ? aiTokens.ai : aiTokens.border,
                   backgroundColor: tab === value ? aiTokens.aiSoft : aiTokens.surface }}>
-                <Text style={{ color: aiTokens.text }}>{value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}</Text>
+                <Text style={{ color: aiTokens.text }}>{value === 'homework' ? '作業' : value === 'announcements' ? '公告' : value === 'exams' ? '測驗' : '教材'}</Text>
               </Pressable>
             ))}
           </View> : null}
@@ -1159,6 +1160,24 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               })}
             </View> : null}
           </AICard> : null}
+          {courseId != null && tab === 'exams' && ready && connection?.revision ? (
+            <TronClassExamList
+              key={`${owner}:${connection.revision}:${courseId}`}
+              client={client}
+              courseId={courseId}
+              revision={connection.revision}
+              expiresAt={connection.expiresAt}
+              onAccessError={(failure) => {
+                if (!current()) return;
+                if (failure instanceof NuniError && failure.code === 'TRONCLASS_COURSE_NOT_FOUND') {
+                  revokeCourseAccess();
+                } else if (tronClassConnectionLost(failure) ||
+                  (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')) {
+                  lost(failure);
+                }
+              }}
+            />
+          ) : null}
           {courseId != null && tab === 'announcements' ? (
             <AICard title="校方公告">
               {!announcements.length ? <Text style={copy}>{snapshot.partial

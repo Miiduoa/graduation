@@ -124,6 +124,12 @@ jest.mock('../screens/NuniWorkspaceScreen', () => ({
     return <Text testID="platform-workspace">nuni 帳號</Text>;
   },
 }));
+jest.mock('../screens/CampusAssistantScreen', () => ({
+  CampusAssistantScreen: ({ route }: { route?: { name?: string } }) => {
+    const { Text } = require('react-native');
+    return <Text testID="assistant-conversation-home">{route?.name}</Text>;
+  },
+}));
 jest.mock('../screens/SSOLoginScreen', () => ({
   SSOLoginScreen: () => {
     const { Text } = require('react-native');
@@ -240,8 +246,23 @@ test('每個分頁顯示能用的公開內容，需要學校的分頁改顯示�
   expect(within(me).getByTestId('school-login-start')).toBeTruthy();
 
   fireEvent.press(view.getByTestId('public-tab-助理'));
+  await view.findByTestId('assistant-conversation-home');
+  expect(navigation.getCurrentRoute()?.name).toBe('AIChat');
+  expect(view.getByTestId('assistant-conversation-home')).toHaveTextContent('AIChat');
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('nuni 帳號的助理分頁沿用已驗證的個人課表對話，探索路由仍可返回', async () => {
+  mockPlatformSession = { platformAccountId: 'acct-1', expiresAt: Date.now() + 60_000, context: 'ctx' };
+  const { view, navigation, onUnhandledAction } = renderShell();
+  await view.findByTestId('public-today');
+  fireEvent.press(view.getByTestId('public-tab-助理'));
+  expect(await view.findByTestId('assistant-conversation-home')).toHaveTextContent('NuniTimetableAssistant');
+  act(() => navigation.navigate('PublicExplore', { screen: 'Explore' }));
   await view.findByTestId('explore-screen');
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  act(() => navigation.goBack());
+  expect(navigation.getCurrentRoute()?.name).toBe('AIChat');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 

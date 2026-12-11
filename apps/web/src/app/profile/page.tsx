@@ -7,6 +7,7 @@ import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
+import { ServiceIcon, type ServiceIconName } from '@/components/services/ServiceWorkspace';
 import { NuniAccountPanel } from '@/components/NuniAccountPanel';
 import { Skeleton, SkeletonAvatar } from '@/components/ui/Skeleton';
 import { StatusView } from '@/components/ui/StatusView';
@@ -136,7 +137,6 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
           {Array.from(displayName)[0]}
         </span>
         <div className={styles.identityText}>
-          <p className={styles.label}>學校帳號個人資料</p>
           <h3>{displayName}</h3>
           {user.email && <p className={styles.email}>{user.email}</p>}
         </div>
@@ -148,7 +148,7 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
           編輯個人資料
         </Link>
       </div>
-      {!profile && <p className={styles.note}>尚未填寫個人資料，可以到帳號設定補上。</p>}
+      {!profile && <p className={styles.currentState}>尚未填寫個人資料</p>}
       <dl className={styles.details}>
         {DETAIL_LABELS.map((label) => {
           const value = details[label];
@@ -166,26 +166,13 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
           <p>{profile.bio}</p>
         </div>
       )}
-      <p className={styles.note}>學號、系所與年級是你填寫的資料；課程與成績請以學校紀錄為準。</p>
     </section>
   );
 }
 
-type PersonalService = { href: string; label: string };
+type PersonalService = { href: string; label: string; icon?: ServiceIconName };
 
-function ChevronGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="m7.75 5.5 4.5 4.5-4.5 4.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+function ChevronGlyph() { return <ServiceIcon name="arrow" />; }
 
 function PersonalServiceLink({ service, navigationSearch }: { service: PersonalService; navigationSearch: string }) {
   return (
@@ -194,7 +181,8 @@ function PersonalServiceLink({ service, navigationSearch }: { service: PersonalS
       className={styles.service}
       transitionTypes={['nav-forward']}
     >
-      <span>{service.label}</span>
+      <ServiceIcon name={service.icon ?? 'services'} />
+      <span className={styles.serviceName}>{service.label}</span>
       <ChevronGlyph />
     </Link>
   );
@@ -242,9 +230,9 @@ export default function ProfilePage() {
   const needsSignIn = !loading && !user && !nuni.loading && !nuni.session && !nuni.error && !nuni.pendingLogout;
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const services: PersonalService[] = [
-    { href: '/timetable', label: '我的課表' },
+    { href: '/timetable', label: '我的課表', icon: 'timetable' },
     ...(tronClassConnectEnabled ? [{ href: '/tronclass', label: '連接 TronClass' }] : []),
-    { href: '/events?saved=1', label: '收藏的活動' },
+    { href: '/events?saved=1', label: '收藏的活動', icon: 'calendar' },
     ...(hasSchoolAccount ? [
       { href: '/community/me', label: '我的社群頁' },
       { href: '/grades?tab=semester', label: '成績紀錄' },
@@ -255,7 +243,7 @@ export default function ProfilePage() {
     ] : [
       { href: '/import?kind=grades', label: '匯入成績' },
     ]),
-    { href: '/library', label: '圖書館' },
+    { href: '/library', label: '圖書館', icon: 'library' },
   ];
   const preferences: PersonalService[] = [
     ...(hasSchoolAccount || hasCourseAccount ? [
@@ -269,6 +257,7 @@ export default function ProfilePage() {
     ] : []),
     { href: '/settings?section=appearance', label: '外觀與閱讀' },
     { href: '/settings?section=privacy', label: '隱私與資料' },
+    { href: '/privacy/manage', label: '個人資料申請與政策', icon: 'profile' },
   ];
   let googleRow: { state: string; tone: Tone; action?: ReactNode };
   if (nuni.pendingLogout) googleRow = { state: '正在登出', tone: 'pending' };
@@ -365,7 +354,7 @@ export default function ProfilePage() {
                 <Link className="btn primary" href={href(loginHref(profileReturn))}>登入帳號</Link>
               </section>
             ) : (
-              <p className={styles.sectionDescription} role="status">帳號確認完成後，會顯示你的資料與常用入口。</p>
+              <p className={styles.currentState} role="status">正在確認帳號…</p>
             )}
           </section>
           <Link
@@ -406,6 +395,20 @@ export default function ProfilePage() {
           </section>
         </div>
         <div className={styles.sideStack}>
+          <section className={styles.section} aria-labelledby="profile-services-title">
+            <h2 id="profile-services-title" className={styles.sectionTitle}>服務</h2>
+            <div className={styles.links}>
+              {([
+                { href: '/services', label: '全部服務', icon: 'services' },
+                { href: '/dms?inbox=platform', label: '平台私訊', icon: 'people' },
+                { href: '/dms?inbox=school', label: '校內私訊', icon: 'people' },
+                { href: '/friends', label: '好友與邀約', icon: 'people' },
+                { href: '/explore', label: '探索', icon: 'search' },
+                { href: '/life', label: '校園生活', icon: 'map' },
+                { href: '/connect', label: '社群與交流', icon: 'people' },
+              ] satisfies PersonalService[]).map((service) => <PersonalServiceLink key={service.href} service={service} navigationSearch={campusSearch} />)}
+            </div>
+          </section>
           <section id="profile-preferences" className={styles.section} aria-labelledby="profile-preferences-title">
             <h2 id="profile-preferences-title" className={styles.sectionTitle}>偏好與權限</h2>
             <div className={styles.links}>

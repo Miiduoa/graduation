@@ -17,6 +17,8 @@ const assistantLinking: PathConfig<AssistantTabParamList> = {
   initialRouteName: 'AIChat',
   screens: {
     AIChat: 'assistant',
+    AssistantAwareness: 'assistant/awareness',
+    AssistantMemory: 'assistant/memory',
     校園: {
       initialRouteName: 'Explore',
       screens: {

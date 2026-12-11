@@ -1,0 +1,380 @@
+{
+  "synthetic": true,
+  "runtime_source_head": "f805a95f393a841f35b7764a3ac16c860cd3cc4e",
+  "verified_against_head": "13edb0b2c7367322d02f0c67089094f44214efde",
+  "source_hashes_unchanged": true,
+  "scenarios": 22,
+  "workflow_checks": 171,
+  "passed": true,
+  "reports": [
+    {
+      "name": "desktop-light",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "desktop-short",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "phone-light",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-dark",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-large-text",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-large-text-smooth-scroll-control",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "phone-reduced-motion",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "phone-app-reduced-motion",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and bus request shows map, bus and library guide links; explicit bus navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "phone-library-borrow",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (borrow) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-dark-library-renew",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (renew) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-large-text-library-return",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (return) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "phone-english-library-borrow",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (english-borrow) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-dark-english-library-renew",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (english-renew) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-large-text-english-library-return",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (english-return) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "phone-english-library-cancel",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (english-cancel) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "small-dark-library-cancel",
+      "status": "passed",
+      "checks": [
+        "Actual home composer is available before opening the assistant",
+        "Home handoff carries the draft without automatically asking or granting consent",
+        "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+        "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+        "Same-session verification hides private UI and restores the same confirmed conversation",
+        "Account and campus changes synchronously discard private conversation and drafts",
+        "Guest handoff asks the campus guide from public data and Escape closes without a model call",
+        "Mixed guest wayfinding and library request (cancel) shows expected campus guide links; explicit navigation preserves campus without a model request",
+        "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "coursework-desktop",
+      "status": "passed",
+      "checks": [
+        "Actual Today is already mounted with an unsent preview and native Web Locks",
+        "Home draft and explicit consent reach the actual chat; previews do not write records or tracking proofs",
+        "One explicit chat confirmation produces one verified record; a durable scoped proof precedes journal removal",
+        "The already mounted Today reads the same signed proof immediately and retires its unsent duplicate preview without reload",
+        "Minimizing exposes the actual Today tracking card with source-bound coursework and calendar links"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "coursework-phone-read-retry",
+      "status": "passed",
+      "checks": [
+        "Actual Today is already mounted with an unsent preview and native Web Locks",
+        "Home draft and explicit consent reach the actual chat; previews do not write records or tracking proofs",
+        "A failed tracking read retains the verified event and recovery journal without claiming completion or offering confirmation again",
+        "One explicit chat confirmation produces one verified record; a durable scoped proof precedes journal removal",
+        "The already mounted Today reads the same signed proof immediately and retires its unsent duplicate preview without reload",
+        "Chat recovery issues reconcile and followup reads only, with no second ask, plan or confirmation",
+        "Minimizing exposes the actual Today tracking card with source-bound coursework and calendar links",
+        "Today retry re-reads the original proof after failure while records, imports, proof and mutation counts remain unchanged"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "workspace-confirm-desktop",
+      "status": "passed",
+      "checks": [
+        "A real pending confirmation survives expansion without replay; actual pointer hit-test reaches it at 200% text",
+        "One explicit confirmation persists one verified synthetic event and scoped proof; returning home and reopening never writes twice"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "workspace-confirm-large-text",
+      "status": "passed",
+      "checks": [
+        "A real pending confirmation survives expansion without replay; actual pointer hit-test reaches it at 200% text",
+        "One explicit confirmation persists one verified synthetic event and scoped proof; returning home and reopening never writes twice"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "awareness-settings-desktop",
+      "status": "passed",
+      "checks": [
+        "The real composer saves an explicit memory and reads it back before cloud consent, using confirmed account receipts without any model request",
+        "Real account memory settings start collapsed and disabled; mounting performs snapshot reads only",
+        "CAS conflict preserves the draft and merges only changed fields; source scanning requires its own explicit click",
+        "Memory create/edit retain the same id; switching account/campus hides data and returning restores only that server scope",
+        "Clearing requires explicit confirmation, is scoped to the original account/campus, and makes no model or source-write request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    },
+    {
+      "name": "awareness-settings-phone",
+      "status": "passed",
+      "checks": [
+        "The real composer saves an explicit memory and reads it back before cloud consent, using confirmed account receipts without any model request",
+        "Real account memory settings start collapsed and disabled; mounting performs snapshot reads only",
+        "CAS conflict preserves the draft and merges only changed fields; source scanning requires its own explicit click",
+        "Memory create/edit retain the same id; switching account/campus hides data and returning restores only that server scope",
+        "Clearing requires explicit confirmation, is scoped to the original account/campus, and makes no model or source-write request"
+      ],
+      "pageErrors": [],
+      "externalRequests": [],
+      "unexpectedAssets": []
+    }
+  ]
+}

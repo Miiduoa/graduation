@@ -365,3 +365,20 @@
 :global(:root[data-reduced-motion='true']) :is(.service, .studentCard) {
   transition: none;
 }
+
+/* Approved M34 cards and name-only service rows. Account evidence stays live. */
+.layout { gap: 24px; }
+.accountStack, .sideStack { gap: 20px; }
+.sectionTitle { font-size: 17px; line-height: 26px; font-weight: 600; }
+.summary { padding: 16px; border-radius: 14px; background: var(--surface); border-color: var(--border); }
+.summary > p, .currentState { margin: 0; color: var(--text); font-size: 16px; line-height: 26px; }
+.identityText h3 { font-size: 20px; line-height: 30px; }
+.links { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.service { min-height: 60px; gap: 12px; margin: 0; padding: 12px 16px; font-size: 15px; line-height: 24px; }
+.serviceName { flex: 1; }
+.service::after { inset-inline: 16px; background: var(--border); }
+.service:last-child::after { display: none; }
+.statusList { padding: 0 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.statusRow:last-child { border-bottom: none; }
+.statusState { font-size: 15px; line-height: 24px; color: var(--text); }
+@media (max-width: 760px) { .layout { gap: 20px; } }

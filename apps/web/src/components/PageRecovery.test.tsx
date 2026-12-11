@@ -27,7 +27,7 @@ beforeEach(() => {
 
 it.each([
   ['/library/unavailable', '探索', '/explore'],
-  ['/classroom/course/missing', '課務', '/timetable'],
+  ['/classroom/course/missing', '課務', '/classroom'],
   ['/community/post/missing', '交流', '/connect'],
   ['/student-card/missing', '我的', '/profile'],
   ['/unknown', '今天', '/'],

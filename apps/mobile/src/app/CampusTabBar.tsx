@@ -11,6 +11,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useUnreadMessagingCount } from '../hooks/useUnreadMessagingCount';
 import { AppActionIcon } from '../ui/AppActionIcon';
+import { AssistantTabMark } from '../ui/AssistantTabMark';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
@@ -161,17 +162,21 @@ export function CampusTabBarView({
           navigation.navigate(route.name);
         }}
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-        style={styles.item}
+        style={({ pressed }) => [styles.item, {
+          borderRadius: theme.radius.lg,
+          backgroundColor: focused ? theme.colors.accentSoft
+            : pressed ? theme.colors.surfaceInteractive : 'transparent',
+        }]}
       >
         <View style={styles.content}>
           <View>
-            <AppActionIcon
+            {route.name === '助理' ? <AssistantTabMark active={focused} /> : <AppActionIcon
               name={config?.icon ?? 'ic_tab_today'}
               size={22}
               fallback="ionicon"
               active={focused}
               color={color}
-            />
+            />}
             {isMe ? (
               <UnreadBadge count={unreadMessages} reducedMotion={reducedMotion} />
             ) : null}
@@ -281,7 +286,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  item: { flex: 1, minHeight: 52 },
+  item: { flex: 1, minHeight: 56, marginVertical: 4 },
   content: { alignItems: 'center', gap: 2, paddingTop: 8, paddingBottom: 4, paddingHorizontal: 2 },
   indicator: {
     position: 'absolute',

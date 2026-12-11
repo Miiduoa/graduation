@@ -1,7 +1,8 @@
 import { parseAgentAwarenessIntent, agentMemoryCommandFromIntent,
   formatAgentAwarenessBriefing, formatAgentMemories } from '@campus/shared/src/agentAwarenessIntent';
 import { announceAgentAwarenessChange, readAgentAwareness, refreshAgentAwarenessSources,
-  updateAgentAwareness, type AgentAwarenessScope } from './agentAwarenessClient';
+  type AgentAwarenessScope } from './agentAwarenessClient';
+import { writeAgentAwarenessWithReadback } from './agentAwarenessWriteReadback';
 
 /** Explicit account-memory commands and evidence-only briefs do not require a model. */
 export async function answerAgentAwarenessQuestion(question: string, scope: AgentAwarenessScope, signal: AbortSignal): Promise<string | null> {
@@ -16,8 +17,15 @@ export async function answerAgentAwarenessQuestion(question: string, scope: Agen
   if (result.status === 'not_found') return '找不到全文相同的記憶。請說「你記得我什麼」，再指定要修改或刪除的完整內容。';
   if (result.status === 'ambiguous') return '有多筆內容相同的記憶，請到助理設定選擇要修改或刪除的那一筆。';
   if (result.status !== 'command') return null;
-  await updateAgentAwareness(scope, { schoolId: scope.schoolId, expectedRevision: snapshot.revision, command: result.command }, signal);
+  const outcome = await writeAgentAwarenessWithReadback(scope,
+    { schoolId: scope.schoolId, expectedRevision: snapshot.revision, command: result.command }, signal);
   signal.throwIfAborted();
+  if (outcome.status === 'unconfirmed') {
+    // A scoped read helps the user inspect the current contents; it cannot
+    // establish that this particular write committed, even if values match.
+    if (!outcome.latest) throw outcome.writeError;
+    return '這次記憶變更的結果尚未確認。\n\n重新讀取的帳號記憶：\n' + formatAgentMemories(outcome.latest);
+  }
   announceAgentAwarenessChange(scope);
   if (intent.kind === 'clear-memory') return '已清除這個帳號與校園的全部助理記憶。';
   if (intent.kind === 'forget') return '已從你的帳號記憶中刪除這筆內容。';

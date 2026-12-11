@@ -9,6 +9,7 @@ export const DORM_LEAVE_LABELS = {
   pending: '待核可',
   approved: '已核可',
   rejected: '不核可',
+  withdrawn: '已撤回',
 } as const;
 export type DormTicketStatus = keyof typeof DORM_TICKET_LABELS;
 export type DormLeaveStatus = keyof typeof DORM_LEAVE_LABELS;

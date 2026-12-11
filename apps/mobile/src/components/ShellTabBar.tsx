@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppActionIcon } from '../ui/AppActionIcon';
+import { AssistantTabMark } from '../ui/AssistantTabMark';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
@@ -30,6 +31,7 @@ export function ShellTabBar({
 }) {
   useThemeVersion();
   const insets = useSafeAreaInsets();
+  const reportHeight = useContext(BottomTabBarHeightCallbackContext);
 
   const visibleRoutes = state.routes.filter((route) => {
     const key = shellTabOf(route.name);
@@ -67,18 +69,20 @@ export function ShellTabBar({
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
         style={({ pressed }) => [
           tabStyles.item,
-          { backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent' },
+          { borderRadius: theme.radius.lg, backgroundColor: focused ? theme.colors.accentSoft
+            : pressed ? theme.colors.surfaceInteractive : 'transparent' },
         ]}
       >
         <View style={tabStyles.content}>
           <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
           <View>
-            <AppActionIcon
+            {shellKey === '助理' ? <AssistantTabMark active={focused} /> : <AppActionIcon
               name={iconName}
               size={21}
               fallback="ionicon"
+              active={focused}
               color={focused ? theme.colors.accent : theme.colors.textSecondary}
-            />
+            />}
             {showUnreadBadge ? (
               <View
                 accessibilityLabel={`未讀訊息 ${unreadMessages} 則`}
@@ -102,6 +106,7 @@ export function ShellTabBar({
             ) : null}
           </View>
           <Text
+            maxFontSizeMultiplier={1.3}
             style={{
               fontSize: 11,
               lineHeight: 15,
@@ -119,6 +124,8 @@ export function ShellTabBar({
 
   return (
     <View
+      accessibilityRole="tablist"
+      onLayout={(event) => reportHeight?.(event.nativeEvent.layout.height)}
       style={[
         tabStyles.bar,
         {
@@ -137,14 +144,10 @@ export function ShellTabBar({
 
 const tabStyles = StyleSheet.create({
   bar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  item: { flex: 1, minHeight: 56 },
+  item: { flex: 1, minHeight: 56, marginVertical: 4 },
   content: { alignItems: 'center', gap: 3, paddingBottom: 4, paddingHorizontal: 2 },
   indicator: { width: 20, height: 2, marginBottom: 4 },
 });

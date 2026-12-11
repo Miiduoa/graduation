@@ -22,7 +22,7 @@ import headerStyles from './AppHeader.module.css';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { LoginLink } from './LoginLink';
 import { currentReturnPath } from '@/lib/navigation';
-import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
+import { PRIMARY_DESTINATIONS, SECONDARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
@@ -30,6 +30,7 @@ import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { TodayCampusEntry } from './TodayCampusEntry';
+import { NuniDesignIcon } from './NuniDesignIcon';
 
 function closeNavigationPopovers(header: HTMLElement | null, except?: HTMLDetailsElement) {
   header
@@ -249,8 +250,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
       <header ref={header} className={headerStyles.header} data-campus-navigation="true">
         <Link href={href('/')} className={headerStyles.brand} aria-label="nuni">
           <span className={headerStyles.mark} aria-hidden>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/mark.svg" alt="" width={28} height={28} />
+            <NuniDesignIcon name="mark" />
           </span>
           <span className={headerStyles.wordmark}>nuni</span>
         </Link>
@@ -445,18 +445,29 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 title={
                   destination.id === 'study'
                     ? '課務：課表、課程與作業、成績'
-                    : destination.id === 'life'
-                      ? '探索：發現 nuni 的用法與校園服務'
-                      : undefined
+                    : undefined
                 }
               >
-                <CampusIcon name={destination.icon} size={17} />
+                <span className={headerStyles.destinationIcon}>
+                  <NuniDesignIcon name={destination.id === 'study' ? 'course' : destination.id === 'me' ? 'profile' : destination.id === 'assistant' ? 'social' : 'calendar'} />
+                </span>
                 <span className={headerStyles.navLabel}>{destination.label}</span>
                 <NavigationLinkFeedback label={destination.label} />
               </Link>
             ))}
           </nav>
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
+            {SECONDARY_DESTINATIONS.map((destination) => (
+              <Link
+                key={destination.id}
+                href={href(destination.href)}
+                aria-current={activeSection === destination.id ? 'page' : undefined}
+              >
+                <NuniDesignIcon name={destination.id === 'connect' ? 'social' : 'services'} />
+                <span>{destination.label}</span>
+                <NavigationLinkFeedback label={destination.label} />
+              </Link>
+            ))}
             <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
               <CampusIcon name="map" size={18} />
               <span>校園生活</span>
@@ -529,8 +540,7 @@ export function AppHeader(props: HeaderProps) {
         <header className={headerStyles.header} data-campus-navigation="true" aria-busy="true">
           <Link href="/" className={headerStyles.brand} aria-label="nuni">
             <span className={headerStyles.mark} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icons/mark.svg" alt="" width={28} height={28} />
+              <NuniDesignIcon name="mark" />
             </span>
             <span className={headerStyles.wordmark}>nuni</span>
           </Link>
