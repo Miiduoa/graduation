@@ -161,7 +161,7 @@ describe('Providence OSM building outlines', () => {
         { lat: lat + 0.00005, lon: lon - 0.00005 },
         { lat: lat - 0.00005, lon: lon - 0.00005 },
       ];
-      const parse = (tags: Record<string, string>) => parseProvidenceOsmFootprints({
+      const parse = (tags: object) => parseProvidenceOsmFootprints({
         elements: [way(id, outline, { building: 'yes', ...tags })],
       });
       for (const tags of [
