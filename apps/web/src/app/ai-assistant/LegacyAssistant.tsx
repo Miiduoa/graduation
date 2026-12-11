@@ -449,9 +449,9 @@ export function AssistantConversation({
         {messages.map((message, index) => (
           <article
             key={index}
+            aria-label={message.role === 'user' ? '你' : '校園助理'}
             className={message.role === 'user' ? styles.question : styles.answer}
           >
-            <p className={styles.author}>{message.role === 'user' ? '你' : '校園助理'}</p>
             {!message.publicCourse?.read && <p className={styles.content}>{visibleMessage(message)}</p>}
             {message.role === 'assistant' && (
               <>
@@ -495,15 +495,18 @@ export function AssistantConversation({
                   </p>
                 )}
                 {assistantSources(message.response.citations).length > 0 && (
-                  <ul className={styles.sources} aria-label="參考來源">
-                    {assistantSources(message.response.citations).map((source) => (
-                      <li key={source.url}>
-                        <AssistantReplyAnchor href={source.url} target="_blank" rel="noopener noreferrer">
-                          {source.label}
-                        </AssistantReplyAnchor>
-                      </li>
-                    ))}
-                  </ul>
+                  <details className={styles.sources}>
+                    <summary>參考來源</summary>
+                    <ul>
+                      {assistantSources(message.response.citations).map((source) => (
+                        <li key={source.url}>
+                          <AssistantReplyAnchor href={source.url} target="_blank" rel="noopener noreferrer">
+                            {source.label}
+                          </AssistantReplyAnchor>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
                 {index === messages.length - 1 &&
                   assistantSuggestions(message.response).length > 0 && (
