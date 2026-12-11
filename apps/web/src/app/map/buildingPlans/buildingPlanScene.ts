@@ -112,6 +112,10 @@ export function createBuildingPlanScene(
     if (frame !== null) window.cancelAnimationFrame(frame);
     frame = null;
   }
+  function hideRoomButton(button: HTMLButtonElement) {
+    if (host.isConnected && doc.activeElement === button) host.focus({ preventScroll: true });
+    button.hidden = true;
+  }
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -174,9 +178,12 @@ export function createBuildingPlanScene(
         const exposed = view.exploded || view.floorId !== null || room.floorId === topFloor.id;
         const x = (point.x * 0.5 + 0.5) * width;
         const y = (-point.y * 0.5 + 0.5) * height;
-        room.button.hidden = !room.group.visible || !exposed || point.z < -1 || point.z > 1 ||
-          x < 0 || x > width || y < 0 || y > height;
-        if (room.button.hidden) continue;
+        if (!room.group.visible || !exposed || point.z < -1 || point.z > 1 ||
+          x < 0 || x > width || y < 0 || y > height) {
+          hideRoomButton(room.button);
+          continue;
+        }
+        room.button.hidden = false;
         const w = Math.min(190, width - 16, room.button.offsetWidth || 150);
         const h = room.button.offsetHeight || 44;
         const box = { x: Math.max(8, Math.min(width - w - 8, x - w / 2)),
@@ -184,7 +191,7 @@ export function createBuildingPlanScene(
         const overlaps = occupied.some(other => box.x < other.x + other.w + 6 &&
           box.x + w + 6 > other.x && box.y < other.y + other.h + 6 && box.y + h + 6 > other.y);
         if (overlaps && !selected && doc.activeElement !== room.button) {
-          room.button.hidden = true;
+          hideRoomButton(room.button);
           continue;
         }
         occupied.push(box);
@@ -219,7 +226,11 @@ export function createBuildingPlanScene(
     if (disposed || !active || !renderer) return;
     const bounds = host.getBoundingClientRect();
     width = Math.floor(bounds.width); height = Math.floor(bounds.height);
-    if (width <= 0 || height <= 0) return;
+    if (width <= 0 || height <= 0) {
+      cancelFrame();
+      for (const room of rooms) hideRoomButton(room.button);
+      return;
+    }
     const ratio = Math.min(1.5, window.devicePixelRatio || 1, Math.sqrt(1_200_000 / (width * height)));
     renderer.setSize(Math.max(1, Math.floor(width * ratio)), Math.max(1, Math.floor(height * ratio)), false);
     camera.aspect = width / height;
@@ -305,6 +316,7 @@ export function createBuildingPlanScene(
     setActive(next) {
       if (disposed || active === next) return;
       active = next;
+      if (!active && host.isConnected && root.contains(doc.activeElement)) host.focus({ preventScroll: true });
       root.inert = !active;
       root.style.visibility = active ? 'visible' : 'hidden';
       if (active) resize(); else cancelFrame();

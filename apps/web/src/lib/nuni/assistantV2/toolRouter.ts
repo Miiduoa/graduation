@@ -114,6 +114,13 @@ const LABEL_OF_TOOL = new Map<string, ToolRouterLabel>(
 );
 
 const model = artifact as ToolRouterModel;
+
+/** Identity of the same artifact used by the default router inference. */
+export const TOOL_ROUTER_RUNTIME = Object.freeze({
+  routerModelId: model.modelId,
+  routerSchemaVersion: model.schemaVersion,
+  routerFeatureVersion: model.featureVersion,
+});
 const outside = new WeakMap<ToolRouterModel, RegExp | null>();
 
 /** Matches every code point outside a model's repertoire; null when the model does not state a usable one. */
