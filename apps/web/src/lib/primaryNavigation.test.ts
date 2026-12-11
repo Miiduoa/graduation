@@ -81,5 +81,9 @@ it('keeps home aliases in the section they redirect to', () => {
   expect(primaryNavigationSection('/today')).toBe('today');
   expect(primaryNavigationSection('/hub')).toBe('today');
   expect(primaryNavigationSection('/')).toBe('today');
-  expect(primaryNavigationSection('/life')).toBe('life');
+});
+
+it('keeps 校園生活 off the 探索 destination so only that rail link is current', () => {
+  expect(primaryNavigationSection('/life')).toBeNull();
+  expect(primaryNavigationSection('/explore')).toBe('life');
 });

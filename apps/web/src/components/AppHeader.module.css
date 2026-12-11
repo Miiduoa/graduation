@@ -100,7 +100,8 @@
     background-color var(--motion-fast) var(--ease-out);
 }
 
-.nav > a > svg {
+.nav > a > svg,
+.destinationIcon img {
   display: none;
   flex-shrink: 0;
   width: 22px;
@@ -656,7 +657,8 @@
     border-radius: var(--radius-sm);
   }
 
-  .nav > a > svg {
+  .nav > a > svg,
+  .destinationIcon img {
     display: block;
   }
 
@@ -882,7 +884,8 @@
     font-size: var(--font-body-size);
   }
 
-  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg {
+  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg,
+  :global([data-workspace-shell='true']) .navigationRail .destinationIcon img {
     display: block;
     width: 20px;
     height: 20px;

@@ -43,7 +43,7 @@ export function primaryNavigationSection(
   // Legacy home aliases redirect to /; keep their active destination consistent.
   if (['/', '/today', '/today-v2', '/hub'].includes(pathname)) return 'today';
   if (includesRoute(pathname, '/ai-assistant')) return 'assistant';
-  if (pathname === '/life' || includesRoute(pathname, '/explore')) return 'life';
+  if (includesRoute(pathname, '/explore')) return 'life';
   if (pathname === '/connect') return 'connect';
   if (
     includesRoute(pathname, '/orders') ||

@@ -27,7 +27,7 @@
 .title {
   margin: 0;
   color: var(--text);
-  font: 700 1.75rem / 1.4 var(--font-heading);
+  font: 700 var(--page-title-size) / 1.4 var(--font-heading);
   letter-spacing: 0;
 }
 

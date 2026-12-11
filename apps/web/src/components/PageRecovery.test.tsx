@@ -46,7 +46,7 @@ it.each([
 
 it.each([
   ['/explore', '今天', '/'],
-  ['/life', '探索', '/explore'],
+  ['/life', '今天', '/'],
 ])('retries only on request and keeps an alternative out of the failing route %s', (pathname, label, href) => {
   navigation.pathname = pathname;
   const retry = vi.fn();

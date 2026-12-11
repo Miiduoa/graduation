@@ -442,11 +442,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 key={destination.id}
                 href={href(destination.href)}
                 aria-current={activeSection === destination.id ? 'page' : undefined}
-                title={
-                  destination.id === 'study'
-                    ? '課務：課表、課程與作業、成績'
-                    : undefined
-                }
               >
                 <span className={headerStyles.destinationIcon}>
                   <NuniDesignIcon name={destination.id === 'study' ? 'course' : destination.id === 'me' ? 'profile' : destination.id === 'assistant' ? 'social' : 'calendar'} />
