@@ -500,6 +500,8 @@ test('a verified offline timetable result opens only its allowlisted local servi
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '今天課表');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(view.getByText('手機離線工具')).toBeTruthy();
+  expect(view.queryByText(/本機規則／已保存資料/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/本機規則／已保存資料/)).toBeTruthy();
   fireEvent.press(view.getByText('開啟我的課表'));
   expect(navigate).toHaveBeenCalledWith('學習', {
@@ -718,6 +720,7 @@ test('a user explicitly syncs authorized context before it reaches local inferen
       senseSnapshot: snapshot,
     }),
   );
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/先前主動同步的授權摘要/)).toBeTruthy();
   openCampusTools(view);
   fireEvent.press(view.getByText('清除本次校園摘要'));
@@ -789,6 +792,7 @@ test('one-tap daily brief senses authorized sources and synthesizes on the phone
     }),
   );
   expect(view.getByText('下一步：先核對資料庫作業')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '回覆來源' }));
   expect(view.getByText(/先前主動同步的授權摘要/)).toBeTruthy();
 });
 
