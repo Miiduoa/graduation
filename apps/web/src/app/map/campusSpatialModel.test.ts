@@ -96,6 +96,34 @@ describe('campus spatial coordinates', () => {
     expect(points[1].location).toBe(similar);
   });
 
+  it.each(['.', '..', 'a/b', '/a', 'a/', 'a//b'])(
+    'excludes invalid POI document ID %s without hiding or moving valid campus markers',
+    (id) => {
+      const valid = [place('a', 24, 120), place('b', 24.001, 120.001)];
+      const baseline = buildCampusSpatialModel(valid);
+      for (const malformed of [place(id, 24.0001, 120), place(id, 25, 121)]) {
+        expect(buildCampusSpatialModel([malformed, ...valid])).toEqual({
+          ...baseline, excludedCount: 1,
+        });
+      }
+      expect(buildCampusSpatialModel([place(id, 24, 120)])).toEqual({
+        points: [], extent: { width: 0, depth: 0 }, radius: 0,
+        excludedCount: 1, unavailableReason: 'no-locations',
+      });
+    },
+  );
+
+  it.each(['pu-library', 'A.101', 'room..1', 'a_b', '教室', 'a-b'])(
+    'retains valid document ID %s without rewriting it',
+    (id) => {
+      const record = place(id, 24, 120);
+      const result = buildCampusSpatialModel([record]);
+      expect(result.excludedCount).toBe(0);
+      expect(result.points[0].id).toBe(id);
+      expect(result.points[0].location).toBe(record);
+    },
+  );
+
   it('keeps malformed display fields out of the spatial scene without moving valid places', () => {
     const valid = [place('a', 24, 120), place('b', 24.001, 120.001)];
     const badFields = [
