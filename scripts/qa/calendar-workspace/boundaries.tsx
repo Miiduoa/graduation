@@ -193,6 +193,10 @@ export function useAuth() {
   const current = useFixture();
   return { user: tronClassMode ? null : { uid: current.uid }, loading: false, error: null };
 }
+export const useOptionalAuth = useAuth;
+export function schoolPreferenceKey(ownerKey: string | null) {
+  return `campus.browse-school.v1:${ownerKey === null ? 'guest' : `account:${encodeURIComponent(ownerKey)}`}`;
+}
 export function useNuniSession() {
   const current = useFixture();
   return {

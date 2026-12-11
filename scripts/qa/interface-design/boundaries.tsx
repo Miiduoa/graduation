@@ -137,6 +137,10 @@ export function useAuth() {
     },
   };
 }
+export const useOptionalAuth = useAuth;
+export function schoolPreferenceKey(ownerKey: string | null) {
+  return `campus.browse-school.v1:${ownerKey === null ? 'guest' : `account:${encodeURIComponent(ownerKey)}`}`;
+}
 
 /** Simulates identity revalidation at the provider boundary, never a UI handler. */
 export function setRecordFixtureIdentityLoading(identityLoading: boolean) {
