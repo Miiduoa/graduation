@@ -108,6 +108,8 @@ jobs:
           python3 deploy/nuni-api/tronclass-account-closure/prepare.py --verify-only
           python3 deploy/nuni-api/agent-awareness/prepare_test.py
           python3 deploy/nuni-api/agent-awareness/prepare.py --verify-only
+          python3 deploy/nuni-api/account-linking/prepare_test.py
+          python3 deploy/nuni-api/account-linking/prepare.py --verify-only
           python3 deploy/nuni-api/admin-operations/prepare.py --verify-only
           node --test deploy/nuni-web-legacy/source.test.mjs deploy/nuni-web-legacy/build.test.mjs deploy/nuni-api/security/source.test.mjs deploy/nuni-api/admin-operations/source.test.mjs
 
@@ -128,6 +130,8 @@ jobs:
           GOOGLE_LINK_TEST_DEPS: ${{ runner.temp }}/public-cafeteria-test/node_modules
         run: |
           node --test deploy/nuni-api/account-linking/google-link-service.test.mjs deploy/nuni-api/account-linking/google-link-routes.test.mjs
+          node --test deploy/nuni-api/account-linking/campus-login-assertion.test.mjs deploy/nuni-api/account-linking/campus-login-service.test.mjs deploy/nuni-api/account-linking/campus-login-routes.test.mjs deploy/nuni-api/account-linking/campus-login-host.test.mjs
+          node --test deploy/nuni-api/account-linking/apply-288-grants.test.mjs
           node --test deploy/nuni-api/account-linking/google-link-postgres.ci.mjs
 
       - name: Test personal imports and course access against PostgreSQL
