@@ -106,11 +106,16 @@ export function AssistantWorkspaceEntry({
     if (workspace.paused) return;
     // A visitor's question is answered right away from public campus data.
     // A signed-in draft is only carried into the assistant, never sent here.
-    if (workspace.guest && workspace.draft.trim()) {
+    const typed = workspace.draft.trim();
+    if (workspace.guest && typed) {
       queueGuideQuestion(workspace.draft);
       workspace.setDraft('');
     }
-    workspace.openWorkspace({ workContext: preferredWorkContext });
+    // A draft already written means the person came to type it, not to read what was noticed.
+    workspace.openWorkspace({
+      workContext: preferredWorkContext,
+      ...(!workspace.guest && typed ? { toType: true } : {}),
+    });
   };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
   useEffect(() => {

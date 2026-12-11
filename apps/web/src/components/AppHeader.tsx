@@ -29,6 +29,7 @@ import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { TodayCampusEntry } from './TodayCampusEntry';
 
@@ -52,6 +53,7 @@ type AssistantPanelState = {
 function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
   const t = useWebLanguage();
   const workspace = useOptionalAssistantWorkspace();
+  const noticedCount = useOptionalAgentPerception()?.badgeCount ?? 0;
   const pathname = usePathname();
   const params = useSearchParams();
   const hash = useLocationHash();
@@ -275,6 +277,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             aria-label={workspace?.open ? t('收合校園助理', 'Minimize Nuni') : t('開啟校園助理', 'Ask Nuni')}
             // ui-gate: allow-helper-copy — screen readers announce the reminder count on the single assistant trigger.
             aria-description={workspace?.attentionCount ? t(`${workspace.attentionCount} 件事需留意`, `${workspace.attentionCount} assistant reminders`) : undefined}
+            aria-describedby={noticedCount > 0 ? 'campus-assistant-noticed-count' : undefined}
             data-assistant-workspace-trigger={workspace ? true : undefined}
             aria-controls={
               workspace
@@ -297,8 +300,14 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             }}
           >
             <CampusIcon name="social" size={18} />
-            <span>{t('問 nuni', 'Ask Nuni')}</span>
+            <span>{workspace?.hasStarted ? t('接續任務', 'Continue') : t('問 nuni', 'Ask Nuni')}</span>
             {!!workspace?.attentionCount && <sup aria-hidden="true">{workspace.attentionCount}</sup>}
+            {noticedCount > 0 && (
+              <small id="campus-assistant-noticed-count" className={headerStyles.noticedCount}>
+                <b aria-hidden="true">{noticedCount > 9 ? '9+' : noticedCount}</b>
+                <i>助理注意到 {noticedCount} 件新的事</i>
+              </small>
+            )}
           </button>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
