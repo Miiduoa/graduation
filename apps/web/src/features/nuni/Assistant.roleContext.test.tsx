@@ -231,7 +231,7 @@ describe('Assistant role task interaction', () => {
       if (path.endsWith('/quizzes')) return { quizzes: [] };
       throw new Error('Unexpected read: ' + path);
     });
-    const fetcher = vi.fn(async () => json({ enabled: true, ready: false, planning: true, version: 2 }));
+    const fetcher = vi.fn(async (_url: string) => json({ enabled: true, ready: false, planning: true, version: 2 }));
     vi.stubGlobal('fetch', fetcher);
     await mountAssistant();
     await send('我有哪些未交作業？');
