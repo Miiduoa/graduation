@@ -7,6 +7,8 @@ const scraper = vi.hoisted(() => ({
   tcFetchHomeworkActivityStrict: vi.fn(),
   tcFetchCoursePageForAuthorization: vi.fn(),
   tcFetchStudentHomeworkSubmissionList: vi.fn(),
+  tcFetchMyHomeworkGroup: vi.fn(),
+  tcFetchGroupHomeworkSubmissionList: vi.fn(),
   tcFetchSelfScoreStrict: vi.fn(),
   tcFetchAnnounceScoreSettingsStrict: vi.fn(),
   tcFetchActivitiesRaw: vi.fn(),
@@ -68,6 +70,18 @@ describe('real read-only source cancellation bridge', () => {
     expect(await tronClassLmsReadonlySource.fetchStudentSubmissionList!(cookies, 202, 303, options)).toEqual({ ok: true, value: history });
     expect(scraper.tcFetchHomeworkActivityStrict).toHaveBeenCalledExactlyOnceWith(cookies, 202, options);
     expect(scraper.tcFetchStudentHomeworkSubmissionList).toHaveBeenCalledExactlyOnceWith(cookies, 202, 303, options);
+  });
+
+  it('forwards the same school session and bounded read options for both group reads', async () => {
+    const options = { signal: new AbortController().signal, timeoutMs: 1500 };
+    const membership = { group: { id: 702 } };
+    const versions = { list: [] };
+    scraper.tcFetchMyHomeworkGroup.mockResolvedValue(membership);
+    scraper.tcFetchGroupHomeworkSubmissionList.mockResolvedValue(versions);
+    await expect(tronClassLmsReadonlySource.fetchMyHomeworkGroup!(cookies, 701, options)).resolves.toEqual({ ok: true, value: membership });
+    await expect(tronClassLmsReadonlySource.fetchGroupSubmissionList!(cookies, 202, 702, options)).resolves.toEqual({ ok: true, value: versions });
+    expect(scraper.tcFetchMyHomeworkGroup).toHaveBeenCalledExactlyOnceWith(cookies, 701, options);
+    expect(scraper.tcFetchGroupHomeworkSubmissionList).toHaveBeenCalledExactlyOnceWith(cookies, 202, 702, options);
   });
 
   it('preserves the fixed course page response and cancellation budget for the enrollment reader', async () => {

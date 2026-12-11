@@ -1,0 +1,39 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ RUN  v4.1.12 /workspace/scratch/b15a20712ab1/graduation/apps/web
+
+(node:40) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:59) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:41) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:47) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:53) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:65) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:66) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:78) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/lib/server/tronClassAttendance.test.ts (61 tests) 159ms
+ ✓ src/lib/server/tronClassAttendanceTransport.test.ts (70 tests) 258ms
+ ✓ src/lib/assistantExperiences.test.ts (4 tests) 20ms
+ ✓ src/lib/server/tronClassAttendanceRoute.test.ts (18 tests) 78ms
+ ✓ src/lib/campusServices.test.ts (36 tests) 69ms
+ ✓ src/lib/nuni/assistantV2/serviceConnections.test.ts (10 tests) 232ms
+ ✓ src/lib/nuni/assistantV2/runnerServiceFallback.test.ts (23 tests) 331ms
+ ✓ src/components/ExploreExperiences.test.tsx (12 tests) 4076ms
+   ✓ opens a supported question as a draft while keeping the campus and direct service available  951ms
+   ✓ lists service categories before searching and waits for an input method to finish  527ms
+   ✓ keeps the category and role chips when a combination has no examples, and says so honestly  1234ms
+
+ Test Files  8 passed (8)
+      Tests  234 passed (234)
+   Start at  09:40:31
+   Duration  11.12s (transform 14.90s, setup 4.74s, import 19.69s, tests 5.22s, environment 8.58s)
+
+JSON report written to /tmp/nuni-closure-web.json

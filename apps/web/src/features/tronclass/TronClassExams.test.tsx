@@ -38,6 +38,7 @@ describe('TronClass exams tab', () => {
     const answer = within(rows[0]).getByRole('link', { name: /到 TronClass 作答/ });
     expect(answer.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
     expect(answer.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(answer.getAttribute('aria-label')).toBe('到 TronClass 作答，nuni 不會代為開始或送出測驗');
     expect(within(rows[1]).getByText('已作答 · TronClass 成績 87.5')).toBeTruthy();
     expect(screen.queryByText(/nuni 不會代為開始或送出測驗/)).toBeNull();
     expect(screen.queryByText(/這裡整理測驗時間/)).toBeNull();

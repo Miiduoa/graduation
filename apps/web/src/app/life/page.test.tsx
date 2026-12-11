@@ -315,7 +315,7 @@ it('無校園網址的載入路徑不發明預設學校', () => {
   });
   render(<LifePage />);
   for (const link of screen.getAllByRole('link'))
-    expect(link.getAttribute('href')).toMatch(/^\/[a-z-]+$/);
+    expect(link.getAttribute('href')).toMatch(/^\/[a-z-]+(?:\/[a-z-]+)*$/);
 });
 
 it('Suspense 備援沒有錯誤範圍的可互動連結', () => {

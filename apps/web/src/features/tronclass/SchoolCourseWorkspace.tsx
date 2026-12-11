@@ -1,18 +1,35 @@
 'use client';
 
-import Link from 'next/link';
-import { AppHeader } from '@/components/AppHeader';
-import { SiteShell } from '@/components/SiteShell';
-import type { SchoolCourseDestination } from '@/lib/schoolCourseRoutes';
-import { TronClassWorkspaceContent } from './TronClassWorkspace';
-import styles from './tronclass.module.css';
+import { useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { schoolCourseHref, type SchoolCourseDestination } from '@/lib/schoolCourseRoutes';
+import type { TronClassCourseTarget } from '@/lib/tronClassWorkspaceLink';
+import { TronClassWorkspace } from './TronClassWorkspace';
 
 export function SchoolCourseWorkspace({ destination }: { destination: SchoolCourseDestination }) {
-  return <SiteShell header={<AppHeader />}>
-    <Link className={styles.back} href="/classroom?campus=pu">我的課程</Link>
-    <TronClassWorkspaceContent
+  const router = useRouter();
+  const navigate = useCallback((target: TronClassCourseTarget | null, exitDirectory = false) => {
+    if (!target) {
+      // A permission or session recheck may retire the visible course while retaining
+      // same-owner drafts. Only an explicit directory action leaves the workspace.
+      if (exitDirectory) router.push('/classroom?campus=pu');
+      return;
+    }
+    router.replace(schoolCourseHref(target.courseId, {
+      tab: target.view === 'school'
+        ? (destination.tab === 'grades' ? 'grades' : 'activities')
+        : target.view ?? 'homework',
+      homeworkId: target.homeworkId,
+    }), { scroll: false });
+  }, [router]);
+  const view = destination.tab === 'homework' ? undefined
+    : destination.tab === 'activities' || destination.tab === 'grades' ? 'school' : destination.tab;
+  return (
+    <TronClassWorkspace
       key={`${destination.courseId}:${destination.tab}:${destination.homeworkId ?? ''}`}
-      destination={destination}
+      fixedDestination
+      onNavigate={navigate}
+      destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }}
     />
-  </SiteShell>;
+  );
 }

@@ -194,10 +194,13 @@ it('leads with the one account action, then guest shortcuts, and keeps school im
   expect(view.getAllByTestId('public-Map')).toHaveLength(1);
   expect(view.getAllByTestId('public-BusSchedule')).toHaveLength(1);
   expect(view.getAllByTestId('public-Library')).toHaveLength(1);
-  expect(view.getAllByTestId(/^public-/)).toHaveLength(12);
+  expect(view.getAllByTestId('public-appearance-settings')).toHaveLength(1);
+  expect(view.getAllByTestId(/^public-/).filter((entry) => entry.props.testID !== 'public-appearance-settings')).toHaveLength(12);
   expect(view.getByTestId('public-StudentCard').props.accessibilityLabel).toBe('數位學生證');
   expect(view.getByTestId('public-活動總覽').props.accessibilityLabel).toBe('校園活動');
   expect(safeNavigate).not.toHaveBeenCalled();
+  await fireEventAsync.press(view.getByTestId('public-appearance-settings'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'DeviceSettings');
 });
 
 it.each([false, true])('prioritizes the available course entry without moving manual import ahead of Google (LMS enabled: %s)', async (lmsEnabled) => {

@@ -241,3 +241,14 @@
   outline: 2px solid var(--focus-ring, var(--brand));
   outline-offset: 3px;
 }
+
+.panel:target,
+.section:target {
+  scroll-margin-block-start: 150px;
+}
+
+.panel:focus-visible,
+.section:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}

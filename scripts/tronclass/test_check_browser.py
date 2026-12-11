@@ -159,8 +159,8 @@ class ClassroomNavigationContract(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(get_by_role=navigation), selection_ready=selection_ready)
 
     async def test_loading_preserves_explicit_campus_and_ready_requires_the_full_school_context(self):
-        await self.check_navigation('/timetable?campus=pu', '/timetable?campus=pu', selection_ready=False)
-        await self.check_navigation('/timetable?schoolId=pu&campus=pu&school=PU',
+        await self.check_navigation('/classroom?campus=pu', '/timetable?campus=pu', selection_ready=False)
+        await self.check_navigation('/classroom?schoolId=pu&campus=pu&school=PU',
             '/timetable?schoolId=pu&campus=pu&school=PU', selection_ready=True)
         # Neither phase may silently accept the other phase's context.
         for ready in (False, True):
@@ -168,17 +168,17 @@ class ClassroomNavigationContract(unittest.IsolatedAsyncioTestCase):
             stale = 'campus=pu' if ready else 'schoolId=pu&campus=pu&school=PU'
             for changed in ('study', 'timetable'):
                 with self.subTest(ready=ready, changed=changed), self.assertRaises(AssertionError):
-                    await self.check_navigation('/timetable?' + (stale if changed == 'study' else expected),
+                    await self.check_navigation('/classroom?' + (stale if changed == 'study' else expected),
                         '/timetable?' + (stale if changed == 'timetable' else expected), selection_ready=ready)
 
     async def test_rejects_wrong_campus_paths_and_extra_context_in_both_phases(self):
         for ready in (False, True):
             search = 'schoolId=pu&campus=pu&school=PU' if ready else 'campus=pu'
-            for changed, path in [('study', '/timetable'), ('timetable', '/timetable')]:
+            for changed, path in [('study', '/classroom'), ('timetable', '/timetable')]:
                 for invalid in [path + '?' + search.replace('campus=pu', 'campus=nthu'),
                     '/other?' + search, path + '?' + search + '&token=private', path + '?' + search + '#other']:
                     with self.subTest(ready=ready, changed=changed, invalid=invalid), self.assertRaises(AssertionError):
-                        await self.check_navigation(invalid if changed == 'study' else '/timetable?' + search,
+                        await self.check_navigation(invalid if changed == 'study' else '/classroom?' + search,
                             invalid if changed == 'timetable' else '/timetable?' + search, selection_ready=ready)
 
 

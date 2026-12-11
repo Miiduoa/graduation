@@ -4,7 +4,7 @@ import { useId } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
+import { ALL_DESTINATIONS, PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { CampusIcon } from './CampusIcon';
 import { Button } from './ui/Button';
 import styles from './PageRecovery.module.css';
@@ -17,7 +17,7 @@ export function PageRecovery(props: Props) {
   const pathname = usePathname();
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params);
-  const section = PRIMARY_DESTINATIONS.find(
+  const section = ALL_DESTINATIONS.find(
     (item) => item.id === primaryNavigationSection(pathname),
   );
   // Retrying a broken section root should remain an explicit action. Its

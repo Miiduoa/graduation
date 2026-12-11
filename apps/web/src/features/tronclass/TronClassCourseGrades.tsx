@@ -13,11 +13,11 @@ type GradeClient = Pick<TronClassClient, 'courseGrades'>;
 type ReadScope = {
   client: GradeClient;
   courseId: number;
+  coursePeriod?: 'ended';
   revision: string;
   refreshKey: number;
   attempt: number;
   allowed: boolean;
-  coursePeriod?: 'ended';
 };
 type ReadState = { scope: ReadScope } &
   ({ phase: 'ready'; value: TronClassCourseGradesResult } | { phase: 'error'; message: string });
@@ -31,9 +31,9 @@ function gradeLabel(value: TronClassCourseGradesResult['totalScore']) {
 export function TronClassCourseGrades({ client, courseId, revision, courseRole, coursePeriod, onConnectionChanged, refreshKey = 0 }: {
   client: GradeClient;
   courseId: number;
+  coursePeriod?: 'ended';
   revision: string;
   courseRole?: TronClassCourseRole;
-  coursePeriod?: 'ended';
   onConnectionChanged: (reason?: unknown) => void;
   refreshKey?: number;
 }) {
@@ -43,13 +43,13 @@ export function TronClassCourseGrades({ client, courseId, revision, courseRole, 
   const connectionChanged = useRef(onConnectionChanged);
   useLayoutEffect(() => { connectionChanged.current = onConnectionChanged; }, [onConnectionChanged]);
   const allowed = courseRole === 'student' && Number.isSafeInteger(courseId) && courseId > 0 && /^[a-f0-9]{32}$/.test(revision);
-  const scope = useMemo(() => ({ client, courseId, revision, refreshKey, attempt, allowed, coursePeriod }),
-    [client, courseId, revision, refreshKey, attempt, allowed, coursePeriod]);
+  const scope = useMemo(() => ({ client, courseId, revision, coursePeriod, refreshKey, attempt, allowed }),
+    [client, courseId, revision, coursePeriod, refreshKey, attempt, allowed]);
   const currentRead = allowed && read?.scope === scope ? read : null;
   useEffect(() => {
     if (!scope.allowed) return;
     const controller = new AbortController();
-    void scope.client.courseGrades({ courseId: scope.courseId, revision: scope.revision, coursePeriod: scope.coursePeriod }, controller.signal).then(value => {
+    void scope.client.courseGrades({ courseId: scope.courseId, revision: scope.revision, ...(scope.coursePeriod ? { coursePeriod: scope.coursePeriod } : {}) }, controller.signal).then(value => {
       if (!controller.signal.aborted) setRead({ scope, phase: 'ready', value });
     }).catch((reason: unknown) => {
       if (controller.signal.aborted) return;

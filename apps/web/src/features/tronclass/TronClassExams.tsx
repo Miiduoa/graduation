@@ -33,9 +33,9 @@ export function TronClassExams({ client, revision, courseId, courseRole, courseP
   client: TronClassClient;
   revision: string;
   courseId: number;
+  coursePeriod?: 'ended';
   /** Display only: the server decides whether personal results are returned. */
   courseRole?: TronClassCourseRole;
-  coursePeriod?: 'ended';
   query: string;
   onConnectionChanged: (reason?: unknown) => void;
 }) {
@@ -116,16 +116,16 @@ export function TronClassExams({ client, revision, courseId, courseRole, courseP
   }, [load]);
 
   // An older directory without a role keeps the answer link; a confirmed non-student only views.
-  const canAnswer = !courseRole || courseRole === 'student';
-  const canShowPersonalResults = canAnswer;
+  const canShowPersonalResults = !courseRole || courseRole === 'student';
+  const canAnswer = !coursePeriod && canShowPersonalResults;
   const needle = query.trim().toLocaleLowerCase();
   const exams = (value?.exams ?? [])
     .filter((item) => item.title.toLocaleLowerCase().includes(needle))
     .sort(compareTronClassExams);
 
   return (
-    <div className={styles.panel}>
-      <div className={styles.heading}>
+    <div className={styles.exams}>
+      <div className={styles.examsHeader}>
         <button className={styles.textButton} disabled={loading} onClick={() => void load()}>重新讀取測驗</button>
       </div>
       {courseRole && courseRole !== 'student' && <p className={styles.notice} role="status">
@@ -138,7 +138,7 @@ export function TronClassExams({ client, revision, courseId, courseRole, courseP
       </p>}
       {value && <>
         <div aria-live="polite" className={styles.resultCount}>
-          {needle ? `${exams.length} 筆符合搜尋條件 · ` : ''}讀取於 {tronClassTime(value.fetchedAt)}
+          {exams.length} 筆{needle ? '符合搜尋條件' : ''} · 讀取於 {tronClassTime(value.fetchedAt)}
         </div>
         {canShowPersonalResults && value.partial && <p className={styles.notice} role="status">部分成績這次沒有讀到，請重新讀取或到 TronClass 查看。</p>}
         {exams.length === 0 && !loading && <p className={styles.empty}>
@@ -146,7 +146,7 @@ export function TronClassExams({ client, revision, courseId, courseRole, courseP
         </p>}
         <ul className={styles.list} aria-label="測驗清單">
           {exams.map((item) => {
-            const answerOnSchool = !coursePeriod && canAnswer && item.window === 'open' && item.attempted !== true;
+            const answerOnSchool = canAnswer && item.window === 'open' && item.attempted !== true;
             return (
               <li className={styles.homeworkRow} key={item.id}>
                 <div className={styles.itemContent}>
@@ -154,13 +154,30 @@ export function TronClassExams({ client, revision, courseId, courseRole, courseP
                   <h3>{item.title}</h3>
                   <p className={styles.muted}>{period(item)}</p>
                   {canShowPersonalResults && <p className={styles.muted}>{tronClassExamResultLabel(item)}</p>}
+                  {canShowPersonalResults && item.attempted === true && item.receipts !== undefined && (
+                    item.receipts?.length ? <details className={styles.examReceipts}>
+                      <summary>校方交卷紀錄（{item.receipts.length} 筆）</summary>
+                      <ul>{item.receipts.map(receipt => <li key={receipt.id}>
+                        <time dateTime={receipt.submittedAt}>{tronClassTime(receipt.submittedAt)}</time>
+                        <span>{receipt.method === 'time-limit' ? '時間到自動交卷' : '校方已確認交卷'}</span>
+                        <span>編號 {receipt.id}</span>
+                      </li>)}</ul>
+                    </details> : <p className={styles.muted}>{item.receipts === null ? '交卷回條尚未核對' : '尚無已確認交卷回條'}</p>
+                  )}
                 </div>
                 <div className={styles.rowActions}>
                   <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>
                   {schoolLinksDisabled ? (
                     <span className={styles.muted}>待重新讀取</span>
                   ) : (
-                    <SourceLink href={item.href}>
+                    <SourceLink
+                      href={item.href}
+                      label={
+                        answerOnSchool
+                          ? '到 TronClass 作答，nuni 不會代為開始或送出測驗'
+                          : undefined
+                      }
+                    >
                       {answerOnSchool ? '到 TronClass 作答' : '在 TronClass 查看'}
                     </SourceLink>
                   )}

@@ -147,6 +147,8 @@ describe('authorized material download', () => {
   it.each([
     { ...material, course_id: 999 },
     { ...material, type: 'homework' },
+    { ...material, type: 'forum' },
+    { ...material, type: ' DISCUSSION ' },
     { ...material, hidden: true },
     { ...material, is_hidden: true },
     { ...material, is_hidden: 1 },

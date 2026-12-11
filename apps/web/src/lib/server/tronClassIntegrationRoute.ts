@@ -5,10 +5,13 @@ import { boundedBytes, boundedJson } from '../nuni/server';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createTronClassBindingService } from './tronClassBinding';
 import { createTronClassCourseGradesReader, createTronClassCourseIndexReader, createTronClassExamReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import { preparationForHistoryClient } from './tronClassSubmissionHistory';
 import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
 import { createUidRateLimiter } from './uidRateLimit';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
+
+import type { createTronClassAttendanceService } from './tronClassAttendance';
 
 type Bindings = ReturnType<typeof createTronClassBindingService>;
 type Submissions = TronClassPublicSubmissionService;
@@ -21,6 +24,7 @@ export type TronClassRouteDependencies = {
   courses?: ReturnType<typeof createTronClassCourseIndexReader>;
   exams?: ReturnType<typeof createTronClassExamReader>;
   submissions?: () => Promise<Submissions>;
+  attendance?: ReturnType<typeof createTronClassAttendanceService>;
   rateLimit?: (ownerKey: string) => void;
 };
 
@@ -38,7 +42,9 @@ const examReadLimiter = createUidRateLimiter({ requestsPerMinute: 15 });
 const courseIndexLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
 // One exam list plus a bounded number of own-score reads per request.
 const examLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
+const attendanceLimiter = createUidRateLimiter({ requestsPerMinute: 12 });
 const ERROR_MESSAGES: Record<string, string> = {
+  TRONCLASS_COURSE_WRITE_NOT_RELEASED: '這門課目前尚未開放站內繳交，請到玩課雲繳交。',
   SIGN_IN_REQUIRED: '請先登入 nuni，再連接你的 TronClass 帳號。',
   SESSION_CHANGED: '登入帳號已變更，請重新開啟此頁。',
   ORIGIN_REJECTED: '請從 nuni 頁面重新操作。',
@@ -73,6 +79,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   TRONCLASS_OPERATION_CONFLICT: '這筆操作內容已變更，請重新核對送出狀態。',
   BODY_TOO_LARGE: '檔案超過目前的大小上限，請改選較小的檔案。',
   CONFIGURATION_REQUIRED: 'TronClass 連線服務尚未完成設定。',
+  TRONCLASS_ATTENDANCE_NOT_FOUND: '找不到這次點名，請重新整理。',
+  TRONCLASS_ATTENDANCE_BLOCKED: '這次點名目前無法簽到，請重新讀取點名狀態。',
+  TRONCLASS_ATTENDANCE_IN_PROGRESS: '簽到正在處理，請先查詢點名結果。',
+  TRONCLASS_ATTENDANCE_REJECTED: '校方未接受這次簽到，請確認點名碼與點名時間。',
+  TRONCLASS_ATTENDANCE_INVALID_SOURCE: '點名資料不完整，請重新整理。',
+  TRONCLASS_ATTENDANCE_UNAVAILABLE: '暫時無法確認校方點名狀態，請稍後重新查詢。',
 };
 
 function response(status: number, value: unknown): Response {
@@ -190,6 +202,32 @@ export async function handleTronClassIntegration(
       }
       const input = inputRecord(await boundedJson(request, 96 * 1024));
       switch (input.action) {
+        case 'attendance':
+        case 'attendance-check-in': {
+          const writing = input.action === 'attendance-check-in';
+          only(input, writing ? ['action', 'courseId', 'revision', 'rollcallId', 'method', 'numberCode', 'confirmed']
+            : ['action', 'courseId', 'revision']);
+          const scope = { courseId: id(input.courseId), revision: revision(input.revision) };
+          if (!/^[a-f0-9]{32}$/.test(scope.revision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+          if (writing && (input.confirmed !== true || typeof input.method !== 'string' ||
+            !['number', 'self_registration'].includes(input.method) || (input.method === 'number'
+              ? typeof input.numberCode !== 'string' || !/^\d{4}$/.test(input.numberCode)
+              : input.numberCode !== undefined))) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+          const rollcallId = writing ? id(input.rollcallId) : undefined;
+          if (!dependencies.rateLimit) attendanceLimiter.check(actor.ownerKey);
+          const attendance = dependencies.attendance ?? (await import('./tronClassAttendance')).createTronClassAttendanceService({
+            bindings,
+            assertActor: async () => {
+              const current = await authenticate(request);
+              if (current.ownerKey !== actor.ownerKey || current.provider !== actor.provider) throw new NuniError(409, 'SESSION_CHANGED');
+            },
+          });
+          result = writing ? await attendance.checkIn(actor.ownerKey, { ...scope, rollcallId: rollcallId!,
+            method: input.method as 'number' | 'self_registration',
+            ...(input.method === 'number' ? { numberCode: input.numberCode as string } : {}), confirmed: true }, request.signal)
+            : await attendance.read(actor.ownerKey, scope, request.signal);
+          break;
+        }
         case 'status':
           only(input, ['action']);
           result = await bindings.getStatus(actor.ownerKey);
@@ -251,9 +289,9 @@ export async function handleTronClassIntegration(
         }
         case 'prepare':
           only(input, ['action', 'courseId', 'homeworkId', 'revision']);
-          result = await (await getSubmissions()).prepare(actor.ownerKey, {
+          result = preparationForHistoryClient(request, await (await getSubmissions()).prepare(actor.ownerKey, {
             courseId: id(input.courseId), homeworkId: id(input.homeworkId), revision: revision(input.revision),
-          }, request.signal);
+          }, request.signal));
           break;
         case 'submit':
           only(input, ['action', 'courseId', 'homeworkId', 'revision', 'operationId', 'content', 'attachments', 'confirmed']);
@@ -266,6 +304,13 @@ export async function handleTronClassIntegration(
             attachments: input.attachments.map(operationId), confirmed: true,
           }, request.signal);
           break;
+        case 'recover-operation': {
+          only(input, ['action', 'revision', 'courseId', 'homeworkId', 'hint']);
+          const scope = { revision: revision(input.revision), courseId: id(input.courseId), homeworkId: id(input.homeworkId) };
+          const found = await (await getSubmissions()).recoverOperationId(actor.ownerKey, { ...scope, ...(input.hint === undefined ? {} : { hint: operationId(input.hint) }) });
+          result = { source: 'tronclass', schoolId: 'pu', ...scope, operationId: found };
+          break;
+        }
         case 'reconcile':
           only(input, ['action', 'operationId', 'revision']);
           result = await (await getSubmissions()).reconcile(actor.ownerKey, {

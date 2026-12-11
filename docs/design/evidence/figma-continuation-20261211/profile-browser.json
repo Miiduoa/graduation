@@ -1,0 +1,305 @@
+{
+  "synthetic": true,
+  "scope": "Isolated actual profile UI. Destination receipts verify URL continuity only. No production or native-device validation.",
+  "summaryOf": "artifacts/profile-design/validation.json",
+  "scenarios": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 1000,
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified",
+        "personal details remain accessible by keyboard",
+        "service URLs preserve school context and memory hash; local navigation returns"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 1440,
+        "document": 1440,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "phone",
+      "width": 390,
+      "height": 844,
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified",
+        "personal details remain accessible by keyboard",
+        "service URLs preserve school context and memory hash; local navigation returns"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 390,
+        "document": 390,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "compact-dark",
+      "width": 320,
+      "height": 740,
+      "theme": "dark",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 320,
+        "document": 320,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "large-text",
+      "width": 320,
+      "height": 740,
+      "text": "200",
+      "motion": "reduce",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified",
+        "personal details remain accessible by keyboard"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 320,
+        "document": 320,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 72,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "guest",
+      "width": 390,
+      "height": 844,
+      "role": "guest",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 390,
+        "document": 390,
+        "checkedServiceRows": 20,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "platform",
+      "width": 390,
+      "height": 844,
+      "role": "platform",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 390,
+        "document": 390,
+        "checkedServiceRows": 24,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "loading",
+      "width": 320,
+      "height": 740,
+      "profileState": "loading",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 320,
+        "document": 320,
+        "checkedServiceRows": 20,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "empty",
+      "width": 390,
+      "height": 844,
+      "profileState": "empty",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 390,
+        "document": 390,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "profile-error",
+      "width": 320,
+      "height": 740,
+      "profileState": "profile-error",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 320,
+        "document": 320,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "identity-error",
+      "width": 320,
+      "height": 740,
+      "profileState": "identity-error",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 320,
+        "document": 320,
+        "checkedServiceRows": 24,
+        "minimumServiceRowHeight": 48,
+        "allVisibleImagesLoaded": true
+      }
+    },
+    {
+      "name": "long-name",
+      "width": 320,
+      "height": 740,
+      "text": "200",
+      "profileState": "long-name",
+      "passed": true,
+      "checks": [
+        "real profile sections render",
+        "identity/loading/error/empty boundary matches fixture state",
+        "no horizontal overflow; rows >=44px; local SVGs and rendered slots verified"
+      ],
+      "pageErrors": [],
+      "blockedRequests": [],
+      "geometry": {
+        "viewport": 320,
+        "document": 320,
+        "checkedServiceRows": 26,
+        "minimumServiceRowHeight": 72,
+        "allVisibleImagesLoaded": true
+      }
+    }
+  ],
+  "assets": {
+    "design/services/profile.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/profile/arrow.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/services.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/profile/social.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/people.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/search.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/map.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/timetable.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/calendar.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    },
+    "design/services/library.svg": {
+      "sourceWidth": "24",
+      "sourceHeight": "24",
+      "renderedWidth": 24,
+      "renderedHeight": 24
+    }
+  }
+}

@@ -9,6 +9,9 @@ import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
 import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
 import { createNativeAgentAwarenessClient, nativeAgentAwarenessError, type NativeAgentAwarenessClient } from '../services/agentAwareness';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+
+type AgentAwarenessSection = 'all' | 'awareness' | 'memory';
 
 function mergeEdits(before: AgentAwarenessPreferences, draft: AgentAwarenessPreferences, remote: AgentAwarenessPreferences) {
   const result: AgentAwarenessPreferences = { ...remote, sources: { ...remote.sources }, quietHours: { ...remote.quietHours } };
@@ -22,14 +25,18 @@ function mergeEdits(before: AgentAwarenessPreferences, draft: AgentAwarenessPref
 }
 
 /** Platform-only settings. School-account notification preferences remain in their existing screen. */
-export function AgentAwarenessSettings() {
+export function AgentAwarenessSettings({ initiallyOpen = false, section = 'all' }: {
+  initiallyOpen?: boolean;
+  section?: AgentAwarenessSection;
+} = {}) {
+  useThemeVersion();
   const platform = useOptionalNuniSession();
   const { school, selection, selectionReady } = useSchool();
   const schoolId = selectionReady === false ? '' : selection ? selection.schoolId ?? '' : school.id;
   const session = platform?.loading || platform?.pendingLogout || platform?.error ? null : platform?.session;
   const accountId = session?.platformAccountId, context = session?.context;
   const bffRequest = platform?.bffRequest;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const key = JSON.stringify([session?.platformAccountId, session?.context, schoolId]);
   const identity = useRef({ key });
   if (identity.current.key !== key) identity.current = { key };
@@ -41,14 +48,18 @@ export function AgentAwarenessSettings() {
       !latest.current?.error && !!latest.current?.isSessionCurrent(accountId, context),
   }) : null, [scope, accountId, context, schoolId, bffRequest]);
   return <View style={{ gap: 12 }}>
-    <AIButton label={open ? '收合持續留意與記憶' : '持續留意與跨裝置記憶'} variant="ghost" onPress={() => setOpen(value => !value)} />
-    {open ? client ? <AgentAwarenessEditor key={key} client={client} /> : <AICard title="登入與校園">
+    {!initiallyOpen ? <AIButton label={open ? '收合持續留意與記憶' : '持續留意與跨裝置記憶'} variant="ghost" onPress={() => setOpen(value => !value)} /> : null}
+    {open ? client ? <AgentAwarenessEditor key={key} client={client} section={section} /> : <AICard title="登入與校園">
       <Text style={{ color: aiTokens.muted }}>請先登入 nuni 平台帳號並選擇校園，再查看助理記憶與提醒設定。</Text>
     </AICard> : null}
   </View>;
 }
 
-export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessClient }) {
+export function AgentAwarenessEditor({ client, section = 'all' }: {
+  client: NativeAgentAwarenessClient;
+  section?: AgentAwarenessSection;
+}) {
+  useThemeVersion();
   const [snapshot, setSnapshot] = useState<AgentAwarenessSnapshot | null>(null);
   const [draft, setDraft] = useState<AgentAwarenessPreferences | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,9 +149,8 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
   </View>;
   const dirty = !!draft && !!snapshot && JSON.stringify(draft) !== JSON.stringify(snapshot.preferences);
   return <View style={{ gap: 12 }}>
-    <AICard title="持續留意與記憶">
+    <AICard title={section === 'all' ? '持續留意與記憶' : section === 'memory' ? '記憶' : '持續留意'}>
       <View style={{ gap: 10 }}>
-        <Text style={{ color: aiTokens.muted }}>同一個 nuni 帳號與校園共用這些設定、記憶與觀察紀錄。</Text>
         <AIButton label={busy ? '正在處理…' : '重新讀取助理資料'} variant="ghost" disabled={busy} onPress={() => void load()} />
         {error ? <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{error}</Text> : null}
         {message ? <Text style={{ color: aiTokens.ai }}>{message}</Text> : null}
@@ -148,6 +158,7 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
       </View>
     </AICard>
     {snapshot && draft ? <>
+      {section !== 'memory' ? <>
       <AICard title="來源與提醒時機">
         <View style={{ gap: 8 }}>
           {toggle('開啟持續留意', draft.enabled, value => change({ ...draft, enabled: value }))}
@@ -180,9 +191,10 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
         </View>
       </AICard>
       <AICard title="最新近況"><Text style={{ color: aiTokens.text, lineHeight: 23 }}>{formatAgentAwarenessBriefing(snapshot, clock)}</Text></AICard>
+      </> : null}
+      {section !== 'awareness' ? (
       <AICard title="你明確保存的記憶">
         <View style={{ gap: 10 }}>
-          <Text style={{ color: aiTokens.muted }}>只保存你指定的偏好、目標或筆記。來源內容不會自動變成你的記憶。</Text>
           {snapshot.memories.length ? snapshot.memories.map(memory => <View key={memory.id} style={{ gap: 6 }}>
             <Text style={{ color: aiTokens.text }}>{({ preference: '偏好', goal: '目標', note: '筆記' })[memory.kind]}：{memory.text}</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -209,6 +221,7 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
           </View> : null}
         </View>
       </AICard>
+      ) : null}
     </> : null}
   </View>;
 }

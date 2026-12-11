@@ -333,7 +333,8 @@ export default function LearnAiFirstScreen({
   const { fontScale } = useWindowDimensions();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
-  const hasWorkspace = isProvidenceSchoolId(schoolId) && isTronClassDataFetchEnabled('student-workspace');
+  const workspaceEnabled = isTronClassDataFetchEnabled('student-workspace');
+  const hasWorkspace = isProvidenceSchoolId(schoolId) && workspaceEnabled;
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role, courseScope]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -804,7 +805,7 @@ export default function LearnAiFirstScreen({
           其他入口
         </Text>
         <View style={s.list}>
-          {hasWorkspace && (
+          {workspaceEnabled && (
             <LearnRow
               first
               title="靜宜玩課雲課程與作業"
@@ -813,7 +814,7 @@ export default function LearnAiFirstScreen({
             />
           )}
           <LearnRow
-            first={!hasWorkspace}
+            first={!workspaceEnabled}
             title="匯入我的資料"
             onPress={() => safeNavigate(navigation, 'PersonalImport')}
             styles={s}

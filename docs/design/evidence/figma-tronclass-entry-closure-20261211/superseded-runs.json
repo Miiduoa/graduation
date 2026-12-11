@@ -1,0 +1,320 @@
+{
+  "observedAtUTC": "2026-12-11T09:24:57Z",
+  "purpose": "Read-only evidence for coordinator review of two superseded PR #1142 workflow runs; no cancellation performed.",
+  "currentHead": "725822acd6561af49524efbfcb7e24c0af0aada6",
+  "currentBase": "9e2d9c65afbdc3585c49f40a2eb097c937ae9ff9",
+  "replacementRuns": [
+    {
+      "runId": 48752250193,
+      "name": "CI",
+      "status": "pending",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/48752250193"
+    },
+    {
+      "runId": 48752250189,
+      "name": "E2E Tests (Maestro)",
+      "status": "pending",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/48752250189"
+    }
+  ],
+  "candidates": [
+    {
+      "runId": 48737744855,
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855",
+      "event": "pull_request",
+      "headSha": "3293aa9ff020e30903ebf5050a9308307a9a0310",
+      "headBranch": "feat/figma-product-redesign-20261211",
+      "status": "queued",
+      "conclusion": null,
+      "attempt": 1,
+      "repositoryId": 1190179363,
+      "headRepositoryId": 1190179363,
+      "currentPr": [
+        {
+          "number": 1142,
+          "headSha": "725822acd6561af49524efbfcb7e24c0af0aada6",
+          "baseSha": "9e2d9c65afbdc3585c49f40a2eb097c937ae9ff9",
+          "baseRef": "main"
+        }
+      ],
+      "jobs": [
+        {
+          "id": 149823091222,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091222",
+          "name": "Firestore Rules Tests",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174692,
+          "runnerName": "GitHub Actions 1000174692",
+          "startedAt": "2026-12-11T07:38:49Z",
+          "completedAt": "2026-12-11T07:42:44Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149823091488,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091488",
+          "name": "Security Gates",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174687,
+          "runnerName": "GitHub Actions 1000174687",
+          "startedAt": "2026-12-11T07:38:44Z",
+          "completedAt": "2026-12-11T07:43:12Z",
+          "stepsSummary": [
+            {
+              "name": "Upload audit artifact",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        {
+          "id": 149823091582,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091582",
+          "name": "Assistant Integration Tests",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174696,
+          "runnerName": "GitHub Actions 1000174696",
+          "startedAt": "2026-12-11T07:38:55Z",
+          "completedAt": "2026-12-11T07:39:40Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149823091608,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091608",
+          "name": "Web Tests",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174703,
+          "runnerName": "GitHub Actions 1000174703",
+          "startedAt": "2026-12-11T07:39:14Z",
+          "completedAt": "2026-12-11T07:58:54Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149823091649,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091649",
+          "name": "Functions Tests",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174710,
+          "runnerName": "GitHub Actions 1000174710",
+          "startedAt": "2026-12-11T07:41:50Z",
+          "completedAt": "2026-12-11T07:43:07Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149823091659,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091659",
+          "name": "Lint & Type Check",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174693,
+          "runnerName": "GitHub Actions 1000174693",
+          "startedAt": "2026-12-11T07:38:49Z",
+          "completedAt": "2026-12-11T07:44:24Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149823091702,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149823091702",
+          "name": "Mobile Tests",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174699,
+          "runnerName": "GitHub Actions 1000174699",
+          "startedAt": "2026-12-11T07:39:01Z",
+          "completedAt": "2026-12-11T07:54:16Z",
+          "stepsSummary": [
+            {
+              "name": "Upload Jest test results",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        {
+          "id": 149825691162,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149825691162",
+          "name": "Build Web",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174738,
+          "runnerName": "GitHub Actions 1000174738",
+          "startedAt": "2026-12-11T07:46:01Z",
+          "completedAt": "2026-12-11T07:51:40Z",
+          "stepsSummary": [
+            {
+              "name": "Upload build artifacts",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        {
+          "id": 149830154163,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149830154163",
+          "name": "Build Mobile",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runnerId": 0,
+          "runnerName": "",
+          "startedAt": "2026-12-11T07:54:17Z",
+          "completedAt": "2026-12-11T08:19:29Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149842279737,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149842279737",
+          "name": "CI Summary",
+          "status": "queued",
+          "conclusion": null,
+          "runnerId": 0,
+          "runnerName": "",
+          "startedAt": "2026-12-11T08:19:30Z",
+          "completedAt": null,
+          "stepsSummary": []
+        },
+        {
+          "id": 149842282364,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744855/job/149842282364",
+          "name": "Deploy Firebase backend",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runnerId": null,
+          "runnerName": null,
+          "startedAt": "2026-12-11T08:19:30Z",
+          "completedAt": "2026-12-11T08:19:29Z",
+          "stepsSummary": []
+        }
+      ]
+    },
+    {
+      "runId": 48737744843,
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744843",
+      "event": "pull_request",
+      "headSha": "3293aa9ff020e30903ebf5050a9308307a9a0310",
+      "headBranch": "feat/figma-product-redesign-20261211",
+      "status": "queued",
+      "conclusion": null,
+      "attempt": 1,
+      "repositoryId": 1190179363,
+      "headRepositoryId": 1190179363,
+      "currentPr": [
+        {
+          "number": 1142,
+          "headSha": "725822acd6561af49524efbfcb7e24c0af0aada6",
+          "baseSha": "9e2d9c65afbdc3585c49f40a2eb097c937ae9ff9",
+          "baseRef": "main"
+        }
+      ],
+      "jobs": [
+        {
+          "id": 149822580222,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744843/job/149822580222",
+          "name": "Classify maestro PR paths",
+          "status": "completed",
+          "conclusion": "success",
+          "runnerId": 1000174659,
+          "runnerName": "GitHub Actions 1000174659",
+          "startedAt": "2026-12-11T07:38:23Z",
+          "completedAt": "2026-12-11T07:38:28Z",
+          "stepsSummary": []
+        },
+        {
+          "id": 149823010219,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744843/job/149823010219",
+          "name": "Maestro E2E Tests (ios, iPhone 15)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runnerId": 1000174684,
+          "runnerName": "GitHub Actions 1000174684",
+          "startedAt": "2026-12-11T07:38:42Z",
+          "completedAt": "2026-12-11T08:22:22Z",
+          "stepsSummary": [
+            {
+              "name": "Cleanup",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Upload Test Results",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Upload Test Screenshots",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Publish Test Results",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        {
+          "id": 149843724189,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744843/job/149843724189",
+          "name": "Maestro PR result",
+          "status": "queued",
+          "conclusion": null,
+          "runnerId": 0,
+          "runnerName": "",
+          "startedAt": "2026-12-11T08:22:23Z",
+          "completedAt": null,
+          "stepsSummary": []
+        },
+        {
+          "id": 149843725781,
+          "url": "https://github.com/Miiduoa/graduation/actions/runs/48737744843/job/149843725781",
+          "name": "Notify Results",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "runnerId": null,
+          "runnerName": null,
+          "startedAt": "2026-12-11T08:22:23Z",
+          "completedAt": "2026-12-11T08:22:23Z",
+          "stepsSummary": []
+        }
+      ]
+    }
+  ],
+  "scopeProof": {
+    "sameRepositoryAndPr": true,
+    "currentPrHeadDiffersFromRunHead": true,
+    "unchangedFilesBetweenOldAndCurrent": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/maestro-e2e.yml",
+      ".github/workflows/nuni-merge-gate-revalidate.yml",
+      "scripts/merge-gate/revalidate.mjs",
+      "scripts/merge-gate/policy.json"
+    ]
+  },
+  "sideEffectReview": {
+    "ciDeployment": "Deploy Firebase backend already cancelled, no steps executed; workflow permits deployment only for refs/heads/main plus workflow_dispatch. Both candidates are pull_request runs.",
+    "maestro": "iOS job already cancelled. Cleanup and test results/screenshots upload completed. Remaining PR result job is read-only (permissions:{}); Notify Results is scheduled-event-only and already cancelled.",
+    "revalidation": "Completing a workflow may trigger nuni gate evidence revalidation. Do not cancel that workflow. Its affectedHeads includes event run head and current PR head, both checked below; neither currently has an App 5504170 approval that could be withdrawn.",
+    "requiredEvidence": "Old run results apply only to 3293aa9ff020e30903ebf5050a9308307a9a0310. Build Mobile and iOS test are already cancelled, so remaining aggregate jobs cannot produce successful current-head acceptance."
+  },
+  "approvalChecks": [
+    {
+      "sha": "3293aa9ff020e30903ebf5050a9308307a9a0310",
+      "totalCount": 38,
+      "app5504170Checks": 0
+    },
+    {
+      "sha": "725822acd6561af49524efbfcb7e24c0af0aada6",
+      "totalCount": 16,
+      "app5504170Checks": 0
+    }
+  ],
+  "limitations": [
+    "No supported cancel workflow run tool is exposed by the current GitHub connector; fetch is GET only.",
+    "Root confirmed gh is installed but unauthenticated.",
+    "No credential workarounds attempted. Refresh each run before any coordinator-authorized action; do not cancel current head, other PRs, deployments, gate publication or revalidation runs.",
+    "Runner quota/capacity cause is not exposed by returned API data; concurrency blockage is an inference from old aggregate jobs remaining queued and current same-PR workflows pending."
+  ]
+}

@@ -12,6 +12,7 @@ import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeA
 import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
 import { boundedBytes as readBoundedBytes } from '../server/boundedBytes';
+import { validAccountConsentReceipt, type AccountConsentReceipt } from '../accountConsent';
 
 export const boundedBytes = readBoundedBytes as (
   source: Request | Response, limit: number,
@@ -32,6 +33,8 @@ export type PlatformSession = {
   expiresAt: number;
   pendingLogout?: true;
   courseworkRevision?: string;
+  /** Evidence of this browser's explicit entry confirmation, not a durable audit or guardian verification. */
+  consent?: AccountConsentReceipt;
   /** Legacy cookie field; ignored on read and removed on update. */
   restrictedServices?: { social?: true; cloudAi?: true };
 };
@@ -172,6 +175,8 @@ export function readSession(request: NextRequest): PlatformSession | null {
     ...(typeof value.courseworkRevision === 'string' && /^[a-f0-9]{32}$/.test(value.courseworkRevision)
       ? { courseworkRevision: value.courseworkRevision } : {}),
     ...(value.pendingLogout === true ? { pendingLogout: true } : {}),
+    ...(validAccountConsentReceipt(value.consent, Date.now(), 31 * 86400_000)
+      ? { consent: value.consent } : {}),
   };
   // Linking can finish after another tab changes accounts. Update only scoped
   // coursework metadata, never reinstall the login cookie from that old request.

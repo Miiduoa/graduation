@@ -1198,11 +1198,28 @@ async function tcFetchCoursePageForAuthorization(cookies, courseId, readOptions 
 async function tcFetchStudentHomeworkSubmissionList(cookies, activityId, studentId, readOptions = {}) {
   requireHomeworkReadId(activityId);
   requireHomeworkReadId(studentId);
-  const data = await readHomeworkJson(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+}
+
+async function readSubmissionList(url, cookies, readOptions) {
+  const data = await readHomeworkJson(url, cookies, readOptions);
   if (!isHomeworkResponseObject(data) || !Array.isArray(data.list) || data.list.length > HOMEWORK_SUBMISSION_LIST_MAX_ITEMS) {
     throw homeworkReadError('TC_HOMEWORK_RESPONSE_INVALID', 502);
   }
   return data;
+}
+
+/** @param {TronClassReadOptions} readOptions */
+async function tcFetchMyHomeworkGroup(cookies, groupSetId, readOptions = {}) {
+  requireHomeworkReadId(groupSetId);
+  return readHomeworkJson(`${TC_BASE}/api/group-sets/${groupSetId}/group`, cookies, readOptions);
+}
+
+/** @param {TronClassReadOptions} readOptions */
+async function tcFetchGroupHomeworkSubmissionList(cookies, activityId, groupId, readOptions = {}) {
+  requireHomeworkReadId(activityId);
+  requireHomeworkReadId(groupId);
+  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/groups/${groupId}/submission_list`, cookies, readOptions);
 }
 
 // Official student homeworkRepository / homeworkApi in 55200.e380810d.js.
@@ -1726,6 +1743,8 @@ module.exports = {
   tcFetchHomeworkActivityStrict,
   tcFetchCoursePageForAuthorization,
   tcFetchStudentHomeworkSubmissionList,
+  tcFetchMyHomeworkGroup,
+  tcFetchGroupHomeworkSubmissionList,
   tcFetchStudentMakeUpHomeworkRecord,
   tcFetchStudentResubmitHomeworkRecord,
   tcFetchHomeworkScores,

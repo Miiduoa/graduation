@@ -49,7 +49,7 @@ describe('TronClass exam reader', () => {
       exams: [
         { id: 401, courseId: 101, courseName: '資料庫管理', title: '期中考前複習', kind: 'practice',
           opensAt: '2026-03-26T02:00:00.000Z', closesAt: '2026-04-17T02:00:00.000Z', window: 'closed',
-          attempted: true, attempts: 1, score: '87.5', scoreStatus: 'available',
+          attempted: true, attempts: 1, score: '87.5', scoreStatus: 'available', receipts: [],
           href: 'https://tronclass.pu.edu.tw/course/101/content' },
         { id: 402, courseId: 101, courseName: '資料庫管理', title: '期末考', kind: 'exam',
           opensAt: '2026-06-20T02:00:00.000Z', closesAt: '2026-06-20T04:00:00.000Z', window: 'open',
@@ -189,12 +189,14 @@ describe('TronClass exam reader', () => {
     ['is_announce_score_time_passed', { is_announce_score_time_passed: false }],
     ['timed publication without a confirmed release', { announce_score_status: 'timed_announce' }],
     ['unrecognized publication mode', { announce_score_status: 'unknown' }],
-  ])('does not request a score the source marks as withheld by %s', async (_name, flag) => {
+  ])('reads receipt metadata but never releases a score withheld by %s', async (_name, flag) => {
     const { reader, source } = setup([{ ...practice, ...flag }]);
     const result = await reader('platform:pa_fixture', { courseId: 101 });
-    expect(result.exams[0]).toMatchObject({ attempted: true, score: null, scoreStatus: 'unpublished' });
-    expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    expect(result.exams[0]).toMatchObject({ attempted: true, score: null, scoreStatus: 'unpublished', receipts: [] });
+    expect(source.fetchExamSubmissions).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(result)).not.toContain('87.5');
   });
+
 
   it.each([
     { exam_id: 402 }, { course_id: 102 }, { student_id: 13 }, { user_id: 14 },
@@ -240,6 +242,9 @@ describe('TronClass exam reader', () => {
   it('bounds score reads for a course with many attempted exams', async () => {
     const many = Array.from({ length: 20 }, (_, index) => ({ ...practice, id: 500 + index, title: `小考 ${index + 1}` }));
     const { reader, source } = setup(many);
+    vi.mocked(source.fetchExamSubmissions!).mockImplementation(async (_cookies, examId) => ({ ok: true, value: {
+      exam_score: 87.5, submissions: [{ id: examId * 10, exam_id: examId, course_id: 101, student_id: 12, score: '87.5' }],
+    } }));
     const result = await reader('platform:pa_fixture', { courseId: 101 });
     expect(source.fetchExamSubmissions).toHaveBeenCalledTimes(12);
     expect(result.partial).toBe(true);
@@ -347,5 +352,46 @@ describe('TronClass exam reader', () => {
     vi.mocked(source.fetchExamSubmissions!).mockRejectedValue(new Error('TronClass session 已失效，請重新登入'));
     await expect(reader('platform:pa_fixture', { courseId: 101 }))
       .rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+  });
+});
+
+
+describe('merged exam receipt boundaries', () => {
+  const receipt = { id: 9001, exam_id: 401, course_id: 101, student_id: 12,
+    submitted_at: '2026-04-17T02:00:00Z', submit_method: 'submitted_by_time_limit', score: '87.5' };
+  it('keeps a confirmed receipt while the score remains unpublished', async () => {
+    const { reader, source } = setup([{ ...practice, announce_score_status: 'no_announce' }]);
+    vi.mocked(source.fetchExamSubmissions!).mockResolvedValue({ ok: true, value: { submissions: [receipt], exam_score: 87.5 } });
+    const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+    expect(result.exams[0]).toMatchObject({ score: null, scoreStatus: 'unpublished',
+      receipts: [{ id: 9001, submittedAt: '2026-04-17T02:00:00.000Z', method: 'time-limit' }] });
+  });
+  it.each([{ course_id: 999 }, { student_id: 99 }, { user_id: 99 }, { exam_id: 999 }])(
+    'rejects mismatched receipt scope %j without leaking the score', async mismatch => {
+      const { reader, source } = setup([practice]);
+      vi.mocked(source.fetchExamSubmissions!).mockResolvedValue({ ok: true, value: {
+        submissions: [{ ...receipt, ...mismatch }], exam_score: 87.5,
+      } });
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.partial).toBe(true);
+      expect(result.exams[0]).toMatchObject({ receipts: null, score: null, scoreStatus: 'unread' });
+    });
+  it('does not call a created-only attempt a submitted receipt', async () => {
+    const { reader, source } = setup([practice]);
+    vi.mocked(source.fetchExamSubmissions!).mockResolvedValue({ ok: true, value: {
+      submissions: [{ id: 9001, exam_id: 401, created_at: '2026-04-17T01:00:00Z' }],
+    } });
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result.exams[0].receipts).toEqual([]);
+  });
+  it('discards receipt and score if the final Agent consent check is revoked', async () => {
+    const { reader, source } = setup([practice]);
+    let received = false;
+    vi.mocked(source.fetchExamSubmissions!).mockImplementation(async () => {
+      received = true; return { ok: true, value: { submissions: [receipt], exam_score: 87.5 } };
+    });
+    const assertGrant = vi.fn(async () => { if (received) throw new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'); });
+    await expect(reader('platform:pa_fixture', { courseId: 101 }, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
   });
 });

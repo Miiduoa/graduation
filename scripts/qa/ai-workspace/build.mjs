@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
@@ -102,6 +102,7 @@ const inputs = [
     'apps/web/tsconfig.json',
     'pnpm-lock.yaml',
     ...contractSources,
+    ...(await readdir(path.join(root, 'apps/web/public/design'), { recursive: true })).filter((file) => file.endsWith('.svg')).map((file) => 'apps/web/public/design/' + file),
   ]),
 ].sort();
 const files = await Promise.all(
@@ -139,6 +140,7 @@ await copyFile(
   path.join(root, 'apps/web/public/icons/mark.svg'),
   path.join(output, 'icons/mark.svg'),
 );
+await cp(path.join(root, 'apps/web/public/design'), path.join(output, 'design'), { recursive: true });
 await writeFile(
   path.join(output, 'index.html'),
   `<!doctype html>

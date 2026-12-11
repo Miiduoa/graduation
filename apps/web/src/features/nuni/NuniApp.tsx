@@ -25,9 +25,8 @@ import {
 import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
-import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
-import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { StudentSignIn } from '@/components/NuniSignIn';
+import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
@@ -46,7 +45,7 @@ import { LoginLink } from '@/components/LoginLink';
 import { StatusView } from '@/components/ui/StatusView';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { CourseAssignments } from './CourseAssignments';
-import { WorkspaceList } from './WorkspaceList';
+import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { courseRoleLabels } from './courseTasks';
 import { CourseMaterials } from './CourseMaterials';
 import { MaterialBookmarks } from './MaterialBookmarks';
@@ -127,7 +126,7 @@ function Login() {
   const query = params.toString();
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
   const returnUrl = params.get('returnUrl') || (pathname === '/classroom/login' ? undefined : currentPath);
-  return <StudentSignIn returnUrl={returnUrl} issue={params.has('issue')} />;
+  return <StudentSignIn returnUrl={returnUrl} issue={readLoginIssue(params)} />;
 }
 
 function Workspace({ id }: { id: string }) {
@@ -688,8 +687,6 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const campusSearch = useCampusNavigationSearch(useSearchParams());
   const hydrated = useClientHydrated();
   const { session, loading, error, refresh, pendingLogout, logout } = useNuniSession();
-  const tronClassEnabled = useTronClassConnectEnabled();
-  const campusCoursework = !!session?.courseworkRevision && tronClassEnabled;
   let content: ReactNode;
   const coursePath = /^\/classroom\/course\//.test(pathname);
   if (!hydrated || (loading && !session))
@@ -733,13 +730,13 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      campusCoursework ? (
-        <UnifiedWorkspaceList key={`${session.platformAccountId}:${session.context}`} session={session}
-          paused={loading || !!error || pendingLogout} refreshSession={refresh} />
-      ) : (
-        <WorkspaceList key={session.context}
-          sidebarFooter={<TronClassEntry key={session.context} context={session.context} />} />
-      )
+        <UnifiedWorkspaceList
+          key={`${session.platformAccountId}:${session.context}`}
+          session={session}
+          paused={loading || !!error || pendingLogout}
+          refreshSession={refresh}
+          sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
+        />
     );
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;
   else if (/^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(pathname))

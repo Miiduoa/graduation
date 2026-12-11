@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { TronClassCourseGrades } from './TronClassCourseGrades';
+import { TronClassCourseActivities } from './TronClassCourseActivities';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -185,5 +186,42 @@ describe('native Web course grades', () => {
     await act(async () => { finish({ ...grades, totalScore: { state: 'published', score: 82 } }); });
     expect(screen.getByText('82 分')).toBeTruthy();
     expect(f.courseGrades).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes the original grade once after a deliberate school visit returns', async () => {
+    const f = fixture();
+    const onReturn = vi.fn();
+    render(<TronClassCourseActivities {...f} courseId={10} courseName="資料庫" revision={revision}
+      courseRole="student" onReturn={onReturn} snapshot={null} loading={false}
+      readError="" onRefresh={vi.fn()} />);
+    await screen.findByText('0 分');
+    f.courseGrades.mockResolvedValue({ ...grades, totalScore: { state: 'published', score: 81.5 } });
+    fireEvent.focus(window);
+    expect(f.courseGrades).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('link', { name: '查看 資料庫 的課程成績（校方頁面，另開分頁）' }));
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    fireEvent.focus(window);
+    await screen.findByText('81.5 分');
+    expect(onReturn).toHaveBeenCalledTimes(1);
+    expect(f.courseGrades).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels grade reads and school-return listeners on leaving the course', async () => {
+    const f = fixture();
+    let finish!: (value: TronClassCourseGradesResult) => void;
+    f.courseGrades.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const onReturn = vi.fn();
+    const view = render(<TronClassCourseActivities {...f} courseId={10} courseName="資料庫" revision={revision}
+      courseRole="student" onReturn={onReturn} snapshot={null} loading={false}
+      readError="" onRefresh={vi.fn()} />);
+    const signal = f.courseGrades.mock.calls[0][1] as AbortSignal;
+    fireEvent.click(screen.getByRole('link', { name: '查看 資料庫 的課程成績（校方頁面，另開分頁）' }));
+    fireEvent.blur(window);
+    view.unmount();
+    await act(async () => { finish(grades); fireEvent.focus(window); });
+    expect(signal.aborted).toBe(true);
+    expect(onReturn).not.toHaveBeenCalled();
+    expect(f.courseGrades).toHaveBeenCalledTimes(1);
   });
 });

@@ -27,3 +27,9 @@ describe('school course destinations', () => {
     expect(schoolCourseHref(12, { homeworkId: -1 })).toBe('/classroom?campus=pu');
   });
 });
+
+it('keeps attendance scoped to the verified school course', () => {
+  expect(schoolCourseHref(12, { tab: 'attendance' })).toBe('/classroom/school/12?campus=pu&tab=attendance');
+  expect(parseSchoolCourseDestination('12', { campus: 'pu', tab: 'attendance' })).toEqual({ courseId: 12, tab: 'attendance' });
+  expect(parseSchoolCourseDestination('12', { campus: 'nthu', tab: 'attendance' })).toBeNull();
+});

@@ -173,7 +173,7 @@ async function planned(view: ReturnType<typeof render>) {
 async function saveAndExpand(view: ReturnType<typeof render>) {
   await act(async () => fireEvent.press(view.getByRole('button', { name: '儲存這份計畫' })));
   await view.findByText('計畫已儲存');
-  fireEvent.press(view.getByRole('tab', { name: '已儲存計畫' }));
+  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
   fireEvent.press(await view.findByRole('button', { name: /^查看.*已處理 /u }));
   return view.findByRole('button', { name: '依目前資料重新規劃' });
 }
@@ -406,8 +406,8 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
   await waitFor(() => expect(dispatched).toBe(true));
   const sourceReads = mockBff.mock.calls.length;
   const lockedActions = [
-    view.getByRole('tab', { name: '已儲存計畫' }),
-    view.getByRole('button', { name: '繼續已儲存的計畫（1）' }),
+    view.getByRole('tab', { name: '工作工具' }),
+    view.getByRole('button', { name: '已儲存計畫' }),
     savedReplan,
     ...view.getAllByRole('button', { name: '開啟課程與作業核對' }),
     ...view.getAllByRole('button', { name: studyLabel }),
@@ -527,7 +527,7 @@ test('restored historical plans show their checklist and replan action without a
   const sourceReads = mockBff.mock.calls.length;
   const reopened = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
   await waitFor(() => expect(reopened.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
-  fireEvent.press(await reopened.findByRole('button', { name: '繼續已儲存的計畫（1）' }));
+  fireEvent.press(await reopened.findByRole('button', { name: '已儲存計畫' }));
   fireEvent.press(await reopened.findByRole('button', { name: /^查看.*已處理 /u }));
   await reopened.findByRole('button', { name: '依目前資料重新規劃' });
   expect(reopened.getByRole('checkbox', { name: '我已處理：期末資料模型' })).toBeTruthy();
