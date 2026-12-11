@@ -1,5 +1,6 @@
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
+import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -77,12 +78,17 @@ function parseCourses(raw: unknown): TronClassCourseSummary[] {
     if (!id || !name || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
     seen.add(id);
     const semester = record(row.semester);
+    const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
+      ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)
+      : '');
     const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
     return {
+      ...(schedule ? { schedule } : {}),
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
       status: text(row.status, 40), href: tronClassCourseHref(id),
+      courseRole: parseTronClassCourseRole(row),
     };
   });
 }
@@ -297,9 +303,10 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       if (controller.signal.aborted) throw failure ?? timeout();
       if (now() >= deadline) throw stop(timeout());
     };
+    let boundUserId: number | undefined;
     const checkBinding = async (revision: string) => {
       active();
-      await bindings.assertCurrent(ownerKey, revision);
+      await bindings.assertCurrent(ownerKey, revision, boundUserId);
       active();
     };
     const read: ReadStep = async request => {
@@ -325,6 +332,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         active();
         const binding = authorization?.binding ?? await bindings.requireBinding(ownerKey, revision);
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+        boundUserId = binding.userId;
         const check = () => checkBinding(binding.revision);
         await check();
         const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)));
@@ -332,8 +340,12 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         await check();
         try {
           const upcoming = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'upcoming' }, readOptions)));
-          const seen = new Set(courses.map((item) => item.id));
-          for (const item of upcoming) if (!seen.has(item.id)) { seen.add(item.id); courses.push(item); }
+          const indexed = new Map(courses.map(item => [item.id, item]));
+          for (const item of upcoming) {
+            const previous = indexed.get(item.id);
+            if (!previous) { indexed.set(item.id, item); courses.push(item); }
+            else if (previous.courseRole !== item.courseRole) previous.courseRole = 'unknown';
+          }
         } catch (error) {
           rethrowSession(error);
           errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });

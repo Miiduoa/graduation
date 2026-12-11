@@ -37,6 +37,7 @@ import { TronClassAgentAccess } from './TronClassAgentAccess';
 import { createTronClassAgentClient } from '@/lib/tronClassAgentClient';
 import {
   captureTronClassSnapshotGuard,
+  canRetainTronClassSnapshotAfterCourseRead,
   invalidateTronClassSnapshot,
   notifyTronClassConnectionSettled,
   publishTronClassSnapshot,
@@ -46,7 +47,7 @@ import {
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
-import { buildTronClassWorkHref, type TronClassWorkLanding } from '@/lib/tronClassWorkLanding';
+import { schoolCourseLandingHref, type SchoolCourseLanding } from '@/lib/schoolCourseRoutes';
 import styles from './tronclass.module.css';
 
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
@@ -67,7 +68,7 @@ function verifiedStudentKey(connection: TronClassConnection | null): string | nu
 
 export function TronClassWorkspace({ googleManagementEnabled = false, workLanding = null }: {
   googleManagementEnabled?: boolean;
-  workLanding?: TronClassWorkLanding | null;
+  workLanding?: SchoolCourseLanding | null;
 }) {
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
@@ -111,7 +112,7 @@ export function TronClassWorkspace({ googleManagementEnabled = false, workLandin
   // its active requests. Error, logout or a different key destroys the boundary.
   const retainDuringPlatformRefresh = !!platformSession && platform?.loading &&
     !platform.error && !platform.pendingLogout;
-  const returnUrl = workLanding ? buildTronClassWorkHref(workLanding) ?? '/tronclass' : '/tronclass';
+  const returnUrl = workLanding ? schoolCourseLandingHref(workLanding) ?? '/tronclass' : '/tronclass';
 
   return (
     <SiteShell
@@ -172,7 +173,7 @@ export function TronClassWorkspace({ googleManagementEnabled = false, workLandin
 function AccountDraftRetention({ identity, owner, active, bindingConsent, snapshotScope, workLanding }: {
   identity: TronClassIdentity; owner: string; active: boolean; bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
-  workLanding: TronClassWorkLanding | null;
+  workLanding: SchoolCourseLanding | null;
 }) {
   const [recoveryDrafts, setRecoveryDrafts] = useState<SchoolDraft[]>([]);
   // No hidden editor/DOM remains during verification. Remounting the account
@@ -190,7 +191,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
   setRecoveryDrafts: Dispatch<SetStateAction<SchoolDraft[]>>;
   bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
-  workLanding: TronClassWorkLanding | null;
+  workLanding: SchoolCourseLanding | null;
 }) {
   const client = useMemo(() => createTronClassClient(identity), [identity]);
   const agentClient = useMemo(() => createTronClassAgentClient(identity), [identity]);
@@ -615,7 +616,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       </section>
       {connection?.connected && connection.revision && !awaitingBindingConsent && (
         <ConnectedWorkspace
-          key={`${connection.revision}:${workLanding ? buildTronClassWorkHref(workLanding) : ''}`}
+          key={`${connection.revision}:${workLanding ? schoolCourseLandingHref(workLanding) : ''}`}
           client={client}
           revision={connection.revision}
           owner={owner}
@@ -661,7 +662,7 @@ function ConnectedWorkspace({
   owner: string;
   connection: TronClassConnection;
   snapshotScope: TronClassSnapshotScope;
-  workLanding: TronClassWorkLanding | null;
+  workLanding: SchoolCourseLanding | null;
   onConnectionChanged: (reason?: unknown) => void;
   onSubmissionBusy: (busy: boolean) => void;
   recoveryDrafts: TronClassLocalDraft[];
@@ -670,7 +671,7 @@ function ConnectedWorkspace({
 }) {
   const expiresAt = connection.expiresAt === null ? null : Date.parse(connection.expiresAt);
   const currentLanding = workLanding && workLanding.campus === connection.schoolId &&
-    workLanding.revision === revision && buildTronClassWorkHref(workLanding) &&
+    workLanding.revision === revision && schoolCourseLandingHref(workLanding) &&
     (expiresAt === null || expiresAt > Date.now()) ? workLanding : null;
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
     currentLanding ? null : readTronClassSnapshot(snapshotScope, connection));
@@ -682,10 +683,12 @@ function ConnectedWorkspace({
   const [syncError, setSyncError] = useState('');
   const [draftError, setDraftError] = useState('');
   const [landingError, setLandingError] = useState(workLanding && !currentLanding
-    ? '這個作業入口的學校連接已更新，請從目前課程重新選擇作業。' : '');
+    ? 'homeworkId' in workLanding ? '這個作業入口的學校連接已更新，請從目前課程重新選擇作業。'
+      : '這個課程入口的學校連接已更新，請從目前課程重新開啟。' : '');
   const [landingRetry, setLandingRetry] = useState(false);
   const [course, setCourse] = useState(currentLanding ? String(currentLanding.courseId) : 'all');
-  const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>('homework');
+  const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>(
+    currentLanding && 'tab' in currentLanding ? currentLanding.tab : 'homework');
   const [query, setQuery] = useState('');
   const [courseQuery, setCourseQuery] = useState('');
   const [semester, setSemester] = useState('all');
@@ -708,7 +711,7 @@ function ConnectedWorkspace({
     currentConnectionChanged.current = onConnectionChanged;
   }, [onConnectionChanged]);
 
-  async function sync(scope = course, replace = false, landing?: TronClassWorkLanding) {
+  async function sync(scope = course, replace = false, landing?: SchoolCourseLanding) {
     const request = ++generation.current;
     const directoryOrder = ++directorySequence.current;
     syncController.current?.abort();
@@ -741,7 +744,9 @@ function ConnectedWorkspace({
         const remembered = readTronClassSnapshot(snapshotScope, connection);
         if (remembered && Date.parse(remembered.fetchedAt) >= Date.parse(value.fetchedAt)) value = remembered;
         else publishTronClassSnapshot(snapshotScope, revision, value, 'all');
-      } else invalidateTronClassSnapshot(snapshotScope);
+      } else if (!canRetainTronClassSnapshotAfterCourseRead(snapshotScope, connection, Number(scope), value)) {
+        invalidateTronClassSnapshot(snapshotScope);
+      }
       setSnapshot(value);
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
@@ -751,7 +756,7 @@ function ConnectedWorkspace({
           courses: value.courses, errors, partial: errors.length > 0 });
         setIndexError('');
       }
-      if (landing) {
+      if (landing && 'homeworkId' in landing) {
         const matches = value.homework.filter(row => row.courseId === landing.courseId && row.id === landing.homeworkId);
         const incomplete = value.courses.filter(row => row.id === landing.courseId).length !== 1 ||
           value.errors.some(issue => (issue.area === 'courses' || issue.area === 'homework') &&
@@ -760,6 +765,14 @@ function ConnectedWorkspace({
           setLandingError(incomplete ? '這份作業尚未讀取完整，請重新開啟。' : '目前未取得這份作業，請重新開啟或選擇其他作業。');
           setLandingRetry(true);
         } else openHomework(matches[0]);
+      } else if (landing) {
+        const incomplete = value.courses.filter(row => row.id === landing.courseId).length !== 1 ||
+          value.errors.some(issue => (issue.area === 'courses' || issue.area === landing.tab) &&
+            (issue.courseId === null || issue.courseId === landing.courseId));
+        if (incomplete) {
+          setLandingError('這門課程尚未讀取完整，請重新開啟。');
+          setLandingRetry(true);
+        }
       }
     } catch (reason) {
       if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
@@ -801,29 +814,42 @@ function ConnectedWorkspace({
         const retained = [snapshot, readTronClassSnapshot(snapshotScope, connection)]
           .filter((item): item is TronClassSnapshot => item !== null);
         // An older directory cannot revoke membership confirmed by a newer
-        // coursework read. Partial coverage cannot establish removal either.
+        // coursework read. A partial directory can still change a known role.
         if (retained.some((item) => Date.parse(item.fetchedAt) > Date.parse(value.fetchedAt))) return;
-        if (!value.partial && value.errors.length === 0) {
-          const availableCourses = new Set(value.courses.map((item) => item.id));
-          if (retained.some((item) => item.courses.some((entry) => !availableCourses.has(entry.id)))) {
-            ++generation.current;
-            syncController.current?.abort();
-            invalidateTronClassSnapshot(snapshotScope);
-            setSnapshot(null);
-            setSelected(null);
-            setSelectedDraft(undefined);
-            setCourse('all');
-            setQuery('');
-            setCourseQuery('');
-            setSemester('all');
-            setHomeworkFilter('all');
-            setTab('homework');
-            setLoading(false);
-            setSyncError('');
-            setDraftError('');
-            focusCourseHeading.current = true;
-            setDirectoryNotice('課程清單已變更，先前的課務已收起。請選擇目前的課程，或重新讀取跨課程作業。');
-          }
+        const indexed = new Map(value.courses.map(item => [item.id, item]));
+        const roleChanged = retained.some(item => item.courses.some(entry => {
+          const current = indexed.get(entry.id);
+          return current && (current.courseRole ?? 'unknown') !== (entry.courseRole ?? 'unknown');
+        }));
+        const metadata = (entry: TronClassCourseIndex['courses'][number]) => JSON.stringify([
+          entry.name, entry.code, entry.teachers, entry.semester, entry.schedule ?? '',
+          entry.status, entry.href,
+        ]);
+        // Missing or additional IDs establish changed coverage only when the
+        // directory is complete. Never patch a course index into an all-course read.
+        const directoryChanged = !value.partial && value.errors.length === 0 && retained.some(item =>
+          item.courses.length !== value.courses.length || item.courses.some(entry => {
+            const current = indexed.get(entry.id);
+            return !current || metadata(current) !== metadata(entry);
+          }));
+        if (roleChanged || directoryChanged) {
+          ++generation.current;
+          syncController.current?.abort();
+          invalidateTronClassSnapshot(snapshotScope);
+          setSnapshot(null);
+          setSelected(null);
+          setSelectedDraft(undefined);
+          setCourse('all');
+          setQuery('');
+          setCourseQuery('');
+          setSemester('all');
+          setHomeworkFilter('all');
+          setTab('homework');
+          setLoading(false);
+          setSyncError('');
+          setDraftError('');
+          focusCourseHeading.current = true;
+          setDirectoryNotice('課程清單已變更，先前的課務已收起。請選擇目前的課程，或重新讀取跨課程作業。');
         }
         setCourseIndex(value);
       }
@@ -986,7 +1012,7 @@ function ConnectedWorkspace({
         {landingError && <p className={styles.error} role="alert">{landingError}</p>}
         {landingRetry && currentLanding && <button className="btn" disabled={loading || submissionBusy}
           onClick={() => void sync(String(currentLanding.courseId), true, currentLanding)}>
-          重新開啟作業
+          {'homeworkId' in currentLanding ? '重新開啟作業' : '重新開啟課程'}
         </button>}
         {syncError && snapshot && <p className={styles.notice} role="status">
           這次讀取未完成，以下保留上次取得的資料。請依上方讀取時間核對，或重新讀取。

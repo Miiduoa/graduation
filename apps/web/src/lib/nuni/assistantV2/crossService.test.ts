@@ -211,7 +211,10 @@ describe('coursework continuation from a compound read', () => {
     const work = vi.spyOn(fixture.adapter, 'work');
     const { reply } = await prepare('查未交作業，查公車', fixture);
     const targets = parseAssistantCourseworkTargets('courseworkTargets' in reply ? reply.courseworkTargets : undefined);
-    expect(targets.map(target => target.taskId)).toEqual(['task-urgent', 'task-next']);
+    expect(targets.map(target => {
+      if (target.source === 'tronclass') throw new Error('Expected a native coursework target');
+      return target.taskId;
+    })).toEqual(['task-urgent', 'task-next']);
     expect(targets[0]).toMatchObject({ workspaceId: 'course-a', kind: 'assignment', title: '樹與圖作業' });
     expect(reply.cards).toEqual([]);
     const originalReads = work.mock.calls.length;
@@ -294,7 +297,10 @@ describe('coursework continuation from a compound read', () => {
     const { reply } = await prepare('查未交作業，查明天作業，查公車', fixture);
     const targets = parseAssistantCourseworkTargets('courseworkTargets' in reply ? reply.courseworkTargets : undefined);
     expect(targets).toHaveLength(12);
-    expect(new Set(targets.map(target => target.taskId)).size).toBe(12);
+    expect(new Set(targets.map(target => {
+      if (target.source === 'tronclass') throw new Error('Expected a native coursework target');
+      return target.taskId;
+    })).size).toBe(12);
   });
 
   it('rechecks a selected source after it was submitted instead of treating the previous reader as authority', async () => {
@@ -302,6 +308,7 @@ describe('coursework continuation from a compound read', () => {
     const { reply } = await prepare('查未交作業，查餐廳', fixture);
     const [target] = parseAssistantCourseworkTargets('courseworkTargets' in reply ? reply.courseworkTargets : undefined);
     expect(target).toBeDefined();
+    if (target.source === 'tronclass') throw new Error('Expected a native coursework target');
     const previous = await fixture.adapter.work(target.workspaceId);
     fixture.adapter.work = async () => previous.map(task => ({ ...task, submitted: true }));
     const followup = input('幫這份作業找半小時', fixture, { studyTarget: courseworkStudyTarget({ target }) });

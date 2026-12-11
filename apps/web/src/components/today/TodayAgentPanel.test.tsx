@@ -782,3 +782,10 @@ it('keeps follow-up recovery usable while new plans are blocked by an incomplete
   expect(onRefreshFollowups).toHaveBeenCalledOnce();
   expect(input.onPlan).not.toHaveBeenCalled();
 });
+
+
+it('keeps source verification in operation status without a standing source footnote', () => {
+  render(<TodayAgentPanel {...props({ tasks: [task('one')] })} />);
+  expect(screen.queryByText(/來源：目前/)).toBeNull();
+  expect(screen.queryByText(/規劃時會重新核對/)).toBeNull();
+});

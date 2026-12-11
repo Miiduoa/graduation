@@ -39,6 +39,8 @@ type Props = {
   context?: string;
   onRefresh?: () => void;
   school?: ReturnType<typeof useTronClassCoursework>;
+  /** Display filter only; undefined includes all verified school courses, null includes none. */
+  schoolCourseId?: number | null;
 };
 const EMPTY_CARDS: StudyWorkloadPreview['cards'] = [];
 
@@ -87,6 +89,7 @@ function StudyWorkloadPlannerForm({
   partial = false,
   platformIncomplete = false,
   school,
+  schoolCourseId,
   context = '',
   onRefresh,
 }: Props & { scope: StudyWorkloadScope; preferences: ReturnType<typeof useStudyWorkloadPreferences> }) {
@@ -105,7 +108,9 @@ function StudyWorkloadPlannerForm({
   const mounted = useRef(false);
   const clock = useClientNow();
   const schoolSource = tronClassWorkloadSources(school?.view, scope.schoolId, clock ?? NaN);
-  const sources = [...nuniWorkloadSources(platformIncomplete ? [] : tasks), ...schoolSource.items];
+  const schoolItems = schoolSource.items.filter(item => schoolCourseId === undefined ||
+    item.identity.source === 'tronclass' && item.identity.courseId === schoolCourseId);
+  const sources = [...nuniWorkloadSources(platformIncomplete ? [] : tasks), ...schoolItems];
   const source = useRef(sources);
   const candidates = sources.filter(item => item.pending);
   const validKeys = new Set(candidates.map(item => item.key));
@@ -595,6 +600,7 @@ export function StudyWorkloadPlanner(props: Props) {
     accountId: session.platformAccountId,
     schoolId: scope.schoolId,
   };
+  if (props.school) return <StudyWorkloadPlannerContent key={JSON.stringify(identity)} {...props} scope={identity} />;
   return <ScopedStudyWorkloadPlanner key={JSON.stringify(identity)} {...props} scope={identity}
     onSessionInvalidated={() => { void refresh(); }} />;
 }

@@ -28,6 +28,44 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it.each([
+    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'unknown'],
+    [{ role: 'student', enroll_role: 'teacher' }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
+  ])('derives only explicit per-course context from the authenticated source %j', async (patch, expected) => {
+    const { reader, source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [{ ...course, ...patch, classroom_schedule: ['每週三下午', '教室另行公告'] }] : []);
+    const snapshot = await reader('platform:pa_fixture');
+    expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toEqual(snapshot.courses[0]);
+  });
+
+  it('keeps conflicting ongoing/upcoming course roles unknown', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => [
+      { ...course, role: options.status === 'ongoing' ? 'student' : 'teacher' },
+    ]);
+    expect((await reader('platform:pa_fixture')).courses).toEqual([
+      expect.objectContaining({ id: course.id, courseRole: 'unknown' }),
+    ]);
+  });
+
+  it('rechecks the exact bound school user before the next source request', async () => {
+    const { reader, source, bindings } = setup();
+    let currentUser = binding.userId;
+    bindings.assertCurrent.mockImplementation(async (...args: unknown[]) => {
+      if (args[2] !== currentUser) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    vi.mocked(source.fetchCourses).mockImplementationOnce(async () => {
+      currentUser = 99;
+      return [{ ...course, role: 'student' }];
+    });
+    await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
   describe('reads with an authorized Agent binding snapshot', () => {
     const owner = 'platform:pa_fixture';
     const replacement = { ...binding, revision: 'revision_9876543210', cookies: { session: 'replacement-fixture' } };

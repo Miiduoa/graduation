@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
 import {
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -115,9 +116,12 @@ import {
   prepareAccountDemoAssistant,
 } from '@/lib/accountDemoAssistant';
 import { answerAssistantLocally, localScheduleFollowup } from '@/lib/assistantLocalActions';
-import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
+import { answerAssistantPersonalQuestion, personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { subscribeTronClassConnectionSettled, subscribeTronClassSnapshotInvalidation } from '@/lib/tronClassSnapshotContinuity';
 import {
   assistantCourseworkSourcePath,
+  assistantCourseworkKey,
   courseworkLocationQuestion,
   courseworkStudyFollowup,
   courseworkStudyTarget,
@@ -536,6 +540,8 @@ function V2Conversation({
   const askRequest = useRef<AbortController | null>(null);
   const tronClassAskRequest = useRef<AbortController | null>(null);
   const tronClassAuthorityEpoch = useRef(0);
+  const schoolStudyCards = useRef(new Set<string>());
+  const retiredSchoolStudyCards = useRef(new Set<string>());
   const tronClassObservedGrant = useRef<{ revision: string; version: string | null } | null>(null);
   const askStops = useRef(0);
   const [error, setError] = useState('');
@@ -785,22 +791,42 @@ function V2Conversation({
         setError('行程結果已核對，待核對清單暫時無法更新；再次開啟時只會查核，不會重複建立。');
     }
   }
-  function invalidateTronClassAuthority(currentRequest?: AbortController) {
+  const invalidateTronClassAuthority = useCallback((currentRequest?: AbortController) => {
     tronClassAuthorityEpoch.current += 1;
     if (tronClassAskRequest.current !== currentRequest) tronClassAskRequest.current?.abort();
+    for (const id of schoolStudyCards.current) retiredSchoolStudyCards.current.add(id);
     setTurns((previous) =>
-      previous.map((item) =>
-        item.tronClass ? { ...item, tronClass: { ...item.tronClass, inactive: true } } : item,
-      ),
+      previous.map((item) => {
+        if (item.tronClass) return { ...item, tronClass: { ...item.tronClass, inactive: true } };
+        const schoolSource = item.reply.local?.schoolCoursework ||
+          parseAssistantCourseworkTargets(item.reply.courseworkTargets).some(target => target.source === 'tronclass') ||
+          item.reply.cards.some(card => schoolStudyCards.current.has(card.mutationId));
+        if (!schoolSource) return item;
+        // A dispatched operation has its own receipt/journal. Retire new writes,
+        // while leaving the original card available for reconciliation or cancellation.
+        const cards = item.reply.cards.filter(card => actionStates.current[card.mutationId] !== undefined);
+        return { ...item, reply: { answer: cards.length
+          ? '學校課程連線或權限已更新。已送出的行程操作可繼續核對，請重新查詢作業後再安排。'
+          : '學校課程連線或權限已更新，請重新查詢課程與作業。',
+        steps: [], cards, dataRead: true, courseworkInactive: true as const } };
+      }),
     );
-  }
+  }, []);
+  useEffect(() => {
+    if (!isProvidenceSchoolId(schoolId)) return;
+    const scope = { kind: 'platform' as const, accountId, context, schoolId: 'pu' as const };
+    const invalidate = () => invalidateTronClassAuthority();
+    const releaseSnapshot = subscribeTronClassSnapshotInvalidation(scope, invalidate);
+    const releaseConnection = subscribeTronClassConnectionSettled(scope, invalidate);
+    return () => { releaseSnapshot(); releaseConnection(); };
+  }, [accountId, context, schoolId, invalidateTronClassAuthority]);
   // 情境因資格確認或失去資格而改變時，與手動切換一樣停止原情境的 TronClass 查詢。
   const appliedTaskProfile = useRef(taskProfile);
   useEffect(() => {
     if (appliedTaskProfile.current === taskProfile) return;
     appliedTaskProfile.current = taskProfile;
     invalidateTronClassAuthority();
-  }, [taskProfile]);
+  }, [taskProfile, invalidateTronClassAuthority]);
   function taskRetryForTurn(turn: V2Turn) {
     const retry = parseAssistantTaskRetry(turn.reply.taskRetry, turn.reply.taskPlan);
     if (!retry) return null;
@@ -1313,15 +1339,15 @@ function V2Conversation({
       const previous = turns.at(-1)?.reply.local;
       const candidate = previous?.kind === 'personal' ? previous.sourceCoursework : undefined;
       const source =
-        candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate)
+        candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate) &&
+        (candidate.source !== 'tronclass' || (isProvidenceSchoolId(schoolId) &&
+          candidate.revision === previous?.schoolCoursework?.revision))
           ? candidate
           : undefined;
       const courseworkTargets = source
         ? parseAssistantCourseworkTargets(previous?.courseworkTargets).filter(
             (task) =>
-              task.workspaceId === source.workspaceId &&
-              task.taskId === source.taskId &&
-              task.kind === source.kind &&
+              assistantCourseworkKey(task) === assistantCourseworkKey(source) &&
               Date.parse(task.dueAt) > Date.now(),
           )
         : [];
@@ -1337,12 +1363,15 @@ function V2Conversation({
             steps: [],
             cards: [],
             courseworkTargets,
+            ...(previous?.courseworkSelectionRequired ? { courseworkSelectionRequired: true as const } : {}),
             local: {
               kind: 'personal',
               content,
               serviceIds: source ? [] : ['classroom'],
               sourceCoursework: source,
               courseworkTargets,
+              ...(source?.source === 'tronclass' && previous?.schoolCoursework
+                ? { schoolCoursework: previous.schoolCoursework } : {}),
             },
           },
         },
@@ -1499,7 +1528,7 @@ function V2Conversation({
     const studyDate = followup?.date ?? contextTurn?.reply.courseworkDate;
     let studySelection = selection;
     if (followup) {
-      if (targets.length !== 1) {
+      if (targets.length !== 1 || contextTurn?.reply.courseworkSelectionRequired) {
         const content = targets.length
           ? '要替哪一份安排？請選下方作業或測驗，我會重新核對來源與時段，再列出確認內容。'
           : '請先查詢未交作業，或從剛才的作業清單選擇一份，再幫你找 30 分鐘的準備空堂。';
@@ -1513,6 +1542,7 @@ function V2Conversation({
               cards: [],
               dataRead: true,
               courseworkTargets: targets,
+              ...(contextTurn?.reply.courseworkSelectionRequired ? { courseworkSelectionRequired: true as const } : {}),
               courseworkDate: studyDate,
             },
           },
@@ -1522,6 +1552,10 @@ function V2Conversation({
         return;
       }
       studySelection = { target: targets[0], ...(studyDate ? { date: studyDate } : {}) };
+    }
+    if (studySelection?.target.source === 'tronclass' && !isProvidenceSchoolId(schoolId)) {
+      setError('這份校方作業與目前校園不同，請切回原校園重新讀取。');
+      return;
     }
     // Only the shared, complete pickup request can use the model-free server
     // planner. Its account/session still comes from the authenticated route.
@@ -1579,6 +1613,10 @@ function V2Conversation({
       return;
     }
     const personalRead = !publicCompound && !studySelection && !foodPickup && readRoute?.personal;
+    const personalIntent = personalRead ? personalAssistantReadIntent(current) : null;
+    const localSchoolRead = isProvidenceSchoolId(schoolId) &&
+      (personalIntent?.kind === 'coursework' || personalIntent?.kind === 'today-priority');
+    const schoolStudySelection = studySelection?.target.source === 'tronclass';
     const followthroughRead =
       taskProfile === 'student' &&
       !tronClass &&
@@ -1598,7 +1636,7 @@ function V2Conversation({
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
-    if (tronClass) tronClassAskRequest.current = pendingAsk;
+    if (tronClass || localSchoolRead || schoolStudySelection) tronClassAskRequest.current = pendingAsk;
     const scopeSignal = controller.current!.signal;
     const abortForScope = () => pendingAsk.abort();
     if (scopeSignal.aborted) pendingAsk.abort();
@@ -1779,8 +1817,20 @@ function V2Conversation({
             fallbackOnMissing: ready && consent,
           }),
         );
-        if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
+        if (pendingAsk.signal.aborted || scopeSignal.aborted ||
+          (localSchoolRead && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
         if (direct) {
+          if (direct.schoolCourseworkUnavailable) {
+            invalidateTronClassAuthority(pendingAsk);
+            tronClassObservedGrant.current = null;
+          }
+          if (direct.schoolCoursework) {
+            const binding = direct.schoolCoursework;
+            const observed = tronClassObservedGrant.current;
+            if (observed && (observed.revision !== binding.revision || observed.version !== binding.grantVersion))
+              invalidateTronClassAuthority(pendingAsk);
+            tronClassObservedGrant.current = { revision: binding.revision, version: binding.grantVersion };
+          }
           setTurns((previous) => [
             ...previous,
             {
@@ -1791,6 +1841,7 @@ function V2Conversation({
                 cards: [],
                 local: direct,
                 courseworkTargets: parseAssistantCourseworkTargets(direct.courseworkTargets),
+                ...(direct.courseworkSelectionRequired ? { courseworkSelectionRequired: true as const } : {}),
               },
             },
           ]);
@@ -1839,6 +1890,8 @@ function V2Conversation({
         },
         pendingAsk.signal,
       );
+      if (pendingAsk.signal.aborted || scopeSignal.aborted ||
+        (schoolStudySelection && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
       if (reply.bootstrap) {
         conversation.current = reply.conversationId;
         routeToken.current = reply.routeToken;
@@ -1855,6 +1908,8 @@ function V2Conversation({
           pendingAsk.signal,
         );
       }
+      if (pendingAsk.signal.aborted || scopeSignal.aborted ||
+        (schoolStudySelection && tronClassEpoch !== tronClassAuthorityEpoch.current)) return;
       if (roleBriefing && !isAssistantRoleBriefingReply(reply, taskProfile))
         throw new Error('這次工作整理的來源或情境尚未通過核對，請重新查詢。');
       reply = {
@@ -1882,6 +1937,8 @@ function V2Conversation({
       if (studySelection) {
         reply.dataRead = true;
         reply.courseworkDate = studySelection.date;
+        if (schoolStudySelection)
+          for (const card of reply.cards) schoolStudyCards.current.add(card.mutationId);
       }
       if (foodPickup) reply.dataRead = true;
       if (reply.cards.length) {
@@ -1899,7 +1956,11 @@ function V2Conversation({
       ]);
       setRecoverableQuestion((previous) => (previous === current ? '' : previous));
     } catch (e) {
-      if (tronClass && tronClassEpoch !== tronClassAuthorityEpoch.current) return;
+      if ((tronClass || schoolStudySelection) && tronClassEpoch !== tronClassAuthorityEpoch.current) return;
+      if (localSchoolRead && !pendingAsk.signal.aborted && !scopeSignal.aborted) {
+        invalidateTronClassAuthority(pendingAsk);
+        tronClassObservedGrant.current = null;
+      }
       if (!controller.current?.signal.aborted) {
         setError(
           pendingAsk.signal.aborted
@@ -2014,6 +2075,10 @@ function V2Conversation({
   }
   async function execute(cards: V2Card[]) {
     if (busy.current) return;
+    if (cards.some(card => retiredSchoolStudyCards.current.has(card.mutationId))) {
+      setError('學校課程連線或權限已更新，請先核對原行程，再重新查詢作業後安排。');
+      return;
+    }
     // Selection previews promise a separate decision for every retained item.
     // Keep this guard even when a caller bypasses the presentation controls.
     if (
@@ -2059,6 +2124,10 @@ function V2Conversation({
             if (card.coursework === true)
               assertTodayAgentFollowupCapacity(localScope, card.mutationId);
             await assertAssistantCalendarLocalReady(card.args, localScope, active);
+            if (retiredSchoolStudyCards.current.has(card.mutationId)) {
+              setError('學校課程連線或權限已更新，這次未送出確認。請重新查詢作業。');
+              break;
+            }
             rememberCalendar(card);
           } catch (error) {
             setAction(card, {

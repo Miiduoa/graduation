@@ -54,6 +54,16 @@ vi.mock('@/components/AuthGuard', () => ({
 vi.mock('./Session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./Session')>()),
   NuniSessionProvider: ({ children }: { children: unknown }) => children,
+  useOptionalNuniSession: () => ({
+    session: mocks.signedIn
+      ? { platformAccountId: principalId, context: mocks.context, isPlatformOperator: false }
+      : null,
+    loading: mocks.loading,
+    error: '',
+    pendingLogout: false,
+    refresh: mocks.refresh,
+    logout: vi.fn(),
+  }),
   useNuniSession: () => ({
     session: mocks.signedIn
       ? { platformAccountId: principalId, context: mocks.context, isPlatformOperator: false }
@@ -198,7 +208,7 @@ it('adds the TronClass entry at the end of the side column so it never moves the
   });
   renderEligiblePuStudentApp();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
-  const entry = await within(aside).findByRole('link', { name: '連接 TronClass' });
+  const entry = await within(aside).findByRole('link', { name: '連接玩課雲' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
   expect(
@@ -225,7 +235,7 @@ it.each([
   await act(async () => { renderEligiblePuStudentApp(); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
-  expect(Boolean(within(aside).queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  expect(Boolean(within(aside).queryByRole('link', { name: '連接玩課雲' }))).toBe(visible);
   expect(
     within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
       name: '連接 TronClass',

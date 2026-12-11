@@ -10,7 +10,7 @@ function source(): TronClassCourseworkView {
     phase: 'ready', message: '', reconnect: false,
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [], announcements: [], materials: [],
-      courses: [{ id: 7, name: '資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing',
+      courses: [{ id: 7, name: '資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing', courseRole: 'student',
         href: 'https://tronclass.pu.edu.tw/course/7/content' }],
       homework: [{ id: 9, courseId: 7, courseName: '資料庫', title: '報告', submitted: false,
         deadline: '2026-12-12T18:00:00+08:00', deadlineLabel: '', description: '作業內容',
@@ -77,4 +77,12 @@ it('changes the selection fingerprint when the school description or fetched sna
   view.snapshot!.fetchedAt = new Date(now + 1).toISOString();
   const refreshed = tronClassWorkloadSources(view, 'pu', now).items;
   expect(refreshed[0].fingerprint).not.toBe(updated[0].fingerprint);
+});
+
+it.each(['teacher', 'unknown', undefined] as const)('never schedules student work for an unconfirmed student role: %s', role => {
+  const view = source();
+  view.snapshot!.courses[0].courseRole = role;
+  const result = tronClassWorkloadSources(view, 'pu', now);
+  expect(result.items).toEqual([]);
+  expect(result.partial).toBe(role !== 'teacher');
 });

@@ -128,6 +128,10 @@ export async function readTronClassCourseworkBatch(
     courseId: target.courseId,
     revision: target.revision,
     requireCompleteCourses: true,
+    acceptCourseIndex: index => {
+      const matches = index.courses.filter(course => course.id === target.courseId);
+      return matches.length === 1 && matches[0].courseRole === 'student';
+    },
     include: { homework: true, announcements: false, materials: false },
   }, input.signal, {
     binding: identity.updatedCookies ? { ...bound, cookies: { ...identity.updatedCookies } } : bound,
@@ -143,7 +147,7 @@ export async function readTronClassCourseworkBatch(
       !Array.isArray(snapshot.courses) || !Array.isArray(snapshot.homework))
     return fail('COURSEWORK_UNAVAILABLE', 502);
   const courses = snapshot.courses.filter(course => course.id === target.courseId);
-  if (courses.length !== 1) return fail('COURSEWORK_UNAVAILABLE', 403);
+  if (courses.length !== 1 || courses[0].courseRole !== 'student') return fail('COURSEWORK_UNAVAILABLE', 403);
   const tasks = targets.map((selected): Task => {
     const matching = snapshot.homework.filter(task => task.courseId === selected.courseId && task.id === selected.homeworkId);
     if (matching.length !== 1) return fail('COURSEWORK_UNAVAILABLE', 403);

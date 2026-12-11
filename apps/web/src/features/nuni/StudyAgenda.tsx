@@ -8,14 +8,13 @@ import Link from 'next/link';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import { StudyDeadlineExport } from './StudyDeadlineExport';
 import { StudyWorkloadPlanner } from './StudyWorkloadPlanner';
+import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { NuniError, nuniErrorMessage, type NuniWorkspace } from '@campus/shared/src/nuni';
 import {
-  groupStudyTasks,
   loadNuniStudyAgenda,
-  sortStudyTasks,
-  recommendStudyFocus,
   studyTaskStatus,
   studyTaskTiming,
   type NuniStudyAgenda,
@@ -23,6 +22,9 @@ import {
 } from '@campus/shared/src/nuniStudyAgenda';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { CampusIcon } from '@/components/CampusIcon';
+import type { TronClassHomeworkItem } from '@/lib/tronClassIntegrationTypes';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
+import { classroomTasks, classroomTaskFocus, classroomTaskStatus, groupClassroomTasks, sortClassroomTasks, schoolCourseKey, type ClassroomTask } from './unifiedCoursework';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { useClasses } from './CourseUI';
 import { useNuniSession } from './Session';
@@ -121,22 +123,48 @@ function TaskRow({ task, now, context }: { task: NuniStudyTask; now: number; con
   );
 }
 
+function SchoolTaskRow({ task, now, revision }: { task: TronClassHomeworkItem; now: number; revision: string }) {
+  const status = task.submitted === true ? 'submitted' : task.submitted === false ? 'pending' : 'unknown';
+  const timestamp = task.deadline ? Date.parse(task.deadline) : NaN;
+  const overdue = status === 'pending' && Number.isFinite(timestamp) && timestamp <= now;
+  const label = status === 'submitted' ? '已繳交' : status === 'pending' ? '待繳交' : '繳交狀態待確認';
+  const detailsId = useId();
+  return <li className={styles.taskRow} data-urgency={overdue ? 'overdue' : 'none'}>
+    <span className={styles.taskIcon} aria-hidden="true"><CampusIcon name="orders" size={19} /></span>
+    <div className={styles.taskBody}>
+      <div className={styles.taskMeta}><span>{task.courseName}</span><span aria-hidden="true">·</span><span>作業</span></div>
+      <Link className={styles.taskTitle} href={schoolCourseHref(task.courseId, { homeworkId: task.id, revision })}
+        aria-label={`查看作業，${task.courseName}，${task.title}`} aria-describedby={detailsId}>{task.title}</Link>
+      <div id={detailsId} className={styles.taskDetails}>
+        <span className={styles.status} data-state={status}>{label}</span>
+        <span className={overdue ? styles.overdue : undefined}>
+          {Number.isFinite(timestamp) ? `${overdue ? '已過截止' : '截止'} · ${formatTaipeiDateTime(task.deadline!, { seconds: false })}`
+            : task.deadlineLabel || '截止時間待確認'}
+        </span>
+      </div>
+    </div>
+    <span className={styles.taskAction} aria-hidden="true">查看作業<CampusIcon name="arrow" size={16} /></span>
+  </li>;
+}
+
 export function StudyAgenda({
   conflictSources,
   workspaces,
+  schoolCoursework,
+  platformLoading = false,
+  platformIncomplete = false,
   filter,
   onFilter,
   context,
-  platformLoading = false,
-  platformIncomplete = false,
 }: {
   conflictSources?: readonly StudyDeadlineSource[];
   workspaces: NuniWorkspace[];
+  schoolCoursework?: ReturnType<typeof useTronClassCoursework>;
+  platformLoading?: boolean;
+  platformIncomplete?: boolean;
   filter: StudyAgendaFilter;
   onFilter: (filter: StudyAgendaFilter) => void;
   context: string;
-  platformLoading?: boolean;
-  platformIncomplete?: boolean;
 }) {
   const { scope, loading: scopeLoading } = usePersonalImportScope();
   const imports = usePersonalImports(scope, !scopeLoading);
@@ -156,6 +184,9 @@ export function StudyAgenda({
   const [visibleLimit, setVisibleLimit] = useState(6);
   const [taskCourse, setTaskCourse] = useState(() => params.get('taskCourse') || 'all');
   const now = useClientNow() ?? 0;
+  const schoolSnapshot = currentTronClassCourseworkSnapshot(schoolCoursework?.view, now);
+  const schoolPending = schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
+  const schoolIncomplete = !!schoolCoursework && schoolCoursework.view.phase !== 'disabled' && !schoolSnapshot;
   const membershipKey = workspaces
     .map((item) => `${item.id}:${item.memberRole}:${item.state}:${item.title}`)
     .sort()
@@ -196,10 +227,17 @@ export function StudyAgenda({
     };
   }, [workspaces, epoch, membershipKey]);
 
-  const studentCourses = workspaces.filter(
-    (course) => course.state === 'active' && course.memberRole === 'student',
-  );
-  const tasks = data?.tasks ?? [];
+  const studentCourses = [
+    ...workspaces.filter(course => course.state === 'active' && course.memberRole === 'student')
+      .map(course => ({ id: course.id, title: course.title })),
+    ...Array.from(new Map((schoolSnapshot?.courses ?? []).filter(course => course.courseRole === 'student')
+      .map(course => [course.id, { id: schoolCourseKey(course.id, schoolSnapshot?.revision), title: course.name }])).values()),
+  ];
+  const tasks = classroomTasks(platformIncomplete ? [] : data?.tasks ?? [], schoolSnapshot);
+  const refreshAgenda = () => {
+    setEpoch(value => value + 1);
+    if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
+  };
   const selectedCourse =
     taskCourse === 'all' || studentCourses.some((item) => item.id === taskCourse)
       ? taskCourse
@@ -213,16 +251,19 @@ export function StudyAgenda({
   if (selectedCourse !== 'all') taskContext.set('taskCourse', selectedCourse);
   else taskContext.delete('taskCourse');
   const scopedTasks =
-    selectedCourse === 'all' ? tasks : tasks.filter((item) => item.courseId === selectedCourse);
-  const groups = groupStudyTasks(scopedTasks, now);
-  const shown = sortStudyTasks(groups[filter], now);
+    selectedCourse === 'all' ? tasks : tasks.filter((item) => item.courseKey === selectedCourse);
+  const groups = groupClassroomTasks(scopedTasks, now);
+  const shown = sortClassroomTasks(groups[filter], now);
   const failedCourseIds =
     data?.failedCourseIds.filter((id) => selectedCourse === 'all' || id === selectedCourse) ?? [];
   const limitedCourseIds =
     data?.limitedCourseIds.filter((id) => selectedCourse === 'all' || id === selectedCourse) ?? [];
-  const partial = platformIncomplete || !!error || failedCourseIds.length > 0 || limitedCourseIds.length > 0;
-  const focus = filter === 'pending' && now > 0 ? recommendStudyFocus(shown, now) : [];
-  const priorityTasks = new Set(focus.map(({ task }) => task));
+  const unknownTasks = scopedTasks.filter(item => classroomTaskStatus(item) === 'unknown');
+  const schoolRolesUnknown = schoolSnapshot?.courses.some(course => course.courseRole !== 'student' && course.courseRole !== 'teacher') ?? false;
+  const partial = platformIncomplete || !!error || failedCourseIds.length > 0 || limitedCourseIds.length > 0 || schoolIncomplete ||
+    !!schoolSnapshot?.partial || !!schoolSnapshot?.errors.length || schoolRolesUnknown || unknownTasks.length > 0;
+  const focus = filter === 'pending' && now > 0 ? classroomTaskFocus(shown, now) : [];
+  const priorityTasks = new Set(focus);
   const remaining = shown.filter((task) => !priorityTasks.has(task));
   const chooseFilter = (next: StudyAgendaFilter) => {
     setVisibleLimit(6);
@@ -230,32 +271,31 @@ export function StudyAgenda({
   };
 
   const taskQuery = taskContext.toString();
-  const renderRow = (task: NuniStudyTask) => (
-    <TaskRow
-      key={`${task.courseId}:${task.kind}:${task.id}`}
-      task={task}
-      now={now}
-      context={taskQuery}
-    />
-  );
+  const renderRow = (item: ClassroomTask) => item.source === 'school'
+    ? <SchoolTaskRow key={item.key} task={item.task} now={now} revision={item.revision} />
+    : <TaskRow key={item.key} task={item.task} now={now} context={taskQuery} />;
 
-  const planner = <StudyWorkloadPlanner tasks={platformIncomplete ? [] : scopedTasks}
+  const nativeTasks = scopedTasks.flatMap(item => item.source === 'nuni' ? [item.task] : []);
+  const planner = <StudyWorkloadPlanner tasks={nativeTasks}
     loading={reading || platformLoading} partial={partial}
     platformIncomplete={platformIncomplete || !!error} context={taskQuery}
+    school={schoolCoursework}
+    schoolCourseId={selectedCourse === 'all' ? undefined
+      : schoolSnapshot?.courses.find(course => schoolCourseKey(course.id, schoolSnapshot.revision) === selectedCourse)?.id ?? null}
     onRefresh={() => setEpoch(value => value + 1)} />;
-  if (!studentCourses.length) return scope.schoolId === 'pu' ? planner : null;
+  if (!studentCourses.length && !schoolSnapshot && !schoolIncomplete) return scope.schoolId === 'pu' ? planner : null;
 
   return (
-    <section className={styles.agenda} aria-labelledby="study-agenda-title" aria-busy={reading}>
+    <section className={styles.agenda} aria-labelledby="study-agenda-title" aria-busy={reading || schoolPending}>
       <div className={styles.sectionHeading}>
         <h2 id="study-agenda-title">課業待辦</h2>
         <button
           type="button"
           className={styles.textButton}
-          disabled={reading}
-          onClick={() => setEpoch((value) => value + 1)}
+          disabled={reading || schoolPending}
+          onClick={refreshAgenda}
         >
-          {reading ? '更新中…' : '更新待辦'}
+          {reading || schoolPending ? '更新中…' : '更新待辦'}
         </button>
       </div>
       <div className={styles.agendaToolbar}>
@@ -281,7 +321,7 @@ export function StudyAgenda({
               onClick={() => chooseFilter(value)}
             >
               {label}
-              <span>{data ? `${groups[value].length}${partial ? '+' : ''}` : '—'}</span>
+              <span>{data || schoolSnapshot ? `${groups[value].length}${partial ? '+' : ''}` : '—'}</span>
             </button>
           ))}
         </div>
@@ -304,7 +344,7 @@ export function StudyAgenda({
           </button>
         </p>
       ) : null}
-      {reading && (
+      {(reading || schoolPending) && (
         <div className={styles.loading} role="status">
           正在整理各門課的作業與測驗…
         </div>
@@ -315,7 +355,7 @@ export function StudyAgenda({
           <button
             type="button"
             className={`${shared.button} ${shared.secondary}`}
-            onClick={() => setEpoch((value) => value + 1)}
+            onClick={refreshAgenda}
           >
             重試待辦
           </button>
@@ -327,8 +367,8 @@ export function StudyAgenda({
           <button
             type="button"
             className={styles.textButton}
-            disabled={reading}
-            onClick={() => setEpoch((value) => value + 1)}
+            disabled={reading || schoolPending}
+            onClick={refreshAgenda}
           >
             重試
           </button>
@@ -340,7 +380,14 @@ export function StudyAgenda({
           門課達到目前的顯示上限；數量只計入已載入項目，較早的紀錄可能未列出。
         </p>
       )}
-      {!reading && data && shown.length === 0 && (
+      {schoolRolesUnknown && <p className={styles.partialNotice} role="status">部分學校課程的修課身分尚未確認，請重新讀取課務。</p>}
+      {unknownTasks.length > 0 && filter !== 'all' && (
+        <div className={styles.partialNotice} role="status">
+          有作業的繳交狀態尚未確認。
+          <button type="button" className={styles.textButton} onClick={() => chooseFilter('all')}>查看待確認作業</button>
+        </div>
+      )}
+      {!reading && !schoolPending && (data || schoolSnapshot) && shown.length === 0 && (
         <div className={styles.empty} role="status">
           <CampusIcon name="calendar" size={26} />
           <h3>
@@ -372,7 +419,7 @@ export function StudyAgenda({
           )}
         </div>
       )}
-      {data && shown.length > 0 && (
+      {shown.length > 0 && (
         <>
           {focus.length > 0 && (
             <section className={styles.focusPanel} aria-labelledby="study-focus-title">
@@ -383,7 +430,7 @@ export function StudyAgenda({
                   已過參考時間的排在前面，同一時段優先列出不同課程。
                 </p>
               </div>
-              <ul className={styles.taskList}>{focus.map(({ task }) => renderRow(task))}</ul>
+              <ul className={styles.taskList}>{focus.map(renderRow)}</ul>
             </section>
           )}
           {remaining.length > 0 && (
@@ -419,21 +466,17 @@ export function StudyAgenda({
           </div>
         </>
       )}
-      {!reading &&
-        !error &&
-        data &&
+      {!reading && !schoolPending &&
+        (data || schoolSnapshot) &&
         (filter === 'all' || filter === 'pending' || filter === 'soon' || filter === 'overdue') && (
           <StudyDeadlineExport
             conflictSources={conflictSources ?? localConflictSources}
-            key={`${membershipKey}:${selectedCourse}:${filter}:${epoch}`}
+            key={`${scope.owner}:${scope.schoolId}:${membershipKey}:${schoolSnapshot?.revision ?? 'none'}:${selectedCourse}:${filter}:${epoch}`}
             tasks={shown}
             partial={partial}
-            retry={() => setEpoch((value) => value + 1)}
+            retry={refreshAgenda}
           />
         )}
-      <p className={styles.agendaNote}>
-        依實際繳交紀錄顯示狀態。超過建議完成時間的項目，只要老師尚未停止收件，仍可開啟處理。
-      </p>
     </section>
   );
 }

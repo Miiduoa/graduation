@@ -5,6 +5,7 @@ allocation algorithm. This checks persistence, display, isolation and layout.
 """
 import asyncio
 import functools
+import hashlib
 import json
 import os
 import threading
@@ -41,7 +42,15 @@ async def snapshot(page):
     return await page.evaluate('window.__workloadQA.snapshot()')
 
 
+def verify_sources():
+    manifest = json.loads((OUT / 'source-manifest.json').read_text())
+    for name, digest in manifest['files'].items():
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, f'Source changed after build: {name}'
+    return manifest
+
+
 async def check():
+    verify_sources()
     handler = functools.partial(QuietHandler, directory=str(OUT))
     server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -220,7 +229,7 @@ async def check():
         assert state['writes'] == [] and all(row['action'] == 'workload' for row in state['requests']), state
         assert not errors, errors
         checks.append('no browser JavaScript errors')
-        manifest = json.loads((OUT / 'source-manifest.json').read_text())
+        manifest = verify_sources()
         (OUT / 'browser-check.json').write_text(json.dumps({
             'sourceDigest': manifest['sourceDigest'], 'browserVersion': browser.version,
             'fixtureTime': '2026-12-11T00:00:00Z', 'passed': len(checks), 'checks': checks,

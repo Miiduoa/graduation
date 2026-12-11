@@ -41,7 +41,7 @@ export function tronClassWorkloadSources(view: TronClassCourseworkView | undefin
     fetched > now + TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS || !(expires > now))
     return unavailable('校方作業來源已變更或過期，請重新讀取。');
   const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
-  const courses = new Set(snapshot.courses.map(course => course.id));
+  const courses = new Map(snapshot.courses.map(course => [course.id, course]));
   const seen = new Set<string>();
   let unknown = false;
   for (const task of snapshot.homework) {
@@ -49,6 +49,10 @@ export function tronClassWorkloadSources(view: TronClassCourseworkView | undefin
     if (!positive(task.courseId) || !positive(task.id) || !courses.has(task.courseId) || seen.has(key))
       return { items: [] as StudyWorkloadSource[], partial: true, message: '校方作業來源無法核對，請重新讀取。' };
     seen.add(key);
+    if (courses.get(task.courseId)?.courseRole !== 'student') {
+      unknown ||= courses.get(task.courseId)?.courseRole !== 'teacher';
+      continue;
+    }
     if (task.submitted !== false) { unknown ||= task.submitted !== true; continue; }
     if (task.deadline && parseTaipeiInstant(task.deadline) === null) { unknown = true; continue; }
     const identity: AssistantCourseworkIdentity = { source: 'tronclass', courseId: task.courseId,

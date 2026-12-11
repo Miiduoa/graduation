@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearTronClassSnapshotContinuity, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
+import { clearTronClassSnapshotContinuity, getTronClassSnapshotRemainingMs, publishTronClassSnapshot,
+  readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TronClassWorkspace } from './TronClassWorkspace';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
@@ -75,7 +76,7 @@ const snapshot: TronClassSnapshot = {
       teachers: ['王老師'],
       semester: '115-1',
       status: 'ongoing',
-      href: 'https://tronclass.pu.edu.tw/course/12',
+      href: 'https://tronclass.pu.edu.tw/course/12/content',
     },
     {
       id: 13,
@@ -84,7 +85,7 @@ const snapshot: TronClassSnapshot = {
       teachers: [],
       semester: null,
       status: 'ongoing',
-      href: 'https://tronclass.pu.edu.tw/course/13',
+      href: 'https://tronclass.pu.edu.tw/course/13/content',
     },
   ],
   homework: [homework],
@@ -383,6 +384,94 @@ describe('TronClass account isolation and course reads', () => {
     expect(screen.queryByText(/課程清單已變更，先前的課務已收起/)).toBeNull();
     expect(readTronClassSnapshot({ kind: 'platform', accountId: 'account-a', context: 'context-a', schoolId: 'pu' }, connection)?.homework[0].title).toBe(homework.title);
     expect(calls('sync')).toHaveLength(1);
+  });
+
+  it.each((['teacher', 'unknown', undefined] as const).flatMap(role =>
+    [false, true].map(partial => ({ role, partial }))),
+  )('retires a student preview after a newer course role $role (partial: $partial)', async ({ role, partial }) => {
+    const scope = { kind: 'platform' as const, accountId: 'account-a', context: 'context-a', schoolId: 'pu' as const };
+    const original = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' as const })) };
+    expect(publishTronClassSnapshot(scope, revision, original, 'all')).toBe(true);
+    const directory = deferred<Response>();
+    const oldRead = deferred<Response>();
+    fetchMock.mockImplementation((url, init) => body(init).action === 'courses' ? directory.promise
+      : body(init).action === 'sync' ? oldRead.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
+    fireEvent.change(await screen.findByLabelText('作業內容'), { target: { value: '角色更新前的預覽內容' } });
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+    expect(screen.getByLabelText('我已確認課程、作業內容與附件正確')).toBeTruthy();
+    await readOverview();
+    const oldSignal = calls('sync')[0][1]?.signal;
+    const courses = original.courses.filter(course => !partial || course.id === homework.courseId)
+      .map(course => course.id === homework.courseId ? { ...course, courseRole: role } : course);
+    await act(async () => directory.resolve(json({ ...courseIndex({ ...original, courses,
+      fetchedAt: '2026-11-13T01:00:01.000Z' }), partial,
+      errors: partial ? [{ courseId: null, area: 'courses', message: '部分課程尚未取得。' }] : [],
+    })));
+    const retired = readTronClassSnapshot(scope, connection) === null;
+    await act(async () => oldRead.resolve(json(original)));
+    expect(retired).toBe(true);
+    expect(oldSignal?.aborted).toBe(true);
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+    expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it.each(['complete', 'partial'] as const)('retains unchanged course context from a newer %s index without extending the overview lifetime', async kind => {
+    const scope = { kind: 'platform' as const, accountId: 'account-a', context: 'context-a', schoolId: 'pu' as const };
+    const original = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' as const })) };
+    expect(publishTronClassSnapshot(scope, revision, original, 'all')).toBe(true);
+    vi.mocked(Date.now).mockReturnValue(Date.parse(snapshot.fetchedAt) + 60_000);
+    const remaining = getTronClassSnapshotRemainingMs(scope, original);
+    const directory = { ...courseIndex({ ...original, fetchedAt: '2026-11-13T01:01:00.000Z',
+      courses: kind === 'complete' ? [...original.courses].reverse() : [original.courses[1]],
+    }), partial: kind === 'partial',
+      errors: kind === 'partial' ? [{ courseId: null, area: 'courses', message: '部分課程尚未取得。' }] : [],
+    };
+    fetchMock.mockImplementation((url, init) => body(init).action === 'courses'
+      ? Promise.resolve(json(directory)) : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    await screen.findByRole('heading', { name: homework.title });
+    await waitFor(() => expect((screen.getByRole('button', { name: '重新讀取課程清單' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(readTronClassSnapshot(scope, connection)).toEqual(original);
+    expect(getTronClassSnapshotRemainingMs(scope, original)).toBe(remaining);
+    expect(calls('sync')).toHaveLength(0);
+  });
+
+  it('ignores an older course role change when retained coursework is newer', async () => {
+    const scope = { kind: 'platform' as const, accountId: 'account-a', context: 'context-a', schoolId: 'pu' as const };
+    const original = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' as const })) };
+    publishTronClassSnapshot(scope, revision, original, 'all');
+    const directory = courseIndex({ ...original, fetchedAt: '2026-11-13T00:59:59.000Z',
+      courses: original.courses.map(course => ({ ...course, courseRole: 'unknown' as const })),
+    });
+    fetchMock.mockImplementation((url, init) => body(init).action === 'courses'
+      ? Promise.resolve(json(directory)) : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    await screen.findByRole('heading', { name: homework.title });
+    await waitFor(() => expect((screen.getByRole('button', { name: '重新讀取課程清單' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(readTronClassSnapshot(scope, connection)).toEqual(original);
+    expect(screen.queryByText(/課程清單已變更，先前的課務已收起/)).toBeNull();
+  });
+
+  it.each(['added', 'name', 'schedule'] as const)('retires a retained overview after newer complete course metadata changes: %s', async change => {
+    const scope = { kind: 'platform' as const, accountId: 'account-a', context: 'context-a', schoolId: 'pu' as const };
+    const original = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' as const })) };
+    publishTronClassSnapshot(scope, revision, original, 'all');
+    const courses = change === 'added' ? [...original.courses, { ...original.courses[1], id: 14, name: '新課程' }]
+      : original.courses.map(course => course.id === homework.courseId
+        ? { ...course, ...(change === 'name' ? { name: '更新課名' } : { schedule: '每週四上午' }) } : course);
+    const directory = courseIndex({ ...original, fetchedAt: '2026-11-13T01:00:01.000Z', courses });
+    fetchMock.mockImplementation((url, init) => body(init).action === 'courses'
+      ? Promise.resolve(json(directory)) : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    await screen.findByText(/課程清單已變更，先前的課務已收起/);
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+    expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+    expect(calls('sync')).toHaveLength(0);
   });
 
   it('retries an empty directory and reads only the selected course until the overview is requested', async () => {
@@ -2421,6 +2510,40 @@ it.each([
 describe('TronClass exact assignment landing', () => {
   const workLanding = { campus: 'pu' as const, courseId: 12, homeworkId: 51, revision };
 
+  it.each([['homework', '作業'], ['announcements', '公告'], ['materials', '教材']] as const)(
+    'opens only the bound %s course tab without preparing or submitting homework', async (tab, label) => {
+      render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab }} />);
+      await waitFor(() => expect(calls('sync')).toHaveLength(1));
+      await screen.findByLabelText('課程');
+      expect(body(calls('sync')[0][1])).toEqual({ action: 'sync', courseId: 12, revision, courseContextVersion: 1 });
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
+      expect(calls('prepare')).toHaveLength(0);
+      expect(calls('submit')).toHaveLength(0);
+    },
+  );
+
+  it('does not restore an old course tab after the binding changes', async () => {
+    const nextRevision = 'b'.repeat(32);
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, revision: nextRevision }))
+      : body(init).action === 'courses' ? Promise.resolve(json({ ...courseIndex(), revision: nextRevision }))
+        : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab: 'materials' }} />);
+    await screen.findByText('這個課程入口的學校連接已更新，請從目前課程重新開啟。');
+    expect(calls('sync')).toHaveLength(0);
+    expect(calls('prepare')).toHaveLength(0);
+  });
+
+  it('keeps an incomplete course tab retryable without selecting another course', async () => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync'
+      ? Promise.resolve(json({ ...snapshot, partial: true, errors: [{ courseId: 12, area: 'materials', message: '教材尚未完整取得' }] }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab: 'materials' }} />);
+    await screen.findByRole('button', { name: '重新開啟課程' });
+    expect((screen.getByLabelText('課程') as HTMLSelectElement).value).toBe('12');
+    expect(calls('prepare')).toHaveLength(0);
+  });
+
   it('keeps the internal target through the sign-in entry without issuing school reads', () => {
     state.platform.session = null;
     render(<TronClassWorkspace workLanding={workLanding} />);
@@ -2441,7 +2564,7 @@ describe('TronClass exact assignment landing', () => {
     await act(async () => status.resolve(json(connection)));
     await screen.findByLabelText('作業內容');
     expect(calls('sync').map(([, init]) => body(init))).toEqual([
-      { action: 'sync', courseId: 12, revision },
+      { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
     ]);
     expect(calls('prepare').map(([, init]) => body(init))).toEqual([
       { action: 'prepare', courseId: 12, homeworkId: 51, revision },

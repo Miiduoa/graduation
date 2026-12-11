@@ -4,6 +4,7 @@ import { useLayoutEffect } from 'react';
 import { createAssistantCalendarReceipt, parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import type { HomeTask } from '@/lib/homeOverview';
+import type { TodayAgentTask } from '@/lib/todayAgentTasks';
 import { personalImportsStorageKey, readPersonalImports } from '@/lib/personalImports';
 import { readAssistantExecutionJournal, saveAssistantExecutionJournal } from '@/lib/assistantExecutionJournal';
 import { readTodayAgentFollowups, saveTodayAgentFollowup, todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
@@ -883,7 +884,7 @@ it.each(['account', 'school'] as const)('ignores a late plan after switching %s'
   view.rerender(<TodayAgent {...props} accountId={changed === 'account' ? 'bob' : accountId} tasks={[]} />);
   expect(calls[1].signal?.aborted).toBe(true);
   await act(async () => delayed.resolve(json(replyFor(card))));
-  await screen.findByText('目前讀到的 nuni 課程沒有待安排的作業或測驗。');
+  await screen.findByText('目前讀到的課程沒有待安排的作業或測驗。');
   expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
   expect(readPersonalImports(localScope)).toEqual([]);
   expect(actions()).toEqual(['plan', 'plan']);
@@ -912,7 +913,7 @@ it('adopts an operation added by another surface before planning instead of crea
   const prior = cardFor('prior-calendar-001', 'pu', '先前安排');
   const { actions } = api();
   const view = render(<TodayAgent {...props} tasks={[]} />);
-  await screen.findByText('目前讀到的 nuni 課程沒有待安排的作業或測驗。');
+  await screen.findByText('目前讀到的課程沒有待安排的作業或測驗。');
   saveRecovery(prior);
   view.rerender(<TodayAgent {...props} />);
   await screen.findByRole('heading', { name: '先前安排' });
@@ -1296,4 +1297,179 @@ it('keeps a healthy arrangement visible when another proof is rejected by the se
   expect(screen.getByRole('alert').textContent).toContain('部分已安排事項暫時無法核對');
   expect(actions()).toEqual(['followup', 'followup']);
   expect(readTodayAgentFollowups(localScope)).toHaveLength(2);
+});
+
+const schoolTask: TodayAgentTask = {
+  ...urgent, id: '51', courseId: '12', schoolId: 'pu',
+  studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' },
+};
+
+it('plans and confirms the exact school assignment without turning its numeric ID into a nuni workspace', async () => {
+  const card = cardFor();
+  const { calls, actions } = api(card, call => {
+    if (call.action === 'confirm') return json(receiptFor(card));
+    if (call.action === 'followup') return json(followupFor(card, { task: schoolTask.studyTarget! }));
+  });
+  render(<TodayAgent {...props} compact tasks={[schoolTask]} />);
+  const confirm = await screen.findByRole('button', { name: '確認' });
+  expect(calls.filter(call => call.action === 'plan').map(call => call.body.task))
+    .toEqual([schoolTask.studyTarget, schoolTask.studyTarget]);
+  expect(actions()).not.toContain('workspace-course');
+  expect(actions()).not.toContain('confirm');
+  expect(screen.getByRole('link', { name: '查看這份作業' }).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'a'.repeat(32));
+  fireEvent.click(confirm);
+  const tracking = await screen.findByRole('group', { name: '「資料結構作業」的安排追蹤' });
+  expect(tracking.textContent).toContain('已安排');
+  expect(tracking.textContent).not.toContain('作業已繳交');
+  expect(screen.getByRole('link', { name: '查看「資料結構作業」的作業' }).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'a'.repeat(32));
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  expect(readPersonalImports(localScope)).toHaveLength(1);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+});
+
+it.each(['identity', 'revision', 'campus'] as const)('rejects a school task with mismatched %s before requesting a plan', async mismatch => {
+  if (mismatch === 'campus') environment.schoolId = 'nthu';
+  const candidate: TodayAgentTask = { ...schoolTask,
+    ...(mismatch === 'identity' ? { id: '52' } : {}),
+    studyTarget: { ...schoolTask.studyTarget!,
+      ...(mismatch === 'revision' ? { revision: 'invalid' } : {}) },
+  };
+  const { actions } = api();
+  const view = render(<TodayAgent {...props} compact tasks={[candidate]} />);
+  await waitFor(() => expect(view.container.textContent).toBe(''));
+  expect(actions()).toEqual([]);
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+});
+
+it('withdraws an unconfirmed school proposal immediately when the binding revision changes', async () => {
+  const { calls, actions } = api();
+  const view = render(<TodayAgent {...props} compact tasks={[schoolTask]} />);
+  await screen.findByRole('button', { name: '確認' });
+  const rebound: TodayAgentTask = { ...schoolTask,
+    studyTarget: { ...schoolTask.studyTarget!, revision: 'b'.repeat(32) } };
+  view.rerender(<TodayAgent {...props} compact tasks={[rebound]} />);
+  await waitFor(() => expect(screen.queryByRole('button', { name: '確認' })).toBeNull());
+  expect((await screen.findByRole('link', { name: '查看這份作業' })).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'b'.repeat(32));
+  expect(calls.filter(call => call.action === 'plan')).toHaveLength(2);
+  expect(actions()).not.toContain('confirm');
+  expect(readPersonalImports(localScope)).toEqual([]);
+});
+
+it.each(['matching', 'missing'] as const)('rechecks an earlier school binding and only permits a new plan when its calendar is %s', async calendar => {
+  const original = cardFor('prior-binding-calendar-01');
+  await saveTracking(original);
+  const replacement = cardFor('new-binding-calendar-001');
+  const { calls, actions } = api(replacement, call => call.action === 'followup'
+    ? json(followupFor(original, { task: schoolTask.studyTarget!, status: 'unavailable', source: null, calendar }))
+    : undefined);
+  const rebound: TodayAgentTask = { ...schoolTask,
+    studyTarget: { ...schoolTask.studyTarget!, revision: 'b'.repeat(32) } };
+  render(<TodayAgent {...props} compact tasks={[rebound]} />);
+  if (calendar === 'matching') {
+    await screen.findByText('這份作業有一筆先前連線的安排，請先查看原行程。');
+    expect(calls.filter(call => call.action === 'plan')).toHaveLength(0);
+    expect((screen.getByRole('button', { name: '替「資料結構作業」找 30 分鐘準備時間' }) as HTMLButtonElement).disabled).toBe(true);
+  } else {
+    await screen.findByRole('button', { name: '確認' });
+    expect(calls.filter(call => call.action === 'plan').map(call => call.body.task))
+      .toEqual([rebound.studyTarget, rebound.studyTarget]);
+  }
+  expect(actions()).not.toContain('confirm');
+});
+
+
+it.each([
+  ['nuni', 'same tab'], ['nuni', 'storage'], ['nuni', 'focus'],
+  ['tronclass', 'same tab'], ['tronclass', 'storage'], ['tronclass', 'focus'],
+] as const)('withdraws a %s preview after tasks load and a late proof arrives through %s', async (source, origin) => {
+  const task: TodayAgentTask = source === 'tronclass' ? schoolTask : { ...urgent, courseId: reviewedWorkspace };
+  const identity = task.studyTarget ?? { workspaceId: task.courseId, taskId: task.id, kind: 'assignment' as const };
+  const current = cardFor(), completed = { ...cardFor('late-stored-calendar-002'),
+    args: { ...cardFor().args, startTime: '15:00', endTime: '15:30' } };
+  await saveTracking(completed);
+  const proof = localStorage.getItem(todayAgentFollowupStorageKey(localScope))!;
+  localStorage.clear();
+  const { actions } = api(current, call => {
+    if (call.action === 'workspace-course') return json(directoryReceipt(String(call.body.workspaceId), 'pu'));
+    if (call.action === 'followup') return json(followupFor(completed, { task: identity,
+      event: parseAssistantCalendarEvent(completed.args) }));
+  });
+  // Home mounts its scoped observer before the asynchronously reviewed source is available.
+  const view = render(<TodayAgent {...props} compact tasks={[]} />);
+  await act(async () => {});
+  view.rerender(<TodayAgent {...props} compact tasks={[task]} />);
+  await screen.findByRole('button', { name: '確認' });
+  if (origin === 'same tab') await act(async () => { await saveTracking(completed); });
+  else {
+    localStorage.setItem(todayAgentFollowupStorageKey(localScope), proof);
+    if (origin === 'storage')
+      fireEvent(window, new StorageEvent('storage', { key: todayAgentFollowupStorageKey(localScope), storageArea: localStorage }));
+    else {
+      vi.mocked(Date.now).mockReturnValue(now.getTime() + 60001);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      fireEvent.focus(window);
+    }
+  }
+  await screen.findByText('這件課務已有安排，已撤下尚未送出的預覽。請查看原安排的最新狀態。');
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(actions().filter(action => action === 'plan')).toHaveLength(2);
+  expect(actions().filter(action => action === 'followup')).toHaveLength(1);
+  expect(actions()).not.toContain('confirm');
+  expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+});
+
+it.each(['nuni', 'tronclass'] as const)('rechecks %s task tracking before retrying an already-dispatched confirmation', async source => {
+  const task: TodayAgentTask = source === 'tronclass' ? schoolTask : { ...urgent, courseId: reviewedWorkspace };
+  const identity = task.studyTarget ?? { workspaceId: task.courseId, taskId: task.id, kind: 'assignment' as const };
+  const current = cardFor(), completed = cardFor('concurrent-verified-calendar-002');
+  const { actions } = api(current, call => {
+    if (call.action === 'workspace-course') return json(directoryReceipt(String(call.body.workspaceId), 'pu'));
+    if (call.action === 'confirm') return Promise.reject(new TypeError('Connection lost after dispatch'));
+    if (call.action === 'reconcile') return json(checkFor(current, 'absent', true));
+    if (call.action === 'followup') return json(followupFor(completed, { task: identity }));
+  });
+  render(<TodayAgent {...props} compact tasks={[task]} />);
+  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  await screen.findByRole('button', { name: '重試原確認' });
+  await act(async () => { await saveTracking(completed); });
+  await screen.findByText('已安排');
+  // Its journal must remain reconcilable, so a dispatched card cannot be discarded as a draft.
+  const retry = screen.getByRole('button', { name: '重試原確認' });
+  await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(retry);
+  await screen.findByText('這件課務已有安排，請先核對原行程，避免重複新增。');
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  expect(actions().filter(action => action === 'reconcile')).toHaveLength(1);
+  expect(readAssistantExecutionJournal(journalScope)).toHaveLength(1);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+  expect(readPersonalImports(localScope)).toEqual([]);
+});
+
+it('withdraws a valid current-binding recovery when an unresolved earlier-binding proof arrives late', async () => {
+  const original = elapsedCard(), replacement = cardFor('rebound-replacement-calendar-001');
+  const previousBinding = cardFor('earlier-binding-calendar-002');
+  const rebound: TodayAgentTask = { ...schoolTask, studyTarget: { ...schoolTask.studyTarget!, revision: 'b'.repeat(32) } };
+  await saveTracking(original);
+  const { actions } = api(replacement, call => call.action === 'followup'
+    ? json(call.body.token === original.token
+      ? followupFor(original, { task: rebound.studyTarget!, status: 'elapsed' })
+      : followupFor(previousBinding, { task: schoolTask.studyTarget!, status: 'unavailable', source: null, calendar: 'matching' }))
+    : undefined);
+  const view = render(<TodayAgent {...props} compact tasks={[]} />);
+  await screen.findByText('準備時間已結束');
+  view.rerender(<TodayAgent {...props} compact tasks={[rebound]} />);
+  fireEvent.click(await screen.findByRole('button', { name: recoveryButtonName }));
+  await screen.findByRole('button', { name: '確認' });
+  await act(async () => { await saveTracking(previousBinding); });
+  await screen.findByText('這件課務已有安排，已撤下尚未送出的預覽。請查看原安排的最新狀態。');
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(actions()).not.toContain('confirm');
+  expect(actions().filter(action => action === 'plan')).toHaveLength(2);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(2);
+  expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
 });

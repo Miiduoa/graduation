@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "afc70f3a6a9bd65031789ba5ee4ac0a2d941b897f2177ab6ebde9a0a5cd59b56",
+  "sourceDigest": "b6f8b173b33faf034c4ec2c48e897141b6cb48d01eb1488310a8bc3169dc9e6c",
   "files": {
     "apps/web/src/app/globals.css": "adaa1203b0ef9f39fa56296e8b1ee0d8f3768dce6dbe84be39745cd99e24fccd",
     "apps/web/src/components/AssistantReplyLink.tsx": "3aeae1a4080cc9eec9d43b9d1567354cb46ab9f4e03d4375b223e900279659cd",
@@ -9,7 +9,7 @@
     "apps/web/src/components/ui/Field.module.css": "3a28cb3f8fd78e7ce00ce21f5aaf72da5b1ad063c92528387b970e4691e31237",
     "apps/web/src/components/ui/Input.tsx": "6cbebb7617ac0b71a21e63d3bcf27049b6dbd9111f3906a36d61dd31a2949da9",
     "apps/web/src/features/nuni/StudyWorkloadPlanner.module.css": "ea5481fca20055febbdb9571c63ca40194bad8f7702f386556789b04e91c4317",
-    "apps/web/src/features/nuni/StudyWorkloadPlanner.tsx": "6cb7445903a824ed0b4ecb422d2f9fd4bb70aeb33b2dc7739fe3a758be2492aa",
+    "apps/web/src/features/nuni/StudyWorkloadPlanner.tsx": "4174975438dddd210be69a97411f945ac6bf4c8948b3228a3665a81a89572c76",
     "apps/web/src/features/nuni/assistant/AssistantCards.tsx": "59899676ef818b0236803a048d7225052d17f22afae4a4495e4385e3a60ce1bd",
     "apps/web/src/features/nuni/assistant/AssistantReply.module.css": "ee2034a339411faa3ba7351a8e7da58fce315386cfb44a5e8fe644be1392ce94",
     "apps/web/src/features/nuni/assistant/copy.ts": "fbb578a57f2d1bdd3a3ab88522b0bb8fc1e6a38716b012461db52923dc4c7fed",
@@ -17,7 +17,7 @@
     "apps/web/src/features/nuni/studyNavigation.ts": "e148d4a97fd7f53e00e4893aadcebbc46039f40d6b8d9d561523707618796ee7",
     "apps/web/src/features/nuni/studyWorkloadClient.ts": "5b209387a3e53a89c534a00b92f8c78980ca4c38820d6e6a123cc54f729913c6",
     "apps/web/src/features/nuni/studyWorkloadPreferences.ts": "b2c0e621786606d6b98c435b27784df01c60363551b738da8715265b1100a7b1",
-    "apps/web/src/features/nuni/studyWorkloadSources.ts": "4fff36d4cbab078f3bd0fe43c929eceffd2d770e11cddb8baa8c72d08b58d738",
+    "apps/web/src/features/nuni/studyWorkloadSources.ts": "269d2f12011ab1055b067d224093d528a08b2620d73a0210927403bf0656b010",
     "apps/web/src/features/nuni/useStudyWorkloadExecution.ts": "bb397d4dc6339e16e1620d33aed9ee6f41af7b02bcc1747d8aecc6781853e9cb",
     "apps/web/src/features/nuni/useStudyWorkloadPreferences.ts": "678568f6f9cb2b2f0cb54db7e9d8fab4fa12f241adbe272400fe50a4d05314d9",
     "apps/web/src/lib/assistantCalendarExecution.ts": "940179bf46e6107b10875f4c7731ebc384f367c88335ded70a8582ca4e72b514",
@@ -28,11 +28,11 @@
     "apps/web/src/lib/personalImports.ts": "11f07c27f2311a20ae06c521581b777fafa03f53a9fdf038351019eab8f9b44d",
     "apps/web/src/lib/todayAgentFollowups.ts": "92f427a91b0ecf45d853217893385d4e2fa25cec26b256876eb3b14ac2789d74",
     "apps/web/src/lib/tronClassAssignmentDetails.ts": "f88dc9568f1fd4f639cb5e00f499ad6996dbac2b3447b07bcb3ec6714e04aafa",
-    "apps/web/src/lib/tronClassIntegrationClient.ts": "717d5bae9fb0eedc4b727a7919919f5a7da47e9f31f048e25ba142d741b3035b",
-    "apps/web/src/lib/tronClassSnapshotContinuity.ts": "b9ce93a078176be9d025eaad1acf265f50ad71c551c1b78441ebd22c20b697c6",
-    "apps/web/src/lib/tronClassWorkLanding.ts": "2f602814b40373bfb803befbda3694b8d252241de4b5145635103dc8944354a1",
+    "apps/web/src/lib/tronClassIntegrationClient.ts": "bac89aabd145021e5e4da83890ca01a6209f13b2c92abe96f7cadb2a77512e11",
+    "apps/web/src/lib/tronClassSnapshotContinuity.ts": "d3a6f9df1cb9005a3a53e2aa298384260634ca762c41bd5e1f87b4102f788294",
+    "apps/web/src/lib/tronClassWorkLanding.ts": "79b83df5e823468452e5704ffc07f1b54feb8a34967107b41de49de622d88da7",
     "apps/web/src/lib/useMaterialClientState.ts": "fee00e33498c8b03608c3f130111d78b8d185d5259f9fabe45554dffbbf22f8e",
-    "apps/web/src/lib/useTronClassCoursework.ts": "bfe48123fcc3df735b7bbcba937afc245352658721bad6a55db6d75e7c53c374",
+    "apps/web/src/lib/useTronClassCoursework.ts": "75093a56eb6412e974ccb40ca65b1accbfd07c8f40d850cdb599d8febbb3f4f7",
     "packages/shared/src/academicSections.ts": "ae7581c7d0cb425ba84e6e2668fd955e1429577ccf3d47bac3e0633cba67e926",
     "packages/shared/src/accountWork.ts": "4c3de3968a75f0eca4bd6d185ddc75096723b2cd1b15aa8f135c6a4323223625",
     "packages/shared/src/announcementWatch.ts": "00c2f405684a287c3310d25632d95f7e642578daa0a8a20d61ee1c5dda3a473a",
@@ -145,7 +145,8 @@
     "packages/shared/src/timetable/textImport.ts": "a84e1ecb2b48d01bd9d613e0093c9dc60573aaacfdf492a8c3df42e50a67c509",
     "packages/shared/src/todaySense.ts": "cc017369a9af9197c5529d000734ddb2489fc03ba422fdf5e5126fb0041aba55",
     "packages/shared/src/todaySenseAgent.ts": "642e7e93e067d1c995aaf246657366755c77d591f32051cf840002699277fc96",
-    "packages/shared/src/tronClassCourseIndex.ts": "3856939408cff1d42a2572ac0c0e3ce1e49ba8b853f84eb6bddc9978ef012901",
+    "packages/shared/src/tronClassCourseIndex.ts": "4a76925964233472eef0d8473d5001385508059f7ebe371eb7a6e570dfc13320",
+    "packages/shared/src/tronClassCourseRole.ts": "3352609451b2772591415f244bc0d09b4eb9f7d00f382a5aa0359891c5f0cda1",
     "packages/shared/src/tronClassIntegration.ts": "965aea18743d8f216efcfef2f215b59364fe56db7e9c64637c40eeccc116b667",
     "packages/shared/src/tronClassSubmissionAvailability.ts": "aa637993fe541438b07f525c641c830aa71f36364a1d69552956e7e54ecda4eb",
     "packages/shared/src/tronClassSubmissionCancellation.ts": "0679723a07b781121a43895c6419c7ee507caf1589efdd2d9289ca3bfc6b2f59",
@@ -154,7 +155,7 @@
     "packages/shared/src/wakeAwareRequest.ts": "9b3d3a6ee81bfa65cdc5d77fdfef280885bde9e3ba54bdeb354c2fb94e800291",
     "pnpm-lock.yaml": "aacc8a5581b6ce17fbade9078660f211c4aa9ebc9447cf3d3fabdd9813560317",
     "scripts/qa/coursework-workload/build.mjs": "c30f479310caf4d737a03e09a518fdbe6c1f4e993b52a58b54cc2c820ef9c56e",
-    "scripts/qa/coursework-workload/check.py": "fb4b670312fe7947827b4870b2c650b6a5386734790935f7df9cdce6c269be79",
-    "scripts/qa/coursework-workload/fixture.tsx": "c1b6ace8b3d7c48c14ade31064dd29e92716c4f0e27cc0d0b040d8895157bc23"
+    "scripts/qa/coursework-workload/check.py": "7d0b3fa7384d3a7f31b2175cc5302c550c6b2fd75ea4f7dc4eff30f96c311697",
+    "scripts/qa/coursework-workload/fixture.tsx": "3e4e5e5c1dc6d010417c3283fc9acd00f00c119f797d30837bcb4e5c2f0a1a13"
   }
 }

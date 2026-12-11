@@ -10,7 +10,7 @@ export const studyCalendarKey = (task: NuniStudyTask) =>
   [task.courseId, task.kind, task.id].map(encodeURIComponent).join(':');
 
 /** Date-only and permissively parsed dates cannot establish an exact deadline. */
-export function studyDeadline(task: NuniStudyTask): number | null {
+export function studyDeadline(task: Pick<NuniStudyTask, 'dueAt'>): number | null {
   const value = task.dueAt?.trim();
   if (!value) return null;
   const match =
@@ -54,7 +54,48 @@ export function buildStudyCalendar(
 ): string {
   const keys = new Set(selected);
   const chosen = studyCalendarCandidates(tasks).filter((task) => keys.has(studyCalendarKey(task)));
-  if (!chosen.length) throw new Error('請先勾選至少一項有明確期限的未繳項目。');
+  return serializeStudyCalendar(chosen.map((task) => ({
+    key: studyCalendarKey(task),
+    kind: task.kind,
+    title: task.title,
+    courseTitle: task.courseTitle,
+    dueAt: task.dueAt!,
+    taskUrl: studyCalendarTaskUrl(task),
+  })), now);
+}
+
+/** Read-only export data. An event key is never a writable course or assignment ID. */
+export type StudyCalendarEvent = {
+  key: string;
+  kind: NuniStudyTask['kind'];
+  title: string;
+  courseTitle: string;
+  dueAt: string;
+  taskUrl: string;
+  sourceLabel?: string;
+};
+
+function supportedStudyCalendarUrl(url: URL): boolean {
+  if (url.origin !== 'https://nuni.tw' || url.username || url.password) return false;
+  if (url.pathname.startsWith('/classroom/course/')) return true;
+  if (url.pathname !== '/tronclass' || url.hash) return false;
+  const fields = ['campus', 'courseId', 'homeworkId', 'revision'];
+  if ([...url.searchParams.keys()].some(key => !fields.includes(key)) ||
+    fields.some(key => url.searchParams.getAll(key).length !== 1) ||
+    url.searchParams.get('campus') !== 'pu' ||
+    !/^[a-f0-9]{32}$/.test(url.searchParams.get('revision') ?? '')) return false;
+  return ['courseId', 'homeworkId'].every(key => {
+    const value = url.searchParams.get(key) ?? '';
+    return /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value));
+  });
+}
+
+/** Each source decides eligibility before passing its selected events to this serializer. */
+export function serializeStudyCalendar(
+  events: readonly StudyCalendarEvent[],
+  now = new Date(),
+): string {
+  if (!events.length) throw new Error('請先勾選至少一項有明確期限的未繳項目。');
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -63,18 +104,30 @@ export function buildStudyCalendar(
     'X-WR-CALNAME:未繳課業期限',
     'X-WR-TIMEZONE:Asia/Taipei',
   ];
-  for (const task of chosen) {
-    const stamp = utcIcsStamp(new Date(studyDeadline(task)!));
+  for (const event of new Map(events.map((event) => [event.key, event])).values()) {
+    const deadline = studyDeadline(event);
+    if (deadline === null) throw new Error('期限資料已變更，請重新選擇。');
+    const url = new URL(event.taskUrl);
+    if (!supportedStudyCalendarUrl(url)) {
+      throw new Error('課程連結無法匯出。');
+    }
+    const stamp = utcIcsStamp(new Date(deadline));
+    const description = [
+      event.sourceLabel ? `來源：${event.sourceLabel}` : '',
+      `課程：${event.courseTitle}`,
+      '參考期限，以老師收件狀態為準。',
+      studyCalendarNotice,
+    ].filter(Boolean).join('\n');
     lines.push(
       'BEGIN:VEVENT',
-      `UID:study-${studyCalendarKey(task)}@nuni.tw`,
+      `UID:study-${escapeIcsText(event.key)}@nuni.tw`,
       `DTSTAMP:${utcIcsStamp(now)}`,
       `DTSTART:${stamp}`,
       // Point-in-time deadline: DTEND matches DTSTART so clients that require an end stay stable.
       `DTEND:${stamp}`,
-      `SUMMARY:${escapeIcsText(`[${task.kind === 'assignment' ? '作業' : '測驗'}] ${task.title}`)}`,
-      `DESCRIPTION:${escapeIcsText(`課程：${task.courseTitle}\n參考期限，以老師收件狀態為準。\n${studyCalendarNotice}`)}`,
-      `URL:${studyCalendarTaskUrl(task)}`,
+      `SUMMARY:${escapeIcsText(`[${event.kind === 'assignment' ? '作業' : '測驗'}] ${event.title}`)}`,
+      `DESCRIPTION:${escapeIcsText(description)}`,
+      `URL:${url.href}`,
       'END:VEVENT',
     );
   }

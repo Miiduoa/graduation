@@ -168,7 +168,10 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     } catch (error) {
       if (!active()) return;
       const code = error instanceof TronClassRequestError ? error.code : '';
-      if (code === 'TRONCLASS_RECONNECT_REQUIRED') {
+      if (code === 'TRONCLASS_DISABLED') {
+        invalidateTronClassSnapshot(snapshotScope);
+        publish(disabledView);
+      } else if (code === 'TRONCLASS_RECONNECT_REQUIRED') {
         invalidateTronClassSnapshot(snapshotScope);
         rejectedRevision.current = connection?.revision ?? knownRevision.current;
         publish({ ...initialView, phase: 'disconnected', reconnect: true, message: '校方登入已失效，請重新連接玩課雲。' });

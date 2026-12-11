@@ -10,7 +10,8 @@ import { AssistantMarkdown } from '@/features/nuni/assistant/AssistantMarkdown';
 import { formatEventWhen } from '@/features/nuni/assistant/copy';
 import { isAssistantCalendarActionReady } from '@/features/nuni/assistant/execution';
 import type { V2ActionStates, V2Card, V2Reply } from '@/features/nuni/assistant/types';
-import type { HomeTask } from '@/lib/homeOverview';
+import { todayAgentTaskKey, todayAgentFollowupTaskKey, todayAgentTaskHref, unresolvedTronClassArrangement,
+  type TodayAgentTask as HomeTask } from '@/lib/todayAgentTasks';
 import { textId } from '@/lib/courseWorkLanding';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import styles from './TodayAgentPanel.module.css';
@@ -40,9 +41,7 @@ export type TodayAgentPanelProps = {
 };
 
 /** Presentation identity only; callers pass the original IDs to the action API. */
-export function todayAgentTaskKey(task: HomeTask): string {
-  return `${task.courseId}:${task.kind ?? 'assignment'}:${task.id}`;
-}
+export { todayAgentTaskKey } from '@/lib/todayAgentTasks';
 
 /** Display eligibility only. The server re-authenticates the saved proof and current sources. */
 export function recoverableTodayArrangement(
@@ -50,8 +49,7 @@ export function recoverableTodayArrangement(
 ): AssistantCourseworkFollowup | null {
   if (!Number.isFinite(now)) return null;
   const tracked = followups.filter(row => row.task &&
-    row.task.source !== 'tronclass' &&
-    `${row.task.workspaceId}:${row.task.kind}:${row.task.taskId}` === todayAgentTaskKey(task));
+    todayAgentFollowupTaskKey(row.task) === todayAgentTaskKey(task));
   const end = (row: AssistantCourseworkFollowup) => parseTaipeiInstant(
     `${row.event.endDate || row.event.date}T${row.event.allDay ? '23:59' : row.event.endTime}:00+08:00`,
   );
@@ -75,10 +73,7 @@ const pendingLabels = {
 };
 
 function followupTaskKey(row: AssistantCourseworkFollowup): string | null {
-  if (!row.task) return null;
-  return row.task.source === 'tronclass'
-    ? `tronclass:${row.task.revision}:${row.task.courseId}:assignment:${row.task.homeworkId}`
-    : `${row.task.workspaceId}:${row.task.kind}:${row.task.taskId}`;
+  return todayAgentFollowupTaskKey(row.task);
 }
 
 function needsFollowup(row: AssistantCourseworkFollowup): boolean {
@@ -177,10 +172,11 @@ function upcomingCourseworkBrief(task: HomeTask | undefined, now: number | undef
   const due = parseTaipeiInstant(task.dueAt);
   if (due === null || due <= now || due - now > COURSEWORK_PREVIEW_WINDOW_MS) return null;
   const kind = task.kind ?? 'assignment';
-  const search = new URLSearchParams({ schoolId: task.schoolId });
+  const href = todayAgentTaskHref(task);
+  if (!href) return null;
   return {
     task, dueAt: task.dueAt, kind: kind === 'quiz' ? '測驗' : '作業',
-    href: `/classroom/course/${encodeURIComponent(task.courseId)}?${search}#${kind}-${encodeURIComponent(task.id)}`,
+    href,
   };
 }
 
@@ -289,15 +285,17 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         const selected = props.selectedTaskId === key;
         const due = formatTaipeiDateTime(task.dueAt!, { seconds: false });
         const tracked = taskFollowups.get(key) ?? [];
+        const priorBinding = unresolvedTronClassArrangement(task, followups);
         return (
           <li key={key} className={styles.task} data-selected={selected || undefined}>
             <div className={styles.taskContent}>
               <h3>{task.title}</h3>
               <p>{task.courseName}</p>
               <p className={styles.deadline}>{due} 截止</p>
+              {priorBinding && <p role="status">這份作業有一筆先前連線的安排，請先查看原行程。</p>}
               {tracked.map((row) => arrangement(row))}
             </div>
-            {!tracked.length && <button type="button" className={styles.planButton} disabled={blocked}
+            {!tracked.length && <button type="button" className={styles.planButton} disabled={blocked || !!priorBinding}
               aria-label={`替「${task.title}」找 30 分鐘準備時間`}
               onClick={() => props.onPlan(task)}>
               {props.pending === 'plan' && selected ? '正在安排…' : '找 30 分鐘'}
@@ -324,7 +322,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     <section className={styles.panel} data-compact={props.compact || undefined} data-brief={brief ? true : undefined} aria-labelledby={titleId}>
       <header className={styles.header}>
         <div>
-          <h2 id={titleId} className={styles.title}>{props.compact ? 'nuni 課務助理' : '替待辦安排時間'}</h2>
+          <h2 id={titleId} className={styles.title}>{props.compact ? '課務助理' : '替待辦安排時間'}</h2>
         </div>
         <Link className={styles.settings} href="/settings?section=assistant">代辦權限</Link>
       </header>
@@ -332,8 +330,9 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         <h3>{brief.task.title}</h3>
         <p>「{brief.task.courseName}」的{brief.kind}{brief.task.kind === 'quiz' ? '待作答' : '待繳交'}，七天內截止。</p>
         <p><time dateTime={brief.dueAt}>{formatTaipeiDateTime(brief.dueAt, { seconds: false })}</time> 截止（台北時間）</p>
+        {unresolvedTronClassArrangement(brief.task, followups) && <p role="status">這份作業有一筆先前連線的安排，請先查看原行程。</p>}
         <div className={styles.briefActions}>
-          {!cards.length && <button type="button" className={styles.planButton} disabled={blocked}
+          {!cards.length && <button type="button" className={styles.planButton} disabled={blocked || !!unresolvedTronClassArrangement(brief.task, followups)}
             onClick={() => props.onPlan(brief.task)}>找準備時段</button>}
           <Link prefetch={false} href={brief.href}>
             查看這份{brief.kind}
@@ -402,7 +401,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
           <div className={styles.empty}>
             <p>{props.tasks.length
               ? '目前讀到的待辦沒有可提前安排的期限，請先查看作業收件狀態。'
-              : '目前讀到的 nuni 課程沒有待安排的作業或測驗。'}</p>
+              : '目前讀到的課程沒有待安排的作業或測驗。'}</p>
             <Link href="/classroom">查看課程與作業</Link>
           </div>
         ) : null}
@@ -438,9 +437,6 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         已儲存並核對的 {compacted} 筆安排，最新狀態已列入追蹤。
       </p>}
 
-      <p className={styles.source}>
-        {brief ? '來源：目前校園已讀取並核對的學生課程待辦。' : '來源：目前帳號的 nuni 課程待辦。'}規劃時會重新核對課程、已同步課表與個人行程。
-      </p>
     </section>
   );
 }

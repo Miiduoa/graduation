@@ -2,7 +2,7 @@
 
 盤點日期：2026-12-11（台北時間）。
 
-首次盤點以 `main` 的 `279cb1aa33d7257edc14b63bf6222a92153945e3` 為基底；接續開發已整合 `d1feef5e1f93e0d52e6b2ba39ba754858c5f285b`，保留新主線的手機四分頁與模型調整，並補上既有安排核對、本機偏好保存及 TronClass 作業的共同排程入口。這份文件區分「已有程式」「完成整合」「真實帳號驗收」「正式發布」；建立頁面、通過合成資料測試或開出 PR，都不直接等於正式服務已可用。
+首次盤點以 `main` 的 `279cb1aa33d7257edc14b63bf6222a92153945e3` 為基底；接續開發整合至 main `41ad333fd255d78350bcb2784ac6a5eed5e96707`，保留手機四分頁、模型與靜安樓教室定位修正。前一輪已完成既有安排核對、本機偏好保存及 TronClass 共同排程入口；本輪再串起首頁、課堂、行事曆、一般助理及排程的同一份校方課務。這份文件區分「已有程式」「完成整合」「真實帳號驗收」「正式發布」；建立頁面、通過合成資料測試或開出 PR，都不直接等於正式服務已可用。
 
 **判斷：nuni 已有相當多課堂、教學、管理與代理執行能力，主要缺口集中在校方來源的完整整合、實際操作結果與持續追蹤。** 本輪先補上可直接解決學生工作量分配的功能：依選取的作業、測驗、剩餘工時、已同步課表與個人行程，安排接下來七天的準備時間。這能降低手動拆解與排程的成本；是否優於競品，仍須完成下面列出的共同情境驗收與實際使用比較。
 
@@ -25,7 +25,7 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 | # | 優先級／功能 | 原始碼與目前狀態 | 可判定完成的驗收門檻 |
 | --- | --- | --- | --- |
 | 1 | P0／依真實工作量安排準備時間 | **本輪已實作。** 原共用 `planStudy` 以相對分鐘建議為主；本輪接上明確空檔、期限、跨日額度、未安排分鐘與站內確認。[排程引擎](../packages/shared/src/lms/studyPlanner.ts)、[後端準備](../apps/web/src/lib/nuni/assistantV2/courseworkWorkload.ts)。 | 真實課表與行程下，排入時段不重疊、不越截止、不超每日額度；超出容量時顯示精確剩餘量，已繳交與關閉項目不新增安排。 |
-| 2 | P0／TronClass 與 nuni 的統一課務來源 | **本輪已串入同一工作量排程；全產品整合仍有並行 PR。** 同一選單可混選 nuni 與 TronClass 作業，兩者共用行事曆與每日額度；校方來源保留獨立識別、binding revision 與讀取授權版本。`loadNuniStudyAgenda` 仍負責平台課程，沒有把校方 ID 偽裝成 workspace。[平台待辦](../packages/shared/src/nuniStudyAgenda.ts)、[校方來源](../apps/web/src/lib/server/tronClassIntegrationSource.ts)；[#1123](https://github.com/Miiduoa/graduation/pull/1123) 已實作首頁、課堂與行事曆整合，但尚未合併。 | 同一份校方作業在首頁、課堂、行事曆、代理與工作量排程使用相同識別及連線版本；變更期限、移除課程、切換帳號與部分來源故障都不產生重複或錯誤完成狀態。 |
+| 2 | P0／TronClass 與 nuni 的統一課務來源 | **本輪已完成這五個入口的程式整合，仍待發布與真實帳號驗收。** 首頁、課堂、行事曆、一般助理與混合工作量使用同一份有期限及連線版本的校方快照。課堂與排程共用單一讀取器；助理另驗證讀取授權。只把該課明確的學生角色納入個人待交；未知狀態不算已完成。校方 ID 保留獨立來源，未偽裝成 workspace。[共同課堂](../apps/web/src/features/nuni/UnifiedWorkspaceList.tsx)、[首頁來源](../apps/web/src/lib/tronClassTodaySnapshot.ts)、[助理來源](../apps/web/src/lib/assistantSchoolCoursework.ts)。 | 同一份校方作業在首頁、課堂、行事曆、代理與工作量排程使用相同識別及連線版本；變更期限、移除課程、切換帳號與部分來源故障都不產生重複或錯誤完成狀態。 |
 | 3 | P1／已保存安排的任務關聯與重排 | **接續補排已實作，完整重排仍缺。** 重新預覽會核對原簽章、目前行程及來源，扣除既有未來安排涵蓋的分鐘；既有讀書時段也占用每日額度。改動、缺失或無法確認的行程會阻止相關補排，不把經過的時間當成已完成工時。[接續核對](../apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.ts)、[既有來源追蹤](../apps/web/src/lib/nuni/assistantV2/courseworkFollowup.ts)、[本機 proof 保存](../apps/web/src/lib/todayAgentFollowups.ts)。 | 跨裝置保存來源任務、已完成工時與剩餘工時；期限或課表改變時產生可比較的新舊安排，取得確認後替換，保留手動鎖定時段、歷程及中斷復原。 |
 | 4 | P1／使用者可調工時與讀書時窗 | **本輪已實作並可在同一瀏覽器接續。** 可選作業與測驗、輸入剩餘分鐘、每天起訖時間、每日額度與每段長度；估時與時窗依帳號及校園保存，校方估時另外綁定來源與連線 revision；重新開啟不會自動勾選或送出。[課業安排介面](../apps/web/src/features/nuni/StudyWorkloadPlanner.tsx)、[偏好保存](../apps/web/src/features/nuni/studyWorkloadPreferences.ts)。 | 所有輸入有明確範圍；修改選取、工時或時窗立即使舊預覽失效。手機、鍵盤與深色模式可完成相同流程。偏好跨裝置保存、每週不同時窗仍屬後續。 |
 | 5 | P0／TronClass 原生點名 | **main 尚有空回傳；並行 PR 已補部分模式。** `tcFetchAttendance()` 仍直接回傳空陣列。[既有 client](../apps/mobile/src/services/tronClassClient.ts)。[#1126](https://github.com/Miiduoa/graduation/pull/1126) 已有數字點名與自主簽到、官方固定路徑及本人讀回。 | 真實開放場次完成 Cookie／CSRF、本人課程資格與校方紀錄一致驗收；結果不明只查詢。QR、雷達、藍牙／裝置條件、老師開關場次與全學期歷史須分別列能力，不以數字簽到代表全部完成。 |
@@ -65,10 +65,21 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 10. **同課多作業共用一次校方讀取。** 後端按課程批次核對目前學校身分、完整課程清單與作業內容，避免每選一份作業都重讀一次；混合來源仍只使用同一份行事曆與每日額度。預覽、確認、追蹤與續排都核對原來源 revision 與當次授權。
 11. **從安排回到精確校方作業。** 結果與追蹤連結包含原課程、作業與 binding revision。目的端先重新驗證連接及該課程內容，再開啟既有作業準備介面；重新綁定、來源不完整、帳號切換或晚回應不會自動開啟別人的作業。連結本身不授權提交。
 
+### 本輪新增：共同來源與跨頁接續
+
+- **同一份課務貫穿五個入口。** 首頁顯示校方待交、課堂整合課程與作業、日曆顯示相同期限，排程接收父層已核實來源。一般助理在目前 binding 與 `readCourseData` 授權都有效時，回答相同課務並保留可選取的原始目標。
+- **課程身分逐課核對。** 只接受校方 authenticated course row 明確的 `role`／`enroll_role`；衝突、缺失或不認得的角色保持未知。教師課程不算個人的待交作業，角色不明也不顯示「沒有待辦」。前端選單與後端排程採用同一門檻。
+- **來源不完整時不猜指代。** 有任何應核對的來源未就緒時，助理保留部分結果與來源狀態，但不把唯一可見候選直接當成「那份作業」。選定後仍以明確來源、課程、作業與 revision 發出準備請求。
+- **回到同一份作業時可接續。** 每個站內連結綁定課程、作業和 revision；目的端重新核對連線及該課來源。單課讀取僅在完整課程 metadata 與該課作業完全一致時保留原全課快取，不發布新快取，也不延長原來五分鐘的有效時間；來源改變或不完整仍使舊資料失效。較新的課程索引若顯示角色變更，也會撤下舊快照、預覽與在途請求；完整索引的增刪課程或 metadata 變更會使快取失效，舊索引不能撤掉較新課務。
+- **共同截止日匯出。** 可以在相同 ICS 流程選擇平台和校方期限；既有 nuni UID 不變，校方 UID 與連線版本隔離。重新綁定、角色或期限變更會撤下舊預覽，恢復資格也不自動勾選。
+- **舊 App 契約保持相容。** Web 明確請求 `courseContextVersion: 1` 才取得新增課程角色與時段文字；未指定版本時維持原欄位形狀，不認得的版本在讀取前回 422。時段文字只作資料呈現，不推測為已同步課表。
+- **停用與撤權都有明確終態。** 服務明確停用時，首頁退出該來源而不永久載入；一般暫時錯誤仍可重試。學校來源失效時，助理連同衍生追問候選與晚回預覽一起撤下；已送出的操作保留查核與取消，但不能再確認舊來源的新寫入。
+- **最後回應仍核對身分。** `sync`／`courses` 在末端平台 session 認證後，再核對實際讀取結果的學校 revision，避免等待 session 期間重新綁定後仍回舊帳號資料。既有寫入及回執的回應語意保持不變。
+
 ### 已知範圍與限制
 
-- 本輪直接接入 **nuni 平台課務與靜宜 TronClass 作業**；校方測驗、點名與其他活動不在這次工作量來源內。首頁、課堂與行事曆的全面統一仍須和 #1123 整合，不能以共同選單代表所有 TronClass 動作都已完成。
-- 校方排程要求目前平台登入、同一個有效學校 binding 與 `readCourseData` 授權；安排寫入另核對 `createPersonalEvent`。綁定學校帳號不會自動代替這兩種代理授權。未知繳交狀態不當成待交，缺失或無效期限不產生寫入卡。
+- 本輪直接接入 **nuni 平台課務與靜宜 TronClass 作業**，並整合首頁、課堂、行事曆及一般助理；校方測驗、點名、成績、所有教材的全域搜尋與登入自動同步不在本輪範圍。不能以五個入口同源代表全部 TronClass 動作已完成。
+- 校方排程要求目前平台登入、同一個有效學校 binding、該課明確的學生角色與 `readCourseData` 授權；安排寫入另核對 `createPersonalEvent`。綁定學校帳號不會自動代替這兩種代理授權。未知繳交狀態不當成待交，缺失或無效期限不產生寫入卡。
 - 一次選擇 1–6 項、最多 4 門課，安排接下來 7 天，最多產生 12 個時段。每次仍有 12 個 adapter 查詢單位的預算，校方批次讀取會計入平台 session 重核與 Cookie 更新；這不是上游 HTTP 總數，每個校方讀取另有分頁與 timeout 上限。超出預算的課程明確標為未核對，並非保證四門課一定全部安排。
 - 空檔只根據帳號中已同步的課表與個人行程，不代表其他日曆或未匯入活動也已被檢查。缺課表、無法定位時段或有多個學期而沒有可信當期選擇時，停止產生安排，不猜測目前學期。
 - 無法核對截止時間的任務不產生正式寫入卡。已過期限的課務不自行假設老師允許補交。
@@ -84,32 +95,30 @@ nuni 可爭取的差異是：同一個課務來源貫穿待辦、準備、確認
 
 | PR | 盤點時狀態／版本 | 與本輪的關係 |
 | --- | --- | --- |
-| [#1123](https://github.com/Miiduoa/graduation/pull/1123) | Open，head `d72b0dc5ff2ff693df5d8463e746f530934dd053` | 含共用課業待辦整合，與本輪 `StudyAgenda.tsx` 入口有交集；需保留兩種來源識別與權限，確認排程只接受目前已支援來源。 |
-| [#1126](https://github.com/Miiduoa/graduation/pull/1126) | Open，head `c60ff7ff9194a09ffa893b83c8a66315fe304953` | 數字點名與自主簽到已有候選程式；正式課程驗收與其他點名模式仍缺。此次 API 顯示不可直接合併，需重新核對最新 main 與共用工作區的整合。 |
-| [#1128](https://github.com/Miiduoa/graduation/pull/1128) | Open，head `bfbc77fee42aec0ee4c216aed7e0df2231cfd148` | 本輪精確移植其校方課務來源、讀書行程 guard、followup／recovery 身分與作業導向，另加入每課批次讀取、混合工作量及撤權競態修正；未整包移入首頁、食品取餐或草稿交接。正式部署仍待本 PR 的檢查與核准。 |
+| [#1123](https://github.com/Miiduoa/graduation/pull/1123) | Open，head `2438494165cbd5371268a975dee674f1f7bbb74d` | 本輪以 `d72b0dc5ff2ff693df5d8463e746f530934dd053` 精確移植首頁、共同課堂、日曆及助理所需的來源投影，再接上 #1129 既有工作量與 proof 流程；保留現有手動快照生命週期及 `/tronclass` 工作區。沒有整包移入登入、成績或考試；最新 `2438494` 另修登入校園範圍與手機導覽測試，未納入本輪。 |
+| [#1126](https://github.com/Miiduoa/graduation/pull/1126) | Open，head `3cadd25792275e8e3d98ce94e916cf0b106cfbce` | 數字點名與自主簽到已有候選程式；正式課程驗收與其他點名模式仍缺。最新 API 顯示可合併，但仍需自己的 required checks、指定審查與真實場次驗收。 |
+| [#1128](https://github.com/Miiduoa/graduation/pull/1128) | Open，head `bfbc77fee42aec0ee4c216aed7e0df2231cfd148` | 本輪精確移植其校方課務來源、讀書行程 guard、followup／recovery 身分與作業導向，另加入每課批次讀取、混合工作量及撤權競態修正；本輪追加必要的首頁精確校方任務識別，未移入食品取餐或草稿交接。正式部署仍待本 PR 的檢查與核准。 |
 | [#1114](https://github.com/Miiduoa/graduation/pull/1114) | Merged，merge `279cb1aa33d7257edc14b63bf6222a92153945e3` | 已包含在本輪基底，課程認證與教師申訴後端屬既有進度。 |
 
 本輪也觸及 `assistantV2/handler.ts` 與 `assistant/AssistantCards.tsx`。整合其他代理／回覆版面分支時，要保留 workload action 的結構化讀取邊界，以及「停用確認時仍可取消與核對」的行為。
 
 ## 5. 驗證紀錄與正式驗收
 
-本輪在 main `d1feef5e1f93e0d52e6b2ba39ba754858c5f285b` 之上接續 PR #1129 的 `8f739ea16d868ec26ec47d30429ecffac6ef7ca4`，精確移植 #1128 的 `bfbc77fee42aec0ee4c216aed7e0df2231cfd148` 必要來源邊界。使用 Node 22.23.5、pnpm 10.28.2。最後一次集中執行 **31 個 Web 測試檔，992／992 通過，零略過**；下表是同一輪的分組，不重複加總。
+本輪接續 PR #1129 `0d389a172093d065b23d0e6b013105a91c9ca37f`，整合 main `41ad333fd255d78350bcb2784ac6a5eed5e96707`，以 #1123 的 `d72b0dc5ff2ff693df5d8463e746f530934dd053` 精確移植共同來源所需流程；#1128 的來源 guard、followup 與 recovery 繼續保留。沒有整批合併登入、測驗或成績等並行變更。
 
-| 驗證層 | 範圍 | 結果 |
-| --- | --- | --- |
-| 共用排程 | `studyPlanner.test.ts` | 72／72；期限、跨日、共用每日額度、重疊與毫秒精度。 |
-| 嚴格來源契約 | workload 與 followup contract | 73／73；相同數字 ID 的來源隔離、revision、單一校方 binding、回應與卡片映射、拒絕混合偽造欄位。 |
-| 後端完整課務生命週期 | study／recovery／followup／workload 的 13 個 source、adapter、handler 測試檔 | 288／288；包含校方身分、批次讀取、真 HMAC、原對話、授權撤回、Cookie 輪替、預算不足、重綁與既有安排。上游帳號與 HTTP 來源仍為受控 fixture。 |
-| 混合排程介面與接續 | Planner、client、preferences、sources、StudyAgenda、WorkspaceList、execution | 211／211；TC-only、nuni 來源失敗、相同 ID、選取及估時隔離、來源只影響對應預覽、跨分頁與原 proof fence。 |
-| 校方作業導向與原工作區 | landing parser、TronClassWorkspace、WorkspaceSession | 170／170；精確來源、重綁／過期／晚回應、原有登入與草稿保留、既有預覽確認及回執流程。 |
-| 既有首頁與追蹤 | TodayAgent、TodayAgentPanel、AssistantCards、AssistantFollowthrough | 178／178；TC 追蹤不誤配 native 任務，兩種來源連結正確，保留確認、核對、取消與復原。 |
-| 瀏覽器 | 實際 React、client、偏好、TronClass hook、BroadcastChannel 與共用樣式 | 18 項通過；同 ID 混合來源、純校方、真實第二分頁重綁、晚回應、偏好接續、320px 淺深色、390px 深色、1280px 淺色。帳號／API／簽章為合成情境。 |
+| 驗證層 | 同一版本的結果 |
+| --- | --- |
+| 集中回歸 | **73 個 Web 測試檔、2,529／2,529 通過、零略過**；含共用排程、嚴格契約、真後端 handler／HMAC、混合工作量與追蹤、校方讀取／角色／晚回應、首頁／課堂／日曆／一般助理，以及新主線教室定位回歸。 |
+| 型別 | **143 個明列入口與全部匯入依賴通過**；使用原 Web strict 設定。shared 全專案型別通過。 |
+| 靜態與設計 | **108 個變更 Web 檔案 ESLint 0 errors、11 個既有 warnings**；UI design gate 以 `41ad333` 為 base 通過，diff check 通過。 |
+| 跨頁瀏覽器 | **4 組完整旅程，各 7 個關卡**：1280px 淺色、320px 淺色、320px 深色、390px 深色。首頁→精確作業→課堂→排程選單→行事曆→原作業，每組只有一次全課 sync。 |
+| 原排程瀏覽器 | **18 項通過**；相同數字 ID 的混合來源、純校方、第二分頁重綁、晚回應、偏好接續與既有安排扣抵均保留。 |
 
-原 Web strict 設定下，**61 個明列入口及其全部匯入依賴的 TypeScript 通過**，涵蓋所有 31 個測試檔與瀏覽器 fixture；shared TypeScript、37 個修改 Web 檔案 ESLint（零錯誤、4 個既有 warning）、UI design gate 與 diff check 通過。這不是完整 Web 專案型別檢查的成功證據：上一輪的完整本機檢查曾兩次以 137 結束，新 head 仍需自己的完整 CI、production build、CodeQL 與 Maestro。
+瀏覽器保留實際產品元件、client、decoder 與快取；校園目錄、登入、導航外框、API／簽章使用明示的合成邊界。沒有真實校務帳號操作，也不是正式後端或競品優勢證據。兩組瀏覽器的來源摘要、截圖及完整可重跑指令見[共同課務驗證](evidence/unified-coursework/README.md)與[工作量驗證](evidence/coursework-workload/README.md)。
 
-獨立程式審查發現並修正三個撤權時序缺陷：最後 binding await 期間撤權仍可寫入、慢 ledger 期間撤權仍回傳校方 followup，以及 recovery 的唯讀／無空檔早退未重核來源。獨立 4 個探針通過，另有正式回歸測試；目前沒有已確認而未修的 P0／P1／P2。這不代替指定 App 或人員核准。
+本輪獨立審查另修正四個交錯問題：末端 session 等待期間重新綁定仍回舊來源、新課程角色未撤舊學生快取、服務停用導致首頁永久載入，以及一般助理衍生選取／晚回預覽漏掉來源失效。先前的三個後端撤權修正與復原流程也有持續回歸；沒有留下已確認的 P0／P1／P2，但程式審查不代替指定 App 核准。
 
-可重跑指令、來源 SHA-256、測試數與截圖見 [驗證紀錄](evidence/coursework-workload/README.md)。截圖情境為 nuni 90 分鐘＋TronClass 45 分鐘，共需 135 分鐘；既有核對安排涵蓋 30 分鐘，這次新增 105 分鐘。它驗證介面串接，不是正式帳號、學校提交或競品優勢證據。
+**完整原 Web typecheck 尚未完成。** 首次完整程序收到 SIGKILL；縮小 heap 的重試以 V8 out-of-memory 結束。Focused 通過只涵蓋明列入口及相依程式，沒有冒充原全專案型別通過。最終提交仍需要自己的完整 CI、production build、CodeQL、適用 Maestro 與正式部署證據。
 
 ### 舊提交的雲端結果已補核實
 

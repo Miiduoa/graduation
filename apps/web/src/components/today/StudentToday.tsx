@@ -63,6 +63,7 @@ export type TimetableStatus = 'loading' | 'ready' | 'error' | 'empty' | 'unsigne
 
 type Props = {
   platformSession?: ReminderSession;
+  courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
@@ -102,6 +103,7 @@ type Props = {
 
 type BoundProps = {
   platformSession?: ReminderSession;
+  courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
@@ -227,7 +229,7 @@ export function StudentToday(props: Props) {
   );
   const work = (
     <TodoList
-      key={'todos:' + (props.scopeKey ?? '')}
+      key={JSON.stringify(['todos', props.scopeKey, props.courseworkScopeKey])}
       todos={todos}
       hiddenKey={hero && heroFocus?.kind === 'todo' ? heroFocus.key : undefined}
       error={props.todosError}
@@ -425,10 +427,10 @@ function TodayStatus({
   weekHref: string;
   classroomHref: string;
 }) {
-  if (finished) return <p>{TODAY_COPY.allClassesDone}</p>;
   if (todosError || timetableStatus === 'error') {
     return <p>部分資料還沒讀到，暫時無法確認下一件事。</p>;
   }
+  if (finished) return <p>{TODAY_COPY.allClassesDone}</p>;
   if (timetableStatus === 'loading') {
     return <p role="status">正在確認今天的課表…</p>;
   }
@@ -809,6 +811,7 @@ export function StudentTodayPage(props: BoundProps) {
   return (
     <StudentToday
       platformSession={props.platformSession}
+      courseworkScopeKey={props.courseworkScopeKey}
       assistant={props.assistant}
       workspaces={props.workspaces}
       agent={props.agent}

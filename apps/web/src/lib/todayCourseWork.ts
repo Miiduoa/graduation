@@ -2,6 +2,7 @@ import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { courseHrefFromData, courseWorkHrefFromData, parseCourseWorkHash } from './courseWorkLanding';
 import type { HomeTask } from './homeOverview';
 import { sanitizeInternalPath } from './navigation';
+import { parseTronClassWorkLanding } from './tronClassWorkLanding';
 
 export const TODAY_WORK_TITLE = '今天要交';
 export const TODAY_WORK_UNSIGNED =
@@ -63,6 +64,12 @@ export function courseTaskHref(task: HomeTask): string {
   if (!safe) return fallback;
   try {
     const url = new URL(safe, 'https://campus.local');
+    if (url.pathname === '/tronclass') {
+      const target = parseTronClassWorkLanding(url.searchParams);
+      return target && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment' &&
+        String(target.courseId) === task.courseId && String(target.homeworkId) === task.id
+        ? safe : '/tronclass?campus=pu';
+    }
     const coursePath = /^(?:\/classroom)?\/course\/([^/]+)$/.exec(url.pathname);
     const sameCourse = coursePath && decodeURIComponent(coursePath[1]) === task.courseId;
     const work = parseCourseWorkHash(url.hash);

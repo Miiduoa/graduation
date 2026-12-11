@@ -114,7 +114,7 @@ beforeEach(async () => {
   school.courses.mockImplementation(async (cookies, options) => {
     expect(cookies).toEqual(boundCookies);
     expect(options.userId).toBe(7);
-    return options.status === 'ongoing' ? [{ id: 12, name: '真來源格式課程', status: 'ongoing' }] : [];
+    return options.status === 'ongoing' ? [{ id: 12, name: '真來源格式課程', status: 'ongoing', role: 'student' }] : [];
   });
   school.homework.mockImplementation(async (_cookies, courseId, page, pageSize) => {
     expect(courseId).toBe(12); expect(page).toBe(1); expect(pageSize).toBeGreaterThan(0);
@@ -182,6 +182,34 @@ it('uses the real adapter and school parser from planning through verified write
   expect(followup.status).toBe(200);
   expect(await followup.json()).toMatchObject({ task: target, status: 'scheduled', calendar: 'matching' });
   expect(writes).toBe(1);
+});
+
+it.each(['teacher', 'unknown', undefined])('rejects per-course role %s before reading private homework or planning', async role => {
+  school.courses.mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+    ? [{ id: 12, name: '角色待核對課程', status: 'ongoing', ...(role === undefined ? {} : { role }) }] : []);
+  const response = await plan();
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ cards: [], stopReason: 'COURSEWORK_UNAVAILABLE' });
+  expect(school.homework).not.toHaveBeenCalled();
+  const remaining = await workload();
+  expect(remaining.status).toBe(200);
+  expect(await remaining.json()).toMatchObject({ cards: [], workload: { plannedMinutes: 0, sourceCoverage: 'partial' } });
+  expect(school.homework).not.toHaveBeenCalled();
+  expect(writes).toBe(0);
+});
+
+it('rejects confirmation when authenticated course membership becomes unknown', async () => {
+  const result = await (await plan()).json();
+  expect(result.cards).toHaveLength(1);
+  const card = result.cards[0];
+  school.courses.mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+    ? [{ id: 12, name: '真來源格式課程', status: 'ongoing', role: 'student', enroll_role: 'teacher' }] : []);
+  school.homework.mockClear();
+  const response = await send('confirm', { schoolId: 'pu', conversationId: binding().conversationId, token: card.token, args: card.args });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ error: 'COURSEWORK_UNAVAILABLE' });
+  expect(school.homework).not.toHaveBeenCalled();
+  expect(writes).toBe(0);
 });
 
 it.each(['submitted', 'deadline', 'rebind'] as const)('rereads and withdraws an old card after a %s change', async change => {
@@ -269,7 +297,7 @@ it('runs a real batch workload route and saves all sessions with fresh school ch
 it.each([false, true])('keeps the 12-unit adapter budget with two course reads, rotations=%s, and reports the third unplanned', async rotate => {
   school.courses.mockImplementation(async (cookies, options) => {
     expect(cookies).toEqual(boundCookies);
-    return options.status === 'ongoing' ? [12, 13, 14].map(id => ({ id, name: `課程${id}`, status: 'ongoing' })) : [];
+    return options.status === 'ongoing' ? [12, 13, 14].map(id => ({ id, name: `課程${id}`, status: 'ongoing', role: 'student' })) : [];
   });
   school.homework.mockImplementation(async (cookies, courseId, page) => {
     expect(cookies).toEqual(boundCookies); expect(page).toBe(1);

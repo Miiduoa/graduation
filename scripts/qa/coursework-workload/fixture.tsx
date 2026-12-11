@@ -35,7 +35,7 @@ window.fetch = async (input, init) => {
       account: 'qa-student', userName: '合成同學', studentKey: 'd'.repeat(64), expiresAt: '2026-12-18T00:00:00.000Z' });
     if (body.action === 'sync' && body.revision === revision) return Response.json({
       revision, fetchedAt: new Date().toISOString(), partial: false, errors: [], announcements: [], materials: [],
-      courses: [{ id: 12, name: '資料庫', code: 'DB101', teachers: ['合成教師'], semester: '115-1', status: 'ongoing',
+      courses: [{ id: 12, name: '資料庫', code: 'DB101', teachers: ['合成教師'], semester: '115-1', status: 'ongoing', courseRole: 'student',
         href: 'https://tronclass.pu.edu.tw/course/12/content' }],
       homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '校方期末報告',
         deadline: '2026-12-13T20:00:00+08:00', deadlineLabel: '12/13 截止', submitted: false,

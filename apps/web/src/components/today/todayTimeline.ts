@@ -10,13 +10,14 @@ import {
 import { taipeiParts } from '@campus/shared/src/taipeiTime';
 
 /** Where a to-do was read from. Classes always come from the personal timetable. */
-export type TodayWorkSource = 'nuni' | 'school';
+export type TodayWorkSource = 'nuni' | 'school' | 'tronclass';
 export type TodayWorkItem = TodayTodo & { source?: TodayWorkSource };
 
 export const TODAY_SOURCE_LABELS = {
   timetable: '課表',
   nuni: 'nuni 課程',
   school: '校園課程',
+  tronclass: '學校課程',
 } as const;
 
 /** Labels shown next to a class. Web-only copy; TODAY_COPY is shared with the app. */

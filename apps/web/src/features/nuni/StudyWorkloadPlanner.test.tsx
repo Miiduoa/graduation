@@ -5,7 +5,9 @@ import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
 import type { V2ActionStates, V2Card } from './assistant/types';
 import type { StudyWorkloadPreview, StudyWorkloadScope } from './studyWorkloadClient';
-import { StudyWorkloadPlannerContent } from './StudyWorkloadPlanner';
+import { StudyWorkloadPlanner, StudyWorkloadPlannerContent } from './StudyWorkloadPlanner';
+import { useNuniSession } from './Session';
+import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { readStudyWorkloadPreferences, saveStudyWorkloadPreferences, studyWorkloadPreferencesKey } from './studyWorkloadPreferences';
 import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 
@@ -18,11 +20,13 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
   checkBeforePreview: vi.fn(),
   resetCompleted: vi.fn(),
+  schoolReader: vi.fn(),
 }));
 vi.mock('./studyWorkloadClient', () => ({ requestStudyWorkload: mocks.request }));
 vi.mock('./useStudyWorkloadExecution', () => ({ useStudyWorkloadExecution: mocks.hook }));
 vi.mock('./Session', () => ({ useNuniSession: vi.fn() }));
 vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: vi.fn() }));
+vi.mock('@/lib/useTronClassCoursework', () => ({ useTronClassCoursework: mocks.schoolReader }));
 
 const NOW = Date.parse('2026-12-11T08:00:00+08:00');
 const scope: StudyWorkloadScope = {
@@ -61,7 +65,7 @@ function schoolCoursework(revision = schoolRevision) {
     phase: 'ready', message: '', reconnect: false,
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date(NOW).toISOString(), partial: false, errors: [],
-      courses: [{ id: 101, name: '校方資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing',
+      courses: [{ id: 101, name: '校方資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing', courseRole: 'student',
         href: 'https://tronclass.pu.edu.tw/course/101/content' }],
       homework: [{ id: 501, courseId: 101, courseName: '校方資料庫', title: '校方報告',
         deadline: '2026-12-13T20:00:00+08:00', deadlineLabel: '', submitted: false, description: '報告內容',
@@ -946,4 +950,34 @@ describe('recovery remains usable without authorizing new writes', () => {
     expect(mocks.reconcile).toHaveBeenCalledWith(result.cards[0]);
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
+});
+
+it('uses the parent verified school reader without mounting another source lifecycle', async () => {
+  vi.mocked(useNuniSession).mockReturnValue({
+    session: { context: scope.context, platformAccountId: scope.accountId },
+    loading: false, error: '', pendingLogout: false, refresh: vi.fn(),
+  } as unknown as ReturnType<typeof useNuniSession>);
+  vi.mocked(usePersonalImportScope).mockReturnValue({
+    scope: { owner: `platform:${scope.accountId}`, schoolId: 'pu' }, loading: false,
+    scopeKey: 'verified-owner', schoolName: '靜宜大學', canPrepareSchoolDraft: true,
+  });
+  const school = schoolCoursework();
+  render(<StudyWorkloadPlanner tasks={TASKS} school={school} />);
+  await screen.findByRole('button', { name: '安排讀書時間' });
+  open();
+  expect(screen.getByRole('checkbox', { name: `安排${schoolLabel}` })).toBeTruthy();
+  expect(mocks.schoolReader).not.toHaveBeenCalled();
+});
+
+it('honors the selected classroom course without transferring a previous school selection', async () => {
+  const school = schoolCoursework();
+  const view = render(<StudyWorkloadPlannerContent tasks={TASKS} scope={scope} school={school} />);
+  open();
+  fireEvent.click(screen.getByRole('checkbox', { name: `安排${schoolLabel}` }));
+  view.rerender(<StudyWorkloadPlannerContent tasks={TASKS} scope={scope} school={school} schoolCourseId={null} />);
+  expect(screen.queryByRole('checkbox', { name: `安排${schoolLabel}` })).toBeNull();
+  expect(screen.getByRole('checkbox', { name: `安排${label(TASKS[0])}` })).toBeTruthy();
+  view.rerender(<StudyWorkloadPlannerContent tasks={[]} scope={scope} school={school} schoolCourseId={101} />);
+  expect((screen.getByRole('checkbox', { name: `安排${schoolLabel}` }) as HTMLInputElement).checked).toBe(false);
+  expect(screen.queryByRole('checkbox', { name: `安排${label(TASKS[0])}` })).toBeNull();
 });

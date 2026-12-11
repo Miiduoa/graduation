@@ -112,6 +112,25 @@ function queryId(value: string | null): number {
   return value && /^[1-9]\d*$/.test(value) ? id(Number(value)) : id(null);
 }
 
+function courseContextVersion(value: unknown): 1 | undefined {
+  if (value === undefined) return undefined;
+  if (value !== 1) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+  return 1;
+}
+
+/** Older Web/App clients retain the original course shape. Context never grants access. */
+function courseContextResponse<T extends { courses: Array<{ courseRole?: unknown; schedule?: unknown }> }>(
+  result: T, version: 1 | undefined,
+): T {
+  if (version === 1 || !Array.isArray(result.courses)) return result;
+  return { ...result, courses: result.courses.map(course => {
+    const legacy = { ...course };
+    delete legacy.courseRole;
+    delete legacy.schedule;
+    return legacy;
+  }) };
+}
+
 export async function handleTronClassIntegration(
   request: NextRequest,
   dependencies: TronClassRouteDependencies = {},
@@ -125,6 +144,7 @@ export async function handleTronClassIntegration(
     const bindings = dependencies.bindings ?? createTronClassBindingService();
     const getSubmissions = dependencies.submissions ?? getDefaultTronClassSubmissionService;
     let result: unknown;
+    let readRevision: string | null = null;
     if (request.method === 'PUT') {
       const query = request.nextUrl.searchParams;
       const keys = ['courseId', 'homeworkId', 'revision', 'operationId', 'fileId', 'name'];
@@ -180,19 +200,27 @@ export async function handleTronClassIntegration(
           only(input, ['action', 'expectedRevision']);
           result = await bindings.disconnect(actor.ownerKey, expectedRevision(input.expectedRevision));
           break;
-        case 'sync':
-          only(input, ['action', 'courseId', 'revision']);
+        case 'sync': {
+          only(input, ['action', 'courseId', 'revision', 'courseContextVersion']);
+          const version = courseContextVersion(input.courseContextVersion);
           if (!dependencies.rateLimit) syncLimiter.check(actor.ownerKey);
-          result = await (dependencies.read ?? createTronClassIntegrationReader({ bindings }))(actor.ownerKey,
+          const snapshot = await (dependencies.read ?? createTronClassIntegrationReader({ bindings }))(actor.ownerKey,
             { ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
               ...(input.courseId === undefined && input.revision === undefined ? {} : { revision: revision(input.revision) }) }, request.signal);
+          readRevision = snapshot.revision;
+          result = courseContextResponse(snapshot, version);
           break;
-        case 'courses':
-          only(input, ['action', 'revision']);
+        }
+        case 'courses': {
+          only(input, ['action', 'revision', 'courseContextVersion']);
+          const version = courseContextVersion(input.courseContextVersion);
           if (!dependencies.rateLimit) courseIndexLimiter.check(actor.ownerKey);
-          result = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
+          const index = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
             input.revision === undefined ? undefined : revision(input.revision));
+          readRevision = index.revision;
+          result = courseContextResponse(index, version);
           break;
+        }
         case 'prepare':
           only(input, ['action', 'courseId', 'homeworkId', 'revision']);
           result = await (await getSubmissions()).prepare(actor.ownerKey, {
@@ -230,6 +258,9 @@ export async function handleTronClassIntegration(
     // A long school request must not disclose data after this app session is revoked.
     const current = await authenticate(request);
     if (current.ownerKey !== actor.ownerKey) throw new NuniError(409, 'SESSION_CHANGED');
+    // Platform authentication can outlast a disconnect or rebind. Recheck the
+    // actual read result, including reads without a caller-supplied revision.
+    if (readRevision !== null) await bindings.assertCurrent(actor.ownerKey, readRevision);
     return response(200, result);
   } catch (error) {
     const rateLimited = error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted';

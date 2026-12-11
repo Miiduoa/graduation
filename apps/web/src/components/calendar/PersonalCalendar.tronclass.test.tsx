@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { PersonalCalendar } from './PersonalCalendar';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -64,7 +64,7 @@ function connection(overrides: Partial<TronClassConnection> = {}): TronClassConn
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return {
     revision, fetchedAt: now, partial: false, errors: [], announcements: [], materials: [],
-    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
     homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '校方報告',
       deadline: '2026-12-03T16:30:00.000Z', deadlineLabel: '', submitted: false,
       description: '', href: 'https://wrong.invalid/' }],
@@ -73,7 +73,7 @@ function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot
 }
 async function readSchool() {
   fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
-  return screen.findByRole('link', { name: '查看原作業：校方報告' });
+  return screen.findByRole('link', { name: '查看作業：校方報告' });
 }
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -109,17 +109,17 @@ it('requires an explicit school read and never treats an unread school source as
   expect(state.sync).not.toHaveBeenCalled();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   const link = await readSchool();
-  expect(link.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
-  expect(link.getAttribute('target')).toBe('_blank');
-  expect(link.getAttribute('rel')).toContain('noopener');
+  expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51, revision }));
+  expect(link.getAttribute('target')).toBeNull();
+  expect(link.getAttribute('rel')).toBeNull();
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
   expect(screen.getByText('尚未繳交')).toBeTruthy();
   expect(screen.getByText('已繳交')).toBeTruthy();
   expect(screen.getByText('繳交狀態待確認')).toBeTruthy();
-  expect(screen.getByText(/另有 1 份作業的截止日期尚未確認/)).toBeTruthy();
+  expect(screen.getByText(/有 1 份學校作業的截止日期尚未確認/)).toBeTruthy();
   expect(screen.queryByText('沒有截止日的作業')).toBeNull();
   const source = within(screen.getByRole('region', { name: '靜宜玩課雲期限' }));
-  expect(source.getByText(/11:00/)).toBeTruthy();
+  expect(source.queryByText(/顯示上次讀取的課務/)).toBeNull();
   expect(within(screen.getByTestId('calendar-due-list')).getAllByText('2026-12-04 00:30（台灣時間）')).toHaveLength(3);
 });
 
@@ -129,10 +129,10 @@ it('restores the same homework read on home after checking the calendar binding 
   await screen.findByRole('link', { name: '查看原作業：校方報告' });
   home.unmount();
   render(<PersonalCalendar />);
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
   expect(state.status).toHaveBeenCalledTimes(3);
   expect(state.sync).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
+  expect(screen.queryByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeNull();
 });
 
 it('filters school deadlines with the selected month and day while keeping matching nuni work separate', async () => {
@@ -144,9 +144,9 @@ it('filters school deadlines with the selected month and day while keeping match
   await readSchool();
   expect(within(screen.getByTestId('calendar-due-list')).getAllByRole('listitem')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: '2026-12-03' }));
-  expect(screen.queryByRole('link', { name: '查看原作業：校方報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：校方報告' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '2026-12-04' }));
-  expect(screen.getByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：校方報告' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看作業' }).getAttribute('href')).toBe(nuniItem.href);
   fireEvent.click(screen.getByRole('button', { name: '下一月' }));
   expect(screen.queryByTestId('calendar-due-list')).toBeNull();
@@ -157,21 +157,20 @@ it('does not claim all deadlines are absent when the school snapshot is partial'
     errors: [{ courseId: 12, area: 'homework', message: '部分作業暫時無法讀取。' }] }));
   render(<PersonalCalendar />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
-  await screen.findByText(/玩課雲只讀到部分課程資料/);
+  await screen.findByText(/部分學校課務尚未取得/);
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
-  expect(screen.getByRole('button', { name: '更新玩課雲期限' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '更新課程期限' })).toBeTruthy();
 });
 
 it.each([null, 'invalid'])('does not claim an empty month or day when every school deadline is unconfirmed (%s)', async (deadline) => {
   state.sync.mockResolvedValue(snapshot({ homework: [{ ...snapshot().homework[0], deadline }] }));
   render(<PersonalCalendar />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
-  await screen.findByRole('button', { name: '更新玩課雲期限' });
-  expect(screen.getByText(/另有 1 份作業的截止日期尚未確認/)).toBeTruthy();
+  expect(await screen.findByText(/有 1 份學校作業的截止日期尚未確認/)).toBeTruthy();
   expect(screen.queryByText(/這段期間沒有作業或測驗截止/)).toBeNull();
   expect(screen.queryByTestId('calendar-due-list')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '2026-12-04' }));
-  expect(screen.getByText(/另有 1 份作業的截止日期尚未確認/)).toBeTruthy();
+  expect(screen.getByText(/有 1 份學校作業的截止日期尚未確認/)).toBeTruthy();
   expect(screen.queryByText(/這天沒有作業或測驗截止/)).toBeNull();
 });
 
@@ -201,7 +200,7 @@ it.each(['account', 'context', 'school', 'pause'])(
     expect(signal.aborted).toBe(true);
     await act(async () => finish(snapshot()));
     expect(screen.queryByText('校方報告')).toBeNull();
-    expect(screen.queryByRole('link', { name: '查看原作業：校方報告' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '查看作業：校方報告' })).toBeNull();
   },
 );
 
@@ -220,7 +219,7 @@ it('keeps the focused personal draft while a school read completes and the sourc
   expect(document.activeElement).toBe(title);
   expect((title as HTMLInputElement).value).toBe('尚未儲存的約定');
   fireEvent.focus(window);
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '查看作業：校方報告' });
   expect(document.activeElement).toBe(title);
   expect((title as HTMLInputElement).value).toBe('尚未儲存的約定');
 });
@@ -232,7 +231,7 @@ it('keeps school rows on a single feed 403 without removing independently loaded
   render(<PersonalCalendar />);
   await readSchool();
   state.sync.mockRejectedValueOnce(new TronClassRequestError('FORBIDDEN', '無法讀取校方資料。', 403));
-  fireEvent.click(screen.getByRole('button', { name: '更新玩課雲期限' }));
+  fireEvent.click(screen.getByRole('button', { name: '更新課程期限' }));
   await screen.findByText(/無法讀取校方資料/);
   expect(screen.getByText('校方報告')).toBeTruthy();
   expect(screen.getByText('平台報告')).toBeTruthy();

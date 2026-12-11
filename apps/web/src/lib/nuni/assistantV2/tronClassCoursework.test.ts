@@ -32,7 +32,7 @@ function schoolSource() {
   const identity: TronClassSchoolIdentity = { schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', subject: '7',
     account: '1234567@pu.edu.tw', role: 'student', studentId: '1234567', displayName: '合成學生' };
   const snapshot: TronClassSnapshot = { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [],
-    courses: [{ id: 12, name: '合成資料結構', code: 'CS301', teachers: [], semester: '115-1', status: 'ongoing',
+    courses: [{ id: 12, name: '合成資料結構', code: 'CS301', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student',
       href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [{ id: 51, courseId: 12, courseName: '合成資料結構', title: '樹與圖作業',
       deadline: '2026-11-05T23:59:00+08:00', deadlineLabel: '11/5 23:59', description: '完成樹與圖練習',
@@ -82,6 +82,16 @@ function schoolSource() {
 }
 
 describe('TronClass exact coursework authority', () => {
+  it.each(['teacher', 'unknown', undefined] as const)('does not treat per-course role %s as a student assignment', async role => {
+    const f = schoolSource();
+    if (role === undefined) delete f.snapshot.courses[0].courseRole;
+    else f.snapshot.courses[0].courseRole = role;
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+    const options = f.read.mock.calls[0][1]!;
+    expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
+  });
+
   it('reads one complete course snapshot for several exact homework selections', async () => {
     const f = schoolSource();
     f.snapshot.homework.push({ ...f.snapshot.homework[0], id: 52, title: '第二份作業' });
@@ -190,7 +200,8 @@ describe('TronClass exact coursework authority', () => {
     expect(f.revalidateAccount).toHaveBeenCalledTimes(2);
     expect(f.bindings.refreshCookies).not.toHaveBeenCalled();
     expect(f.read).toHaveBeenCalledWith('platform:pa_synthetic-student', {
-      courseId: 12, revision, requireCompleteCourses: true, include: { homework: true, announcements: false, materials: false },
+      courseId: 12, revision, requireCompleteCourses: true, acceptCourseIndex: expect.any(Function),
+      include: { homework: true, announcements: false, materials: false },
     }, f.controller.signal, expect.objectContaining({ binding: f.bound, assertGrant: expect.any(Function) }));
   });
 

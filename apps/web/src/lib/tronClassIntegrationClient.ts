@@ -1,3 +1,4 @@
+import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
@@ -203,7 +204,9 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isText(item.code) &&
           isArrayOf(item.teachers, isText, 100) &&
           isNullableText(item.semester) &&
+          (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isText(item.status) &&
+          (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
           isText(item.href),
         1000,
       ) ||
@@ -471,9 +474,9 @@ export function createTronClassClient(identity: TronClassIdentity) {
       }, signal),
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
-    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
+    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1 }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
-      request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1 }, signal),
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

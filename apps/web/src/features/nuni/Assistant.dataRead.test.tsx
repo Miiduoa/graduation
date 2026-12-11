@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { Assistant } from './Assistant';
 
+// This file exercises server deterministic reads; local school cache/grant reads have dedicated coverage.
+vi.mock('@/lib/assistantSchoolCoursework', () => ({ readAssistantSchoolCoursework: vi.fn(async () => null) }));
 vi.mock('./Session', () => ({
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: { context: 'a'.repeat(43), platformAccountId: 'alice' } }),
