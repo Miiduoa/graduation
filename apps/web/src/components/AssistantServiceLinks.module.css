@@ -1,33 +1,29 @@
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 0.65rem;
-  margin: 0.85rem 0;
+  margin-block: 0.5rem;
   min-width: 0;
 }
 
 .link {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   min-height: 44px;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.2rem;
-  padding: 0.65rem 1rem;
-  border: 1px solid currentColor;
-  border-color: color-mix(in srgb, currentColor 18%, transparent);
-  border-radius: 12px;
-  color: inherit;
+  padding: 0.65rem 0.25rem;
+  color: var(--brand);
+  font-size: var(--font-body-size);
+  font-weight: 600;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 
+.grid .link + .link {
+  border-block-start: 1px solid var(--border);
+}
+
 .link span {
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  font-weight: 400;
-  line-height: 1.5;
+  flex: none;
 }
 
 /* Row links change background on hover and press; they never scale. */
