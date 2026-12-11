@@ -840,6 +840,7 @@ export function TronClassAssignment({
 
   return (
     <section
+      id={`tronclass-homework-${homework.courseId}-${homework.id}`}
       className={`${styles.panel} ${styles.assignment}`}
       aria-labelledby={`${fieldId}-title`}
     >

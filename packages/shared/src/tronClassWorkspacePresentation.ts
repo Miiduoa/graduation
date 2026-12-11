@@ -94,6 +94,17 @@ export function tronClassCourseStatusLabel(status: string): string | null {
   }
 }
 
+/** Directory cards show the course name only; extra identity stays in the accessible name. */
+export function tronClassCourseDirectoryAccessName(course: TronClassCourseSummary): string {
+  const teachers = [...new Set(course.teachers.map((name) => name.trim()).filter(Boolean))].join('、');
+  return [
+    `開啟 ${tronClassCourseLabel(course)}`,
+    teachers,
+    tronClassCourseRoleLabel(course.courseRole),
+    tronClassCourseStatusLabel(course.status),
+  ].filter(Boolean).join(' · ');
+}
+
 export const tronClassTabLabels = {
   homework: '作業', announcements: '公告', materials: '教材',
   activities: '其他活動', exams: '測驗', attendance: '點名', grades: '成績',

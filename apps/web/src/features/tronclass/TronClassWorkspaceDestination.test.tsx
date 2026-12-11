@@ -7,6 +7,7 @@ import { clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronCla
 import { parseTronClassWorkspaceDestination, tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { SelectedSchoolProvider, schoolPreferenceKey, useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { tronClassCourseDirectoryAccessName } from '@campus/shared/src/tronClassWorkspacePresentation';
 
 const account = vi.hoisted(() => ({ signedIn: true, owner: 'synthetic' }));
 const browseNavigation = vi.hoisted(() => ({ params: null as URLSearchParams | null, replace: vi.fn() }));
@@ -614,7 +615,7 @@ it('lets the attendance entry select a verified course without a homework sync',
   const { calls } = school();
   browseNavigation.params = new URLSearchParams('campus=pu&tab=attendance');
   render(await page({ campus: 'pu', tab: 'attendance' }));
-  fireEvent.click(await screen.findByRole('button', { name: /^開啟 資訊管理/ }));
+  fireEvent.click(await screen.findByRole('button', { name: tronClassCourseDirectoryAccessName(course) }));
   await screen.findByText('今天沒有點名紀錄。');
   expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'attendance']);
 });

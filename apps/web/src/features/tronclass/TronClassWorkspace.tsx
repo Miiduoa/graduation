@@ -13,10 +13,10 @@ import {
 } from '@campus/shared/src/tronClassIntegration';
 import {
   compareTronClassCoursework,
+  tronClassCourseDirectoryAccessName,
   tronClassCourseLabel,
   tronClassCourseMeta,
   tronClassCourseRoleLabel,
-  tronClassCourseStatusLabel,
   tronClassCourseworkState,
   type TronClassCourseworkState,
 } from '@campus/shared/src/tronClassWorkspacePresentation';
@@ -88,18 +88,6 @@ type WorkspaceNavigation = {
 
 function workspaceAddress(target: TronClassCourseTarget | null) {
   return tronClassWorkspaceHref(target?.courseId, target?.homeworkId, target?.view);
-}
-
-function courseDirectoryAccessName(item: Parameters<typeof tronClassCourseLabel>[0] & {
-  courseRole?: Parameters<typeof tronClassCourseRoleLabel>[0];
-}): string {
-  const teachers = [...new Set(item.teachers.map((name) => name.trim()).filter(Boolean))].join('、');
-  return [
-    `開啟 ${tronClassCourseLabel(item)}`,
-    teachers,
-    tronClassCourseRoleLabel(item.courseRole),
-    tronClassCourseStatusLabel(item.status),
-  ].filter(Boolean).join(' · ');
 }
 
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
@@ -1524,56 +1512,125 @@ function ConnectedWorkspace({
 
   if (selected && selectedCourseworkRole !== 'teacher')
     return (
-      <TronClassAssignment
-        key={JSON.stringify([
-          owner,
-          verifiedStudentKey(connection),
-          revision,
-          selected.courseId,
-          selected.id,
-        ])}
-        client={client}
-        revision={revision}
-        owner={owner}
-        homework={selected}
-        studentKey={verifiedStudentKey(connection)}
-        initialDraft={selectedDraft}
-        onDraftChange={(draft) => onDraftChange(draft, selected.courseId, selected.id)}
-        onClose={() => {
-          restoreHomeworkFocus.current = {
-            sourceId: openedFrom.current,
-            rowId: `tronclass-homework-${selected.courseId}-${selected.id}`,
-          };
-          showTab('homework', true);
-        }}
-        onBusy={(value) => {
-          setSubmissionBusy(value);
-          onSubmissionBusy(value);
-        }}
-        onConnectionChanged={onConnectionChanged}
-        onSubmitted={() => {
-          invalidateTronClassSnapshot(snapshotScope);
-          // An overview request started before the confirmation can contain
-          // the old "not submitted" state. Retire it before updating the list;
-          // an explicit later sync may still return a newer school status.
-          ++generation.current;
-          setLoading(false);
-          if (overview.current) overview.current = { ...overview.current, homework: overview.current.homework.map((item) =>
-            item.id === selected.id && item.courseId === selected.courseId ? { ...item, submitted: true } : item) };
-          setSnapshot((value) =>
-            value
-              ? {
-                  ...value,
-                  homework: value.homework.map((item) =>
-                    item.id === selected.id && item.courseId === selected.courseId
-                      ? { ...item, submitted: true }
-                      : item,
-                  ),
-                }
-              : value,
-          );
-        }}
-      />
+      <>
+        {!submissionBusy && (
+          <section className={styles.panel} aria-labelledby="tronclass-courses-heading">
+            <div className={`${styles.heading} ${styles.courseHeading}`}>
+              <div>
+                <h2 ref={courseHeading} id="tronclass-courses-heading" tabIndex={-1}>
+                  {selectedCourse?.name ?? '課程內容'}
+                </h2>
+                {selectedCourse && (
+                  <p className={styles.courseMeta}>
+                    {tronClassCourseMeta(selectedCourse)}
+                    {tronClassCourseMeta(selectedCourse) ? ' · ' : ''}
+                    <span>{tronClassCourseRoleLabel(selectedCourse.courseRole)}</span>
+                  </p>
+                )}
+                {snapshot && (
+                  <p className={styles.sourceStamp}>
+                    課務資料讀取於 {tronClassTime(snapshot.fetchedAt)}
+                    {snapshot.partial ? ' · 部分資料待確認' : ''}
+                  </p>
+                )}
+              </div>
+              <div className={styles.directoryActions}>
+                <button className="btn" onClick={() => selectCourse('all')}>
+                  返回課程清單
+                </button>
+                <details
+                  key={course}
+                  className={styles.courseSwitcher}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector('summary')?.focus();
+                  }}
+                >
+                  <summary>切換課程</summary>
+                  <div className={`${styles.filters} ${styles.courseSwitcherControls}`}>
+                    {courseSelector}
+                  </div>
+                </details>
+                {readCourseworkButton}
+                {refreshCourseIndexButton}
+              </div>
+            </div>
+            {syncError && (
+              <p className={styles.error} role="alert">
+                {syncError}
+              </p>
+            )}
+            {syncError && snapshot && (
+              <p className={styles.notice} role="status">
+                這次讀取未完成，以下保留上次取得的資料。請依上方讀取時間核對，或重新讀取。
+              </p>
+            )}
+            {indexError && (
+              <div className={styles.notice}>
+                <p role="alert">課程清單：{indexError}</p>
+              </div>
+            )}
+            {directoryNotice && (
+              <p className={styles.notice} role="status">
+                {directoryNotice}
+              </p>
+            )}
+          </section>
+        )}
+        <TronClassAssignment
+          key={JSON.stringify([
+            owner,
+            verifiedStudentKey(connection),
+            revision,
+            selected.courseId,
+            selected.id,
+          ])}
+          client={client}
+          revision={revision}
+          owner={owner}
+          homework={selected}
+          studentKey={verifiedStudentKey(connection)}
+          initialDraft={selectedDraft}
+          onDraftChange={(draft) => onDraftChange(draft, selected.courseId, selected.id)}
+          onClose={() => {
+            restoreHomeworkFocus.current = {
+              sourceId: openedFrom.current,
+              rowId: `tronclass-homework-${selected.courseId}-${selected.id}`,
+            };
+            showTab('homework', true);
+          }}
+          onBusy={(value) => {
+            setSubmissionBusy(value);
+            onSubmissionBusy(value);
+          }}
+          onConnectionChanged={onConnectionChanged}
+          onSubmitted={() => {
+            invalidateTronClassSnapshot(snapshotScope);
+            // An overview request started before the confirmation can contain
+            // the old "not submitted" state. Retire it before updating the list;
+            // an explicit later sync may still return a newer school status.
+            ++generation.current;
+            setLoading(false);
+            if (overview.current) overview.current = { ...overview.current, homework: overview.current.homework.map((item) =>
+              item.id === selected.id && item.courseId === selected.courseId ? { ...item, submitted: true } : item) };
+            setSnapshot((value) =>
+              value
+                ? {
+                    ...value,
+                    homework: value.homework.map((item) =>
+                      item.id === selected.id && item.courseId === selected.courseId
+                        ? { ...item, submitted: true }
+                        : item,
+                    ),
+                  }
+                : value,
+            );
+          }}
+        />
+      </>
     );
 
   return (
@@ -1863,7 +1920,7 @@ function ConnectedWorkspace({
                       className={styles.courseCard}
                       disabled={submissionBusy}
                       onClick={() => selectCourse(String(item.id))}
-                      aria-label={courseDirectoryAccessName(item)}
+                      aria-label={tronClassCourseDirectoryAccessName(item)}
                     >
                       <span className={styles.courseCardTop}>
                         <strong>{item.name}</strong>
