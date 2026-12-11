@@ -409,7 +409,11 @@ function osmWayRevision(value: Record<string, unknown>): Pick<ProvidenceFootprin
 function heightFromOsmTags(value: unknown):
   { heightMeters: number; heightBasis: ProvidenceFootprint['heightBasis'] } | null {
   const tags = object(value);
-  const raw = tags?.height;
+  // OSM documents building:height as a deprecated alias of height, not a
+  // floor count. Use it only when the canonical tag is absent; a malformed
+  // canonical value must not be hidden by an older value or illustrative height.
+  // https://wiki.openstreetmap.org/wiki/Key:building:height
+  const raw = tags?.height === undefined ? tags?.['building:height'] : tags.height;
   // A missing height is visibly illustrative. An explicitly present but
   // unreadable height is *not* evidence that the building is 12 metres tall:
   // omit its volume until the unit/value can be verified.
