@@ -25,7 +25,6 @@ import { PostComposeScreen } from './social/PostComposeScreen';
 import { PostDetailScreen } from './social/PostDetailScreen';
 import { StoryComposeScreen } from './social/StoryComposeScreen';
 import { CreatorProfileScreen } from './social/CreatorProfileScreen';
-import { CampusGameScreen } from './CampusGameScreen';
 import NotificationsAiFirstScreen from './NotificationsAiFirstScreen';
 
 const Stack = createNativeStackNavigator<any, undefined>();
@@ -78,11 +77,6 @@ export function MessagesStack() {
         name="CreatorProfile"
         component={CreatorProfileScreen}
         options={{ title: '校園個人頁' }}
-      />
-      <Stack.Screen
-        name="CampusGame"
-        component={CampusGameScreen}
-        options={{ title: '校園漫步' }}
       />
       <Stack.Screen
         name="Notifications"

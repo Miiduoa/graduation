@@ -8,7 +8,7 @@ import { getPersonalImportAiAvailability } from './personalImportAiLocal';
 import { PERSONAL_IMPORT_CLOUD_MODEL } from './server/personalImportCloud';
 import { PERSONAL_IMPORT_VISION_MODEL } from './server/personalImportCloudImage';
 
-const mainlandChinaModel = /qwen|deepseek|glm|kimi|moonshot|zai-org|baai/i;
+const mainlandChinaModel = /deepseek|glm|kimi|moonshot|zai-org|baai/i;
 
 describe('AI model compliance', () => {
   afterEach(() => {
@@ -32,14 +32,14 @@ describe('AI model compliance', () => {
     expect(availability.downloadLabel).toBe(profile.downloadLabel);
   });
 
-  it('keeps Qwen3-VL selectable only via the exact env override', () => {
+  it('ignores unknown model overrides and stays on SmolVLM', () => {
     vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'true');
     expect(getImportAiModelProfile().id).toBe(SMOLVLM_IMPORT_AI_PROFILE.id);
     expect(isOnDeviceImportAiEnabled()).toBe(true);
-    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'qwen3-vl');
-    const override = getImportAiModelProfile();
-    expect(override.id).toBe('onnx-community/Qwen3-VL-2B-Instruct-ONNX');
-    expect(override.loader).toBe('qwen3vl');
+    vi.stubEnv('NEXT_PUBLIC_ON_DEVICE_IMPORT_AI', 'legacy-vl-override');
+    const profile = getImportAiModelProfile();
+    expect(profile.id).toBe(SMOLVLM_IMPORT_AI_PROFILE.id);
+    expect(profile.loader).toBe('vision2seq');
     expect(isOnDeviceImportAiEnabled()).toBe(true);
   });
 

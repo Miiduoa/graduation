@@ -16,7 +16,7 @@
 在 PDF／Excel 路徑中，行號是「所選內容整理出的文字」行號，不冒稱原 PDF
 印刷行號。每筆仍必須通過既有來源與欄位驗證，並由使用者核對。
 
-`runMobilePersonalImportAi` 依序呼叫已啟用的 Qwen2.5 模型，透過既有 availability
+`runMobilePersonalImportAi` 依序呼叫已啟用的本機模型，透過既有 availability
 訂閱顯示第幾段。直到全部段落完成才回傳一份草稿；中途失敗不把前幾段當作
 整份成功。取消與逾時會要求停止原生工作，原生 Promise 真正結束前仍保留互斥鎖，
 不啟動後續段落或接受晚到的結果。切換模型會使整次結果失效。

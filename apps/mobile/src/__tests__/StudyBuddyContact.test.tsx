@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { rootNavigateNested } from '../app/rootNavigation';
+import { rootNavigateNested2 } from '../app/rootNavigation';
 import { StudyBuddyPanel } from '../screens/community/StudyBuddyPanel';
 import { CampusSocialNavProvider } from '../screens/social/CampusSocialNavContext';
 import { prepareDmConversation } from '../services/dmConversations';
@@ -16,7 +16,7 @@ let mockFirebaseMockMode = false;
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
 jest.mock('../firebase', () => ({ isFirebaseMockMode: () => mockFirebaseMockMode }));
-jest.mock('../app/rootNavigation', () => ({ rootNavigateNested: jest.fn(() => true) }));
+jest.mock('../app/rootNavigation', () => ({ rootNavigateNested2: jest.fn(() => true) }));
 jest.mock('../services/dmConversations', () => ({ prepareDmConversation: jest.fn() }));
 jest.mock('../services/studyBuddyEngine', () => ({
   UNNAMED_CLASSMATE: '未提供姓名',
@@ -53,7 +53,7 @@ jest.mock('../services/campusCourseReviews', () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
 const prepare = jest.mocked(prepareDmConversation);
-const navigate = jest.mocked(rootNavigateNested);
+const navigate = jest.mocked(rootNavigateNested2);
 const peer = { viewerUid: 'pu-alice', schoolId: 'pu', peerUid: 'pu-bob' };
 const conversationId = 'dm_pu_pu-alice_pu-bob';
 const NO_ACCOUNT = '課程名冊沒有這位同學的 App 帳號，所以不能從這裡直接傳訊息。';
@@ -153,7 +153,7 @@ describe('聯絡學伴：成功', () => {
       receipt.resolve({ conversationId, peerUid: 'pu-bob', exists: true });
     });
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('訊息', 'Chat', { peerId: 'pu-bob', conversationId });
+    expect(navigate).toHaveBeenCalledWith('我的', '訊息', 'Chat', { peerId: 'pu-bob', conversationId });
     expect(view.getByText('聯絡學伴')).toBeTruthy();
     expect(button).toBeEnabled();
     expect(Alert.alert).not.toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe('聯絡學伴：成功', () => {
       fireEvent.press(view.getByRole('button', { name: '聯絡學伴 小柏' }));
     });
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('訊息', 'Chat', { peerId: 'pu-bob' });
+    expect(navigate).toHaveBeenCalledWith('我的', '訊息', 'Chat', { peerId: 'pu-bob' });
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
@@ -184,7 +184,7 @@ describe('聯絡學伴：成功', () => {
       fireEvent.press(view.getByRole('button', { name: '聯絡學伴 小陳' }));
     });
     expect(prepare).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('訊息', 'Chat', {
+    expect(navigate).toHaveBeenCalledWith('我的', '訊息', 'Chat', {
       peerId: 'pu-chen',
       conversationId: 'dm_pu_pu-alice_pu-chen',
     });
@@ -211,7 +211,7 @@ describe('聯絡學伴：失敗', () => {
     });
     expect(prepare).toHaveBeenCalledTimes(2);
     expect(prepare.mock.calls[1][0]).toEqual(peer);
-    expect(navigate).toHaveBeenCalledWith('訊息', 'Chat', { peerId: 'pu-bob', conversationId });
+    expect(navigate).toHaveBeenCalledWith('我的', '訊息', 'Chat', { peerId: 'pu-bob', conversationId });
     expect(view.queryByText(FAILED)).toBeNull();
     expect(view.getByText('聯絡學伴')).toBeTruthy();
   });
@@ -313,7 +313,7 @@ describe('聯絡學伴：不允許', () => {
     const view = await openPanel([buddy({ userId: '48213', accountUid: null })]);
     fireEvent.press(view.getByRole('button', { name: '用名字在同校成員裡尋找 小柏' }));
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('訊息', 'FriendSearch', { initialQuery: '小柏' });
+    expect(navigate).toHaveBeenCalledWith('我的', '訊息', 'FriendSearch', { initialQuery: '小柏' });
     expect(JSON.stringify(navigate.mock.calls)).not.toContain('48213');
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -324,7 +324,7 @@ describe('聯絡學伴：不允許', () => {
       buddy({ userId: '48214', accountUid: null, displayName: '小陳' }),
     ]);
     fireEvent.press(view.getByRole('button', { name: '用名字在同校成員裡尋找 小陳' }));
-    expect(navigate).toHaveBeenCalledWith('訊息', 'FriendSearch', { initialQuery: '小陳' });
+    expect(navigate).toHaveBeenCalledWith('我的', '訊息', 'FriendSearch', { initialQuery: '小陳' });
   });
 
   test('名冊上沒有姓名的同學沒有可以搜尋的名字，只說明原因', async () => {

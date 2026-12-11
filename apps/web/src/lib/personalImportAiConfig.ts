@@ -1,6 +1,4 @@
-export const IMPORT_AI_QWEN_OVERRIDE = 'qwen3-vl';
-
-export type ImportAiModelLoader = 'vision2seq' | 'qwen3vl';
+export type ImportAiModelLoader = 'vision2seq';
 
 export type ImportAiModelProfile = {
   id: string;
@@ -29,30 +27,10 @@ const SMOLVLM_ASSETS = new Set([
   'onnx/decoder_model_merged.onnx',
 ]);
 
-const QWEN_ASSETS = new Set([
-  'config.json',
-  'generation_config.json',
-  'tokenizer.json',
-  'tokenizer_config.json',
-  'special_tokens_map.json',
-  'added_tokens.json',
-  'preprocessor_config.json',
-  'processor_config.json',
-  'chat_template.jinja',
-  'chat_template.json',
-  'onnx/embed_tokens_q4f16.onnx',
-  'onnx/embed_tokens_q4f16.onnx_data',
-  'onnx/vision_encoder_fp16.onnx',
-  'onnx/vision_encoder_fp16.onnx_data',
-  'onnx/decoder_model_merged_q4f16.onnx',
-  'onnx/decoder_model_merged_q4f16.onnx_data',
-]);
-
 /**
  * Default on-device vision model: Hugging Face SmolVLM-256M-Instruct (Apache-2.0).
  * Chat-template + AutoProcessor + three ONNX modules match the existing worker.
  * Official WebGPU demo uses fp32; q4f16/fp16 builds have produced garbled text.
- * Qwen3-VL remains available only with NEXT_PUBLIC_ON_DEVICE_IMPORT_AI=qwen3-vl.
  */
 export const SMOLVLM_IMPORT_AI_PROFILE: ImportAiModelProfile = {
   id: 'HuggingFaceTB/SmolVLM-256M-Instruct',
@@ -64,27 +42,11 @@ export const SMOLVLM_IMPORT_AI_PROFILE: ImportAiModelProfile = {
   assets: SMOLVLM_ASSETS,
 };
 
-export const QWEN_IMPORT_AI_PROFILE: ImportAiModelProfile = {
-  id: 'onnx-community/Qwen3-VL-2B-Instruct-ONNX',
-  revision: '5dc9194ba42fa62c2f1440d98a71f7cd5280afe2',
-  downloadLabel: '約 1.9 GB，建議使用 Wi-Fi',
-  cacheName: 'campus-personal-import-ai-v1',
-  dtype: {
-    embed_tokens: 'q4f16',
-    vision_encoder: 'fp16',
-    decoder_model_merged: 'q4f16',
-  },
-  loader: 'qwen3vl',
-  assets: QWEN_ASSETS,
-};
-
 export function getImportAiModelProfile(): ImportAiModelProfile {
-  return process.env.NEXT_PUBLIC_ON_DEVICE_IMPORT_AI === IMPORT_AI_QWEN_OVERRIDE
-    ? QWEN_IMPORT_AI_PROFILE
-    : SMOLVLM_IMPORT_AI_PROFILE;
+  return SMOLVLM_IMPORT_AI_PROFILE;
 }
 
-/** Browser-side recognition stays on; the env var only selects Qwen3-VL. */
+/** Browser-side recognition stays on. */
 export function isOnDeviceImportAiEnabled(): boolean {
   return true;
 }

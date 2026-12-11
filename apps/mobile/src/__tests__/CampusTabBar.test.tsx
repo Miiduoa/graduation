@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Animated } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { CampusTabBarView, type CampusTabItem } from '../app/CampusTabBar';
+import { CampusTabBarView, homeScreenForTab, type CampusTabItem } from '../app/CampusTabBar';
 
 let mockReducedMotion = false;
 jest.mock('../hooks/useReducedMotion', () => ({
@@ -23,18 +23,29 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
-// Messages used by tabsWithMessages; the bar itself is tested in isolation from permissions.
+// The unread-messages badge lives on the 我的 tab; the bar itself is tested in isolation from permissions.
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ tabs: [] }) }));
 jest.mock('../hooks/useUnreadMessagingCount', () => ({ useUnreadMessagingCount: () => 0 }));
 
 const TABS: CampusTabItem[] = [
   { key: 'Today', label: '今天', icon: 'ic_tab_today' },
   { key: '學習', label: '課務', icon: 'ic_tab_study' },
-  { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
+  { key: '助理', label: '助理', icon: 'ic_ai_sparkles' },
+  { key: '我的', label: '我的', icon: 'ic_profile' },
 ];
 
-function makeProps(index: number, options: { prevent?: boolean } = {}) {
-  const routes = TABS.map((tab) => ({ key: `${tab.key}-key`, name: tab.key }));
+function makeProps(
+  index: number,
+  options: {
+    prevent?: boolean;
+    tabState?: Record<string, { routes: Array<{ name: string }> }>;
+  } = {},
+) {
+  const routes = TABS.map((tab) => ({
+    key: `${tab.key}-key`,
+    name: tab.key,
+    state: options.tabState?.[tab.key],
+  }));
   const navigation = {
     emit: jest.fn(() => ({ defaultPrevented: options.prevent === true })),
     navigate: jest.fn(),
@@ -99,13 +110,21 @@ test('the production Today route keeps testID tab-Today rather than a Chinese la
 test('names unread messages in the tab and caps the badge at 99+', () => {
   const { props } = makeProps(0);
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={120} />);
-  expect(view.getByRole('tab', { name: '交流，120 則未讀訊息' })).toBeTruthy();
+  expect(view.getByRole('tab', { name: '我的，120 則未讀訊息' })).toBeTruthy();
   expect(view.getByTestId('tab-unread-badge')).toBeTruthy();
   expect(view.getByText('99+')).toBeTruthy();
 
   view.rerender(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
-  expect(view.getByRole('tab', { name: '交流' })).toBeTruthy();
+  expect(view.getByRole('tab', { name: '我的' })).toBeTruthy();
   expect(view.queryByTestId('tab-unread-badge')).toBeNull();
+});
+
+test('each tab names its stack home for a first visit', () => {
+  expect(homeScreenForTab('Today')).toBe('TodayHome');
+  expect(homeScreenForTab('助理')).toBe('AIChat');
+  expect(homeScreenForTab('學習')).toBe('LearnHome');
+  expect(homeScreenForTab('我的')).toBe('MeHome');
+  expect(homeScreenForTab('訊息')).toBeUndefined();
 });
 
 test('switching tabs emits tabPress, navigates and plays one selection haptic', () => {
@@ -118,8 +137,37 @@ test('switching tabs emits tabPress, navigates and plays one selection haptic', 
     target: '學習-key',
     canPreventDefault: true,
   });
-  expect(navigation.navigate).toHaveBeenCalledWith('學習');
+  expect(navigation.navigate).toHaveBeenCalledWith('學習', { screen: 'LearnHome' });
   expect(mockSelection).toHaveBeenCalledTimes(1);
+});
+
+test('first visit to 我的 opens MeHome so a nested 訊息 stack cannot steal the tab', () => {
+  const { props, navigation } = makeProps(2);
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的', { screen: 'MeHome' });
+});
+
+test('returning to 我的 after MeHome was opened restores the existing stack', () => {
+  const { props, navigation } = makeProps(0, {
+    tabState: { 我的: { routes: [{ name: 'MeHome' }, { name: 'Settings' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的');
+  expect(navigation.navigate).not.toHaveBeenCalledWith('我的', { screen: 'MeHome' });
+});
+
+test('我的 whose only stack is 訊息 still opens MeHome on the tab press', () => {
+  const { props, navigation } = makeProps(2, {
+    tabState: { 我的: { routes: [{ name: '訊息' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的', { screen: 'MeHome' });
 });
 
 test('pressing the selected tab or a prevented press does not navigate or buzz', () => {
@@ -185,7 +233,7 @@ test('renders only tabs the role can use', () => {
   );
   expect(view.queryByTestId('tab-學習')).toBeNull();
   expect(view.queryByTestId('tab-Today')).toBeTruthy();
-  expect(view.getAllByRole('tab')).toHaveLength(2);
+  expect(view.getAllByRole('tab')).toHaveLength(3);
   expect(view.queryByText('課務', { exact: true })).toBeNull();
 });
 

@@ -24,7 +24,7 @@ const {
 } = require('../src/assistantServices.ts');
 const { announcementTopicsDocId, readAnnouncementTopics, editAnnouncementTopics, matchesAnnouncementTopics } =
   require('../src/announcementWatch.ts');
-const { ROUTE_TO_TAB } = require('../../../apps/mobile/src/utils/routeRegistry.ts');
+const { ROUTE_NEST, ROUTE_TO_TAB } = require('../../../apps/mobile/src/utils/routeRegistry.ts');
 require.extensions['.ts'] = original;
 
 describe('ongoing school announcement topics', () => {
@@ -135,7 +135,9 @@ describe('assistant service destinations', () => {
     assert.equal(service.access, 'public');
     assert.equal(service.href, '/career');
     assert.equal(service.mobileRoute, 'Career');
-    assert.equal(ROUTE_TO_TAB[service.mobileRoute], '校園');
+    // 四分頁後「校園」是助理分頁內的巢狀堆疊，不是頂層 tab。
+    assert.equal(ROUTE_TO_TAB[service.mobileRoute], '助理');
+    assert.equal(ROUTE_NEST[service.mobileRoute], '校園');
     for (const question of ['開啟職涯', '打開校內工讀頁', '開啟實習資訊', 'open career page']) {
       const intent = resolveAssistantServiceIntent(question);
       assert.equal(intent?.kind, 'open', question);

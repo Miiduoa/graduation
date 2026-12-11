@@ -15,7 +15,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 test('service discovery groups the real catalog and opens a native public page after selection', () => {
-  const navigation = { navigate: jest.fn(), getState: () => ({ routeNames: ['Map', 'PersonalTimetable'] }) };
+  const navigation = { navigate: jest.fn(), getState: () => ({ routeNames: ['MapV2', 'PersonalTimetable'] }) };
   const screen = render(<AssistantServiceReply
     selection={{ kind: 'catalog', serviceIds: ASSISTANT_SERVICES.map((service) => service.id) }}
     audience="platform" navigation={navigation} disabled={false} isCurrent={() => true} />);
@@ -23,7 +23,7 @@ test('service discovery groups the real catalog and opens a native public page a
   fireEvent.press(screen.getByRole('tab', { name: '校園' }));
   expect(screen.getByRole('tab', { name: '校園' }).props.accessibilityState.selected).toBe(true);
   fireEvent.press(screen.getByRole('button', { name: '開啟校園地圖' }));
-  expect(navigation.navigate).toHaveBeenCalledWith('Map', undefined);
+  expect(navigation.navigate).toHaveBeenCalledWith('MapV2', undefined);
 });
 
 test('unsupported native service asks for an explicit website click without forwarding a question or credentials', async () => {
@@ -40,7 +40,7 @@ test('unsupported native service asks for an explicit website click without forw
 
 test('old account or school controls cannot navigate or open a website', async () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-  const navigation = { navigate: jest.fn(), getState: () => ({ routeNames: ['Map'] }) };
+  const navigation = { navigate: jest.fn(), getState: () => ({ routeNames: ['MapV2'] }) };
   let current = true;
   const screen = render(<AssistantServiceReply selection={{ kind: 'open', serviceIds: ['map', 'clubs'] }}
     audience="platform" navigation={navigation} disabled={false} isCurrent={() => current} />);
