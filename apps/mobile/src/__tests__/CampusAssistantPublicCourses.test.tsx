@@ -67,7 +67,7 @@ jest.mock('../services/localLLMInference', () => ({
     generate: jest.fn(),
     loadModel: jest.fn(),
   },
-  getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 jest.mock('../services/onDeviceSchoolContext', () => ({
   collectOnDeviceSchoolContext: jest.fn(),
@@ -375,16 +375,15 @@ test.each(['school', 'public'])(
   },
 );
 
-test('inside the five-tab public shell the overlay opens the catalog in the focused tab stack, not a hidden tab', async () => {
+test('inside the four-tab public shell the overlay opens the catalog in the focused tab stack, not a hidden tab', async () => {
   mockPublicReady = true; mockUid = null;
   mockPublicRootState = {
-    routeNames: ['PublicToday', 'PublicExplore', 'PublicLearn', 'PublicConnect', 'PublicMe'],
+    routeNames: ['PublicToday', 'PublicExplore', 'PublicLearn', 'PublicMe'],
     index: 2,
     routes: [
       { name: 'PublicToday' },
       { name: 'PublicExplore' },
       { name: 'PublicLearn', state: { index: 0, routeNames: ['PublicLearnHome', 'CourseCatalog', 'PersonalImport'], routes: [{ name: 'PublicLearnHome' }] } },
-      { name: 'PublicConnect' },
       { name: 'PublicMe' },
     ],
   };

@@ -192,14 +192,14 @@ function actionTargetFromTask(task: InboxTask): NextBestAction['actionTarget'] {
 
   if ((task.kind === 'assignment' || task.kind === 'quiz') && task.assignmentId) {
     return {
-      tab: '訊息',
+      tab: '我的',
       screen: 'AssignmentDetail',
       params: { groupId: task.groupId, assignmentId: task.assignmentId },
     };
   }
 
   return {
-    tab: '訊息',
+    tab: '我的',
     screen: 'GroupDetail',
     params: { groupId: task.groupId },
   };

@@ -20,7 +20,7 @@ jest.mock('../features/campusAssistant', () => ({
   getOnDeviceAssistantReadiness: jest.fn(async () => ({
     available: true,
     ready: true,
-    modelId: 'qwen2.5-0.5b',
+    modelId: 'smollm2-1.7b',
     reason: null,
   })),
 }));

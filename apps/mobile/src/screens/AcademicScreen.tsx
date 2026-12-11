@@ -13,12 +13,11 @@ import { theme } from '../ui/theme';
 import { useThemeMode } from '../state/theme';
 import { usePermissions } from '../hooks/usePermissions';
 
-import { GradesScreen } from './GradesScreen';
 import { CourseGradebookScreen } from './CourseGradebookScreen';
 import { LearningAnalyticsScreen } from './LearningAnalyticsScreen';
 import { AcademicInsightsScreen } from './AcademicInsightsScreen';
 
-type TabKey = 'grades' | 'gradebook' | 'analytics' | 'insights';
+type TabKey = 'gradebook' | 'analytics' | 'insights';
 
 interface TabDef {
   key: TabKey;
@@ -26,8 +25,9 @@ interface TabDef {
   icon: string;
 }
 
+// 「成績」分頁（舊版 GradesScreen）已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪；
+// 成績唯一入口改為 LearnStack 的 Grades 路由（GradesAiFirstScreen）。
 const ALL_TABS: TabDef[] = [
-  { key: 'grades', label: '成績', icon: 'school-outline' },
   { key: 'insights', label: 'AI 分析', icon: 'sparkles-outline' },
   { key: 'gradebook', label: '成績簿', icon: 'clipboard-outline' },
   { key: 'analytics', label: '學習分析', icon: 'analytics-outline' },
@@ -42,18 +42,17 @@ export function AcademicScreen(props: Record<string, unknown>) {
     const out: TabDef[] = [];
     if (can('courses.view')) {
       out.push(ALL_TABS[0]);
-      out.push(ALL_TABS[1]);
     }
     if (can('courses.grade')) {
-      out.push(ALL_TABS[2]);
+      out.push(ALL_TABS[1]);
     }
     if (can('admin.analytics') || can('courses.manage')) {
-      out.push(ALL_TABS[3]);
+      out.push(ALL_TABS[2]);
     }
     return out;
   }, [can]);
 
-  const [activeTab, setActiveTab] = useState<TabKey>('grades');
+  const [activeTab, setActiveTab] = useState<TabKey>('insights');
 
   const route = (props as any)?.route;
   const initialTab = route?.params?.initialTab as TabKey | undefined;
@@ -143,7 +142,6 @@ export function AcademicScreen(props: Record<string, unknown>) {
       </View>
 
       <View style={{ flex: 1 }}>
-        {activeTab === 'grades' && <GradesScreen {...props} />}
         {activeTab === 'insights' && <AcademicInsightsScreen />}
         {activeTab === 'gradebook' && <CourseGradebookScreen {...props} />}
         {activeTab === 'analytics' && <LearningAnalyticsScreen {...props} />}

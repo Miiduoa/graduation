@@ -694,7 +694,7 @@ test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the s
   setBrowsingSchoolId('');
   const navigation = createNavigationContainerRef<PreAuthStackParamList>();
   const params = { id: 'public-1' };
-  // 與 App 的 PublicNavigation 相同：公開五分頁殼層，並記住目前分頁。
+  // 與 App 的 PublicNavigation 相同：公開四分頁殼層，並記住目前分頁。
   function PublicNavigator({ schoolId }: { schoolId: string }) {
     const handoff = useGuestCampusHandoff();
     const memory = useShellTabMemory();

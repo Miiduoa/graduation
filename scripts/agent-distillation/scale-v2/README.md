@@ -1,6 +1,13 @@
-# nuni 第二輪：Qwen3-0.6B 原生工具呼叫 LoRA
+# nuni 第二輪：SmolLM2-1.7B-Instruct 原生工具呼叫 LoRA
 
-本目錄提供可重現的 **Qwen3-0.6B 預訓練模型 CPU LoRA 流程**：固定基底與 tokenizer、匯出凍結資料、檢查完整 token 序列、更新 adapter、按 validation 選擇 checkpoint，再用相同基底與真正載入的候選權重比較下一步工具決策。候選不會自動替換正式 Web Agent 使用的模型。
+> **2026-12-11 歷史契約與新基底的區分：** #1111 將主線 downloader 與本頁示例改為 SmolLM2-1.7B-Instruct。下文不是該新基底已完成訓練的證據；同目錄的 `training-plan.json` 亦已被 #1111 修改基底，不能沿用其原日期宣稱新基底事前凍結。若要開始 SmolLM2 實驗，需先另存新實驗計畫、資料／tokenizer 契約、未消耗的獨立驗收與真實訓練紀錄。
+>
+> 歷史 Qwen3-0.6B v2 的精確原始計畫保存在 [training-plan.qwen3-0.6b.frozen.json](training-plan.qwen3-0.6b.frozen.json)，Git blob `4c05b30ca52a9d1466609d7b1341d1439c33933a`，與 [#956 固定 head 的原檔](https://github.com/Miiduoa/graduation/blob/27ac9b16db1dd62fed8bd4e92dadf1f923395d3b/scripts/agent-distillation/scale-v2/training-plan.json) 相同。原 v2 的 800 步未通過採用、v3 的 300 步亦未通過；參見 [#981 實際結果](https://github.com/Miiduoa/graduation/blob/22fe677cf17e61a4794bc2dc36afaf6c93e68c68/scripts/agent-distillation/scale-v3/results/2026-12-04/README.md)。舊 4,755 步續訓計畫已被失敗結果取代，禁止依下方歷史示例盲目續跑。
+>
+> 舊 Qwen checkpoint 只能使用其封存的原始 downloader、trainer、版本需求及資料契約恢復；不可用目前主線的 SmolLM2 downloader 續訓、修改原 checkpoint manifest 或把舊結果改稱為 SmolLM2 的成果。Web Retrieval v4/v5 與正式 Groq 語言模型不受本次文件與 CLI 預設修正影響。
+
+
+本目錄提供可重現的 **SmolLM2-1.7B-Instruct 預訓練模型 CPU LoRA 流程**：固定基底與 tokenizer、匯出凍結資料、檢查完整 token 序列、更新 adapter、按 validation 選擇 checkpoint，再用相同基底與真正載入的候選權重比較下一步工具決策。候選不會自動替換正式 Web Agent 使用的模型。
 
 訓練內容是明示來源的 `assistant-authored-synthetic` 原生工具對話。沒有外部教師 API、真人紀錄或正式服務資料；所有工具結果都是合成資料。資料、optimizer 步數、實際看過的 token 與獨立驗收是分別記錄的證據，不能只因資料已備妥就稱為全量訓練完成。
 
@@ -24,9 +31,9 @@ Validation 的 1,440 個 prefixes 全部會接受結構與長度檢查，但本�
 
 ## 固定基底與執行器
 
-- 基底：`Qwen/Qwen3-0.6B`。
-- 固定 revision：`c1899de289a04d12100db370d81485cdf75e47ca`。
-- [download_base.py](../../../backend/ai-server/training/download_base.py) 固定八個檔案的大小與 SHA-256，包含 tokenizer、設定、模型及 LICENSE，合計 1,519,193,708 bytes。下載完成且全部驗證後才發布目錄；既有目錄只驗證，不覆寫。
+- 基底：`HuggingFaceTB/SmolLM2-1.7B-Instruct`。
+- 固定 revision：`31b70e2e869a7173562077fd711b654946d38674`。
+- [download_base.py](../../../backend/ai-server/training/download_base.py) 固定八個檔案的大小與 SHA-256，包含 tokenizer、設定與模型，合計 3,426,155,020 bytes。下載完成且全部驗證後才發布目錄；既有目錄只驗證，不覆寫。
 - [torch_distill.py](../../../backend/ai-server/training/torch_distill.py) 只從本地載入基底，`trust_remote_code=False`；LoRA 使用 `q_proj`／`v_proj`、rank 8、alpha 16、dropout 0，凍結基底權重。
 - 最後一個 assistant 決策才計入 loss；先前對話與工具結果保留為上下文。使用模型的原生 chat template、`enable_thinking=False`、精確 prefix 對齊，不靜默截斷超長資料。
 
@@ -40,7 +47,7 @@ Validation 的 1,440 個 prefixes 全部會接受結構與長度檢查，但本�
 NUNI_REPO="$(pwd)"
 NUNI_WORK="$NUNI_REPO/../nuni-scale-v2-work"
 NUNI_PY="$NUNI_WORK/venv/bin/python"
-NUNI_BASE="$NUNI_WORK/model-cache/Qwen3-0.6B-c1899de289a04d12100db370d81485cdf75e47ca"
+NUNI_BASE="$NUNI_WORK/model-cache/SmolLM2-1.7B-Instruct-31b70e2e869a7173562077fd711b654946d38674"
 NUNI_DATA="$NUNI_WORK/prefixes"
 NUNI_RUN="$NUNI_WORK/runs/scale-v2-r1"
 
@@ -107,8 +114,8 @@ python3 -m venv "$NUNI_WORK/venv"
   cd "$NUNI_REPO/backend/ai-server"
   "$NUNI_PY" -m training.torch_distill \
     --model "$NUNI_BASE" \
-    --repository Qwen/Qwen3-0.6B \
-    --revision c1899de289a04d12100db370d81485cdf75e47ca \
+    --repository HuggingFaceTB/SmolLM2-1.7B-Instruct \
+    --revision 31b70e2e869a7173562077fd711b654946d38674 \
     --train "$NUNI_DATA/train.jsonl" \
     --valid "$NUNI_DATA/valid.jsonl" \
     --dataset-manifest "$NUNI_DATA/manifest.json" \
@@ -147,8 +154,8 @@ NUNI_RESUMED_RUN="$NUNI_WORK/runs/scale-v2-r2"
   cd "$NUNI_REPO/backend/ai-server"
   "$NUNI_PY" -m training.torch_distill \
     --model "$NUNI_BASE" \
-    --repository Qwen/Qwen3-0.6B \
-    --revision c1899de289a04d12100db370d81485cdf75e47ca \
+    --repository HuggingFaceTB/SmolLM2-1.7B-Instruct \
+    --revision 31b70e2e869a7173562077fd711b654946d38674 \
     --train "$NUNI_RUN/inputs/train.jsonl" \
     --valid "$NUNI_RUN/inputs/valid.jsonl" \
     --dataset-manifest "$NUNI_RUN/inputs/dataset_manifest.json" \

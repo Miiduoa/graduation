@@ -39,7 +39,7 @@ jest.mock('../../services/localLLMInference', () => ({
     getRuntimeAvailability: jest.fn(() => ({ available: false })), getSavedModelId: jest.fn(async () => null),
     getDownloadedModels: jest.fn(async () => []), isModelDownloaded: jest.fn(async () => false),
     getState: jest.fn(() => ({ status: 'idle' })), loadModel: jest.fn(), generate: jest.fn(),
-  }, getDefaultLocalLlmModelId: () => 'qwen2.5-0.5b',
+  }, getDefaultLocalLlmModelId: () => 'smollm2-1.7b',
 }));
 const originalGet = jest.mocked(AsyncStorage.getItem).getMockImplementation()!;
 const originalSet = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
