@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import type { PlatformAssistantPermissions } from '@campus/shared/src/platformAssistantPermissions';
+import type { AssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
 if (typeof window !== 'undefined') throw new Error('Server only');
 export class V2Error extends Error {
   constructor(
@@ -185,19 +186,18 @@ export type Task = {
   dueAt: string | null;
   submitted: boolean;
   state: string;
+  /** Server-only provenance. This is never accepted from a displayed HomeTask. */
+  courseworkSource?: TronClassCourseworkSource;
+  courseworkGrantVersion?: string;
+  courseworkContentHash?: string;
 };
-export type CourseworkStudyTarget = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
-  date?: string;
-};
-export type CourseworkStudyGuard = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
+export type TronClassCourseworkSource = Extract<AssistantCourseworkIdentity, { source: 'tronclass' }>;
+export type CourseworkStudyTarget = AssistantCourseworkIdentity & { date?: string };
+export type CourseworkStudyGuard = AssistantCourseworkIdentity & {
   fingerprint: string;
   policy: 'coursework-gap' | 'study';
+  /** A changed/revoked read grant cannot reuse a previously issued proposal. */
+  grantVersion?: string;
 };
 export type FoodPickupGuard = {
   tenantId: string;
@@ -227,6 +227,11 @@ export type Adapter = {
   /** Exact reviewed, active student membership; bounded workload reads check before and after. */
   workloadCourse?(courseId: string): Promise<Course | null>;
   work(courseId: string): Promise<Task[]>;
+  /** Exact PU source, independent of nuni workspace IDs and course access. */
+  tronClassCoursework?(target: TronClassCourseworkSource): Promise<{ course: Course; task: Task }>;
+  /** One complete source read for up to six selected tasks in the same course and binding revision. */
+  tronClassCourseworkBatch?(targets: readonly TronClassCourseworkSource[]): Promise<{ course: Course; tasks: Task[] }>;
+  assertTronClassCourseworkCurrent?(target: TronClassCourseworkSource, grantVersion: string): Promise<void>;
   materials(courseId: string, cursor?: string): Promise<unknown>;
   /** Reviewed anonymous catalogs; this never changes the private school binding. */
   publicCourses?(search: import('@campus/shared/src/publicCourseAssistant').PublicCourseAssistantSearch): Promise<unknown>;

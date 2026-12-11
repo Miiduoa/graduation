@@ -84,7 +84,10 @@ it('reads work once per course and keeps same IDs in different courses separate'
   expect(result.workload.tasks.map(task => task.plannedMinutes)).toEqual([20, 15, 10]);
   expect(f.adapter.work).toHaveBeenCalledTimes(2);
   expect(f.adapter.workloadCourse).toHaveBeenCalledTimes(4);
-  expect(new Set(result.workload.sessions.map(slot => JSON.stringify([slot.workspaceId, slot.taskId]))).size).toBe(3);
+  expect(new Set(result.workload.sessions.map(slot => {
+    if (slot.source === 'tronclass') throw new Error('Expected a native session');
+    return JSON.stringify([slot.workspaceId, slot.taskId]);
+  })).size).toBe(3);
 });
 
 it.each(['submitted', 'closed', 'deadline_missing', 'deadline_invalid', 'deadline'])('keeps a selected %s task visible without a write proposal', async reason => {
@@ -240,13 +243,19 @@ it('validates response scope, source identities, minute totals, dates and the ex
   expect(parseCourseworkWorkloadResult(result.workload, expected)).toEqual(result.workload);
   const mutations: Array<(value: typeof result.workload) => void> = [
     value => { value.schoolId = 'another-school'; },
-    value => { value.tasks[0].taskId = 'another-task'; },
+    value => {
+      if (value.tasks[0].source === 'tronclass') throw new Error('Expected a native task');
+      value.tasks[0].taskId = 'another-task';
+    },
     value => { value.tasks.push({ ...value.tasks[0] }); },
     value => { value.tasks[0].plannedMinutes++; },
     value => { value.plannedMinutes++; },
     value => { value.sessions[0].minutes++; },
     value => { value.sessions[0].cardIndex = 1; },
-    value => { value.sessions[0].workspaceId = 'another-course'; },
+    value => {
+      if (value.sessions[0].source === 'tronclass') throw new Error('Expected a native session');
+      value.sessions[0].workspaceId = 'another-course';
+    },
     value => { value.sessions[0].endAt = '2026-12-01T23:00:00+08:00'; },
     value => { value.sessions[0].startAt = value.sessions[1].startAt; },
     value => { value.fromTime = '00:00'; },

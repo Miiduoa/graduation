@@ -1,19 +1,54 @@
 {
+  "date": "2026-12-11",
   "baseSha": "d1feef5e1f93e0d52e6b2ba39ba754858c5f285b",
+  "previousPrHeadSha": "8f739ea16d868ec26ec47d30429ecffac6ef7ca4",
+  "portedSourceSha": "bfbc77fee42aec0ee4c216aed7e0df2231cfd148",
   "runtime": {
     "node": "22.23.5",
     "pnpm": "10.28.2"
   },
   "webTests": {
-    "files": 12,
-    "passed": 358,
+    "files": 31,
+    "passed": 992,
     "failed": 0,
+    "skipped": 0,
+    "startedAt": "2026-12-11T00:03:59.477000+00:00",
     "suites": [
+      {
+        "file": "apps/web/src/lib/assistantCourseworkFollowupContract.test.ts",
+        "passed": 40,
+        "status": "passed",
+        "sha256": "a38b5bed8014c9b7a3a945f1c4fefadf10808d4efaafabe8a0455780ff7b0a70"
+      },
+      {
+        "file": "apps/web/src/lib/courseworkWorkloadContract.test.ts",
+        "passed": 33,
+        "status": "passed",
+        "sha256": "94e4a4e23e159a4561086700944dd1fcbc1cd28506a0bbb1fc8c1301511e5077"
+      },
       {
         "file": "apps/web/src/lib/studyPlanner.test.ts",
         "passed": 72,
         "status": "passed",
         "sha256": "6275fcc344b312f723fd7c39530d56644a03ae7ea69b16028e26186398639ce9"
+      },
+      {
+        "file": "apps/web/src/lib/tronClassWorkLanding.test.ts",
+        "passed": 23,
+        "status": "passed",
+        "sha256": "bc0621a47490b96264df9614f5619dadc3d6805c618d1512b52e880108f8b74c"
+      },
+      {
+        "file": "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx",
+        "passed": 136,
+        "status": "passed",
+        "sha256": "77f70016a0eca7ece09ec2b3c61cd284713f4f709b511286bdd3b0ec98e48f34"
+      },
+      {
+        "file": "apps/web/src/features/tronclass/TronClassWorkspaceSession.test.tsx",
+        "passed": 11,
+        "status": "passed",
+        "sha256": "296fba88fec944ba3b5c3a624600682b3052c4bd84234e791d0e3db004eaeaec"
       },
       {
         "file": "apps/web/src/features/nuni/StudyAgenda.test.tsx",
@@ -22,22 +57,46 @@
         "sha256": "5cda3bfc892e4ecb38ddb887a1b23bce7680795d64f105d88d0e74c811c03cac"
       },
       {
-        "file": "apps/web/src/features/nuni/StudyWorkloadPlanner.test.tsx",
-        "passed": 53,
+        "file": "apps/web/src/features/nuni/StudyAgenda.workloadSources.test.tsx",
+        "passed": 2,
         "status": "passed",
-        "sha256": "5983f177669a20e5a27897e320e6b9ff48d3e8d53f04631de7964c3ce96a1ff2"
+        "sha256": "59ffbab74fdfe6867798726862d5e95d9a9fc01531af29ecdadba637f95ae9df"
+      },
+      {
+        "file": "apps/web/src/features/nuni/StudyWorkloadPlanner.test.tsx",
+        "passed": 63,
+        "status": "passed",
+        "sha256": "a3b9f11ad1f2901645eff8bd8b67c0157894e1e598582b66c1d68808c9c3ba39"
+      },
+      {
+        "file": "apps/web/src/features/nuni/TodayAgent.test.tsx",
+        "passed": 76,
+        "status": "passed",
+        "sha256": "587c28ace1ca5bc2cc42f18a5997ca65e36acae06603a08d7b5f0f6aa7fcebd6"
+      },
+      {
+        "file": "apps/web/src/features/nuni/WorkspaceList.test.tsx",
+        "passed": 19,
+        "status": "passed",
+        "sha256": "14e01e090bae1fa7addba0a1b5eaabe8a493b428d52233fb85dc09343ed880ec"
       },
       {
         "file": "apps/web/src/features/nuni/studyWorkloadClient.test.ts",
-        "passed": 45,
+        "passed": 49,
         "status": "passed",
-        "sha256": "07aa2e6d94ae1934d00047d9697124230bb98dd35f6e5b6eb5316a227312d7ed"
+        "sha256": "aa5404834e43e4c891c0ff1dc9d3f036085a8f89cbefa944b0a8666ce6b1f9a9"
       },
       {
         "file": "apps/web/src/features/nuni/studyWorkloadPreferences.test.ts",
-        "passed": 13,
+        "passed": 18,
         "status": "passed",
-        "sha256": "e63272e99543a8ee0125dcde4abdad49f4381e2bc220c74d63e036f946f343b9"
+        "sha256": "e43c88e35402f7759fc026e9787b9e2d9bfb0672f010f3846bf51bcf4655db4b"
+      },
+      {
+        "file": "apps/web/src/features/nuni/studyWorkloadSources.test.ts",
+        "passed": 17,
+        "status": "passed",
+        "sha256": "bef84a91ddb78690aac4b1621c876f361d4c57089e5bfce4a9ed0907fd783bc0"
       },
       {
         "file": "apps/web/src/features/nuni/useStudyWorkloadExecution.test.tsx",
@@ -46,10 +105,22 @@
         "sha256": "e299298896796b7d71044ae3f40167f6af5ea144a99080543f7d16a6ffa88c19"
       },
       {
+        "file": "apps/web/src/components/today/TodayAgentPanel.test.tsx",
+        "passed": 57,
+        "status": "passed",
+        "sha256": "c0b426e90f94098bbddf5849dd05f5dac5527b84bd50add7a364f623e18b7eba"
+      },
+      {
         "file": "apps/web/src/features/nuni/assistant/AssistantCards.test.tsx",
         "passed": 22,
         "status": "passed",
         "sha256": "e79ee961f216b7b6d8cac88c1dfbdf8a57760d0ce6e5b06546fbc5a9d7f4984b"
+      },
+      {
+        "file": "apps/web/src/features/nuni/assistant/AssistantFollowthrough.test.tsx",
+        "passed": 23,
+        "status": "passed",
+        "sha256": "5b908f393bfc068df42b0266cb7d111751708bbfc34315e93c2be19b7f6a320d"
       },
       {
         "file": "apps/web/src/lib/nuni/assistantV2/courseworkFollowup.test.ts",
@@ -58,10 +129,46 @@
         "sha256": "66c4f879dbb6f5f720038740f3a8d1f5682fc86f8731ad544a50d6151c4ba1e2"
       },
       {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkFollowupHandler.test.ts",
+        "passed": 18,
+        "status": "passed",
+        "sha256": "370f55e54a91f4af720011aedf34f5827ed3af501dbc71937a5173105505e7e4"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryAdapter.test.ts",
+        "passed": 3,
+        "status": "passed",
+        "sha256": "968c56d18b53e52c9a0e41d611a8250e3e532cc75b8bc7fd85ee702e40db6f9a"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryHandler.test.ts",
+        "passed": 33,
+        "status": "passed",
+        "sha256": "f516b5c65b7add8ecf931a64018378b71ade78476fba812fc2cf6b70ba897e40"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkStudy.test.ts",
+        "passed": 20,
+        "status": "passed",
+        "sha256": "71f6cc22677d235cde09eb1064fd332734f6dc712382520f49d6d5cb165b762c"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkStudyAdapter.test.ts",
+        "passed": 7,
+        "status": "passed",
+        "sha256": "619b0ec9537328081c4410ed536a543934820a78f47fa9d23313ff9a64eb2613"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/courseworkStudyHandler.test.ts",
+        "passed": 2,
+        "status": "passed",
+        "sha256": "26d9d93dc092aec6928eb8adbd9369440583ab3bab27530003a8f057a58170db"
+      },
+      {
         "file": "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.test.ts",
         "passed": 38,
         "status": "passed",
-        "sha256": "35c012a70842dfa17dda0d9e29628930e8e3434b31343fda5322b7666ee87143"
+        "sha256": "e2baad6c9cb6b87ea12540cca5c02efb46350578d1180a7fd17e55ce8741cf94"
       },
       {
         "file": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadAdapter.test.ts",
@@ -80,41 +187,180 @@
         "passed": 31,
         "status": "passed",
         "sha256": "e87850410a60782fec6e49519845b6545bf1763be0a006759083966b15919538"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/tronClassCoursework.test.ts",
+        "passed": 77,
+        "status": "passed",
+        "sha256": "a9e24f83d01eb0fc8ce0c150d77d7c10cd48a3d9a7d39d098404670a06fd266f"
+      },
+      {
+        "file": "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkHandler.test.ts",
+        "passed": 18,
+        "status": "passed",
+        "sha256": "f6979185c0b73a80feed4584a5d56caec241ec357682f1d995b2bcd87fa0da51"
       }
     ]
   },
-  "mobilePlannerTests": {
-    "passed": 15,
-    "failed": 0
-  },
   "browser": {
-    "passed": 13,
-    "syntheticApi": true
+    "passed": 18,
+    "sourceDigest": "afc70f3a6a9bd65031789ba5ee4ac0a2d941b897f2177ab6ebde9a0a5cd59b56",
+    "inputFiles": 155,
+    "scope": "Actual component/client/preferences/TronClass lifecycle and BroadcastChannel; synthetic account/API/signatures; no production or school service"
   },
-  "fullWebTypecheck": {
-    "status": "not-completed",
-    "exitCodes": [
-      137,
-      137
-    ]
-  },
-  "review": "Two reproducible P2 findings corrected; AI code review is not source-pinned App approval or real-account acceptance.",
-  "focusedStrictTypecheck": {
+  "focusedWebTypecheck": {
     "status": "passed",
-    "scope": "Changed product modules, all 12 tested Web files, browser fixture and imported dependencies; original Web strict compiler settings",
+    "entryFiles": [
+      "apps/web/next-env.d.ts",
+      "apps/web/src/app/tronclass/page.tsx",
+      "apps/web/src/components/today/TodayAgentPanel.test.tsx",
+      "apps/web/src/components/today/TodayAgentPanel.tsx",
+      "apps/web/src/features/nuni/StudyAgenda.test.tsx",
+      "apps/web/src/features/nuni/StudyAgenda.tsx",
+      "apps/web/src/features/nuni/StudyAgenda.workloadSources.test.tsx",
+      "apps/web/src/features/nuni/StudyWorkloadPlanner.test.tsx",
+      "apps/web/src/features/nuni/StudyWorkloadPlanner.tsx",
+      "apps/web/src/features/nuni/TodayAgent.test.tsx",
+      "apps/web/src/features/nuni/TodayAgent.tsx",
+      "apps/web/src/features/nuni/WorkspaceList.test.tsx",
+      "apps/web/src/features/nuni/WorkspaceList.tsx",
+      "apps/web/src/features/nuni/assistant/AssistantCards.test.tsx",
+      "apps/web/src/features/nuni/assistant/AssistantFollowthrough.test.tsx",
+      "apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx",
+      "apps/web/src/features/nuni/studyWorkloadClient.test.ts",
+      "apps/web/src/features/nuni/studyWorkloadClient.ts",
+      "apps/web/src/features/nuni/studyWorkloadPreferences.test.ts",
+      "apps/web/src/features/nuni/studyWorkloadPreferences.ts",
+      "apps/web/src/features/nuni/studyWorkloadSources.test.ts",
+      "apps/web/src/features/nuni/studyWorkloadSources.ts",
+      "apps/web/src/features/nuni/useStudyWorkloadExecution.test.tsx",
+      "apps/web/src/features/nuni/useStudyWorkloadExecution.ts",
+      "apps/web/src/features/nuni/useStudyWorkloadPreferences.ts",
+      "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx",
+      "apps/web/src/features/tronclass/TronClassWorkspace.tsx",
+      "apps/web/src/features/tronclass/TronClassWorkspaceSession.test.tsx",
+      "apps/web/src/lib/assistantCourseworkFollowupContract.test.ts",
+      "apps/web/src/lib/courseworkWorkloadContract.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/actions.ts",
+      "apps/web/src/lib/nuni/assistantV2/adapter.ts",
+      "apps/web/src/lib/nuni/assistantV2/contracts.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkFollowup.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkFollowup.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkFollowupHandler.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkRecovery.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryAdapter.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkRecoveryHandler.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudy.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudy.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudyAdapter.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudyHandler.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudyRequest.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadAdapter.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadHandler.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.ts",
+      "apps/web/src/lib/nuni/assistantV2/handler.ts",
+      "apps/web/src/lib/nuni/assistantV2/tronClassCoursework.test.ts",
+      "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkAdapter.ts",
+      "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkHandler.test.ts",
+      "apps/web/src/lib/studyPlanner.test.ts",
+      "apps/web/src/lib/tronClassWorkLanding.test.ts",
+      "apps/web/src/lib/tronClassWorkLanding.ts",
+      "packages/shared/src/assistantCourseworkFollowup.ts",
+      "packages/shared/src/courseworkWorkload.ts",
+      "packages/shared/src/lms/studyPlanner.ts",
+      "scripts/qa/coursework-workload/fixture.tsx"
+    ],
+    "compilerOptions": "Original apps/web/tsconfig.json; incremental:false; no compiler relaxations",
+    "scope": "61 explicit entry files plus all imported dependencies; includes all 31 tested Web files and the browser fixture",
     "fullRepositoryCheck": false
   },
+  "sharedTypecheck": {
+    "status": "passed"
+  },
   "changedWebEslint": {
+    "files": 37,
     "errors": 0,
-    "warnings": 2,
-    "warningFile": "apps/web/src/features/nuni/StudyAgenda.tsx",
+    "warnings": 4,
+    "warningFiles": [
+      "apps/web/src/features/nuni/StudyAgenda.tsx",
+      "apps/web/src/features/nuni/WorkspaceList.tsx"
+    ],
     "warningsPreExisting": true
   },
   "uiDesignGate": {
     "status": "passed",
     "baseSha": "d1feef5e1f93e0d52e6b2ba39ba754858c5f285b"
   },
-  "sharedTypecheck": {
-    "status": "passed"
+  "independentReview": {
+    "unresolvedP0P1P2": 0,
+    "verifiedProbes": 4,
+    "fixed": [
+      "Final binding await grant revocation could allow a calendar write",
+      "Slower ledger read could let followup expose a now-revoked source",
+      "Read-only or no-slot recovery could skip final source authorization"
+    ],
+    "notAppOrHumanApproval": true
+  },
+  "fullWebTypecheck": {
+    "status": "not_verified",
+    "priorLocalAttempts": {
+      "headSha": "8f739ea16d868ec26ec47d30429ecffac6ef7ca4",
+      "exitCode": 137,
+      "count": 2
+    },
+    "note": "Final exact head requires its own full CI and production build; no prior-head pass is reused"
+  },
+  "production": {
+    "merged": false,
+    "deployed": false,
+    "realSchoolAccountValidated": false,
+    "competitorBenchmarkValidated": false
+  },
+  "implementationFiles": {
+    "apps/web/src/app/tronclass/page.tsx": "f0683faa3ea675329418606b2c96e5190587c7f9a6b2fc74301e49ccea09dcf2",
+    "apps/web/src/components/today/TodayAgentPanel.test.tsx": "c0b426e90f94098bbddf5849dd05f5dac5527b84bd50add7a364f623e18b7eba",
+    "apps/web/src/components/today/TodayAgentPanel.tsx": "01ade4e69af0f39f49a4c4ff8e83cf112113d5fce0455fc50e9fbba9d465ef9e",
+    "apps/web/src/features/nuni/StudyAgenda.tsx": "cf51715165bf9ced09573cfe4af51efc6c402a5dc3501a18b428abd96d8f8f83",
+    "apps/web/src/features/nuni/StudyAgenda.workloadSources.test.tsx": "59ffbab74fdfe6867798726862d5e95d9a9fc01531af29ecdadba637f95ae9df",
+    "apps/web/src/features/nuni/StudyWorkloadPlanner.module.css": "ea5481fca20055febbdb9571c63ca40194bad8f7702f386556789b04e91c4317",
+    "apps/web/src/features/nuni/StudyWorkloadPlanner.test.tsx": "a3b9f11ad1f2901645eff8bd8b67c0157894e1e598582b66c1d68808c9c3ba39",
+    "apps/web/src/features/nuni/StudyWorkloadPlanner.tsx": "6cb7445903a824ed0b4ecb422d2f9fd4bb70aeb33b2dc7739fe3a758be2492aa",
+    "apps/web/src/features/nuni/TodayAgent.tsx": "5054778525260768c706d582934950a3517c78df37737556f2277807786f9cb9",
+    "apps/web/src/features/nuni/WorkspaceList.test.tsx": "14e01e090bae1fa7addba0a1b5eaabe8a493b428d52233fb85dc09343ed880ec",
+    "apps/web/src/features/nuni/WorkspaceList.tsx": "7f021e0b8a55c08f52aa9b962780379f6d796007493a66dbe61535cfb5127b56",
+    "apps/web/src/features/nuni/assistant/AssistantFollowthrough.test.tsx": "5b908f393bfc068df42b0266cb7d111751708bbfc34315e93c2be19b7f6a320d",
+    "apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx": "745bf74de1a87f9403f6ec8ecc183cf39bb70cde2555f462f3384676624942f2",
+    "apps/web/src/features/nuni/studyWorkloadClient.test.ts": "aa5404834e43e4c891c0ff1dc9d3f036085a8f89cbefa944b0a8666ce6b1f9a9",
+    "apps/web/src/features/nuni/studyWorkloadClient.ts": "5b209387a3e53a89c534a00b92f8c78980ca4c38820d6e6a123cc54f729913c6",
+    "apps/web/src/features/nuni/studyWorkloadPreferences.test.ts": "e43c88e35402f7759fc026e9787b9e2d9bfb0672f010f3846bf51bcf4655db4b",
+    "apps/web/src/features/nuni/studyWorkloadPreferences.ts": "b2c0e621786606d6b98c435b27784df01c60363551b738da8715265b1100a7b1",
+    "apps/web/src/features/nuni/studyWorkloadSources.test.ts": "bef84a91ddb78690aac4b1621c876f361d4c57089e5bfce4a9ed0907fd783bc0",
+    "apps/web/src/features/nuni/studyWorkloadSources.ts": "4fff36d4cbab078f3bd0fe43c929eceffd2d770e11cddb8baa8c72d08b58d738",
+    "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx": "77f70016a0eca7ece09ec2b3c61cd284713f4f709b511286bdd3b0ec98e48f34",
+    "apps/web/src/features/tronclass/TronClassWorkspace.tsx": "a4e91d2c8ce2a192eb6e59714593550671444947b75a6702dbcd9522fbfa978a",
+    "apps/web/src/lib/assistantCourseworkFollowupContract.test.ts": "a38b5bed8014c9b7a3a945f1c4fefadf10808d4efaafabe8a0455780ff7b0a70",
+    "apps/web/src/lib/courseworkWorkloadContract.test.ts": "94e4a4e23e159a4561086700944dd1fcbc1cd28506a0bbb1fc8c1301511e5077",
+    "apps/web/src/lib/nuni/assistantV2/actions.ts": "e7c161c69aec08def752272ed059a00c9f9ca22faa1d624334cda0023175927d",
+    "apps/web/src/lib/nuni/assistantV2/adapter.ts": "433ce1a263441cef20455b23b23f3f5ed1b550c722e9d41512f7701fe173c12f",
+    "apps/web/src/lib/nuni/assistantV2/contracts.ts": "b1abfce3cd578b2e913d7b763c2f35140aca935747847aa24c666ae80ee54ebc",
+    "apps/web/src/lib/nuni/assistantV2/courseworkFollowup.ts": "f43fb04d9a5d2caa85d135a92a71e3bdcbc6e0eeedb9fbda720837b7dc9daec4",
+    "apps/web/src/lib/nuni/assistantV2/courseworkRecovery.ts": "8c4af08d035af1bc6a346c0e247ed72d5bd5032199acc9d2194ea72e1cbebcf7",
+    "apps/web/src/lib/nuni/assistantV2/courseworkStudy.ts": "16def782c831056efc32f5cf4d0efc941f8fd177abdcbbb03e51b1178450ac00",
+    "apps/web/src/lib/nuni/assistantV2/courseworkStudyRequest.ts": "803c739e036f9693fd5fa498bcd80d7a7e1820a7538e58966818e6aeaf93b492",
+    "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.test.ts": "e2baad6c9cb6b87ea12540cca5c02efb46350578d1180a7fd17e55ce8741cf94",
+    "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.ts": "ed3f12ba1308260a640fcdba9b192f96c5df44c58392a1b435ae80b8f3913789",
+    "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.ts": "c4dafb25472c80935eb984f04a8af21ba80ff66dd0c554bd32b6f3fb9b535809",
+    "apps/web/src/lib/nuni/assistantV2/tronClassCoursework.test.ts": "a9e24f83d01eb0fc8ce0c150d77d7c10cd48a3d9a7d39d098404670a06fd266f",
+    "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkAdapter.ts": "1ed8cb48e6bd7c191febfbe093f2ae288857f32ce87a6e579383d8db139559e4",
+    "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkHandler.test.ts": "f6979185c0b73a80feed4584a5d56caec241ec357682f1d995b2bcd87fa0da51",
+    "apps/web/src/lib/tronClassWorkLanding.test.ts": "bc0621a47490b96264df9614f5619dadc3d6805c618d1512b52e880108f8b74c",
+    "apps/web/src/lib/tronClassWorkLanding.ts": "2f602814b40373bfb803befbda3694b8d252241de4b5145635103dc8944354a1",
+    "packages/shared/src/assistantCourseworkFollowup.ts": "e44b439642d4a44d7ceefe66934e548bed2bab45f042f8cb71da3aa61413494b",
+    "packages/shared/src/courseworkWorkload.ts": "e8045be9a10c8ccc25cd5b08233ee66707ccfad116b0b29ea9fe45ff5441cd0d",
+    "scripts/qa/coursework-workload/check.py": "fb4b670312fe7947827b4870b2c650b6a5386734790935f7df9cdce6c269be79",
+    "scripts/qa/coursework-workload/fixture.tsx": "c1b6ace8b3d7c48c14ade31064dd29e92716c4f0e27cc0d0b040d8895157bc23"
   }
 }

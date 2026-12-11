@@ -12,6 +12,7 @@ import { isAssistantCalendarActionReady } from '@/features/nuni/assistant/execut
 import type { V2ActionStates, V2Card, V2Reply } from '@/features/nuni/assistant/types';
 import type { HomeTask } from '@/lib/homeOverview';
 import { textId } from '@/lib/courseWorkLanding';
+import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import styles from './TodayAgentPanel.module.css';
 
 export const COURSEWORK_PREVIEW_WINDOW_MS = 7 * 86_400_000;
@@ -49,6 +50,7 @@ export function recoverableTodayArrangement(
 ): AssistantCourseworkFollowup | null {
   if (!Number.isFinite(now)) return null;
   const tracked = followups.filter(row => row.task &&
+    row.task.source !== 'tronclass' &&
     `${row.task.workspaceId}:${row.task.kind}:${row.task.taskId}` === todayAgentTaskKey(task));
   const end = (row: AssistantCourseworkFollowup) => parseTaipeiInstant(
     `${row.event.endDate || row.event.date}T${row.event.allDay ? '23:59' : row.event.endTime}:00+08:00`,
@@ -73,7 +75,10 @@ const pendingLabels = {
 };
 
 function followupTaskKey(row: AssistantCourseworkFollowup): string | null {
-  return row.task ? `${row.task.workspaceId}:${row.task.kind}:${row.task.taskId}` : null;
+  if (!row.task) return null;
+  return row.task.source === 'tronclass'
+    ? `tronclass:${row.task.revision}:${row.task.courseId}:assignment:${row.task.homeworkId}`
+    : `${row.task.workspaceId}:${row.task.kind}:${row.task.taskId}`;
 }
 
 function needsFollowup(row: AssistantCourseworkFollowup): boolean {
@@ -124,10 +129,11 @@ function TrackedArrangement({ row, showTitle = false, onRecover, disabled }: {
   const time = formatEventWhen({ ...row.event });
   const calendarHref = '/calendar?schoolId=' + encodeURIComponent(row.schoolId) +
     '&eventId=' + encodeURIComponent(row.mutationId);
-  // These are the same platform course anchors used by nuniHomeOverview.
   // The source identity comes from the verified follow-up, never a title or a supplied URL.
   const taskHref = row.task
-    ? `/classroom/course/${encodeURIComponent(row.task.workspaceId)}#${row.task.kind}-${encodeURIComponent(row.task.taskId)}`
+    ? row.task.source === 'tronclass'
+      ? row.schoolId === 'pu' ? buildTronClassWorkHref(row.task) : null
+      : `/classroom/course/${encodeURIComponent(row.task.workspaceId)}#${row.task.kind}-${encodeURIComponent(row.task.taskId)}`
     : null;
   return (
     <div className={styles.followup} role="group" aria-label={`「${title}」的安排追蹤`}

@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   request: vi.fn(),
   refresh: vi.fn(),
   push: vi.fn(),
+  agenda: vi.fn(),
   /** 設為固定參數時，模擬 replaceState 不會更新 useSearchParams 的真實行為 */
   fixedSearchParams: null as string | null,
 }));
@@ -25,7 +26,10 @@ vi.mock('./Session', () => ({
     pendingLogout: false,
   }),
 }));
-vi.mock('./StudyAgenda', () => ({ StudyAgenda: () => <section aria-label="課業待辦測試" /> }));
+vi.mock('./StudyAgenda', () => ({ StudyAgenda: (props: unknown) => {
+  state.agenda(props);
+  return <section aria-label="課業待辦測試" />;
+} }));
 vi.mock('./CourseMaterialSearch', () => ({ CourseMaterialSearch: () => <p>教材檢索</p> }));
 
 const memberships: NuniWorkspace[] = [
@@ -59,6 +63,7 @@ beforeEach(() => {
   state.fixedSearchParams = null;
   window.history.replaceState({}, '', '/classroom');
   state.push.mockReset();
+  state.agenda.mockClear();
   state.refresh.mockReset();
   state.request.mockReset().mockImplementation(async (path: string) => {
     if (path === 'class-workspaces') return { workspaces: memberships };
@@ -73,6 +78,14 @@ it('keeps the device bookmark list reachable even with no current courses', asyn
     '/classroom/material-bookmarks',
   );
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
+});
+
+it('keeps the school-capable workload entry available when the nuni list fails', async () => {
+  state.request.mockRejectedValue(new NuniError(503, 'UPSTREAM_UNAVAILABLE'));
+  render(<WorkspaceList />);
+  await waitFor(() => expect(state.agenda.mock.calls.at(-1)?.[0])
+    .toMatchObject({ workspaces: [], platformIncomplete: true, platformLoading: false }));
+  expect(screen.getByRole('region', { name: '課業待辦測試' })).toBeTruthy();
 });
 
 it('carries the current course search and filters into device bookmarks without unrelated parameters', async () => {
@@ -470,7 +483,10 @@ it.each([
     const alert = await screen.findByRole('alert');
     await waitFor(() => expect(screen.getByRole('button', { name: '更新課程' })).toBeTruthy());
     expect(Boolean(screen.queryByRole('link', { name: /Data 資料庫系統/ }))).toBe(retains);
-    expect(Boolean(screen.queryByRole('region', { name: '課業待辦測試' }))).toBe(retains);
+    expect(screen.getByRole('region', { name: '課業待辦測試' })).toBeTruthy();
+    expect(state.agenda.mock.calls.at(-1)?.[0]).toMatchObject({
+      workspaces: retains ? memberships : [], platformIncomplete: true,
+    });
     expect(alert.textContent?.includes('已保留目前的課程清單')).toBe(retains);
   },
 );

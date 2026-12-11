@@ -89,6 +89,32 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
     );
   };
   let verifiedPrincipal: ReturnType<typeof parseNuniPrincipal> | undefined;
+  const courseworkAccount = () => {
+    const expectedAccount = verifiedPrincipal?.platformAccountId;
+    const active = AbortSignal.any([signal, ...(operationSignal() ? [operationSignal()!] : [])]);
+    const check = () => {
+      active.throwIfAborted();
+      if (!expectedAccount || !verifiedPrincipal) throw new V2Error(401, 'UNAUTHENTICATED');
+      if (verifiedPrincipal.platformAccountId !== expectedAccount) throw new V2Error(401, 'SESSION_CHANGED');
+      if (schoolId !== 'pu') throw new V2Error(403, 'FORBIDDEN_SCOPE');
+    };
+    check();
+    return {
+      accountId: expectedAccount!, signal: active,
+      revalidateAccount: async () => {
+        check();
+        try {
+          const current = parseNuniPrincipal(await request('sessions/current'));
+          check();
+          if (current.platformAccountId !== expectedAccount) throw new V2Error(401, 'SESSION_CHANGED');
+          verifiedPrincipal = current;
+        } catch (error) {
+          verifiedPrincipal = undefined;
+          throw error;
+        }
+      },
+    };
+  };
   const classes = createNuniClasses(
     (path, input, query) => request(path, input, query),
     async () => {
@@ -334,6 +360,27 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
     },
     ledger: async () =>
       parsePersonalImportSnapshot(await request('personal-imports/read', { schoolId }), schoolId),
+    tronClassCoursework: async (target) => {
+      const context = courseworkAccount();
+      // The school reader bounds its own pagination, reads and cancellation.
+      if (++apiCalls > 12) throw new V2Error(429, 'API_BUDGET_EXCEEDED');
+      const { readTronClassCourseworkSource } = await import('./tronClassCourseworkAdapter');
+      context.signal.throwIfAborted();
+      return readTronClassCourseworkSource({ ...context, schoolId, target });
+    },
+    tronClassCourseworkBatch: async (targets) => {
+      const context = courseworkAccount();
+      if (++apiCalls > 12) throw new V2Error(429, 'API_BUDGET_EXCEEDED');
+      const { readTronClassCourseworkBatch } = await import('./tronClassCourseworkAdapter');
+      context.signal.throwIfAborted();
+      return readTronClassCourseworkBatch({ ...context, schoolId, targets });
+    },
+    assertTronClassCourseworkCurrent: async (target, grantVersion) => {
+      const context = courseworkAccount();
+      const { assertTronClassCourseworkSourceCurrent } = await import('./tronClassCourseworkAdapter');
+      context.signal.throwIfAborted();
+      return assertTronClassCourseworkSourceCurrent({ ...context, schoolId, target, grantVersion });
+    },
     workloadCourse: async (courseId) => {
       // This endpoint verifies the active workspace, active membership, approved
       // student request and school directory in one transaction. It does not

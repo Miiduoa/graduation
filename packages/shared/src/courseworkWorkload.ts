@@ -1,4 +1,5 @@
 import { parseAssistantCalendarEvent, type AssistantCalendarEvent } from './assistantExecution';
+import { parseAssistantCourseworkIdentity, type AssistantCourseworkIdentity } from './assistantCourseworkFollowup';
 import { isPersonalImportDate } from './imports/validation';
 
 export const COURSEWORK_WORKLOAD_MAX_TASKS = 6;
@@ -14,10 +15,7 @@ export type CourseworkWorkloadExistingPlan = {
   args: AssistantCalendarEvent;
 };
 
-export type CourseworkWorkloadTarget = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
+export type CourseworkWorkloadTarget = AssistantCourseworkIdentity & {
   estimatedMinutes: number;
 };
 export type CourseworkWorkloadRequest = {
@@ -43,10 +41,7 @@ export type CourseworkWorkloadTask = CourseworkWorkloadTarget & {
   unplannedMinutes: number;
   reasons: CourseworkWorkloadReason[];
 };
-export type CourseworkWorkloadSession = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
+export type CourseworkWorkloadSession = AssistantCourseworkIdentity & {
   startAt: string;
   endAt: string;
   minutes: number;
@@ -76,7 +71,13 @@ const SOURCE_FAILURES: readonly CourseworkWorkloadReason[] = [
   'existing_plan_unavailable',
 ];
 const REQUEST_FIELDS = ['tasks', 'dailyBudgetMinutes', 'sessionMinutes', 'fromTime', 'toTime'];
-const TARGET_FIELDS = ['workspaceId', 'taskId', 'kind', 'estimatedMinutes'];
+const NUNI_IDENTITY_FIELDS = ['workspaceId', 'taskId', 'kind'];
+const TRONCLASS_IDENTITY_FIELDS = ['source', 'courseId', 'homeworkId', 'revision', 'kind'];
+function identityFields(raw: unknown): readonly string[] {
+  // Inspect a data descriptor before validation; never execute a caller's getter.
+  return raw && typeof raw === 'object' && Object.getOwnPropertyDescriptor(raw, 'source')?.value === 'tronclass'
+    ? TRONCLASS_IDENTITY_FIELDS : NUNI_IDENTITY_FIELDS;
+}
 function invalid(): never { throw new Error('無法核對這次課業安排，請重新選擇作業與可用時間。'); }
 function record(raw: unknown, fields: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
@@ -123,13 +124,31 @@ function sourceText(raw: unknown): string | null {
   return raw;
 }
 function target(raw: unknown): CourseworkWorkloadTarget {
-  const value = record(raw, TARGET_FIELDS);
-  if (value.kind !== 'assignment' && value.kind !== 'quiz') return invalid();
-  return { workspaceId: identifier(value.workspaceId), taskId: identifier(value.taskId), kind: value.kind,
+  const fields = identityFields(raw);
+  const value = record(raw, [...fields, 'estimatedMinutes']);
+  return { ...parseIdentity(Object.fromEntries(fields.map(field => [field, value[field]]))),
     estimatedMinutes: integer(value.estimatedMinutes, 1, 480) };
 }
-export function courseworkWorkloadKey(value: Pick<CourseworkWorkloadTarget, 'workspaceId' | 'taskId' | 'kind'>): string {
-  return JSON.stringify([value.workspaceId, value.kind, value.taskId]);
+function parseIdentity(raw: unknown): AssistantCourseworkIdentity {
+  try { return parseAssistantCourseworkIdentity(raw); }
+  catch { return invalid(); }
+}
+/** Project source identity without copying display data, effort or signed provenance. */
+export function courseworkWorkloadIdentity(value: AssistantCourseworkIdentity): AssistantCourseworkIdentity {
+  return value.source === 'tronclass'
+    ? { source: 'tronclass', courseId: value.courseId, homeworkId: value.homeworkId,
+      revision: value.revision, kind: 'assignment' }
+    : { workspaceId: value.workspaceId, taskId: value.taskId, kind: value.kind };
+}
+export function courseworkWorkloadKey(value: AssistantCourseworkIdentity): string {
+  return value.source === 'tronclass'
+    ? JSON.stringify(['tronclass', value.revision, value.courseId, 'assignment', value.homeworkId])
+    : JSON.stringify([value.workspaceId, value.kind, value.taskId]);
+}
+export function courseworkWorkloadCourseKey(value: AssistantCourseworkIdentity): string {
+  return value.source === 'tronclass'
+    ? JSON.stringify(['tronclass', value.revision, value.courseId])
+    : JSON.stringify(['nuni', value.workspaceId]);
 }
 export function courseworkWorkloadSessionTitle(task: Pick<CourseworkWorkloadTask, 'kind' | 'title'>): string {
   if (!task.title) return invalid();
@@ -139,7 +158,8 @@ export function parseCourseworkWorkloadRequest(raw: unknown): CourseworkWorkload
   const value = record(raw, REQUEST_FIELDS, ['existingPlans']);
   const tasks = list(value.tasks, COURSEWORK_WORKLOAD_MAX_TASKS).map(target);
   if (!tasks.length || new Set(tasks.map(courseworkWorkloadKey)).size !== tasks.length ||
-      new Set(tasks.map(task => task.workspaceId)).size > COURSEWORK_WORKLOAD_MAX_COURSES) return invalid();
+      new Set(tasks.map(courseworkWorkloadCourseKey)).size > COURSEWORK_WORKLOAD_MAX_COURSES ||
+      new Set(tasks.flatMap(task => task.source === 'tronclass' ? [task.revision] : [])).size > 1) return invalid();
   const fromTime = clock(value.fromTime), toTime = clock(value.toTime);
   if (fromTime >= toTime) return invalid();
   const existingPlans = value.existingPlans === undefined ? [] : list(value.existingPlans, COURSEWORK_WORKLOAD_MAX_EXISTING_PLANS).map(rawPlan => {
@@ -160,6 +180,7 @@ export function parseCourseworkWorkloadResult(raw: unknown, expected: {
   cards: readonly unknown[];
 }): CourseworkWorkloadResult {
   const request = parseCourseworkWorkloadRequest(expected.request);
+  if (expected.schoolId !== 'pu' && request.tasks.some(task => task.source === 'tronclass')) return invalid();
   const value = record(raw, ['version', 'schoolId', 'fromDate', 'toDate', 'sourceCoverage', ...REQUEST_FIELDS,
     'sessions', 'plannedMinutes', 'unplannedMinutes'], ['reservedMinutes']);
   if (value.version !== 1 || typeof expected.schoolId !== 'string' ||
@@ -172,8 +193,9 @@ export function parseCourseworkWorkloadResult(raw: unknown, expected: {
     if (value[field] !== request[field]) return invalid();
   const selected = new Map(request.tasks.map(item => [courseworkWorkloadKey(item), item]));
   const tasks = list(value.tasks, COURSEWORK_WORKLOAD_MAX_TASKS).map(rawTask => {
-    const row = record(rawTask, [...TARGET_FIELDS, 'title', 'courseTitle', 'dueAt', 'plannedMinutes', 'unplannedMinutes', 'reasons'], ['reservedMinutes']);
-    const item = target(Object.fromEntries(TARGET_FIELDS.map(field => [field, row[field]])));
+    const fields = [...identityFields(rawTask), 'estimatedMinutes'];
+    const row = record(rawTask, [...fields, 'title', 'courseTitle', 'dueAt', 'plannedMinutes', 'unplannedMinutes', 'reasons'], ['reservedMinutes']);
+    const item = target(Object.fromEntries(fields.map(field => [field, row[field]])));
     const original = selected.get(courseworkWorkloadKey(item));
     if (!original || original.estimatedMinutes !== item.estimatedMinutes) return invalid();
     const plannedMinutes = integer(row.plannedMinutes, 0, item.estimatedMinutes);
@@ -196,11 +218,9 @@ export function parseCourseworkWorkloadResult(raw: unknown, expected: {
   const taskMap = new Map(tasks.map(task => [courseworkWorkloadKey(task), task]));
   const cards = list(expected.cards, COURSEWORK_WORKLOAD_MAX_SESSIONS);
   const sessions = list(value.sessions, COURSEWORK_WORKLOAD_MAX_SESSIONS).map((rawSession, index) => {
-    const row = record(rawSession, ['workspaceId', 'taskId', 'kind', 'startAt', 'endAt', 'minutes', 'cardIndex']);
-    if (row.kind !== 'assignment' && row.kind !== 'quiz') return invalid();
-    const identity: Pick<CourseworkWorkloadTarget, 'workspaceId' | 'taskId' | 'kind'> = {
-      workspaceId: identifier(row.workspaceId), taskId: identifier(row.taskId), kind: row.kind,
-    };
+    const fields = identityFields(rawSession);
+    const row = record(rawSession, [...fields, 'startAt', 'endAt', 'minutes', 'cardIndex']);
+    const identity = parseIdentity(Object.fromEntries(fields.map(field => [field, row[field]])));
     const task = taskMap.get(courseworkWorkloadKey(identity));
     if (!task || !task.dueAt || !task.title || !task.courseTitle) return invalid();
     const startAt = instant(row.startAt), endAt = instant(row.endAt);

@@ -17,6 +17,7 @@ from playwright.async_api import async_playwright, expect
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'artifacts/coursework-workload'
 NAME = '資料庫・期末報告'
+SCHOOL_NAME = '玩課雲・資料庫・校方期末報告'
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -73,7 +74,7 @@ async def check():
           const saved = raw && JSON.parse(raw);
           return saved?.settings?.fromTime === '17:30' && saved.settings.toTime === '22:30' &&
             saved.settings.dailyBudgetMinutes === 150 && saved.settings.sessionMinutes === 30 &&
-            saved.estimates['[\"cw_database\",\"assignment\",\"cwa_report\"]'] === 90;
+            saved.estimates['[\"12\",\"assignment\",\"51\"]'] === 90;
         }""")
         await page.reload()
         await expand(page)
@@ -100,13 +101,13 @@ async def check():
             await page.set_viewport_size({'width': width, 'height': 1000})
             await page.evaluate("theme => {document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;}", theme)
             assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (width, theme)
-            await page.screenshot(path=str(OUT / f'{width}-{theme}.png'), full_page=True)
+            await page.screenshot(path=str(OUT / f'{width}-{theme}.png'), full_page=True, animations='disabled')
             checks.append(f'{width}px {theme} has no horizontal overflow')
         await estimate.fill('100')
         await expect(page.get_by_role('article', name='行程確認卡')).to_have_count(0)
         await page.wait_for_function("""() => JSON.parse(localStorage.getItem(
           'campus.study-workload-preferences.v1:platform%3Aqa-workload:pu'
-        )).estimates['[\"cw_database\",\"assignment\",\"cwa_report\"]'] === 100""")
+        )).estimates['[\"12\",\"assignment\",\"51\"]'] === 100""")
         checks.append('editing effort invalidates the old confirmation cards')
         await page.get_by_role('button', name='預覽安排', exact=True).click()
         await expect(page.get_by_role('article', name='行程確認卡')).to_have_count(3)
@@ -140,6 +141,81 @@ async def check():
         await expand(page)
         await expect(await choose(page)).to_have_value('60')
         checks.append('another school has independent estimates and settings')
+
+        # Same numeric IDs, real source hook, explicit school read and one picker.
+        await page.reload()
+        await expand(page)
+        await expect(page.get_by_role('checkbox', name='安排' + SCHOOL_NAME, exact=True)).to_have_count(0)
+        state = await snapshot(page)
+        assert all(read['action'] == 'status' for read in state['schoolReads']), state
+        await page.get_by_role('button', name='讀取校方作業', exact=True).click()
+        school_check = page.get_by_role('checkbox', name='安排' + SCHOOL_NAME, exact=True)
+        await expect(school_check).to_be_visible()
+        await expect(school_check).not_to_be_checked()
+        native_estimate = await choose(page)
+        await native_estimate.fill('90')
+        await school_check.check()
+        school_estimate = page.get_by_role('spinbutton', name=SCHOOL_NAME + '還需要幾分鐘', exact=True)
+        await expect(school_estimate).to_have_value('60')
+        await school_estimate.fill('45')
+        await page.get_by_label('每日上限（含休息，分鐘）', exact=True).fill('180')
+        await page.get_by_role('button', name='預覽安排', exact=True).click()
+        await expect(page.get_by_role('article', name='行程確認卡')).to_have_count(4)
+        mixed = (await snapshot(page))['requests'][-1]['body']['workload']
+        assert mixed['tasks'] == [
+            {'workspaceId': '12', 'taskId': '51', 'kind': 'assignment', 'estimatedMinutes': 90},
+            {'source': 'tronclass', 'courseId': 12, 'homeworkId': 51, 'revision': 'a' * 32,
+             'kind': 'assignment', 'estimatedMinutes': 45},
+        ], mixed
+        checks.append('same-ID nuni and school tasks retain separate effort and source identities in one request')
+        await page.get_by_text('課程與時段', exact=True).click()
+        await expect(page.get_by_role('link', name=SCHOOL_NAME, exact=True).first).to_have_attribute(
+            'href', '/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'a' * 32)
+        for width, theme in [(1280, 'light'), (320, 'light'), (320, 'dark'), (390, 'dark')]:
+            await page.set_viewport_size({'width': width, 'height': 1000})
+            await page.evaluate("theme => {document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;}", theme)
+            assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (width, theme)
+            await page.screenshot(path=str(OUT / f'{width}-{theme}.png'), full_page=True, animations='disabled')
+        checks.append('mixed-source results link the exact school assignment and fit 320px/390px dark and desktop light')
+
+        other = await context.new_page()
+        await other.clock.set_fixed_time(datetime(2026, 12, 11, tzinfo=timezone.utc))
+        await other.goto(url)
+        await other.get_by_role('button', name='重新綁定測試學校', exact=True).click()
+        await page.bring_to_front()
+        await expect(page.get_by_role('article', name='行程確認卡')).to_have_count(0)
+        await expect(school_check).to_have_count(0)
+        await page.get_by_role('button', name='讀取校方作業', exact=True).click()
+        await expect(school_check).to_be_visible()
+        await expect(school_check).not_to_be_checked()
+        await school_check.check()
+        await expect(school_estimate).to_have_value('60')
+        checks.append('a real second-tab binding replacement removes the old preview and does not inherit school effort')
+
+        # Deliver a late workload response only after a third binding replaced its source.
+        await page.evaluate('window.__workloadQA.hold = true')
+        await page.get_by_role('button', name='預覽安排', exact=True).click()
+        await page.wait_for_function('typeof window.__workloadQA.release === "function"')
+        await other.get_by_role('button', name='重新綁定測試學校', exact=True).click()
+        await page.bring_to_front()
+        await expect(school_check).to_have_count(0)
+        await page.evaluate('window.__workloadQA.hold = false; window.__workloadQA.release()')
+        await expect(page.get_by_role('button', name='正在核對時間…', exact=True)).to_have_count(0)
+        await expect(page.get_by_role('article', name='行程確認卡')).to_have_count(0)
+        await other.close()
+        checks.append('a late workload response cannot restore cards from a retired school binding')
+
+        await page.get_by_role('button', name='切換站內來源失敗', exact=True).click()
+        await page.get_by_role('button', name='讀取校方作業', exact=True).click()
+        await expect(page.get_by_role('checkbox', name='安排' + NAME, exact=True)).to_have_count(0)
+        await expect(school_check).to_be_visible()
+        await school_check.check()
+        await page.get_by_role('button', name='預覽安排', exact=True).click()
+        await expect(page.get_by_role('article', name='行程確認卡')).to_have_count(2)
+        only_school = (await snapshot(page))['requests'][-1]['body']['workload']['tasks']
+        assert len(only_school) == 1 and only_school[0]['source'] == 'tronclass', only_school
+        assert only_school[0]['revision'] == 'c' * 32, only_school
+        checks.append('school-only planning remains usable when the independent nuni source fails')
         state = await snapshot(page)
         assert state['writes'] == [] and all(row['action'] == 'workload' for row in state['requests']), state
         assert not errors, errors
@@ -149,7 +225,7 @@ async def check():
             'sourceDigest': manifest['sourceDigest'], 'browserVersion': browser.version,
             'fixtureTime': '2026-12-11T00:00:00Z', 'passed': len(checks), 'checks': checks,
             'requests': state['requests'], 'writes': [], 'browserErrors': errors,
-            'scope': 'Actual component/client/preferences; synthetic account/API/signatures; no production or school service',
+            'scope': 'Actual component/client/preferences/TronClass lifecycle and BroadcastChannel; synthetic account/API/signatures; no production or school service',
         }, ensure_ascii=False, indent=2) + '\n')
         await browser.close()
     server.shutdown()

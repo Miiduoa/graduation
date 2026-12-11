@@ -6,6 +6,7 @@ import {
 } from '@campus/shared/src/courseworkWorkload';
 import { parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import { readTodayAgentFollowups } from '@/lib/todayAgentFollowups';
+import { captureTronClassSnapshotGuard } from '@/lib/tronClassSnapshotContinuity';
 import { withAssistantRequestDeadline } from './assistant/execution';
 import type { V2Card } from './assistant/types';
 
@@ -99,10 +100,15 @@ export async function requestStudyWorkload(
   parentSignal: AbortSignal,
 ): Promise<StudyWorkloadPreview> {
   const selected = parseCourseworkWorkloadRequest(rawRequest);
+  const hasSchoolTasks = selected.tasks.some(task => task.source === 'tronclass');
+  if (hasSchoolTasks && scope.schoolId !== 'pu') return invalid();
+  const schoolCurrent = hasSchoolTasks ? captureTronClassSnapshotGuard({ kind: 'platform',
+    accountId: scope.accountId, context: scope.context, schoolId: 'pu' }) : () => true;
   const trackingScope = { owner: 'platform:' + scope.accountId, schoolId: scope.schoolId };
   const followups = readTodayAgentFollowups(trackingScope);
   const trackingSnapshot = JSON.stringify(followups);
   const requireCurrentTracking = () => {
+    if (!schoolCurrent()) throw new Error('校方連接已變更，請重新讀取作業後再安排。');
     if (JSON.stringify(readTodayAgentFollowups(trackingScope)) !== trackingSnapshot)
       throw new Error('安排追蹤紀錄已變更，請重新預覽安排。');
   };

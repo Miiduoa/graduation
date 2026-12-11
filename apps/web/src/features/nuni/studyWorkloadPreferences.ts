@@ -61,11 +61,16 @@ function estimateKey(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length > 250) return invalid();
   try {
     const parts: unknown = JSON.parse(raw);
-    if (!Array.isArray(parts) || parts.length !== 3 ||
-        typeof parts[0] !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(parts[0]) ||
-        !['assignment', 'quiz'].includes(String(parts[1])) ||
-        typeof parts[2] !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(parts[2]) ||
-        JSON.stringify(parts) !== raw) return invalid();
+    if (!Array.isArray(parts) || JSON.stringify(parts) !== raw) return invalid();
+    const nuni = parts.length === 3 &&
+      typeof parts[0] === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(parts[0]) &&
+      ['assignment', 'quiz'].includes(String(parts[1])) &&
+      typeof parts[2] === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(parts[2]);
+    const school = parts.length === 5 && parts[0] === 'tronclass' &&
+      typeof parts[1] === 'string' && /^[a-f0-9]{32}$/.test(parts[1]) &&
+      integer(parts[2], 1, Number.MAX_SAFE_INTEGER) && parts[3] === 'assignment' &&
+      integer(parts[4], 1, Number.MAX_SAFE_INTEGER);
+    if (!nuni && !school) return invalid();
     return raw;
   } catch { return invalid(); }
 }

@@ -3,19 +3,24 @@
 import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  courseworkWorkloadIdentity,
+  courseworkWorkloadKey,
   parseCourseworkWorkloadRequest,
   type CourseworkWorkloadRequest,
 } from '@campus/shared/src/courseworkWorkload';
-import { studyTaskStatus, type NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
+import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { CampusIcon } from '@/components/CampusIcon';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
+import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { useClientNow } from '@/lib/useMaterialClientState';
 import { useNuniSession } from './Session';
 import { AssistantCardStack } from './assistant/AssistantCards';
 import { isAssistantCalendarActionReady } from './assistant/execution';
-import { classroomCourseHref } from './studyNavigation';
+import { nuniWorkloadSources, tronClassWorkloadSources, workloadSourceHref,
+  workloadSourceLabel, workloadSourceSnapshot, type StudyWorkloadSource } from './studyWorkloadSources';
 import { useStudyWorkloadExecution } from './useStudyWorkloadExecution';
 import { useStudyWorkloadPreferences } from './useStudyWorkloadPreferences';
 import { parseStudyWorkloadSettings } from './studyWorkloadPreferences';
@@ -30,32 +35,12 @@ type Props = {
   tasks: NuniStudyTask[];
   loading?: boolean;
   partial?: boolean;
+  platformIncomplete?: boolean;
   context?: string;
   onRefresh?: () => void;
+  school?: ReturnType<typeof useTronClassCoursework>;
 };
-const taskKey = (task: Pick<NuniStudyTask, 'courseId' | 'kind' | 'id'>) =>
-  JSON.stringify([task.courseId, task.kind, task.id]);
 const EMPTY_CARDS: StudyWorkloadPreview['cards'] = [];
-
-function taskSnapshot(tasks: NuniStudyTask[], keys: readonly string[]) {
-  return JSON.stringify(
-    keys.map((key) => {
-      const matches = tasks.filter((task) => taskKey(task) === key);
-      return matches.length === 1
-        ? matches.map((task) => [
-            task.courseId,
-            task.kind,
-            task.id,
-            task.title,
-            task.courseTitle,
-            task.dueAt,
-            task.state,
-            task.submittedAt,
-          ])
-        : null;
-    }),
-  );
-}
 
 const REASONS: Record<string, string> = {
   capacity: '可用時間不足',
@@ -100,6 +85,8 @@ function StudyWorkloadPlannerForm({
   tasks,
   loading = false,
   partial = false,
+  platformIncomplete = false,
+  school,
   context = '',
   onRefresh,
 }: Props & { scope: StudyWorkloadScope; preferences: ReturnType<typeof useStudyWorkloadPreferences> }) {
@@ -116,17 +103,21 @@ function StudyWorkloadPlannerForm({
   const [error, setError] = useState('');
   const flight = useRef<AbortController | null>(null);
   const mounted = useRef(false);
-  const source = useRef(tasks);
-  const sourceLoading = useRef(loading);
-  const candidates = tasks.filter((task) => studyTaskStatus(task) === 'pending');
-  const validKeys = new Set(candidates.map(taskKey));
+  const clock = useClientNow();
+  const schoolSource = tronClassWorkloadSources(school?.view, scope.schoolId, clock ?? NaN);
+  const sources = [...nuniWorkloadSources(platformIncomplete ? [] : tasks), ...schoolSource.items];
+  const source = useRef(sources);
+  const candidates = sources.filter(item => item.pending);
+  const validKeys = new Set(candidates.map(item => item.key));
   const selectedKeys = Object.keys(selection).filter((key) => validKeys.has(key));
+  const selectedLoading = loading && sources.some(item => selectedKeys.includes(item.key) && item.identity.source !== 'tronclass');
+  const sourceLoading = useRef(selectedLoading);
   if (selectedKeys.length !== Object.keys(selection).length) {
     // A source that disappears or stops accepting work must be selected again if it returns.
     setSelection(Object.fromEntries(selectedKeys.map(key => [key, selection[key]])));
   }
-  const currentSnapshot = taskSnapshot(tasks, selectedKeys);
-  const sourceSnapshot = JSON.stringify([loading, currentSnapshot]);
+  const currentSnapshot = workloadSourceSnapshot(sources, selectedKeys);
+  const sourceSnapshot = JSON.stringify([selectedLoading, currentSnapshot]);
   const [observedSource, setObservedSource] = useState({ snapshot: sourceSnapshot, epoch: 0 });
   if (observedSource.snapshot !== sourceSnapshot) {
     // Keep a refresh or transient source change from reviving an older confirmation.
@@ -143,13 +134,13 @@ function StudyWorkloadPlannerForm({
   ]);
   const currentInputs = useRef(inputs);
   useLayoutEffect(() => {
-    source.current = tasks;
-    sourceLoading.current = loading;
+    source.current = sources;
+    sourceLoading.current = selectedLoading;
     currentInputs.current = inputs;
-  }, [tasks, loading, inputs]);
+  });
   const sourceCurrent =
     !preview ||
-    (!loading && taskSnapshot(tasks, preview.keys) === preview.source && inputs === preview.inputs);
+    (!selectedLoading && workloadSourceSnapshot(sources, preview.keys) === preview.source && inputs === preview.inputs);
   const execution = useStudyWorkloadExecution(
     scope,
     preview?.result.cards ?? EMPTY_CARDS,
@@ -180,10 +171,10 @@ function StudyWorkloadPlannerForm({
     };
   }, []);
 
-  function changeSelection(task: NuniStudyTask, checked: boolean) {
+  function changeSelection(task: StudyWorkloadSource, checked: boolean) {
     if (locked) return;
     setError('');
-    const key = taskKey(task);
+    const key = task.key;
     setSelection((current) => {
       if (checked) return { ...current, [key]: String(estimates[key] ?? 60) };
       const next = { ...current };
@@ -217,16 +208,14 @@ function StudyWorkloadPlannerForm({
 
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (flight.current || busy || loading || !preferences.ready || !execution.checkBeforePreview()) return;
+    if (flight.current || busy || selectedLoading || !preferences.ready || !execution.checkBeforePreview()) return;
     let request: CourseworkWorkloadRequest;
     try {
       request = parseCourseworkWorkloadRequest({
         tasks: selectedKeys.map((key) => {
-          const task = candidates.find((item) => taskKey(item) === key)!;
+          const task = candidates.find((item) => item.key === key)!;
           return {
-            workspaceId: task.courseId,
-            taskId: task.id,
-            kind: task.kind,
+            ...courseworkWorkloadIdentity(task.identity),
             estimatedMinutes: Number(selection[key]),
           };
         }),
@@ -252,7 +241,7 @@ function StudyWorkloadPlannerForm({
       if (!mounted.current || controller.signal.aborted) return;
       if (
         sourceLoading.current ||
-        taskSnapshot(source.current, keys) !== snapshot ||
+        workloadSourceSnapshot(source.current, keys) !== snapshot ||
         currentInputs.current !== inputs
       ) {
         setError('選取的課務已變更，請更新後重新安排。');
@@ -293,23 +282,45 @@ function StudyWorkloadPlannerForm({
               </Button>
             )}
           </div>
+          {school && scope.schoolId === 'pu' && <div className={styles.schoolSource}>
+            {(school.view.phase === 'checking' || school.view.phase === 'reading') ? (
+              <p role="status" className={styles.status}>
+                {school.view.phase === 'checking' ? '正在核對校方連接…' : '正在讀取校方作業…'}
+              </p>
+            ) : school.view.phase === 'disconnected' ? (
+              <Link className="btn" href="/tronclass?campus=pu">
+                {school.view.reconnect ? '重新連接玩課雲' : '連接玩課雲'}
+              </Link>
+            ) : school.view.phase !== 'disabled' && (
+              <Button type="button" variant="outline" disabled={busy}
+                onClick={() => { void school.load(school.view.phase === 'ready'); }}>
+                {school.view.phase === 'error' ? '重新核對校方連接'
+                  : school.view.snapshot ? '更新校方作業' : '讀取校方作業'}
+              </Button>
+            )}
+            {(schoolSource.message || school.view.phase === 'error') && (
+              <p role="alert" className={styles.error}>{schoolSource.message || school.view.message}</p>
+            )}
+          </div>}
           <form
             onSubmit={(event) => {
               void prepare(event);
             }}
           >
-            <fieldset className={styles.tasks} disabled={locked || loading}>
+            <fieldset className={styles.tasks} disabled={locked}>
               <legend>選擇課務與剩餘分鐘</legend>
               {candidates.map((task) => {
-                const key = taskKey(task);
+                const key = task.key;
                 const selected = Object.hasOwn(selection, key);
-                const label = `${task.courseTitle}・${task.title}`;
+                const label = workloadSourceLabel(task);
+                const sourcePending = task.identity.source !== 'tronclass' && loading;
                 return (
                   <div className={styles.choice} key={key}>
                     <label>
                       <input
                         type="checkbox"
                         checked={selected}
+                        disabled={sourcePending}
                         aria-label={`安排${label}`}
                         onChange={(event) => changeSelection(task, event.target.checked)}
                       />
@@ -330,6 +341,7 @@ function StudyWorkloadPlannerForm({
                         step={1}
                         aria-label={`${label}還需要幾分鐘`}
                         value={selection[key]}
+                        disabled={sourcePending}
                         inputMode="numeric"
                         onChange={(event) => changeEstimate(key, event.target.value)}
                       />
@@ -339,7 +351,8 @@ function StudyWorkloadPlannerForm({
                   </div>
                 );
               })}
-              {!candidates.length && !loading && (
+              {!candidates.length && !loading && (!school || scope.schoolId !== 'pu' ||
+                (clock !== null && school.view.phase === 'ready' && school.view.snapshot && !schoolSource.message)) && (
                 <p className={styles.status}>目前沒有可安排的課務。</p>
               )}
             </fieldset>
@@ -384,7 +397,7 @@ function StudyWorkloadPlannerForm({
                 type="submit"
                 variant="primary"
                 loading={planning}
-                disabled={locked || loading || !preferences.ready || !selectedKeys.length || !execution.canPrepare}
+                disabled={locked || selectedLoading || !preferences.ready || !selectedKeys.length || !execution.canPrepare}
               >
                 {planning ? '正在核對時間…' : '預覽安排'}
               </Button>
@@ -411,7 +424,12 @@ function StudyWorkloadPlannerForm({
               正在讀取課務…
             </p>
           )}
-          {partial && (
+          {platformIncomplete && (
+            <p role="status" className={styles.status}>{scope.schoolId === 'pu'
+              ? 'nuni 課務尚未完整讀取，可先安排已核對的校方作業。'
+              : 'nuni 課務尚未完整讀取，請更新課務。'}</p>
+          )}
+          {(partial || (schoolSource.partial && !schoolSource.message)) && !platformIncomplete && (
             <p role="status" className={styles.status}>
               部分課務尚未讀取，請更新課務後補齊。
             </p>
@@ -485,9 +503,9 @@ function StudyWorkloadPlannerForm({
                 .map((task) => (
                   <p
                     className={styles.error}
-                    key={JSON.stringify([task.workspaceId, task.kind, task.taskId])}
+                    key={courseworkWorkloadKey(task)}
                   >
-                    {task.title ?? '選取的課務'}：
+                    {task.source === 'tronclass' ? '玩課雲・' : ''}{task.title ?? '選取的課務'}：
                     {task.reasons.map((reason) => REASONS[reason] ?? '目前無法安排').join('；')}
                   </p>
                 ))}
@@ -498,19 +516,14 @@ function StudyWorkloadPlannerForm({
                     {result.sessions.map((session, index) => {
                       const task = result.tasks.find(
                         (task) =>
-                          task.workspaceId === session.workspaceId &&
-                          task.taskId === session.taskId &&
-                          task.kind === session.kind,
+                          courseworkWorkloadKey(task) === courseworkWorkloadKey(session),
                       )!;
                       return (
                         <li key={`${session.startAt}:${index}`}>
                           <Link
-                            href={classroomCourseHref(task.workspaceId, context, {
-                              id: task.taskId,
-                              kind: task.kind,
-                            })}
+                            href={workloadSourceHref(task, context)}
                           >
-                            {task.courseTitle}・{task.title}
+                            {task.source === 'tronclass' ? '玩課雲・' : ''}{task.courseTitle}・{task.title}
                           </Link>
                           <time dateTime={session.startAt}>
                             {formatTaipeiDateTime(session.startAt, { seconds: false })}
@@ -555,8 +568,17 @@ function StudyWorkloadPlannerForm({
   );
 }
 
+export function ScopedStudyWorkloadPlanner(props: Props & { scope: StudyWorkloadScope; onSessionInvalidated: () => void }) {
+  const school = useTronClassCoursework({
+    session: { accountId: props.scope.accountId, context: props.scope.context },
+    schoolId: props.scope.schoolId,
+    onSessionInvalidated: props.onSessionInvalidated,
+  });
+  return <StudyWorkloadPlannerContent {...props} school={props.scope.schoolId === 'pu' ? school : undefined} />;
+}
+
 export function StudyWorkloadPlanner(props: Props) {
-  const { session, loading, error, pendingLogout } = useNuniSession();
+  const { session, loading, error, pendingLogout, refresh } = useNuniSession();
   const { scope, loading: scopeLoading } = usePersonalImportScope();
   if (
     loading ||
@@ -573,5 +595,6 @@ export function StudyWorkloadPlanner(props: Props) {
     accountId: session.platformAccountId,
     schoolId: scope.schoolId,
   };
-  return <StudyWorkloadPlannerContent key={JSON.stringify(identity)} {...props} scope={identity} />;
+  return <ScopedStudyWorkloadPlanner key={JSON.stringify(identity)} {...props} scope={identity}
+    onSessionInvalidated={() => { void refresh(); }} />;
 }

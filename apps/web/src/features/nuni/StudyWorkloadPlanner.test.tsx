@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
+import { courseworkWorkloadIdentity, type CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
 import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
 import type { V2ActionStates, V2Card } from './assistant/types';
 import type { StudyWorkloadPreview, StudyWorkloadScope } from './studyWorkloadClient';
 import { StudyWorkloadPlannerContent } from './StudyWorkloadPlanner';
 import { readStudyWorkloadPreferences, saveStudyWorkloadPreferences, studyWorkloadPreferencesKey } from './studyWorkloadPreferences';
+import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -53,6 +54,23 @@ const TASKS = [
   }),
 ];
 const label = (value: NuniStudyTask) => `${value.courseTitle}・${value.title}`;
+const schoolRevision = 'b'.repeat(32);
+const schoolLabel = '玩課雲・校方資料庫・校方報告';
+function schoolCoursework(revision = schoolRevision) {
+  const view: TronClassCourseworkView = {
+    phase: 'ready', message: '', reconnect: false,
+    connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
+    snapshot: { revision, fetchedAt: new Date(NOW).toISOString(), partial: false, errors: [],
+      courses: [{ id: 101, name: '校方資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing',
+        href: 'https://tronclass.pu.edu.tw/course/101/content' }],
+      homework: [{ id: 501, courseId: 101, courseName: '校方資料庫', title: '校方報告',
+        deadline: '2026-12-13T20:00:00+08:00', deadlineLabel: '', submitted: false, description: '報告內容',
+        href: 'https://tronclass.pu.edu.tw/course/101/content#/learning-activity/501' }],
+      announcements: [], materials: [],
+    },
+  };
+  return { view, load: vi.fn().mockResolvedValue(undefined) };
+}
 let hookState: {
   states: V2ActionStates;
   recoveryCards: V2Card[];
@@ -67,7 +85,9 @@ let hookState: {
 function previewFor(request: CourseworkWorkloadRequest, sourceTasks = TASKS): StudyWorkloadPreview {
   let cursor = Date.parse('2026-12-11T' + request.fromTime + ':00+08:00');
   const rows = request.tasks.map((target) => {
-    const source = sourceTasks.find(
+    const source = target.source === 'tronclass'
+      ? { title: '校方報告', courseTitle: '校方資料庫', dueAt: '2026-12-13T20:00:00+08:00' }
+      : sourceTasks.find(
       (item) =>
         item.courseId === target.workspaceId &&
         item.id === target.taskId &&
@@ -90,9 +110,7 @@ function previewFor(request: CourseworkWorkloadRequest, sourceTasks = TASKS): St
     const end = start + row.plannedMinutes * 60000;
     cursor = end + 5 * 60000;
     return {
-      workspaceId: row.workspaceId,
-      taskId: row.taskId,
-      kind: row.kind,
+      ...courseworkWorkloadIdentity(row),
       startAt: new Date(start).toISOString(),
       endAt: new Date(end).toISOString(),
       minutes: row.plannedMinutes,
@@ -489,6 +507,119 @@ describe('remembered workload and already reserved time', () => {
     expect(screen.queryByRole('article', { name: '行程確認卡' })).toBeNull();
     expect(screen.queryByText(/作業已完成|已完成作業/)).toBeNull();
     expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('one workload picker for platform and school coursework', () => {
+  const chooseSchool = () => fireEvent.click(screen.getByRole('checkbox', { name: `安排${schoolLabel}` }));
+
+  it('mixes both sources without coercing a school ID into a nuni workspace', async () => {
+    const school = schoolCoursework();
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+    open();
+    expect(screen.getAllByRole('checkbox').every(box => !(box as HTMLInputElement).checked)).toBe(true);
+    select();
+    chooseSchool();
+    fireEvent.change(screen.getByLabelText(`${schoolLabel}還需要幾分鐘`), { target: { value: '90' } });
+    submit();
+    await screen.findByRole('region', { name: '工作量預覽' });
+    expect(mocks.request.mock.calls[0][1].tasks).toEqual([
+      { workspaceId: TASKS[0].courseId, taskId: TASKS[0].id, kind: 'assignment', estimatedMinutes: 60 },
+      { source: 'tronclass', courseId: 101, homeworkId: 501, revision: schoolRevision, kind: 'assignment', estimatedMinutes: 90 },
+    ]);
+    const destination = screen.getByRole('link', { name: schoolLabel, hidden: true }).getAttribute('href');
+    expect(destination).toBe(`/tronclass?campus=pu&courseId=101&homeworkId=501&revision=${schoolRevision}`);
+    expect(school.load).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('offers an explicit read when the current school binding has no snapshot', () => {
+    const school = schoolCoursework();
+    school.view.snapshot = null;
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={[]} school={school} />);
+    open();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(school.load).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '讀取校方作業' }));
+    expect(school.load).toHaveBeenCalledWith(true);
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it('can arrange only school work while the platform list is unavailable or loading', async () => {
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={schoolCoursework()}
+      platformIncomplete loading />);
+    open();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    chooseSchool();
+    submit();
+    await screen.findByRole('region', { name: '工作量預覽' });
+    expect(mocks.request.mock.calls[0][1].tasks).toHaveLength(1);
+    expect(mocks.request.mock.calls[0][1].tasks[0].source).toBe('tronclass');
+    expect(screen.getByText('nuni 課務尚未完整讀取，可先安排已核對的校方作業。')).toBeTruthy();
+  });
+
+  it.each(['reading', 'disconnected', 'expired', 'rebound'] as const)(
+    'withdraws school selection and its preview when that source is %s', async changed => {
+      const school = schoolCoursework();
+      const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+      open();
+      chooseSchool();
+      submit();
+      await screen.findByRole('region', { name: '工作量預覽' });
+      const next = schoolCoursework(changed === 'rebound' ? 'c'.repeat(32) : schoolRevision);
+      if (changed === 'reading' || changed === 'disconnected') next.view.phase = changed;
+      if (changed === 'expired') next.view.snapshot!.fetchedAt = new Date(NOW - 300_000).toISOString();
+      rendered.rerender(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={next} />);
+      noEnabledConfirm();
+      expect(screen.queryByRole('region', { name: '工作量預覽' })).toBeNull();
+      expect(screen.getAllByRole('checkbox').every(box => !(box as HTMLInputElement).checked)).toBe(true);
+      rendered.rerender(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+      expect(screen.getByRole('checkbox', { name: `安排${schoolLabel}` })).toHaveProperty('checked', false);
+      noEnabledConfirm();
+    },
+  );
+
+  it('keeps a nuni-only preview when an unrelated school source begins refreshing', async () => {
+    const school = schoolCoursework();
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+    await prepared();
+    rendered.rerender(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS}
+      school={{ ...school, view: { ...school.view, phase: 'reading' } }} />);
+    expect(screen.getByRole('region', { name: '工作量預覽' })).toBeTruthy();
+    expect(mocks.hook.mock.calls.at(-1)?.[3]).toBe(true);
+  });
+
+  it('keeps a school-only preview when an unrelated nuni source begins refreshing', async () => {
+    const school = schoolCoursework();
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+    open();
+    chooseSchool();
+    submit();
+    await screen.findByRole('region', { name: '工作量預覽' });
+    rendered.rerender(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} loading />);
+    expect(screen.getByRole('region', { name: '工作量預覽' })).toBeTruthy();
+    expect(mocks.hook.mock.calls.at(-1)?.[3]).toBe(true);
+  });
+
+  it('remembers a school estimate only for the same binding and never preselects it', async () => {
+    const school = schoolCoursework();
+    const key = JSON.stringify(['tronclass', schoolRevision, 101, 'assignment', 501]);
+    const localScope = { owner: 'platform:' + scope.accountId, schoolId: scope.schoolId };
+    const rendered = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+    open();
+    chooseSchool();
+    fireEvent.change(screen.getByLabelText(`${schoolLabel}還需要幾分鐘`), { target: { value: '95' } });
+    await waitFor(() => expect(readStudyWorkloadPreferences(localScope).value.estimates[key]).toBe(95));
+    rendered.unmount();
+    const restored = render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={school} />);
+    open();
+    expect(screen.getByRole('checkbox', { name: `安排${schoolLabel}` })).toHaveProperty('checked', false);
+    chooseSchool();
+    expect(screen.getByLabelText(`${schoolLabel}還需要幾分鐘`)).toHaveProperty('value', '95');
+    restored.rerender(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} school={schoolCoursework('c'.repeat(32))} />);
+    chooseSchool();
+    expect(screen.getByLabelText(`${schoolLabel}還需要幾分鐘`)).toHaveProperty('value', '60');
+    expect(mocks.request).not.toHaveBeenCalled();
   });
 });
 

@@ -29,6 +29,7 @@ import {
 import shared from './NuniApp.module.css';
 import styles from './StudyWorkspace.module.css';
 
+const EMPTY_WORKSPACES: NuniWorkspace[] = [];
 const directoryFilters: [CourseDirectoryFilter, string][] = [
   ['all', '進行中'],
   ['studying', '我修的課'],
@@ -236,14 +237,14 @@ export function WorkspaceList({
 
       <div className={styles.homeGrid}>
         <div className={styles.mainColumn}>
-          {items && (
             <StudyAgenda
-              workspaces={items}
+              workspaces={items ?? EMPTY_WORKSPACES}
+              platformLoading={reading}
+              platformIncomplete={!!error}
               filter={taskFilter}
               onFilter={changeTaskFilter}
               context={context}
             />
-          )}
           <section className={styles.directory} aria-labelledby="course-directory-title">
             <div className={styles.sectionHeading}>
               <h2 id="course-directory-title">課程列表</h2>

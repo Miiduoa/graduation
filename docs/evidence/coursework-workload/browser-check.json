@@ -1,8 +1,8 @@
 {
-  "sourceDigest": "3b6965f257702c57569dda03feb8fefdb03213d9f49e734834aaaac88fbb64bd",
+  "sourceDigest": "afc70f3a6a9bd65031789ba5ee4ac0a2d941b897f2177ab6ebde9a0a5cd59b56",
   "browserVersion": "158.0.8127.0",
   "fixtureTime": "2026-12-11T00:00:00Z",
-  "passed": 13,
+  "passed": 18,
   "checks": [
     "keyboard expansion has no preselection or automatic request",
     "reload restores effort and availability without selecting a task",
@@ -16,6 +16,11 @@
     "a changed coursework deadline invalidates old confirmation cards",
     "another account starts with isolated defaults",
     "another school has independent estimates and settings",
+    "same-ID nuni and school tasks retain separate effort and source identities in one request",
+    "mixed-source results link the exact school assignment and fit 320px/390px dark and desktop light",
+    "a real second-tab binding replacement removes the old preview and does not inherit school effort",
+    "a late workload response cannot restore cards from a retired school binding",
+    "school-only planning remains usable when the independent nuni source fails",
     "no browser JavaScript errors"
   ],
   "requests": [
@@ -26,15 +31,23 @@
         "workload": {
           "tasks": [
             {
-              "workspaceId": "cw_database",
-              "taskId": "cwa_report",
+              "workspaceId": "12",
+              "taskId": "51",
               "kind": "assignment",
               "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "assignment",
+              "estimatedMinutes": 45
             }
           ],
           "fromTime": "17:30",
           "toTime": "22:30",
-          "dailyBudgetMinutes": 150,
+          "dailyBudgetMinutes": 180,
           "sessionMinutes": 30,
           "existingPlans": [
             {
@@ -51,7 +64,7 @@
             }
           ]
         },
-        "conversationId": "48d3b85d-65a9-4123-9520-fbf138e1f9a6"
+        "conversationId": "08e95c65-b039-4862-80a0-08a85482600b"
       }
     },
     {
@@ -61,15 +74,23 @@
         "workload": {
           "tasks": [
             {
-              "workspaceId": "cw_database",
-              "taskId": "cwa_report",
+              "workspaceId": "12",
+              "taskId": "51",
               "kind": "assignment",
               "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "assignment",
+              "estimatedMinutes": 45
             }
           ],
           "fromTime": "17:30",
           "toTime": "22:30",
-          "dailyBudgetMinutes": 150,
+          "dailyBudgetMinutes": 180,
           "sessionMinutes": 30,
           "existingPlans": [
             {
@@ -97,15 +118,23 @@
         "workload": {
           "tasks": [
             {
-              "workspaceId": "cw_database",
-              "taskId": "cwa_report",
+              "workspaceId": "12",
+              "taskId": "51",
               "kind": "assignment",
-              "estimatedMinutes": 100
+              "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "kind": "assignment",
+              "estimatedMinutes": 60
             }
           ],
           "fromTime": "17:30",
           "toTime": "22:30",
-          "dailyBudgetMinutes": 150,
+          "dailyBudgetMinutes": 180,
           "sessionMinutes": 30,
           "existingPlans": [
             {
@@ -122,7 +151,7 @@
             }
           ]
         },
-        "conversationId": "7ae4dfba-7bd8-4446-90cb-22363c0eeff4"
+        "conversationId": "4a30d6e0-7cf4-41ea-9a79-9ff09289ec37"
       }
     },
     {
@@ -132,15 +161,23 @@
         "workload": {
           "tasks": [
             {
-              "workspaceId": "cw_database",
-              "taskId": "cwa_report",
+              "workspaceId": "12",
+              "taskId": "51",
               "kind": "assignment",
-              "estimatedMinutes": 100
+              "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "kind": "assignment",
+              "estimatedMinutes": 60
             }
           ],
           "fromTime": "17:30",
           "toTime": "22:30",
-          "dailyBudgetMinutes": 150,
+          "dailyBudgetMinutes": 180,
           "sessionMinutes": 30,
           "existingPlans": [
             {
@@ -168,15 +205,17 @@
         "workload": {
           "tasks": [
             {
-              "workspaceId": "cw_database",
-              "taskId": "cwa_report",
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "cccccccccccccccccccccccccccccccc",
               "kind": "assignment",
-              "estimatedMinutes": 100
+              "estimatedMinutes": 60
             }
           ],
           "fromTime": "17:30",
           "toTime": "22:30",
-          "dailyBudgetMinutes": 160,
+          "dailyBudgetMinutes": 180,
           "sessionMinutes": 30,
           "existingPlans": [
             {
@@ -193,7 +232,7 @@
             }
           ]
         },
-        "conversationId": "107bcb30-19cf-42d2-8ccd-25c000f9c7c6"
+        "conversationId": "83bc575a-97e5-4a51-9587-fef0d4866a9f"
       }
     },
     {
@@ -203,15 +242,17 @@
         "workload": {
           "tasks": [
             {
-              "workspaceId": "cw_database",
-              "taskId": "cwa_report",
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "cccccccccccccccccccccccccccccccc",
               "kind": "assignment",
-              "estimatedMinutes": 100
+              "estimatedMinutes": 60
             }
           ],
           "fromTime": "17:30",
           "toTime": "22:30",
-          "dailyBudgetMinutes": 160,
+          "dailyBudgetMinutes": 180,
           "sessionMinutes": 30,
           "existingPlans": [
             {
@@ -235,5 +276,5 @@
   ],
   "writes": [],
   "browserErrors": [],
-  "scope": "Actual component/client/preferences; synthetic account/API/signatures; no production or school service"
+  "scope": "Actual component/client/preferences/TronClass lifecycle and BroadcastChannel; synthetic account/API/signatures; no production or school service"
 }

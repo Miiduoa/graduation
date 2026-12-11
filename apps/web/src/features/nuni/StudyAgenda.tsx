@@ -127,12 +127,16 @@ export function StudyAgenda({
   filter,
   onFilter,
   context,
+  platformLoading = false,
+  platformIncomplete = false,
 }: {
   conflictSources?: readonly StudyDeadlineSource[];
   workspaces: NuniWorkspace[];
   filter: StudyAgendaFilter;
   onFilter: (filter: StudyAgendaFilter) => void;
   context: string;
+  platformLoading?: boolean;
+  platformIncomplete?: boolean;
 }) {
   const { scope, loading: scopeLoading } = usePersonalImportScope();
   const imports = usePersonalImports(scope, !scopeLoading);
@@ -216,7 +220,7 @@ export function StudyAgenda({
     data?.failedCourseIds.filter((id) => selectedCourse === 'all' || id === selectedCourse) ?? [];
   const limitedCourseIds =
     data?.limitedCourseIds.filter((id) => selectedCourse === 'all' || id === selectedCourse) ?? [];
-  const partial = failedCourseIds.length > 0 || limitedCourseIds.length > 0;
+  const partial = platformIncomplete || !!error || failedCourseIds.length > 0 || limitedCourseIds.length > 0;
   const focus = filter === 'pending' && now > 0 ? recommendStudyFocus(shown, now) : [];
   const priorityTasks = new Set(focus.map(({ task }) => task));
   const remaining = shown.filter((task) => !priorityTasks.has(task));
@@ -235,7 +239,11 @@ export function StudyAgenda({
     />
   );
 
-  if (!studentCourses.length) return null;
+  const planner = <StudyWorkloadPlanner tasks={platformIncomplete ? [] : scopedTasks}
+    loading={reading || platformLoading} partial={partial}
+    platformIncomplete={platformIncomplete || !!error} context={taskQuery}
+    onRefresh={() => setEpoch(value => value + 1)} />;
+  if (!studentCourses.length) return scope.schoolId === 'pu' ? planner : null;
 
   return (
     <section className={styles.agenda} aria-labelledby="study-agenda-title" aria-busy={reading}>
@@ -278,9 +286,7 @@ export function StudyAgenda({
           ))}
         </div>
       </div>
-      {data && filter === 'pending' && <StudyWorkloadPlanner tasks={scopedTasks}
-        loading={reading} partial={partial} context={taskQuery}
-        onRefresh={() => setEpoch(value => value + 1)} />}
+      {filter === 'pending' && planner}
       {filter === 'soon' || filter === 'feedback' || filter === 'overdue' ? (
         <p className={styles.filterContext}>
           目前顯示：

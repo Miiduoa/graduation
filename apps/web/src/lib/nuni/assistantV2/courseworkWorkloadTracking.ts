@@ -67,6 +67,8 @@ export function readCourseworkWorkloadTracking(input: {
     seen.set(proof.mutationId, signature);
     // A valid ordinary event is known not to represent a source-bound study task.
     if (!proof.studyGuard) continue;
+    if (proof.studyGuard.source === 'tronclass' && input.binding.schoolId !== 'pu')
+      return fail('FORBIDDEN_SCOPE', 403);
     const [originalStart, originalEnd] = eventInterval(proof.event);
     const matching = input.ledger.records.filter(record => record.id === proof.mutationId);
     const expected = eventRecord(proof.event, input.binding.schoolId, proof.mutationId, proof.iat);
@@ -111,6 +113,15 @@ export function readCourseworkWorkloadTracking(input: {
 
   const remaining = { ...input.ledger, records: input.ledger.records.filter(row => !matchingIds.has(row.id)) };
   for (const plan of plans) {
+    if (plan.guard.source === 'tronclass') {
+      const previous = plan.guard;
+      // A new school binding is a different source even when numeric IDs happen
+      // to match. Do not silently reinterpret its old reservation as unrelated.
+      for (const [key, task] of selected)
+        if (task.source === 'tronclass' && task.courseId === previous.courseId &&
+          task.homeworkId === previous.homeworkId && task.revision !== previous.revision)
+          block(key, 'existing_source_changed');
+    }
     const target = selected.get(plan.taskKey);
     if (!target || target.reasons.some(reason => reason === 'submitted' || reason === 'closed')) continue;
     const source = input.sources.get(plan.taskKey);

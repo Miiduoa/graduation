@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
 import { parseStudyWorkloadPreview, requestStudyWorkload } from './studyWorkloadClient';
 import { todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
+import { clearTronClassSnapshotContinuity, invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 
-const scope = { context: 'session-context', accountId: 'student', schoolId: 'pu' };
+const scope = { context: 'a'.repeat(43), accountId: 'student', schoolId: 'pu' };
 const now = Date.parse('2026-12-11T09:00:00+08:00');
 const request: CourseworkWorkloadRequest = {
   tasks: [{ workspaceId: 'course-a', taskId: 'report', kind: 'assignment', estimatedMinutes: 60 }],
@@ -93,6 +94,7 @@ function saveTracking(entries = [trackingEntry()]) {
 }
 beforeEach(() => {
   window.localStorage.clear();
+  clearTronClassSnapshotContinuity();
   vi.spyOn(Date, 'now').mockReturnValue(now);
 });
 afterEach(() => {
@@ -148,7 +150,7 @@ it.each(['identity', 'estimate', 'totals', 'source', 'deadline', 'overlap', 'car
   'rejects a mismatched %s workload instead of showing unverifiable success',
   (change) => {
     const raw = preview();
-    if (change === 'identity') raw.workload.tasks[0].workspaceId = 'another-course';
+    if (change === 'identity' && raw.workload.tasks[0].source !== 'tronclass') raw.workload.tasks[0].workspaceId = 'another-course';
     if (change === 'estimate') raw.workload.tasks[0].estimatedMinutes = 100;
     if (change === 'totals') raw.workload.plannedMinutes = 59;
     if (change === 'source') raw.workload.tasks[0].reasons = ['source_unavailable'];
@@ -363,4 +365,49 @@ it('validates reserved minutes and keeps them separate from the newly proposed s
   expect(result.workload.reservedMinutes).toBe(30);
   expect(result.workload.plannedMinutes).toBe(30);
   expect(result.cards).toHaveLength(1);
+});
+
+const schoolIdentity = { source: 'tronclass' as const, courseId: 101, homeworkId: 501,
+  revision: 'b'.repeat(32), kind: 'assignment' as const };
+const schoolRequest: CourseworkWorkloadRequest = { ...request,
+  tasks: [{ ...schoolIdentity, estimatedMinutes: 60 }] };
+function schoolPreview() {
+  const raw = preview(), row = raw.workload.tasks[0];
+  return { ...raw, workload: { ...raw.workload,
+    tasks: [{ ...schoolRequest.tasks[0], title: row.title, courseTitle: row.courseTitle,
+      dueAt: row.dueAt, plannedMinutes: row.plannedMinutes, unplannedMinutes: row.unplannedMinutes, reasons: row.reasons }],
+    sessions: raw.workload.sessions.map(session => ({ ...schoolIdentity, startAt: session.startAt,
+      endAt: session.endAt, minutes: session.minutes, cardIndex: session.cardIndex })),
+  } };
+}
+
+it('sends the real school selector and validates source-qualified result sessions', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(json(bootstrap)).mockResolvedValueOnce(json(schoolPreview()));
+  vi.stubGlobal('fetch', fetcher);
+  const result = await requestStudyWorkload(scope, schoolRequest, new AbortController().signal);
+  expect(result.workload.tasks[0]).toMatchObject(schoolIdentity);
+  for (const [, options] of fetcher.mock.calls) {
+    expect(JSON.parse(options.body).workload.tasks).toEqual(schoolRequest.tasks);
+    expect(JSON.parse(options.body).workload.tasks[0]).not.toHaveProperty('workspaceId');
+  }
+});
+
+it.each(['bootstrap', 'preview'] as const)('rejects a school plan invalidated during %s', async phase => {
+  let release!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  const fetcher = phase === 'bootstrap' ? vi.fn().mockReturnValueOnce(pending)
+    : vi.fn().mockResolvedValueOnce(json(bootstrap)).mockReturnValueOnce(pending);
+  vi.stubGlobal('fetch', fetcher);
+  const result = requestStudyWorkload(scope, schoolRequest, new AbortController().signal);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(phase === 'bootstrap' ? 1 : 2));
+  invalidateTronClassSnapshot({ kind: 'platform', accountId: scope.accountId, context: scope.context, schoolId: 'pu' });
+  release(json(phase === 'bootstrap' ? bootstrap : schoolPreview()));
+  await expect(result).rejects.toThrow('校方連接已變更');
+});
+
+it('does not dispatch school coursework in a different campus scope', async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  await expect(requestStudyWorkload({ ...scope, schoolId: 'nthu' }, schoolRequest, new AbortController().signal)).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
 });

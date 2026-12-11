@@ -4,7 +4,7 @@ import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExec
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import type { V2ActionState, V2Card, V2Reply } from '@/features/nuni/assistant/types';
 import type { HomeTask } from '@/lib/homeOverview';
-import { TodayAgentPanel, todayAgentTaskKey, type TodayAgentPanelProps } from './TodayAgentPanel';
+import { TodayAgentPanel, todayAgentTaskKey, recoverableTodayArrangement, type TodayAgentPanelProps } from './TodayAgentPanel';
 
 const now = new Date('2026-11-13T08:00:00+08:00');
 
@@ -93,6 +93,19 @@ function verified(): Extract<V2ActionState, { status: 'verified' }> {
 function arrangementProgress() {
   return within(screen.getByRole('list', { name: '代辦步驟' })).getAllByRole('listitem');
 }
+
+it('keeps same-ID school followups separate from native planning and recovery', () => {
+  const nativeTask = { ...task('51'), courseId: '12', title: '站內作業' };
+  const revision = 'a'.repeat(32);
+  const schoolRow = followup({ task: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' },
+    source: { ...followup().source!, title: '校方作業' } });
+  render(<TodayAgentPanel {...props({ tasks: [nativeTask], followups: [schoolRow] })} />);
+  expect((screen.getByRole('button', { name: '替「站內作業」找 30 分鐘準備時間' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole('link', { name: '查看「校方作業」的作業' }).getAttribute('href'))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(recoverableTodayArrangement(nativeTask, [{ ...schoolRow, status: 'elapsed' }],
+    Date.parse('2026-11-13T12:00:00+08:00'))).toBeNull();
+});
 
 it('finishes the arrangement steps only after the matching receipt is ready on this device', () => {
   const input = props({ reply, states: { [card.mutationId]: verified() } });

@@ -188,6 +188,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
   const sendCard = (run: Lifetime, action: 'confirm' | 'cancel' | 'reconcile', card: V2Card) =>
     send(run, action, { conversationId: card.conversationId, token: card.token, args: card.args });
   const trackedTask = (task: HomeTask) => stateRef.current.followups.some(item => item.task &&
+    item.task.source !== 'tronclass' &&
     item.task.workspaceId === task.courseId && item.task.taskId === task.id && item.task.kind === (task.kind ?? 'assignment'));
   function trackingCurrent(run: Lifetime): boolean {
     const entries = readTodayAgentFollowups(localScope);

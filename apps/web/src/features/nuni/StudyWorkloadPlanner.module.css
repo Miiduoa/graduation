@@ -27,6 +27,17 @@
   margin: 0;
 }
 
+.schoolSource {
+  margin-bottom: 1rem;
+}
+
+.schoolSource a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+}
+
 .tasks {
   border: 0;
   padding: 0;

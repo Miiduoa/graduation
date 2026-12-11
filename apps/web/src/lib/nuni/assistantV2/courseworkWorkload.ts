@@ -1,5 +1,6 @@
 import {
   COURSEWORK_WORKLOAD_MAX_SESSIONS, courseworkWorkloadKey, courseworkWorkloadSessionTitle,
+  courseworkWorkloadCourseKey, courseworkWorkloadIdentity,
   parseCourseworkWorkloadRequest, parseCourseworkWorkloadResult,
   type CourseworkWorkloadReason, type CourseworkWorkloadRequest, type CourseworkWorkloadResult,
   type CourseworkWorkloadSession, type CourseworkWorkloadTask,
@@ -11,7 +12,8 @@ import { beginProposal, signCard } from './actions';
 import { studyGuardForTask } from './courseworkStudy';
 import { readCourseworkWorkloadTracking } from './courseworkWorkloadTracking';
 import { bounded, fail, isSessionInvalidation, requireAssistantPermission, taipeiDate, addDays, text,
-  type Adapter, type Binding, type Card, type Course, type EventArgs, type Step, type Task } from './contracts';
+  type Adapter, type Binding, type Card, type Course, type EventArgs, type Step, type Task,
+  type TronClassCourseworkSource } from './contracts';
 import { withOperationSignal } from './operation';
 import { freeTime, validateEventProposal } from './tools';
 
@@ -55,12 +57,45 @@ async function readSelectedCourse(adapter: Adapter, workspaceId: string, signal:
   return { course, tasks: snapshot };
 }
 
+async function readSelectedTronClassCourse(adapter: Adapter, selected: readonly CourseworkWorkloadTask[], signal: AbortSignal) {
+  if (!adapter.tronClassCourseworkBatch || !adapter.assertTronClassCourseworkCurrent)
+    return fail('COURSEWORK_UNAVAILABLE', 503);
+  const targets = selected.map(task => {
+    const target = courseworkWorkloadIdentity(task);
+    if (target.source !== 'tronclass') return fail();
+    return target;
+  });
+  const first = targets[0];
+  signal.throwIfAborted();
+  const result = await adapter.tronClassCourseworkBatch(targets);
+  signal.throwIfAborted();
+  if (result.course.id !== String(first.courseId) || !Array.isArray(result.tasks) || result.tasks.length !== targets.length)
+    return fail('COURSEWORK_UNAVAILABLE', 502);
+  const tasks = targets.map(target => {
+    const matching = result.tasks.filter(task => task.courseId === String(target.courseId) && task.id === String(target.homeworkId));
+    if (matching.length !== 1) return fail('COURSEWORK_UNAVAILABLE', 502);
+    const task = matching[0];
+    if (!task.courseworkSource || courseworkWorkloadKey(task.courseworkSource) !== courseworkWorkloadKey(target) ||
+      task.kind !== 'assignment' || !['open', 'closed'].includes(task.state) || typeof task.submitted !== 'boolean' ||
+      typeof task.courseworkGrantVersion !== 'string' || !/^[a-f0-9]{32}$/.test(task.courseworkGrantVersion) ||
+      typeof task.courseworkContentHash !== 'string' || !/^[a-f0-9]{64}$/.test(task.courseworkContentHash))
+      return fail('COURSEWORK_UNAVAILABLE', 502);
+    return { ...task };
+  });
+  const grantVersion = tasks[0].courseworkGrantVersion!;
+  if (tasks.some(task => task.courseworkGrantVersion !== grantVersion)) return fail('COURSEWORK_UNAVAILABLE', 502);
+  return { course: { id: result.course.id, title: text(result.course.title, 1000) }, tasks,
+    authority: { target: first, grantVersion } };
+}
+
 export async function prepareCourseworkWorkload(input: {
   workload: CourseworkWorkloadRequest; adapter: Adapter; binding: Binding; secret: string;
   writes: boolean; now: number; signal: AbortSignal;
 }): Promise<{ answer: string; cards: Card[]; steps: Step[]; stopReason: string;
   dataRead: true; workload: CourseworkWorkloadResult }> {
   const request = courseworkWorkloadRequest(input.workload);
+  if (request.tasks.some(task => task.source === 'tronclass') && input.binding.schoolId !== 'pu')
+    return fail('FORBIDDEN_SCOPE', 403);
   const started = Date.now(), currentTime = () => input.now + Math.max(0, Date.now() - started);
   const fromDate = taipeiDate(input.now), toDate = addDays(fromDate, 6);
   const tasks: CourseworkWorkloadTask[] = request.tasks.map(task => ({ ...task, title: null, courseTitle: null,
@@ -117,21 +152,35 @@ export async function prepareCourseworkWorkload(input: {
       }
       steps.push({ name: 'find_workload_time', status: 'ok', summary: '已核對七天課表與個人行程' });
       const sources = new Map<string, Task>();
-      const courses = [...new Set(tasks.map(task => task.workspaceId))];
-      for (const workspaceId of courses) {
+      const courses = [...new Set(tasks.map(courseworkWorkloadCourseKey))];
+      const authorityChecks = new Map<string, { target: TronClassCourseworkSource; grantVersion: string; keys: Set<string> }>();
+      const clearSource = (task: CourseworkWorkloadTask, reason: CourseworkWorkloadReason) => {
+        task.title = null; task.courseTitle = null; task.dueAt = null;
+        task.reasons = [reason];
+        sources.delete(courseworkWorkloadKey(task));
+      };
+      for (const courseKey of courses) {
         signal.throwIfAborted();
-        const selected = tasks.filter(task => task.workspaceId === workspaceId);
+        const selected = tasks.filter(task => courseworkWorkloadCourseKey(task) === courseKey);
+        const target = selected[0];
         // Reserve the entire before/work/after read. Never release data whose
         // final membership check was skipped because the request budget ran out.
-        const calls = input.adapter.workloadCourse ? 4 : input.adapter.course ? 6 : 4;
+        // TC reserves its possible profile-cookie rotation and one final current
+        // grant check. School pagination keeps its own bound inside the reader.
+        const calls = (target.source === 'tronclass' ? 4 : input.adapter.workloadCourse ? 4 : input.adapter.course ? 6 : 4)
+          + authorityChecks.size + (target.source === 'tronclass' ? 1 : 0);
         if ((input.adapter.remainingApiCalls?.() ?? Infinity) < calls) {
           for (const task of selected) task.reasons = ['api_budget'];
           continue;
         }
         try {
-          const source = await readSelectedCourse(input.adapter, workspaceId, signal);
+          const source: { course: Course; tasks: Task[]; authority?: { target: TronClassCourseworkSource; grantVersion: string } } = target.source === 'tronclass'
+            ? await readSelectedTronClassCourse(input.adapter, selected, signal)
+            : await readSelectedCourse(input.adapter, target.workspaceId, signal);
           for (const task of selected) {
-            const matching = source.tasks.filter(row => row.courseId === workspaceId && row.id === task.taskId &&
+            const courseId = task.source === 'tronclass' ? String(task.courseId) : task.workspaceId;
+            const taskId = task.source === 'tronclass' ? String(task.homeworkId) : task.taskId;
+            const matching = source.tasks.filter(row => row.courseId === courseId && row.id === taskId &&
               (row.kind ?? 'assignment') === task.kind);
             if (matching.length !== 1) { task.reasons = ['selection_unavailable']; continue; }
             const current = matching[0];
@@ -153,15 +202,33 @@ export async function prepareCourseworkWorkload(input: {
               task.reasons = [];
             }
           }
+          if (source.authority) {
+            const authority = source.authority;
+            const key = JSON.stringify([authority.target.revision, authority.grantVersion]);
+            const existing = authorityChecks.get(key) ?? { ...authority, keys: new Set<string>() };
+            for (const task of selected) existing.keys.add(courseworkWorkloadKey(task));
+            authorityChecks.set(key, existing);
+          }
         } catch (error) {
           if (signal.aborted || isSessionInvalidation(error)) throw error;
-          for (const task of selected) {
-            task.title = null; task.courseTitle = null; task.dueAt = null;
-            task.reasons = [reasonForFailure(error)];
-            sources.delete(courseworkWorkloadKey(task));
-          }
+          for (const task of selected) clearSource(task, reasonForFailure(error));
         }
       }
+      await requireAssistantPermission(input.adapter, 'createPersonalEvent');
+      for (const authority of authorityChecks.values()) {
+        try {
+          if ((input.adapter.remainingApiCalls?.() ?? Infinity) < 1) return fail('API_BUDGET_EXCEEDED', 429);
+          await input.adapter.assertTronClassCourseworkCurrent!(authority.target, authority.grantVersion);
+          signal.throwIfAborted();
+        } catch (error) {
+          if (signal.aborted || isSessionInvalidation(error)) throw error;
+          for (const task of tasks)
+            if (authority.keys.has(courseworkWorkloadKey(task))) clearSource(task, reasonForFailure(error));
+        }
+      }
+      // No asynchronous work remains between this authority check and signing.
+      // Read-only previews and existing-plan coverage take the same boundary.
+      signal.throwIfAborted();
       steps.push({ name: 'get_workload_sources', status: tasks.some(task => !task.title) ? 'error' : 'ok',
         summary: tasks.some(task => !task.title) ? '部分選取項目尚未核對' : '已重新核對選取作業與課程資格' });
       const now = currentTime();
@@ -181,13 +248,12 @@ export async function prepareCourseworkWorkload(input: {
         status: tracking.blockedByTask.size ? 'error' : 'ok',
         summary: tracking.blockedByTask.size ? '既有安排仍有項目待核對' : '已核對原行程與每日已預留時間' });
       const plannerTasks: PlannerTask[] = tasks.filter(task => sources.has(courseworkWorkloadKey(task)) && task.unplannedMinutes > 0).map(task => ({
-        id: task.taskId, courseId: task.workspaceId, courseName: task.courseTitle!, title: task.title!,
+        id: courseworkWorkloadKey(task), courseId: courseworkWorkloadCourseKey(task), courseName: task.courseTitle!, title: task.title!,
         kind: task.kind === 'assignment' ? 'homework' : 'quiz', dueAt: task.dueAt,
         estimatedMinutes: task.unplannedMinutes, importance: 50,
       }));
       const mapped = new Map(plannerTasks.map(task => [plannerTaskKey(task),
-        tasks.find(row => row.workspaceId === task.courseId && row.taskId === task.id &&
-          row.kind === (task.kind === 'homework' ? 'assignment' : 'quiz'))!]));
+        tasks.find(row => courseworkWorkloadKey(row) === task.id)!]));
       const plan = planStudy(plannerTasks, { now: new Date(now).toISOString(), freeSlots: slots,
         dailyBudgetMinutes: request.dailyBudgetMinutes, pomodoroMinutes: request.sessionMinutes,
         dailyUsedMinutes: tracking.dailyUsedMinutes,
@@ -206,7 +272,7 @@ export async function prepareCourseworkWorkload(input: {
         return fail('SCHEDULE_INCOMPLETE', 409);
       const sessions: CourseworkWorkloadSession[] = scheduled.map(slot => {
         const task = mapped.get(slot.taskKey)!;
-        return { workspaceId: task.workspaceId, taskId: task.taskId, kind: task.kind,
+        return { ...courseworkWorkloadIdentity(task),
           startAt: slot.startAt!, endAt: slot.endAt!,
           minutes: (Date.parse(slot.endAt!) - Date.parse(slot.startAt!)) / 60000, cardIndex: null };
       });
@@ -218,7 +284,6 @@ export async function prepareCourseworkWorkload(input: {
         events.push(validateEventProposal(ledger, { title: courseworkWorkloadSessionTitle(task), allDay: false,
           date: localStart.slice(0, 10), startTime: localStart.slice(11, 16), endTime: localEnd.slice(11, 16) }, events, currentTime(), true));
       }
-      await requireAssistantPermission(input.adapter, 'createPersonalEvent');
       signal.throwIfAborted();
       const cards: Card[] = [];
       if (input.writes && events.length) {

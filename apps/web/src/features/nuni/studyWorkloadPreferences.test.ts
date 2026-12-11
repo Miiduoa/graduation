@@ -98,3 +98,26 @@ it('announces external updates without leaking preference or coursework content 
   expect(changed).toHaveBeenCalledTimes(2);
   unsubscribe();
 });
+
+it('separates matching IDs across native courses, school bindings and school accounts', async () => {
+  const native = JSON.stringify(['7', 'assignment', '9']);
+  const school = JSON.stringify(['tronclass', 'a'.repeat(32), 7, 'assignment', 9]);
+  const rebound = JSON.stringify(['tronclass', 'b'.repeat(32), 7, 'assignment', 9]);
+  const first = await saveStudyWorkloadPreferences(scope, null, { estimate: { key: native, minutes: 45 } }, () => true);
+  await saveStudyWorkloadPreferences(scope, first.raw, { estimate: { key: school, minutes: 90 } }, () => true);
+  const saved = readStudyWorkloadPreferences(scope).value.estimates;
+  expect(saved[native]).toBe(45);
+  expect(saved[school]).toBe(90);
+  expect(saved[rebound]).toBeUndefined();
+  expect(readStudyWorkloadPreferences({ ...scope, owner: 'platform:bob' }).value.estimates).toEqual({});
+});
+
+it.each([
+  ['tronclass', 'a'.repeat(32), '7', 'assignment', 9],
+  ['tronclass', 'a'.repeat(32), 7, 'quiz', 9],
+  ['tronclass', 'old-binding', 7, 'assignment', 9],
+  ['school:pu:7', 'assignment', 9],
+].map(parts => ({ parts })))('rejects an ambiguous school preference key $parts', async ({ parts }) => {
+  await expect(saveStudyWorkloadPreferences(scope, null,
+    { estimate: { key: JSON.stringify(parts), minutes: 90 } }, () => true)).rejects.toThrow();
+});
