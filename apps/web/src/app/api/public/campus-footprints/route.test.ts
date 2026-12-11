@@ -3216,6 +3216,40 @@ describe('public Providence building geometry route', () => {
     expect((upstream.mock.calls[3][1] as RequestInit).signal?.aborted).toBe(false);
   });
 
+  it('does not extend a different timed-out mirror to a full-day provider cooldown', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-11T00:00:00Z'));
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response('busy', {
+        status: 429, headers: { 'Retry-After': '86400' },
+      }))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementation(async () => jsonResponse(osmPayload, { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(12_000);
+    const unavailable = await pending;
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get('Retry-After')).toBe('600');
+    expect(await unavailable.json()).not.toHaveProperty('buildings');
+    expect(upstream.mock.calls.map(([url]) => String(url))).toEqual([...OVERPASS_INTERPRETERS]);
+
+    await vi.advanceTimersByTimeAsync(599_000);
+    expect((await GET()).status).toBe(503);
+    expect(upstream).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    const recovered = await GET();
+    expect(recovered.status).toBe(200);
+    expect(await recovered.json()).toMatchObject({ stale: false });
+    expect(upstream).toHaveBeenCalledTimes(5);
+    expect(String(upstream.mock.calls[4][0])).toBe(OVERPASS_INTERPRETERS[1]);
+  });
+
   it('aborts the timed-out mirror before failover and ignores its late rate-limit headers', async () => {
     vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
     vi.useFakeTimers();
