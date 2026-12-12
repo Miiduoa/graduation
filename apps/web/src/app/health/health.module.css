@@ -1,0 +1,70 @@
+.list,
+.panel,
+.detail {
+  display: grid;
+  width: 100%;
+  max-width: 44rem;
+  min-width: 0;
+  color: var(--text);
+}
+.list,
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  padding: 0 clamp(16px, 3vw, 24px);
+}
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 18px;
+  align-items: center;
+  min-height: 68px;
+  padding-block: 12px;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+.row svg {
+  color: var(--brand);
+}
+.row:hover span {
+  text-decoration: underline;
+}
+.detail,
+.panel,
+.error {
+  gap: 16px;
+  justify-items: start;
+}
+.panel {
+  padding-block: clamp(20px, 3vw, 28px);
+}
+.panel h2,
+.panel p {
+  margin: 0;
+  line-height: 1.65;
+}
+.panel h2 {
+  font-size: var(--font-h2-size);
+}
+.error {
+  display: grid;
+  color: var(--danger);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.list a:focus-visible,
+.detail a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}

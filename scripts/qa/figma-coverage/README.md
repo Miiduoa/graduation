@@ -10,6 +10,8 @@ python3 scripts/qa/figma-coverage/audit.py M19 D07 LA071D SV1070D 6:24
 python3 scripts/qa/figma-coverage/audit.py --search 取餐
 python3 scripts/qa/figma-coverage/audit.py --gaps
 python3 scripts/qa/figma-coverage/audit.py --all
+python3 scripts/qa/figma-coverage/audit.py --controls M02 NX321
+python3 scripts/qa/figma-coverage/audit.py --missing-controls
 python3 -B scripts/qa/figma-coverage/test_audit.py
 ```
 
@@ -20,6 +22,14 @@ python3 -B scripts/qa/figma-coverage/test_audit.py
 - [frames.tsv](frames.tsv) 保留 74 張手機核心畫板、16 張桌面核心畫板、3,031 組配對及 34 張獨立桌面畫板。配對的桌面代碼在原碼末尾加 D。兩端標題不同時，標題欄用 `|` 分隔手機與桌面，缺少裝置節點用 `-`。僅納入設計標題，移除範例姓名、訂單及房號。
 - [coverage.tsv](coverage.tsv) 按功能及狀態列出人工核對的產品來源。像 `LA1-5,48` 會對應 LA001 至 LA005 和 LA048，以及存在的桌面版本。編號保留原稿跳號。程式逐筆檢查節點唯一性、兩端數量、區間覆蓋、重複對應和檔案存在性。
 - 如有同一設計檔的完整匯出，可加上 `--compare 路徑` 逐列核對，例如每行 `6:24 M01 · 今天`。未提供匯出時只核對已保存的索引。這份標題清單未包含原型連線、逐層控制項或尺寸規格。
+
+## 控制項與原型導向
+
+2026-12-12 從同一份 Figma 的手機頁 `3:2` 和桌面頁 `3:3` 讀取了 3,530 張畫板的可見子樹，涵蓋全部 3,105 張手機和 425 張桌面。Figma 方案的讀取額度於此輪用完。其餘 2,656 張桌面畫板可用 `--missing-controls` 逐筆列出。
+
+[controls.tsv](controls.tsv) 收錄已讀畫板的代碼、節點、可辨識控制項圖層計數及原型動作。此輪走訪 173,983 個可見節點，依圖層命名辨識 28,234 個控制項相關圖層。計數含共用導覽與巢狀元件，例如一個 Tabs 容器內可有多個 Tab。不同名稱的自訂圖層可能未被歸類。檔案保留節點識別碼，省略欄位值、範例文字與外部網址。
+
+90 張畫板有明確原型綁定，共 1,038 筆不同的來源與動作組合。其中 894 筆導向設計節點、143 筆開啟網址、1 筆返回。每筆依序為來源節點、觸發方式、動作類型、導覽方式、目的節點。同一畫板的多筆用 `|` 分隔。`-` 表示已讀資料中沒有對應值。使用 `--controls` 查詢時，未取得的畫板另顯示「未讀取」。產品操作仍需透過程式與測試驗證，並逐畫板確認視覺、文案及未設定原型連線的控制項。
 
 ## 如何解讀
 

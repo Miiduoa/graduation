@@ -343,11 +343,9 @@ function StudyWorkloadPlannerForm({
       >
         安排讀書時間
       </Button>
-      {showWeek && (
-        <div hidden={!expanded}>
-          <StudyFocus courses={[...new Set(sources.map(item => item.courseTitle).filter(Boolean))]} />
-        </div>
-      )}
+      <div hidden={!expanded}>
+        <StudyFocus courses={[...new Set(sources.map((item) => item.courseTitle).filter(Boolean))]} />
+      </div>
       {expanded && (
         <div id={panelId} className={styles.workspace}>
           {showWeek && clock !== null && <StudyWeek scope={scope} now={clock} />}

@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthGuard';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useLocationHash } from '@/lib/useLocationHash';
 import MapCanvas from './MapCanvas';
+import { CampusTripPlanner } from './CampusTripPlanner';
 import CampusSpatialExplorer from './CampusSpatialExplorer';
 import OfficialEntranceReference from './OfficialEntranceReference';
 import {
@@ -21,6 +22,7 @@ import {
   setMapFavorite,
   walkingDirectionsUrl,
   appleWalkingDirectionsUrl,
+  confirmedRoutePlace,
   distanceMeters,
   formatDistance,
   isUsableMapCoordinate,
@@ -61,24 +63,12 @@ type MapProps = {
   school: string;
   schoolName?: string;
   route?: string;
+  planner?: boolean;
   focus?: string;
   query?: string;
 };
 type FavoritesState = { status: 'loading' | 'error' | 'ready'; ids: Set<string> };
 type RouteDraft = { from: MapLocation | null; to: MapLocation | null };
-
-// A manually confirmed marker must not silently move when the live source replaces it.
-function confirmedRoutePlace(locations: readonly MapLocation[], chosen: MapLocation | null) {
-  if (!chosen) return null;
-  const matches = locations.filter((place) => place.id === chosen.id);
-  if (matches.length !== 1) return null;
-  const place = matches[0];
-  return place.name === chosen.name && place.category === chosen.category &&
-    place.lat === chosen.lat && place.lng === chosen.lng &&
-    (place.building ?? null) === (chosen.building ?? null) &&
-    (place.floor ?? null) === (chosen.floor ?? null) &&
-    isUsableMapCoordinate(place) ? place : null;
-}
 
 // Distinct catalogue IDs can refer to the same outdoor marker (e.g. different floors).
 // Do not offer a zero-distance walking route or infer an indoor connection.
@@ -100,6 +90,7 @@ export default function MapClient(props: MapProps) {
       key={JSON.stringify([
         props.school,
         props.route,
+        props.planner,
         props.focus,
         normalizeCampusClassroomQuery(props.query),
         uid,
@@ -121,6 +112,7 @@ function MapContent({
   school,
   schoolName,
   route,
+  planner,
   focus,
   query,
   uid,
@@ -585,6 +577,28 @@ function MapContent({
     }
   }
 
+  const mapUrl = `/map?schoolId=${encodeURIComponent(school)}`;
+  const plannerUrl = `${mapUrl}&planner=1`;
+  const mapServices = (
+    <>
+      <Link className="btn" href={plannerUrl}>規劃行程</Link>
+      <Link className="btn" href={`/map/accessibility?schoolId=${encodeURIComponent(school)}`}>無障礙設施</Link>
+    </>
+  );
+  if (planner) {
+    return (
+      <CampusTripPlanner
+        locations={locations}
+        ambiguousIds={ambiguousPlaceIds}
+        initialDestination={focus}
+        schoolName={schoolName}
+        mapUrl={mapUrl}
+        status={placeState.source}
+        onRetry={retry}
+      />
+    );
+  }
+
   if (loading)
     return (
       <div className="card" role="status">
@@ -602,6 +616,7 @@ function MapContent({
           <button className="btn" onClick={retry}>
             重新載入地點
           </button>
+          {mapServices}
           {officialMapUrl && (
             <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">
               查看校方校區平面圖<ExternalMark glyph={false} />
@@ -618,6 +633,7 @@ function MapContent({
         <p>地點需要有完整的名稱與座標才能顯示。你也可以先查詢校方提供的校園資訊。</p>
         <p>目前還沒有這所校園可顯示的地點清單，不會改用其他學校的建築或導航位置。</p>
         <div className={styles.actions}>
+          {mapServices}
           {officialMapUrl && (
             <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">
               查看校方校區平面圖<ExternalMark glyph={false} />
@@ -756,6 +772,7 @@ function MapContent({
         </section>
       )}
       <div className={styles.toolbar}>
+        <div className={styles.actions}>{mapServices}</div>
         <div className={styles.searchRow}>
           <label className={styles.search}>
             <span className={styles.searchLabel}>搜尋地點</span>
@@ -1094,6 +1111,9 @@ function MapContent({
               <p className={styles.note}>起點與終點必須為不同位置；同一座標不代表已核實的室內動線。</p>
             )}
             <div className={styles.actions}>
+              {placeState.source === 'ready' && <Link className="btn" href={`${plannerUrl}&focus=${encodeURIComponent(selected.id)}`}>
+                規劃前往{selected.name}的行程
+              </Link>}
               {isBusStopLocation(selected) && (
                 <Link className="btn primary" href={`/bus?schoolId=${encodeURIComponent(school)}`}>
                   查看即時到站

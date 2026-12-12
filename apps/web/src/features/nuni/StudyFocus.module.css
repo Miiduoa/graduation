@@ -1,5 +1,5 @@
 .panel {
-  width: min(100%, 42rem);
+  width: min(100%, 47.5rem);
   min-width: 0;
   color: var(--text);
 }
@@ -25,6 +25,7 @@
 .clock {
   justify-items: center;
   padding-block: 24px;
+  gap: 28px;
   overflow-wrap: anywhere;
 }
 .clock strong {
@@ -35,10 +36,7 @@
   width: min(220px, 100%);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: conic-gradient(
-    var(--brand) var(--elapsed),
-    color-mix(in srgb, var(--brand) 10%, var(--surface)) 0
-  );
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   padding: 12px;
   box-sizing: border-box;
 }
@@ -54,7 +52,7 @@
 .info label,
 .info > div {
   display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
+  grid-template-columns: minmax(5rem, 1fr) minmax(0, 1fr);
   align-items: center;
 }
 .info select {
@@ -75,4 +73,12 @@
 .actions button {
   min-height: 52px;
   border-radius: 16px;
+}
+
+.actions button:not(:first-child) {
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  color: var(--brand);
+}
+.panel h3 {
+  margin-block: 16px;
 }

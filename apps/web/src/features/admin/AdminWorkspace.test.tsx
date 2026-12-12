@@ -713,6 +713,38 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('opens a school receipt from the completed queue and restores that queue after returning', async () => {
+  const approved = {
+    ...tenant,
+    applicationId: 'application-done',
+    createdAt: '2026-11-01T00:00:00Z',
+    decidedAt: '2026-11-05T00:00:00Z',
+  };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/schools')) return ok({ schools: [approved] });
+    if (url.includes('/reports?')) return ok({ items: [] });
+    if (url.includes('/school-applications?') || url.endsWith('affiliation-applications'))
+      return ok({ applications: [] });
+    if (url.endsWith('/merchants'))
+      return ok({ interest: [], applications: [], catalog: [], honesty: '本次載入' });
+    return standard(url);
+  });
+  const view = render(<AdminWorkspace />);
+  fireEvent.click(await screen.findByRole('button', { name: '已完成' }));
+  expect(window.location.hash).toBe('#overview?queue=completed');
+  fireEvent.click(await screen.findByRole('button', { name: '查看學校審核結果：第一學校' }));
+  expect(window.location.hash).toBe('#school-review/result%3Aapplication-done');
+  await screen.findByRole('article', { name: '第一學校的審核結果' });
+  view.unmount();
+  render(<AdminWorkspace />);
+  await screen.findByRole('article', { name: '第一學校的審核結果' });
+  expect(screen.queryByRole('button', { name: '核准並建立學校' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '返回已完成的審核' }));
+  expect(window.location.hash).toBe('#overview?queue=completed');
+  await screen.findByRole('button', { name: '查看學校審核結果：第一學校' });
+  expect(posts()).toHaveLength(0);
+});
+
 it('restores the section and selected school from the URL hash after remount', async () => {
   window.history.replaceState(null, '', '/admin#schools/school-one');
   render(<AdminWorkspace />);

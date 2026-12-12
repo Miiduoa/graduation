@@ -112,6 +112,24 @@ def boundary(platform, paths):
     return 'Web 與 App'
 
 
+def load_controls(file, frames):
+    controls = {}
+    for code, node, roles, reactions in records(file, 'code node controls reactions'):
+        require(code in frames and code not in controls and frames[code][2] == node,
+                f'{code} 的控制項畫板節點不符或重複')
+        if roles != '-':
+            require(all(re.fullmatch(r'[A-Za-z ]+=[1-9]\d*', role) for role in roles.split(',')),
+                    f'{code} 的圖層類別或數量格式有誤')
+        if reactions != '-':
+            edges = reactions.split('|')
+            require(len(edges) == len(set(edges)) and
+                    all(re.fullmatch(r'[I\d:;]+,[A-Z_]+,[A-Z_]+,(?:[A-Z_]+|-),(?:[I\d:;]+|-)', e)
+                        for e in edges), f'{code} 的原型綁定格式有誤')
+        controls[code] = (roles, reactions)
+    require(controls, '控制項資料沒有可查核的畫板')
+    return controls
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('code', nargs='*', help='畫板代碼或節點，例如 M19 LA014D 6:24')
@@ -119,9 +137,12 @@ def main():
     parser.add_argument('--search', help='搜尋標題、核對項目或相對檔案路徑')
     parser.add_argument('--gaps', action='store_true', help='列出差距、受限、交接、預覽、舊入口和缺桌面對應')
     parser.add_argument('--all', action='store_true', help='將展開的 TSV 輸出至標準輸出')
+    parser.add_argument('--controls', action='store_true', help='一併列出 Figma 可見控制項類別和原型綁定')
+    parser.add_argument('--missing-controls', action='store_true', help='列出尚未讀取 Figma 控制項的畫板')
     args = parser.parse_args()
     frames = load_frames(HERE / 'frames.tsv')
     rules = load_rules(HERE / 'coverage.tsv', {f[0] for f in frames.values()})
+    controls = load_controls(HERE / 'controls.tsv', frames) if args.controls or args.missing_controls else {}
     if args.compare:
         compare(args.compare, frames)
 
@@ -129,7 +150,7 @@ def main():
     missing = requested - frames.keys() - {f[2] for f in frames.values()}
     require(not missing, f'未知畫板或節點 {sorted(missing)}')
     summary = defaultdict(Counter)
-    listing = args.all or requested or args.search or args.gaps
+    listing = args.all or requested or args.search or args.gaps or args.controls or args.missing_controls
     count = 0
     for code, (base, platform, node, title) in frames.items():
         status, paths, check = rules[base]
@@ -142,10 +163,14 @@ def main():
             continue
         if args.gaps and status == 'partial' and scope != '缺桌面對應':
             continue
+        if args.missing_controls and code in controls:
+            continue
         if count == 0:
-            print('代碼', '畫板', '標題', '來源範圍', '分類', '仍需核對', '相關程式', 'Figma', sep='\t')
+            extra_headers = ('控制項圖層', '原型綁定') if args.controls else ()
+            print('代碼', '畫板', '標題', '來源範圍', '分類', '仍需核對', '相關程式', 'Figma', *extra_headers, sep='\t')
+        extra = controls.get(code, ('未讀取', '未讀取')) if args.controls else ()
         print(code, platform, title, scope, LABELS[status], check, ' '.join(paths),
-              FIGMA + '?node-id=' + node.replace(':', '-'), sep='\t')
+              FIGMA + '?node-id=' + node.replace(':', '-'), *extra, sep='\t')
         count += 1
     if listing:
         require(count, '沒有符合條件的畫板')

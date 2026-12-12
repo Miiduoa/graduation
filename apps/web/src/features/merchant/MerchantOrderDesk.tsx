@@ -96,6 +96,7 @@ export function MerchantOrderDesk({
   const storeVersion = availability
     ? JSON.stringify([availability.revision, availability.open])
     : null;
+  const countedInput = useRef<HTMLInputElement>(null);
   const shiftTarget = useRef<HTMLElement>(null);
   const confirmTarget = useRef<HTMLElement>(null);
   const returnTarget = useRef<HTMLButtonElement>(null);
@@ -358,6 +359,10 @@ export function MerchantOrderDesk({
     setConfirmation(null);
   };
   const cashValid = (value: string) => /^\d+$/.test(value) && Number(value) <= 10_000_000;
+  const discrepancy =
+    cashValid(counted) &&
+    shift?.expectedCash !== undefined &&
+    Number(counted) !== shift.expectedCash.amountMinor;
   function submitOrder() {
     if (!selected || !actionAllowed || !form || !confirmed || locked) return;
     const reasonRequired = ['reject', 'cancel-accepted'].includes(selected.action);
@@ -772,6 +777,7 @@ export function MerchantOrderDesk({
                       counted={cashValid(counted) ? Number(counted) : undefined}
                     />
                     <Input
+                      ref={countedInput}
                       label="交班實點現金（元）"
                       type="number"
                       min={0}
@@ -831,7 +837,7 @@ export function MerchantOrderDesk({
                         disabled={locked}
                         onChange={(event) => setShiftConfirm(event.target.checked)}
                       />
-                      我已清點現金，確認交班內容
+                      {discrepancy ? '已重新清點並確認差額' : '我已清點現金，確認交班內容'}
                     </label>
                     <Button
                       variant="primary"
@@ -861,8 +867,20 @@ export function MerchantOrderDesk({
                         });
                       }}
                     >
-                      確認交班
+                      {discrepancy ? '確認含差額交班' : '確認交班'}
                     </Button>
+                    {discrepancy && (
+                      <Button
+                        disabled={locked}
+                        onClick={() => {
+                          setShiftConfirm(false);
+                          countedInput.current?.focus();
+                          countedInput.current?.select();
+                        }}
+                      >
+                        重新清點
+                      </Button>
+                    )}
                   </div>
                 </div>
               ) : (

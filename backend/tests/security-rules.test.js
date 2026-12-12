@@ -2198,6 +2198,32 @@ describe('firestore security rules', () => {
       await assertSucceeds(post('alice').set(fresh));
     });
 
+    test('school editors choose the signed-post policy and new publications follow the actual board', async () => {
+      await seedFirestore(async (admin) => {
+        await admin.doc('schools/pu/members/editor').set({ role: 'editor', status: 'active' });
+      });
+      const editor = testEnv.authenticatedContext('editor').firestore();
+      const board = editor.doc('schools/pu/boards/general');
+      const student = testEnv.authenticatedContext('alice').firestore();
+      const { authorUid, ...fields } = fresh;
+      const anonymous = { ...fields, anonymous: true, aliasSnapshot: '匿名同學' };
+      const destination = (id) => student.doc('schools/pu/campusPosts/' + id);
+
+      await assertSucceeds(destination('old-anonymous').set(anonymous));
+      await assertFails(student.doc('schools/pu/boards/general').update({ requiresSignedPosts: true }));
+      await assertFails(board.update({ requiresSignedPosts: 'yes' }));
+      await assertSucceeds(board.update({ requiresSignedPosts: true }));
+      await assertSucceeds(destination('old-anonymous').get());
+      await assertFails(destination('anon').set(anonymous));
+      await assertFails(destination('forged-policy').set({ ...anonymous, requiresSignedPosts: false }));
+      await assertFails(destination('wrong-person').set({ ...fresh, authorUid: 'bob' }));
+      await assertFails(destination('alias').set({ ...fresh, aliasSnapshot: '匿名同學' }));
+      await assertFails(destination('unknown').set({ ...anonymous, boardId: 'missing' }));
+      await assertSucceeds(destination('attributed').set(fresh));
+      await assertSucceeds(board.update({ requiresSignedPosts: false }));
+      await assertSucceeds(destination('optional').set(anonymous));
+    });
+
     test('authors and moderators can edit content without changing public identity', async () => {
       await assertSucceeds(post('alice').set(fresh));
       for (const uid of ['alice', 'mod']) {

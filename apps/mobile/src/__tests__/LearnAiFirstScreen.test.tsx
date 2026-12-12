@@ -156,6 +156,11 @@ test('filters real tasks by course and search term without changing the course m
   expect(view.queryByRole('button', { name: '只看：資料庫' })).toBeNull();
   const selected = view.getByRole('button', { name: '依課程篩選：資料結構' });
   expect(selected.props.accessibilityState).toMatchObject({ selected: true, expanded: false });
+  fireEvent.press(view.getByRole('button', { name: '專注計時' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false, screen: 'PomodoroSession',
+    params: { owner: 'student-a', schoolId: 'school-a', courseName: '資料結構' },
+  });
 
   fireEvent.press(selected);
   fireEvent.press(view.getByRole('button', { name: '所有課程' }));

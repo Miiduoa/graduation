@@ -33,12 +33,15 @@ export function AdminOverview({
   context,
   suspended,
   onNavigate,
+  completedView,
 }: {
   context: string;
   suspended: boolean;
   onNavigate: (section: AdminSection, patch?: Partial<AdminLocation>) => void;
+  completedView?: boolean;
 }) {
-  const [completed, setCompleted] = useState(false);
+  const [localCompleted, setLocalCompleted] = useState(false);
+  const completed = completedView ?? localCompleted;
   const [expanded, setExpanded] = useState(false);
   const schools = useAdminResource('schools', context, parseSchools, !suspended);
   const applications = useAdminResource(
@@ -80,7 +83,8 @@ export function AdminOverview({
     if (completed === next) return;
     setExpanded(false);
     if (next) archives.forEach((resource) => resource.reload());
-    setCompleted(next);
+    if (completedView === undefined) setLocalCompleted(next);
+    else onNavigate('overview', { overviewCompleted: next });
   }
   const refreshing = resources.some((resource) => resource.loading);
   const tenants = (schools.value ?? []).filter((school) => school.kind === 'tenant');
@@ -195,11 +199,34 @@ export function AdminOverview({
       queue.ready ? queue.items.map((item) => ({ ...item, action: queue.action })) : [],
     )
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-  const historySources = [merchants, affiliations, ...archives];
+  const historySources = [schools, merchants, affiliations, ...archives];
   const historyLoading = historySources.some((source) => source.loading);
-  const historyFailed = historySources.some((source) => source.error);
+  const missingSchoolReceipts =
+    schoolsReady &&
+    schools.value!.some(
+      (school) => school.applicationId && school.lifecycle !== 'pending' && !school.review,
+    );
+  const historyFailed = historySources.some((source) => source.error) || missingSchoolReceipts;
   const visible = completed
     ? [
+        ...(schoolsReady
+          ? schools.value!.flatMap((school) =>
+              school.review
+                ? [
+                    {
+                      id: school.review.id,
+                      title: school.displayName,
+                      detail: '學校接入申請',
+                      state: adminReviewStateLabels[school.review.result],
+                      date: school.review.submittedAt,
+                      action: '查看學校審核結果',
+                      open: () =>
+                        onNavigate('school-review', { reviewId: 'result:' + school.review!.id }),
+                    },
+                  ]
+                : [],
+            )
+          : []),
         ...(!merchants.loading && !merchants.error
           ? merchantRows(true).map((item) => ({ ...item, action: '查看店家結果' }))
           : []),
@@ -271,9 +298,6 @@ export function AdminOverview({
                 </Button>
               )}
             </div>
-            {completed && (
-              <p className={styles.message}>顯示店家申請、課班掛靠與社群檢舉的審核結果。</p>
-            )}
             {completed && historyFailed && (
               <p role="alert" className={styles.error}>
                 部分審核結果讀取失敗，請更新案件。

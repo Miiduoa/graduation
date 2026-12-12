@@ -499,6 +499,11 @@ export function ServiceDirectory({
   return (
     <div ref={directory} className={styles.directory} data-journey={journey}>
       {!filtering && children}
+      {journey === 'life' && !filtering && (
+        <Link className={styles.campusServiceEntry} href={campusServiceHref('/life/services', scope)}>
+          搜尋校園服務<CampusIcon name="chevron" size={18} />
+        </Link>
+      )}
       <div className={styles.finder}>
         <form
           role="search"

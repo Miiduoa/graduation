@@ -22,6 +22,7 @@ on:
       - 'apps/web/src/app/error.tsx'
       - 'apps/web/src/app/not-found.tsx'
       - 'apps/web/src/app/search/**'
+      - 'apps/web/src/app/life/**'
       - 'apps/web/src/lib/useCampusFinderAccount*'
       - 'apps/web/src/components/academic/**'
       - 'apps/web/src/components/today/**'

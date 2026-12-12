@@ -1,0 +1,38 @@
+.questions {
+  display: grid;
+  gap: 1rem;
+  max-width: 47.5rem;
+  min-width: 0;
+}
+.questions h2,
+.questions p {
+  margin: 0;
+}
+.item {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 1rem;
+}
+.item > button {
+  width: 100%;
+  min-height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: start;
+  font: inherit;
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  border-radius: inherit;
+  padding: 1rem;
+  cursor: pointer;
+}
+.answer {
+  display: grid;
+  gap: 1rem;
+  padding: 0 1rem 1rem;
+}

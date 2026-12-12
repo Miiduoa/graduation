@@ -2039,3 +2039,20 @@ it('does not restore a manually chosen provisional route across login after sour
   expect(returnFocuses()).toEqual([destination.id, destination.id]);
   expect(screen.queryByText(/若登入或重新連結帳號，需重新選擇路線/)).toBeNull();
 });
+
+it('carries the current school into planning and accessibility, then discards the prior trip when school changes', async () => {
+  const view = render(<MapClient school="another-school" />);
+  const entry = await screen.findByRole('link', { name: '規劃行程' });
+  expect(entry.getAttribute('href')).toBe('/map?schoolId=another-school&planner=1');
+  expect(screen.getByRole('link', { name: '無障礙設施' }).getAttribute('href'))
+    .toBe('/map/accessibility?schoolId=another-school');
+  view.rerender(<MapClient school="another-school" planner focus={library.id} />);
+  await screen.findByRole('searchbox', { name: '目的地' });
+  fireEvent.click(screen.getByRole('button', { name: '規劃行程' }));
+  expect(screen.getByRole('heading', { name: '確認行程地點' })).toBeTruthy();
+  vi.mocked(loadMapLocations).mockResolvedValueOnce([]);
+  view.rerender(<MapClient school="empty-campus" planner />);
+  await screen.findByText('尚無可選目的地');
+  expect(screen.queryByRole('button', { name: '在 Google 地圖規劃' })).toBeNull();
+  expect(screen.getByRole('link', { name: '返回校園地圖' }).getAttribute('href')).toBe('/map?schoolId=empty-campus');
+});

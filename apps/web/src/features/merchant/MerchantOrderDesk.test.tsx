@@ -862,13 +862,17 @@ it('calculates only verified drawer differences and clears approval when a poll 
   shift = { ...shift!, expectedCash: money(595) };
   await quietRefresh();
   expect(screen.getByText('+NT$5')).toBeTruthy();
-  fireEvent.click(screen.getByLabelText('我已清點現金，確認交班內容'));
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
+  fireEvent.click(button('重新清點'));
+  expect(document.activeElement).toBe(screen.getByLabelText('交班實點現金（元）'));
+  expect(button('確認含差額交班').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
   shift = { ...shift!, expectedCash: money(620) };
   await quietRefresh();
   expect(screen.getByText('−NT$20')).toBeTruthy();
-  expect(button('確認交班').disabled).toBe(true);
-  fireEvent.click(screen.getByLabelText('我已清點現金，確認交班內容'));
-  fireEvent.click(button('確認交班'));
+  expect(button('確認含差額交班').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
+  fireEvent.click(button('確認含差額交班'));
   await screen.findByText(/交班已完成。應有現金 NT\$620，實點 NT\$600。待核對差額 −NT\$20/);
 });
 

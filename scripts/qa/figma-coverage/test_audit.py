@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from audit import HERE, boundary, compare, load_frames, load_rules
+from audit import HERE, boundary, compare, load_controls, load_frames, load_rules
 
 
 class CoverageTest(unittest.TestCase):
@@ -25,6 +25,16 @@ class CoverageTest(unittest.TestCase):
         status, paths, _ = self.rules['NX078']
         self.assertEqual(status, 'legacy')
         self.assertEqual(boundary('桌面', paths), '缺桌面對應')
+
+    def test_live_controls_and_prototype_links(self):
+        controls = load_controls(HERE / 'controls.tsv', self.frames)
+        self.assertEqual(len(controls), 3530)
+        self.assertTrue(controls.keys() < self.frames.keys())
+        self.assertEqual(Counter(self.frames[code][1] for code in controls), {'手機': 3105, '桌面': 425})
+        self.assertIn('Field=3', controls['M02'][0].split(','))
+        self.assertIn('6:151,ON_CLICK,NODE,NAVIGATE,6:174', controls['M02'][1].split('|'))
+        self.assertIn('Field=1', controls['NX321'][0].split(','))
+        self.assertEqual(controls['NX321'][1], '-')
 
     def test_missing_and_overlapping_rules_fail(self):
         with tempfile.TemporaryDirectory() as directory:

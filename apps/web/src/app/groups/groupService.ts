@@ -13,6 +13,8 @@ export type MemberGroup = {
   role: string;
   memberCount: number | null;
 };
+export class GroupJoinRejectedError extends Error {}
+
 type CurrentScope = () => boolean;
 
 function validId(value: unknown): value is string {
@@ -124,6 +126,14 @@ async function callForUser(
     if (response.status === 503 || /尚未啟用/.test(errorMessage)) {
       throw new FunctionsUnconfiguredError('加入與退出群組尚未啟用');
     }
+    if (
+      name === 'joinGroupByCode' &&
+      [400, 403, 404, 412].includes(response.status) &&
+      ['INVALID_ARGUMENT', 'PERMISSION_DENIED', 'NOT_FOUND', 'FAILED_PRECONDITION'].includes(
+        payload?.error?.status,
+      )
+    )
+      throw new GroupJoinRejectedError('Group invitation rejected');
     if (!response.ok || payload.error) throw new Error('Operation was not confirmed');
     const result = payload.result ?? payload.data;
     if (!result || typeof result !== 'object' || result.success !== true)

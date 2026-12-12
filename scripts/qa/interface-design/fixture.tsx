@@ -16,6 +16,8 @@ import { ServiceDirectory } from '../../../apps/web/src/components/ServiceDirect
 import { CourseEditing } from './course-editing';
 import { RecordEditing } from './record-editing';
 import SearchPage from '../../../apps/web/src/app/search/page';
+import LifePage from '../../../apps/web/src/app/life/page';
+import CampusServicesPage from '../../../apps/web/src/app/life/services/page';
 import {
   applyWebAppearancePreferences,
   defaultWebPreferences,
@@ -252,13 +254,20 @@ function ActionFeedback() {
   );
 }
 
+const routePages: Partial<Record<string, typeof SearchPage>> = {
+  '/search': SearchPage,
+  '/life': LifePage,
+  '/life/services': CampusServicesPage,
+};
+
 function Fixture() {
   const pathname = usePathname();
-  if (pathname === '/search') {
+  const RoutePage = routePages[pathname];
+  if (RoutePage) {
     return (
       <SchoolLmsReadonlyProvider enabled>
         <ToastProvider position="bottom-right">
-          <SearchPage />
+          <RoutePage />
           <div className={home.main}>
             <Controls />
           </div>
@@ -352,12 +361,12 @@ function Fixture() {
               <CourseEditing />
             ) : pathname === '/interface-record-editing' ? (
               <RecordEditing />
-            ) : pathname === '/life' || pathname === '/connect' ? (
+            ) : pathname === '/connect' ? (
               <>
                 <div className={home.heading}>
-                  <h1>{pathname === '/life' ? '生活' : '交流'}</h1>
+                  <h1>交流</h1>
                 </div>
-                <ServiceDirectory journey={pathname === '/life' ? 'life' : 'connect'} />
+                <ServiceDirectory journey="connect" />
               </>
             ) : pathname === '/library/fixture-missing' ? (
               <PageRecovery kind="missing" />

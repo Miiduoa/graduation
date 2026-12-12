@@ -4,6 +4,12 @@ import type { TeacherOverview } from '@/lib/teacherOverview';
 import TeacherOverviewPage from './page';
 import type { PersonalImportRecord } from '@campus/shared';
 
+const grading = vi.hoisted(() => ({ load: vi.fn(), publish: vi.fn() }));
+vi.mock('@/lib/teacherAssignments', async original => ({
+  ...await original<typeof import('@/lib/teacherAssignments')>(),
+  loadTeacherSubmissions: grading.load, publishSubmissionGrade: grading.publish,
+}));
+
 const requests = vi.hoisted(() => ({ appeals: vi.fn(), leaves: vi.fn(), enabled: false }));
 const schedule = vi.hoisted(() => ({ schoolId: 'pu', imported: { records: [] as PersonalImportRecord[] },
   loaded: true, context: { loading: false, scope: { owner: 'school:teacher' } }, error: '', retry: vi.fn() }));
@@ -186,4 +192,53 @@ it('shows pending requests from independent queues and excludes closed items and
   expect(await screen.findByText('請假學生・12/12')).toBeTruthy();
   expect(requests.leaves).toHaveBeenCalledWith('teacher', 'pu');
   expect(screen.queryByText(/已撤回|已處理|私人/)).toBeNull();
+});
+
+it('continues numerical grading across authorised courses even when assignment IDs repeat', async () => {
+  const row = (uid: string, content: string, score: number | null = null) => ({
+    uid, content, score, submittedAt: '2026-12-01T00:00:00.000Z', feedback: '', gradedAt: null,
+    revisionCount: 0,
+  });
+  const records = new Map([
+    ['course-a', [row('student-one', '甲班第一份'), row('student-two', '甲班第二份')]],
+    ['course-b', [row('student-one', '乙班第一份')]],
+  ]);
+  reader.state!.data!.courses.push({ ...data.courses[0], id: 'course-b', name: '系統設計',
+    assignments: [{ ...data.courses[0].assignments[0], pending: 1 }] });
+  grading.load.mockImplementation(async ({ courseId }) => ({
+    title: '練習', points: 100, submissions: structuredClone(records.get(courseId)),
+  }));
+  grading.publish.mockImplementation(async ({ courseId }, _assignment, uid, score) => {
+    records.get(courseId)!.find(student => student.uid === uid)!.score = score;
+  });
+  const view = render(<TeacherOverviewPage />);
+  fireEvent.click(screen.getByRole('button', { name: '逐份批改' }));
+  await screen.findByText('甲班第一份');
+  expect(screen.queryByText('甲班第二份')).toBeNull();
+  const enterScore = (value: string) => fireEvent.change(screen.getByRole('spinbutton', { name: /分數/ }), { target: { value } });
+  enterScore('0');
+  fireEvent.click(screen.getByRole('button', { name: '暫存本次批改草稿' }));
+  expect(grading.publish).not.toHaveBeenCalled();
+  const select = screen.getByRole('combobox', { name: '選擇課程與作業' });
+  fireEvent.change(select, { target: { value: JSON.stringify(['course-b', 'work-a']) } });
+  await screen.findByText('乙班第一份');
+  expect((screen.getByRole('spinbutton', { name: /分數/ }) as HTMLInputElement).value).toBe('');
+  fireEvent.change(select, { target: { value: JSON.stringify(['course-a', 'work-a']) } });
+  await screen.findByText('甲班第一份');
+  expect((screen.getByRole('spinbutton', { name: /分數/ }) as HTMLInputElement).value).toBe('0');
+  fireEvent.click(screen.getByRole('button', { name: '發布此筆評分' }));
+  await screen.findByText('甲班第二份');
+  enterScore('91');
+  fireEvent.click(screen.getByRole('button', { name: '發布此筆評分' }));
+  fireEvent.click(await screen.findByRole('button', { name: '下一份待批作業' }));
+  await screen.findByText('乙班第一份');
+  expect(within(screen.getByRole('region', { name: '逐份批改' })).getByRole('link', { name: '成績冊' }).getAttribute('href')).toBe('/teacher/course/course-b/gradebook?campus=pu');
+  expect((screen.getByRole('spinbutton', { name: /分數/ }) as HTMLInputElement).value).toBe('');
+  expect(grading.publish.mock.calls.map(([scope, assignment, uid, score]) => [scope.courseId, assignment, uid, score])).toEqual([
+    ['course-a', 'work-a', 'student-one', 0], ['course-a', 'work-a', 'student-two', 91],
+  ]);
+  reader.state = { status: 'error', error: '授課權限已變更' };
+  view.rerender(<TeacherOverviewPage />);
+  expect(screen.queryByText('乙班第一份')).toBeNull();
+  expect(screen.queryByRole('button', { name: '發布此筆評分' })).toBeNull();
 });
