@@ -163,3 +163,13 @@ it.each(['', 'false', 'TRUE', '1', 'yes', 'unset'])(
     expect(admin.status).toBe(404);
   },
 );
+
+it('returns 429 without placing a seventh order in the same rolling minute', async () => {
+  signedIn.mockResolvedValue('pa_33333333-3333-4333-8333-333333333333');
+  const input = { tenantId: 'pu', locationId: 'pu-yami', items: [{ id: 'item-1', quantity: 1 }], idempotencyKey: key };
+  for (let i = 0; i < 6; i++) {
+    expect((await call('food-counter/orders', { body: input })).status).toBe(201);
+  }
+  expect((await call('food-counter/orders', { body: input })).status).toBe(429);
+  expect(store.placeOrder).toHaveBeenCalledTimes(6);
+});

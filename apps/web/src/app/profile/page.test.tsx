@@ -156,7 +156,7 @@ it('preserves the browsing campus on every entry without copying unrelated param
   state.params = new URLSearchParams('schoolId=pu&campus=pu&token=secret&group=people');
   renderScopedProfile();
   await screen.findByText('私人資料 A');
-  expect(screen.getByText('靜宜大學・資訊管理')).toBeTruthy();
+  expect(screen.getByText('靜宜大學・資訊管理・四年級')).toBeTruthy();
   const destinations: Array<[string | RegExp, string, Record<string, string>]> = [
     ['學生證', '/student-card', {}],
     ['我的收藏', '/community/me', { tab: 'saved' }],

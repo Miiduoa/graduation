@@ -967,8 +967,6 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
     reading.scheduleKnown ? '接下來有什麼課' : '',
     reading.courseworkKnown ? '最近要交什麼' : '',
     reading.scheduleKnown ? '我什麼時候有空' : '',
-    '你注意到什麼',
-    state.memories.length ? '你記得我什麼' : '你在留意什麼',
   ].filter(Boolean);
 
   const shown = lines.length > 5 && suggestion !== null ? lines.filter((line) => line !== suggestion) : lines;

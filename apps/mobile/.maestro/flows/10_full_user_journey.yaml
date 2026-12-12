@@ -16,7 +16,7 @@ tags: [regression, journey]
     env:
       CAMPUS_LINK: campus://events
 - extendedWaitUntil:
-    visible: '探索活動'
+    visible: '^探索$'
     timeout: 20000
 - takeScreenshot: journey_events
 - runFlow:
@@ -33,7 +33,7 @@ tags: [regression, journey]
     env:
       CAMPUS_LINK: campus://cafeteria
 - extendedWaitUntil:
-    visible: '餐點或店名'
+    visible: '附近餐廳'
     timeout: 20000
 - takeScreenshot: journey_cafeteria
 - runFlow:
@@ -41,7 +41,10 @@ tags: [regression, journey]
     env:
       CAMPUS_LINK: campus://settings
 - extendedWaitUntil:
-    visible: '目前登入帳號'
+    visible:
+      id: settings-current-account
     timeout: 20000
-- assertVisible: '測試學生甲'
+- assertVisible:
+    id: settings-current-account
+    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
 - takeScreenshot: journey_settings

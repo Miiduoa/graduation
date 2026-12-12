@@ -266,10 +266,13 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const panel = useRef<HTMLElement>(null);
   const companionHost = useRef<HTMLDivElement>(null);
   const [pageHost, setPageHost] = useState<HTMLDivElement | null>(null);
+  const [inlineHost, setInlineHost] = useState<HTMLDivElement | null>(null);
   const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
   const pagePresentation =
     pathname === '/ai-assistant' && acceptsAssistantWorkspaceRoute(params) && pageHost !== null;
-  const presentation = pagePresentation ? 'workspace' : 'companion';
+  // Today's own composer answers below itself; the panel over the page is for every other page.
+  const inlinePresentation = !pagePresentation && inlineHost !== null;
+  const presentation = pagePresentation ? 'workspace' : inlinePresentation ? 'inline' : 'companion';
   const [previousPage, setPreviousPage] = useState<{ scopeKey: string; href: string } | null>(null);
   const query = params?.toString();
   const currentPage =
@@ -300,7 +303,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   useLayoutEffect(() => {
     if (!portalHost) return;
     const destination =
-      pagePresentation && pageHost?.isConnected ? pageHost : companionHost.current;
+      pagePresentation && pageHost?.isConnected
+        ? pageHost
+        : inlinePresentation && inlineHost?.isConnected
+          ? inlineHost
+          : companionHost.current;
     if (!destination || portalHost.parentNode === destination) return;
     const active = document.activeElement;
     const focused = active instanceof HTMLElement && portalHost.contains(active) ? active : null;
@@ -331,7 +338,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       )
         focused.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined);
     }
-  }, [portalHost, pageHost, pagePresentation, state.open, paused]);
+  }, [portalHost, pageHost, pagePresentation, inlineHost, inlinePresentation, state.open, paused]);
   const openingTrigger = useRef<HTMLElement | null>(null);
   const activeScope = useRef({ ownerKey, generation, paused });
   useLayoutEffect(() => {
@@ -399,10 +406,27 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     },
     [ownerKey, generation, setSaved],
   );
+  // A question submitted on Today is sent once the conversation can take it, never
+  // a second time: the count only grows with a new submit, and is not saved.
+  const [sendRequest, setSendRequest] = useState({ scopeKey, count: 0, asked: false });
+  if (sendRequest.scopeKey !== scopeKey) setSendRequest({ scopeKey, count: 0, asked: false });
   const openWorkspace = useCallback(
-    (options?: { workContext?: AssistantWorkContext; toType?: boolean }) =>
-      reveal(options, noticedNow.current > 0 && !options?.workContext && !options?.toType),
-    [reveal],
+    (options?: {
+      workContext?: AssistantWorkContext;
+      toType?: boolean;
+      send?: boolean;
+      asked?: boolean;
+    }) => {
+      const asked = Boolean(options?.send || options?.asked);
+      reveal(options, noticedNow.current > 0 && !options?.workContext && !options?.toType && !asked);
+      if (activeScope.current.paused) return;
+      setSendRequest((current) =>
+        current.scopeKey !== scopeKey
+          ? current
+          : { ...current, count: current.count + (options?.send ? 1 : 0), asked },
+      );
+    },
+    [reveal, scopeKey],
   );
 
   const handoff = useMemo(
@@ -542,6 +566,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     if (!state.open || !state.focusRequest || paused || focusedRequest.current === request) return;
     focusedRequest.current = request;
     panel.current?.focus({ preventScroll: true });
+    if (inlinePresentation) panel.current?.scrollIntoView?.({ block: 'nearest' });
     if (state.reading !== 'off') {
       // What was noticed is the first thing in the panel; a place kept from last time would hide it.
       const body = panel.current?.querySelector<HTMLElement>('[data-assistant-scroll-root]');
@@ -615,6 +640,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   ]);
 
   const nudgeHidden = state.open || pagePresentation || paused;
+  const asked = sendRequest.scopeKey === scopeKey && sendRequest.asked;
   // While a nudge is on screen it is what says there is something to look at; the pill beside it
   // does not say the same count a second time.
   const noticedToSay = perception?.nudge && !nudgeHidden ? 0 : noticedCount;
@@ -634,6 +660,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       identityKey: observableIdentity,
       presentation,
       guest,
+      registerInlineHost: setInlineHost,
     }),
     [
       state.open,
@@ -668,7 +695,13 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                   id={ASSISTANT_WORKSPACE_ID}
                   className={[
                     styles.wsPanel,
-                    pagePresentation ? styles.wsPagePanel : entering ? styles.wsEntering : '',
+                    pagePresentation
+                      ? styles.wsPagePanel
+                      : inlinePresentation
+                        ? styles.wsInlinePanel
+                        : entering
+                          ? styles.wsEntering
+                          : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -823,12 +856,15 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                     )}
                     <div hidden={paused} inert={paused}>
                       <AssistantLinkNavigation.Provider value={() => minimize(false)}>
-                        <AgentNoticed
-                          visible={state.open && !paused}
-                          onAsk={(prompt) => requestEntry({ prompt })}
-                          // A guest's panel has the public service finder and no conversation to type into.
-                          withField={!auth.user && !nuni.session}
-                        />
+                        {/* A question just asked is what the panel is for; what was noticed
+                            waits for the next open instead of pushing the answer down.
+                            The conversation below has the only typing field. */}
+                        {!asked && (
+                          <AgentNoticed
+                            visible={state.open && !paused}
+                            onAsk={(prompt) => requestEntry({ prompt })}
+                          />
+                        )}
                         <AwarenessBriefing awareness={awareness} />
                       </AssistantLinkNavigation.Provider>
                       {followthrough.scopeKey && (
@@ -869,6 +905,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                             returnAnchor="campus-assistant-entry"
                             preferredWorkContext={state.workContext}
                             inlineDraft={{ text: state.draft, setText: setDraft }}
+                            sendRequest={sendRequest.scopeKey === scopeKey ? sendRequest.count : 0}
                             onNavigate={() => minimize(false)}
                           />
                         </AssistantWorkspaceHandoffContext.Provider>
@@ -884,7 +921,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
               awarenessAttention > 0 ||
               noticedToSay > 0) &&
               !state.open &&
-              !pagePresentation && (
+              !pagePresentation &&
+              !inlinePresentation && (
                 <button
                   type="button"
                   className={styles.wsResume}

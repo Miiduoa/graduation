@@ -1,8 +1,9 @@
 /**
  * 交流 (Figma M38) — tab root of the 交流 stack.
  * Title, 發表 | 訊息, 校園 / 跨校 / 追蹤 feed, then 看板, 我的社團 and 朋友 entries.
- * Registered as both ConnectHome (the 交流 tab home) and Inbox / MessagesHome.
- * Notifications open from the shared top-bar bell; DMs live on the 訊息 screen.
+ * Registered as ConnectHome (the 交流 tab home) and MessagesHome.
+ * Notifications open from the shared top-bar bell; DMs live on Dms.
+ * Inbox 深連結與社群入口仍開本畫面（公開交流 landing）。
  */
 import React, { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -26,6 +27,9 @@ import { safeNavigate } from '../utils/safeNavigate';
 import { CampusFeedSection } from './social/CampusFeedSection';
 import { openPublicSocial, PublicSocialFeed } from './social/PublicSocialFeed';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
+import { meHomePopFromMessages } from './meHomePopFromMessages';
+
+export { meHomePopFromMessages } from './meHomePopFromMessages';
 
 type ParentStack = {
   canGoBack?: () => boolean;
@@ -44,26 +48,6 @@ type ParentStack = {
 function asParentStack(value: unknown): ParentStack | undefined {
   if (!value || typeof value !== 'object') return undefined;
   return value as ParentStack;
-}
-
-/** 只在上一頁確實是 MeHome 時顯示返回，兼容分頁及舊版巢狀堆疊。 */
-export function meHomePopFromMessages(
-  navigation: { getParent?: () => unknown } | null | undefined,
-): (() => void) | null {
-  const parent = asParentStack(navigation?.getParent?.());
-  const state = parent?.getState?.();
-  if (!parent || !state?.routes) return null;
-  if (state.type === 'tab') {
-    const previous = state.history?.filter((item) => item.type === 'route').at(-2);
-    const me = state.routes.find((route) => route.name === '我的');
-    const stack = me?.state;
-    if (!previous?.key || previous.key !== me?.key || stack?.routes?.[stack.index ?? 0]?.name !== 'MeHome') {
-      return null;
-    }
-  } else if (!state.routes.some((route) => route.name === 'MeHome')) return null;
-  if (!parent.canGoBack?.() || typeof parent.goBack !== 'function') return null;
-  const goBack = parent.goBack;
-  return () => goBack();
 }
 
 export type CommunityTab = 'campus' | 'public' | 'following';

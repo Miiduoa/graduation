@@ -107,3 +107,6 @@ artifacts/contextual-home/
 artifacts/credit-review-browser/
 artifacts/first-value/
 artifacts/admin-workspace-browser/
+
+# Real timetable screenshots for import evaluation contain personal data.
+scripts/import-ai/pu-eval/real/

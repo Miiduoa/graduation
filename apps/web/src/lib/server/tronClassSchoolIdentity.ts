@@ -27,8 +27,20 @@ export type TronClassSchoolIdentity = Readonly<{
   role: 'student' | 'teacher' | 'unknown';
   studentId: string | null;
   displayName: string | null;
+  /**
+   * 系所、年級、班級、學程，取自同一份 `/api/profile`（`department`、`grade`、`klass`、`program` 的 name）。
+   * 學校沒給任何一項時省略。只用來顯示與預填，不參與身分判斷。
+   */
+  affiliation?: TronClassSchoolAffiliation;
   /** Server-only rotation; persist against the exact source jar before granting a session. */
   updatedCookies?: Readonly<Record<string, string>>;
+}>;
+
+export type TronClassSchoolAffiliation = Readonly<{
+  department: string | null;
+  grade: string | null;
+  className: string | null;
+  program: string | null;
 }>;
 
 export type TronClassSchoolIdentityOptions = {
@@ -217,6 +229,30 @@ function profileRole(sources: Record<string, unknown>[]): TronClassSchoolIdentit
   return roles.length && roles.every(role => role === roles[0]) ? roles[0] : 'unknown';
 }
 
+const AFFILIATION_MAX_LENGTH = 100;
+
+/** TronClass 以 `{ id, code, name }` 物件表示系所、年級、班級、學程；只取可顯示的名稱。 */
+function namedLabel(sources: Record<string, unknown>[], key: string): string | null {
+  for (const source of sources) {
+    const value = record(source[key]);
+    const name = value?.name;
+    if (typeof name !== 'string') continue;
+    const label = name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, AFFILIATION_MAX_LENGTH);
+    if (label) return label;
+  }
+  return null;
+}
+
+function profileAffiliation(sources: Record<string, unknown>[]): TronClassSchoolAffiliation | null {
+  const affiliation = {
+    department: namedLabel(sources, 'department'),
+    grade: namedLabel(sources, 'grade'),
+    className: namedLabel(sources, 'klass'),
+    program: namedLabel(sources, 'program'),
+  };
+  return Object.values(affiliation).some(Boolean) ? Object.freeze(affiliation) : null;
+}
+
 function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClassSchoolIdentity {
   const profile = record(body);
   const evidence = parseTronClassCampusIdentityEvidence(body, bound.account);
@@ -239,9 +275,11 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
   const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
     .find(value => typeof value === 'string' && value.trim());
   const displayName = typeof name === 'string' ? name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 200) || null : null;
+  const affiliation = profileAffiliation(sources);
   return Object.freeze({
     schoolId: 'pu', issuer: TRONCLASS_IDENTITY_ORIGIN, subject: evidence.subject, account, role,
     studentId: role === 'student' ? candidateStudentId : null, displayName,
+    ...(affiliation ? { affiliation } : {}),
   });
 }
 

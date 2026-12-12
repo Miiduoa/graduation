@@ -523,7 +523,7 @@ export async function runCrossService(input: {
         results.set(operation.id, value);
         const cards = tools.cards.slice(beforeCards);
         if (!cards.length) {
-          step.status = rows(value.planned).some(row => row.unavailable === 'WRITES_DISABLED') ? 'handoff' : 'blocked';
+          step.status = (value.unavailable as Obj | undefined)?.unavailable === 'WRITES_DISABLED' ? 'handoff' : 'blocked';
           step.summary = step.status === 'handoff' ? '目前未開放助理新增行程，可在個人行事曆確認安排。'
             : '目前沒有能在截止前完整排入的準備時段，尚未新增行程。';
           step.href = assistantServiceHref('calendar', binding.schoolId) || undefined;

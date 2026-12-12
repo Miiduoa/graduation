@@ -89,10 +89,12 @@ vi.mock('./TodayCampusEntry', async () => {
       inlineDraft,
       preferredWorkContext,
       onNavigate,
+      sendRequest,
     }: {
       active: boolean;
       paused: boolean;
       focusRequest: number;
+      sendRequest?: number;
       quietFocus?: boolean;
       inlineDraft: { text: string; setText: Dispatch<SetStateAction<string>> };
       preferredWorkContext?: AssistantWorkContext;
@@ -125,6 +127,7 @@ vi.mock('./TodayCampusEntry', async () => {
             onChange={(event) => inlineDraft.setText(event.target.value)}
           />
           <p>{preferredWorkContext || 'student'}</p>
+          <p data-testid="send-request">{sendRequest ?? 0}</p>
           <p>{reply}</p>
           <button
             type="button"
@@ -1380,11 +1383,29 @@ describe('what nuni noticed on this device', () => {
     it('an empty home composer still opens to read what was noticed', async () => {
       touchScreen();
       render(homeTree(perception({ badgeCount: 2 })));
-      fireEvent.click(screen.getByRole('button', { name: '開啟助理' }));
+      fireEvent.click(screen.getByRole('button', { name: '送出' }));
       const field = await screen.findByRole('textbox', { name: '助理輸入' });
       await act(async () => {});
       expect(document.activeElement).toBe(panel());
       expect(document.activeElement).not.toBe(field);
+    });
+
+    it('answers a question asked on Today under its own heading, sent once, not in a panel over the page', async () => {
+      render(homeTree(perception({ badgeCount: 2 })));
+      const composer = screen.getByRole('textbox', { name: '想完成的事' });
+      fireEvent.change(composer, { target: { value: '這週有哪些作業？' } });
+      fireEvent.click(screen.getByRole('button', { name: '送出' }));
+      const field = await screen.findByRole('textbox', { name: '助理輸入' });
+      const today = screen.getByRole('heading', { name: '問 nuni' }).closest('section')!;
+      expect(today.contains(panel())).toBe(true);
+      expect(panel().getAttribute('data-assistant-presentation')).toBe('inline');
+      expect((field as HTMLInputElement).value).toBe('這週有哪些作業？');
+      expect(screen.getByTestId('send-request').textContent).toBe('1');
+      // The answer is what the panel is for: what was noticed waits for the next open.
+      expect(screen.queryByRole('region', { name: 'nuni 注意到' })).toBeNull();
+      // Today's own composer steps aside while its conversation is shown.
+      expect(composer.closest('[hidden]')).not.toBeNull();
+      expect(screen.queryByRole('button', { name: /接續任務/ })).toBeNull();
     });
 
     it('starts the panel at its top when it is opened to read, and keeps the place otherwise', async () => {
@@ -1452,30 +1473,13 @@ describe('what nuni noticed on this device', () => {
     });
   });
 
-  describe('a field of its own for someone with no conversation to type into', () => {
-    it('gives a guest the field inside the list', async () => {
+  describe('one typing field: the conversation', () => {
+    it('adds no second field for a guest, whose public conversation takes the question', async () => {
       state.uid = null;
       state.context = null;
       render(noticedTree(perception()));
       await openWorkspace();
-      const noticed = screen.getByRole('region', { name: 'nuni 注意到' });
-      const field = screen.getByRole('textbox', { name: '交代或詢問 nuni' });
-      expect(noticed.contains(field)).toBe(true);
-    });
-
-    it('keeps what a guest typed when no campus is chosen and the question cannot be handed on', async () => {
-      state.uid = null;
-      state.context = null;
-      // 「不限校園」: the workspace takes no question without a campus to ask about.
-      state.schoolId = null;
-      render(noticedTree(perception()));
-      await openWorkspace();
-      const field = screen.getByRole('textbox', { name: '交代或詢問 nuni' }) as HTMLInputElement;
-      fireEvent.change(field, { target: { value: '圖書館幾點開' } });
-      fireEvent.submit(field.closest('form')!);
-      expect(field.value).toBe('圖書館幾點開');
-      expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
-      expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe('');
+      expect(screen.queryByRole('textbox', { name: '交代或詢問 nuni' })).toBeNull();
     });
 
     it('adds no second field for someone signed in, who types into the conversation', async () => {

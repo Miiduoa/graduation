@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { NuniError, parseNuniPrincipal } from '@campus/shared/src/nuni';
-import { platformDestination } from '../accountDestination';
+import { campusLoginDestination } from '../accountDestination';
 import { validAccountConsentReceipt } from '../accountConsent';
 import { readJsonAccountConsent } from '../server/accountConsent';
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
@@ -118,7 +118,7 @@ function pendingLogin(request: NextRequest, state: unknown, now: number): Pendin
       typeof value.issuedAt !== 'number' || !Number.isSafeInteger(value.issuedAt) || value.issuedAt > now ||
       typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt) ||
       value.expiresAt <= now || value.expiresAt - value.issuedAt !== CAMPUS_LOGIN_HANDOFF_TTL_MS ||
-      typeof value.returnUrl !== 'string' || value.returnUrl !== platformDestination(value.returnUrl))
+      typeof value.returnUrl !== 'string' || value.returnUrl !== campusLoginDestination(value.returnUrl))
     throw new NuniError(409, 'CAMPUS_LOGIN_EXPIRED');
   return { ...value, lms: lmsStatus(value.lms) } as PendingLogin;
 }
@@ -212,7 +212,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
             !ACCOUNT.test(result.platformAccountId))
           throw new NuniError(502, 'INVALID_RESPONSE');
         const lms = lmsStatus(result.lms);
-        const returnUrl = platformDestination(value.returnUrl as string | undefined);
+        const returnUrl = campusLoginDestination(value.returnUrl as string | undefined);
         if (existing) {
           if (result.session.sessionHandle !== existing.sessionHandle || result.created !== false ||
               await deps.validateSession(existing, signal) !== result.platformAccountId)

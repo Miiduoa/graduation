@@ -312,10 +312,12 @@ test('platform service discovery reaches the real calendar and course workspace 
   fireEvent.press(screen.getByRole('button', { name: '問題範例' }));
   fireEvent.press(await screen.findByRole('button', { name: '填入問題：下一堂課在哪裡' }));
   expect(screen.getByLabelText('想交給 nuni 的事').props.value).toBe('下一堂課在哪裡');
-  fireEvent.press(screen.getByRole('button', { name: '帶著問題開啟 nuni' }));
+  fireEvent.press(screen.getByRole('button', { name: '送出問題' }));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   const input = await screen.findByLabelText('詢問校園助理');
-  expect(input.props.value).toBe('下一堂課在哪裡');
+  // The landing's「送出問題」asks the question once on arrival, then clears the field.
+  await waitFor(() => expect(screen.getByLabelText('詢問校園助理').props.value).toBe(''));
+  expect(screen.getAllByText('下一堂課在哪裡').length).toBeGreaterThan(0);
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
   const assistantKey = navigation.getCurrentRoute()?.key;
   fireEvent.changeText(input, '開啟所有服務');

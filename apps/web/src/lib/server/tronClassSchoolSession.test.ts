@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createMemoryGroupStore } from './memoryGroupStore';
 import { cardIdentity } from './studentCard';
-import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS } from './tronClassSchoolSession';
+import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS, type CourseMatcher } from './tronClassSchoolSession';
 import type { TronClassBoundSession } from './tronClassBinding';
 import type { TronClassSchoolIdentity } from './tronClassSchoolIdentity';
 import type { TronClassActor } from './tronClassIntegrationAuth';
@@ -123,6 +123,19 @@ describe('TronClass verified school session', () => {
     const claims = test.mint.mock.calls[0][1];
     expect(cardIdentity({ ...claims, uid: UID, firebase: { sign_in_provider: 'custom' }, auth_time: NOW / 1000 }, 'pu', NOW).studentId)
       .toBe('410000001');
+  });
+
+  it('fills department, grade and class from the verified profile and keeps self-entered values it lacks', async () => {
+    const test = setup();
+    test.store.docs.set(`users/${UID}`, { grade: '自填年級', className: '自填班級', schoolId: 'pu' });
+    test.verifyIdentity.mockResolvedValue({ ...test.identity,
+      affiliation: { department: '資訊管理學系', grade: null, className: '資管三A', program: null } });
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({
+      department: '資訊管理學系', grade: '自填年級', className: '資管三A',
+    });
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)).toMatchObject({ department: '資訊管理學系' });
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)).not.toHaveProperty('className');
   });
 
   it('refreshes the same grant without moving the platform account or creating another school user', async () => {
@@ -593,6 +606,47 @@ describe('TronClass verified school session', () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'TRONCLASS_AUTH_UNAVAILABLE' });
     expect(test.store.docs.size).toBe(1);
+  });
+
+  it('matches TronClass courses after the response with the verified session, and never blocks sign-in on it', async () => {
+    const test = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    const matchCourses = vi.fn<CourseMatcher>(async () => { throw new Error('cookie=server-only-cookie'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    Object.assign(test.dependencies, { matchCourses, afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(matchCourses).not.toHaveBeenCalled();
+    expect(scheduled).toHaveLength(1);
+    await scheduled[0]();
+    expect(matchCourses).toHaveBeenCalledWith({
+      bound: test.bound, uid: UID, grantId: expect.any(String), issuanceId: expect.any(String), signal: expect.any(AbortSignal),
+    });
+    // The background sync carries the exact grant this sign-in issued, so a later
+    // reconnect or revoke makes it stale instead of letting it write.
+    const { grantId, issuanceId } = matchCourses.mock.calls[0][0];
+    expect(test.store.docs.get(`_tronClassSchoolGrants/${grantId}`)).toMatchObject({ uid: UID, issuanceId, state: 'active' });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('server-only-cookie');
+  });
+
+  it('matches courses with the rotated cookie jar the school exchange just verified', async () => {
+    const test = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    const matchCourses = vi.fn<CourseMatcher>(async () => {});
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies: { session: 'rotated-cookie' } });
+    Object.assign(test.dependencies, { matchCourses, afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
+    expect((await test.request()).status).toBe(200);
+    await scheduled[0]();
+    expect(matchCourses.mock.calls[0][0]).toMatchObject({ bound: { userId: 44, cookies: { session: 'rotated-cookie' } } });
+  });
+
+  it('does not match courses when sign-in is refused', async () => {
+    const test = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, role: 'unknown', studentId: null });
+    Object.assign(test.dependencies, { matchCourses: vi.fn(), afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
+    expect((await test.request()).status).toBe(403);
+    expect(scheduled).toHaveLength(0);
   });
 
   it('does not call the school when integration is disabled', async () => {

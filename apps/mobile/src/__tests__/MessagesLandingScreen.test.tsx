@@ -94,7 +94,14 @@ test('沒有 MeHome 返回路徑時不顯示返回', () => {
 
 test('交流首頁提供發表、訊息、分頁與社團／朋友入口，不顯示說明文字', () => {
   const navigate = jest.fn();
-  const view = render(<MessagesLandingScreen navigation={{ navigate }} />);
+  const view = render(
+    <MessagesLandingScreen
+      navigation={{
+        navigate,
+        getState: () => ({ routeNames: ['ConnectHome', 'Inbox', 'Dms'] }),
+      }}
+    />,
+  );
   expect(view.getByText('feed:campus')).toBeTruthy();
   expect(view.getByLabelText('訊息，2 則未讀')).toBeTruthy();
   fireEvent.press(view.getByRole('tab', { name: '跨校' }));
@@ -106,6 +113,8 @@ test('交流首頁提供發表、訊息、分頁與社團／朋友入口，不�
   expect(view.getByTestId('community-clubs')).toBeTruthy();
   expect(view.getByTestId('community-friends')).toBeTruthy();
   expect(view.queryByText('動態 · 看板 · 即時 · 學伴')).toBeNull();
+  fireEvent.press(view.getByTestId('community-messages'));
+  expect(navigate).toHaveBeenCalledWith('Dms', undefined);
 });
 
 test('收件匣只在前一分頁停在我的首頁時顯示跨分頁返回', () => {

@@ -546,16 +546,221 @@ it('does not weaken the original student proof contract when the person option i
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it('refuses person proof through a substituted origin or a native-login CAS fallback', async () => {
+it('refuses person proof through a substituted origin', async () => {
   const fetchMock = vi.fn(async () => jsonResponse(400, { error: 'native login disabled' }));
   await expect(createPuCampusGateway({ fetch: fetchMock, lmsOrigin: 'https://other.example' }).loginTronClass('changyi', SECRET, {
     route: 'teacher', requireCampusIdentityEvidence: true,
   })).rejects.toMatchObject({ kind: 'unverified' });
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('does not treat a native-login 400 as campus identity when CAS cannot continue', async () => {
+  const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(400, { error: 'native login disabled' }));
   await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, {
-    route: 'teacher', requireCampusIdentityEvidence: true,
-  })).rejects.toMatchObject({ kind: 'unverified' });
+    route: 'teacher', requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000,
+  })).rejects.toMatchObject({ kind: 'unavailable', code: 'HTTP_400' });
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/login'))).toBe(true);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/login?next='))).toBe(true);
+});
+
+function tronClassCasAfterNative400(
+  account: string,
+  profile: Record<string, unknown>,
+  sessionCookie = 'session=tc-cas; Path=/',
+) {
+  return async (url: string, init?: RequestInit) => {
+    const href = String(url);
+    const method = String(init?.method || 'GET').toUpperCase();
+    if (href.endsWith('/api/login') && method === 'POST') {
+      expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+      expect(String(init?.body || '')).toBe(JSON.stringify({ user_name: account, password: SECRET }));
+      return jsonResponse(400, { error: 'native login disabled' });
+    }
+    if (href.startsWith('https://tronclass.pu.edu.tw/login')) {
+      return new Response('', {
+        status: 302,
+        headers: {
+          Location:
+            'https://identity.pu.edu.tw/auth/realms/pu/protocol/cas/login?service=https://tronclass.pu.edu.tw/login',
+          'set-cookie': 'route=lms-node; Path=/',
+        },
+      });
+    }
+    if (href.startsWith('https://identity.pu.edu.tw/auth/realms/pu/protocol/cas/login')) {
+      return htmlResponse(200, TRONCLASS_CAS_LOGIN_HTML, { 'set-cookie': 'route=identity-node; Path=/' });
+    }
+    if (href.includes('/login-actions/authenticate') && method === 'POST') {
+      expect(String(init?.body || '')).toContain(`username=${encodeURIComponent(account)}`);
+      expect(String(init?.body || '')).toContain(`password=${encodeURIComponent(SECRET)}`);
+      return new Response('', {
+        status: 302,
+        headers: {
+          Location: 'https://tronclass.pu.edu.tw/user/index?ticket=ST-fixture',
+          'set-cookie': 'KEYCLOAK_IDENTITY=kc; Path=/',
+        },
+      });
+    }
+    if (href.startsWith('https://tronclass.pu.edu.tw/user/index')) {
+      return htmlResponse(200, '<html><body><input id="userId" value="57"></body></html>', {
+        'set-cookie': sessionCookie,
+      });
+    }
+    if (href.endsWith('/api/profile')) {
+      if (!profile.id) return jsonResponse(401, { message: '' });
+      expect(new Headers(init?.headers).get('Cookie')).not.toContain('KEYCLOAK');
+      return jsonResponse(200, profile, { 'set-cookie': sessionCookie });
+    }
+    throw new Error(`unexpected ${method} ${href}`);
+  };
+}
+
+it('completes campus identity through CAS and /api/profile after native /api/login 400', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', {
+    id: 44, name: '王老師', login_name: 'changyi', role: 'teacher',
+  }));
+  const gateway = createPuCampusGateway({ fetch: fetchMock });
+  await expect(gateway.loginTronClass('changyi', SECRET, {
+    route: 'teacher', requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000,
+  })).resolves.toMatchObject({
+    userId: 44, userName: '王老師', role: '',
+    cookies: { session: 'tc-cas' },
+    identityEvidence: {
+      schoolId: 'pu', source: 'authenticated-profile', issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+    },
+  });
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/login'))).toBe(true);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('identity.pu.edu.tw'))).toBe(true);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/profile'))).toBe(true);
+});
+
+it('does not accept a CAS HTML session as campus identity without /api/profile', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', {}));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, {
+    route: 'teacher', requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000,
+  })).rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/profile'))).toBe(true);
+});
+
+const campusIdentity = {
+  route: 'teacher' as const, requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000,
+};
+
+it.each([401, 403])('does not resubmit the campus password to CAS after native login %s', async (status) => {
+  const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(status, { error: 'rejected' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('identity.pu.edu.tw'))).toBe(false);
+});
+
+it('does not resubmit the campus password to CAS after native login 429', async () => {
+  const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(429, { error: 'limited' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unavailable', code: 'HTTP_429' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/login?next='))).toBe(false);
+});
+
+it.each([
+  'session=tc-cas; Max-Age=0; Path=/',
+  'session=tc-cas; Path=/user',
+  'session=tc-cas; Domain=other.example; Path=/',
+])('rejects a CAS LMS session that is expired or out of profile scope (%s)', async (setCookie) => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', {
+    id: 44, login_name: 'changyi',
+  }, setCookie));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+});
+
+it('rejects duplicate CAS LMS session cookies instead of choosing one', async () => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const href = String(url);
+    const page = await tronClassCasAfterNative400('changyi', { id: 44, login_name: 'changyi' })(url, init);
+    if (href.startsWith('https://tronclass.pu.edu.tw/user/index')) {
+      const response = htmlResponse(200, '<html><body><input id="userId" value="57"></body></html>');
+      response.headers.append('set-cookie', 'session=one; Path=/');
+      response.headers.append('set-cookie', 'session=two; Path=/api');
+      return response;
+    }
+    return page;
+  });
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+});
+
+it('rejects a CAS profile whose login name does not match the campus account', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', { id: 44, login_name: 'other-account' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/profile'))).toBe(true);
+});
+
+it('does not treat identity-station cookies as the LMS campus session', async () => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const href = String(url);
+    const method = String(init?.method || 'GET').toUpperCase();
+    if (href.includes('/login-actions/authenticate') && method === 'POST') {
+      return new Response('', {
+        status: 302,
+        headers: {
+          Location: 'https://tronclass.pu.edu.tw/user/index?ticket=ST-fixture',
+          'set-cookie': 'session=identity-session; Path=/',
+        },
+      });
+    }
+    if (href.endsWith('/api/profile')) {
+      const cookie = new Headers(init?.headers).get('Cookie') ?? '';
+      expect(cookie).toContain('session=tc-cas');
+      expect(cookie).not.toContain('identity-session');
+      return jsonResponse(200, { id: 44, login_name: 'changyi' }, { 'set-cookie': 'session=tc-cas; Path=/' });
+    }
+    return tronClassCasAfterNative400('changyi', { id: 44, login_name: 'changyi' })(url, init);
+  });
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .resolves.toMatchObject({ cookies: { session: 'tc-cas' }, identityEvidence: { subject: '44' } });
+});
+
+it('settles the campus CAS profile hop deadline even when transport ignores abort', async () => {
+  vi.useFakeTimers();
+  let release: (() => void) | undefined;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/api/profile')) {
+      await new Promise<void>(resolve => { release = resolve; });
+      return jsonResponse(200, { id: 44, login_name: 'changyi' }, { 'set-cookie': 'session=tc-cas; Path=/' });
+    }
+    return tronClassCasAfterNative400('changyi', { id: 44, login_name: 'changyi' })(url, init);
+  });
+  const checked = expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, {
+    route: 'teacher', requireCampusIdentityEvidence: true, timeoutMs: 1000, hopTimeoutMs: 50,
+  })).rejects.toMatchObject({ kind: 'timeout', route: 'teacher', stage: 'verify', code: 'DEADLINE' });
+  await vi.advanceTimersByTimeAsync(50);
+  await checked;
+  release?.();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/profile'))).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('cancels a campus CAS profile body that ignores abort', async () => {
+  const controller = new AbortController();
+  let finish!: (value: string) => void;
+  const profile = jsonResponse(200, {});
+  const read = vi.spyOn(profile, 'text').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/api/profile')) return profile;
+    return tronClassCasAfterNative400('changyi', { id: 44, login_name: 'changyi' })(url, init);
+  });
+  const pending = createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, {
+    ...campusIdentity, signal: controller.signal,
+  });
+  const rejected = expect(pending).rejects.toMatchObject({ code: 'CANCELLED', stage: 'verify' });
+  await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+  controller.abort();
+  await rejected;
+  finish(JSON.stringify({ id: 44, login_name: 'changyi' }));
+  await Promise.resolve();
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/profile'))).toBe(true);
 });
 
 it.each([

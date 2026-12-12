@@ -7,7 +7,8 @@ import { AccountConsent } from '@/components/legal/AccountConsent';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { campusLoginDestination } from '@/lib/accountDestination';
+import { loginHref } from '@/lib/navigation';
 import { POLICY_VERSION } from '@/lib/legal';
 import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
   BrowserCoordinationFailure, readAccountLoginBrowserFlow as readBrowserFlow } from '@/lib/accountLoginCoordination';
@@ -38,6 +39,7 @@ const messages: Record<string, string> = {
   CAMPUS_LOGIN_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
   CAMPUS_LOGIN_DISABLED: '靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。',
   CAMPUS_LOGIN_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+  SERVICE_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
   CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
   CAMPUS_LOGIN_EXPIRED: '這次登入流程已過期，請重新確認帳號後再開始。',
   CAMPUS_LOGIN_INPUT_INVALID: '請確認校園帳號與密碼已正確填寫，並重新勾選同意。',
@@ -69,7 +71,25 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-async function readReply(response: Response): Promise<Record<string, unknown>> {
+function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolean {
+  switch (phase) {
+    case 'complete':
+      // complete already consumed the one-time handoff; a 5xx or generic
+      // unavailable code cannot prove the session was unused.
+      return false;
+    case 'start':
+      return code === 'CAMPUS_LOGIN_UNAVAILABLE' || code === 'CAMPUS_IDENTITY_UNVERIFIED';
+    default: {
+      const exhausted: never = phase;
+      return exhausted;
+    }
+  }
+}
+
+async function readReply(
+  response: Response,
+  phase: 'start' | 'complete',
+): Promise<Record<string, unknown>> {
   if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
     throw new CampusEntryFailure();
   }
@@ -79,17 +99,18 @@ async function readReply(response: Response): Promise<Record<string, unknown>> {
     const known = Object.hasOwn(messages, code);
     throw new CampusEntryFailure(
       known ? messages[code] : UNKNOWN_OUTCOME,
-      !known ||
-        response.status >= 500 ||
-        [
-          'SESSION_CHANGED',
-          'SIGN_IN_REQUIRED',
-          'CAMPUS_LOGIN_EXPIRED',
-          'ORIGIN_REJECTED',
-          'CAMPUS_LOGIN_REAUTH_REQUIRED',
-          'CAMPUS_LOGIN_CANCELLED',
-          'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
-        ].includes(code),
+      !retryableSchoolLogin(phase, code) &&
+        (!known ||
+          response.status >= 500 ||
+          [
+            'SESSION_CHANGED',
+            'SIGN_IN_REQUIRED',
+            'CAMPUS_LOGIN_EXPIRED',
+            'ORIGIN_REJECTED',
+            'CAMPUS_LOGIN_REAUTH_REQUIRED',
+            'CAMPUS_LOGIN_CANCELLED',
+            'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
+          ].includes(code)),
       code,
     );
   }
@@ -101,7 +122,7 @@ function successfulOutcome(
 ): Extract<Outcome, { status: 'success' }> {
   if (
     typeof value.returnUrl !== 'string' ||
-    platformDestination(value.returnUrl) !== value.returnUrl
+    campusLoginDestination(value.returnUrl) !== value.returnUrl
   ) {
     throw new CampusEntryFailure();
   }
@@ -302,7 +323,7 @@ function CampusAccountForm({
           } finally {
             body = '';
           }
-          const start = await readReply(await request);
+          const start = await readReply(await request, 'start');
           if (!current()) return;
           let success: Extract<Outcome, { status: 'success' }>;
           if (linking) {
@@ -322,6 +343,7 @@ function CampusAccountForm({
                 ...options,
                 body: JSON.stringify({ state: start.state }),
               }),
+              'complete',
             );
             if (!current()) return;
             success = successfulOutcome(completed);
@@ -373,7 +395,7 @@ function CampusAccountForm({
           )}
           {outcome?.status === 'conflict' ? (
             <div className={entryStyles.actions}>
-              <Link href={`/auth/account?${new URLSearchParams({ returnUrl })}`} className="btn primary">
+              <Link href={loginHref(returnUrl)} className="btn primary">
                 返回登入
               </Link>
               <Link href="/support" className="btn">聯絡支援</Link>
@@ -474,12 +496,12 @@ export function CampusAccountEntry({
   linkExistingOnly?: boolean;
 }) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
-  const destination = platformDestination(returnUrl);
+  const destination = campusLoginDestination(returnUrl);
   const available =
     capability.available === true &&
     capability.schoolId === 'pu' &&
     capability.provider === 'tronclass';
-  const otherLogin = `/auth/account?${new URLSearchParams({ returnUrl: destination })}`;
+  const otherLogin = loginHref(destination);
   return (
     <section className={`${styles.stateCard} ${entryStyles.card}`} aria-label="靜宜校園帳號">
       {!available ? (

@@ -72,6 +72,38 @@ export function canonical(v: unknown): string {
 }
 export const hash = (v: unknown) => createHash('sha256').update(canonical(v)).digest('hex');
 export const bytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v), 'utf8');
+const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u;
+/** A conservative provider-token estimate. Budgets are counted by the provider in
+ * tokens; counting UTF-8 bytes charged each Chinese character about three times. */
+export function estimateTokens(v: unknown): number {
+  const s = typeof v === 'string' ? v : JSON.stringify(v) ?? '';
+  let wide = 0, other = 0;
+  for (const c of s) {
+    if (WIDE.test(c)) wide++;
+    else other++;
+  }
+  return Math.ceil(wide * 1.1 + other / 3);
+}
+const envNumber = (name: string, fallback: number, min: number, max: number) => {
+  const raw = Number(process.env[name]);
+  return Number.isFinite(raw) && raw >= min && raw <= max ? Math.floor(raw) : fallback;
+};
+/** Provider and budgets. Defaults keep the previous provider limits; an operator can
+ * raise them to match the provider plan without a code change. */
+export function assistantModelConfig() {
+  const effort = process.env.CAMPUS_ASSISTANT_V2_REASONING_EFFORT;
+  const model = process.env.CAMPUS_ASSISTANT_V2_MODEL?.trim();
+  return {
+    model: model && /^[\w./:-]{1,80}$/.test(model) ? model : 'openai/gpt-oss-120b',
+    reasoningEffort: effort === 'medium' || effort === 'high' ? effort : ('low' as const),
+    requestTokens: envNumber('CAMPUS_ASSISTANT_V2_REQUEST_TOKENS', 7000, 2000, 120000),
+    minuteTokens: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_TOKENS', 7000, 2000, 1000000),
+    minuteRequests: envNumber('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', 24, 1, 1000),
+    dailyRequests: envNumber('CAMPUS_ASSISTANT_V2_DAILY_REQUESTS', 800, 1, 1000000),
+    dailyTokens: envNumber('CAMPUS_ASSISTANT_V2_DAILY_TOKENS', 160000, 10000, 100000000),
+    toolRoundTokens: envNumber('CAMPUS_ASSISTANT_V2_TOOL_ROUND_TOKENS', 512, 256, 4096),
+  };
+}
 export function clip(s: string, max: number): string {
   let out = '';
   for (const c of s) {
@@ -91,7 +123,8 @@ export function history(raw: unknown): History {
     if (!['user', 'assistant'].includes(String(v.role))) return fail();
     return { role: v.role as 'user' | 'assistant', content: text(v.content, 4000) };
   });
-  let remaining = 400;
+  // About 400 Chinese characters of recent conversation, so a follow-up keeps its context.
+  let remaining = 1200;
   return h
     .reverse()
     .flatMap((v) => {

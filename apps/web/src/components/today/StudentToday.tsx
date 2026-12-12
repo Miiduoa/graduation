@@ -39,7 +39,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './StudentToday.module.css';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
-import { TodayWelcome } from './TodayWelcome';
+import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
 import { CampusPersonalizationSection } from './CampusPersonalizationSection';
 import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
@@ -166,6 +166,7 @@ export function StudentToday(props: Props) {
           (props.timetableStatus === 'ready' && focus.kind !== 'class' && !props.nextDay))));
   const showPlanner =
     !props.unsigned || !['empty', 'unsigned-scope'].includes(props.timetableStatus);
+  const guestFirstUse = showWelcome && !showPlanner;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const setupAction = useRef<HTMLElement>(null);
   const chosenCampus = useRef<string | null>(null);
@@ -343,6 +344,9 @@ export function StudentToday(props: Props) {
         </div>
       )}
       {/* Setup keeps public services next to its actions, in reading and Tab order. */}
+      {showWelcome && !guestFirstUse ? (
+        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
+      ) : null}
       {props.agent && (
         <div className={styles.assistance} data-testid="today-assistance">
           {props.agent}
@@ -391,6 +395,9 @@ export function StudentToday(props: Props) {
         </p>
       ) : null}
       {props.workspaces ? <div className={styles.workspaces}>{props.workspaces}</div> : null}
+      {!props.skeleton && !showWelcome ? (
+        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
+      ) : null}
       {/* Optional home preferences (首頁安排) for a chosen campus come after the day. */}
       {props.personalization}
     </div>

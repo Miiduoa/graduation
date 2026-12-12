@@ -269,6 +269,22 @@ describe('TronClass exam reader', () => {
       expect(source.fetchCoursePage).not.toHaveBeenCalled();
     });
 
+    const me = { id: binding.userId, name: '測試同學' };
+    it.each([
+      ['an instructor id in the instructors alias', { role: 'student', instructors: [me], teachers: [] }],
+      ['an instructor id in the teachers alias', { role: 'student', instructors: [], teachers: [me] }],
+      ['an instructor id in 31st place', { teachers: Array.from({ length: 30 }, (_, index) => ({ id: 900 + index })).concat(me) }],
+      ['an instructor list too long to rule the user out', { teachers: Array.from({ length: 201 }, (_, index) => ({ id: 900 + index })) }],
+    ])('withholds attempts and scores for %s even when the course HTML says student', async (_name, fields) => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchCourses).mockImplementation(async (_cookie, opts) =>
+        opts.status === 'ongoing' ? [{ ...course, ...fields }] : []);
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.exams.map((exam) => exam.id)).toEqual([401, 402]);
+      for (const exam of result.exams) expect(exam).toMatchObject(withheld);
+      expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['a non-student page', studentPage.replace('True', 'False')],
       ['another course\'s page', studentPage.replace('101', '102')],

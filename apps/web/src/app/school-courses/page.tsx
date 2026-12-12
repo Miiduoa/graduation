@@ -145,6 +145,14 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 {workspaceEntry}
               </div>
             </section>
+          ) : needsLogin && !options.loading && !options.studentId && integrated ? (
+            // 已用 TronClass 登入的學校身分沒有學號登入的 WOW Class 連線；同一份課程在玩課雲頁讀得到。
+            <section className={styles.status} role="status">
+              <h2>課程在玩課雲頁查看</h2>
+              <div className={styles.actions}>
+                <Link className="btn primary" href={tronClassWorkspaceHref()}>開啟我的玩課雲課程</Link>
+              </div>
+            </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
             <>
               <SchoolAccountRequired returnUrl={returnUrl} alternative="可從玩課雲查看課程。" />

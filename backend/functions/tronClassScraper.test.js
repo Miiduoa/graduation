@@ -191,6 +191,27 @@ describe('tronClassScraper', () => {
     expect(normalizeTcCourse({ id: 9, name: '角色核對課程', ...patch }, 'ongoing')).toEqual(course);
   });
 
+  test.each([
+    [{ teachers: [], instructors: [{ id: 501 }] }, { teachers: [], instructors: [{ id: 501 }] }],
+    [{ instructors: [{ id: 501 }], teachers: [] }, { teachers: [], instructors: [{ id: 501 }] }],
+    [{ instructors: [{ id: 7 }] }, { teachers: [{ id: 7 }], instructors: [{ id: 7 }] }],
+    [{ teachers: [{ id: 7 }], instructors: null }, { teachers: [{ id: 7 }], instructors: [{ id: 7 }] }],
+    [{}, { teachers: [], instructors: [] }],
+  ])('keeps each instructor alias as its own role evidence: %j', async (patch, expected) => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 9, name: '教師核對課程', ...patch }], paging: { pages: 1 } }) });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject(expected);
+  });
+
+  test.each([
+    { teachers: 'unreadable' },
+    { instructors: { id: 7 } },
+    { teachers: [], instructors: 3 },
+  ])('fails the course read closed on an instructor alias that is not a list: %j', async (patch) => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 9, name: '教師核對課程', ...patch }], paging: { pages: 1 } }) });
+    await expect(tcFetchCourses({ session: 'cookie' })).rejects.toMatchObject({ code: 'TC_COURSES_INVALID' });
+  });
+
   test('treats unauthorized profile responses as expired TronClass sessions', async () => {
     mockHttpsResponse({
       status: 401,
@@ -662,6 +683,16 @@ describe('tronClassScraper', () => {
       { id: 30001, title: '講義', type: 'material' },
     ]);
     expect(https.request.mock.calls[0][0].path).toBe('/api/courses/10001/activities');
+  });
+
+  test('reads course notices from the bulletins endpoint the student page uses', async () => {
+    mockHttpsResponse({
+      body: JSON.stringify({ bulletins: [{ id: 50001, title: '期末報告繳交方式', content: '<p>內容</p>' }] }),
+    });
+    await expect(tcFetchCourseAnnouncementsStrict({ session: 'cookie' }, 10001)).resolves.toEqual([
+      { id: 50001, title: '期末報告繳交方式', content: '<p>內容</p>' },
+    ]);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/courses/10001/bulletins');
   });
 
 

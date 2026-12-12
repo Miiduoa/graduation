@@ -385,6 +385,7 @@ function DiningContent({
       {receiptCard}
       {pendingCard}
       <FieldInput
+        testID="cafeteria-search"
         label="搜尋"
         value={keyword}
         maxLength={100}

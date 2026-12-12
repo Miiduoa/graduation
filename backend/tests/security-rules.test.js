@@ -8114,6 +8114,33 @@ test('same-name courses taught by two teachers stay apart', async () => {
   await assertFails(t1.collection('schools/pu/courseTeachers').get());
   await assertFails(t1.doc('schools/pu/courseTeachers/資料庫｜王老師').set({ teacherUids: ['t1', 'x'] }));
 });
+test('a TronClass course match is course context only and grants no appeal review', async () => {
+  await seedFirestore(async (db) => {
+    await db.doc('schools/pu/members/stu').set({ status: 'active', role: 'student' });
+    await db.doc('schools/pu/members/t1').set({ status: 'active', role: 'teacher' });
+    // The sign-in sync recorded t1 as an instructor, but no admin assigned the offering.
+    await db.doc('schools/pu/tronClassCourses/101').set({ courseId: 101, name: '資料庫', teacherUids: ['t1'], studentUids: ['stu'] });
+    await db.doc('schools/pu/tronClassMembers/t1').set({ uid: 't1', teaching: [101], studying: [] });
+    await db.doc('courseAppeals/wang').set({
+      schoolId: 'pu', studentUid: 'stu', title: '出缺席紀錄', body: '當天有請假單可以補', status: 'pending',
+      teacherNote: '', courseName: '資料庫', courseId: 'c1', offeringId: '資料庫｜王老師',
+    });
+  });
+  const t1 = testEnv.authenticatedContext('t1').firestore();
+  const stu = testEnv.authenticatedContext('stu').firestore();
+  await assertFails(t1.doc('courseAppeals/wang').get());
+  await assertFails(t1.doc('courseAppeals/wang').update({ status: 'approved', teacherNote: '好' }));
+  await assertFails(t1.collection('courseAppeals').where('schoolId', '==', 'pu').where('offeringId', '==', '資料庫｜王老師').get());
+  // Only the server writes course matches, and nobody reads them from the client.
+  for (const db of [t1, stu]) {
+    await assertFails(db.doc('schools/pu/tronClassCourses/101').get());
+    await assertFails(db.collection('schools/pu/tronClassCourses').where('teacherUids', 'array-contains', 't1').get());
+    await assertFails(db.doc('schools/pu/tronClassMembers/t1').get());
+  }
+  await assertFails(t1.doc('schools/pu/tronClassCourses/101').set({ teacherUids: ['t1'] }, { merge: true }));
+  await assertFails(t1.doc('schools/pu/tronClassMembers/t1').set({ teaching: [101] }));
+  await assertFails(t1.doc('schools/pu/courseTeachers/資料庫｜王老師').set({ teacherUids: ['t1'] }));
+});
 test('a declined sender has to wait seven days before sending again', async () => {
   const { serverTimestamp } = require('firebase/firestore');
   await seedFirestore(async (db) => {
