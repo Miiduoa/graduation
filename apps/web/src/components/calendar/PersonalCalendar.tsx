@@ -80,6 +80,7 @@ import {
 } from '@/lib/todayCourseWork';
 import styles from '@/components/imports/PersonalImport.module.css';
 import workspaceStyles from './PersonalCalendar.module.css';
+import { NEW_TAB_LABEL } from '@/components/ExternalMark';
 
 function CalendarDateField({
   label,
@@ -1524,7 +1525,7 @@ function PersonalCalendarWorkspace({
                     ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
                 {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
-                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
+                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}${NEW_TAB_LABEL}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
                   {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
                 </Link>}
               </li>

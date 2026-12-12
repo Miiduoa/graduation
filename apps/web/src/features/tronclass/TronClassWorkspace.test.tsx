@@ -258,7 +258,7 @@ describe('TronClass account isolation and course reads', () => {
     await screen.findByRole('heading', { name: homework.title });
     view.unmount();
     render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
-    await screen.findByRole('link', { name: `查看原作業：${homework.title}` });
+    await screen.findByRole('link', { name: `查看原作業：${homework.title}（另開分頁）` });
     expect(calls('status')).toHaveLength(2);
     expect(calls('sync')).toHaveLength(1);
     expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
@@ -268,7 +268,7 @@ describe('TronClass account isolation and course reads', () => {
   it('returns from Today to the workspace without dropping the verified overview or rereading all coursework', async () => {
     const view = render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
     fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-    await screen.findByRole('link', { name: `查看原作業：${homework.title}` });
+    await screen.findByRole('link', { name: `查看原作業：${homework.title}（另開分頁）` });
     view.unmount();
     render(<TronClassWorkspace />);
     await screen.findByRole('heading', { name: homework.title });
@@ -323,7 +323,7 @@ describe('TronClass account isolation and course reads', () => {
     view.unmount();
     render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
     await screen.findByText('另有 1 份已繳交，未列入待辦。');
-    expect(screen.queryByRole('link', { name: `查看原作業：${homework.title}` })).toBeNull();
+    expect(screen.queryByRole('link', { name: `查看原作業：${homework.title}（另開分頁）` })).toBeNull();
   });
 
   it('retires a remembered overview and its editor when the current complete directory removes a course', async () => {

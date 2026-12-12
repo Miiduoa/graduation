@@ -31,8 +31,8 @@ it('starts collapsed and shows each floor source with the plan source as a fallb
   expect(screen.queryByRole('textbox', { name: '樓層名稱' })).toBeNull();
   openManager();
   expect(details?.open).toBe(true);
-  expect(floor('1F').getByRole('link', { name: '建築圖面總覽 ↗' }).getAttribute('href')).toBe('https://example.edu/building');
-  expect(floor('2F').getByRole('link', { name: '二樓平面圖 ↗' }).getAttribute('href')).toBe('https://example.edu/floor-two');
+  expect(floor('1F').getByRole('link', { name: '建築圖面總覽（另開分頁）' }).getAttribute('href')).toBe('https://example.edu/building');
+  expect(floor('2F').getByRole('link', { name: '二樓平面圖（另開分頁）' }).getAttribute('href')).toBe('https://example.edu/floor-two');
   expect(floor('1F').getByText('樓底 0 公尺 · 樓高 3.4 公尺')).toBeTruthy();
 });
 

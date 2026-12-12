@@ -45,6 +45,7 @@ import styles from './dormitory.module.css';
 import { DormWorkflow } from '@/components/dorm/DormWorkflow';
 import { subscribeDormCloud } from './cloud';
 import { emptyDormCloud, dormCloudDate, dormParcelReturnNotice, DORM_CLOUD_REPAIR_LABELS, DORM_PACKAGES_EMPTY } from '@campus/shared/src/dormitoryCloud';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type View = 'overview' | 'guide' | 'repairs' | 'parcels' | 'dates' | 'checklist' | 'laundry';
 type StorageState =
@@ -106,10 +107,10 @@ function RepairHandoff({ schoolId, category, location, followUp = false }: {
       <div className={styles.actions}>
         {trackingUrl !== route.url && (
           <a className={styles.external} href={route.url} target={route.url.startsWith('tel:') ? undefined : '_blank'}
-            rel="noopener noreferrer">{route.label}</a>
+            rel="noopener noreferrer">{route.label}<ExternalMark glyph={false} newTab={!route.url.startsWith('tel:')} /></a>
         )}
         {trackingUrl && <a className={styles.external} href={trackingUrl} target="_blank" rel="noopener noreferrer">
-          {route.trackingLabel ?? DORM_REPAIR_COPY.officialTrackingFallback}
+          {route.trackingLabel ?? DORM_REPAIR_COPY.officialTrackingFallback}<ExternalMark glyph={false} />
         </a>}
       </div>
     </div>
@@ -529,7 +530,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                 {official ? (
                   <>
                     <p>抽籤、床位、繳費、退宿與正式報修，請從校方指定管道確認。</p>
-                    <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label} ↗</a>
+                    <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label}<ExternalMark /></a>
                     <p className={styles.source}>來源：{official.sourceLabel}</p>
                   </>
                 ) : <p>目前尚未核實這所學校的住宿專屬入口，請使用學校官方網站或詢問住宿服務單位。</p>}
@@ -544,7 +545,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             <section className={styles.panel}>
               <div className={styles.sectionTitle}>
                 <div><p className={styles.eyebrow}>校方公開資訊</p><h3>{schoolName}住宿指南</h3></div>
-                {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">前往住宿服務單位 ↗</a>}
+                {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">前往住宿服務單位<ExternalMark /></a>}
               </div>
               <p className={styles.muted}>房型、規則及收費為公開參考資訊，並非即時床位、個人申請或繳費查詢。請以校方當學期公告及正式系統為準。</p>
               {guide ? (
@@ -569,13 +570,13 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                       </article>
                     ))}
                   </div>
-                  <p className={styles.source}>資料核對：{guide.checkedAt}。以上費用不含另計冷氣電費，亦不代表有空床或可直接申請。<a href={guide.feeSource} target="_blank" rel="noopener noreferrer">校方房型與收費表 ↗</a></p>
+                  <p className={styles.source}>資料核對：{guide.checkedAt}。以上費用不含另計冷氣電費，亦不代表有空床或可直接申請。<a href={guide.feeSource} target="_blank" rel="noopener noreferrer">校方房型與收費表<ExternalMark /></a></p>
                 </>
               ) : (
                 <div className={styles.empty}>
                   <h4>這所學校尚無可核實的房型與費用清單</h4>
                   <p>不會借用其他學校的資訊；你仍可使用設備、重要日期與入住清單等個人工具。</p>
-                  {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label} ↗</a>}
+                  {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label}<ExternalMark /></a>}
                 </div>
               )}
             </section>
@@ -722,7 +723,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             </div>
             <p className={styles.muted}>自行記下要領的包裹或掛號郵件。此處沒有接入學校收發室、物流追蹤或自動取件通知；請勿儲存取件驗證碼。</p>
             <p className={styles.muted}>官方包裹查詢未串接。請先到校方住宿網站確認查件方式或聯絡收發室，再記下待領事項。</p>
-            {official ? <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">到校方確認包裹查詢方式 ↗</a>
+            {official ? <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">到校方確認包裹查詢方式<ExternalMark /></a>
               : <p className={styles.muted}>目前沒有這所學校的住宿入口，請從學校官網尋找住宿單位。</p>}
             {!parcelEditorOpen && <div className={styles.shortcutBar} aria-label="快速記錄包裹">
               <span>快速開始</span>
@@ -900,7 +901,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             </section>
             <section className={styles.panel}>
               <h3>使用提醒</h3><p>實際機台運作、開放時段、費用與故障處理，以宿舍現場與承包廠商公告為準。</p>
-              {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">查看校方住宿資訊 ↗</a>}
+              {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">查看校方住宿資訊<ExternalMark /></a>}
             </section>
           </div>
         )}

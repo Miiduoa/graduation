@@ -21,6 +21,7 @@ import {
   STUDENT_CARD_TTL_MS,
 } from '@campus/shared/src/studentCard';
 import styles from './studentCard.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Profile = {
   displayName: string;
@@ -68,16 +69,16 @@ function OfficialService({ schoolId }: { schoolId: string | null }) {
           開啟校方服務
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none">
             <path d="M6 18 18 6M6 6h12v12" stroke="currentColor" strokeWidth="1.5" />
-          </svg>
+          </svg><ExternalMark glyph={false} />
         </a>
         {ios?.url !== service.url && (
           <a href={ios?.url} target="_blank" rel="noopener noreferrer">
-            iPhone 下載
+            iPhone 下載<ExternalMark glyph={false} />
           </a>
         )}
         {android?.url !== service.url && (
           <a href={android?.url} target="_blank" rel="noopener noreferrer">
-            Android 下載
+            Android 下載<ExternalMark glyph={false} />
           </a>
         )}
       </div>

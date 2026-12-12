@@ -72,7 +72,7 @@ describe('durable public navigation gate', () => {
     fireEvent.click(screen.getByRole('button', { name: '確認並建立路線' }));
     await screen.findByText('路線已建立');
     expect(screen.getByText(/來源記錄日期\s*2026-10-19/).textContent).toMatch(/非即時/);
-    expect(screen.getByRole('link', { name: '終點來源' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '終點來源（另開分頁）' }).getAttribute('href')).toBe(
       place!.sourceUrl,
     );
   });
@@ -379,7 +379,7 @@ describe('durable public navigation gate', () => {
     fireEvent.click(screen.getByRole('button', { name: '查詢原任務' }));
     await screen.findByText(/無法取得經來源確認的回執/);
     expect(screen.queryByText('路線已建立')).toBeNull();
-    expect(screen.queryByRole('link', { name: '在 Google 地圖開啟' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '在 Google 地圖開啟（另開分頁）' })).toBeNull();
     expect(screen.queryByLabelText('起點與終點')).toBeNull();
   });
   it('removes a prior receipt when the status recheck itself fails', async () => {
@@ -400,7 +400,7 @@ describe('durable public navigation gate', () => {
     fireEvent.click(screen.getByRole('button', { name: '查詢原任務' }));
     await screen.findByText(/無法確認先前任務狀態/);
     expect(screen.queryByText('路線已建立')).toBeNull();
-    expect(screen.queryByRole('link', { name: '在 Google 地圖開啟' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '在 Google 地圖開啟（另開分頁）' })).toBeNull();
     expect(screen.queryByLabelText('起點與終點')).toBeNull();
   });
   it('rechecks status after ack and blocks a new task created in another tab', async () => {
@@ -457,7 +457,7 @@ describe('durable public navigation gate', () => {
     fireEvent.click(screen.getByRole('button', { name: '確認並建立路線' }));
     await screen.findByText('路線已建立');
     fireEvent.click(screen.getByRole('button', { name: '查詢原任務' }));
-    expect(screen.queryByRole('link', { name: '在 Google 地圖開啟' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '在 Google 地圖開啟（另開分頁）' })).toBeNull();
     await act(async () => finish({ status: 'completed', operationId: id }));
     await screen.findByText('路線已建立');
   });

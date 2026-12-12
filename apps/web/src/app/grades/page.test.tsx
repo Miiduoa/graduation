@@ -120,7 +120,7 @@ it('preserves zero, text and missing scores with separate school and calculated 
   expect(list.getByText('Pass')).toBeTruthy();
   expect(list.getByText('未提供')).toBeTruthy();
   expect(list.getByText('尚未公布完整評量結果')).toBeTruthy();
-  for (const link of list.getAllByRole('link', { name: '查看校方原始紀錄' })) {
+  for (const link of list.getAllByRole('link', { name: '查看校方原始紀錄（另開分頁）' })) {
     expect(link.getAttribute('href')).toBe('https://ecampus.pu.edu.tw/');
   }
   expect(screen.getByText('60.00')).toBeTruthy();

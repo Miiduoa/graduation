@@ -3,6 +3,7 @@ import { resolveOfficialCourseQueryLink } from '@campus/shared/src/courseCatalog
 import { campusServiceHref } from '@/lib/campusNavigation';
 import { getSchoolLearningEntry } from '@campus/shared/src/schoolLearningPlatforms';
 import styles from './academic.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export function SchoolLearningLinks({ schoolId, schoolName, courseSearch }: {
   schoolId: string;
@@ -24,9 +25,9 @@ export function SchoolLearningLinks({ schoolId, schoolName, courseSearch }: {
       {(entry || courseSearch !== undefined) && (
         <div className={styles.actions}>
           {entry?.links.map(({ label, url }) => (
-            <a key={url} className="btn" href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>
+            <a key={url} className="btn" href={url} target="_blank" rel="noopener noreferrer">{label}<ExternalMark /></a>
           ))}
-          {catalog && <a className="btn" href={catalog.url} target="_blank" rel="noopener noreferrer">{catalog.label} ↗</a>}
+          {catalog && <a className="btn" href={catalog.url} target="_blank" rel="noopener noreferrer">{catalog.label}<ExternalMark /></a>}
           {courseSearch !== undefined && (
             <Link className="btn" href={campusServiceHref('/import?kind=timetable', courseSearch)}>匯入我的課表</Link>
           )}

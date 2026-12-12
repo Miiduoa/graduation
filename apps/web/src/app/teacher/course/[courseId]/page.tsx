@@ -11,6 +11,7 @@ import { parseAssignmentFocusId, teacherSubmissionListHref } from '@/components/
 import { TeacherAssignments } from '@/components/teaching/TeacherAssignments';
 import styles from '../../../home.module.css';
 import local from './teacherCourse.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function TeacherCoursePage(props: {
   params: Promise<{ courseId: string }>;
@@ -92,7 +93,7 @@ export default function TeacherCoursePage(props: {
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {module.resourceLabel || '開啟教材'} ↗
+                        {module.resourceLabel || '開啟教材'}<ExternalMark />
                       </a>
                     ) : (
                       <p className={local.muted}>此單元未附教材連結。</p>

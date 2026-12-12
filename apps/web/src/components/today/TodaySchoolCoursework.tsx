@@ -7,6 +7,7 @@ import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
 import styles from './TodaySchoolCoursework.module.css';
+import { NEW_TAB_LABEL } from '@/components/ExternalMark';
 
 type Props = TronClassCourseworkOptions;
 const workspaceHref = '/tronclass?campus=pu';
@@ -113,7 +114,7 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
     <h3>{title} <span>{items.length}</span></h3>
     {items.length > 0 && <ul className={styles.list}>{visible.map(item => <li key={`${item.courseId}:${item.id}`}>
       <a className={styles.row} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`查看原作業：${item.title}`}>
+        aria-label={`查看原作業：${item.title}${NEW_TAB_LABEL}`}>
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>{item.courseName}</span>
         <span className={styles.meta}>{item.deadline

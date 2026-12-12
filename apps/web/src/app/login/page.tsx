@@ -41,6 +41,7 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -348,7 +349,7 @@ function LoginForm({
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      {label} <span aria-hidden="true">↗</span>
+      {label}<ExternalMark />
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';

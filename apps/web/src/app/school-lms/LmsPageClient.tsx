@@ -34,6 +34,7 @@ import {
 } from './schoolLmsNavigation';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from './schoolLms.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 const VIEW_LABELS: Record<SchoolLmsView, string> = {
   axis: '今天／七天內', homework: '全部作業', announcements: '公告', materials: '教材',
 };
@@ -65,7 +66,7 @@ function HomeworkCard({ item, schoolId, navigation }: {
       <p className={lmsStyles.meta}>{item.courseName} · {item.deadlineLabel || '截止時間未提供'}</p>
       <div className={lmsStyles.actions}>
         <Link href={schoolLmsHref(`/school-lms/homework/${item.courseId}/${item.id}`, `?campus=${schoolId}`, navigation)}>查看說明</Link>
-        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
       </div>
     </li>
   );
@@ -167,7 +168,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 : '正在連線玩課雲。登入後會在背景接上課堂，完成後會自動再讀取。'}</p>
               <div className={styles.actions}>
                 <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲 ↗</a>
+                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>
               </div>
             </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
@@ -182,7 +183,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 {needsLogin && options.studentId ? (
                   <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>}
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲 ↗</a>
+                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>
               </div>
             </section>
           )
@@ -209,7 +210,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                     <li key={`${item.courseId}:${item.area}`}>
                       {item.courseName}的{areaLabel(item.area)}暫時無法讀取
                       {item.status ? `（學校回應 ${item.status}）` : ''}，
-                      <a href={`https://tronclass.pu.edu.tw/course/${item.courseId}/content`} target="_blank" rel="noopener noreferrer">改到玩課雲查看 ↗</a>
+                      <a href={`https://tronclass.pu.edu.tw/course/${item.courseId}/content`} target="_blank" rel="noopener noreferrer">改到玩課雲查看<ExternalMark /></a>
                     </li>
                   ))}
                 </ul>
@@ -287,7 +288,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                         <h3>{item.title}</h3>
                         <p className={lmsStyles.meta}>{item.courseName || '全校'} · {item.content ? item.content.slice(0, 160) : '沒有內文'}</p>
                         <div className={lmsStyles.actions}>
-                          <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+                          <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
                         </div>
                       </li>
                     ))}
@@ -304,14 +305,14 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                           {item.files.map((file) => (
                             <li key={file.name}>
                               {file.allowDownload && file.downloadHref ? (
-                                <a href={file.downloadHref} target="_blank" rel="noopener noreferrer">{file.name}（下載）</a>
+                                <a href={file.downloadHref} target="_blank" rel="noopener noreferrer">{file.name}（下載）<ExternalMark glyph={false} /></a>
                               ) : <span>{file.name}（學校未開放下載，請到玩課雲查看）</span>}
                             </li>
                           ))}
                         </ul>
                       ) : null}
                       <div className={lmsStyles.actions}>
-                        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+                        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
                       </div>
                     </li>
                   ))}

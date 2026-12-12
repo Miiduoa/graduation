@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { BuildingPlan, PlanFloor } from './buildingPlan';
 import { removeBuildingPlanFloor, updateBuildingPlanFloor } from './buildingPlanFloors';
 import styles from './BuildingPlanFloorManager.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props = {
   plan: BuildingPlan;
@@ -165,7 +166,7 @@ export default function BuildingPlanFloorManager({ plan, disabled = false, onCha
                   <p className={styles.measurements}>樓底 {floor.elevation} {unit} · 樓高 {floor.height} {unit}</p>
                 </div>
                 {source && <p className={styles.source}>來源：{source.url
-                  ? <a href={source.url} target="_blank" rel="noreferrer">{source.label} ↗</a>
+                  ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}<ExternalMark /></a>
                   : source.label}</p>}
                 <div className={styles.actions}>
                   <button ref={button => { if (button) editButtons.current.set(floor.id, button); else editButtons.current.delete(floor.id); }} type="button"

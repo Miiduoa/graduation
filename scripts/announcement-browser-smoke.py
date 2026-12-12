@@ -197,7 +197,7 @@ async def main():
             await expect(page.get_by_role('button', name='全部公告', exact=True)).to_have_attribute('aria-pressed', 'true')
             await expect(page.get_by_role('link', name='教師研習報名通知', exact=True)).to_be_visible()
             checks.append('official-only announcements remain reachable and the all-announcements view survives reload')
-            source = page.get_by_role('article').get_by_role('link', name='看原文', exact=True)
+            source = page.get_by_role('article').get_by_role('link', name='看原文（另開分頁）', exact=True)
             await expect(source).to_have_attribute('href', original)
             async with context.expect_page() as opening:
                 await source.click()

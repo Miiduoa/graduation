@@ -44,6 +44,7 @@ import {
 } from '@/features/nuni/CourseChrome';
 import styles from '../../home.module.css';
 import courseStyles from './courseWorkspace.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function workKind(assignment: CourseAssignment) {
   return ['quiz', 'exam'].includes(assignment.type) ? 'quiz' : 'assignment';
@@ -591,7 +592,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                         }}
                       >
                         {module.resourceLabel || described.open.label}
-                        <span aria-hidden="true">↗</span>
+                        <ExternalMark />
                       </a>
                     ) : (
                       <p>這則單元沒有可開啟的連結。</p>

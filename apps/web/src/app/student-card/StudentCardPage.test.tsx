@@ -200,7 +200,7 @@ it('keeps unsupported identity out of a QR and provides the official destination
     '這個帳號目前沒有可核對的校園學號，請使用校方證件。',
   );
   expect(state.qr).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
     'dorac.pu.edu.tw',
   );
 });
@@ -240,7 +240,7 @@ it('leaves school services available to visitors and other roles', async () => {
   expect(screen.getByRole('link', { name: '登入學校帳號' }).getAttribute('href')).toContain(
     'student-card',
   );
-  expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
     'page.line.me',
   );
   expect(state.read).not.toHaveBeenCalled();

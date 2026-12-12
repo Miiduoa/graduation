@@ -150,7 +150,7 @@ it('reads real course records for the selected account and searches locally', as
   expect(screen.getByText('進行中 · 已讀取 1 門課程')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '本課作業與教材' })).toBeNull();
   expect(screen.getByRole('link', { name: 'nuni 課程空間' }).getAttribute('href')).toBe('/classroom');
-  expect(screen.getByRole('link', { name: '前往 資料庫管理 的 WOW Class 課堂' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/100/content');
+  expect(screen.getByRole('link', { name: '前往 資料庫管理 的 WOW Class 課堂（另開分頁）' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/100/content');
   fireEvent.change(screen.getByLabelText('搜尋課程、代碼或老師'), { target: { value: '王老師' } });
   expect(screen.getByText('找到 1 門課程')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('搜尋課程、代碼或老師'), { target: { value: '找不到' } });
@@ -253,10 +253,10 @@ it('clears private courses immediately on account or school changes', async () =
   await screen.findByRole('heading', { name: '資料庫管理' });
   context.schoolId = 'nthu'; view.rerender(<SchoolCoursesPage />);
   expect(screen.queryByRole('heading', { name: '資料庫管理' })).toBeNull();
-  expect(screen.getByRole('link', { name: '清大 eLearn ↗' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
-  expect(screen.getByRole('link', { name: '清大 eeclass ↗' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eLearn（另開分頁）' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eeclass（另開分頁）' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole('link', { name: '前往 WOW Class ↗' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往 WOW Class（另開分頁）' })).toBeNull();
   context.schoolId = 'pu'; context.uid = null; view.rerender(<SchoolCoursesPage />);
   expect(screen.getByText('需要學校帳號')).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
@@ -266,7 +266,7 @@ it('opens the selected catalog and carries that campus into personal timetable i
   context.uid = null;
   context.schoolId = 'tw-nchu';
   const view = render(<SchoolCoursesPage />);
-  expect(screen.getByRole('link', { name: '中興大學課程查詢系統 ↗' }).getAttribute('href')).toBe('https://onepiece.nchu.edu.tw/cofsys/plsql/crseqry_home');
+  expect(screen.getByRole('link', { name: '中興大學課程查詢系統（另開分頁）' }).getAttribute('href')).toBe('https://onepiece.nchu.edu.tw/cofsys/plsql/crseqry_home');
   const href = screen.getByRole('link', { name: '匯入我的課表' }).getAttribute('href');
   const url = new URL(href!, 'https://campus.local');
   expect(url.pathname).toBe('/import');

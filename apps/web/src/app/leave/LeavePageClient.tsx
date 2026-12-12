@@ -29,6 +29,7 @@ import {
 } from '@/lib/leaveRequests';
 import { LeaveFailurePanel, LeaveStatusPanel } from './LeaveStatusPanel';
 import styles from './leave.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const PROVIDENCE_GUIDE = 'https://osasa.pu.edu.tw/p/412-1063-5627.php?Lang=zh-tw';
 const EMPTY_COURSES: PersonalCourse[] = [];
@@ -152,7 +153,7 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
       <SiteShell title="請假" schoolName={school.selectedSchool?.name}>
         <SchoolAccountRequired returnUrl={returnUrl} alternative="可先使用學校正式請假管道辦理。" />
         {school.selectedSchoolId === 'pu' && (
-          <p><a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">靜宜大學學生請假說明 ↗</a></p>
+          <p><a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">靜宜大學學生請假說明<ExternalMark /></a></p>
         )}
       </SiteShell>
     );
@@ -374,7 +375,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
             <span>正式請假</span>
             <strong>需至學校管道完成</strong>
             {schoolId === 'pu'
-              ? <a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">查看靜宜學生請假說明 ↗</a>
+              ? <a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">查看靜宜學生請假說明<ExternalMark /></a>
               : <span>請依 {schoolName} 規定辦理</span>}
           </div>
         </section>

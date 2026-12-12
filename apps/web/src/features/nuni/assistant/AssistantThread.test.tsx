@@ -286,7 +286,7 @@ it('renders reviewed public results from multiple campuses without changing the 
       ]}
     />,
   );
-  expect(screen.queryByRole('link', { name: '校方資料來源' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '校方資料來源（另開分頁）' })).toBeNull();
   expect(screen.queryByRole('region', { name: '國立清華大學公開開課查詢' })).toBeNull();
   expect(screen.getByText('公開課程結果尚未通過核對，請重新查詢。')).toBeTruthy();
 });

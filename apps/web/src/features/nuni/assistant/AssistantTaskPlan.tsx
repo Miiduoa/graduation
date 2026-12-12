@@ -9,6 +9,7 @@ import { inAppHref } from './copy';
 import type { V2ActionState, V2ActionStates, V2Card } from './types';
 import { isAssistantCalendarActionReady } from './execution';
 import styles from './AssistantTaskPlan.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type DisplayStatus = AssistantTaskStep['status'] | 'working' | 'unknown' | 'stopped';
 type DisplayStep = { step: AssistantTaskStep; status: DisplayStatus; summary: string };
@@ -154,7 +155,7 @@ export function AssistantTaskPlan({ plan, schoolId, cards, states, retry: rawRet
               重新查詢
             </button>}
             {catalog && <a className={styles.link} href={catalog.catalogUrl} target="_blank" rel="noopener noreferrer">
-              開啟官方館藏目錄
+              開啟官方館藏目錄<ExternalMark glyph={false} />
             </a>}
             {href && service && <AssistantReplyLink className={styles.link} href={href}>
               {status === 'handoff' ? `開啟${service.label}` : '查看來源'}
