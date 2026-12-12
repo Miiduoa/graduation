@@ -787,6 +787,16 @@ async def check_unsigned_login_entry(page):
     assert action.path == '/auth/platform/start'
     assert parse_qs(action.query) == {'returnUrl': ['/']}
     await check_primary_navigation(page, None)
+    # Withdrawing either confirmation disables Google again; the keyboard walk
+    # below starts from the unconfirmed state.
+    for confirmation in [
+        page.get_by_role('checkbox', name=re.compile('我已閱讀')),
+        page.get_by_role('checkbox', name='我已滿 18 歲。', exact=True),
+    ]:
+        await confirmation.focus()
+        await page.keyboard.press('Space')
+        await expect(confirmation).not_to_be_checked()
+    await expect(google).to_be_disabled()
 
     # Consent controls precede the Google submit control. Check every stop and
     # use Space to confirm; never skip them by focusing Google directly.
@@ -851,6 +861,13 @@ async def check_unsigned_login_entry(page):
     await expect(adult).to_be_checked()
     contact = consent.locator('a[href^="mailto:"]')
     await expect(contact).to_have_count(1)
+    # Age and consent scope stay collapsed until requested from the keyboard.
+    scope = consent.locator('details > summary', has_text='年齡與同意範圍')
+    await page.keyboard.press('Tab')
+    await keyboard_focus(scope)
+    await expect(contact).not_to_be_visible()
+    await page.keyboard.press('Enter')
+    await expect(contact).to_be_visible()
     await page.keyboard.press('Tab')
     await keyboard_focus(contact)
     contact_url = urlparse(await contact.get_attribute('href'))
