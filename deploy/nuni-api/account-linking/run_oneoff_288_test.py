@@ -1845,6 +1845,9 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
         self.assertIn('1–64', readme)
+        self.assertIn('ab3cd062c143cc2dfd565f120231aaf74be2728d', readme)
+        self.assertIn('live deploy evidence', readme)
+        self.assertNotIn('still has no Web signer file', readme)
         order = readme.split('### Recommended production order', 1)[1].split('This overlay', 1)[0]
         probe_at = order.index('--mode=probe-root')
         migrate_at = order.index('--mode=migrate')
@@ -1887,7 +1890,10 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('connection_uri', inject)
         self.assertIn('FETCH_TIMEOUT_MS', inject)
         self.assertIn('neon-connection-uri-timeout', inject)
-        self.assertFalse((HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts').exists())
+        signer = HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts'
+        self.assertTrue(signer.exists())
+        signer_blob = subprocess.check_output(['git', 'hash-object', str(signer)], text=True).strip()
+        self.assertEqual(signer_blob, 'ab3cd062c143cc2dfd565f120231aaf74be2728d')
 
 
 if __name__ == '__main__':
