@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createNuniClasses, NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 import { browserRequest, browserUpload, useNuniSession } from './Session';
+import { SummaryList } from '@/components/ui/Summary';
 import styles from './NuniApp.module.css';
 
 type BeginCourseRequest = () => () => void;
@@ -62,6 +63,7 @@ export function MutationForm({
   submit,
   success,
   submitDisabled,
+  states,
 }: {
   label: string;
   /** Optional continuous-review action; only offered when not retrying an uncertain submit. */
@@ -70,6 +72,11 @@ export function MutationForm({
   submit: (data: FormData, key: string, intent: MutationFormIntent) => Promise<void>;
   success?: string;
   submitDisabled?: boolean;
+  /**
+   * Named write states (R065/R066, R617/R618): a receipt title shown only after the
+   * server answered, and a not-done title that says the draft was kept.
+   */
+  states?: { done: string; failed: string };
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -122,11 +129,31 @@ export function MutationForm({
   return (
     <form className={styles.form} onSubmit={onSubmit}>
       <fieldset disabled={busy || uncertain}>{children}</fieldset>
+      {error && states && (
+        <div className={styles.writeState} data-state={uncertain ? 'unknown' : 'failed'}>
+          <h4>{states.failed}</h4>
+          <SummaryList
+            items={[
+              {
+                label: '處理狀態',
+                value: uncertain ? '結果尚未確認' : '資料未確認儲存，已保留本次填寫內容。',
+                tone: uncertain ? 'warning' : 'danger',
+              },
+            ]}
+          />
+        </div>
+      )}
       {error && (
         <p role="alert">
           {error}
           {uncertain && ' 重試會確認同一筆送出結果，不會另建一筆。'}
         </p>
+      )}
+      {done && states && (
+        <div role="status" className={styles.writeState} data-state="done">
+          <h4>{states.done}</h4>
+          <SummaryList items={[{ label: '處理狀態', value: states.done }]} />
+        </div>
       )}
       {done && success && (
         <p role="status" className={styles.receipt}>

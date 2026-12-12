@@ -638,6 +638,9 @@ it('never blindly resends an uncertain one-time menu, even when a reload reports
   });
   fireEvent.click(button('確認建立並上架菜單'));
   await screen.findByText(/尚未確認這次操作的結果/);
+  // R120: an unknown result is its own state and blocks a second send.
+  expect(screen.getByRole('heading', { name: '確認首次菜單建立結果' })).toBeTruthy();
+  expect(screen.getByText('結果尚未確認')).toBeTruthy();
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('蔬菜便當');
   fireEvent.click(button('重新讀取門市狀態'));
   await waitFor(() => expect(screen.queryByText('正在確認門市資料…')).toBeNull());
@@ -648,6 +651,23 @@ it('never blindly resends an uncertain one-time menu, even when a reload reports
   fireEvent.click(button('重新讀取門市狀態'));
   await screen.findByText(/目前有 1 項有庫存的上架品項/);
   expect(screen.queryByRole('button', { name: '確認建立並上架菜單' })).toBeNull();
+  // R121: changing an existing menu is a named not-available state.
+  expect(screen.getByRole('heading', { name: '菜單與庫存管理' })).toBeTruthy();
+});
+
+it('says a refused first menu was not created and keeps the draft (R118)', async () => {
+  await open();
+  fillMenu();
+  confirmMenu();
+  request.mockImplementation(async (path, context, input) => {
+    if (path.endsWith('/initial-menu')) throw new NuniError(400, 'VALIDATION_FAILED');
+    return response(path, context, input);
+  });
+  fireEvent.click(button('確認建立並上架菜單'));
+  expect(await screen.findByRole('heading', { name: '建立首次菜單未完成' })).toBeTruthy();
+  expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '首次菜單已建立' })).toBeNull();
+  expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('蔬菜便當');
 });
 
 it('restores operations after a confirmed menu receipt is followed by an older detail', async () => {
@@ -758,7 +778,9 @@ it('rejects fractional money before sending without discarding the menu draft', 
   fireEvent.change(screen.getByLabelText('品項 1 售價（元）'), { target: { value: '85.5' } });
   confirmMenu();
   fireEvent.submit(screen.getByLabelText('品項 1 名稱').closest('form')!);
-  await screen.findByRole('alert');
+  expect((await screen.findByRole('alert')).textContent).toBe('請填整數元');
+  // R119: the fields to fix are named before anything is sent.
+  expect(screen.getByRole('heading', { name: '修正菜單欄位' })).toBeTruthy();
   expect(request.mock.calls.some(([path]) => path.endsWith('/initial-menu'))).toBe(false);
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('蔬菜便當');
 });

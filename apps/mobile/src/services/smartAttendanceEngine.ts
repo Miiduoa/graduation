@@ -187,6 +187,11 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const FIRESTORE_COLLECTION = 'attendanceSessions';
 const FIRESTORE_LEAVES_COLLECTION = 'attendanceLeaves';
 
+/** R701: local (示範) sessions exist only outside production builds. */
+export function isLocalAttendanceAvailable(): boolean {
+  return getReleaseConfig().appEnv !== 'production';
+}
+
 function requireLocalAttendanceEnvironment(): void {
   if (getReleaseConfig().appEnv === 'production') {
     throw new Error('此點名方式尚未開放。請使用課程內的課堂點名，或聯絡授課教師確認紀錄。');

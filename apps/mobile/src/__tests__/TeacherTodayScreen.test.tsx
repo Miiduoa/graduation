@@ -295,6 +295,18 @@ test('the desk has no count caption and shows the not-assigned state without cou
   expect(view.queryByRole('button', { name: '開啟點名' })).toBeNull();
 });
 
+test('names a revoked teaching permission instead of a generic read failure (R003)', async () => {
+  jest
+    .mocked(loadTeacherHome)
+    .mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+  const view = render(<TeacherTodayScreen />);
+  expect(await view.findByText('授課權限已變更')).toBeTruthy();
+  expect(view.getByText('此帳號目前無法管理這門課。')).toBeTruthy();
+  expect(view.queryByText(/無法讀取教學資料/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新確認權限' }));
+  expect(await view.findByText('教師 A 的課程')).toBeTruthy();
+});
+
 test('開啟點名 starts the only course directly and offers a chooser for several', async () => {
   jest.mocked(startAttendanceSession).mockResolvedValueOnce(liveQr);
   const single = render(<TeacherTodayScreen />);

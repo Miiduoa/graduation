@@ -5,6 +5,7 @@ import { ClubProfile as ClubProfileScreen } from '../screens/ClubProfile';
 import { callClubPortal } from '../services/clubPortal';
 import { loadClubProfile } from '../services/clubProfile';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../services/clubExport', () => ({ shareClubCsv: jest.fn() }));
 jest.mock('../services/clubPortal', () => ({ callClubPortal: jest.fn() }));
 jest.mock('../services/clubProfile', () => ({ loadClubProfile: jest.fn() }));
@@ -621,4 +622,38 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   fireEvent.press(screen.getByText('申請加入'));
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
+});
+
+test('a confirmed write whose refresh fails says the write landed and offers a refresh (R956)', async () => {
+  const officerView = {
+    ...profile,
+    role: 'admin',
+    status: 'active',
+    club: { ...profile.club!, meetingTime: '', description: '' },
+  };
+  jest.mocked(loadClubProfile).mockResolvedValue({
+    name: '攝影社',
+    role: 'admin',
+    memberCount: 3,
+    announcements: [],
+    meetingTime: '',
+    description: '',
+  });
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  render(<ClubProfileScreen uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.changeText(screen.getByLabelText('介紹'), '新的介紹');
+  jest
+    .mocked(callClubPortal)
+    .mockResolvedValueOnce(officerView)
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.press(screen.getByText('儲存社團資料'));
+  expect(await screen.findByText('社團操作已收到回覆')).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  // The write itself is not reported as failed.
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  jest.mocked(callClubPortal).mockResolvedValueOnce(officerView);
+  fireEvent.press(screen.getByRole('button', { name: '更新社團資料' }));
+  await waitFor(() => expect(screen.queryByText('社團操作已收到回覆')).toBeNull());
 });

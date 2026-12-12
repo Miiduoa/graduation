@@ -43,6 +43,8 @@ export function ClubPortal({
     [selected, setSelected] = useState(groupId || ''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    // R956: the write was confirmed but the follow-up read failed.
+    [refreshFailed, setRefreshFailed] = useState(false),
     [busy, setBusy] = useState(false),
     [search, setSearch] = useState(''),
     [manage, setManage] = useState(false),
@@ -186,6 +188,7 @@ export function ClubPortal({
     setBusy(true);
     setError('');
     setNotice('');
+    setRefreshFailed(false);
     const current = generation.current;
     try {
       if (input.action === 'leave')
@@ -208,7 +211,16 @@ export function ClubPortal({
             ? '已取消入社申請'
             : '已由伺服器確認',
       );
-      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      let next: ClubPortalView;
+      try {
+        next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      } catch {
+        if (generation.current === current) {
+          setNotice('');
+          setRefreshFailed(true);
+        }
+        return;
+      }
       if (generation.current === current) {
         setView(next);
         setConfirmLeave(false);
@@ -218,6 +230,26 @@ export function ClubPortal({
     } catch (err) {
       if (generation.current === current)
         setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function refreshAfterWrite() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    const current = generation.current;
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) {
+        setView(next);
+        setRefreshFailed(false);
+      }
+    } catch {
+      // Still confirmed, still stale: keep the same state and the same next step.
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -278,6 +310,21 @@ export function ClubPortal({
       )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {refreshFailed && (
+        <section role="status" aria-labelledby="club-refresh-failed" data-testid="club-refresh-failed">
+          <h3 id="club-refresh-failed">社團操作已收到回覆</h3>
+          <p>先更新社團資料，無須再次建立相同公告或活動。</p>
+          <button
+            className="btn primary"
+            style={{ minHeight: 52 }}
+            type="button"
+            disabled={busy}
+            onClick={() => void refreshAfterWrite()}
+          >
+            更新社團資料
+          </button>
+        </section>
+      )}
       {!view && !error && <p role="status">正在讀取社團資料…</p>}
       {listHref && selected && (
         <Link className="btn" href={listHref}>

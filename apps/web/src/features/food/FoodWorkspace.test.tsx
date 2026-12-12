@@ -183,6 +183,12 @@ it('invalidates a confirmed quote when the quantity changes and enforces stepper
   fireEvent.change(screen.getByLabelText('蔬菜便當 數量'), { target: { value: '20' } });
   expect(button('增加蔬菜便當').disabled).toBe(true);
   fireEvent.click(button('清除已選餐點'));
+  expect(screen.getByRole('region', { name: '清空購物車' })).toBeTruthy();
+  fireEvent.click(button('保留餐點'));
+  expect((screen.getByLabelText('蔬菜便當 數量') as HTMLInputElement).value).toBe('20');
+  fireEvent.click(button('清除已選餐點'));
+  fireEvent.click(button('確認清空'));
+  expect(screen.queryByRole('region', { name: '清空購物車' })).toBeNull();
   expect((screen.getByLabelText('蔬菜便當 數量') as HTMLInputElement).value).toBe('0');
   expect(button('減少蔬菜便當').disabled).toBe(true);
   expect(button('計算金額與確認庫存').disabled).toBe(true);

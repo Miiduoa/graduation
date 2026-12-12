@@ -17,6 +17,7 @@ import { getAnnouncementVisibilityEnv } from '@/lib/runtime';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import type { ServiceListSearchParams } from '@/lib/serviceListNavigation';
 import { announcementListHref, readAnnouncementListState } from '../announcementListState';
+import { SummaryList } from '@/components/ui/Summary';
 import styles from '../announcements.module.css';
 
 type LoadState =
@@ -44,6 +45,8 @@ function AnnouncementDetail({ schoolId, id, schoolOnly }: {
 }) {
   const [state, setState] = useState<LoadState>({ status: 'loading', schoolId, id });
   const [notice, setNotice] = useState('');
+  // LA1356 / LA1357: the copy result is its own state, shown only after the clipboard answered.
+  const [copied, setCopied] = useState<{ ok: true; href: string } | { ok: false } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const generation = useRef(0);
   const mounted = useRef(false);
@@ -116,12 +119,13 @@ function AnnouncementDetail({ schoolId, id, schoolOnly }: {
     url.searchParams.set('schoolId', schoolId);
     if (schoolOnly) url.searchParams.set('source', 'school-announcement');
     setNotice('');
+    setCopied(null);
     try {
       await navigator.clipboard.writeText(url.href);
-      if (mounted.current && request === generation.current) setNotice('已複製公告連結。');
-    } catch {
       if (mounted.current && request === generation.current)
-        setNotice('複製失敗，請從網址列複製連結。');
+        setCopied({ ok: true, href: url.href });
+    } catch {
+      if (mounted.current && request === generation.current) setCopied({ ok: false });
     }
   }
 
@@ -214,6 +218,20 @@ function AnnouncementDetail({ schoolId, id, schoolOnly }: {
           {notice}
         </p>
       )}
+      {copied?.ok ? (
+        <section role="status" className={styles.notice} aria-labelledby="announcement-copied">
+          <h2 id="announcement-copied">公告連結已複製</h2>
+          <SummaryList items={[{ label: '連結內容', value: copied.href }]} />
+        </section>
+      ) : copied ? (
+        <section role="alert" className={styles.notice} aria-labelledby="announcement-copy-failed">
+          <h2 id="announcement-copy-failed">無法複製公告連結</h2>
+          <SummaryList items={[{ label: '替代方式', value: '從網址列複製連結' }]} />
+          <button className="btn" type="button" onClick={() => void copyLink()}>
+            再次複製
+          </button>
+        </section>
+      ) : null}
     </article>
   );
 }

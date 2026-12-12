@@ -550,3 +550,19 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
 });
+
+test('加入已確認但重新讀取失敗時，說明已收到回覆並提供更新 (R956)', async () => {
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  await screen.findByRole('heading', { name: '攝影社' });
+  vi.mocked(callClubPortal)
+    .mockResolvedValueOnce({ ...profile, status: 'active', role: 'member' })
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.click(screen.getByRole('button', { name: '加入' }));
+  expect(await screen.findByRole('heading', { name: '社團操作已收到回覆' })).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  vi.mocked(callClubPortal).mockResolvedValueOnce({ ...profile, status: 'active', role: 'member' });
+  fireEvent.click(screen.getByRole('button', { name: '更新社團資料' }));
+  await screen.findByRole('button', { name: '已加入' });
+  expect(screen.queryByRole('heading', { name: '社團操作已收到回覆' })).toBeNull();
+});

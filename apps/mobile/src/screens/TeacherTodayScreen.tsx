@@ -40,7 +40,8 @@ function isTeachingTodoKind(kind: InboxTask['kind']): boolean {
 }
 
 type HomeState =
-  | { scope: string; status: 'loading' | 'error' }
+  | { scope: string; status: 'loading' }
+  | { scope: string; status: 'error'; denied?: boolean }
   | { scope: string; status: 'ready'; data: TeacherHomeData };
 
 export default function TeacherTodayScreen({
@@ -98,9 +99,14 @@ export default function TeacherTodayScreen({
       if (request === generation.current && currentScope.current === scope) {
         setState({ scope, status: 'ready', data: result });
       }
-    } catch {
+    } catch (failure) {
       if (request === generation.current && currentScope.current === scope) {
-        setState({ scope, status: 'error' });
+        const code = (failure as { code?: unknown } | null)?.code;
+        setState({
+          scope,
+          status: 'error',
+          denied: typeof code === 'string' && code.includes('permission-denied'),
+        });
       }
     }
   }, [uid, schoolId, scope]);
@@ -254,7 +260,15 @@ export default function TeacherTodayScreen({
             </SkeletonPulse>
           </View>
         ) : null}
-        {current?.status === 'error' ? (
+        {current?.status === 'error' && current.denied ? (
+          // R003: the account can no longer manage these courses.
+          <StatePanel
+            kind="error"
+            title="授課權限已變更"
+            rows={[{ label: '存取狀態', value: '此帳號目前無法管理這門課。' }]}
+            primaryAction={{ label: '重新確認權限', onPress: () => void load() }}
+          />
+        ) : current?.status === 'error' ? (
           <StatePanel
             kind="error"
             title="無法讀取教學資料。請確認登入狀態與網路連線後重試。"
