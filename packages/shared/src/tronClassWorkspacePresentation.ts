@@ -114,7 +114,7 @@ export type TronClassCourseTab = keyof typeof tronClassTabLabels;
 
 export function tronClassCourseTabs(selectedCourse: boolean, campusOverview: boolean, student: boolean): TronClassCourseTab[] {
   if (!selectedCourse) return campusOverview ? ['homework', 'announcements', 'materials', 'activities'] : ['homework'];
-  const tabs: TronClassCourseTab[] = ['homework', 'announcements', 'materials', 'activities', 'exams'];
+  const tabs: TronClassCourseTab[] = ['homework', 'announcements', 'materials', 'activities', 'exams', 'attendance'];
   if (student) tabs.push('grades');
   return tabs;
 }
