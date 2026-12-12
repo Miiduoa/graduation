@@ -735,7 +735,7 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
                   </p>
                 </Link>
 
-                {media.length > 0 && <MediaGrid uris={media.slice(0, 4)} postId={item.id} schoolId={schoolId} />}
+                {media.length > 0 && <MediaGrid uris={media.slice(0, 4)} postId={item.id} schoolId={schoolId} title={item.title} />}
 
                 {(item.tags ?? []).length > 0 && (
                   <div className={styles.postTags}>
@@ -795,11 +795,13 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
   );
 }
 
-function MediaGrid({ uris, postId, schoolId }: { uris: string[]; postId: string; schoolId: string }) {
+function MediaGrid({ uris, postId, schoolId, title }: { uris: string[]; postId: string; schoolId: string; title: string }) {
+  const postTitle = title?.trim() || '未命名貼文';
   if (uris.length === 1) {
     return (
       <Link
         href={`/community/post/${postId}?schoolId=${encodeURIComponent(schoolId)}`}
+        aria-label={`觀看「${postTitle}」的圖片`}
         style={{
           display: 'block',
           marginTop: 10,
@@ -810,7 +812,7 @@ function MediaGrid({ uris, postId, schoolId }: { uris: string[]; postId: string;
       >
         <img
           src={uris[0]}
-          alt=""
+          alt={`「${postTitle}」的第 1 張附圖`}
           style={{
             width: '100%',
             height: 'auto',
@@ -825,6 +827,7 @@ function MediaGrid({ uris, postId, schoolId }: { uris: string[]; postId: string;
   return (
     <Link
       href={`/community/post/${postId}?schoolId=${encodeURIComponent(schoolId)}`}
+      aria-label={`觀看「${postTitle}」的 ${uris.length} 張圖片`}
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(2, 1fr)',
@@ -834,11 +837,11 @@ function MediaGrid({ uris, postId, schoolId }: { uris: string[]; postId: string;
         overflow: 'hidden',
       }}
     >
-      {uris.map((u) => (
+      {uris.map((u, index) => (
         <img
           key={u}
           src={u}
-          alt=""
+          alt={`「${postTitle}」的第 ${index + 1} 張附圖`}
           style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover' }}
         />
       ))}

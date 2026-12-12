@@ -1,0 +1,16 @@
+{
+  "schema": "campus.platform-campus-login-compatible-rollback/v1",
+  "baseImageRegistry": "registry.fly.io/nuni-api",
+  "digestBuildArg": "NUNI_API_PRODUCTION_DIGEST",
+  "productionDigest": "8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7",
+  "productionTree": "ce60150ace32def36e1565952e4b63313fb05794",
+  "forbiddenBaseDigests": [
+    "sha256:be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2",
+    "sha256:a0b2bd6c5e28919438c4e8d954b671ecbe5585228333351d33314299af172b9a"
+  ],
+  "staleRollbackDockerfile": "deploy/nuni-api/composed/Dockerfile.rollback",
+  "migrations": {
+    "deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a"
+  },
+  "behavior": "緊急相容回滾：現況正式映像 8e615c8e（tree ce60150a）加上相同 288 SQL；資料庫不倒退。不使用 be815455 或 composed/Dockerfile.rollback。本檔不建置、不推映像。"
+}

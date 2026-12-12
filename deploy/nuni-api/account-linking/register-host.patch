@@ -1,0 +1,40 @@
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -311,4 +311,5 @@ import {
+   type PlatformProviderKind,
+ } from "./accounts/platform-account-service";
++import { isPlatformEntryRoute, registerPlatformEntry } from "./account-linking/platform-entry-host.mjs";
+ import { PlatformIdTokenVerifier } from "./accounts/platform-idp";
+ import { PlatformPasswordService } from "./accounts/platform-password-service";
+@@ -575,6 +576,7 @@ export function redactSecretPathSegments(pathname: string): string {
+ export function isPublicApiRoute(method: string, pathname: string): boolean {
+   const normalizedMethod = method.toUpperCase();
++  if (isPlatformEntryRoute(normalizedMethod, pathname)) return true;
+   if (isPlatformLostFoundRoute(normalizedMethod, pathname)) return true;
+   if (process.env.CAMPUS_ASSISTANT_ENABLED === "true" && isAssistantRoute(normalizedMethod, pathname)) return true;
+   if (process.env.CAMPUS_PERSONAL_IMPORT_SYNC_ENABLED === "true" && isPersonalImportSyncRoute(normalizedMethod, pathname)) return true;
+   if (process.env.CAMPUS_COURSE_ACCESS_ENABLED === "true" && isCourseAccessRoute(normalizedMethod, pathname)) return true;
+@@ -915,10 +917,8 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+   const oidcSessions = new OidcSessionService(db, eventSchemaEnforcement);
+   const webBffSessions = new WebBffSessionService(db);
+-  const platformAccounts = new PlatformAccountService(
+-    db,
+-    new PlatformIdTokenVerifier({
+-      ...(options.externalIdpJwksFetch ? { jwksFetch: options.externalIdpJwksFetch } : {}),
+-    }),
+-  );
++  const platformIdTokenVerifier = new PlatformIdTokenVerifier({
++    ...(options.externalIdpJwksFetch ? { jwksFetch: options.externalIdpJwksFetch } : {}),
++  });
++  const platformAccounts = new PlatformAccountService(db, platformIdTokenVerifier);
+   const platformPasswords = new PlatformPasswordService(db, platformAccounts);
+   const staffRoles = new StaffRoleAdministrationService(db, {
+@@ -1795,5 +1795,7 @@ export async function createApp(db: CampusDatabase, options: AppOptions): Promis
+   registerAssistantRoutes(app, platformAccounts, options.attendanceCodeSecret);
+
+   registerPlatformLostFoundRoutes(app, db, platformAccounts);
+
++  registerPlatformEntry(app, db, platformAccounts, platformIdTokenVerifier);
++
+   app.get("/v1/auth/platform/providers", async () => platformAccounts.enabledProviderKinds());
