@@ -9,6 +9,7 @@ import { PWAInstallObserver } from '@/components/PWAInstallObserver';
 import { AuthProvider } from '@/components/AuthGuard';
 import { ToastProvider } from '@/components/ui';
 import { AppearancePreferences } from '@/components/AppearancePreferences';
+import { EnglishInterface } from '@/components/EnglishInterface';
 import { appearanceBootstrap } from '@/lib/appearanceBootstrap';
 import { themeChromeColors } from '@/lib/webPreferences';
 import { CampusProviders } from '@/components/CampusProviders';
@@ -85,6 +86,7 @@ export default function RootLayout({
       </head>
       <body>
         <AppearancePreferences />
+        <EnglishInterface />
         <ServiceWorkerRegistration />
         <PWAInstallObserver />
         <AuthProvider>
