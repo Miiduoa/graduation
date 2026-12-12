@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/Button';
 import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
 import { Input } from '@/components/ui/Input';
 import { EntryGroup } from '@/components/ui/EntryRow';
-import { StatusPill } from '@/components/ui/StatusPill';
 import { StatusView } from '@/components/ui/StatusView';
 import { SummaryList } from '@/components/ui/Summary';
 import styles from './groups.module.css';
@@ -209,7 +208,6 @@ export function CourseGroupsPanel({
               <span className={styles.groupMeta}>
                 {group.max_members === null ? '成員上限未設定' : `上限 ${group.max_members} 人`}
               </span>
-              <StatusPill tone="success" label="已分組" />
             </div>
           ))}
         </EntryGroup>

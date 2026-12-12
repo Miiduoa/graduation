@@ -22,7 +22,11 @@ const groupsApi: CourseGroupsApi = {
       p_target_group_count: groupCount,
     });
     if (error) throw error;
-    return Number(data);
+    // Only a numeric reply is a receipt; null/blank must not read as "0 assigned".
+    const assigned =
+      typeof data === 'number' ? data : typeof data === 'string' && data.trim() ? Number(data) : NaN;
+    if (!Number.isFinite(assigned)) throw new Error('auto_assign_course_groups returned no count');
+    return assigned;
   },
 };
 

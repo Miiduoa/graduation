@@ -265,7 +265,15 @@ function ReportDetail({
     <article className={styles.report} aria-label={`檢舉：${report.snapshot.communityName}`}>
       <div className={styles.stack}>
         <div className={styles.toolbar}>
-          <h3>{reviewing ? label : '檢舉內容快照'}</h3>
+          <h3>
+            {reviewing
+              ? label
+              : decision === 'hide'
+                ? '隱藏被檢舉貼文'
+                : decision === 'dismiss'
+                  ? '駁回檢舉'
+                  : '檢舉內容快照'}
+          </h3>
           <div className={styles.actions}>
             <StatusPill
               status={report.state === 'open' ? 'pending' : report.state === 'hidden' ? 'done' : 'cancelled'}
@@ -308,6 +316,7 @@ function ReportDetail({
             message={`${failure} 資料未確認儲存，已保留本次填寫內容。`}
             items={[{ label: '案件', value: label }]}
             primary={{ label: '重新核對目前紀錄', onClick: onChanged, disabled: mutation.busy }}
+            secondary={{ label: '返回工作台', onClick: onBack }}
           />
         ) : null}
         {complete ? (

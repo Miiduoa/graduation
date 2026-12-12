@@ -241,36 +241,34 @@ function ClassroomSessionScope({
   async function confirmDecision(decision: PendingDecision) {
     let written = false;
     const items = decisionItems(decision);
-    const ok =
-      decision.kind === 'end'
-        ? await run(async (send) => {
-            if (
-              !(await send(
-                `${base}/${encodeURIComponent(decision.session.id)}/end`,
-                undefined,
-                'POST',
-              ))
-            )
-              return;
-            written = true;
-            setRoster(null);
-            await reload();
-          }, '課堂沒有結束成功，請稍後再試。')
-        : await run(async (send) => {
-            if (
-              !(await send(`${base}/${encodeURIComponent(decision.session.id)}/makeup`, {
-                platformAccountId: decision.person.platformAccountId,
-                decision: decision.decision,
-              }))
-            )
-              return;
-            written = true;
-            await reload();
-          }, '補簽沒有完成，請稍後再試。');
+    if (decision.kind === 'end')
+      await run(async (send) => {
+        if (
+          !(await send(`${base}/${encodeURIComponent(decision.session.id)}/end`, undefined, 'POST'))
+        )
+          return;
+        written = true;
+        setRoster(null);
+        await reload();
+      }, '課堂沒有結束成功，請稍後再試。');
+    else
+      await run(async (send) => {
+        if (
+          !(await send(`${base}/${encodeURIComponent(decision.session.id)}/makeup`, {
+            platformAccountId: decision.person.platformAccountId,
+            decision: decision.decision,
+          }))
+        )
+          return;
+        written = true;
+        await reload();
+      }, '補簽沒有完成，請稍後再試。');
     if (blocked.current) return;
     setPendingDecision(null);
     setOutcome(
-      ok && written
+      // A receipt from the write itself is what counts; a failed follow-up reload must not
+      // turn a confirmed write into "未完成" (that would invite a duplicate retry).
+      written
         ? {
             kind: 'done',
             title: decision.kind === 'end' ? '課堂已結束' : '補簽申請已處理',
@@ -311,9 +309,9 @@ function ClassroomSessionScope({
           </Button>
           {loading ? <p role="status">正在讀取課堂簽到…</p> : null}
           {readOnly ? (
-            <p className={styles.muted}>
-              <StatusPill tone="neutral" label="封存課程簽到紀錄" />
-            </p>
+            <div aria-label="課程狀態：已封存，可查看過往點名紀錄">
+              <StatusPill tone="neutral" label="已封存" />
+            </div>
           ) : null}
           {pendingDecision ? (
             <ReviewConfirm
@@ -336,14 +334,19 @@ function ClassroomSessionScope({
               kind={outcome.kind}
               title={outcome.title}
               items={outcome.items}
-              message={outcome.kind === 'failed' ? '資料未確認儲存，請更新簽到後再確認。' : undefined}
-              primary={{ label: outcome.kind === 'failed' ? '更新簽到' : '返回課堂簽到', onClick: () => {
-                setOutcome(null);
-                if (outcome.kind === 'failed') {
-                  setError('');
-                  void reload();
-                }
-              } }}
+              message={
+                outcome.kind === 'failed' ? '資料未確認儲存，請更新簽到後再確認。' : undefined
+              }
+              primary={{
+                label: outcome.kind === 'failed' ? '更新簽到' : '返回課堂簽到',
+                onClick: () => {
+                  setOutcome(null);
+                  if (outcome.kind === 'failed') {
+                    setError('');
+                    void reload();
+                  }
+                },
+              }}
             />
           ) : null}
           {isTeacher && !readOnly ? (
@@ -414,7 +417,7 @@ function ClassroomSessionScope({
                         ))
                       )
                         return;
-                      setNotice('你已簽到。這不會寫進正式出席系統。');
+                      setNotice('你已簽到。');
                       setCode('');
                       await reload();
                     }, '簽到沒有成功，請稍後再試。');
@@ -433,7 +436,7 @@ function ClassroomSessionScope({
                   </Button>
                 </form>
               ) : !isTeacher && live.checkedInByMe ? (
-                <p>你已簽到。這不會寫進正式出席系統。</p>
+                <p>你已簽到。</p>
               ) : isTeacher && !readOnly ? (
                 <Button
                   type="button"

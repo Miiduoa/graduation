@@ -344,11 +344,12 @@ it.each([true, false])('keeps archived attendance read-only for teacher=%s', asy
     />,
   );
   await screen.findByText('封存課堂');
+  expect(screen.getByText('已封存')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '開始課堂' })).toBeNull();
   expect(screen.queryByRole('button', { name: '結束課堂' })).toBeNull();
   expect(screen.queryByRole('button', { name: '簽到' })).toBeNull();
   expect(screen.queryByRole('button', { name: '請老師補簽' })).toBeNull();
-  expect(screen.queryByText('你已簽到。這不會寫進正式出席系統。')).toBeNull();
+  expect(screen.queryByText('你已簽到。')).toBeNull();
 });
 
 it.each([400, 503])(
@@ -374,7 +375,7 @@ it.each([400, 503])(
     fireEvent.change(codeInput, { target: { value: 'ABCD12' } });
     fireEvent.click(screen.getByRole('button', { name: '簽到' }));
     expect((await screen.findByRole('alert')).textContent).toContain('簽到沒有成功');
-    expect(screen.queryByText('你已簽到。這不會寫進正式出席系統。')).toBeNull();
+    expect(screen.queryByText('你已簽到。')).toBeNull();
     expect((codeInput as HTMLInputElement).value).toBe('ABCD12');
     await waitFor(() =>
       expect((screen.getByRole('button', { name: '簽到' }) as HTMLButtonElement).disabled).toBe(
@@ -385,7 +386,8 @@ it.each([400, 503])(
     fireEvent.click(screen.getByRole('button', { name: '簽到' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '簽到' })).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getAllByText('你已簽到。這不會寫進正式出席系統。').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('你已簽到。').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/正式出席系統/)).toBeNull();
   },
 );
 
@@ -401,4 +403,26 @@ it('shows a distinct failed state when ending the classroom is not confirmed by 
   confirmStep('確認結束課堂');
   expect(await screen.findByRole('heading', { name: '結束課堂未完成' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '課堂已結束' })).toBeNull();
+});
+
+it('keeps the end-class receipt when only the follow-up reload fails', async () => {
+  let ended = false;
+  fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === base) {
+      if (ended) throw new Error('目前讀不到課堂簽到。');
+      return ok({ sessions: [session()] });
+    }
+    if (path.endsWith('/roster')) return ok(roster());
+    if (path === `${base}/${sessionId}/end` && init?.method === 'POST') {
+      ended = true;
+      return ok({});
+    }
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher units={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: '結束課堂' }));
+  confirmStep('確認結束課堂');
+  expect(await screen.findByRole('heading', { name: '課堂已結束' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '結束課堂未完成' })).toBeNull();
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
 });
