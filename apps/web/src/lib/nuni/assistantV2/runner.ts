@@ -86,6 +86,24 @@ import {
   campusInfoPrelude,
 } from './tools';
 export { foodOrderIntent, scheduleIntent };
+/** 這週／未來七天: the days from today a plan may cover (at most seven). */
+export function planWeekDates(question: string, today: string): string[] | undefined {
+  if (/未來(?:七|7)天|接下來(?:七|7)天|一週內|一周內/.test(question))
+    return Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  if (!/這(?:個)?(?:週|周|禮拜|星期)|本(?:週|周)|這幾天/.test(question)) return undefined;
+  // Through Sunday of this week; on a Sunday, that is today alone.
+  const weekday = new Date(`${today}T12:00:00+08:00`).getUTCDay();
+  const left = weekday === 0 ? 1 : 8 - weekday;
+  return Array.from({ length: left }, (_, i) => addDays(today, i));
+}
+/** 「幫我安排空檔」「排讀書時間」: time kept for the person, even with no homework due. */
+export function freeBlockTitle(question: string): string | undefined {
+  if (!/空檔|空閒|空出|時段|時間|讀書|念書|唸書|[KkＫｋ]書|複習|運動/.test(question)) return undefined;
+  if (/作業|功課/.test(question) && !/空檔|空閒|讀書|念書|唸書|複習|運動/.test(question)) return undefined;
+  if (/運動/.test(question)) return '運動';
+  if (/讀書|念書|唸書|[KkＫｋ]書|複習/.test(question)) return '讀書時間';
+  return '預留時間';
+}
 export function writeIntent(question: string): boolean {
   return (
     foodOrderIntent(question) ||
@@ -1023,6 +1041,8 @@ export async function run(input: RunInput) {
     if (!input.planRevision && allowed('propose_study_plan') && studyPlanSelect(executionQuestion)) {
       const day = planDay || queriedPlanDay || taipeiDate(now);
       const window = studyWindow(executionQuestion);
+      const week = planDay ? undefined : planWeekDates(executionQuestion, taipeiDate(now));
+      const blockTitle = freeBlockTitle(executionQuestion);
       await ensure('get_day_overview', { date: day });
       if (/吃|餐|飯/.test(executionQuestion)) await ensure('get_dining', {});
       if (
@@ -1030,10 +1050,12 @@ export async function run(input: RunInput) {
         window.from < window.to
       )
         await ensure('propose_study_plan', {
-          date: day,
+          date: week?.[0] ?? day,
           minMinutes: 60,
           from: window.from,
           to: window.to,
+          ...(week ? { dates: week } : {}),
+          ...(blockTitle ? { blockTitle } : {}),
         });
     }
     if (!input.planRevision && profile.id === 'student' && personalSlotSelect(executionQuestion) && !studyPlanSelect(executionQuestion)) {

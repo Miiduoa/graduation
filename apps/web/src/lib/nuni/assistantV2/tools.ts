@@ -215,6 +215,10 @@ const definitions: Record<string, [Obj, string[]]> = {
       to: t,
       minMinutes: { type: 'integer', minimum: 15, maximum: 180 },
       taskIds: { type: 'array', items: s, minItems: 1, maxItems: 4 },
+      // 這週: the days to look across, from `date`; one block a day at most.
+      dates: { type: 'array', items: d, minItems: 1, maxItems: 7 },
+      // With no pending homework, keep this many minutes under this title instead.
+      blockTitle: { type: 'string', maxLength: 40 },
     },
     ['date'],
   ],
@@ -837,10 +841,11 @@ export function validateTool(name: string, raw: unknown): Obj {
     if (
       spec.type === 'array' &&
       (!Array.isArray(value) ||
-        value.length < 1 ||
-        value.length > 4 ||
+        value.length < Number(spec.minItems ?? 1) ||
+        value.length > Number(spec.maxItems ?? 4) ||
         value.some((v) => {
-          id(v);
+          if ((spec.items as Obj | undefined)?.format === 'date') date(v);
+          else id(v);
           return false;
         }))
     )
@@ -1584,13 +1589,34 @@ export function createTools(
         if (selected.some(t => ambiguousTaskIds.has(t.id))) return fail('UNKNOWN_PENDING_TASK');
         if (selected.some((t) => t.submitted || t.state !== 'open'))
           return fail('UNKNOWN_PENDING_TASK');
-        if (!selected.length)
+        const blockTitle = typeof a.blockTitle === 'string' ? a.blockTitle.trim().slice(0, 40) : '';
+        if (!selected.length && !blockTitle)
           return { planned: [], unplanned: 0, note: '目前期間沒有未交作業可安排' };
         if (String(a.from || '08:00') >= String(a.to || '22:00'))
           return { planned: [], unplanned: selected.length, note: '指定時段沒有可安排空檔' };
-        const slots = freeTime(await getLedger(), a, now).slots;
+        const days = [...new Set(Array.isArray(a.dates) && a.dates.length ? (a.dates as string[]) : [String(a.date)])]
+          .filter((day) => day >= taipeiDate(now))
+          .sort()
+          .slice(0, 7);
+        const ledger = await getLedger();
+        const slots = days.flatMap((day) => freeTime(ledger, { ...a, date: day }, now).slots);
         const minutes = Number(a.minMinutes || 60),
           planned: unknown[] = [];
+        if (!selected.length) {
+          // 「幫我安排空檔」with nothing due: keep the first free hour of each day
+          // asked for, as a personal event the person confirms before it is written.
+          for (const day of days) {
+            if (planned.length >= 4) break;
+            const slot = slots.find((s) => s.date === day && s.minutes >= minutes);
+            if (!slot) continue;
+            const start = Date.parse(`${slot.date}T${slot.startTime}:00+08:00`);
+            const endTime = new Date(start + minutes * 60000 + 28800000).toISOString().slice(11, 16);
+            planned.push(await propose({
+              title: blockTitle, date: slot.date, startTime: slot.startTime, endTime, allDay: false,
+            }));
+          }
+          return { planned, unplanned: planned.length ? 0 : 1, ...(planned.length ? {} : { note: '指定時段沒有可安排空檔' }) };
+        }
         for (const task of selected) {
           const slot = slots.find(
             (s) =>

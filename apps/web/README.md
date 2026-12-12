@@ -66,7 +66,7 @@ nuni 課程與 Google 登入的伺服器設定另見 [nuni.env.example](nuni.env
 | ----------------------------------------- | ------------------------------------ |
 | `CAMPUS_ASSISTANT_ENABLED=true`           | 在 nuni 平台入口啟用助理             |
 | `CAMPUS_ASSISTANT_V2_ENABLED=true`        | 選用 v2 工具呼叫與確認卡流程         |
-| `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=true` | 在其他前置條件成立時允許個人行程寫入 |
+| `CAMPUS_ASSISTANT_V2_WRITES_ENABLED=true` | 正式站開啟；使用者在確認卡按下確認後，寫入個人行事曆，代交作業另需本人開啟權限 |
 
 缺少開關、模型或資料時，畫面依實際能力提供本機查詢或服務入口。點餐備單與導頁不能視為已送出訂單，個人行程保存也不代表作業已繳交或通知已排程。詳細工具、額度、確認及核對契約見 [助理 v2](src/lib/nuni/assistantV2.README.md) 與 [行程執行說明](../../docs/assistant/2026-11-07-verified-execution.md)。
 

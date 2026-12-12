@@ -196,10 +196,10 @@ test('snapshot detects missing assistant settings and unsafe write changes witho
   assert.throws(() => requireStable(summarizeMachines(machines()), summarizeMachines(configured)));
 });
 
-test('Fly declares only the existing read-only assistant settings', () => {
+test('Fly declares the assistant with confirmed personal-calendar writes', () => {
   const manifest = readFileSync(new URL('./fly.nuni.toml', import.meta.url), 'utf8');
   const env = manifest.split(/^\[env\]$/m)[1].split(/^\[/m)[0];
   assert.match(env, /^\s*CAMPUS_ASSISTANT_ENABLED = "true"$/m);
   assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_ENABLED = "true"$/m);
-  assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"$/m);
+  assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "true"$/m);
 });

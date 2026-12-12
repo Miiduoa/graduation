@@ -214,6 +214,51 @@ describe('confirmation and CAS', () => {
       await confirm(binding, { token: card.token, args: card.args }, secret, now, f.adapter, true);
     expect(f.writes).toHaveLength(2);
   });
+  it('keeps a free hour on each asked day when there is no homework to plan, written only after confirm', async () => {
+    const f = fixtureAdapter(),
+      tools = createTools(f.adapter, binding, secret, now, true);
+    const today = new Date(now + 28800000).toISOString().slice(0, 10);
+    const tomorrow = new Date(now + 86400000 + 28800000).toISOString().slice(0, 10);
+    f.adapter.work = async () => [];
+    const result = ((await tools.call('propose_study_plan', {
+      date: today,
+      dates: [today, tomorrow],
+      from: '18:00',
+      to: '22:00',
+      blockTitle: '讀書時間',
+    })) as { value: { planned: unknown[] } }).value;
+    expect(result.planned).toHaveLength(2);
+    expect(tools.cards.map((card) => card.args)).toEqual([
+      expect.objectContaining({ title: '讀書時間', date: today }),
+      expect.objectContaining({ title: '讀書時間', date: tomorrow }),
+    ]);
+    expect(f.writes).toHaveLength(0);
+    for (const card of tools.cards)
+      await confirm(binding, { token: card.token, args: card.args }, secret, now, f.adapter, true);
+    expect(f.writes).toHaveLength(2);
+  });
+  it('still says there is nothing to plan when only homework was asked for', async () => {
+    const f = fixtureAdapter(),
+      tools = createTools(f.adapter, binding, secret, now, true);
+    f.adapter.work = async () => [];
+    const today = new Date(now + 28800000).toISOString().slice(0, 10);
+    expect(await tools.call('propose_study_plan', { date: today })).toMatchObject({
+      value: { planned: [], note: '目前期間沒有未交作業可安排' },
+    });
+    expect(tools.cards).toHaveLength(0);
+  });
+  it.each([
+    ['幫我安排空檔', 1],
+    ['幫我安排這週的空檔', 4],
+  ])('「%s」 ends with confirm cards, not only a read, when no homework is due', async (question, count) => {
+    const f = fixtureAdapter();
+    f.adapter.work = async () => [];
+    const r = await runCase(async () => result(), { question, adapter: f.adapter });
+    const events = r.cards.filter((card) => card.tool === 'propose_personal_event');
+    expect(events).toHaveLength(count);
+    expect(events.every((card) => card.args.title === '預留時間')).toBe(true);
+    expect(f.writes).toHaveLength(0);
+  });
   it('rejects a later card when an unrelated edit advanced the calendar revision', async () => {
     const f = fixtureAdapter();
     const tools = createTools(f.adapter, binding, secret, now, true);
