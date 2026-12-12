@@ -15,6 +15,7 @@ export type PreAuthStackParamList = {
   LanguageSettings: undefined;
   PublicLearnHome: undefined;
   PublicConnectHome: undefined;
+  CampusDirectory: undefined;
   /**
    * 需要學校連線的頁面在公開殼層的替代說明。`feature` 只來自固定對照表，
    * 不帶任何連結參數或學校資料。

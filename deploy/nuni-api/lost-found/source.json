@@ -16,7 +16,7 @@
     },
     "apps/api/src/lost-found/nuni.ts": {
       "source": "packages/shared/src/nuni.ts",
-      "sha256": "2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224"
+      "sha256": "bac6838cdfe7504b803b04ecf08a48510d99f95e0128eaf512a966debd85c39e"
     },
     "apps/api/src/lost-found/routes.ts": {
       "source": "deploy/nuni-api/lost-found/routes.ts",

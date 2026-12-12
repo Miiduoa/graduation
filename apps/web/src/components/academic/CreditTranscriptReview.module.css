@@ -48,3 +48,19 @@
 .standard { padding: 12px 18px; border: 1px solid var(--border); background: var(--surface); border-radius: 14px; }
 .standard summary { font-size: 14px; font-weight: 700; }
 .standard[open] p { margin: 4px 0 12px; }
+.pending {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-radius: var(--radius);
+}
+
+.category select[aria-invalid='true'] {
+  border-color: var(--warning);
+  scroll-margin-block: 10rem;
+}

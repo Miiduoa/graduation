@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreditTranscriptReview } from './CreditTranscriptReview';
 import { creditPlanStorageKey, emptyCreditPlan } from '@/lib/creditPlanner';
@@ -30,6 +30,32 @@ beforeEach(() => { auth.uid = 'a'; auth.actualUid = 'a'; auth.loading = false; w
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Web transcript review', () => {
+  it('asks for an explicit category when the school type is unknown, including intentional other', async () => {
+    const input = sample();
+    input.records.grades[0].courseType = '';
+    input.records.grades[0].score = '通過';
+    render(<CreditTranscriptReview snapshot={input} />);
+    expect(screen.getByRole('link', { name: '查看原始成績' }).getAttribute('href')).toBe('/grades?tab=semester&school=pu');
+    pick();
+    const next = screen.getByRole('button', { name: '預覽套用差異' }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText('輸入課程名稱或學期'), { target: { value: '無結果' } });
+    fireEvent.click(screen.getByRole('button', { name: '查看待核對課程' }));
+    const category = screen.getByRole('combobox', { name: '資料庫的規劃分類' });
+    await waitFor(() => expect(document.activeElement).toBe(category));
+    expect(category.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.change(category, { target: { value: 'other' } });
+    expect(next.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '取消全部選取' }));
+    fireEvent.click(screen.getByRole('button', { name: '選取建議課程' }));
+    expect(next.disabled).toBe(true);
+    fireEvent.change(screen.getByRole('combobox', { name: '資料庫的規劃分類' }), { target: { value: 'general' } });
+    fireEvent.click(next);
+    expect(localStorage.getItem(key)).toBeNull();
+    confirm();
+    expect(JSON.parse(localStorage.getItem(key)!).categoryGoals.general.recognized).toBe('3');
+  });
+
   it('requires an explicit pass mark, row review, preview and final confirmation before writing', () => {
     render(<CreditTranscriptReview snapshot={sample()} />);
     expect(screen.queryByRole('button', { name: '預覽套用差異' })).toBeNull();

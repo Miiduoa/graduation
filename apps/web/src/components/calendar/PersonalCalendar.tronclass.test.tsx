@@ -101,7 +101,7 @@ afterEach(() => {
 
 it('displays homework dates automatically for an enabled, connected TronClass workspace', async () => {
   render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
-  expect(await screen.findByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '查看作業：校方報告' })).toBeTruthy();
   expect(state.sync).toHaveBeenCalledTimes(1);
 });
 

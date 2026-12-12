@@ -12,7 +12,7 @@ export function NuniTimetableAssistantScreen(props: NativeStackScreenProps<PreAu
     return <CampusAssistantScreen {...props} />;
   }
   return (
-    <AIDetailScreen title="課表助理" onBack={props.navigation.goBack}>
+    <AIDetailScreen title="課業助理" onBack={props.navigation.goBack}>
       <AICard title={platform.loading ? '正在確認 nuni 帳號…' : '請先確認 nuni 帳號'}>
         <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>
           {platform.loading ? '確認後即可查看自己的課表。' : '回到帳號頁完成登入，即可查詢手機已存的課程。'}

@@ -12,6 +12,16 @@ const original: AssistantCourseworkFollowup = {
 const read = (value: unknown) => parseAssistantCourseworkFollowup(value, expected);
 
 describe('strict coursework followup read contract', () => {
+  it('retains the exact TronClass binding without manufacturing native workspace IDs', () => {
+    const task = { source: 'tronclass', courseId: 12, homeworkId: 51, revision: 'a'.repeat(32), kind: 'assignment' };
+    const result = read({ ...original, task });
+    expect(result.task).toEqual(task);
+    expect(result.task).not.toHaveProperty('workspaceId');
+    expect(() => read({ ...original, task: { ...task, workspaceId: '12' } })).toThrow();
+    expect(() => read({ ...original, task: { ...task, kind: 'quiz' } })).toThrow();
+    expect(() => parseAssistantCourseworkFollowup({ ...original, schoolId: 'ntu', task },
+      { ...expected, schoolId: 'ntu' })).toThrow();
+  });
   it.each(['scheduled', 'in_progress', 'elapsed', 'source_changed', 'conflict'] as const)(
     'accepts the original scoped event for %s without issuing action authority', status => {
       const checkedAt = status === 'in_progress' ? '2026-11-04T02:35:00.000Z'

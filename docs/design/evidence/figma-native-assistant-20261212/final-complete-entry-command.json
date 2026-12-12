@@ -1,0 +1,15 @@
+{
+  "command": [
+    "/tmp/node-v22.23.5-linux-x64/bin/node",
+    "../../node_modules/jest/bin/jest.js",
+    "--runInBand",
+    "--runTestsByPath",
+    "src/__tests__/CampusAssistantScreen.test.tsx",
+    "--json",
+    "--outputFile=/workspace/scratch/14ba0b9080df/graduation/docs/design/evidence/figma-native-assistant-20261212/final-complete-entry.json"
+  ],
+  "cwd": "/workspace/scratch/14ba0b9080df/graduation/apps/mobile",
+  "startedAt": "2026-12-12T09:33:52.464874+08:00",
+  "finishedAt": "2026-12-12T09:35:16.763225+08:00",
+  "exitCode": 0
+}

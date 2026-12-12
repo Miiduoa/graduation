@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { MAX_BUILDING_PLAN_BYTES, parseBuildingPlan, type BuildingPlan, type PlanFloor, type PlanPoint } from './buildingPlan';
 import { appendBuildingPlanFloor, suggestBuildingPlanFloorAlignment, type BuildingPlanFloorPlacement } from './buildingPlanFloors';
 import styles from './BuildingPlanFloorImporter.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props = {
   plan: BuildingPlan;
@@ -194,7 +195,7 @@ export default function BuildingPlanFloorImporter({ plan, disabled = false, onCh
             setNotice('已切換來源樓層，請重新設定標高與位置，再預覽核對。');
           }}>{incoming.floors.map(floor => <option key={floor.id} value={floor.id}>{floor.label}</option>)}</select></div>
           <p className={styles.hint}>此層來源：{source?.url
-            ? <a href={source.url} target="_blank" rel="noreferrer">{source.label} ↗</a>
+            ? <a href={source.url} target="_blank" rel="noreferrer">{source.label}<ExternalMark /></a>
             : source?.label ?? '原檔未提供來源'}</p>
           <div className={styles.grid}>
             <label>新增樓層名稱<input value={label} maxLength={100} onChange={event => { setLabel(event.target.value); invalidatePreview(); }} /></label>

@@ -186,6 +186,43 @@ export async function campusLoginPostgresCases(t, { db, makeActor, closeActor, F
     }
   });
 
+  await t.test("owner verification rechecks account, credential and session after a concurrent revocation lock", async () => {
+    for (const mode of ["account", "credential", "session"]) {
+      const owner = await actor(), sub = subject();
+      await service.complete(owner, await begin(owner, sub));
+      let entered, release, queried;
+      const locked = new Promise(resolve => { entered = resolve; });
+      const gate = new Promise(resolve => { release = resolve; });
+      const attempted = new Promise(resolve => { queried = resolve; });
+      const revocation = db.transaction(async tx => {
+        await tx.query("SELECT id FROM platform_accounts WHERE id=$1 FOR UPDATE", [owner.platformAccountId]);
+        entered(); await gate;
+        if (mode === "account") await tx.query("UPDATE platform_accounts SET state='suspended',suspended_at=clock_timestamp() WHERE id=$1", [owner.platformAccountId]);
+        else if (mode === "credential") await tx.query("UPDATE platform_account_credentials SET state='revoked',revoked_at=clock_timestamp() WHERE platform_account_id=$1 AND method='tronclass'", [owner.platformAccountId]);
+        else await tx.query("DELETE FROM platform_account_sessions WHERE token_sha256=$1", [owner.sessionHash]);
+      });
+      // Observe failures immediately and always release the held transaction.
+      const revocationOutcome = revocation.then(() => ({}), error => ({ error }));
+      const target = createCampusLoginService({ verifier, db: { transaction: run => db.transaction(tx => run({
+        query: (sql, args) => {
+          if (sql.includes("/* campus:account */")) queried();
+          return tx.query(sql, args);
+        }
+      })) } });
+      let outcome;
+      try {
+        assert.equal(await Promise.race([locked.then(() => true), revocationOutcome.then(() => false)]), true);
+        outcome = target.verifyOwner(owner, { subject: sub }).then(value => ({ value }), error => ({ error }));
+        assert.equal(await Promise.race([attempted.then(() => true), outcome.then(() => false)]), true);
+      } finally { release(); }
+      assert.equal((await revocationOutcome).error, undefined);
+      const expected = mode === "account" ? "CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE" :
+        mode === "credential" ? "CAMPUS_LOGIN_CONFLICT" : "CAMPUS_LOGIN_REAUTH_REQUIRED";
+      assert.equal((await outcome).error?.code, expected);
+      assert.equal((await credential(sub)).length, 1);
+    }
+  });
+
   await t.test("revocation and account suspension fail closed without reactivating credentials", async () => {
     for (const mode of ["credential", "account"]) {
       const sub = subject(), first = await service.complete(null, await begin(null, sub));
@@ -229,18 +266,35 @@ export async function campusLoginPostgresCases(t, { db, makeActor, closeActor, F
       assert.equal((await request("start", { platformAccountId: owner.platformAccountId })).statusCode, 422);
       assert.equal((await request("start", {}, "Platform ps_" + "z".repeat(43))).statusCode, 401);
       const start = await request("start", {}); assert.equal(start.statusCode, 200);
-      const input = { ...cancelInput(start.json()), assertion: proof(start.json(), subject()) };
+      const sub = subject(), input = { ...cancelInput(start.json()), assertion: proof(start.json(), sub) };
       assert.equal((await request("complete", input, owner.authorization)).statusCode, 401);
       const complete = await request("complete", input); assert.equal(complete.statusCode, 200);
       assert.match(complete.headers["cache-control"], /no-store/u); assert.equal(complete.headers["referrer-policy"], "no-referrer");
       assert.equal((await request("complete", input)).statusCode, 401);
       assert.equal((await request("deliver", {})).statusCode, 401);
-      const delivered = await request("deliver", {}, "Platform " + complete.json().sessionHandle);
+      const schoolAuthorization = "Platform " + complete.json().sessionHandle;
+      assert.equal((await request("verify-owner", { subject: sub }, schoolAuthorization)).statusCode, 401);
+      const delivered = await request("deliver", {}, schoolAuthorization);
       assert.equal(delivered.statusCode, 200);
       assert.deepEqual(delivered.json(), { sessionHandle: complete.json().sessionHandle, expiresInSeconds: 86400 });
       assert.equal((await request("deliver", {}, "Platform " + complete.json().sessionHandle)).statusCode, 401);
+      const before = await count("platform_campus_login_transactions");
+      const receipt = await request("verify-owner", { subject: sub }, schoolAuthorization);
+      assert.equal(receipt.statusCode, 200);
+      assert.deepEqual(receipt.json(), { platformAccountId: complete.json().platformAccountId, matched: true });
+      assert.match(receipt.headers["cache-control"], /no-store/u);
+      assert.equal(receipt.headers["referrer-policy"], "no-referrer");
+      assert.equal((await request("verify-owner", { subject: sub })).statusCode, 401);
+      assert.equal((await request("verify-owner", { subject: sub }, owner.authorization)).statusCode, 409);
+      assert.equal((await request("verify-owner", { subject: subject() }, schoolAuthorization)).statusCode, 409);
+      assert.equal((await request("verify-owner", { subject: sub, platformAccountId: owner.platformAccountId }, schoolAuthorization)).statusCode, 422);
+      assert.equal((await request("verify-owner?subject=" + sub, { subject: sub }, schoolAuthorization)).statusCode, 422);
+      assert.equal(await count("platform_campus_login_transactions"), before);
       assert.equal((await request("cancel", cancelInput(input))).statusCode, 200);
       assert.equal(await count("platform_account_sessions", "token_sha256=$1", [hash(complete.json().sessionHandle)]), 0);
+      const revoked = await request("verify-owner", { subject: sub }, schoolAuthorization);
+      assert.equal(revoked.statusCode, 401);
+      assert.equal(revoked.body.includes("private"), false);
       const badStart = await request("start", {}), badProof = proof(badStart.json(), subject());
       const bad = await request("complete", { ...cancelInput(badStart.json()), assertion: badProof.slice(0, -12) + "x".repeat(12) });
       assert.equal(bad.statusCode, 401); assert.equal(bad.json().error.code, "CAMPUS_LOGIN_REAUTH_REQUIRED");

@@ -8,6 +8,7 @@ import {
 } from './tronClassDraftHandoff';
 import { buildTronClassWorkHref, parseTronClassWorkLanding } from './tronClassWorkLanding';
 import type { TronClassLocalDraft } from '@/features/tronclass/tronClassLocalDraft';
+import { clearTronClassSnapshotContinuity } from './tronClassSnapshotContinuity';
 
 const scope: TronClassDraftHandoffScope = {
   owner: 'platform:alice', context: 'a'.repeat(43), campus: 'pu',
@@ -35,6 +36,11 @@ afterEach(() => {
 });
 
 describe('same-document assignment draft handoff', () => {
+  it('retires File handles on an authentication boundary even when no workspace is mounted', () => {
+    const id = stage();
+    clearTronClassSnapshotContinuity();
+    expect(readTronClassDraftHandoff(id, scope)).toBeNull();
+  });
   it('carries text and the original File handles without putting content, names or authority in the URL or storage', () => {
     const write = vi.spyOn(Storage.prototype, 'setItem');
     const original = draft();

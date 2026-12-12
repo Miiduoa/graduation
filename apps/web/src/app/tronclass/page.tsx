@@ -5,7 +5,7 @@ import { parseTronClassWorkLanding } from '@/lib/tronClassWorkLanding';
 import { parseTronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '玩課雲課務 · nuni' };
+export const metadata = { title: '玩課雲課務' };
 
 export default async function TronClassPage({ searchParams }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

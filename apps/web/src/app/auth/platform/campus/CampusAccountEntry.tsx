@@ -3,8 +3,14 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { AccountConsent } from '@/components/legal/AccountConsent';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
+import { POLICY_VERSION } from '@/lib/legal';
+import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
+  BrowserCoordinationFailure, readAccountLoginBrowserFlow as readBrowserFlow } from '@/lib/accountLoginCoordination';
 import styles from '@/app/servicePages.module.css';
 import entryStyles from './CampusAccountEntry.module.css';
 
@@ -16,14 +22,12 @@ export type CampusLoginCapability = {
 type Mode = 'sign-in' | 'link-existing';
 type Outcome =
   | { status: 'error'; message: string; requiresCheck: boolean }
+  | { status: 'conflict'; message: string }
   | { status: 'unsupported'; message: string }
   | { status: 'success'; returnUrl: string; courseworkConnected: boolean }
   | null;
 
 const COMPLETE_PATH = '/auth/platform/campus/complete';
-const LOGIN_LOCK = 'nuni-campus-account-login';
-const BROWSER_FLOW_KEY = 'campus-one.nuni.campus-login.browser-flow';
-const FLOW_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const BROWSER_REQUIRED = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const LOGIN_IN_ANOTHER_WINDOW = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
 const UNKNOWN_OUTCOME = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
@@ -38,6 +42,7 @@ const messages: Record<string, string> = {
   CAMPUS_LOGIN_EXPIRED: '這次登入流程已過期，請重新確認帳號後再開始。',
   CAMPUS_LOGIN_INPUT_INVALID: '請確認校園帳號與密碼已正確填寫，並重新勾選同意。',
   CAMPUS_LOGIN_CONSENT_REQUIRED: '請確認這是自己的校園帳號，並勾選同意後再繼續。',
+  ACCOUNT_CONSENT_REQUIRED: '請閱讀目前的隱私權政策與服務條款，並完成登入前確認。',
   CAMPUS_LOGIN_REAUTH_REQUIRED: '校園帳號需要重新驗證，請重新確認帳號後再試。',
   CAMPUS_IDENTITY_UNVERIFIED: '目前無法確認校園帳號的回應，請稍後再試。',
   CAMPUS_LOGIN_INVALID_RESPONSE: '目前無法確認校園帳號的回應，請稍後再試。',
@@ -53,29 +58,9 @@ class CampusEntryFailure extends Error {
   constructor(
     message = UNKNOWN_OUTCOME,
     readonly requiresCheck = true,
+    readonly code = '',
   ) {
     super(message);
-  }
-}
-
-class BrowserCoordinationFailure extends Error {}
-
-/** Called only while holding LOGIN_LOCK. This random coordination value grants no identity or access. */
-function readBrowserFlow(): string {
-  try {
-    const stored = localStorage.getItem(BROWSER_FLOW_KEY);
-    if (stored && FLOW_TOKEN.test(stored)) return stored;
-    const bytes = crypto.getRandomValues(new Uint8Array(32));
-    const flow = btoa(String.fromCharCode(...bytes))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '');
-    if (!FLOW_TOKEN.test(flow)) throw new BrowserCoordinationFailure();
-    localStorage.setItem(BROWSER_FLOW_KEY, flow);
-    if (localStorage.getItem(BROWSER_FLOW_KEY) !== flow) throw new BrowserCoordinationFailure();
-    return flow;
-  } catch {
-    throw new BrowserCoordinationFailure();
   }
 }
 
@@ -105,6 +90,7 @@ async function readReply(response: Response): Promise<Record<string, unknown>> {
           'CAMPUS_LOGIN_CANCELLED',
           'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
         ].includes(code),
+      code,
     );
   }
   return value;
@@ -144,6 +130,8 @@ function CampusAccountForm({
   const [account, setAccount] = useState('');
   const [hasPassword, setHasPassword] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [policyConsented, setPolicyConsented] = useState(false);
+  const [consentRevision, setConsentRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
@@ -168,6 +156,8 @@ function CampusAccountForm({
     clearPassword();
     setAccount('');
     setConsent(false);
+    setPolicyConsented(false);
+    setConsentRevision((value) => value + 1);
     setBusy(false);
     if (wasSubmitting) {
       setOutcome({
@@ -193,6 +183,8 @@ function CampusAccountForm({
       setAccount('');
       setHasPassword(false);
       setConsent(false);
+      setPolicyConsented(false);
+      setConsentRevision((value) => value + 1);
       setBusy(false);
       if (wasSubmitting)
         setOutcome({ status: 'error', message: UNKNOWN_OUTCOME, requiresCheck: true });
@@ -218,13 +210,15 @@ function CampusAccountForm({
     account.trim().length > 0 &&
     hasPassword &&
     consent &&
+    policyConsented &&
     !busy &&
     !requiresCheck &&
+    outcome?.status !== 'conflict' &&
     outcome?.status !== 'unsupported';
   const intent = linking ? '將校園帳號連到目前 nuni 帳號' : '使用校園帳號登入';
   const consentLabel = linking
-    ? '我同意將本人的 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。'
-    : '我同意使用本人的 TronClass 帳號登入或建立 nuni 帳號，並連接我的課務資料。';
+    ? '我確認這是自己的校園帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。'
+    : '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -235,6 +229,7 @@ function CampusAccountForm({
       account: string;
       password: string;
       consent: true;
+      accountConsent: Record<string, string>;
       mode: Mode;
       returnUrl: string;
     } | null = {
@@ -242,12 +237,15 @@ function CampusAccountForm({
       account: account.trim(),
       password: passwordInput.current.value,
       consent: true,
+      accountConsent: { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' },
       mode,
       returnUrl,
     };
     // Keep credentials only in this short-lived payload and the one request, never state/storage.
     clearPassword();
     setConsent(false);
+    setPolicyConsented(false);
+    setConsentRevision((value) => value + 1);
     setOutcome(null);
     setBusy(true);
     submitting.current = true;
@@ -339,11 +337,9 @@ function CampusAccountForm({
           setOutcome({ status: 'unsupported', message: BROWSER_REQUIRED });
         } else {
           const failure = error instanceof CampusEntryFailure ? error : new CampusEntryFailure();
-          setOutcome({
-            status: 'error',
-            message: failure.message,
-            requiresCheck: failure.requiresCheck,
-          });
+          setOutcome(['CAMPUS_IDENTITY_CONFLICT', 'CAMPUS_LOGIN_CONFLICT'].includes(failure.code)
+            ? { status: 'conflict', message: failure.message }
+            : { status: 'error', message: failure.message, requiresCheck: failure.requiresCheck });
         }
       }
     } finally {
@@ -361,7 +357,7 @@ function CampusAccountForm({
 
   return (
     <>
-      <h2>{intent}</h2>
+      <h2>{outcome?.status === 'conflict' ? '確認帳號歸屬' : requiresCheck ? '暫時無法確認帳號' : intent}</h2>
       {outcome?.status === 'success' ? (
         <p role="status" className={entryStyles.result}>
           {linking ? '已連結到目前的 nuni 帳號。' : '已使用校園帳號登入 nuni。'}
@@ -370,15 +366,25 @@ function CampusAccountForm({
         </p>
       ) : (
         <>
-          {(outcome?.status === 'error' || outcome?.status === 'unsupported') && (
+          {(outcome?.status === 'error' || outcome?.status === 'unsupported' || outcome?.status === 'conflict') && (
             <p role="alert" className={styles.errorNotice}>
               {outcome.message}
             </p>
           )}
-          {outcome?.status === 'unsupported' ? null : requiresCheck ? (
-            <button type="button" className="btn" onClick={() => void refresh()}>
-              重新確認帳號
-            </button>
+          {outcome?.status === 'conflict' ? (
+            <div className={entryStyles.actions}>
+              <Link href={`/auth/account?${new URLSearchParams({ returnUrl })}`} className="btn primary">
+                返回登入
+              </Link>
+              <Link href="/support" className="btn">聯絡支援</Link>
+            </div>
+          ) : outcome?.status === 'unsupported' ? null : requiresCheck ? (
+            <div className={entryStyles.actions}>
+              <Button type="button" variant="primary" onClick={() => void refresh()}>
+                重新確認帳號
+              </Button>
+              <Link href={returnUrl} className="btn">返回原任務</Link>
+            </div>
           ) : (
             <form
               className={entryStyles.form}
@@ -388,9 +394,9 @@ function CampusAccountForm({
             >
               <fieldset disabled={busy} className={entryStyles.fields}>
                 <legend className={entryStyles.legend}>靜宜大學</legend>
-                <label className={entryStyles.field}>
-                  <span>校園帳號</span>
-                  <input
+                  <Input
+                    label="校園帳號"
+                    className={entryStyles.input}
                     name="account"
                     type="text"
                     autoComplete="username"
@@ -402,12 +408,13 @@ function CampusAccountForm({
                     onChange={(event) => {
                       setAccount(event.target.value);
                       setConsent(false);
+                      setPolicyConsented(false);
+                      setConsentRevision((value) => value + 1);
                     }}
                   />
-                </label>
-                <label className={entryStyles.field}>
-                  <span>密碼</span>
-                  <input
+                  <Input
+                    label="密碼"
+                    className={entryStyles.input}
                     ref={passwordInput}
                     name="password"
                     type="password"
@@ -416,7 +423,11 @@ function CampusAccountForm({
                     required
                     onChange={(event) => setHasPassword(event.target.value.length > 0)}
                   />
-                </label>
+                <AccountConsent
+                  key={consentRevision}
+                  disabled={busy}
+                  onChange={setPolicyConsented}
+                />
                 <label className={entryStyles.consent}>
                   <input
                     type="checkbox"
@@ -426,15 +437,22 @@ function CampusAccountForm({
                   />
                   <span>{consentLabel}</span>
                 </label>
+                <details className={entryStyles.disclosure}>
+                  <summary>學校連線的使用方式</summary>
+                  <p>
+                    nuni 會將這次帳密送至靜宜玩課雲驗證，不保存密碼；成功後保存你的課務連線。
+                    你可以在 TronClass 工作區解除連線。
+                  </p>
+                </details>
               </fieldset>
               <div className={entryStyles.actions}>
-                <button type="submit" className="btn primary" disabled={!canSubmit}>
+                <Button type="submit" variant="primary" disabled={!canSubmit}>
                   {busy ? '正在確認校園帳號…' : intent}
-                </button>
+                </Button>
                 {busy && (
-                  <button type="button" className="btn" onClick={cancel}>
+                  <Button type="button" onClick={cancel}>
                     取消等待
-                  </button>
+                  </Button>
                 )}
               </div>
               {busy && <p role="status">正在處理這次操作，請稍候。</p>}
@@ -471,9 +489,10 @@ export function CampusAccountEntry({
       ) : pendingLogout || error ? (
         <>
           <p role="alert">目前無法確認帳號狀態，請重新確認後再繼續。</p>
-          <button type="button" className="btn" onClick={() => void refresh()}>
+          <Button type="button" onClick={() => void refresh()}>
             重新確認帳號
-          </button>
+          </Button>
+          <Link href={destination} className="btn">返回原任務</Link>
         </>
       ) : linkExistingOnly && !session ? (
         <p role="status">請先登入原本的 nuni 帳號，再從帳號設定連結 TronClass。</p>

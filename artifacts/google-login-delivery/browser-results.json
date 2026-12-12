@@ -1,0 +1,202 @@
+{
+  "synthetic": true,
+  "passed": true,
+  "realBrowserAPIs": [
+    "Web Locks across same-origin tabs",
+    "localStorage",
+    "keyboard focus",
+    "location navigation"
+  ],
+  "results": [
+    {
+      "name": "1440-light-working",
+      "layout": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "smallestButton": 44
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "dSbGOclfDdEQD0gqIETgr5GR6HKOImXyAaR0BrkrDCI",
+          "aborted": false
+        }
+      ]
+    },
+    {
+      "name": "1440-light-cancelled-keyboard",
+      "layout": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "smallestButton": 44
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "dSbGOclfDdEQD0gqIETgr5GR6HKOImXyAaR0BrkrDCI",
+          "aborted": true
+        }
+      ]
+    },
+    {
+      "name": "1440-light-late-body-no-navigation",
+      "requests": 1
+    },
+    {
+      "name": "320-dark-working",
+      "layout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "smallestButton": 44
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "dpebjHPE8fc2axiKDS9XrgHjWkdFVXb2QXPdjttKbmo",
+          "aborted": false
+        }
+      ]
+    },
+    {
+      "name": "320-dark-cancelled-keyboard",
+      "layout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "smallestButton": 44
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "dpebjHPE8fc2axiKDS9XrgHjWkdFVXb2QXPdjttKbmo",
+          "aborted": true
+        }
+      ]
+    },
+    {
+      "name": "320-dark-late-body-no-navigation",
+      "requests": 1
+    },
+    {
+      "name": "390-text200-working",
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390,
+        "smallestButton": 60.390625
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "eZCSnlYXpk2Lf3kcMmQ_hQ5Xu8g0HtbGg40F0jHk4No",
+          "aborted": false
+        }
+      ]
+    },
+    {
+      "name": "390-text200-cancelled-keyboard",
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390,
+        "smallestButton": 60.390625
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "eZCSnlYXpk2Lf3kcMmQ_hQ5Xu8g0HtbGg40F0jHk4No",
+          "aborted": true
+        }
+      ]
+    },
+    {
+      "name": "390-text200-late-body-no-navigation",
+      "requests": 1
+    },
+    {
+      "name": "cross-tab-google-blocks-campus",
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390,
+        "smallestButton": 44
+      },
+      "requests": []
+    },
+    {
+      "name": "cross-tab-same-flow-after-google-navigation",
+      "sharedFlow": true
+    },
+    {
+      "name": "cross-tab-campus-blocks-google",
+      "layout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "smallestButton": 44
+      },
+      "requests": []
+    },
+    {
+      "name": "blocked-google-never-retries-after-campus-unlocks",
+      "requests": 0
+    },
+    {
+      "name": "320-signed-in",
+      "layout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "smallestButton": 44
+      },
+      "requests": []
+    },
+    {
+      "name": "320-pending-logout",
+      "layout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "smallestButton": 44
+      },
+      "requests": []
+    },
+    {
+      "name": "320-expired",
+      "layout": {
+        "width": 320,
+        "scrollWidth": 320,
+        "smallestButton": 44
+      },
+      "requests": [
+        {
+          "path": "/auth/platform/google/deliver",
+          "keys": [
+            "browserFlow",
+            "state"
+          ],
+          "browserFlow": "VAiiMImxO7e-acdXUlGhsXFLhKwOOpHPa-ZRUTDttBk",
+          "aborted": false
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,61 @@
+{
+  "status": "passed",
+  "scenarios": [
+    {
+      "width": 1280,
+      "theme": "light",
+      "textPercent": 100,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "44px controls",
+        "keyboard opens exact assignment recipient",
+        "browser Back restores workbench",
+        "reviewed quiz opens exact recipient",
+        "no writes or external requests"
+      ]
+    },
+    {
+      "width": 320,
+      "theme": "light",
+      "textPercent": 100,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "44px controls",
+        "keyboard opens exact assignment recipient",
+        "browser Back restores workbench",
+        "reviewed quiz opens exact recipient",
+        "no writes or external requests"
+      ]
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "textPercent": 100,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "44px controls",
+        "keyboard opens exact assignment recipient",
+        "browser Back restores workbench",
+        "reviewed quiz opens exact recipient",
+        "no writes or external requests"
+      ]
+    },
+    {
+      "width": 640,
+      "theme": "light",
+      "textPercent": 200,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "44px controls",
+        "keyboard opens exact assignment recipient",
+        "browser Back restores workbench",
+        "reviewed quiz opens exact recipient",
+        "no writes or external requests"
+      ]
+    }
+  ]
+}

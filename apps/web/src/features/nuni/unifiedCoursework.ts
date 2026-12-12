@@ -12,11 +12,11 @@ export type ClassroomCourse =
   | { source: 'school'; key: string; title: string; code: string; course: TronClassCourseSummary };
 
 /** These keys belong only to the display layer; school IDs never enter the nuni API. */
-export const schoolCourseKey = (id: number) => `school:pu:${id}`;
-export function classroomCourses(workspaces: readonly NuniWorkspace[], school: readonly TronClassCourseSummary[]): ClassroomCourse[] {
+export const schoolCourseKey = (id: number, revision?: string) => `school:pu:${revision ? `${revision}:` : ''}${id}`;
+export function classroomCourses(workspaces: readonly NuniWorkspace[], school: readonly TronClassCourseSummary[], revision?: string): ClassroomCourse[] {
   const unique = new Map<string, ClassroomCourse>();
   for (const course of workspaces) unique.set(`nuni:${course.id}`, { source: 'nuni', key: `nuni:${course.id}`, title: course.title, course });
-  for (const course of school) unique.set(schoolCourseKey(course.id), { source: 'school', key: schoolCourseKey(course.id), title: course.name, code: course.code, course });
+  for (const course of school) unique.set(schoolCourseKey(course.id, revision), { source: 'school', key: schoolCourseKey(course.id, revision), title: course.name, code: course.code, course });
   return [...unique.values()];
 }
 export function classroomCourseInDirectory(item: ClassroomCourse, filter: CourseDirectoryFilter) {
@@ -39,7 +39,7 @@ export function manualClassroomSearch(items: readonly ClassroomCourse[], query: 
 
 export type ClassroomTask =
   | { source: 'nuni'; key: string; courseKey: string; task: NuniStudyTask }
-  | { source: 'school'; key: string; courseKey: string; task: TronClassHomeworkItem };
+  | { source: 'school'; key: string; courseKey: string; revision: string; task: TronClassHomeworkItem };
 
 export function classroomTasks(tasks: readonly NuniStudyTask[], snapshot: TronClassSnapshot | null): ClassroomTask[] {
   const unique = new Map<string, ClassroomTask>();
@@ -47,12 +47,14 @@ export function classroomTasks(tasks: readonly NuniStudyTask[], snapshot: TronCl
     const key = `nuni:${task.courseId}:${task.kind}:${task.id}`;
     unique.set(key, { source: 'nuni', key, courseKey: task.courseId, task });
   }
-  const studentCourses = new Set(snapshot?.courses.filter(course => course.courseRole === 'student').map(course => course.id));
+  if (!snapshot || !/^[a-f0-9]{32}$/.test(snapshot.revision)) return [...unique.values()];
+  const studentCourses = new Set(snapshot.courses.filter(course => course.courseRole === 'student').map(course => course.id));
   for (const task of snapshot?.homework ?? []) {
-    if (!studentCourses.has(task.courseId)) continue;
-    const courseKey = schoolCourseKey(task.courseId);
+    if (!studentCourses.has(task.courseId) || !Number.isSafeInteger(task.courseId) || task.courseId <= 0 ||
+      !Number.isSafeInteger(task.id) || task.id <= 0) continue;
+    const courseKey = schoolCourseKey(task.courseId, snapshot.revision);
     const key = `${courseKey}:homework:${task.id}`;
-    unique.set(key, { source: 'school', key, courseKey, task });
+    unique.set(key, { source: 'school', key, courseKey, revision: snapshot.revision, task });
   }
   return [...unique.values()];
 }

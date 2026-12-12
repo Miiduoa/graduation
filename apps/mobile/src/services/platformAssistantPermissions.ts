@@ -28,7 +28,7 @@ export async function loadPlatformAssistantPermissions(
   scope: PlatformAssistantPermissionScope,
 ): Promise<PlatformAssistantPermissionState> {
   requireCurrent(scope);
-  return checkedState(scope, await scope.request('assistant-permissions', scope.context));
+  return checkedState(scope, await scope.request('assistant-permissions/v2', scope.context));
 }
 
 export async function savePlatformAssistantPermissions(
@@ -44,12 +44,13 @@ export async function savePlatformAssistantPermissions(
   });
   const saved = checkedState(
     scope,
-    await scope.request('assistant-permissions', scope.context, input),
+    await scope.request('assistant-permissions/v2', scope.context, input),
   );
   if (
     saved.revision !== state.revision + 1 ||
     saved.permissions.createPersonalEvent !== input.permissions.createPersonalEvent ||
-    saved.permissions.prepareFoodOrder !== input.permissions.prepareFoodOrder
+    saved.permissions.prepareFoodOrder !== input.permissions.prepareFoodOrder ||
+    saved.permissions.submitAssignment !== input.permissions.submitAssignment
   )
     throw new NuniError(502, 'INVALID_RESPONSE');
   return saved;

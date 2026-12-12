@@ -1,0 +1,51 @@
+{
+  "format": "Serialized excerpts of /root completed tool observations supplied to this agent; not original tool JSON or shell stdout. Exact completion timestamps were not supplied.",
+  "observations": [
+    {
+      "gate": "webTypecheck",
+      "execSession": 35629,
+      "exitCode": 0,
+      "log": "web-final-main-typecheck.log",
+      "sourceHead": "19f02e0c9c94d2fa149ca5750909681a2c80636e",
+      "sourceTree": "ab68cc5597823f60fedf803a35d5811708d6a60d",
+      "candidateTreeEqual": true
+    },
+    {
+      "gate": "mobileTypecheck",
+      "execSession": 83530,
+      "exitCode": 0,
+      "log": "mobile-density-typecheck.log",
+      "workingTreeModified": true,
+      "sourceMetadata": "mobile-workspace-layout-metadata.json",
+      "sourceContinuity": "Coordinator confirmed Mobile sources did not change after the density working-tree typecheck."
+    },
+    {
+      "gate": "sharedTypecheck",
+      "execSession": 64145,
+      "exitCode": 0,
+      "log": "shared-typecheck.log",
+      "workingTreeModified": true,
+      "sourceContinuity": "Coordinator confirmed shared sources did not change after the integration working-tree typecheck."
+    },
+    {
+      "gate": "webBuild",
+      "execSession": 74892,
+      "exitCode": 0,
+      "log": "web-build-release.log",
+      "sourceHead": "e3d0f0b0f71a0419eec35828d03e8d3dd271ce63",
+      "sourceTree": "ab68cc5597823f60fedf803a35d5811708d6a60d",
+      "trackedWorkingTreeModified": false,
+      "buildId": "5hyFHw9Atkq4pGSLkTXfw"
+    },
+    {
+      "gate": "browser",
+      "execSession": 79958,
+      "exitCode": 0,
+      "log": "browser-release-run.log",
+      "report": "browser-release/report.json",
+      "sourceHead": "e3d0f0b0f71a0419eec35828d03e8d3dd271ce63",
+      "sourceTree": "ab68cc5597823f60fedf803a35d5811708d6a60d",
+      "buildId": "5hyFHw9Atkq4pGSLkTXfw"
+    }
+  ]
+}

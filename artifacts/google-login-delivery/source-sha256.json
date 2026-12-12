@@ -1,0 +1,106 @@
+{
+  "synthetic": true,
+  "files": [
+    {
+      "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.module.css",
+      "sha256": "9902dd05c85c7baaf24e9be18a1df73e890792be4994d60e810c2a1dd1cfaabc"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx",
+      "sha256": "b20390df033f1965b95742ba2f655ab304d24634d311838e1a865afdbea901ef"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/google/complete/GoogleLoginComplete.tsx",
+      "sha256": "0269e99b09e4298ecbfbe9cbfd62c5572cffa74b61f95c520e8a108f1ebc491a"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "ac1a986c158fcd398f6f14a827cd59c4539d971bda6d49bc49e1302ef8dacf65"
+    },
+    {
+      "path": "apps/web/src/app/servicePages.module.css",
+      "sha256": "6b7530fd4b084450b5e7fe33fcfb371406ae9f380db5d8f430f77b584d8cbdc4"
+    },
+    {
+      "path": "apps/web/src/components/legal/AccountConsent.tsx",
+      "sha256": "2692e1a7c7b4f7ff1a5d5a80de11ed6e427e8bfd8cb30fce366e4fd2a80ab563"
+    },
+    {
+      "path": "apps/web/src/components/legal/accountConsent.module.css",
+      "sha256": "58ce4727a9f150512fde959b6deebffa94c5d43d63ab2e6a93e707566a2518fb"
+    },
+    {
+      "path": "apps/web/src/components/ui/Button.module.css",
+      "sha256": "32d77954809e1c681040d7c95f8b3da05ebf2908f04e6f869374187130a89151"
+    },
+    {
+      "path": "apps/web/src/components/ui/Button.tsx",
+      "sha256": "3fb0e738f977e5053ccdac5aa5c1f316d343793cff15c7b552e5e124bcb95ecc"
+    },
+    {
+      "path": "apps/web/src/components/ui/Field.module.css",
+      "sha256": "3a28cb3f8fd78e7ce00ce21f5aaf72da5b1ad063c92528387b970e4691e31237"
+    },
+    {
+      "path": "apps/web/src/components/ui/Input.tsx",
+      "sha256": "6cbebb7617ac0b71a21e63d3bcf27049b6dbd9111f3906a36d61dd31a2949da9"
+    },
+    {
+      "path": "apps/web/src/lib/accountDestination.ts",
+      "sha256": "5ff36b730e6ba368d38e5c3dcc53791f3b798f7aa397c2b343f18de47a591882"
+    },
+    {
+      "path": "apps/web/src/lib/accountLoginCoordination.ts",
+      "sha256": "678aa926a7672aeeb35ae8bad913c9f78e73ba05f28562fc9c36f8a1595902d6"
+    },
+    {
+      "path": "apps/web/src/lib/googleLoginDeliveryContract.ts",
+      "sha256": "597b0398557f121e3aad53ef02da0719a28c7a417ba89bb4fdc3ab5241507b37"
+    },
+    {
+      "path": "apps/web/src/lib/legal.ts",
+      "sha256": "5c9dafeae59819896958d200c732474f3b9febab7929f84b3413e3a58a559ff5"
+    },
+    {
+      "path": "apps/web/src/lib/navigation.ts",
+      "sha256": "b12ab18c7ddc7826c162cb6dd0905843117082e4f0637d075ea607847c87dd6e"
+    },
+    {
+      "path": "apps/web/src/lib/publicCampusServices.ts",
+      "sha256": "b80cdb9038da216ac0133be0d05ba3cb8413f80e1b2c3ca1a353249400535ee5"
+    },
+    {
+      "path": "apps/web/src/lib/schoolCourseRoutes.ts",
+      "sha256": "d4cbcf4f911ea31557a2ed033444dd7b6f629da78af572ce0cc6799f78f01608"
+    },
+    {
+      "path": "packages/shared/src/schoolEnglishNames.ts",
+      "sha256": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb"
+    },
+    {
+      "path": "packages/shared/src/schools.ts",
+      "sha256": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9"
+    },
+    {
+      "path": "packages/shared/src/signedInSocialReads.ts",
+      "sha256": "2684b7cd2d9d228ba3457a8f50110cf0e35699ab2aef49d078fd1cfd1ba5ed19"
+    },
+    {
+      "path": "packages/shared/src/tronClassWorkspacePresentation.ts",
+      "sha256": "207715c13ba6edeb3280e57dacbd18dbee96b70a474139cfcfd651e85bc5424a"
+    },
+    {
+      "path": "scripts/qa/google-login-delivery/boundaries.tsx",
+      "sha256": "bdd0e21def8ba633881b677429e5781ba8201752ff1014365b7fec1460e73d41"
+    },
+    {
+      "path": "scripts/qa/google-login-delivery/fixture.tsx",
+      "sha256": "273464f5f77a9e31e7dbca5cf1ce2fc9b884df353c019ede720c75a8ae170f60"
+    }
+  ],
+  "replacedImportBoundaries": [
+    "@/features/nuni/Session",
+    "next/link"
+  ],
+  "scope": "Actual Google completion and campus entry, shared coordination, real Chromium Web Locks/localStorage. Synthetic session and fetch only; no production auth or writes."
+}

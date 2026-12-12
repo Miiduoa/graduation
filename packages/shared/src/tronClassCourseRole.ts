@@ -14,10 +14,10 @@ export function parseTronClassCourseRole(value: unknown): TronClassCourseRole {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'unknown';
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return 'unknown';
-  const row = value as Record<string, unknown>;
-  const roles = ['role', 'enroll_role']
-    .filter(key => Object.hasOwn(row, key))
-    .map(key => row[key]);
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const fields = ['role', 'enroll_role'].filter(key => Object.hasOwn(descriptors, key));
+  if (fields.some(key => !Object.hasOwn(descriptors[key], 'value'))) return 'unknown';
+  const roles = fields.map(key => descriptors[key].value);
   const role = roles[0];
   if ((role !== 'student' && role !== 'teacher') || roles.some(value => value !== role)) return 'unknown';
   return role;

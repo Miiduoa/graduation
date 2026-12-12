@@ -1,9 +1,15 @@
 """Run against the local Next app: python3 scripts/qa/browser/search-history.py http://localhost:3000."""
 
 import asyncio
+import re
 import sys
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 
 async def check_search_history(origin, fragment):
@@ -272,7 +278,7 @@ async def check_search_history(origin, fragment):
             await page.evaluate("() => { window.__pushBeforeSearch = history.pushState; }")
             # 服務搜尋只有頁首「搜尋與所有服務」一個入口；從選單內的目錄連結進入。
             await page.locator('header summary[aria-label="搜尋與所有服務"]').click()
-            await page.get_by_role('link', name='尋找校園服務', exact=True).click()
+            await page.get_by_role("link", name=link_name('尋找校園服務')).click()
             await page.wait_for_url('**/search?campus=all')
             await expect(field).to_be_visible()
             await page.wait_for_function("""() =>

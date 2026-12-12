@@ -1,6 +1,6 @@
 import { suggestCampusDestinations, type CampusQuickDestination } from '@campus/shared/src/campusIntent';
 import { assistantServiceHref, resolveAssistantServiceIntent, type AssistantServiceAudience, type AssistantServiceId } from '@campus/shared/src/assistantServices';
-import { CAMPUS_SERVICES, type CampusService, presentCampusService, visibleCampusServices } from './campusServices';
+import { CAMPUS_SERVICES, campusLmsServicePath, type CampusLmsMode, type CampusService, presentCampusService, visibleCampusServices } from './campusServices';
 
 type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'> & {
   destination: string;
@@ -15,51 +15,56 @@ export function campusInboxHref(href: string, audience: AssistantServiceAudience
 
 export function resolveCampusActions(
   destinations: readonly CampusQuickDestination[],
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
   tronClassConnectEnabled = false,
   audience: AssistantServiceAudience = 'school',
 ): QuickCampusAction[] {
-  const services = visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
-  return destinations.flatMap((destination) => {
+  const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
+  const actions: QuickCampusAction[] = [];
+  for (const destination of destinations) {
     const href = campusInboxHref(
-      destination === '/grades' ? '/grades?tab=semester' : destination,
+      destination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(destination, lmsMode),
       audience,
     );
     const service = services.find((item) => item.href === href);
-    return service ? [{ ...presentCampusService(service), destination }] : [];
-  });
+    if (service && !actions.some((action) => action.href === href)) {
+      actions.push({ ...presentCampusService(service), destination });
+    }
+  }
+  return actions;
 }
 
 /** Show shortcuts for known services only; no submission, payment or update is executed. */
 export function getQuickCampusActions(
   input: string,
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
   audience: AssistantServiceAudience = 'school',
   tronClassConnectEnabled = false,
 ): QuickCampusAction[] {
   const intent = resolveAssistantServiceIntent(input);
   if (intent?.kind === 'open') {
-    const destination = assistantServiceHref(intent.service.id, undefined, audience);
-    if (!destination) return [];
-    const href = campusInboxHref(destination, audience);
-    const directoryService = CAMPUS_SERVICES.find((item) => item.href === href);
+    const requested = assistantServiceHref(intent.service.id, undefined, audience);
+    if (!requested) return [];
+    const routed = campusLmsServicePath(requested, lmsMode);
+    const href = campusInboxHref(routed, audience);
+    const directoryService = visibleCampusServices(lmsMode, tronClassConnectEnabled).find(
+      (item) => item.href === href,
+    );
     if (
-      directoryService &&
-      !visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled).some(
-        (item) => item.href === href,
-      )
+      !directoryService &&
+      CAMPUS_SERVICES.some((item) => item.href === href || item.href === requested)
     )
       return [];
     // Generic orders keep an account requirement even when routed to the food workspace.
     const genericOrders = intent.service.id === 'orders';
-    const existing = genericOrders ? undefined : directoryService;
+    const access = genericOrders && href === '/orders' ? 'account' : directoryService?.access ?? 'account';
     return [{
       ...presentCampusService({
-        name: genericOrders ? intent.service.label : existing?.name ?? intent.service.label,
-        text: intent.service.summary,
+        name: genericOrders ? intent.service.label : directoryService?.name ?? intent.service.label,
+        text: routed !== requested && directoryService ? directoryService.text : intent.service.summary,
         href,
-        access: existing?.access ?? 'account',
-        note: existing?.note,
+        access,
+        note: directoryService?.note,
       }),
       destination: href,
       serviceId: intent.service.id,
@@ -67,7 +72,7 @@ export function getQuickCampusActions(
   }
   return resolveCampusActions(
     suggestCampusDestinations(input),
-    schoolLmsEnabled,
+    lmsMode,
     tronClassConnectEnabled,
     audience,
   );

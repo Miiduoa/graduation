@@ -20,9 +20,9 @@ describe('natural-language campus shortcuts', () => {
     expect(getQuickCampusActions(utterance)[0]?.href).toBe(href);
   });
 
-  it('keeps an account requirement when opening orders in the platform food workspace', () => {
+  it('uses the Google account condition when opening orders in the platform food workspace', () => {
     expect(getQuickCampusActions('開啟我的訂單', false, 'platform')[0]).toMatchObject({
-      href: '/food', access: 'account', serviceId: 'orders',
+      href: '/food', access: 'platform', serviceId: 'orders',
     });
   });
 
@@ -111,6 +111,17 @@ it('opens the nuni workspace when the catalog name 玩課雲課程 is requested'
     expect.objectContaining({ href: '/tronclass', name: '玩課雲課程', serviceId: 'tronclass' }),
   ]);
   expect(getQuickCampusActions('打開玩課雲課程')).toEqual([]);
+});
+
+it.each([
+  '打開 WOW Class',
+  '查看 TronClass',
+  '我要看玩課雲',
+])('opens the bound workspace for an explicit platform name in tronclass mode: %s', (utterance) => {
+  expect(getQuickCampusActions(utterance, 'tronclass')[0]).toMatchObject({
+    href: '/tronclass',
+    name: '玩課雲課程',
+  });
 });
 
 it('prioritizes a named school platform while preserving generic course suggestions', () => {

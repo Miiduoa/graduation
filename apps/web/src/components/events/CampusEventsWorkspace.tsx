@@ -43,11 +43,10 @@ export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters }
     <div className={styles.workspace}>
       <div className={styles.viewSwitch} role="group" aria-label="活動檢視">
         <button type="button" aria-pressed={!saved} onClick={() => selectView(false)}>
-          瀏覽活動
+          探索
         </button>
         <button type="button" aria-pressed={saved} onClick={() => selectView(true)}>
-          我的收藏
-          {shortlist.ready ? <span className={styles.viewCount}>{shortlist.items.length}</span> : null}
+          已收藏
         </button>
       </div>
       <CampusEventShortlistFeedback shortlist={shortlist} />

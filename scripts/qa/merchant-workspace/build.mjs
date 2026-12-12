@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { log } from 'node:console';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,6 +51,10 @@ await copyFile(
   path.join(root, 'apps/web/public/icons/mark.svg'),
   path.join(output, 'icons/mark.svg'),
 );
+const iconDirectory = path.join(root, 'apps/web/public/design/nuni');
+const designAssets = (await readdir(iconDirectory)).filter(file => /^[a-f0-9]+\.svg$/.test(file));
+await mkdir(path.join(output, 'design/nuni'), { recursive: true });
+await Promise.all(designAssets.map(file => copyFile(path.join(iconDirectory, file), path.join(output, 'design/nuni', file))));
 await writeFile(path.join(output, 'bundle-meta.json'), JSON.stringify(result.metafile, null, 2));
 const inputs = [
   ...new Set([
@@ -60,6 +64,7 @@ const inputs = [
     ),
     'scripts/qa/merchant-workspace/build.mjs',
     'scripts/qa/merchant-workspace/check.py',
+    'scripts/qa/merchant-workspace/check-menu.py',
     'scripts/qa/merchant-workspace/serve.mjs',
     'scripts/qa/merchant-workspace/README.md',
     '.github/workflows/merchant-workspace-browser.yml',
@@ -67,6 +72,7 @@ const inputs = [
     'apps/web/package.json',
     'pnpm-lock.yaml',
     'apps/web/public/icons/mark.svg',
+    ...designAssets.map(file => `apps/web/public/design/nuni/${file}`),
   ]),
 ].sort();
 const files = await Promise.all(

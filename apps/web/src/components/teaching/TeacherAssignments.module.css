@@ -427,3 +427,19 @@
     transition: none;
   }
 }
+
+.studentChoice {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.studentChoice select {
+  min-height: 44px;
+  width: 100%;
+  padding-inline: 12px;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+}

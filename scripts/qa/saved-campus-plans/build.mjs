@@ -24,8 +24,8 @@ await build({
   bundle: true, platform: 'browser', format: 'iife', target: 'es2022',
   alias: { 'react-native': path.dirname(mobileRequire.resolve('react-native-web/package.json')) },
   nodePaths: [path.join(root, 'apps/mobile/node_modules'), path.join(root, 'node_modules')],
-  define: { __DEV__: 'false', 'process.env.NODE_ENV': '"production"' },
-  banner: { js: 'var global = globalThis;' },
+  // React Native Web animation cleanup uses the browser frame API through global.
+  define: { global: 'globalThis', __DEV__: 'false', 'process.env.NODE_ENV': '"production"' },
   plugins: [{ name: 'unused-native-leaves', setup(builder) {
     builder.onResolve({ filter: /./ }, ({ path: name }) => Object.hasOwn(nativeLeaves, name)
       ? { path: name, namespace: 'native-leaf' } : undefined);

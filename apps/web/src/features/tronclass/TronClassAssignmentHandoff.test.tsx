@@ -119,6 +119,19 @@ describe('fresh preparation accepts a local draft without accepting old submissi
     expect(restored).not.toHaveBeenCalled();
   });
 
+  it('keeps the draft private if the handoff expires between validation and acknowledgement', async () => {
+    const f = fixture();
+    f.props.onDraftRestored.mockReturnValue(false);
+    render(<TronClassAssignment {...f.props} />);
+    await screen.findByText('這份草稿交接已失效，請返回助理重新帶入。');
+    expect(f.props.canRestoreDraft).toHaveBeenCalledExactlyOnceWith(f.draft);
+    expect(f.props.onDraftRestored).toHaveBeenCalledExactlyOnceWith(f.draft);
+    expect(screen.getByLabelText<HTMLTextAreaElement>('作業內容').value).toBe('');
+    expect(screen.queryByText('report.pdf')).toBeNull();
+    expect(f.client.upload).not.toHaveBeenCalled();
+    expect(f.client.submit).not.toHaveBeenCalled();
+  });
+
   it('ignores a late owner response and cannot restore the original owner draft into a replacement scope', async () => {
     const f = fixture();
     const response = deferred<TronClassPreparation>();

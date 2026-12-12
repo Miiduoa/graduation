@@ -89,7 +89,7 @@ it.each(['id', 'state', 'time', 'realm-revoked', 'permission-revoked', 'conflict
       return f.detail;
     };
     if (failure === 'permission-revoked') f.adapter.order = async () => {
-      f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+      f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
       return f.detail;
     };
     if (failure === 'conflict') f.detail.requestedPickupAt = '2026-11-04T13:00:00+08:00';

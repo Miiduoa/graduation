@@ -126,6 +126,20 @@ beforeEach(() => {
     request: jest.fn().mockResolvedValue({ memberships: [] }),
   };
 });
+test('the real account tab exposes the current Google-link inventory without a campus-login hint', async () => {
+  const accountId = 'pa_11111111-1111-4111-8111-111111111111';
+  mockAuth.session = { ...principal, platformAccountId: accountId, expiresAt: Date.now() + 60_000 };
+  mockAuth.isSessionCurrent = jest.fn((account: string, context: string) => account === accountId && context === principal.context);
+  mockAuth.request.mockImplementation(async (path: string) => path === 'account-links/google/status'
+    ? { platformAccountId: accountId, currentMethod: 'google', methods: ['google'], googleLink: 'linked' }
+    : { memberships: [] });
+  const view = render(<NuniWorkspaceScreen route={{ params: { tab: 'account' } }} />);
+  await view.findByRole('button', { name: '重新確認綁定' });
+  expect(view.getByTestId('campus-google-link')).toBeTruthy();
+  expect(view.getAllByText('已綁定')).toHaveLength(2);
+  expect(mockAuth.request).toHaveBeenCalledWith('account-links/google/status', principal.context, undefined);
+  expect(view.getByText('目前沒有學校資格紀錄。')).toBeTruthy();
+});
 afterEach(() => jest.restoreAllMocks());
 afterEach(async () => {
   for (const controller of schoolControllers.splice(0)) {
@@ -141,7 +155,7 @@ async function admittedSchool() {
   mockSchool.user = {
     uid: 'pu-410000001',
     getIdTokenResult: async () => ({ claims: {
-      schoolId: 'pu', schoolIdentitySource: 'tronclass', role: 'student',
+      schoolId: 'pu', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', role: 'student',
       tronClassOwnerKey: ownerKey, tronClassGrantId: sha256(ownerKey),
       bindingRevision: 'a'.repeat(32), schoolIdentityExpiresAt: String(Date.now() + 60_000),
     } }),

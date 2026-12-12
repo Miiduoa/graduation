@@ -1,21 +1,29 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import {
+  useSchoolLmsReadonlyEnabled,
+  useTronClassIntegrationEnabled,
+} from '@/components/SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
 import {
-  ACADEMIC_LMS_SECTIONS,
   ACADEMIC_SECTIONS,
   TRONCLASS_SECTION,
+  academicLmsSections,
   academicNavigationPath,
 } from '@/lib/academicSections';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { CampusIcon } from '@/components/CampusIcon';
 import styles from './AcademicNavigation.module.css';
 
+const academicLabels: Record<string, string> = {
+  '/timetable': 'Timetable', '/classroom': 'Courses and assignments', '/grades': 'Grades', '/calendar': 'Calendar',
+  '/credit-planner': 'Credit planner', '/school-courses': 'School courses', '/school-lms': 'School coursework', '/tronclass': 'Connect TronClass',
+};
 function revealSection(list: HTMLUListElement, link: HTMLElement | null) {
   if (!link || !list.contains(link) || list.clientWidth === 0) return;
   // Leave room for the focus ring. Adjust only this strip: scrollIntoView can
@@ -41,12 +49,15 @@ function revealSection(list: HTMLUListElement, link: HTMLElement | null) {
 function AcademicLinks({
   pathname,
   schoolLmsEnabled,
+  tronClassEnabled,
   tronClassConnectEnabled,
 }: {
   pathname: string;
   schoolLmsEnabled: boolean;
+  tronClassEnabled: boolean;
   tronClassConnectEnabled: boolean;
 }) {
+  const t = useWebLanguage();
   const sectionsRef = useRef<HTMLUListElement>(null);
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params);
@@ -63,12 +74,21 @@ function AcademicLinks({
         : pathname === '/import' && ['timetable', 'grades', 'events'].includes(requestedKind || '')
           ? requestedKind
           : 'timetable';
-  // 玩課雲課程清單可獨立開；玩課雲作業僅在唯讀旗標開啟時顯示，避免導向已 redirect 的死路。
+  // 校方作業只留一個入口：玩課雲工作區啟用時取代唯讀的「校方作業與教材」；
+  // 唯讀入口僅在自己的旗標開啟時顯示，避免導向已 redirect 的死路。
+  const campus = new URLSearchParams(campusSearch).get('campus');
+  const lmsSections = academicLmsSections({
+    pathname,
+    tronClassEnabled,
+    schoolLmsEnabled,
+    campus,
+  });
+  const showConnect =
+    tronClassConnectEnabled && !lmsSections.some((section) => section.path === '/tronclass');
   const sections = [
     ...ACADEMIC_SECTIONS,
-    ACADEMIC_LMS_SECTIONS[0],
-    ...(tronClassConnectEnabled ? [TRONCLASS_SECTION] : []),
-    ...(schoolLmsEnabled ? [ACADEMIC_LMS_SECTIONS[1]] : []),
+    ...lmsSections,
+    ...(showConnect ? [TRONCLASS_SECTION] : []),
   ];
 
   useLayoutEffect(() => {
@@ -95,7 +115,7 @@ function AcademicLinks({
       observer?.disconnect();
       window.removeEventListener('resize', revealCurrent);
     };
-  }, [pathname, schoolLmsEnabled, tronClassConnectEnabled]);
+  }, [pathname, schoolLmsEnabled, tronClassEnabled, tronClassConnectEnabled, campus]);
 
   return (
     <nav className={styles.navigation} aria-label="課務導覽">
@@ -108,6 +128,7 @@ function AcademicLinks({
           }
         }}
       >
+        <li><Link className={styles.section} href={campusServiceHref('/ai-assistant?' + new URLSearchParams({ taskProfile: 'student', q: t('幫我整理接下來要準備的課程與作業', 'Help me plan my upcoming coursework and assignments') }), campusSearch)}>{t('課業助理', 'Study assistant')}</Link></li>
         {sections.map(({ path, label }) => (
           <li key={path}>
             <Link
@@ -115,7 +136,7 @@ function AcademicLinks({
               className={styles.section}
               aria-current={pathname === path ? 'page' : undefined}
             >
-              {label}
+              {t(label, academicLabels[path] ?? label)}
             </Link>
           </li>
         ))}
@@ -126,7 +147,7 @@ function AcademicLinks({
         aria-current={pathname === '/import' ? 'page' : undefined}
       >
         <CampusIcon name="import" size={17} />
-        匯入資料
+        {t('匯入資料', 'Import records')}
       </Link>
     </nav>
   );
@@ -135,6 +156,7 @@ function AcademicLinks({
 export function AcademicNavigation() {
   const currentPath = usePathname();
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassEnabled = useTronClassIntegrationEnabled();
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const pathname = academicNavigationPath(currentPath);
   if (!pathname) return null;
@@ -142,6 +164,7 @@ export function AcademicNavigation() {
     <AcademicLinks
       pathname={pathname}
       schoolLmsEnabled={schoolLmsEnabled}
+      tronClassEnabled={tronClassEnabled}
       tronClassConnectEnabled={tronClassConnectEnabled}
     />
   );

@@ -1,4 +1,4 @@
-/** 已刪或已改名的路由：未處理的導覽 silent 轉到現行畫面，不再彈 alert。nest 為巢狀堆疊名稱（例如助理分頁內的「校園」）。 */
+/** 已刪或已改名的路由：未處理的導覽 silent 轉到現行畫面，不再彈 alert。nest 為分頁內的巢狀堆疊名稱（目前五個分頁皆不需要）。 */
 export type DeprecatedRouteRedirect = {
   tab: string;
   screen: string;
@@ -47,8 +47,8 @@ export const DEPRECATED_ROUTE_REDIRECT: Record<string, DeprecatedRouteRedirect> 
   LifeRequests: { tab: 'Today', screen: 'TodayHome' },
   Clubs: { tab: 'Today', screen: 'TodayHome' },
   Career: { tab: 'Today', screen: 'TodayHome' },
-  Dormitory: { tab: '助理', nest: '校園', screen: 'Dormitory' },
-  DormitoryScreen: { tab: '助理', nest: '校園', screen: 'Dormitory' },
+  Dormitory: { tab: '校園', screen: 'Dormitory' },
+  DormitoryScreen: { tab: '校園', screen: 'Dormitory' },
   SmartDashboard: { tab: 'Today', screen: 'TodayHome' },
   CourseHubV2: { tab: 'Today', screen: 'TodayHome' },
   CourseMaterialsV2: { tab: 'Today', screen: 'TodayHome' },
@@ -68,10 +68,9 @@ export const DEPRECATED_ROUTE_REDIRECT: Record<string, DeprecatedRouteRedirect> 
   ThemePreview: { tab: 'Today', screen: 'TodayHome' },
   WidgetPreview: { tab: 'Today', screen: 'TodayHome' },
   // 2026-12 分頁收斂後下導覽的畫面：舊 navigate / 深連結改走現行替代。
-  Map: { tab: '助理', nest: '校園', screen: 'MapV2', mapParams: passParams },
+  Map: { tab: '校園', screen: 'MapV2', mapParams: passParams },
   ARNavigation: {
-    tab: '助理',
-    nest: '校園',
+    tab: '校園',
     screen: 'MapV2',
     mapParams: arNavigationParams,
   },

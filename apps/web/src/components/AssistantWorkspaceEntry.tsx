@@ -19,10 +19,11 @@ import {
 import { useAuth } from './AuthGuard';
 import { CampusIcon } from './CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { GUIDE_STARTERS } from '@/features/guide/starters';
+import { GUIDE_STARTERS, guideStarterText } from '@/features/guide/starters';
 import { queueGuideQuestion } from '@/features/guide/session';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import styles from './AssistantWorkspaceEntry.module.css';
 
 const GUEST_STARTERS = GUIDE_STARTERS;
@@ -77,6 +78,7 @@ export function AssistantWorkspaceEntry({
   ref?: Ref<TodayAssistantHandle>;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const t = useWebLanguage();
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
@@ -144,28 +146,31 @@ export function AssistantWorkspaceEntry({
   }, [workspace.draft]);
 
   const hint = workspace.paused
-    ? '正在確認登入與校園…'
+    ? t('正在確認登入與校園…', 'Checking your account and campus…')
     : workspace.guest
-      ? '不用登入，校園的事直接問'
+      ? t('不用登入，校園的事直接問', 'Ask about campus without signing in.')
       : personal
         ? ''
-        : '個人課務需要登入；現在可先找公開服務。';
+        : t(
+            '個人課務需要登入；現在可先找公開服務。',
+            'Browse campus services or sign in to see your coursework.',
+          );
 
   return (
     <section className={styles.entry} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className={styles.srOnly}>
-        問 nuni
+      <h2 id={`${id}-title`} className={styles.entryTitle}>
+        {t('問 nuni', 'Ask Nuni')}
       </h2>
       <form
         className={styles.composer}
-        aria-label="開始校園任務"
+        aria-label={t('開始校園任務', 'Start a campus task')}
         onSubmit={(event) => {
           event.preventDefault();
           if (!composing.current) open();
         }}
       >
         <label className={styles.srOnly} htmlFor={`${id}-draft`}>
-          想完成的事
+          {t('想完成的事', 'What do you need help with?')}
         </label>
         <textarea
           ref={field}
@@ -175,7 +180,7 @@ export function AssistantWorkspaceEntry({
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
-          placeholder={placeholder}
+          placeholder={t(placeholder, 'What would you like help with?')}
           aria-describedby={`${id}-hint`}
           aria-keyshortcuts="/"
           enterKeyHint="send"
@@ -200,9 +205,7 @@ export function AssistantWorkspaceEntry({
           aria-controls="campus-assistant-workspace"
           aria-expanded={workspace.open}
         >
-          <span className={styles.submitLabel}>
-            {workspace.hasStarted ? '接續任務' : '開啟助理'}
-          </span>
+          <span className={styles.submitLabel}>{t('開啟助理', 'Open assistant')}</span>
           <CampusIcon name="arrow" size={18} />
         </button>
       </form>
@@ -211,7 +214,7 @@ export function AssistantWorkspaceEntry({
           {hint}
         </p>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>
-          探索用法
+          {t('探索用法', 'Explore examples')}
         </Link>
       </div>
       <div className={styles.suggestionSlot}>
@@ -221,7 +224,7 @@ export function AssistantWorkspaceEntry({
           <div
             className={styles.suggestions + (workspace.draft ? ' ' + styles.suggestionsAside : '')}
             role="group"
-            aria-label="可以從這些事情開始"
+            aria-label={t('可以從這些事情開始', 'Suggested questions')}
             aria-hidden={workspace.draft ? true : undefined}
             inert={Boolean(workspace.draft)}
           >
@@ -231,7 +234,7 @@ export function AssistantWorkspaceEntry({
                 type="button"
                 onClick={() => {
                   if (workspace.guest) {
-                    queueGuideQuestion(text);
+                    queueGuideQuestion(guideStarterText(text, t));
                     workspace.openWorkspace({ workContext: preferredWorkContext });
                     return;
                   }
@@ -239,7 +242,7 @@ export function AssistantWorkspaceEntry({
                   field.current?.focus({ preventScroll: true });
                 }}
               >
-                {text}
+                {guideStarterText(text, t)}
               </button>
             ))}
           </div>

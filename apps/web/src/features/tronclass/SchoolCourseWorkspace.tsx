@@ -20,8 +20,9 @@ export function SchoolCourseWorkspace({ destination }: { destination: SchoolCour
         ? (destination.tab === 'grades' ? 'grades' : 'activities')
         : target.view ?? 'homework',
       homeworkId: target.homeworkId,
+      revision: destination.revision,
     }), { scroll: false });
-  }, [router]);
+  }, [router, destination.revision]);
   const view = destination.tab === 'homework' ? undefined
     : destination.tab === 'activities' || destination.tab === 'grades' ? 'school' : destination.tab;
   return (

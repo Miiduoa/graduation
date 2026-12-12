@@ -5,6 +5,7 @@ service links, focus behavior and styles are the actual product components.
 """
 
 import asyncio
+import re
 import functools
 import http.server
 import json
@@ -14,6 +15,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 
 OUTPUT = Path(__file__).resolve().parents[3] / 'artifacts' / 'interface-design'
@@ -47,7 +53,7 @@ async def check_workspace_navigation(page, config, report, capture):
     await expect(assistant).to_have_count(1)
     await expect(trigger).to_be_visible()
     await expect(assistant).to_be_visible()
-    await expect(header.get_by_role('link', name='搜尋服務與語音輸入', exact=True)).to_have_count(0)
+    await expect(header.get_by_role("link", name=link_name('搜尋服務與語音輸入'))).to_have_count(0)
     # The standalone header keeps one assistant opener. Its scoped full-page
     # fallback belongs inside that disclosure, so it does not duplicate the
     # persistent workspace or compete with the main navigation.
@@ -60,7 +66,7 @@ async def check_workspace_navigation(page, config, report, capture):
         await assistant.click()
         panel = page.get_by_role('dialog', name='校園助理', exact=True)
         await expect(panel).to_be_visible()
-        fallback = panel.get_by_role('link', name='助理工作區', exact=True)
+        fallback = panel.get_by_role("link", name=link_name('助理工作區'))
         await expect(fallback).to_have_count(1)
         fallback_scope = parse_qs(urlsplit(await fallback.get_attribute('href')).query)
         assert fallback_scope.get('campus') == ['pu'], fallback_scope
@@ -173,7 +179,7 @@ async def check_workspace_navigation(page, config, report, capture):
     report['checks'].append('Arrow keys traverse visible service links, skip collapsed children, and return to search; Home/End reach the endpoints')
 
     await search.fill('圖書館')
-    library = menu.get_by_role('link', name='圖書館', exact=True)
+    library = menu.get_by_role("link", name=link_name('圖書館'))
     await expect(library).to_be_visible()
     target = await library.get_attribute('href')
     params = parse_qs(urlsplit(target).query)

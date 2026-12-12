@@ -42,6 +42,8 @@ function matchesProfileLogin(
 
 /** The compatibility login may return its numeric ID separately from the profile. */
 export function matchesTronClassCampusProfileLogin(profile: Record<string, unknown>, account: string): boolean {
+  if (!record(profile) || (Object.hasOwn(profile, 'user') && profile.user !== null && !record(profile.user)))
+    return false;
   const wanted = canonicalizePuCampusAccount(account);
   return wanted !== null && matchesProfileLogin(profile, record(profile.user), wanted, canonicalizePuCampusAccount);
 }

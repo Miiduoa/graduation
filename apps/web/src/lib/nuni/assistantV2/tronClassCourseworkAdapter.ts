@@ -45,13 +45,15 @@ export async function assertTronClassCourseworkSourceCurrent(
   const grants = dependencies.grants ?? createTronClassAgentGrantService({ bindings });
   await input.revalidateAccount();
   input.signal.throwIfAborted();
+  await bindings.assertCurrent(ownerKey, target.revision);
+  input.signal.throwIfAborted();
+  // The grant service checks the current binding row itself. Keep this last so
+  // a revocation during the separate binding await cannot authorize a write.
   const grant = await grants.require(ownerKey, 'readCourseData', target.revision);
   input.signal.throwIfAborted();
   if (grant.permissions.readCourseData !== true) return fail('TRONCLASS_AGENT_PERMISSION_REQUIRED', 403);
   if (grant.revision !== target.revision || grant.version !== input.grantVersion)
     return fail('TRONCLASS_AGENT_PERMISSION_CHANGED', 409);
-  await bindings.assertCurrent(ownerKey, target.revision);
-  input.signal.throwIfAborted();
 }
 
 /**
@@ -61,7 +63,21 @@ export async function assertTronClassCourseworkSourceCurrent(
 export async function readTronClassCourseworkSource(
   input: Input, dependencies: TronClassCourseworkDependencies = {},
 ): Promise<{ course: Course; task: Task }> {
-  const { target, ownerKey } = selected(input);
+  const { course, tasks } = await readTronClassCourseworkBatch({ ...input, targets: [input.target] }, dependencies);
+  return { course, task: tasks[0] };
+}
+
+/** Share one verified school/profile/feed snapshot, never independent reads per selected homework. */
+export async function readTronClassCourseworkBatch(
+  input: Omit<Input, 'target'> & { targets: readonly TronClassCourseworkSource[] },
+  dependencies: TronClassCourseworkDependencies = {},
+): Promise<{ course: Course; tasks: Task[] }> {
+  if (!Array.isArray(input.targets) || input.targets.length < 1 || input.targets.length > 6) return fail();
+  const targets = input.targets.map(target => selected({ ...input, target }).target);
+  const target = targets[0];
+  if (targets.some(item => item.courseId !== target.courseId || item.revision !== target.revision) ||
+    new Set(targets.map(item => item.homeworkId)).size !== targets.length) return fail();
+  const { ownerKey } = selected({ ...input, target });
   const bindings = dependencies.bindings ?? createTronClassBindingService();
   const grants = dependencies.grants ?? createTronClassAgentGrantService({ bindings });
   const now = dependencies.now ?? Date.now;
@@ -78,9 +94,9 @@ export async function readTronClassCourseworkSource(
     return fail('TRONCLASS_BINDING_CHANGED', 409);
   const assertGrant = async () => {
     input.signal.throwIfAborted();
-    await grants.assertCurrent(ownerKey, grant, 'readCourseData');
-    input.signal.throwIfAborted();
     await bindings.assertCurrent(ownerKey, target.revision, bound.userId);
+    input.signal.throwIfAborted();
+    await grants.assertCurrent(ownerKey, grant, 'readCourseData');
     input.signal.throwIfAborted();
   };
   await assertGrant();
@@ -112,6 +128,10 @@ export async function readTronClassCourseworkSource(
     courseId: target.courseId,
     revision: target.revision,
     requireCompleteCourses: true,
+    acceptCourseIndex: index => {
+      const matches = index.courses.filter(course => course.id === target.courseId);
+      return matches.length === 1 && matches[0].courseRole === 'student';
+    },
     include: { homework: true, announcements: false, materials: false },
   }, input.signal, {
     binding: identity.updatedCookies ? { ...bound, cookies: { ...identity.updatedCookies } } : bound,
@@ -127,24 +147,28 @@ export async function readTronClassCourseworkSource(
       !Array.isArray(snapshot.courses) || !Array.isArray(snapshot.homework))
     return fail('COURSEWORK_UNAVAILABLE', 502);
   const courses = snapshot.courses.filter(course => course.id === target.courseId);
-  const tasks = snapshot.homework.filter(task => task.courseId === target.courseId && task.id === target.homeworkId);
-  if (courses.length !== 1 || tasks.length !== 1) return fail('COURSEWORK_UNAVAILABLE', 403);
-  const source = tasks[0];
-  if (typeof source.submitted !== 'boolean' || typeof source.description !== 'string' ||
-      !(source.deadline === null || typeof source.deadline === 'string'))
-    return fail('COURSEWORK_UNAVAILABLE', 502);
-  return {
-    course: { id: String(target.courseId), title: text(courses[0].name, 1000) },
-    task: {
-      id: String(target.homeworkId), courseId: String(target.courseId), kind: 'assignment',
+  if (courses.length !== 1 || courses[0].courseRole !== 'student') return fail('COURSEWORK_UNAVAILABLE', 403);
+  const tasks = targets.map((selected): Task => {
+    const matching = snapshot.homework.filter(task => task.courseId === selected.courseId && task.id === selected.homeworkId);
+    if (matching.length !== 1) return fail('COURSEWORK_UNAVAILABLE', 403);
+    const source = matching[0];
+    if (typeof source.submitted !== 'boolean' || typeof source.description !== 'string' ||
+        !(source.deadline === null || typeof source.deadline === 'string'))
+      return fail('COURSEWORK_UNAVAILABLE', 502);
+    return {
+      id: String(selected.homeworkId), courseId: String(selected.courseId), kind: 'assignment',
       title: text(source.title, 1000), dueAt: source.deadline,
       // This feed does not prove that school submissions are closed. The known
       // deadline independently blocks new plans, including overdue work.
       state: 'open',
       submitted: source.submitted,
-      courseworkSource: target,
+      courseworkSource: selected,
       courseworkGrantVersion: grant.version,
       courseworkContentHash: hash({ description: source.description, courseName: courses[0].name }),
-    },
+    };
+  });
+  return {
+    course: { id: String(target.courseId), title: text(courses[0].name, 1000) },
+    tasks,
   };
 }

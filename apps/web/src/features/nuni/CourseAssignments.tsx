@@ -12,6 +12,7 @@ import {
 import { useLocationHash } from '@/lib/useLocationHash';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { AssignmentCard } from './AssignmentCard';
+import { linkedReviewHasFocus } from './teacherReviewNavigation';
 import { assignmentStatus, matchesAssignmentFilter, type AssignmentFilter } from './courseTasks';
 import { gradeReadOwner, markPublishedGradeReadByLanding } from '@/lib/lmsStudentGrades';
 import { useNuniSession } from './Session';
@@ -101,6 +102,10 @@ export function CourseAssignments({ assignments, workspace, reload, onConfirmed,
     )
       return;
     const frame = window.requestAnimationFrame(() => {
+      if (!student && linkedReviewHasFocus(workspace.id, 'assignment', linked.id)) {
+        revealed.current = target;
+        return;
+      }
       if (!landOnCourseWork(target)) return;
       revealed.current = target;
       const current = assignments.find((entry) => entry.id === linked.id);
@@ -115,7 +120,7 @@ export function CourseAssignments({ assignments, workspace, reload, onConfirmed,
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [assignments, filter, query, linked?.id, linked?.kind, session, workspace.id]);
+  }, [assignments, filter, query, linked?.id, linked?.kind, session, workspace.id, student]);
 
   return (
     <section aria-label="課程作業">

@@ -5,7 +5,7 @@ import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCo
 import type { V2ActionState, V2Card, V2Reply } from '@/features/nuni/assistant/types';
 import type { HomeTask } from '@/lib/homeOverview';
 import type { TodayAgentTask } from '@/lib/todayAgentTasks';
-import { TodayAgentPanel, todayAgentTaskKey, type TodayAgentPanelProps } from './TodayAgentPanel';
+import { TodayAgentPanel, todayAgentTaskKey, recoverableTodayArrangement, type TodayAgentPanelProps } from './TodayAgentPanel';
 
 const now = new Date('2026-11-13T08:00:00+08:00');
 
@@ -119,6 +119,19 @@ it.each(['matching', 'missing'] as const)('keeps an earlier binding distinct and
   fireEvent.click(plan);
   if (calendar === 'matching') expect(input.onPlan).not.toHaveBeenCalled();
   else expect(input.onPlan).toHaveBeenCalledExactlyOnceWith(schoolTask);
+});
+
+it('keeps same-ID school followups separate from native planning and recovery', () => {
+  const nativeTask = { ...task('51'), courseId: '12', title: '站內作業' };
+  const revision = 'a'.repeat(32);
+  const schoolRow = followup({ task: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' },
+    source: { ...followup().source!, title: '校方作業' } });
+  render(<TodayAgentPanel {...props({ tasks: [nativeTask], followups: [schoolRow] })} />);
+  expect((screen.getByRole('button', { name: '替「站內作業」找 30 分鐘準備時間' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole('link', { name: '查看「校方作業」的作業' }).getAttribute('href'))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(recoverableTodayArrangement(nativeTask, [{ ...schoolRow, status: 'elapsed' }],
+    Date.parse('2026-11-13T12:00:00+08:00'))).toBeNull();
 });
 
 it('finishes the arrangement steps only after the matching receipt is ready on this device', () => {
@@ -811,4 +824,11 @@ it('keeps follow-up recovery usable while new plans are blocked by an incomplete
   fireEvent.click(refresh);
   expect(onRefreshFollowups).toHaveBeenCalledOnce();
   expect(input.onPlan).not.toHaveBeenCalled();
+});
+
+
+it('keeps source verification in operation status without a standing source footnote', () => {
+  render(<TodayAgentPanel {...props({ tasks: [task('one')] })} />);
+  expect(screen.queryByText(/來源：目前/)).toBeNull();
+  expect(screen.queryByText(/規劃時會重新核對/)).toBeNull();
 });

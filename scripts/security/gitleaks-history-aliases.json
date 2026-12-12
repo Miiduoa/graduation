@@ -11,6 +11,36 @@
     "squashFingerprint": "905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19",
     "squashPolicyBlob": "aebcfff0b64029a1722cf9090e7a0b7454bfcd30"
   },
+  "historicalSourceDigests": [
+    {
+      "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:123",
+      "reportBlob": "acca90d06aa7c768f516261f6907332ac16c0697",
+      "sourcePath": "apps/web/src/features/social/api.ts",
+      "sourceBlob": "43df50d9163fdf7ebd30e299eef1a5e709784bad",
+      "sha256": "daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729"
+    },
+    {
+      "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:146",
+      "reportBlob": "acca90d06aa7c768f516261f6907332ac16c0697",
+      "sourcePath": "packages/shared/src/courseAccessClient.ts",
+      "sourceBlob": "b9196d1f9674eadca6c576ec7037d47c2bc494b3",
+      "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+    },
+    {
+      "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:147",
+      "reportBlob": "acca90d06aa7c768f516261f6907332ac16c0697",
+      "sourcePath": "packages/shared/src/courseAccess.ts",
+      "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+      "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:150",
+      "reportBlob": "acca90d06aa7c768f516261f6907332ac16c0697",
+      "sourcePath": "packages/shared/src/puAuth.ts",
+      "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+      "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    }
+  ],
   "aliases": [
     {
       "reviewed": "2c4a285abdb24aa2346e9783d24bf1fb3c420356:scripts/verify-nuni-materials-api.mjs:generic-api-key:164",
@@ -126,5 +156,788 @@
       "reviewedSeedBlob": "e250bf7f7868faad7ad0cee9329c36183e11de8a",
       "reason": "Main's #616 squash repeats the complete source helper blob. The fixed public emulator password equals the previously reviewed seed fixture; the helper requires demo-campus-one, loopback emulators and development mode, and rejects service-account and production connection secrets. No credential value is recorded here. Only this squash fingerprint is exempt; another commit, path, line or file blob must be reviewed again."
     }
+  },
+  "historicalEvidenceDigests": [
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:7",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/.maestro/flows/02_authentication.yaml",
+      "sourceBlob": "010d75b9432a6af9c4a8133e57a6d1ef59ad08d0",
+      "sha256": "14fc573d029147fcc1df71661ced08b1f78ab4e2c578697a9addfbf4b163cba2"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:174",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/jest/firebase-auth-rn-mock.js",
+      "sourceBlob": "25ef3c7c4020b2a70d4b4f2eedc3a6c0bc590cfb",
+      "sha256": "1bc7e1319bfec21b653738c18a4bb623f4de4d89fd9bdfbf135a9d53192ce1ca"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:183",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/modules/campus-google-credential/android/src/main/java/app/campus/googlecredential/CampusGoogleCredentialModule.kt",
+      "sourceBlob": "9b8c2f0ed985028f385a882b32a73507993f7119",
+      "sha256": "df840ea7fdfc6ec432fc500f36e81ca8649001459ebb89a32b57e8573cfce6b0"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:186",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/modules/campus-google-credential/ios/CampusGoogleCredential.podspec",
+      "sourceBlob": "fb54447013c7038f70763fe55e021913e1c8d650",
+      "sha256": "e3f74c3f42ff5b3861338cece39f5810350a7702144a1feef4a95a8723b1bd12"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:188",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/modules/campus-google-credential/ios/CampusGoogleCredentialModule.swift",
+      "sourceBlob": "94d2d913665feb9684f21906d4bbcdaac8ef40ba",
+      "sha256": "1e7991b8d814994fd60c9ea3e72a5283ea3eab662e7b900619aac565b69dce8e"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:248",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/AuthSignOut.test.tsx",
+      "sourceBlob": "4325ab79584b0997ebf500bc71f521b1f1117ae0",
+      "sha256": "3c1497476bda6e287782d7b0d2f722e3cf52761118a2f36aeb6faa690724090c"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:287",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/CourseAccessPanel.test.tsx",
+      "sourceBlob": "011831d825709202204d1b4d353fec797e7963b2",
+      "sha256": "1c09c6076eb78d263a893449c9c7de0ebca050b474355a393243c8f38b46f272"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:345",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/LoginLandingImportAccess.test.tsx",
+      "sourceBlob": "a992bb7f7d74428a0fd4f305681721fb20ec61b9",
+      "sha256": "e546fc54af9a4f402b2429a9e3a6e639fd5b44ab9469a5dda1b5184ce1ca66f6"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:sentry-access-token:401",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/QuickCampusEntry.test.tsx",
+      "sourceBlob": "a029d7c2d979a97818a21d68aab8f1527ff594aa",
+      "sha256": "ad721d5e99bae687a00be8166046faf0168466e8ac0f9cd941b063158d010013"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:572",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/lmsV2MaterialAccess.test.ts",
+      "sourceBlob": "d05d6915724c9a64c23ddf3d39943fb6f6903065",
+      "sha256": "a7486e2af293a322119f960723f512d337643abb6f9e9c1e94c0e8820cc5861e"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:630",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/productionAuth.test.ts",
+      "sourceBlob": "27a1a4dc086f2a9344da008aa53f07b9a4e9830d",
+      "sha256": "98ff21ed1a70f2c77ef18279945f4eb5668fcef79169c20cf1b9ab3cc19550ef"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:838",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/__tests__/utils/conversationAccess.test.ts",
+      "sourceBlob": "f156285c63e042f4036824f1478cc26dc76077aa",
+      "sha256": "9f03d4438529bd694f03eda093b6f7268155c9b538cdaa5397e134685038ac67"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:853",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/app/preAuthLinking.ts",
+      "sourceBlob": "91ab0f9fe2cf46c53d3931f32099eef420c2194b",
+      "sha256": "c10a8d7feb251fdfbca316631df4c2bce0d55f53ea28fb50ef51586c0775a1ef"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:883",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/components/CourseAccessPanel.tsx",
+      "sourceBlob": "6a1647953687718d779a2babac0b4e724d47087a",
+      "sha256": "ac965514ec84db3a39f94e28bc8a1e6674e279784552db02a726f1fc1aff9965"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:sentry-access-token:907",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/components/QuickCampusEntry.tsx",
+      "sourceBlob": "534c873d45ea5e5a6ee5fa26aafb5cf0ee8d6990",
+      "sha256": "99e029290243ba36fcde2aba9cf0dbefaa224bdb52cae00e20ce6bedc04e91ac"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:938",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/data/apiConfig.ts",
+      "sourceBlob": "0b0fceb9e05e5ee99baba8031f03eaf847ccba14",
+      "sha256": "a34f2f6f393295f5d827f852152a3b16096ceba44a175df0c81e3289d4ddd4ec"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1082",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/screens/AccessibleRouteScreen.tsx",
+      "sourceBlob": "bd3c565ef9a35a410f826e4e9abd51b3462f8828",
+      "sha256": "9ddad55833a349aae36d48b2028083649235505eed574da7fedfe02c1ec9faf7"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1237",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/screens/PreAuthStack.tsx",
+      "sourceBlob": "0e21875636bb917b2d69199ad94dc720a0da9fff",
+      "sha256": "528c3c2c1cd16d06229d43dcc54423734c5579df10e1c8fc63ef2999913ac683"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1326",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/screens/preAuthTypes.ts",
+      "sourceBlob": "093e3101ae8c498916452c38bdb49a15a8c4f4ef",
+      "sha256": "e9be02e0f52d4f20eb98118f37f48e34c4fb597cfa2113ff71b5f8b9d35a7ddd"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1513",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/lmsAuthBridge.ts",
+      "sourceBlob": "c470f3f63fc9f8ec07b38dbcc7b4bfc68814aa50",
+      "sha256": "a4b2ccf9451c687147253966edd75f10bd75ce5ad7ceb042faccf89c1f1fcfbe"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1517",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/lmsV2MaterialAccess.ts",
+      "sourceBlob": "baa4c320b93a1ce6739fa889feb68ceb6fb8bbde",
+      "sha256": "42eea0c7537a23122992e861898a13e8c1008adab6a5eb60f65a925d60e20808"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1533",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/mockAuth.ts",
+      "sourceBlob": "8aeecaf902e2b143a4b2e670e720d6055511ba80",
+      "sha256": "cc2bc0890a2d8259278a5b18759c05652d624c216d2a9eea2d7c654e5aaa7d0f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1652",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/studentIdAuth.ts",
+      "sourceBlob": "1a6cf15916043309158ccafcfb0f61485aa66082",
+      "sha256": "b2059b0e7186ef8a5bb3e591a611d8baf2e7e558ea285b81db3ddd59bff36d5f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1659",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/tdxApi.ts",
+      "sourceBlob": "ce7d762c5175209dace74b6468a022d0d6342c65",
+      "sha256": "2a36bb432454fe7ee483a4d885526d3d370c4bd270162e050550d25b225e2756"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1667",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/tronClassCredentialFetch.ts",
+      "sourceBlob": "d65be7b5d39f8befafcc21b8420a1bac563507db",
+      "sha256": "dd1c95043ace7d52330e2ca7270d85495f96d938575b50b98b76d5c5327daff1"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1676",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/services/universalDevAuth.ts",
+      "sourceBlob": "5f76d273dc157e3ec1d2dab44d189098bc7596e8",
+      "sha256": "8eeb1ebe1dceb2e1b0e3255cc802c3263513018a7d716cab6ba0a98e9f8bae02"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1690",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/state/auth.tsx",
+      "sourceBlob": "b84c94e9fc1c469d1420da98fbd4310b5bffbe01",
+      "sha256": "c36fa565da0beb037f939072ad48925d3535952df1802c5260b4747445336beb"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1715",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/types/firebase-auth-react-native.d.ts",
+      "sourceBlob": "1474462b2f7b8426a87137e60b7346ac5a4d8139",
+      "sha256": "d17f97fb4fe75c61017ec1fa7968bbf25eab2cd820189aca65fbb402d6829ae1"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1756",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/utils/apiSafety.ts",
+      "sourceBlob": "595e32a72c54c703a5e184efba3925065e14188d",
+      "sha256": "1838293a62c8dd1738e361e571c0d255858cbc97cd0a7f106bfcc7e429a16c31"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1764",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "apps/mobile/src/utils/conversationAccess.ts",
+      "sourceBlob": "b7b951ec190b7291e6362f087e74583550407e59",
+      "sha256": "b8b3da5c03f55c436d98310b5faae7925ecaccbf8b7716d0612dec94b3cdf0a2"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1827",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/auth.ts",
+      "sourceBlob": "a7ffb15109a18596105c2e9f4b66bbdce4872ace",
+      "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1858",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/courseAccess.ts",
+      "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+      "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1859",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/courseAccessClient.ts",
+      "sourceBlob": "b9196d1f9674eadca6c576ec7037d47c2bc494b3",
+      "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1870",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/designTokens.ts",
+      "sourceBlob": "5fc1ec5895fe12cd62a795da1196cab058d4465b",
+      "sha256": "d1aa2a530e6615cb4551878e67c765ede92872ef17d566a9a80485d6b4915280"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1937",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/materialAccess.ts",
+      "sourceBlob": "8796e485603d7e1ed83c9541d91ed8f8050520c6",
+      "sha256": "d9f22a31c028dfcbdcac4d00e91c6c45cfcef3f98ff4e17e8fe485f18a5a8de9"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1968",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/privateFileAccess.ts",
+      "sourceBlob": "90ab692008145b9fcf0c8fe6595c292156d82676",
+      "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json:generic-api-key:1974",
+      "reportBlob": "2b87e2159e7773fd930f3ed4447f85d1952510ab",
+      "sourcePath": "packages/shared/src/puAuth.ts",
+      "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+      "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:133",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/app/auth/account/schoolPasskey.test.ts",
+      "sourceBlob": "0365afbf605d596d2f62844f42ceb5ecc4de6283",
+      "sha256": "01bcd843d365f3389dd6a64fc6d02cad9ce826ec2d8a4c835c7474b4ce1a61bb"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:192",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/app/community/_components/CommunityAccess.test.tsx",
+      "sourceBlob": "a291c908964aeee2cd27ae67782616aa0a2c93a7",
+      "sha256": "1da7e9e5f9be205c9cebdb6dbe44dfd42c6598cad2ccbf9c5ecac3ca3230894d"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:193",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/app/community/_components/CommunityAccess.tsx",
+      "sourceBlob": "0b733a02750422de7dc9a0941e93471cb1b5b5e7",
+      "sha256": "96c415f5503e397ad3b585e21331c719c886da183b30cb5100852baf7aa35a89"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:226",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/app/community/_components/useBoardCreationAccess.test.tsx",
+      "sourceBlob": "615db7898d0c5ea0dffa763cfda2672eaf10c9f1",
+      "sha256": "20ebf6fd13f26ef201894289a797ccaac5afd6967c0889e1efc19619fc679b7f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:227",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/app/community/_components/useBoardCreationAccess.ts",
+      "sourceBlob": "28d55f6ded6803e93d584c1f4ff24409a6a19ebe",
+      "sha256": "455dd7f267ff5a1e461b7ab0513f153678a2616b80ff86ca737981ee9f4db1d2"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:645",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/AuthGuard.test.tsx",
+      "sourceBlob": "2982e23d0281f1cb20070c3bdb93fc9fd2cb931f",
+      "sha256": "54bad7ca991b00c2751e78e9a0c87f6e113c0a70d255c6e9d810176d6bdf5de1"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:646",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/AuthGuard.tsx",
+      "sourceBlob": "7f378c8b196790be664a6eb09f6083a3694e55c0",
+      "sha256": "3459bb58991be658604c3529dbe0be90503f6374072251db7d233455cbd61901"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:sentry-access-token:718",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/QuickCampusEntry.module.css",
+      "sourceBlob": "6f84562f76802d948495e55d5ea1d59877520981",
+      "sha256": "d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:sentry-access-token:719",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/QuickCampusEntry.test.tsx",
+      "sourceBlob": "87a6f0fe8d3b8007c43bb9d67ac4f3e7df45038c",
+      "sha256": "4b4d88d301f34ee522d319e0bcc174506d9e6f1e1fbd3a26744abcfd226a2a13"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:sentry-access-token:720",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/QuickCampusEntry.tsx",
+      "sourceBlob": "8348defe68e9edc9e8b675cb8906c541ef724bff",
+      "sha256": "41e09f75fbc6d6a5ccfb273b7a0bf8683c652abf29b87235ab8a081c3c07f1ef"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:sentry-access-token:755",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/TodayCampusEntry.module.css",
+      "sourceBlob": "45286eab65688c623d4b21a93d995722e528402c",
+      "sha256": "c8078a68a8b487662332fa2dce2ba7a13508cf80d203650d74ae752e836bb127"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:sentry-access-token:756",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/TodayCampusEntry.test.tsx",
+      "sourceBlob": "c3e6f09ce34c17b0cb366466c2132d73404a2fc4",
+      "sha256": "4ee237aa1adab72b14697aee0cde31f45182d1ab7594b49a21e352be88f2da21"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:sentry-access-token:757",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/TodayCampusEntry.tsx",
+      "sourceBlob": "2293c9f235ff877560ee5ee480a6ac6e18957601",
+      "sha256": "43c48fe3087633a934a3818e76935994eefd8ffa956bfa2df62f0b00bc8612c2"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:871",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/imports/CourseAccessPanel.test.tsx",
+      "sourceBlob": "419acd3fc85dc3f15ce2e1cfeb98a307d20598c6",
+      "sha256": "7f101e499ee87c7f7202cf5da7a027d73bd79c692ffe413d9bdc8dd1def080cf"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:872",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/components/imports/CourseAccessPanel.tsx",
+      "sourceBlob": "8c9541bbfa4230f078f2255cddd5dfd3f36e1b17",
+      "sha256": "93297e35b13ffd29bde16f77de4b3cfde5c7d0dc6bfa435f8951e27300e4b4dc"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1009",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/admin/api.ts",
+      "sourceBlob": "0e3a396c479e18d98a50837eda8d1036089373f6",
+      "sha256": "34d2642397f02a1a16dbfa0eabcf635eb781362bf2c96d4842091053a8f29a48"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1012",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/admin/oversightApi.test.ts",
+      "sourceBlob": "03bb28b5df96ce5496a94cf0b2c76df52e213280",
+      "sha256": "ef6af4203f7bd76a60bd597db357b9cb2e605b36380046c237b105a9e2fd437c"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1013",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/admin/oversightApi.ts",
+      "sourceBlob": "1f255fffd5ae841bdd71178623edf748b444c370",
+      "sha256": "acdb1dd546a70d7d867a3bc1568cfd6d392871876ed303e0955b5813b55ffb5a"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1014",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/admin/reviewApi.test.ts",
+      "sourceBlob": "8296e935b3d70ab456c40a93b319ca0732adb675",
+      "sha256": "4be7bba229fa35bd1e979eccde10418af0d2a7b43df8c74b9e8ae4a9a276e797"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1015",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/admin/reviewApi.ts",
+      "sourceBlob": "8ed67dc05cd8dddba7f80ddfe5c34015275eaebd",
+      "sha256": "4fba75f1c89cdaedd0c752c5bf3811cbb07ad3e2dbccc3890bdbee1904a04d03"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1125",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/nuni/NuniMaterialAccess.test.tsx",
+      "sourceBlob": "ee09ba0e18dadbd3b4af5298c602eac05d07d485",
+      "sha256": "1ae0cdc4b66543d7c7e2afc832c7ca20e492a526521117d8c029dbf54822dd34"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1294",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/platform/classroomAccess.ts",
+      "sourceBlob": "6e947fe61f3f286fa9bb85e3e554389e2611585b",
+      "sha256": "516bb4380bb2b35cf92619593dec1e405c2b3e3fd23b68a622acae9800f2b38f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1302",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/social/api.ts",
+      "sourceBlob": "43df50d9163fdf7ebd30e299eef1a5e709784bad",
+      "sha256": "daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1304",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/tronclass/TronClassAgentAccess.test.tsx",
+      "sourceBlob": "2f02c59e68d71c105dfeec0522500ff338e98a32",
+      "sha256": "dc2494f9c6959684107b833ccc99cd67c64b52b7070d2cb9cb4137d6ee5378c6"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1305",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/features/tronclass/TronClassAgentAccess.tsx",
+      "sourceBlob": "9d27fea6760d28e05e3ba31a4a27cedfd6e4eb72",
+      "sha256": "50bb4b3d9565dfbbd38bffc3ce5a6218bdce28e96445ca453ab9904a8c02e799"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1497",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/conversationAccess.test.ts",
+      "sourceBlob": "b534cbd4fa1890505f363efe2e07ceb2f1ce078c",
+      "sha256": "001971d7ae464dd40e3eee811b8a08aa997a22b336a08d5452837eead7bad36e"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1498",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/conversationAccess.ts",
+      "sourceBlob": "f11aa0825912db5496d316b8846840d6f40cd217",
+      "sha256": "bee3583797d73112bbe0605e72ea011eb88b507dd6f62675623e8a26ba6e3b64"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1602",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/api.ts",
+      "sourceBlob": "fec9489b2a988887efda5bdea37fd88fbb574c59",
+      "sha256": "015618472fc503da446082a911637dc90b35090113b9cb38a59b98775cb23e02"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1781",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/class-workspace-platform-api.test.ts",
+      "sourceBlob": "1aef9c2373900643987e068ca1db213e8a8610a7",
+      "sha256": "ab836e9c6eb3df732b3053476ab5f5f8f50f8f48a41a10b154adb26b6a82a205"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1783",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/course-access-api.test.ts",
+      "sourceBlob": "c8c0d01a4547461c5aa995b94f37d9c594cdea1a",
+      "sha256": "bfa703f9a22960ebd89a9ecf042282e5f8e1e7977223333ecb0c7cfd6027c0f6"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1786",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/food-api.test.ts",
+      "sourceBlob": "ca76f11c146ae9e046ef587e74a21ce371df54cd",
+      "sha256": "27281ba1395e674767303e45e7c3e804e395619d902c38b0219a44c3dff01c53"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1792",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/merchant-operations-api.test.ts",
+      "sourceBlob": "e87561036ce04624197e71fcc215653118394ff4",
+      "sha256": "0991bf672f3dd7f0035072c5de088c2ceff6e26b0ed99f96244eee227d3db107"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1795",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/oauth.ts",
+      "sourceBlob": "e24ec5f294832c9d3cd7ecbf40d36f330dabd8f5",
+      "sha256": "1a2deba9557a9cb88fd3f188597f7aff828dc5bc6bb48f32ad19a87f7d37b3ca"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1796",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/personal-import-sync-api.test.ts",
+      "sourceBlob": "da6e3f8b44603942586b411b78b08dab2fb5cc0f",
+      "sha256": "b8c51dba5d427b2ef4e57685cba7b11bc84e0c38282729bd07bb33f26b4aaabe"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1815",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/nuni/serviceAccess.test.ts",
+      "sourceBlob": "81e133e8a8d7f5a212e97697a6d6d9f618d75080",
+      "sha256": "d381d3e6e90eafc09f6e49cfdf4b5c6e4581b9cdfeb537257ab211f9e69ef59a"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1969",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/firebaseCustomToken.test.ts",
+      "sourceBlob": "b864f92e464a0145133314dd5cfbb3fca1c0af59",
+      "sha256": "58eec2197dae393b38beb2bc18203fcdca7d95f6025084d35beaf4a69e22ba16"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:1970",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/firebaseCustomToken.ts",
+      "sourceBlob": "05c5a400999194b4ee7b7e043a99056b1e1ba66f",
+      "sha256": "e81dcbb006f8a06fc523958c5577c24c9c184050035f334ad108864ed954b758"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2001",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/leaveWebApiEnabled.test.ts",
+      "sourceBlob": "e73778767fd70a72d6716f740405709e5d4dfb03",
+      "sha256": "27db570e5093b4bd2d35adb8cd230694e7ba01af8c9676693f3d3cb9acfb815e"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2002",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/leaveWebApiEnabled.ts",
+      "sourceBlob": "e021fd24e9668733df6c9c36c149ca3ade070083",
+      "sha256": "0adf60c95570ca199209ed6fb51b94f1494de500ccfd1b76d145f7772384ee31"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2014",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/privateFileAccess.test.ts",
+      "sourceBlob": "66fed98b460ee95b03a762912dcfc15bd97a8537",
+      "sha256": "fbb72380c8092dc5f9cfbfb326edd6579cbb1b9d030fff624e9550286f95fb9e"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2094",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/tronClassIntegrationAuth.test.ts",
+      "sourceBlob": "9b377614318c961cb658a7b289521432b133d9f2",
+      "sha256": "65d39f2b8eb321e392315bb17634aa30f41020c6226b2ea2121068602d778f04"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2095",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "apps/web/src/lib/server/tronClassIntegrationAuth.ts",
+      "sourceBlob": "443a222c4363dbb5bef709f1c82a029afd66173c",
+      "sha256": "0035a4505b34157eba361cc42e93b741e655fbed8e3647bd0cf28c2751e689d2"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2318",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/adminVerifyIdToken.test.js",
+      "sourceBlob": "e7b4a481260c5777a6b2140fb4f5540bc531bb5d",
+      "sha256": "92d16dd40b8bb816ebd11fad41809432002464ee8e882aa7f7e2383b7e368d4a"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2344",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/agent/handlers/askCampusAssistant.auth.test.js",
+      "sourceBlob": "df80801e5cb41a2c7e0d010e5b6673eea26a440c",
+      "sha256": "9a78fc9eb3b8466a667238054d62c6fbd99556de7a27601e81dc49e7e47a3092"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2454",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/authz.js",
+      "sourceBlob": "a270788a9b5e5da44e18672d21e1471a5962847c",
+      "sha256": "65c54d13e781c30f1e17841b0ee748a6c3296601baa735fc5fe30932ecb13a9c"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2455",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/authz.test.js",
+      "sourceBlob": "d673c7f92b7c84625dbcced98a1219f5fc92e9b8",
+      "sha256": "a5bba691a75a7a209ebca608bfd811c1b282c6f07d9cefdf66ef9f9b6cf73887"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2485",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/campusStoryAccessBinding.js",
+      "sourceBlob": "34f385f38d118ff3f6530a50690406ea798d31c8",
+      "sha256": "beac4891b3353432940bfe9ec15e79902ae37fd029be4672923e890e1ffaaa61"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2486",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/campusStoryAccessBinding.test.js",
+      "sourceBlob": "a0b2094bba757b6ec7a2cb6dbe6af8c7f6fe74c1",
+      "sha256": "014c43756630252f446aa1b095dae8bfcc1bbdd9fd6011e10d158abedeabcbcf"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2500",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/dmAttachmentTokenMigration.js",
+      "sourceBlob": "2f37b045427bae7c98df600bb37f59becf0cb874",
+      "sha256": "f6f0a8319273e5a046bd3da232921111a6e8daad0b9f4551a2f559597fdee8e5"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2501",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/dmAttachmentTokenMigration.test.js",
+      "sourceBlob": "93bc87a40c1c3206ed87026ed75acc448735ba10",
+      "sha256": "4cb966483c7e6edf244b2be4603e007364fbef46cd675f800c5c13b05b25af62"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2652",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/scripts/revokeDmAttachmentTokens.cjs",
+      "sourceBlob": "0d3bbe600110bd6530ae088e8fc1a8c289a62fdc",
+      "sha256": "ad26a9ea41f884c4b195df560eae8782939afa3fe23b61b478abcfaa4f3da935"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2653",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/secretParams.js",
+      "sourceBlob": "cc8f6a45001a6d4bd49c3a9b902fe305a61265c8",
+      "sha256": "2c5e076db0cc796869262d42e711197d1bf8de9f1e91235e924967ba4a3efa94"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2654",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/secretParams.test.js",
+      "sourceBlob": "883794bf8756b9f4a52c88f2f26011c57c61583d",
+      "sha256": "42b377ac9b92d8af22810123dacabff7d16a4bdf8ece32459fdabf53d066da25"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2664",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "backend/functions/sso/secretStore.js",
+      "sourceBlob": "0ab892de00f0c2463a969aa88e176291d82aec30",
+      "sha256": "e62e826470c62f6f5e8bbbaaad99d26afb528556a46f25a581b466767d2d48e7"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2712",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/auth.ts",
+      "sourceBlob": "a7ffb15109a18596105c2e9f4b66bbdce4872ace",
+      "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2743",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/courseAccess.ts",
+      "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+      "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2744",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/courseAccessClient.ts",
+      "sourceBlob": "b9196d1f9674eadca6c576ec7037d47c2bc494b3",
+      "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2755",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/designTokens.ts",
+      "sourceBlob": "5fc1ec5895fe12cd62a795da1196cab058d4465b",
+      "sha256": "d1aa2a530e6615cb4551878e67c765ede92872ef17d566a9a80485d6b4915280"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2822",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/materialAccess.ts",
+      "sourceBlob": "8796e485603d7e1ed83c9541d91ed8f8050520c6",
+      "sha256": "d9f22a31c028dfcbdcac4d00e91c6c45cfcef3f98ff4e17e8fe485f18a5a8de9"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2853",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/privateFileAccess.ts",
+      "sourceBlob": "90ab692008145b9fcf0c8fe6595c292156d82676",
+      "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+    },
+    {
+      "fingerprint": "7e74d035fb9985696ffad60bd1c0757fabffdf99:docs/ux/evidence/unified-coursework-20261205/web-build-source.json:generic-api-key:2859",
+      "reportBlob": "6ec1b33d2eb9e003b5a2b2e1b86ca20417ce7aa4",
+      "sourcePath": "packages/shared/src/puAuth.ts",
+      "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+      "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    }
+  ],
+  "figmaEvidenceDigests": [
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/native-tested-sources.json:generic-api-key:30",
+      "reportBlob": "1a70d1d43b990acbd2ed8a84a4c15d7e1216beda",
+      "sourcePath": "apps/mobile/src/ui/motion/tokens.ts",
+      "sourceBlob": "316a22f3b5228e3b5b7e2ce7c5e571ceefa16d41",
+      "sha256": "22d8067c48ce0f7917b775e2f699c6adf4dd5c9405cc7b7ca07bb2affaac8e07"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/native-tested-sources.json:generic-api-key:75",
+      "reportBlob": "1a70d1d43b990acbd2ed8a84a4c15d7e1216beda",
+      "sourcePath": "packages/shared/src/courseAccess.ts",
+      "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+      "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:94",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/auth.ts",
+      "sourceBlob": "a7ffb15109a18596105c2e9f4b66bbdce4872ace",
+      "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:148",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/materialAccess.ts",
+      "sourceBlob": "8796e485603d7e1ed83c9541d91ed8f8050520c6",
+      "sha256": "d9f22a31c028dfcbdcac4d00e91c6c45cfcef3f98ff4e17e8fe485f18a5a8de9"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:160",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/privateFileAccess.ts",
+      "sourceBlob": "90ab692008145b9fcf0c8fe6595c292156d82676",
+      "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:163",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/puAuth.ts",
+      "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+      "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    },
+    {
+      "fingerprint": "820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:254",
+      "reportBlob": "2ae3553d51b13f704ed5ab424501a5b51453f1f0",
+      "sourcePath": "packages/shared/src/puAuth.ts",
+      "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+      "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    },
+    {
+      "fingerprint": "820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:307",
+      "reportBlob": "2ae3553d51b13f704ed5ab424501a5b51453f1f0",
+      "sourcePath": "packages/shared/src/auth.ts",
+      "sourceBlob": "a7ffb15109a18596105c2e9f4b66bbdce4872ace",
+      "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+    },
+    {
+      "fingerprint": "820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:385",
+      "reportBlob": "2ae3553d51b13f704ed5ab424501a5b51453f1f0",
+      "sourcePath": "packages/shared/src/privateFileAccess.ts",
+      "sourceBlob": "90ab692008145b9fcf0c8fe6595c292156d82676",
+      "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+    },
+    {
+      "fingerprint": "820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:403",
+      "reportBlob": "2ae3553d51b13f704ed5ab424501a5b51453f1f0",
+      "sourcePath": "apps/web/src/components/AuthGuard.tsx",
+      "sourceBlob": "226e63294b1675973c8d4085b9b4e5e80bab565e",
+      "sha256": "a6a7b56565119a7a4a698767e4cbc34661c4ece323d55282431ed32ef5fa4f5e"
+    },
+    {
+      "fingerprint": "820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:404",
+      "reportBlob": "2ae3553d51b13f704ed5ab424501a5b51453f1f0",
+      "sourcePath": "packages/shared/src/courseAccess.ts",
+      "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+      "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "fingerprint": "820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:436",
+      "reportBlob": "2ae3553d51b13f704ed5ab424501a5b51453f1f0",
+      "sourcePath": "packages/shared/src/courseAccessClient.ts",
+      "sourceBlob": "b9196d1f9674eadca6c576ec7037d47c2bc494b3",
+      "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+    }
+  ],
+  "figmaFileKeyReference": {
+    "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-page-coverage-20261212.json:generic-api-key:9",
+    "reportBlob": "357c7bcbaacde34d4b040f00cfe8467d626d5592",
+    "figmaFileId": "0rOjDd7VMebeofIgRALBRJ",
+    "repeatedAt": [
+      "ea300fdb33c332e4036469a62af1cc85a78b6ea8:scripts/security/verify-gitleaks-history.mjs:generic-api-key:142",
+      "ea300fdb33c332e4036469a62af1cc85a78b6ea8:scripts/security/gitleaks-history-aliases.json:generic-api-key:895"
+    ]
   }
 }

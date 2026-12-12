@@ -1028,7 +1028,9 @@ it('labels where each task came from only when Today mixes sources', () => {
 
 it('keeps the today heading and timetable action while the Taipei date is loading', () => {
   const page = view({ now: new Date('2026-10-25T20:00:00+08:00') });
-  expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe('/timetable?campus=pu');
+  expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe(
+    '/timetable?campus=pu',
+  );
   expect(screen.queryByText('晚安')).toBeNull();
   page.rerender(todayElement({ now: null }));
   expect(screen.queryByText(/早安|午安|晚安/)).toBeNull();

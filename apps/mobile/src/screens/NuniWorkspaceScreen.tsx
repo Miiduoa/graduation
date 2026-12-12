@@ -45,6 +45,7 @@ import { NuniCourses } from './nuni/NuniCourses';
 import { NuniMerchant } from './nuni/NuniMerchant';
 import { NuniFood } from './nuni/NuniFood';
 import { safeNavigate } from '../utils/safeNavigate';
+import { CampusGoogleLink } from './tronclass/CampusGoogleLink';
 import { tronClassWorkspaceReturnPath } from '../utils/tronClassWorkspaceEntry';
 
 type Tab = 'courses' | 'food' | 'merchant' | 'account';
@@ -93,50 +94,6 @@ function CampusCredentials({ submit }: { submit: (input: NativeCampusCredentials
           setPassword('');
           submit({ account: account.trim(), password, consent: true });
         }} />
-    </View>
-  );
-}
-
-function GoogleBinding({ context }: { context: string }) {
-  const auth = useNuniSession();
-  const s = useThemeStyleSheet(createStyles);
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [linked, setLinked] = useState(false);
-  const mounted = useRef(true);
-  const pending = useRef(false);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const link = async () => {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setMessage('');
-    try {
-      const result = await auth.linkGoogle(context);
-      if (!mounted.current) return;
-      if (result === 'already-linked' || result === 'linked') {
-        setLinked(true);
-        setMessage('已綁定 Google，可以使用同一個 Google 帳號登入 nuni。');
-      } else if (result === 'reauth-required') {
-        setMessage('請重新使用 TronClass 登入，再回到這裡綁定 Google。');
-      } else if (result !== 'cancelled') {
-        setMessage('這個帳號目前無法綁定 Google。');
-      }
-    } catch (failure) {
-      if (mounted.current) setMessage(failure instanceof NuniError && failure.status === 409
-        ? '無法綁定這個 Google 帳號，請確認帳號後再試。' : '目前無法確認 Google 綁定狀態，請稍後再試。');
-    } finally {
-      pending.current = false;
-      if (mounted.current) setBusy(false);
-    }
-  };
-  if (!getGoogleCredentialCapability().available) return null;
-  return (
-    <View style={s.panel}>
-      <Text accessibilityRole="header" style={s.title}>Google 帳號</Text>
-      {message ? <Text accessibilityLiveRegion="polite" style={s.body}>{message}</Text> : null}
-      {!linked && <Action label={busy ? '正在確認 Google 帳號…' : '綁定 Google 帳號'}
-        disabled={busy} onPress={() => void link()} />}
     </View>
   );
 }
@@ -270,6 +227,7 @@ function MembershipRequest({
 }
 
 function Account({ onLogout }: { onLogout: () => void }) {
+  const accountScroll = useRef<ScrollView>(null);
   const auth = useNuniSession();
   const school = useAuth();
   const schoolScope = React.useContext(SchoolSessionOwnerContext);
@@ -323,7 +281,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={s.content}>
+    <ScrollView ref={accountScroll} contentContainerStyle={s.content}>
       <Text accessibilityRole="header" style={s.heading}>
         我的帳號
       </Text>
@@ -363,7 +321,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
         )}
         <Action label="在網頁查看學校資格" onPress={() => void openWeb('/classroom/account')} />
       </View>
-      <GoogleBinding key={context} context={context} />
+      <CampusGoogleLink key={context} onReturnToAccount={() => accountScroll.current?.scrollTo({ y: 0, animated: false })} />
       <MembershipRequest
         disabled={!!error || memberships === null}
         otherSchool={hasLinkedSchool}

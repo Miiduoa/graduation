@@ -59,8 +59,9 @@ async function waitForLock(control: PgClient, applicationName: string, advisory 
 const a = 'pa_11111111-1111-4111-8111-111111111111';
 const b = 'pa_22222222-2222-4222-8222-222222222222';
 const closed = 'pa_33333333-3333-4333-8333-333333333333';
-const enabled = { createPersonalEvent: true, prepareFoodOrder: true };
-const disabled = { createPersonalEvent: false, prepareFoodOrder: false };
+const enabled = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
+const disabled = { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false };
+const assignmentMigration = path.resolve(process.cwd(), '../../deploy/nuni-api/assistant-permissions/287_platform_assistant_assignment_permission.sql');
 let db: Database;
 let store: PlatformAssistantPermissionStore;
 
@@ -80,6 +81,7 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     await db.exec("CREATE TABLE platform_accounts (id text PRIMARY KEY, state text NOT NULL)");
     const migration = await readFile(path.resolve(process.cwd(), '../../deploy/nuni-api/assistant-permissions/283_platform_assistant_permissions.sql'), 'utf8');
     await db.exec(migration);
+    await db.exec(await readFile(assignmentMigration, 'utf8'));
     store = createSqlPlatformAssistantPermissionStore(async (sql, params) => (await db.query(sql, params)).rows);
   }, 20000);
   beforeEach(async () => {
@@ -113,6 +115,37 @@ describe.skipIf(!modulePath && !port)('isolated PostgreSQL permission storage', 
     await store.save(a, 1, disabled);
     await expect(store.save(a, 1, enabled)).rejects.toMatchObject({ status: 409 });
     expect(await store.read(a)).toMatchObject({ revision: 2, permissions: disabled });
+  });
+
+  it('preserves the opted-in assignment choice across a legacy update and rejects a stale mixed-version save', async () => {
+    await store.save(a, 0, { ...enabled, submitAssignment: true });
+    const legacy = { createPersonalEvent: false, prepareFoodOrder: true };
+    expect(await store.save(a, 1, legacy)).toMatchObject({ revision: 2,
+      permissions: { ...legacy, submitAssignment: true } });
+    await expect(store.save(a, 1, { ...legacy, submitAssignment: false })).rejects.toMatchObject({
+      code: 'ASSISTANT_PERMISSION_REVISION_CONFLICT' });
+    await store.save(a, 2, { ...legacy, submitAssignment: false });
+    expect(await store.save(a, 3, { createPersonalEvent: true, prepareFoodOrder: false })).toMatchObject({
+      revision: 4, permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false } });
+  });
+
+  it('keeps legacy reads and saves working before the additive migration and preserves those choices when it is applied', async () => {
+    // Only this isolated test database removes the new column to exercise the
+    // real old-schema deployment, then runs the actual additive migration.
+    await db.exec('ALTER TABLE platform_assistant_permissions DROP COLUMN submit_assignment');
+    try {
+      expect((await store.read(a)).permissions.submitAssignment).toBe(false);
+      await store.save(a, 0, { createPersonalEvent: false, prepareFoodOrder: true });
+      expect(await store.save(a, 1, { ...disabled })).toMatchObject({ revision: 2, permissions: disabled });
+      await expect(store.save(a, 2, { ...enabled, submitAssignment: true })).rejects.toMatchObject({
+        code: 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE' });
+      expect(await store.read(a)).toMatchObject({ revision: 2, permissions: disabled });
+    } finally { await db.exec(await readFile(assignmentMigration, 'utf8')); }
+    expect(await store.read(a)).toMatchObject({ revision: 2, permissions: disabled });
+    expect((await db.query('SELECT submit_assignment FROM platform_assistant_permissions WHERE platform_account_id=$1', [a])).rows)
+      .toEqual([{ submit_assignment: false }]);
+    expect(await store.save(a, 2, { ...disabled, submitAssignment: true })).toMatchObject({
+      revision: 3, permissions: { ...disabled, submitAssignment: true } });
   });
 
   it('does not create a missing row using an invented nonzero revision', async () => {

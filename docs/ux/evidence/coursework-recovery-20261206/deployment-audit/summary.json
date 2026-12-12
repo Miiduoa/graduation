@@ -1,0 +1,99 @@
+{
+  "recorded_pr_head": "2b8cee3fb15235c8b28b878baf762aa34446f25c",
+  "recorded_pr_base_sha": "56941bfbda527e482d722502c1a9dc2918076a9e",
+  "recorded_main_sha": "c56477b38524471b79b8a889ff2b6265a9d663a6",
+  "observed_production_revision": "1087c3180b64826dd5fffe2913123ca10a8105b8",
+  "pr_mergeable": false,
+  "pr_mergeable_state": "dirty",
+  "required_checks": [
+    {
+      "context": "審查通過",
+      "integration_id": 5504170,
+      "matches": []
+    },
+    {
+      "context": "CI Summary",
+      "integration_id": 15368,
+      "matches": [
+        {
+          "id": 145631834386,
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Miiduoa/graduation/actions/runs/47504952080/job/145631834386"
+        }
+      ]
+    },
+    {
+      "context": "Analyze (javascript-typescript)",
+      "integration_id": 15368,
+      "matches": [
+        {
+          "id": 145627020167,
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Miiduoa/graduation/actions/runs/47504952020/job/145627020167"
+        }
+      ]
+    },
+    {
+      "context": "CodeQL",
+      "integration_id": 57789,
+      "matches": [
+        {
+          "id": 145630084943,
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Miiduoa/graduation/runs/145630084943"
+        }
+      ]
+    },
+    {
+      "context": "policy-and-postgres",
+      "integration_id": 15368,
+      "matches": [
+        {
+          "id": 145627020063,
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Miiduoa/graduation/actions/runs/47504951940/job/145627020063"
+        }
+      ]
+    },
+    {
+      "context": "EAS Update (Preview)",
+      "integration_id": 15368,
+      "matches": [
+        {
+          "id": 145627021983,
+          "status": "completed",
+          "conclusion": "skipped",
+          "html_url": "https://github.com/Miiduoa/graduation/actions/runs/47504952055/job/145627021983"
+        }
+      ]
+    }
+  ],
+  "checks_count": 43,
+  "checks_summary": {
+    "skipped": 3,
+    "success": 40
+  },
+  "review_summary": {
+    "COMMENTED": 3
+  },
+  "rules": {
+    "id": 26004626,
+    "enforcement": "active",
+    "current_user_can_bypass": "never",
+    "bypass_actors": [],
+    "strict_required_status_checks_policy": true,
+    "required_approving_review_count": 0
+  },
+  "limitations": [
+    "This is a read-only snapshot of the published 2b8cee3 PR head, not results for the parent's unpublished 5b1dae682724e5d0f060d5f1cce88d902eaf46c3 candidate.",
+    "Main checks and mergeability are time-sensitive cached observations.",
+    "Zero GitHub required approval count is distinct from repository policy requiring independent human review of high-risk paths.",
+    "EAS skipped does not prove a preview was published.",
+    "Empty legacy commit statuses with state pending must not be used to relabel 43 completed check-runs as pending.",
+    "No token, environment secret, runtime configuration, or deployment permission availability was established."
+  ]
+}

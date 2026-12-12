@@ -9,6 +9,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { guideStarterText } from './starters';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { useSearchParams } from 'next/navigation';
 import { buildPersonalToday } from '@campus/shared/src/imports/today';
 import { answerPublicCourseQuestion } from '@campus/shared/src/publicCourseAssistantClient';
@@ -117,6 +119,7 @@ function GuideLinks({ links }: { links: readonly GuideLink[] }) {
 }
 
 function GuideBlockView({ block, returnPath }: { block: GuideBlock; returnPath: string }) {
+  const t = useWebLanguage();
   const navigateLink = useAssistantLinkNavigation();
   switch (block.kind) {
     case 'text':
@@ -126,13 +129,13 @@ function GuideBlockView({ block, returnPath }: { block: GuideBlock; returnPath: 
     case 'courses':
       return <PublicCourseAssistantResult read={block.read} />;
     case 'choose-school':
-      return <SchoolQuickPicker label="選擇你的學校" />;
+      return <SchoolQuickPicker label={t('選擇你的學校','Choose your campus')} />;
     case 'signin':
       return (
         <div className={styles.signin}>
           <p>{block.reason}</p>
           <LoginLink returnPath={returnPath} onNavigateClick={navigateLink} className={styles.signinLink}>
-            登入後查看
+            {t('登入後查看','Sign in to view')}
           </LoginLink>
         </div>
       );
@@ -188,6 +191,8 @@ export function GuideConversation({
   returnPath: string;
   inlineDraft?: InlineDraft;
 }) {
+  const t = useWebLanguage();
+  const language = t('zh-TW','en-US');
   const id = useId();
   const session = useGuideSession();
   const campus = useCampusBrowseContext();
@@ -217,6 +222,7 @@ export function GuideConversation({
           answerPublicCourseQuestion({ question, schoolId: school, origin: 'web', signal }),
       };
       answerGuideQuestion(turn.question, {
+        language,
         schoolId,
         schoolName,
         search,
@@ -234,7 +240,7 @@ export function GuideConversation({
           if (running.current.get(turn.id) === controller) running.current.delete(turn.id);
         });
     },
-    [schoolId, schoolName, search, schedule],
+    [schoolId, schoolName, search, schedule, language],
   );
 
   const ask = useCallback(
@@ -291,41 +297,41 @@ export function GuideConversation({
   const empty = session.turns.length === 0;
 
   return (
-    <section className={styles.guide} aria-label="校園助理對話入口">
+    <section className={styles.guide} aria-label={t("校園助理對話入口","Campus guide")}>
       {empty && (
         <div className={styles.welcome}>
-          <h3>想知道什麼，直接問</h3>
+          <h3>{t("想知道什麼，直接問","What would you like to know?")}</h3>
           <p>
-            {schoolName
+            {language === 'en-US' ? `Ask about dining, directions, buses and the library${schoolName ? ` at ${schoolName}` : ''}, or the timetable saved on this device.` : schoolName
               ? `${schoolName}的餐廳、地點、公車、圖書館，還有你存在這台裝置的課表，都可以問。`
               : '餐廳、地點、公車、圖書館，還有你存在這台裝置的課表，都可以問。'}
           </p>
-          <div className={styles.chips} role="group" aria-label="可以這樣問">
+          <div className={styles.chips} role="group" aria-label={t("可以這樣問","Try a question")}>
             {GUIDE_STARTERS.map((starter) => (
-              <button key={starter} type="button" onClick={() => ask(starter)}>
-                {starter}
+              <button key={starter} type="button" onClick={() => ask(guideStarterText(starter, t))}>
+                {guideStarterText(starter, t)}
               </button>
             ))}
           </div>
         </div>
       )}
-      <div ref={thread} className={styles.thread} role="log" aria-live="polite" aria-label="對話內容">
+      <div ref={thread} className={styles.thread} role="log" aria-live="polite" aria-label={t("對話內容","Conversation")}>
         {session.turns.map((turn, index) => (
           <article key={turn.id} data-guide-turn={turn.id} className={styles.turn}>
             <p className={styles.question}>
-              <span className={styles.srOnly}>你問：</span>
+              <span className={styles.srOnly}>{t("你問：","Your question:")}</span>
               <span>{turn.question}</span>
             </p>
             <div className={styles.answer}>
-              {turn.state === 'loading' && <p className={styles.loading} role="status">正在查…</p>}
+              {turn.state === 'loading' && <p className={styles.loading} role="status">{t("正在查…","Looking it up…")}</p>}
               {turn.state === 'error' && (
                 <div className={styles.signin}>
-                  <p role="alert">這次沒有查成功。</p>
+                  <p role="alert">{t("這次沒有查成功。","The lookup failed.")}</p>
                   <button type="button" className={styles.retry} onClick={() => {
                     updateGuideTurn(turn.id, { state: 'loading' });
                     run(turn);
                   }}>
-                    再試一次
+                    {t("再試一次","Try again")}
                   </button>
                 </div>
               )}
@@ -334,10 +340,10 @@ export function GuideConversation({
               ))}
               {turn.state === 'ready' && index === session.turns.length - 1 &&
                 !!turn.answer?.followups.length && (
-                <div className={styles.chips} role="group" aria-label="接著可以問">
+                <div className={styles.chips} role="group" aria-label={t("接著可以問","Suggested follow-ups")}>
                   {turn.answer.followups.map((followup) => (
-                    <button key={followup} type="button" onClick={() => ask(followup)}>
-                      {followup}
+                    <button key={followup} type="button" onClick={() => ask(guideStarterText(followup, t))}>
+                      {guideStarterText(followup, t)}
                     </button>
                   ))}
                 </div>
@@ -349,19 +355,19 @@ export function GuideConversation({
       <div className={styles.dock}>
       <form
         className={styles.composer}
-        aria-label="傳送問題"
+        aria-label={t("傳送問題","Ask a question")}
         onSubmit={(event) => {
           event.preventDefault();
           if (!composing.current) submit();
         }}
       >
-        <label className={styles.srOnly} htmlFor={`${id}-question`}>問校園助理</label>
+        <label className={styles.srOnly} htmlFor={`${id}-question`}>{t("問校園助理","Ask the campus guide")}</label>
         <textarea
           id={`${id}-question`}
           rows={1}
           maxLength={1000}
           value={text}
-          placeholder={empty ? '例如：100 元以內吃什麼？' : '接著問…'}
+          placeholder={empty ? t('例如：100 元以內吃什麼？','Where can I eat for under NT$100?') : t('接著問…','Ask a follow-up…')}
           onChange={(event) => setText(event.target.value)}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
@@ -372,7 +378,7 @@ export function GuideConversation({
             submit();
           }}
         />
-        <button type="submit" disabled={!text.trim()} aria-label="送出問題">
+        <button type="submit" disabled={!text.trim()} aria-label={t("送出問題","Send question")}>
           <CampusIcon name="arrow" size={18} />
         </button>
       </form>
@@ -383,9 +389,9 @@ export function GuideConversation({
         <VoiceDictationButton onTranscript={(spoken) => setText(spoken.slice(0, 1000))} />
         <p className={styles.account}>
           <LoginLink returnPath={returnPath} onNavigateClick={navigateLink}>
-            登入帳號
+            {t("登入帳號","Sign in")}
           </LoginLink>
-          後，還能查作業、成績與通知，並請助理代辦事情。
+          {t('後，還能查作業、成績與通知，並請助理代辦事情。',' to check assignments, grades and notifications or ask Nuni to help with a task.')}
         </p>
       </div>
     </section>

@@ -96,6 +96,6 @@ test('a cold-start agent tap is left alone too, while a school push still lands 
       notification: { request: { identifier: 'push-1', content: { data: { type: 'unknown' } } } },
     });
   });
-  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications');
-  expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
+  expect(mockRootNavigateNested2).not.toHaveBeenCalled();
 });

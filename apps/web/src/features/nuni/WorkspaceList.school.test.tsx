@@ -4,8 +4,12 @@ import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { WorkspaceList } from './WorkspaceList';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 
-const state = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), load: vi.fn(), hook: vi.fn(), school: 'pu', view: null as unknown as TronClassCourseworkView }));
+const state = vi.hoisted(() => ({
+  list: vi.fn(), refresh: vi.fn(), load: vi.fn(), hook: vi.fn(),
+  school: 'pu', owner: 'platform:pa_one', view: null as unknown as TronClassCourseworkView,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: () => ({ scope: { owner: state.owner, schoolId: state.school }, loading: false }) }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: () => ({ selectedSchoolId: state.school, loading: false, catalogStatus: 'ready' }) }));
 vi.mock('./Session', () => ({ useNuniSession: () => ({ refresh: state.refresh }) }));
 vi.mock('./CourseUI', () => ({
@@ -18,11 +22,13 @@ vi.mock('@/lib/useTronClassCoursework', () => ({
   useTronClassCoursework: (options: unknown) => { state.hook(options); return { view: state.view, load: state.load }; },
 }));
 const revision = 'a'.repeat(32);
-const session = { platformAccountId: 'pa_one', context: 'context_one', courseworkRevision: revision };
+const session = { platformAccountId: 'pa_one', context: 'context_one' };
+const boundSession = { ...session, courseworkRevision: revision };
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/classroom');
   state.school = 'pu';
+  state.owner = 'platform:pa_one';
   state.list.mockReset().mockResolvedValue([{ id: 'cw_11111111-1111-4111-8111-111111111111', title: '平台程式設計', state: 'active', memberRole: 'student' }]);
   state.load.mockReset().mockResolvedValue(undefined);
   state.hook.mockReset();
@@ -39,12 +45,15 @@ beforeEach(() => {
 });
 
 it('places school and nuni courses in one list and searches both without a second workspace', async () => {
-  render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
+  render(<UnifiedWorkspaceList session={boundSession} paused={false} refreshSession={state.refresh} />);
   await screen.findByRole('link', { name: /平台程式設計/ });
   expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
-  expect(screen.getByRole('link', { name: /學校資料庫/ }).getAttribute('href')).toBe('/classroom/school/41?campus=pu');
+  expect(screen.getByRole('link', { name: /學校資料庫/ }).getAttribute('href'))
+    .toBe(`/classroom/school/41?campus=pu&revision=${revision}`);
   expect(screen.queryByRole('heading', { name: /TronClass/ })).toBeNull();
-  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ session: { accountId: 'pa_one', context: 'context_one' }, loginRevision: revision, paused: false }));
+  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({
+    session: { accountId: 'pa_one', context: 'context_one' }, loginRevision: revision, paused: false,
+  }));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ｄｂ４１' } });
   expect(screen.getByRole('link', { name: /學校資料庫/ })).toBeTruthy();
   expect(screen.queryByRole('link', { name: /平台程式設計/ })).toBeNull();
@@ -90,11 +99,37 @@ it('updates both sources from the shared refresh action', async () => {
   expect(state.load).toHaveBeenCalledWith(true);
 });
 
-
 it('disables school reads when browsing another campus', async () => {
   state.school = 'tw-ntu';
   render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
   await screen.findByRole('link', { name: /平台程式設計/ });
   expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ schoolId: null }));
   expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
+});
+
+it('passes the owner-scoped readers to the directory without an automatic homework sync', async () => {
+  render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /學校資料庫/ });
+  for (const [options] of state.hook.mock.calls) {
+    expect(options).not.toHaveProperty('loginRevision');
+    expect(options.session).toEqual({ accountId: 'pa_one', context: 'context_one' });
+  }
+  expect(state.load).not.toHaveBeenCalled();
+});
+
+it('does not use the previous personal owner as the new platform school identity', async () => {
+  state.owner = 'platform:previous';
+  state.view = { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false };
+  render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  expect(state.hook).toHaveBeenCalledWith(expect.objectContaining({ session: null }));
+  expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
+});
+
+it('removes retained school courses during status verification without hiding nuni courses', async () => {
+  const view = render(<WorkspaceList schoolCoursework={{ view: state.view, load: state.load }} />);
+  await screen.findByRole('link', { name: /平台程式設計/ });
+  view.rerender(<WorkspaceList schoolCoursework={{ view: { ...state.view, phase: 'checking' }, load: state.load }} />);
+  expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /平台程式設計/ })).toBeTruthy();
 });

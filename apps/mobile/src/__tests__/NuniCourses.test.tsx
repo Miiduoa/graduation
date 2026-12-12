@@ -13,6 +13,16 @@ jest.mock('../state/auth', () => ({
   useAuth: () => ({ user: null, loading: false }),
 }));
 
+let mockNotesSchoolId: string | null = null;
+jest.mock('../state/school', () => ({
+  ...jest.requireActual('../state/school'),
+  useOptionalSchool: () => ({ selectionReady: true, schoolId: mockNotesSchoolId }),
+}));
+jest.mock('../screens/CourseNotesScreen', () => ({
+  VerifiedCourseNotes: ({ scope }: { scope: unknown }) =>
+    require('react').createElement(require('react-native').Text, null, JSON.stringify(scope)),
+}));
+
 const courseId = 'cw_11111111-1111-4111-8111-111111111111';
 const assignmentId = 'cwa_22222222-2222-4222-8222-222222222222';
 const quizId = 'cwq_33333333-3333-4333-8333-333333333333';
@@ -138,6 +148,7 @@ async function response(
   throw new Error(`Unhandled fixture path: ${path}`);
 }
 beforeEach(() => {
+  mockNotesSchoolId = null;
   mockLoading = false;
   mockUuid = 0;
   fileSubmitFlag.on = false;
@@ -182,6 +193,19 @@ async function openCourse() {
   await view.findByText('校園訪談');
   return view;
 }
+
+it('opens notes from a fetched platform course under the signed-in owner and selected campus', async () => {
+  mockNotesSchoolId = 'pu';
+  const view = await openCourse();
+  fireEvent.press(view.getByRole('button', { name: '課程筆記' }));
+  const scope = { source: 'nuni', ownerId: accountId, schoolId: 'pu', courseId };
+  expect(await view.findByText(JSON.stringify(scope))).toBeTruthy();
+  mockNotesSchoolId = 'ncu';
+  view.rerender(<NuniCourses />);
+  expect(view.queryByText(JSON.stringify(scope))).toBeNull();
+  fireEvent.press(await view.findByRole('button', { name: '課程筆記' }));
+  expect(await view.findByText(JSON.stringify({ ...scope, schoolId: 'ncu' }))).toBeTruthy();
+});
 
 it('opens the selected same-title assignment from the Google-account workspace without a request during search', async () => {
   const secondCourse = { ...course, id: 'cw_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: '資料庫管理' };

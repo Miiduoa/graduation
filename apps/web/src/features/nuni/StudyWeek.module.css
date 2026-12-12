@@ -1,0 +1,133 @@
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 28px;
+  color: var(--text);
+  container: study / inline-size;
+}
+.plan :is(header, nav),
+.switcher,
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan :is(h3, h4, p) {
+  margin: 0;
+}
+.plan button,
+.plan summary {
+  font: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--brand);
+}
+.plan summary {
+  display: list-item;
+  line-height: 28px;
+}
+.plan button[aria-pressed='true'],
+.total {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.total,
+.session,
+.term {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+}
+.total strong {
+  font-size: var(--font-h2-size);
+  margin-right: auto;
+}
+.total a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+.session,
+.term {
+  background: var(--surface);
+  color: var(--text);
+}
+.session {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.session time {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.session span {
+  align-self: start;
+  color: var(--brand);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.week > div {
+  border-top: 2px solid var(--border);
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.week > div[aria-current] {
+  border-top-color: var(--brand);
+  color: var(--brand);
+}
+.week a {
+  display: grid;
+  min-height: 44px;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--brand);
+  text-decoration: none;
+}
+.week :is(time, small),
+.session time {
+  font-size: var(--font-body-sm-size);
+  font-variant-numeric: tabular-nums;
+}
+.week a[href^='/calendar'] {
+  background: var(--bg);
+  color: var(--text);
+}
+.plan a:hover {
+  text-decoration: underline;
+}
+@container study (max-width:52rem) {
+  .week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .week > div:not(:has(a)) {
+    display: none;
+  }
+  .plan nav {
+    font-size: var(--font-body-sm-size);
+  }
+  .plan nav button {
+    padding-inline: 10px;
+  }
+}

@@ -22,7 +22,7 @@ nuni 只採用外部設計指南的**規則與數值**（Tailwind、motion/react
 
 - 延續既有語意名稱（`--bg`、`--surface`、`--text`、`--muted`、`--border`、`--brand`…），不改名，只整理數值與結構。
 - Web 以 `light-dark()` 一次寫出淺色與深色；`:root` 宣告 `color-scheme: light dark`，`data-theme` 只切換 `color-scheme`。兩份重複的深色區塊合併為一份。
-- 深色維持 OLED 黑底（`#000000`），淺色頁面底色為 `#ffffff`。`theme-color` meta、manifest 與 `offline.html` 與頁面底色一致。
+- 深色模式下，Web 頁面使用深綠底（`#171f1b`），App 維持 OLED 黑底（`#000000`）。2026.12 Figma 的淺色設定採用頁面底 `#f5f6f1`、卡片 `#ffffff`、淡綠選取 `#e9f0e9`、次要文字 `#52615a`、分隔 `#dce3dc`。`theme-color` meta、manifest 與 `offline.html` 與頁面底色一致。
 - 品牌綠只用在主要按鈕、選取狀態與重點標記。文字、圖示與分隔線使用中性色。不使用裝飾性漸層。
 - `--accent-soft`、`--focus-ring`、`::selection` 由 `--brand` 以 `color-mix()` 推導，自訂強調色時一起改變。
 
@@ -100,6 +100,13 @@ App 的 `Animated.spring` 使用 stiffness／damping（mass 1）：
 | 警告     | `notificationAsync(Warning)` | `Reject`                   | 結果不明或失敗               |
 
 觸覺回饋不是唯一回饋；不在捲動、串流或進場動畫時觸發；遵守使用者在「無障礙」中的觸覺設定。
+
+## 2026.12 Figma 改版（全產品流程重設計）
+
+- 手機回到五個分頁：今天｜課務｜校園｜交流｜我的。「問 nuni」改為每個畫面頂列右側的按鈕（旁邊是通知鈴），不再佔一個分頁。
+- 桌面採左側欄（工作空間切換、五個分區、設定）加頂列（學校、搜尋、問 nuni、通知）。角色工作台從「我的」或側欄切換。
+- 視覺方向：克制、文字層級清楚、白卡放在暖白底上。不做「AI 感」裝飾（漸層光暈、閃爍星芒、機器人圖示、聊天泡泡式的整頁版面），也不用過時樣式（厚陰影、擬物、滿版色塊與多層框線）。稿件不合理處可以重新設計，以這些原則為準。
+- 稿件中的姓名、課程、金額與店家都是示意資料；畫面接真實資料，沒有資料時顯示空白或未開通狀態。
 
 ## 流程
 

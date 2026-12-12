@@ -78,6 +78,8 @@ it('answers in the existing conversation without cloud consent and keeps private
     .toBe('/classroom/school/12?campus=pu&homework=51');
   expect(screen.getByRole('link', { name: '繼續處理 私人期中報告' }).getAttribute('href'))
     .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(screen.getByRole('link', { name: '查看作業：私人期中報告' }).getAttribute('href'))
+    .toBe('/classroom/school/12?campus=pu&homework=51');
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
   expect(cloudBodies).toEqual([]);
   expect(fetch.mock.calls.find(([url]) => url === '/api/tronclass/agent')?.[1]?.headers).toMatchObject({ 'X-Campus-Session': state.context });
@@ -363,6 +365,23 @@ it.each([
   },
 );
 
+it('shows authorized text-only material inside a read-only assistant reply', async () => {
+  const fetch = vi.fn(async (url: string) => {
+    expect(url).toBe('/api/tronclass/agent');
+    return json({ ...base, intent: 'materials', snapshot: {
+      ...base.snapshot!, homework: [], materials: [{
+        id: 71, courseId: 12, courseName: course.name, title: '課前閱讀', type: 'page',
+        content: '先讀第三章並列出兩個問題', href: 'https://tronclass.pu.edu.tw/course/12', files: [],
+      }],
+    } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<Assistant cloudEnabled={false} />);
+  await ask('查 TronClass 教材');
+  expect(await screen.findByText('先讀第三章並列出兩個問題')).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('continues an ambiguous material request with a verified course selection', async () => {
   const calls: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -462,6 +481,23 @@ it('opens the existing preview for Agent preparation without resuming or executi
   expect(screen.queryByText('可以先整理內容與附件，再開啟原作業完成繳交。')).toBeNull();
   fireEvent.change(answer, { target: { value: '我的作業草稿' } });
   expect(screen.queryByRole('link', { name: '繼續處理 私人期中報告' })).toBeNull();
+  const choose = await screen.findByRole('button', {name: '選擇附件'});
+  fireEvent.click(choose);
+  const go = screen.getByRole('button', {name: '前往作業附件'});
+  expect(go).toHaveProperty('disabled', true);
+  const input = screen.getByLabelText('附件');
+  fireEvent.change(input, { target: { files: [new File([], 'empty.pdf')] } });
+  expect(await screen.findByText(/附件是空白檔案/)).toBeTruthy();
+  expect(go).toHaveProperty('disabled', true);
+  fireEvent.change(input, { target: { files: [new File(['local'], 'local.pdf', {type:'application/pdf'})] } });
+  expect(go).toHaveProperty('disabled', false);
+  fireEvent.change(screen.getByRole('textbox', {name:'對話問題'}), {target:{value:'這份作業何時截止？'}});
+  fireEvent.click(screen.getByRole('button', {name:'返回對話'}));
+  expect(document.activeElement).toBe(screen.getByLabelText('問題'));
+  expect(screen.getByLabelText('問題')).toHaveProperty('value', '這份作業何時截止？');
+  expect(answer).toHaveProperty('value','我的作業草稿');
+  expect(screen.getByText('local.pdf')).toBeTruthy();
+  expect(JSON.stringify(fetch.mock.calls)).not.toMatch(/local.pdf|這份作業何時截止/);
   fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
   await screen.findByText('目前僅開放作業準備。');
   expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();

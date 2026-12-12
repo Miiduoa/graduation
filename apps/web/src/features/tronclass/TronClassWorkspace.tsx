@@ -86,6 +86,8 @@ import {
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
+import { CourseNotes } from '@/features/nuni/CourseNotes';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './tronclass.module.css';
 
@@ -140,6 +142,8 @@ type IncomingDraft = {
   id: string;
   scope: TronClassDraftHandoffScope;
   draft: TronClassLocalDraft;
+  originalDraft?: TronClassLocalDraft;
+  chosenDraft?: TronClassLocalDraft;
   homework: TronClassHomeworkItem;
   generation: number;
   isSourceCurrent: () => boolean;
@@ -174,6 +178,33 @@ function sameLocalDraft(left: TronClassLocalDraft, right: TronClassLocalDraft): 
   return sameTronClassDraftScope(left, right.courseId, right.homeworkId) &&
     left.content === right.content && left.files.length === right.files.length &&
     left.files.every((file, index) => file === right.files[index]);
+}
+
+function landingTab(landing: SchoolCourseLanding) {
+  return 'tab' in landing ? landing.tab : undefined;
+}
+
+function landingTarget(workLanding: SchoolCourseLanding | null | undefined): TronClassCourseTarget | null {
+  if (!workLanding) return null;
+  if (workLanding.homeworkId !== undefined) {
+    return { courseId: workLanding.courseId, homeworkId: workLanding.homeworkId };
+  }
+  const tab = landingTab(workLanding);
+  const view = tab === 'homework' || tab === undefined ? undefined
+    : tab === 'activities' || tab === 'grades' ? 'school'
+    : tab === 'announcements' || tab === 'materials'
+      || tab === 'exams' || tab === 'attendance' ? tab
+      : undefined;
+  return view ? { courseId: workLanding.courseId, view } : { courseId: workLanding.courseId };
+}
+
+/** Only an exact homework landing can carry a draft handoff or select an editor. */
+function homeworkLanding(landing: SchoolCourseLanding | null | undefined): TronClassWorkLanding | null {
+  if (!landing || landing.homeworkId === undefined || !landing.revision) return null;
+  return {
+    campus: 'pu', courseId: landing.courseId, homeworkId: landing.homeworkId, revision: landing.revision,
+    ...('draftHandoff' in landing && landing.draftHandoff !== undefined ? { draftHandoff: landing.draftHandoff } : {}),
+  };
 }
 
 export function TronClassWorkspace({
@@ -494,6 +525,7 @@ function AccountDraftRetention({
   navigation,
   lockToDestination,
   workLanding,
+  lockToDestination,
 }: {
   navigation: WorkspaceNavigation;
   lockToDestination: boolean;
@@ -533,6 +565,7 @@ function AccountWorkspace({
   navigation,
   lockToDestination,
   workLanding,
+  lockToDestination,
 }: {
   navigation: WorkspaceNavigation;
   lockToDestination: boolean;
@@ -1192,7 +1225,7 @@ function ConnectedWorkspace({
   const [now, setNow] = useState(Date.now);
   const expiresAt = connection.expiresAt === null ? null : Date.parse(connection.expiresAt);
   const currentLanding = workLanding && workLanding.campus === connection.schoolId &&
-    workLanding.revision === revision && buildTronClassWorkHref(workLanding) &&
+    workLanding.revision === revision && schoolCourseLandingHref(workLanding) &&
     (expiresAt === null || expiresAt > now) ? workLanding : null;
   // A direct link selects only from fresh reads for this account and binding.
   const loginRevision = useOptionalNuniSession()?.session?.courseworkRevision;
@@ -1219,7 +1252,8 @@ function ConnectedWorkspace({
   const [syncError, setSyncError] = useState('');
   const [draftError, setDraftError] = useState('');
   const [landingError, setLandingError] = useState(workLanding && !currentLanding
-    ? '這個作業入口的學校連接已更新，請從目前課程重新選擇作業。' : '');
+    ? workLanding.homeworkId !== undefined ? '這個作業入口的學校連接已更新，請從目前課程重新選擇作業。'
+      : '這個課程入口的學校連接已更新，請從目前課程重新開啟。' : '');
   const [landingRetry, setLandingRetry] = useState(false);
   const initialCourse = currentLanding ? String(currentLanding.courseId)
     : navigation.intent ? String(navigation.intent.courseId) : 'all';
@@ -1229,6 +1263,8 @@ function ConnectedWorkspace({
   const [query, setQuery] = useState('');
   const usesSnapshot = tab !== 'exams' && tab !== 'school' && tab !== 'attendance' && tab !== 'grades';
   const [courseQuery, setCourseQuery] = useState('');
+  const [notesCourseId, setNotesCourseId] = useState<number | null>(null);
+  const selectedCampus = useOptionalSelectedSchool();
   const [semester, setSemester] = useState('all');
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
   const [submissionBusy, setSubmissionBusy] = useState(false);
@@ -1303,14 +1339,22 @@ function ConnectedWorkspace({
       courseId: landing.courseId, homeworkId: landing.homeworkId };
   }
 
-  function currentIncomingDraft(incoming: IncomingDraft, draft = incoming.draft): boolean {
-    const scope = currentLanding && incomingScope(currentLanding);
-    if (!scope || !incoming.isSourceCurrent() || currentLanding?.draftHandoff !== incoming.id || incoming.generation !== generation.current ||
+  function originalDraftUnchanged(incoming: IncomingDraft) {
+    const original = latestDrafts.current.find((item) =>
+      sameTronClassDraftScope(item, incoming.homework.courseId, incoming.homework.id));
+    return original && incoming.originalDraft ? sameLocalDraft(original, incoming.originalDraft)
+      : !original && !incoming.originalDraft;
+  }
+
+  function currentIncomingDraft(incoming: IncomingDraft, draft = incoming.chosenDraft ?? incoming.draft): boolean {
+    const landing = homeworkLanding(currentLanding);
+    const scope = landing && incomingScope(landing);
+    if (!scope || !incoming.isSourceCurrent() || landing?.draftHandoff !== incoming.id || incoming.generation !== generation.current ||
       scope.owner !== incoming.scope.owner || scope.context !== incoming.scope.context ||
       scope.revision !== incoming.scope.revision || scope.courseId !== incoming.scope.courseId ||
-      scope.homeworkId !== incoming.scope.homeworkId || !sameLocalDraft(incoming.draft, draft)) return false;
+      scope.homeworkId !== incoming.scope.homeworkId || !sameLocalDraft(incoming.chosenDraft ?? incoming.draft, draft)) return false;
     const available = readTronClassDraftHandoff(incoming.id, scope);
-    return !!available && sameLocalDraft(available, draft);
+    return !!available && sameLocalDraft(available, incoming.draft);
   }
 
   function incomingUnavailable() {
@@ -1322,13 +1366,18 @@ function ConnectedWorkspace({
     setLandingRetry(false);
   }
 
-  function restoreIncomingDraft(incoming: IncomingDraft) {
+  function restoreIncomingDraft(incoming: IncomingDraft, keepOriginal = false) {
     if (submissionBusy || !currentIncomingDraft(incoming)) {
       if (!submissionBusy) incomingUnavailable();
       return;
     }
     const existing = latestDrafts.current.find((draft) =>
       sameTronClassDraftScope(draft, incoming.homework.courseId, incoming.homework.id));
+    if (!originalDraftUnchanged(incoming)) {
+      setDraftChoice({ ...incoming, originalDraft: existing });
+      setDraftError('原草稿已更新，請重新選擇要接續的草稿。');
+      return;
+    }
     if (!existing && latestDrafts.current.length >= MAX_LOCAL_DRAFTS) {
       setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
       setLandingRetry(true);
@@ -1337,8 +1386,10 @@ function ConnectedWorkspace({
     setDraftError('');
     setDraftChoice(null);
     restoredHandoff.current = null;
-    setSelectedHandoff(incoming);
-    setSelectedDraft(incoming.draft);
+    const chosenDraft = keepOriginal ? existing : incoming.draft;
+    if (!chosenDraft) { incomingUnavailable(); return; }
+    setSelectedHandoff({ ...incoming, chosenDraft });
+    setSelectedDraft(chosenDraft);
     setSelected(incoming.homework);
   }
 
@@ -1355,22 +1406,23 @@ function ConnectedWorkspace({
     // this exact homework and the complete current course read have succeeded.
     const draft = readTronClassDraftHandoff(landing.draftHandoff, scope);
     if (!draft) { incomingUnavailable(); return; }
-    const incoming = { id: landing.draftHandoff, scope, draft, homework: item, generation: request,
+    const incoming = { id: landing.draftHandoff, scope, draft, originalDraft: existing, homework: item, generation: request,
       isSourceCurrent: captureTronClassSnapshotGuard(snapshotScope) };
     if (existing && !sameLocalDraft(existing, draft)) setDraftChoice(incoming);
     else restoreIncomingDraft(incoming);
   }
 
   function acknowledgeIncomingDraft(incoming: IncomingDraft, draft: TronClassLocalDraft) {
-    if (restoredHandoff.current === incoming.id) return;
-    if (!currentIncomingDraft(incoming, draft) || !acknowledgeTronClassDraftHandoff(incoming.id, incoming.scope)) {
+    if (restoredHandoff.current === incoming.id) return true;
+    if (!currentIncomingDraft(incoming, draft) || !originalDraftUnchanged(incoming) || !acknowledgeTronClassDraftHandoff(incoming.id, incoming.scope)) {
       incomingUnavailable();
-      return;
+      return false;
     }
     restoredHandoff.current = incoming.id;
     // Retention starts only after the fresh prepare restored the exact local
     // content. A failed preparation must leave the prior local draft intact.
     onDraftChange(draft, draft.courseId, draft.homeworkId);
+    return true;
   }
 
   async function sync(scope = course, replace = false, landing?: TronClassWorkLanding) {
@@ -1438,7 +1490,7 @@ function ConnectedWorkspace({
         } else publishTronClassSnapshot(snapshotScope, revision, value, fullOverview ? 'overview' : 'all');
         overview.current = value;
       } else if (!coursePeriod) invalidateTronClassSnapshot(snapshotScope);
-      const requested = pendingTarget.current;
+      const requested = landing ? null : pendingTarget.current;
       if (requested && scope === String(requested.courseId)) {
         if (!value.courses.some((item) => item.id === requested.courseId)) {
           setSnapshot(null);
@@ -1475,19 +1527,29 @@ function ConnectedWorkspace({
       if (landing) {
         const matches = value.homework.filter((row) => row.courseId === landing.courseId && row.id === landing.homeworkId);
         const item = matches.length === 1 ? matches[0] : undefined;
-        const incomplete = value.errors.some((issue) =>
-          (issue.area === 'courses' || issue.area === 'homework') &&
-          (issue.courseId === null || issue.courseId === landing.courseId)) ||
-          (!!landing.draftHandoff && (value.partial || value.errors.length > 0 ||
-            value.courses.filter((entry) => entry.id === landing.courseId).length !== 1));
+        const incomplete = value.courses.filter((entry) => entry.id === homeworkTarget.courseId).length !== 1 ||
+          value.errors.some((issue) =>
+            (issue.area === 'courses' || issue.area === 'homework') &&
+            (issue.courseId === null || issue.courseId === homeworkTarget.courseId)) ||
+          (!!homeworkTarget.draftHandoff && (value.partial || value.errors.length > 0));
         if (incomplete || !item) {
           setLandingError(incomplete ? '這份作業尚未讀取完整，請重新開啟。' : '目前未取得這份作業，請重新開啟或選擇其他作業。');
           setLandingRetry(true);
-        } else if (landing.draftHandoff) openLandingDraft(item, landing, request);
+        } else if (homeworkTarget.draftHandoff) openLandingDraft(item, homeworkTarget, request);
         else openHomework(item, false);
       }
       setSnapshot(value);
       setSnapshotReadScope(scope);
+      if (landing && !homeworkTarget) {
+        const tab = landingTab(landing);
+        const incomplete = value.courses.filter((row) => row.id === landing.courseId).length !== 1 ||
+          value.errors.some((issue) => (issue.area === 'courses' || issue.area === tab) &&
+            (issue.courseId === null || issue.courseId === landing.courseId));
+        if (incomplete) {
+          setLandingError('這門課程尚未讀取完整，請重新開啟。');
+          setLandingRetry(true);
+        }
+      }
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
         const errors = value.errors
@@ -1765,7 +1827,10 @@ function ConnectedWorkspace({
   const homework = matchingHomework
     .filter((item) => homeworkFilter === 'all' || homeworkState(item) === homeworkFilter)
     .sort((left, right) => compareTronClassCoursework(left, right, now, courseworkRoles));
-  const announcements = snapshot?.announcements.filter(includes) ?? [];
+  const announcements = snapshot?.announcements.filter(item =>
+    includes(item) || (String(item.courseId) === course &&
+      item.content.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  ) ?? [];
   const materials = snapshot?.materials.filter(includes) ?? [];
   const count =
     tab === 'homework'
@@ -1921,6 +1986,7 @@ function ConnectedWorkspace({
           revision={revision}
           owner={owner}
           homework={selected}
+          anchored={lockToDestination}
           studentKey={verifiedStudentKey(connection)}
           initialDraft={selectedDraft}
           canRestoreDraft={selectedHandoff ? (draft) => currentIncomingDraft(selectedHandoff, draft) : undefined}
@@ -2142,6 +2208,13 @@ function ConnectedWorkspace({
           {draftError}
         </p>
       )}
+      {landingError && <p className={styles.error} role="alert">{landingError}</p>}
+      {landingRetry && currentLanding && (
+        <button className="btn" disabled={loading || submissionBusy}
+          onClick={() => void sync(String(currentLanding.courseId), true, currentLanding)}>
+          {currentLanding.homeworkId !== undefined ? '重新開啟作業' : '重新開啟課程'}
+        </button>
+      )}
       {usesSnapshot && syncError && snapshot && (
         <p className={styles.notice} role="status">
           這次讀取未完成，以下保留上次取得的資料。請依上方讀取時間核對，或重新讀取。
@@ -2165,15 +2238,14 @@ function ConnectedWorkspace({
       </button>}
       {draftChoice && currentLanding && (
         <section className={styles.panel} aria-labelledby="tronclass-draft-choice-heading">
-          <h2 id="tronclass-draft-choice-heading">這份作業已有草稿</h2>
-          <p role="alert">「{draftChoice.homework.title}」已有不同的內容或附件，請選擇要繼續編輯的草稿。</p>
+          <h2 id="tronclass-draft-choice-heading">選擇要接續的草稿</h2>
+          <button type="button" className="btn" disabled={submissionBusy || loading}
+            onClick={() => window.history.back()}>返回作業準備</button>
+          <h3>這份作業已有草稿</h3>
+          <p role="alert">{draftChoice.homework.title}已有不同的內容或附件。</p>
           <div className={styles.actions}>
-            <button className="btn" disabled={loading || submissionBusy} onClick={() => {
-              if (!alive.current || draftChoice.generation !== generation.current || !incomingScope(currentLanding)) return;
-              discardTronClassDraftHandoff(draftChoice.id);
-              setLandingError('');
-              openHomework(draftChoice.homework);
-            }}>保留原草稿</button>
+            <button className="btn" disabled={loading || submissionBusy}
+              onClick={() => restoreIncomingDraft(draftChoice, true)}>保留原草稿</button>
             <button className="btn primary" disabled={loading || submissionBusy}
               onClick={() => restoreIncomingDraft(draftChoice)}>使用帶入草稿</button>
           </div>
@@ -2588,19 +2660,34 @@ function ConnectedWorkspace({
           )}
           {(campusOverview || course !== 'all') && tab === 'announcements' && (
             <ul className={styles.list}>
-              {announcements.map((item) => (
-                <li key={`${item.courseId}:${item.id}`}>
-                  <article className={styles.contentRow}>
-                    <p className={styles.eyebrow}>
-                      {item.courseName || '學校公告'}
-                      {item.publishedAt ? ` · ${tronClassTime(item.publishedAt)}` : ''}
-                    </p>
-                    <h3>{item.title}</h3>
-                    <p className={styles.bodyText}>{item.content}</p>
-                    <SourceLink href={item.href}>查看原始公告</SourceLink>
-                  </article>
-                </li>
-              ))}
+              {announcements.map((item) => {
+                const key = JSON.stringify([item.courseId, item.id]);
+                return (
+                  <li key={key}>
+                    <CourseAnnouncement
+                      item={item}
+                      snapshot={coursePeriod || loading || syncError || snapshot?.revision !== revision ? null : snapshot}
+                      read={reading.source === snapshot && reading.ids.has(key)}
+                      mark={value => setReading(previous => {
+                        const ids = new Set(previous.source === snapshot ? previous.ids : []);
+                        if (value) ids.add(key);
+                        else ids.delete(key);
+                        return {source: snapshot, ids};
+                      })}
+                      disabled={submissionBusy || loading}
+                      onHomework={target => {
+                        setQuery('');
+                        setHomeworkFilter('all');
+                        openHomework(target);
+                      }}
+                      onMaterial={title => {
+                        showTab('materials');
+                        setQuery(title);
+                      }}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           )}
           {(campusOverview || course !== 'all') && tab === 'materials' && (

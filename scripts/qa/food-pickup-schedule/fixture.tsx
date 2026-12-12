@@ -109,11 +109,16 @@ const client = {
 
 function Fixture() {
   const [order, setOrder] = useState('');
+  const [showMenu, setShowMenu] = useState(true);
   return <main className="fixture-main">
     <p className="fixture-banner">合成 API 瀏覽器驗證。課表、行程、店家與訂單皆為測試資料，未連接真實帳號或付款。</p>
     {order ? <section aria-label="合成訂單結果"><h1>合成訂單已建立</h1><p role="status">{order} · 待付款</p></section>
+      : !showMenu ? <section>
+          <h1>店家列表</h1>
+          <button type="button" className="btn" onClick={() => setShowMenu(true)}>重新開啟菜單</button>
+        </section>
       : <FoodMenu client={client as unknown as FoodClient} cache={cache} accountId={accountId} schoolId={schoolId}
-        tenantId={tenantId} locationId={locationId} onBack={() => fail('Unexpected back navigation')}
+        tenantId={tenantId} locationId={locationId} onBack={() => setShowMenu(false)}
         onOrder={(value) => { completed.push(value); setOrder(value); }} />}
   </main>;
 }
