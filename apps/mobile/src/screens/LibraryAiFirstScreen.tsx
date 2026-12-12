@@ -24,6 +24,7 @@ import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useAuth } from '../state/auth';
 import { LibraryWebsiteFallback } from './LibraryWebsiteFallback';
 import { LibraryLoanNotice } from './LibraryLoanNotice';
+import { safeNavigate } from '../utils/safeNavigate';
 import { useSchool } from '../state/school';
 
 type Navigation = {
@@ -47,7 +48,8 @@ export default function LibraryAiFirstScreen({ navigation, route }: {
     const { loanId, sourceSchoolId } = route.params;
     return <AIDetailScreen title="圖書館" onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}>
       <LibraryLoanNotice key={JSON.stringify([scope, sourceSchoolId, loanId])}
-        uid={user?.uid} schoolId={schoolId} sourceSchoolId={sourceSchoolId} loanId={loanId} />
+        uid={user?.uid} schoolId={schoolId} sourceSchoolId={sourceSchoolId} loanId={loanId}
+        onBack={() => safeNavigate(navigation as never, 'MeHome')} />
     </AIDetailScreen>;
   }
   return (

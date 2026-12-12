@@ -27,11 +27,16 @@ export function LibraryLoanNotice(props: {
   if (loading) return <StatusView kind="loading" title="正在確認學校帳號…" />;
   if (!user)
     return (
-      <StatusView
-        kind="unavailable"
-        title="登入原帳號查看借閱"
-        description="請登入原學校帳號查看這筆站內借閱。"
-      />
+      <section aria-describedby="library-loan-login-hint">
+        <StatusView
+          kind="unavailable"
+          title="登入原帳號查看借閱"
+          action={{ label: '返回我的', href: '/me' }}
+        />
+        <span id="library-loan-login-hint" className={kit.srOnly}>
+          請登入原學校帳號查看這筆站內借閱。
+        </span>
+      </section>
     );
   return (
     <LoanDetails

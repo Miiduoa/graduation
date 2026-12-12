@@ -623,4 +623,23 @@ describe('社團官方資料與幹部的確認流程', () => {
     fireEvent.click(screen.getByRole('button', { name: '儲存社團資料' }));
     expect(await screen.findByRole('heading', { name: '社團介紹已儲存' })).toBeTruthy();
   });
+  test('社團介紹被拒絕時顯示編輯權限狀態，不顯示課外組核可權限', async () => {
+    const owner = {
+      ...profile,
+      role: 'owner',
+      status: 'active',
+      members: [],
+      requests: [],
+    } as ClubPortalView;
+    vi.mocked(callClubPortal).mockResolvedValue(owner);
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    vi.mocked(callClubPortal).mockRejectedValueOnce(
+      Object.assign(new Error('no'), { code: 'PERMISSION_DENIED' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '儲存社團資料' }));
+    expect(await screen.findByRole('heading', { name: '沒有編輯社團介紹的權限' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '沒有這所學校的核可權限' })).toBeNull();
+    expect(screen.queryByText('社團介紹已儲存')).toBeNull();
+  });
 });

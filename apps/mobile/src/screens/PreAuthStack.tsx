@@ -2,6 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { ActionButton, PageTitle, StatePanel } from '../ui/kit';
 import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { CommonActions, type RouteProp } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -82,6 +83,7 @@ function PublicSchoolRoute({
   route: RouteProp<PreAuthStackParamList>;
   onCancel: () => void;
 }) {
+  useThemeVersion();
   const { school, selectionReady } = useSchool();
   const handoff = useGuestCampusHandoff();
   // When the canonical scope did not remount navigation, this route already resumed in place.

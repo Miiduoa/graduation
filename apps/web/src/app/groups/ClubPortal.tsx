@@ -20,10 +20,31 @@ type ClubWrite = {
   input: Record<string, unknown>;
   items: SummaryItem[];
 };
-const CLUB_WRITE_COPY: Record<ClubWriteKind, { action: string; done: string; confirm: string }> = {
-  profile: { action: '編輯社團介紹', done: '社團介紹已儲存', confirm: '儲存社團資料' },
-  official: { action: '確認社團官方資料', done: '社團官方資料已更新', confirm: '確認官方資料' },
-  officer: { action: '確認官方幹部', done: '官方幹部身分已確認', confirm: '確認官方幹部' },
+const CLUB_WRITE_COPY: Record<
+  ClubWriteKind,
+  { action: string; done: string; confirm: string; denied: string; deniedHint: string }
+> = {
+  profile: {
+    action: '編輯社團介紹',
+    done: '社團介紹已儲存',
+    confirm: '儲存社團資料',
+    denied: '沒有編輯社團介紹的權限',
+    deniedHint: '只有社長與幹部可以編輯社團介紹。',
+  },
+  official: {
+    action: '確認社團官方資料',
+    done: '社團官方資料已更新',
+    confirm: '確認官方資料',
+    denied: '沒有這所學校的核可權限',
+    deniedHint: '課外組與平台維運只能在已授權學校處理社團核可。',
+  },
+  officer: {
+    action: '確認官方幹部',
+    done: '官方幹部身分已確認',
+    confirm: '確認官方幹部',
+    denied: '沒有這所學校的核可權限',
+    deniedHint: '課外組與平台維運只能在已授權學校處理社團核可。',
+  },
 };
 const APPROVAL_LABEL: Record<string, string> = { approved: '核可', suspended: '停權' };
 
@@ -333,9 +354,9 @@ export function ClubPortal({
       <WriteResultPanel
         phase={write.phase}
         action={copy.action}
-        title={write.phase === 'done' ? copy.done : '沒有這所學校的核可權限'}
+        title={write.phase === 'done' ? copy.done : copy.denied}
         items={write.items}
-        deniedHint="課外組與平台維運只能在已授權學校處理社團核可。"
+        deniedHint={copy.deniedHint}
         onCheckStatus={() => setRevision((n) => n + 1)}
         onBack={() => setWrite(null)}
         actions={write.phase === 'done' ? [{ label: '完成', onClick: () => setWrite(null) }] : undefined}

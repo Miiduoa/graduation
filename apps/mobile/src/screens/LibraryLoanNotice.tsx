@@ -55,7 +55,7 @@ export function LibraryLoanNotice({
         primaryAction={
           onBack
             ? {
-                label: '返回',
+                label: '返回我的',
                 onPress: onBack,
                 accessibilityHint: '請登入原學校帳號查看這筆站內借閱',
               }

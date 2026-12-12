@@ -416,9 +416,11 @@ function TeacherPanels({
       </section>
       <section className={styles.card}>
         <h2>請假審核</h2>
-        <p>
-          {ORAL_EXAM_LEAVE.studentName} {ORAL_EXAM_LEAVE.date} {ORAL_EXAM_LEAVE.reason}
-        </p>
+        {play.leaveRequested || play.leaveApproved ? (
+          <p>
+            {ORAL_EXAM_LEAVE.studentName} {ORAL_EXAM_LEAVE.date} {ORAL_EXAM_LEAVE.reason}
+          </p>
+        ) : null}
         <p className={styles.status}>
           {play.leaveApproved ? '已核准' : play.leaveRequested ? '學生已送出，待你審核' : '尚無請假可審核 · 示範'}
         </p>

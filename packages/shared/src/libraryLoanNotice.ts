@@ -74,7 +74,8 @@ export function libraryLoanStatusMessage(status: LibraryLoanStatus): string {
 export function libraryLoanStatusTitle(status: LibraryLoanStatus): string {
   if (status.kind === 'unavailable') return '無法核對站內借閱';
   if (status.kind === 'returned') return '這筆站內借閱已歸還';
-  if (status.kind === 'due-missing' || status.kind === 'status-unknown') return '借閱期限尚待確認';
+  if (status.kind === 'due-missing') return '借閱期限尚待確認';
+  if (status.kind === 'status-unknown') return '借閱狀態尚待確認';
   return libraryLoanNoticeTitle;
 }
 
@@ -86,6 +87,7 @@ export function libraryLoanStatusRows(
   const book = { label: '書籍', value: status.book ?? '—' };
   if (status.kind === 'returned') return [book, { label: '狀態', value: '已歸還' }];
   if (status.kind === 'due') return [book, { label: '還書期限', value: status.due + '（台北時間）' }];
+  if (status.kind === 'status-unknown') return [book, { label: '狀態', value: '待確認', tone: 'warning' }];
   return [book, { label: '期限', value: '待確認', tone: 'warning' }];
 }
 
