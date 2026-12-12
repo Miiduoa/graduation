@@ -202,15 +202,15 @@ export function DocumentSelection({
         );
       })}
       {onAi && (
-        <section className={styles.aiTools} aria-label="AI 輔助整理">
-          <strong>欄名不規則或仍整理不出來？使用裝置端 AI</strong>
-          <p>將標題列設為資料起始列。AI 只整理已選取的範圍，完成後仍需核對。一般表格可直接按下方「整理選取內容」，不必下載模型。</p>
+        <section className={styles.aiTools} aria-label="不規則欄位">
           {aiNote && <p id={aiNoteId} className={styles.note}>{aiNote}</p>}
           <button type="button" className="btn" disabled={!selected.length || aiDisabled}
-            aria-describedby={aiNote ? aiNoteId : undefined} onClick={() => {
+            aria-describedby={aiNote ? aiNoteId : undefined}
+            title="只整理已選取的範圍，完成後仍需逐筆核對；需要時會下載裝置端模型"
+            onClick={() => {
               setError('');
               onAi({ selected: [...selected], headers: { ...headers } });
-            }}>用 AI 整理選取內容</button>
+            }}>整理不規則欄位</button>
         </section>
       )}
       <footer className={styles.footer}>

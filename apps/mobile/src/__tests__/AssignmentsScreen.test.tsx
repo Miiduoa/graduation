@@ -7,6 +7,7 @@ import {
   assignmentPill,
   assignmentTab,
   dueBucket,
+  groupAssignmentsByDue,
 } from '@campus/shared/src/assignmentsOverview';
 import AssignmentsScreen from '../screens/AssignmentsScreen';
 import GradeFeedbackScreen from '../screens/GradeFeedbackScreen';
@@ -87,6 +88,14 @@ describe('assignmentsOverview model', () => {
     const closed = assignmentFromNuniTask(task({ state: 'closed' }))!;
     expect(assignmentTab(closed)).toBeNull();
     expect(assignmentFromNuniTask(task({ kind: 'quiz' }))).toBeNull();
+  });
+
+  test('handed-in work past its deadline is 已截止, not 已過期', () => {
+    const past = { dueAt: '2026-12-13T09:00:00+08:00' };
+    const handedIn = assignmentFromNuniTask(task({ ...past, submittedAt: '2026-12-12T10:00:00+08:00' }))!;
+    const late = assignmentFromNuniTask(task({ ...past, id: 'a2' }))!;
+    expect(groupAssignmentsByDue([handedIn], NOW).map((group) => group.label)).toEqual(['已截止']);
+    expect(groupAssignmentsByDue([late], NOW).map((group) => group.label)).toEqual(['已過期']);
   });
 });
 

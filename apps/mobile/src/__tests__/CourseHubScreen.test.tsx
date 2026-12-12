@@ -95,7 +95,7 @@ test('uses real course name with scoped useful actions and no invented outcomes'
     sourceSystem: 'workspace',
   });
   fireEvent.press(view.getByRole('tab', { name: '作業' }));
-  expect(view.getByText('尚未發布作業。')).toBeTruthy();
+  expect(view.getByText('尚未發布作業')).toBeTruthy();
   fireEvent.press(view.getByRole('tab', { name: '教材' }));
   expect(view.getByText('尚未發布教材')).toBeTruthy();
 });
@@ -191,7 +191,7 @@ test('TronClass route opens exactly the selected official course and never Fires
   const view = render(<CourseHub route={{ params: { source: 'tronclass', courseId: 321 } }} />);
   await view.findByText('開啟校方課程');
   expect(view.queryByText('測驗與結果')).toBeNull();
-  expect(view.queryByText('尚未發布作業。')).toBeNull();
+  expect(view.queryByText('尚未發布作業')).toBeNull();
   // The card body sentence about re-login is gone; only the button remains.
   expect(view.queryByText(/可能需要重新登入/)).toBeNull();
   fireEvent.press(view.getByText('開啟校方課程'));

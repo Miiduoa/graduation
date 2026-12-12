@@ -355,6 +355,7 @@ function PersonalCalendarWorkspace({
   const deleteConfirmationScope = useRef<typeof currentScope.current | null>(null);
   const draftOrigin = useRef(JSON.stringify(draft));
   const focusedOnce = useRef<string | null>(null);
+  const openedFromFocus = useRef(false);
 
   useLayoutEffect(() => {
     active.current = true;
@@ -498,18 +499,24 @@ function PersonalCalendarWorkspace({
     );
     focusedOnce.current = focusEventId;
     if (!record) {
-      setNotice('找不到這筆個人行程，可能已刪除、已改期，或屬於其他帳號／校園。');
+      setFormError('找不到這筆個人行程，可能已刪除、已改期，或屬於其他帳號／校園。');
       return;
     }
     if (record.date && record.date.length >= 7) selectDate(record.date);
+    const next = draftFromPersonalEvent(record);
     setMode('edit');
     setBaseline(record);
-    setDraft(draftFromPersonalEvent(record));
+    // Opened from another screen: an untouched editor is clean, and back returns there.
+    draftOrigin.current = JSON.stringify(next);
+    openedFromFocus.current = true;
+    setDraft(next);
+    setMultiDay(false);
     setFormError('');
-    setNotice('已開啟指定的個人行程（此裝置）。');
+    setNotice('');
   }, [focusEventId, load, scope, selectDate]);
 
   const openCreate = () => {
+    openedFromFocus.current = false;
     setMode('create');
     setBaseline(null);
     const next = emptyPersonalEventDraft();
@@ -523,6 +530,7 @@ function PersonalCalendarWorkspace({
 
   const openEdit = (row: PersonalImportRecord) => {
     const next = draftFromPersonalEvent(row);
+    openedFromFocus.current = false;
     setMode('edit');
     setBaseline(row);
     draftOrigin.current = JSON.stringify(next);
@@ -533,6 +541,7 @@ function PersonalCalendarWorkspace({
   };
 
   const cancelForm = () => {
+    openedFromFocus.current = false;
     setMode('idle');
     setFromCampusEvent(false);
     setBaseline(null);
@@ -549,7 +558,7 @@ function PersonalCalendarWorkspace({
     open: mode === 'create' || mode === 'edit',
     dirty: JSON.stringify(draft) !== draftOrigin.current,
     saving,
-    campus: fromCampusEvent,
+    campus: fromCampusEvent || openedFromFocus.current,
   };
   useEffect(() => {
     const nav = navigation as unknown as {

@@ -165,7 +165,7 @@ export function ClubProfile({
           )}
           {linkError ? <Text accessibilityRole="alert">{linkError}</Text> : null}
           {!clubSummaryEnabled() && ['owner', 'admin'].includes(profile.role) ? (
-            <Text style={textStyle}>這所學校還沒開放社團管理。</Text>
+            <Text style={textStyle}>本校尚未開放社團管理</Text>
           ) : null}
         </>
       )}

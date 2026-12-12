@@ -476,6 +476,8 @@ export function StudentGradesPage() {
         ) : selectedKey ? (
           selectedItem ? (
             <GradeFeedbackDetail item={selectedItem} />
+          ) : busy ? (
+            <p role="status">{GRADE_COPY.loading}</p>
           ) : (
             <div className={styles.empty} role="status">
               <p>找不到這份評分</p>

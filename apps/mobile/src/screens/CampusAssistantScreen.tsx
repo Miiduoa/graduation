@@ -1736,13 +1736,13 @@ function AssistantConversation({
           );
         } else if (failure instanceof OnDeviceAssistantError) {
           if (failure.code === 'model-required') {
-            setError('手機尚未下載 AI 模型，請先安裝免費模型。訊息已保留，不會自動改用雲端。');
+            setError('手機尚未下載本機模型，請先安裝免費模型。訊息已保留，不會自動改用雲端。');
           } else if (failure.code === 'native-unavailable') {
             setError(
               '目前 App 沒有本地推論引擎。請使用包含 llama.rn 的 iOS／Android 原生版本，Expo Go 不支援。',
             );
           } else if (failure.code === 'model-busy') {
-            setError('手機 AI 正在執行其他任務或安裝模型；這次問題已保留，請稍後再送出。');
+            setError('本機模型正在執行其他任務或安裝中；這次問題已保留，請稍後再送出。');
           } else if (failure.code === 'cancelled') {
             setError(queryingPublicCourses ? '已取消公開課程查詢。' : '已停止本機回答。');
           } else if (failure.code === 'session-changed') {
@@ -1755,7 +1755,7 @@ function AssistantConversation({
             queryingPublicCourses
               ? '公開課程暫時無法查詢，請確認網路後重試。問題已保留。'
               : mode === 'device'
-                ? '手機 AI 暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
+                ? '本機模型暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
                 : '校園即時查詢失敗，問題已保留。請確認登入與網路狀態。',
           );
         }

@@ -132,18 +132,6 @@ export function AdminCourseVerifyScreen() {
     return map;
   }, [userProfiles]);
 
-  // Calculate stats
-  const stats = useMemo(() => {
-    const total = items.length;
-    const pending = items.filter((g) => isPendingStatus(g.verification?.status)).length;
-    const verified = items.filter(
-      (g) =>
-        g.verification?.status === 'verified_teacher' || g.verification?.status === 'verified_org',
-    ).length;
-    const rejected = items.filter((g) => g.verification?.status === 'rejected').length;
-    return { total, pending, verified, rejected };
-  }, [items]);
-
   // Filtered items
   const filteredItems = useMemo(() => {
     let list = items;
@@ -367,7 +355,7 @@ export function AdminCourseVerifyScreen() {
   return (
     <Screen>
       {loading ? (
-        <LoadingState title="課程認證" subtitle="載入中..." rows={3} />
+        <LoadingState title="課程認證" rows={3} />
       ) : error ? (
         <ErrorState
           title="課程認證"
@@ -430,66 +418,6 @@ export function AdminCourseVerifyScreen() {
             title="課程認證管理"
             subtitle={school.name}
           >
-            {/* Stats */}
-            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.surface2,
-                }}
-              >
-                <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 24 }}>
-                  {stats.total}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 11 }}>總課程數</Text>
-              </View>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: `#FF950015`,
-                }}
-              >
-                <Text style={{ color: '#FF9500', fontWeight: '700', fontSize: 24 }}>
-                  {stats.pending}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 11 }}>待審核</Text>
-              </View>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: `${theme.colors.success}15`,
-                }}
-              >
-                <Text style={{ color: theme.colors.success, fontWeight: '700', fontSize: 24 }}>
-                  {stats.verified}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 11 }}>已認證</Text>
-              </View>
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: `${theme.colors.danger}15`,
-                }}
-              >
-                <Text style={{ color: theme.colors.danger, fontWeight: '700', fontSize: 24 }}>
-                  {stats.rejected}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 11 }}>已拒絕</Text>
-              </View>
-            </View>
-
             {/* Actions */}
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
               <Button text="重新整理" onPress={reload} />
@@ -530,10 +458,10 @@ export function AdminCourseVerifyScreen() {
             <View style={{ marginTop: 10 }}>
               <SegmentedControl
                 options={[
-                  { key: 'pending', label: `待審核 (${stats.pending})` },
-                  { key: 'verified', label: `已認證 (${stats.verified})` },
-                  { key: 'rejected', label: `已拒絕 (${stats.rejected})` },
-                  { key: 'all', label: `全部 (${stats.total})` },
+                  { key: 'pending', label: '待審核' },
+                  { key: 'verified', label: '已認證' },
+                  { key: 'rejected', label: '已拒絕' },
+                  { key: 'all', label: '全部' },
                 ]}
                 selected={filterStatus}
                 onChange={(k) => setFilterStatus(k as any)}
@@ -544,7 +472,7 @@ export function AdminCourseVerifyScreen() {
           {/* Course List */}
           <AnimatedCard
             title={`${getStatusLabel(filterStatus === 'all' ? undefined : filterStatus === 'pending' ? 'unverified' : filterStatus === 'verified' ? 'verified_teacher' : 'rejected')}課程`}
-            subtitle={`共 ${filteredItems.length} 個`}
+            subtitle={searchQuery.trim() ? `找到 ${filteredItems.length} 門` : undefined}
             delay={100}
           >
             <View style={{ gap: 12 }}>

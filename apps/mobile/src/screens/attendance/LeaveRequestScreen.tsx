@@ -213,6 +213,9 @@ export default function LeaveRequestScreen({ navigation, route }: Props) {
   if (!uid && !auth.loading) {
     return container(<StatePanel kind="unavailable" title="請先登入校園帳號" />);
   }
+  if (uid && !schoolId && !auth.loading) {
+    return container(<StatePanel kind="unavailable" title="尚未選擇學校" />);
+  }
   if (step.kind === 'unavailable') {
     return container(
       <StatePanel

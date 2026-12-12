@@ -630,7 +630,6 @@ function Workspace({ id }: { id: string }) {
                   )}
                 </>
               )}
-              <p className={styles.note}>這裡保留課程內的作業與回饋，正式成績請以學校紀錄為準。</p>
             </aside>
           </div>
         </section>

@@ -1684,7 +1684,7 @@ it.each(['pdf', 'xlsx'] as const)(
     fireEvent.click(screen.getByRole('button', { name: '整理選取內容' }));
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '確認匯入 1 筆' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '用 AI 整理選取內容' }));
+    fireEvent.click(screen.getByRole('button', { name: '整理不規則欄位' }));
     const save = await screen.findByRole('button', { name: '確認匯入 1 筆' });
     expect(runPersonalImportAi).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1729,12 +1729,12 @@ it.each(['failure', 'cancel'] as const)(
       );
     const view = render(<PersonalImportCenter />);
     await chooseDocumentRanges();
-    fireEvent.click(screen.getByRole('button', { name: '用 AI 整理選取內容' }));
+    fireEvent.click(screen.getByRole('button', { name: '整理不規則欄位' }));
     await waitFor(() => expect(runPersonalImportAi).toHaveBeenCalledOnce());
     if (outcome === 'failure') await screen.findByText('模型目前無法載入。');
     else {
       expect(
-        screen.getByRole('button', { name: '用 AI 整理選取內容' }).hasAttribute('disabled'),
+        screen.getByRole('button', { name: '整理不規則欄位' }).hasAttribute('disabled'),
       ).toBe(true);
       expect(screen.getByRole('checkbox', { name: '成績 · 3 列' }).matches(':disabled')).toBe(true);
       await act(async () =>
@@ -1753,7 +1753,7 @@ it.each(['failure', 'cancel'] as const)(
     ).toBe(true);
     expect((screen.getByLabelText('「成績」的標題列') as HTMLSelectElement).value).toBe('2');
     expect(
-      screen.getByRole('button', { name: '用 AI 整理選取內容' }).hasAttribute('disabled'),
+      screen.getByRole('button', { name: '整理不規則欄位' }).hasAttribute('disabled'),
     ).toBe(false);
     expect(screen.queryByRole('button', { name: '確認匯入 1 筆' })).toBeNull();
     expect(readPersonalImports(context)).toHaveLength(0);
@@ -1784,13 +1784,13 @@ it('rejects oversized document AI input before downloading and allows a smaller 
   vi.mocked(runPersonalImportAi).mockResolvedValue(documentAiPreview(document));
   render(<PersonalImportCenter />);
   await chooseDocumentRanges(document);
-  fireEvent.click(screen.getByRole('button', { name: '用 AI 整理選取內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理不規則欄位' }));
   expect(screen.getByText(/選取內容超過 40,000 字元/)).toBeTruthy();
   expect(runPersonalImportAi).not.toHaveBeenCalled();
   expect(screen.getByRole('region', { name: '選擇文件內容' })).toBeTruthy();
   expect((screen.getByLabelText('「成績」的標題列') as HTMLSelectElement).value).toBe('2');
   fireEvent.change(screen.getByLabelText('「成績」的標題列'), { target: { value: '3' } });
-  fireEvent.click(screen.getByRole('button', { name: '用 AI 整理選取內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理不規則欄位' }));
   await screen.findByRole('button', { name: '確認匯入 1 筆' });
   expect(runPersonalImportAi).toHaveBeenCalledOnce();
   expect(vi.mocked(runPersonalImportAi).mock.calls[0][0].input).toEqual({

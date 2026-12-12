@@ -1188,7 +1188,7 @@ function ImportWorkspace({
       );
     } catch (error) {
       if (currentRead())
-        setNotice(errorMessage(error, 'AI 這次沒有完成，原本的草稿仍保留。可重試或使用一般讀取。'));
+        setNotice(errorMessage(error, '這次整理沒有完成，原本的草稿仍保留。可重試或使用一般讀取。'));
     } finally {
       if (preparedPreview) URL.revokeObjectURL(preparedPreview);
       if (active.current && job.current === controller) {
@@ -1809,7 +1809,7 @@ function ImportWorkspace({
               ? '你已選擇雲端看圖。截圖將直接送至 Cloudflare 視覺模型，包含圖片上所有可見內容；失敗時會清楚提示本機備援。'
               : '目前先由本機 OCR 讀取圖片，再以雲端整理文字。原圖不會上傳，送出文字前會遮罩可辨識個資；雲端無法使用時改用本機備援。'
             : aiAvailability.reason ||
-              '目前瀏覽器無法使用裝置端 AI，可使用學校表格、檔案或一般圖片讀取。'}
+              '目前瀏覽器無法辨識截圖，可使用學校表格、檔案或一般圖片讀取。'}
           {aiAvailability.available &&
             ` 本機備援模型首次下載${aiAvailability.downloadLabel}，請留意網路流量與裝置儲存空間。`}
         </p>
@@ -1881,7 +1881,7 @@ function ImportWorkspace({
               aria-label="同意上傳原始課表截圖給雲端視覺模型"
             />
             <span>
-              <strong>使用雲端 AI 直接辨識原圖</strong>
+              <strong>使用雲端直接辨識原圖</strong>
               <span style={{ display: 'block' }}>
                 {nuni?.session?.context
                   ? '勾選代表同意把課表圖片傳送至 Cloudflare；截圖上的姓名、學號等資料無法先可靠遮罩。請先裁切掉不需要的個資。'
@@ -2226,7 +2226,7 @@ function ImportWorkspace({
           >
             <strong id="import-ai-replace-title">重新整理這份草稿？</strong>
             <p id="import-ai-replace-body">
-              AI 完成後會替換目前 {rows.length}{' '}
+              整理完成後會替換目前 {rows.length}{' '}
               筆待確認內容，包含你已修改的欄位。已保存的紀錄不受影響；失敗或取消時會保留原草稿。
             </p>
             <div className={styles.actions}>
@@ -2653,7 +2653,7 @@ function ImportWorkspace({
                           {parseIssues.some(
                             (issue) =>
                               issue.code === 'ai-review-required' && issue.rowId === row.id,
-                          ) && <span>AI 草稿 · 請對照來源</span>}
+                          ) && <span data-warning="true">待核對</span>}
                         </div>
                         {backup?.proposedLinks[row.id] && (
                           <p className={styles.note}>

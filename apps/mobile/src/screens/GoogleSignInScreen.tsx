@@ -22,6 +22,7 @@ type Nav = {
   navigate?: (screen: string, params?: Record<string, unknown>) => void;
   replace?: (screen: string, params?: Record<string, unknown>) => void;
   goBack?: () => void;
+  getState?: () => { index?: number; routes?: { name?: string }[] } | undefined;
 };
 
 export function GoogleSignInScreen({ navigation }: { navigation?: Nav } = {}) {
@@ -42,7 +43,12 @@ export function GoogleSignInScreen({ navigation }: { navigation?: Nav } = {}) {
   }, []);
 
   const switchToSchoolAccount = () => {
-    if (nav.replace) nav.replace('SSOLogin');
+    // Reached from 登入 nuni: go back to that form instead of stacking a second one.
+    const state = nav.getState?.();
+    const previous =
+      state?.routes && typeof state.index === 'number' ? state.routes[state.index - 1] : undefined;
+    if (previous?.name === 'SSOLogin' && nav.goBack) nav.goBack();
+    else if (nav.replace) nav.replace('SSOLogin');
     else nav.navigate?.('SSOLogin');
   };
   const openAccount = () => nav.navigate?.('NuniWorkspace');

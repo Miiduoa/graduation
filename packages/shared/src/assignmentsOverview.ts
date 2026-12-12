@@ -245,11 +245,15 @@ export function groupAssignmentsByDue(
   now: Instant,
 ): AssignmentBucketGroup[] {
   const sorted = sortAssignments(items, 'due');
-  return BUCKET_ORDER.map((bucket) => ({
-    bucket,
-    label: DUE_BUCKET_LABEL[bucket],
-    items: sorted.filter((item) => dueBucket(item.dueAt, now) === bucket),
-  })).filter((group) => group.items.length > 0);
+  return BUCKET_ORDER.map((bucket) => {
+    const list = sorted.filter((item) => dueBucket(item.dueAt, now) === bucket);
+    // Work already handed in is not 「已過期」: its deadline has simply passed.
+    const label =
+      bucket === 'overdue' && list.length > 0 && list.every(hasConfirmedSubmission)
+        ? '已截止'
+        : DUE_BUCKET_LABEL[bucket];
+    return { bucket, label, items: list };
+  }).filter((group) => group.items.length > 0);
 }
 
 /** The accessible name of a card: title, course, deadline and state together. */

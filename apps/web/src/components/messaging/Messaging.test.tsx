@@ -765,7 +765,7 @@ it('splits notifications into 課務 and 生活 segments and links notification 
   expect(screen.getByText('請假待確認')).toBeTruthy();
   expect(screen.queryByText('成績已公布')).toBeNull();
   expect(screen.getByRole('link', { name: '通知設定' }).getAttribute('href')).toContain(
-    '/settings#notifications',
+    '/settings?section=notifications',
   );
 });
 

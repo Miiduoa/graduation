@@ -485,7 +485,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                       items={[
                         { label: '日期', value: `${formatLeaveRange(startDate, endDate)}・${LEAVE_PERIODS.find((item) => item.id === period)?.label || '全天'}` },
                         { label: '假別', value: leaveKindLabel(kind) },
-                        { label: '課程', value: `${selectedIds.length} 堂` },
+                        { label: '課程', value: timetable.filter((course) => selectedIds.includes(course.id)).map((course) => course.name).join('、') || `${selectedIds.length} 堂` },
                         { label: '提交範圍', value: 'nuni 站內請假紀錄' },
                       ]}
                     >

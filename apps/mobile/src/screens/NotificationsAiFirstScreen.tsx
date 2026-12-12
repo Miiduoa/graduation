@@ -454,6 +454,13 @@ export default function NotificationsAiFirstScreen() {
             <View accessibilityRole="alert" style={[s.statusCard, s.statusWarning]}>
               <Text style={s.statusTitle}>{blockedTitle(blockedRow.code)}</Text>
               <Text style={s.statusMessage}>{blockedRow.reason}</Text>
+              {blockedRow.code !== 'school_mismatch' && blockedRow.code !== 'role_denied'
+                ? // With nowhere to open, this is the only place the notification's content can be read.
+                  (() => {
+                    const body = notifications.find((row) => row.id === blockedRow.id)?.body?.trim();
+                    return body ? <Text style={s.blockedBody}>{body}</Text> : null;
+                  })()
+                : null}
               <View style={s.statusActions}>
                 <ActionButton
                   label="關閉說明"
@@ -528,13 +535,6 @@ export default function NotificationsAiFirstScreen() {
               {hasSearchFilters || segment !== 'all' ? (
                 <>
                   <Text style={s.emptyTitle}>已載入通知沒有符合項目</Text>
-                  {segment !== 'all' && !hasSearchFilters ? (
-                    <ActionButton
-                      label="查看全部通知"
-                      variant="secondary"
-                      onPress={() => selectSegment('all')}
-                    />
-                  ) : null}
                 </>
               ) : hasMore ? (
                 <>
@@ -544,11 +544,15 @@ export default function NotificationsAiFirstScreen() {
               ) : (
                 <Text style={s.emptyTitle}>目前沒有未讀通知。</Text>
               )}
-              {filter === 'unread' && !hasSearchFilters ? (
+              {!hasSearchFilters && (segment !== 'all' || filter === 'unread') ? (
+                // One way back to the whole list, whether a segment, 只看未讀 or both narrowed it.
                 <ActionButton
                   label="查看全部通知"
                   variant="secondary"
-                  onPress={() => selectFilter('all')}
+                  onPress={() => {
+                    if (segment !== 'all') selectSegment('all');
+                    if (filter === 'unread') selectFilter('all');
+                  }}
                 />
               ) : null}
             </View>
@@ -722,6 +726,7 @@ const createStyles = () =>
     statusTitle: { ...kitType.label, color: theme.colors.text },
     dangerText: { color: theme.colors.danger },
     statusMessage: { ...kitType.small, color: theme.colors.text },
+    blockedBody: { ...kitType.body, color: theme.colors.text },
     statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
     filteredEmpty: { gap: 12, paddingVertical: 12 },
     emptyTitle: { ...kitType.subheading, color: theme.colors.text },

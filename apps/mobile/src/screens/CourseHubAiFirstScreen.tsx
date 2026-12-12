@@ -480,14 +480,14 @@ function CourseContent({
       ) : null}
       {data.materials.items.length ? (
         <View style={s.card}>
-          {data.materials.items.map(({ id, title, description, url }, index) => (
+          {data.materials.items.map(({ id, title, url }, index) => (
             <ItemRow
               styles={s}
               key={id}
               first={index === 0}
               action={url ? '開啟教材：' : undefined}
               title={title}
-              lines={description ? [{ text: description, clamp: true }] : []}
+              lines={[]}
               onPress={url ? () => openMaterial(title, url) : undefined}
             />
           ))}
@@ -503,7 +503,7 @@ function CourseContent({
           作業讀取失敗，請更新課程資料後重試。
         </Text>
       ) : data.assignments.items.length === 0 ? (
-        <StatePanel kind="empty" title="尚未發布作業。" />
+        <StatePanel kind="empty" title="尚未發布作業" />
       ) : (
         <>
           {showStudentFilters ? (

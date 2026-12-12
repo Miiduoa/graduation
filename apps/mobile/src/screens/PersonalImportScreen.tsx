@@ -773,11 +773,7 @@ function ImportWorkspace({
     setBusy(true);
     setAiRunning(true);
     setAiReviewed(false);
-    setNotice(
-      session
-        ? '優先使用雲端 AI；送出前會遮蔽可辨識的姓名、學號與身分證號。'
-        : '正在使用本機模型或一般規則整理，資料留在這台手機。',
-    );
+    setNotice('正在整理資料…');
     const acceptDocumentSource = () => {
       if (!input?.fromDocument) return;
       // Keep the editable source and the saved progress on the same document before cancellation.
@@ -921,7 +917,7 @@ function ImportWorkspace({
       );
       void organizeWithAi({ ...input, fromDocument: true });
     } catch (error) {
-      setNotice(personalImportErrorMessage(error, '選取內容還不能交給 AI，請縮小範圍或重新選擇。'));
+      setNotice(personalImportErrorMessage(error, '選取內容還不能整理，請縮小範圍或重新選擇。'));
     }
   };
 
@@ -1069,7 +1065,7 @@ function ImportWorkspace({
       setIssues([]);
       if (mode === 'ai') {
         if (result.length > MOBILE_IMPORT_AI_MAX_CHARACTERS) {
-          setNotice('已保留截圖和完整文字。請在原始文字欄分段，再用 AI 整理。');
+          setNotice('已保留截圖和完整文字。請在原始文字欄分段後再整理。');
           return;
         }
         // Hand off the current picker result, independent of the pending React state update.
@@ -1623,11 +1619,11 @@ function ImportWorkspace({
                   {session
                     ? cloudImageConsent
                       ? '已選雲端看圖：圖片將直接送至 Cloudflare 視覺模型；請先裁掉姓名、學號等個資。'
-                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端 AI；原圖不會上傳。'
+                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端整理；原圖不會上傳。'
                     : '未登入時由手機 OCR 或本機模型處理，不會上傳原圖。'}
                   {rows.some((row) => !row.academicYear || !row.semester)
                     ? '請在下方補上這批課程的學年度與學期。'
-                    : '整理後可逐堂核對星期、節次和教室。'}
+                    : ''}
                 </Text>
                 {!rows.length && (
                   <Pressable
@@ -1799,7 +1795,7 @@ function ImportWorkspace({
                       cancel();
                       setNotice(
                         aiRunning
-                          ? '已取消 AI 整理，文件與選取範圍仍保留。'
+                          ? '已取消整理，文件與選取範圍仍保留。'
                           : '已取消重新辨識，原本的文件預覽保留。',
                       );
                     }}

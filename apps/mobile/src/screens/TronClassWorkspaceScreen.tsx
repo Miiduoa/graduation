@@ -1081,7 +1081,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           {snapshot.partial ? (
             <AICard title="部分資料尚未讀取完成">
               <Text accessibilityRole="alert" style={copy}>
-                以下清單可能不完整。未讀到的項目不代表沒有作業。
+                以下清單可能不完整。
               </Text>
               {snapshot.errors.map((issue, index) => (
                 <Text key={index} style={copy}>

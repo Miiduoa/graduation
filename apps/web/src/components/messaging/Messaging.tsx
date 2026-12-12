@@ -890,7 +890,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const hasSearchFilters = !!filters.q.trim() || filters.category !== 'all';
   const [now] = useState(() => Date.now());
   const groups = groupNotificationsByDay(rows, now);
-  const settingsHref = campusServiceHref('/settings#notifications', campusSearch);
+  const settingsHref = campusServiceHref('/settings?section=notifications', campusSearch);
   return (
     <div className={`${styles.stack} ${styles.notificationPage}`}>
       <SegmentedTabs
@@ -1004,6 +1004,8 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                           </span>
                           {[source, when].filter(Boolean).join(' · ')}
                         </p>
+                        {/* With nowhere to open, the card is the only place its content can be read. */}
+                        {!target && notification.body ? <p>{notification.body}</p> : null}
                         {(target || !notification.read) && (
                           <div className={styles.actions}>
                             {target && (
@@ -1044,6 +1046,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                   type="button"
                   onClick={() => {
                     setFilters(DEFAULT_NOTIFICATION_FILTERS);
+                    if (!hasSearchFilters) setSegment('all');
                     searchRef.current?.focus();
                   }}
                 >

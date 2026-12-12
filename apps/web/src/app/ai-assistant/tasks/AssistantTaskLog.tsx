@@ -128,7 +128,10 @@ export function AssistantTaskLog() {
         <StatusView kind="empty" title="目前沒有處理中的任務" />
       )}
       <div className={styles.actions}>
-        <Link className={buttonClassName({ variant: 'default', size: 'action' })} href="/ai-assistant">
+        <Link
+          className={buttonClassName({ variant: 'default', size: 'action' })}
+          href={'/ai-assistant?schoolId=' + encodeURIComponent(schoolId)}
+        >
           返回對話
         </Link>
       </div>

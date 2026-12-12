@@ -31,6 +31,7 @@ import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflow
 import { leaveRequestHref } from '@/lib/leaveRequestLink';
 import { listMyLeaveRequests } from '@/lib/leaveRequests';
 import { listCourseAppeals } from '@/lib/timetable/store';
+import { notificationInboxPath } from '@/lib/notificationInboxNavigation';
 import styles from './requests.module.css';
 
 type Tab = 'open' | 'closed';
@@ -305,6 +306,7 @@ function RequestProgress({ uid, schoolId, leaveApiEnabled }: {
       <EntryGroup label="相關功能">
         <EntryRow name="請假" href="/leave" />
         <EntryRow name="課務申訴" href="/appeals" />
+        <EntryRow name="查看通知" href={notificationInboxPath(null)} />
       </EntryGroup>
     </SiteShell>
   );

@@ -62,15 +62,12 @@ function ClubSummaryContent({
         <Text>正在讀取社團資料…</Text>
       ) : (
         <>
-          <Text>
-            社員 {data.members.length} 位{!data.rosterOnly && ` · 活動 ${data.events.length} 場`}
-          </Text>
           {data.members.map((m) => (
             <Text key={m.id}>
               {m.name} · {clubRoleLabel(m.role)}
             </Text>
           ))}
-          {data.rosterOnly && <Text>活動管理與 CSV 匯出暫時無法使用，社員名單仍可查閱。</Text>}
+          {data.rosterOnly && <Text accessibilityRole="alert">活動管理暫時無法使用</Text>}
           {!data.rosterOnly && data.events.length === 0 && <Text>尚無活動</Text>}
           {data.events.map((e) => (
             <ClubEvent

@@ -47,6 +47,9 @@ export function primaryNavigationSection(
     return 'life';
   if (pathname === '/me' || includesRoute(pathname, '/auth/account')) return 'me';
   if (includesRoute(pathname, '/auth/platform/class-workspace')) return 'study';
+  // 課務 hub and the cross-app 收藏 page (g03) are not catalogue services.
+  if (pathname === '/study') return 'study';
+  if (pathname === '/saved') return 'me';
   if (pathname === '/search') return 'more';
   if (includesRoute(pathname, '/course') || includesRoute(pathname, '/classroom')) {
     if (pathname === '/classroom/account' || pathname.startsWith('/classroom/account/'))

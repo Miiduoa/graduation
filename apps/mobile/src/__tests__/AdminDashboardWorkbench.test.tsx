@@ -303,7 +303,9 @@ test('losing school administration immediately leaves the settings view and stop
   view.rerender(<AdminDashboardScreen />);
   expect(view.queryByText('基本資訊')).toBeNull();
   expect(view.queryByRole('tab', { name: '設定' })).toBeNull();
-  expect(view.getByText('今日工作')).toBeTruthy();
+  expect(view.getByText('待處理工作')).toBeTruthy();
+  expect(view.queryByText('今日工作')).toBeNull();
+  expect(view.queryByText('資料分批載入；搜尋與匯出以已載入的內容為準。')).toBeNull();
   await waitFor(() => expect(getDocs).toHaveBeenCalledWith('schools/pu/announcements'));
   expect(
     (getDocs as jest.Mock).mock.calls.every(([path]) => /\/(announcements|clubEvents)$/.test(path)),

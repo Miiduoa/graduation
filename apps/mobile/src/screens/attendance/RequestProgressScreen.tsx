@@ -233,6 +233,9 @@ export default function RequestProgressScreen({ navigation, route }: Props) {
   if (!uid && !auth.loading) {
     return container(<StatePanel kind="unavailable" title="請先登入校園帳號" />);
   }
+  if (uid && !schoolId && !auth.loading) {
+    return container(<StatePanel kind="unavailable" title="尚未選擇學校" />);
+  }
 
   const leaveRows = leave.status === 'ready' ? leave.rows : [];
   const selected = detail ? leaveRows.find((row) => row.id === detail.id) : undefined;
@@ -302,6 +305,7 @@ export default function RequestProgressScreen({ navigation, route }: Props) {
           label: '更新紀錄',
           onPress: () => {
             reload('leave');
+            reload('appeals');
             setDetail(null);
           },
         }}
@@ -496,7 +500,7 @@ export default function RequestProgressScreen({ navigation, route }: Props) {
           <ActionButton
             label="返回課程"
             variant="secondary"
-            onPress={() => void safeNavigate(navigation, 'CourseAppeals', { courseName: row.courseName })}
+            onPress={() => void safeNavigate(navigation, 'CoursesHome')}
           />
         </SummaryCard>
       ))}

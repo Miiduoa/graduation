@@ -1581,11 +1581,11 @@ function CourseDetail({
               作業或測驗已達本次載入上限，較早內容可能尚未完整顯示；數量只計算目前已載入的項目。
             </Copy>
           ) : null}
-          <Copy>
-            {teacher
-              ? '教學操作僅限這門課；不代表校方教職員身分。'
-              : `待繳作業 ${data.assignments.filter((item) => isPendingActivity(item, data.course)).length} · 待答測驗 ${data.quizzes.filter((item) => isPendingActivity(item, data.course)).length}`}
-          </Copy>
+          {teacher ? null : (
+            <Copy>
+              {`待繳作業 ${data.assignments.filter((item) => isPendingActivity(item, data.course)).length} · 待答測驗 ${data.quizzes.filter((item) => isPendingActivity(item, data.course)).length}`}
+            </Copy>
+          )}
           {missingLinkedWork ? (
             <Copy alert>
               {linkedQuizTab

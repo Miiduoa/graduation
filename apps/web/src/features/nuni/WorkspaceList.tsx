@@ -486,7 +486,6 @@ export function WorkspaceList({
               </MutationForm>
             </div>
             <div id="create-course-form" hidden={action !== 'create'} className={shared.nextForm}>
-              <p className={styles.scopeNote}>你將成為這門課的負責老師，可以發布教材並邀請學生。</p>
               <MutationForm
                 label="確認建立課程"
                 submit={async (data, key) =>

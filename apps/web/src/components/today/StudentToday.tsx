@@ -898,7 +898,7 @@ function TodayInProgress({
           </p>
           <Link
             className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
-            href={campusServiceHref('/settings#notifications', campusSearch)}
+            href={campusServiceHref('/settings?section=notifications', campusSearch)}
           >
             完成提醒設定
           </Link>

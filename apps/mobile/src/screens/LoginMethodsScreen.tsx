@@ -115,7 +115,7 @@ export function LoginMethodsScreen({ navigation }: { navigation?: Nav } = {}) {
         ) : null}
 
         <EntryGroup>
-          <EntryRow icon="shield-checkmark-outline" name="隱私與資料" onPress={go('DataExport')} />
+          <EntryRow icon="shield-checkmark-outline" name="隱私與資料" onPress={go('PrivacyData')} />
           {schoolLinked ? (
             <EntryRow
               icon="log-out-outline"
