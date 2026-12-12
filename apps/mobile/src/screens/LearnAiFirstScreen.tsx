@@ -542,28 +542,11 @@ export default function LearnAiFirstScreen({
           ) : undefined
         }
       />
-      <SectionLinks styles={s} onOpen={(screen) => safeNavigate(navigation, screen)} />
-
-      {hasWorkspace && <CampusTimetable schoolId={schoolId} view="coursework" />}
-
-      <LearningNextClassCard
-        onOpenTimetable={() => safeNavigate(navigation, 'PersonalTimetable')}
-        onImportTimetable={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
-      />
-
-      {firstLoad ? (
-        <CourseworkSkeleton styles={s} label="正在讀取課程與待辦" />
-      ) : visible.status === 'error' || !visible.data || !workspace ? (
-        <View accessibilityRole="alert" style={s.errorBlock}>
-          <Text style={s.errorText}>無法讀取課程與待辦，請確認登入狀態與網路後重試。</Text>
-          <ActionPressable
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={({ pressed }) => [s.primaryAction, pressed && s.primaryActionPressed]}
-          >
-            <Text style={s.primaryActionText}>重新讀取</Text>
-          </ActionPressable>
-        </View>
+      <View style={s.switcher}>
+        <SectionSwitcher label="課務分區" items={STUDY_TABS} selected={tab} onSelect={setTab} />
+      </View>
+      {tab === '課表' ? (
+        <StudyTimetable key={scope} now={clock} />
       ) : (
         <>
           <SectionLinks styles={s} onOpen={(screen) => safeNavigate(navigation, screen)} />

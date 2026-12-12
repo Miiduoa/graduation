@@ -31,28 +31,28 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   const overview = useTronClassCoursework({
     session: owner,
     schoolId,
-    loginRevision: session.courseworkRevision,
-    paused,
-    autoRead: true,
-    onSessionInvalidated: () => void refreshSession(),
-  });
-  const overview = useTronClassCoursework({
-    session: { accountId: session.platformAccountId, context: session.context },
-    schoolId,
-    loginRevision: session.courseworkRevision,
-    paused,
+    ...loginRevision,
+    paused: readPaused,
     overviewContents: true,
+    autoRead: true,
+    onSessionInvalidated: invalidated,
+  });
+  const coursework = useTronClassCoursework({
+    session: owner,
+    schoolId,
+    ...loginRevision,
+    paused: readPaused,
     autoRead: true,
     onSessionInvalidated: invalidated,
   });
   const homework = coursework.view.snapshot ? coursework : overview.view.snapshot ? overview : coursework;
   const directory = useTronClassCoursework({
-    session: { accountId: session.platformAccountId, context: session.context },
+    session: owner,
     schoolId,
-    loginRevision: session.courseworkRevision,
+    ...loginRevision,
     timetableOnly: true,
-    paused: paused || !!homework.view.snapshot,
-    onSessionInvalidated: () => void refreshSession(),
+    paused: readPaused || !!homework.view.snapshot,
+    onSessionInvalidated: invalidated,
   });
   const index = directory.view.courseIndex;
   const verifiedIndex = index
@@ -73,6 +73,7 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
     : homework.view;
   // The hook first verifies the existing platform-owned school binding. Replacement,
   // expired and disconnected bindings never reuse the previous account's coursework.
-  return <WorkspaceList sidebarFooter={sidebarFooter}
-    schoolCoursework={schoolId && !paused ? { ...homework, view } : undefined} />;
+  return <WorkspaceList key={JSON.stringify([session.platformAccountId, session.context, schoolId, scope.schoolId])}
+    sidebarFooter={sidebarFooter}
+    schoolCoursework={schoolId && matchesOwner && !paused ? { ...homework, view } : undefined} />;
 }

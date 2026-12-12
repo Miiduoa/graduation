@@ -70,7 +70,10 @@ it('keeps unknown submission and role states unresolved without treating a teach
       { ...original.homework[0], id: 55, courseId: 14 }], partial: true,
   }), 'all');
   const result = await read(scope, options());
-  expect(result?.tasks.map(task => [task.source.taskId, task.submitted])).toEqual([['51', false], ['52', true]]);
+  expect(result?.tasks.map(task => [
+    'taskId' in task.source ? task.source.taskId : String(task.source.homeworkId),
+    task.submitted,
+  ])).toEqual([['51', false], ['52', true]]);
   expect(result?.error).toContain('修課身分尚未確認');
   expect(result?.error).toContain('繳交狀態尚未確認');
 });

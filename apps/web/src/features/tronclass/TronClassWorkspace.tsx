@@ -68,6 +68,7 @@ import {
   type TronClassDraftHandoffScope,
 } from '@/lib/tronClassDraftHandoff';
 import { TronClassAssignment } from './TronClassAssignment';
+import { CourseAnnouncement } from './CourseAnnouncement';
 import { SourceLink, tronClassTime } from './TronClassSource';
 import { TronClassAttendancePanel } from './TronClassAttendancePanel';
 import { TronClassExams } from './TronClassExams';
@@ -1213,6 +1214,10 @@ function ConnectedWorkspace({
   // The snapshot includes a full course directory even for a single-course read.
   // Its directory cannot establish which course an empty activity array covers.
   const [snapshotReadScope, setSnapshotReadScope] = useState<string | null>(currentLanding || navigation.intent ? null : 'all');
+  const [reading, setReading] = useState<{ source: TronClassSnapshot | null; ids: Set<string> }>(
+    { source: snapshot, ids: new Set() },
+  );
+  if (reading.source !== snapshot) setReading({ source: snapshot, ids: new Set() });
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
   const [indexError, setIndexError] = useState('');
   const [directoryNotice, setDirectoryNotice] = useState('');
@@ -1492,16 +1497,6 @@ function ConnectedWorkspace({
       }
       setSnapshot(value);
       setSnapshotReadScope(scope);
-      if (landing && !homeworkTarget) {
-        const tab = landingTab(landing);
-        const incomplete = value.courses.filter((row) => row.id === landing.courseId).length !== 1 ||
-          value.errors.some((issue) => (issue.area === 'courses' || issue.area === tab) &&
-            (issue.courseId === null || issue.courseId === landing.courseId));
-        if (incomplete) {
-          setLandingError('這門課程尚未讀取完整，請重新開啟。');
-          setLandingRetry(true);
-        }
-      }
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
         const errors = value.errors
@@ -1987,7 +1982,7 @@ function ConnectedWorkspace({
         />
   ) : null;
 
-  if (selected && selectedCourseworkRole !== 'teacher' && (lockToDestination || currentLanding)) {
+  if (selected && selectedCourseworkRole !== 'teacher' && lockToDestination) {
     return (
       <>
         {!submissionBusy && (
@@ -2182,12 +2177,6 @@ function ConnectedWorkspace({
           {directoryNotice}
         </p>
       )}
-      {landingError && <p className={styles.error} role="alert">{landingError}</p>}
-      {landingRetry && currentLanding && <button className="btn"
-        disabled={loading || submissionBusy}
-        onClick={() => void sync(String(currentLanding.courseId), true, currentLanding)}>
-        重新開啟作業
-      </button>}
       {draftChoice && currentLanding && (
         <section className={styles.panel} aria-labelledby="tronclass-draft-choice-heading">
           <h2 id="tronclass-draft-choice-heading">這份作業已有草稿</h2>

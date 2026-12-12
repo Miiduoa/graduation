@@ -51,6 +51,13 @@ import { publishTronClassConnection } from '../services/tronClassCourseworkStore
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { CourseResults } from './tronclass/CourseResults';
 import { CampusSignIn, CampusGoogleLink } from './tronclass/CampusAccountEntry';
+import { TronClassSchoolAccount, TronClassSchoolForm } from './tronclass/TronClassSchoolForm';
+import { TronClassOtherActivities } from './tronclass/TronClassOtherActivities';
+import {
+  readNativeTronClassTimetableEntry,
+  consumeNativeTronClassTimetableEntry,
+  type NativeTronClassTimetableEntry,
+} from '../services/tronClassTimetableEntry';
 import { safeNavigate } from '../utils/safeNavigate';
 import { tronClassWorkspaceEntry, type TronClassWorkspaceEntry, type TronClassWorkspaceEntryProps } from '../utils/tronClassWorkspaceEntry';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
@@ -74,7 +81,9 @@ const field = {
 const MAX_LOCAL_DRAFTS = 5;
 type HomeworkFilter = 'all' | TronClassHomeworkState;
 type CourseTab = 'homework' | 'announcements' | 'materials' | 'activities' | 'exams' | 'attendance' | 'grades';
-type WorkspaceEntry = { tab: ReturnType<typeof tronClassWorkspaceEntryTab> };
+type WorkspaceEntry = TronClassWorkspaceEntry & {
+  timetable?: NativeTronClassTimetableEntry | null;
+};
 const courseTabLabels: Record<CourseTab, string> = {
   homework: '作業',
   announcements: '公告',
@@ -309,6 +318,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
   entry: WorkspaceEntry;
 }) {
   const navigation = React.useContext(NavigationContext);
+  const notesSchool = useOptionalSchool();
+  const [openedNotes, setOpenedNotes] = useState('');
   const session = useNuniSession().session;
   const loginRevision = session?.courseworkRevision;
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
@@ -455,8 +466,23 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     acceptedDirectory.current = null;
     acceptedDirectoryTime.current = null;
   }
+  function hasLiveExpiry(value: TronClassConnection, timestamp = Date.now()): boolean {
+    const expiresAt = value.expiresAt;
+    if (typeof expiresAt !== 'string') return false;
+    const expiry = Date.parse(expiresAt);
+    return Number.isFinite(expiry) && new Date(expiry).toISOString() === expiresAt && expiry > timestamp;
+  }
+  function permitsCourseRead(revision: string): boolean {
+    const binding = latestConnection.current;
+    if (!current() || !binding?.connected || binding.revision !== revision) return false;
+    if (!hasLiveExpiry(binding)) {
+      lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      return false;
+    }
+    return true;
+  }
   async function loadCourseIndex(value: TronClassConnection, period?: 'ended') {
-    if (!value.connected || !value.revision) return;
+    if (!value.connected || !value.revision || !permitsCourseRead(value.revision)) return;
     const run = ++indexRequest.current;
     const directoryOrder = ++directorySequence.current;
     const matches = () => current() && run === indexRequest.current && latestConnection.current?.revision === value.revision;
@@ -464,7 +490,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     setIndexError('');
     try {
       const data = await client.courses(value.revision, period ?? true);
-      if (matches()) acceptCourseIndex(data, directoryOrder);
+      if (matches() && permitsCourseRead(value.revision) && acceptCourseIndex(data, directoryOrder)) openPendingCourse(value, data, period);
     } catch (failure) {
       if (!matches() || !permitsCourseRead(value.revision)) return;
       if (recoverReadConflict(failure)) return;
@@ -473,8 +499,43 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
     } finally { if (matches()) setIndexLoading(false); }
   }
+  function openPendingCourse(value: TronClassConnection, data: TronClassCourseIndex, period?: 'ended') {
+    const intent = pendingTimetable.current;
+    if (intent && !period) {
+      // Use only this response, never the directory merged with an older partial result.
+      pendingTimetable.current = null;
+      if (!consumeNativeTronClassTimetableEntry(intent) || intent.expiresAt <= Date.now() ||
+          intent.revision !== value.revision || data.revision !== intent.revision) {
+        setIndexError('原課表來源已變更，請重新選擇校方課程。');
+      } else if (!data.courses.some(course => course.id === intent.courseId)) {
+        setIndexError(data.partial || data.errors.length
+          ? '這次尚未取得原課程，請重新讀取課程清單。' : '原課程已不在目前清單，請重新選擇校方課程。');
+      } else {
+        setTab('exams');
+        void readCourseData(value, intent.courseId);
+      }
+      return;
+    }
+    const target = pendingEntry.current;
+    if (target === undefined || period) return;
+    if (target === null) {
+      pendingEntry.current = undefined;
+      void readCourseData(value, null);
+    } else if (data.courses.some((course) => course.id === target)) {
+      pendingEntry.current = undefined;
+      const entryTab = appliedEntry.current.tab;
+      setTab(entryTab);
+      // Attendance keeps its own verified read; every other tab starts from the course sync.
+      if (entryTab === 'attendance') setCourseId(target);
+      else void readCourseData(value, target);
+    } else if (!data.partial && !data.errors.length) {
+      pendingEntry.current = undefined;
+      pendingHomework.current = undefined;
+      setIndexError('目前的校方課程清單中找不到這門課，請重新整理或選擇其他課程。');
+    }
+  }
   async function readCourseData(connectionValue: TronClassConnection, target: number | null, period?: 'ended') {
-    if (!connectionValue.connected || !connectionValue.revision) return;
+    if (!connectionValue.connected || !connectionValue.revision || !permitsCourseRead(connectionValue.revision)) return;
     const expectedRevision = connectionValue.revision;
     clearMaterialPreview();
     const run = ++courseRequest.current;
@@ -492,9 +553,16 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
       latestConnection.current?.revision === expectedRevision;
     try {
       const value = await client.sync(expectedRevision, target ?? undefined, target === null && loginRevision === expectedRevision, period);
-      if (matches()) {
+      if (matches() && permitsCourseRead(expectedRevision)) {
         setNow(Date.now());
         setSnapshot(value);
+        if (pendingHomework.current !== undefined && target !== null && target === appliedEntry.current.course) {
+          // Never substitute another visible task for the requested assignment.
+          const row = value.homework.find((item) => item.courseId === target && item.id === pendingHomework.current);
+          pendingHomework.current = undefined;
+          if (row) setSelected(row);
+          else setError('目前的課務資料找不到這份作業。你可以重新讀取這門課，或選擇其他作業。');
+        }
         if (!period) {
           const errors = value.errors.filter((issue) => issue.area === 'courses' && issue.courseId === null)
             .map((issue) => ({ courseId: null, area: 'courses' as const, message: issue.message }));
@@ -593,7 +661,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
       }
       acceptConnection(value);
       void loadCourseIndex(value, period);
-      if (!period && loginRevision && loginRevision === value.revision) void readCourseData(value, null);
+      if (!period && !appliedEntry.current.timetableToken && loginRevision && loginRevision === value.revision) {
+        // The login overview already is the cross-course entry; never read it twice.
+        if (pendingEntry.current === null) pendingEntry.current = undefined;
+        void readCourseData(value, null);
+      }
     } catch (failure) {
       if (current()) {
         if (tronClassConnectionLost(failure)) lost(failure);
@@ -714,7 +786,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
       acceptConnection(value);
       setReconnecting(false);
       void loadCourseIndex(value);
-      if (session?.campusLogin) void readCourseData(value, null);
+      if (session?.campusLogin && !appliedEntry.current.timetableToken) {
+        if (pendingEntry.current === null) pendingEntry.current = undefined;
+        void readCourseData(value, null);
+      }
     } catch (failure) {
       if (!matches()) return;
       if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
@@ -824,6 +899,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     const directory = courseIndex?.courses ?? snapshot?.courses;
     if (target !== null && !directory?.some((course) => course.id === target)) return;
     if (coursePeriod && target === null) return;
+    pendingEntry.current = undefined;
+    if (target !== appliedEntry.current.course) pendingHomework.current = undefined;
     if (target !== null && tab === 'attendance' && !coursePeriod) {
       // Attendance has its own verified read. Homework synchronization must
       // not delay a student's check-in or reintroduce an earlier course.
@@ -840,18 +917,6 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     }
     if (target === null) setTab('homework');
     await readCourseData(connection, target, coursePeriod);
-  }
-  function selectTab(value: CourseTab) {
-    if (!current() || lock.current || assignmentBusy || attendanceWriteBusy.current) return;
-    if (tab !== value) clearMaterialPreview();
-    setTab(value);
-    if (value === 'attendance' && tab !== value) {
-      ++courseRequest.current;
-      setCourseLoading(false);
-      setError('');
-    }
-    if (value !== 'attendance' && value !== 'exams' && value !== 'grades' && courseId != null && !snapshot && !courseLoading && connection)
-      void readCourseData(connection, courseId, coursePeriod);
   }
   function selectTab(value: CourseTab) {
     if (!current() || lock.current || assignmentBusy || attendanceWriteBusy.current) return;
@@ -884,6 +949,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
   }
   function switchCoursePeriod() {
     if (!current() || lock.current || assignmentBusy || attendanceWriteBusy.current || !statusKnown || awaitingBindingConsent || !connection?.connected) return;
+    if (!connection.revision || !permitsCourseRead(connection.revision)) return;
     const next = coursePeriod === 'ended' ? undefined : 'ended';
     showCourseDirectory();
     ++indexRequest.current;
@@ -1052,6 +1118,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
   const materials = snapshot?.materials.filter((row) => overviewContents || row.courseId === courseId) ?? [];
   const chooseAssignment = (row: TronClassHomework) => {
     if (coursePeriod || !ready || assignmentBusy || attendanceWriteBusy.current || !current()) return;
+    if (!connection?.revision || !permitsCourseRead(connection.revision)) return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
     if (!draft && drafts.length >= MAX_LOCAL_DRAFTS) {
       setError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或丟棄其中一份，再開啟其他作業。`);
@@ -1124,6 +1191,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
       clear: () => { reviewedSchoolBinding.current = null; },
     }}>
     <AIScreen keyboardShouldPersistTaps="handled">
+      {schoolPage && connection?.connected && connection.revision === schoolPage.revision ? (
+        <TronClassSchoolForm url={schoolPage.url} title={schoolPage.title} kind="course"
+          isCurrent={isBindingCurrent} onClose={closeSchoolCoursePage} />
+      ) : null}
       {session?.campusLogin && <CampusGoogleLink accountId={session.platformAccountId} context={session.context} />}
       <AIHero
         title="TronClass 課務"
@@ -1399,9 +1470,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
         </AICard>
       ) : null}
       {canReadCourses && !selected && selectedCourse && connection?.revision && tab === 'grades' && selectedCourse.courseRole === 'student' ? (
-        <CourseResults key={JSON.stringify([selectedCourse.id, connection.revision, selectedCourse.courseRole, coursePeriod, 'grades'])}
+        <CourseResults key={JSON.stringify([selectedCourse.id, connection.revision, connection.account, selectedCourse.courseRole, coursePeriod, 'grades'])}
           client={client} courseId={selectedCourse.id} revision={connection.revision} expiresAt={connection.expiresAt}
-          coursePeriod={coursePeriod} student tab="grades" onAccessError={reason => {
+          coursePeriod={coursePeriod} student account={connection.account} tab="grades" onAccessError={reason => {
             if (!current() || latestConnection.current?.revision !== connection.revision || recoverReadConflict(reason)) return;
             if (tronClassConnectionLost(reason)) lost(reason);
             else if (isCourseAccessFailure(reason)) revokeCourseAccess();
@@ -1457,7 +1528,19 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
               />
             </AICard>
           ) : null}
-          {tab === 'activities' && <AICard title="其他活動">
+          {tab === 'activities' && courseId != null && !coursePeriod && connection?.revision ? (() => {
+            const shown = snapshot;
+            const course = courses.find((item) => item.id === courseId);
+            return <TronClassOtherActivities
+              key={`activities:${connection.revision}:${courseId}`}
+              courseId={courseId} courseName={course?.name || '課程'} revision={connection.revision}
+              readKey={courseRequest.current} readCourseId={courseId} snapshot={shown}
+              loading={courseLoading} readFailed={false}
+              isCurrent={() => isBindingCurrent() && shownSnapshot.current === shown}
+              onRetry={() => void selectCourse(courseId)}
+              onOpen={(url, title) => openSchoolCoursePage(url, title, courseId)}
+            />;
+          })() : tab === 'activities' && <AICard title="其他活動">
             {snapshot.otherActivities?.length ? snapshot.otherActivities.map(row =>
               <Text key={`${row.courseId}:${row.id}`} style={copy}>{row.title}</Text>
             ) : <Text style={copy}>{snapshot.otherActivities ? '目前沒有其他活動。' : '目前無法取得其他活動。'}</Text>}

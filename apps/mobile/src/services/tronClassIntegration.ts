@@ -478,12 +478,12 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       }
       return sameRevision(decodeTronClassCourseExams(value, courseId) ?? invalid(), expectedRevision);
     },
-    async sync(expectedRevision: string, courseId?: number, overviewContents = false, coursePeriod?: 'ended') {
+    async sync(expectedRevision: string, courseId?: number, overviewContents = false, coursePeriod?: 'ended', signal?: AbortSignal) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { courseContextVersion: 1, ...(coursePeriod && { coursePeriod }), ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }),
+          await request('sync', { courseContextVersion: 1, ...(coursePeriod && { coursePeriod }), ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }, signal),
         ),
         expectedRevision,
       );

@@ -4,7 +4,7 @@ import {
 } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
 import { authenticateCourseworkFollowup, eventInterval, eventRecord } from './actions';
-import { courseworkIdentity, courseworkStudyWindows, readCourseworkStudySource, studyGuardForTask } from './courseworkStudy';
+import { assertCourseworkSourceCurrent, courseworkIdentity, courseworkStudyWindows, readCourseworkStudySource, studyGuardForTask } from './courseworkStudy';
 import { canonical, fail, type Adapter, type Binding, type Ledger } from './contracts';
 import { operationSignal } from './operation';
 import { validateEventProposal } from './tools';

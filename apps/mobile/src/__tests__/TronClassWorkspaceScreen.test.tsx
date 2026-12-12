@@ -992,6 +992,13 @@ it('reads exam and released grade data when their course tabs open', async () =>
   expect(view.getByText(/原始成績.*尚未公布/)).toBeTruthy();
   expect(actions('exams')).toHaveLength(1);
   expect(actions('course-grades')).toEqual([{ action: 'course-grades', courseId: 10, revision }]);
+  fireEvent.press(view.getByRole('button', { name: '重新讀取本人成績' }));
+  await view.findByText(/課程總成績.*0 分/);
+  expect(actions('course-grades')).toHaveLength(2);
+  fireEvent.press(view.getByRole('button', { name: '查看校方課程成績' }));
+  expect((await view.findByTestId('tronclass-school-webview')).props.source.uri)
+    .toBe('https://tronclass.pu.edu.tw/course/10/score#/');
+  expect(actions('submit')).toHaveLength(0);
 });
 it('opens one historical course from its own directory without offering current-course writes or downloads', async () => {
   const earlier = { ...snapshot.courses[0], status: 'ended', courseRole: 'student', semester: '114-1',

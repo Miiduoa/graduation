@@ -108,7 +108,7 @@ beforeEach(async () => {
   });
   school.model.mockRejectedValue(new Error('Selected-source requests must not reach the model'));
   vi.mocked(readPlatformAssistantPermissions).mockImplementation(async accountId => ({ scope: 'platform-account', accountId, revision: 1,
-    permissions: { createPersonalEvent: true, prepareFoodOrder: false } }));
+    permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false } }));
   const base = { schoolId: 'pu', academicYear: '115', semester: '1', batchId: 'synthetic-batch',
     importedAt: '2026-11-01T00:00:00Z', source: { type: 'paste' as const, line: 1, rawText: '' } };
   ledger = { schoolId: 'pu', revision: 1, updatedAt: '2026-11-04T02:00:00Z', records: [

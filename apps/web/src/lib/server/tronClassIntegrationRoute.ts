@@ -287,7 +287,9 @@ export async function handleTronClassIntegration(
           if (!dependencies.rateLimit) courseIndexLimiter.check(actor.ownerKey);
           const index = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
             input.revision === undefined ? undefined : revision(input.revision),
-            coursePeriod ?? (input.includeSchedule === true)), input.courseContextVersion);
+            coursePeriod ?? (input.includeSchedule === true));
+          readRevision = index.revision;
+          result = courseContextResponse(index, version);
           break;
         }
         case 'exams': {

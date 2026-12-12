@@ -224,12 +224,9 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       expiresAt: Date.now() + result.expiresInSeconds * 1000,
       consent: tx.consent,
     };
-    const response = redirect(
-      platformDestination(typeof tx.returnUrl === 'string' ? tx.returnUrl : null),
-    );
-    setCookie(response, SESSION_COOKIE, session, session.expiresAt);
-    // A newer start may already have replaced this cookie while the token exchange
-    // was pending. Let its bounded TTL expire; callbacks must not erase another flow.
+    request.signal.throwIfAborted();
+    const response = stageGoogleLogin(issued, tx);
+    issued = null;
     return response;
   } catch (error) {
     if (issued) { try { await revokeSession(issued); } catch { /* bounded upstream expiry */ } }

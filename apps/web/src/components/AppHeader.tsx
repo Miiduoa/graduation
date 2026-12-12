@@ -538,7 +538,19 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 aria-current={activeSection === destination.id ? 'page' : undefined}
               >
                 <span className={headerStyles.destinationIcon}>
-                  <NuniDesignIcon name={destination.id === 'study' ? 'course' : destination.id === 'me' ? 'profile' : destination.id === 'assistant' ? 'social' : 'calendar'} />
+                  <NuniDesignIcon
+                    name={
+                      destination.id === 'study'
+                        ? 'course'
+                        : destination.id === 'me'
+                          ? 'profile'
+                          : destination.id === 'connect'
+                            ? 'social'
+                            : destination.id === 'life'
+                              ? 'services'
+                              : 'calendar'
+                    }
+                  />
                 </span>
                 <span className={headerStyles.navLabel}>
                   {t(destination.label, (

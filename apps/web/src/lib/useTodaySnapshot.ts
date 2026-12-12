@@ -20,7 +20,7 @@ import { agentTodayOwnerKey, publishAgentTodayReading } from '@/lib/agentPercept
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import type { SchoolRole } from '@/lib/schoolRoles';
 import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
-import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { tronClassTodaySource } from '@/lib/tronClassTodaySnapshot';
 
 export type ActiveSource = 'nuni' | 'school' | 'tronclass';
@@ -120,15 +120,18 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const refreshSession = nuni.refresh;
   const logoutSession = nuni.logout;
   const hasSchoolCoursework = Boolean(context && accountId && schoolCourseworkCampusId && !nuni.error);
-  const activeSources = useMemo<ActiveSource[]>(() => hasSchoolCoursework
-    ? [...directSources, 'tronclass'] : directSources, [directSources, hasSchoolCoursework]);
-  const schoolCoursework = useTronClassCoursework({
+  // Home and its task planner share this one verified school read.
+  const schoolCoursework = useTodayCoursework({
     session: hasSchoolCoursework && !sessionLoading && !blocked ? { accountId: accountId!, context: context! } : null,
     schoolId: schoolCourseworkCampusId,
     paused: sessionLoading || blocked || Boolean(nuni.error),
     loginRevision: nuni.session?.courseworkRevision,
     onSessionInvalidated: refreshSession,
   });
+  // A disabled school integration is not a pending source.
+  const schoolCourseworkEnabled = hasSchoolCoursework && schoolCoursework.view.phase !== 'disabled';
+  const activeSources = useMemo<ActiveSource[]>(() => schoolCourseworkEnabled
+    ? [...directSources, 'tronclass'] : directSources, [directSources, schoolCourseworkEnabled]);
   const courseworkRef = useRef(schoolCoursework);
   useLayoutEffect(() => { courseworkRef.current = schoolCoursework; });
   const refreshCoursework = useCallback(async () => {
@@ -300,8 +303,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   }, [ownerKey, sessionLoading, blocked, directSources, readSource]);
 
   const refresh = useCallback(async () => {
-    await Promise.all([refreshDirectSources(), ...(hasSchoolCoursework ? [refreshCoursework()] : [])]);
-  }, [refreshDirectSources, hasSchoolCoursework, refreshCoursework]);
+    await Promise.all([refreshDirectSources(), ...(schoolCourseworkEnabled ? [refreshCoursework()] : [])]);
+  }, [refreshDirectSources, schoolCourseworkEnabled, refreshCoursework]);
 
   useEffect(() => {
     generationRef.current += 1;
@@ -333,10 +336,10 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const sourceRows = useMemo<Partial<Record<ActiveSource, SourceState>>>(() => {
     if (sessionLoading || blocked) return {};
     const rows: Partial<Record<ActiveSource, SourceState>> = store.ownerKey === ownerKey ? { ...store.rows } : {};
-    const coursework = hasSchoolCoursework ? tronClassTodaySource(schoolCoursework.view, now?.getTime() ?? clockMs) : null;
+    const coursework = schoolCourseworkEnabled ? tronClassTodaySource(schoolCoursework.view, now?.getTime() ?? clockMs) : null;
     if (coursework) rows.tronclass = coursework;
     return rows;
-  }, [sessionLoading, blocked, store, ownerKey, hasSchoolCoursework, schoolCoursework.view, now, clockMs]);
+  }, [sessionLoading, blocked, store, ownerKey, schoolCourseworkEnabled, schoolCoursework.view, now, clockMs]);
 
   const mergedHomeData = useMemo<HomeData | null>(() => {
     const books = Object.values(sourceRows).flatMap((row) => (row?.data ? [row.data] : []));

@@ -1958,6 +1958,7 @@ function V2Conversation({
     const personalIntent = personalRead ? personalAssistantReadIntent(current) : null;
     const localSchoolRead = isProvidenceSchoolId(schoolId) &&
       (personalIntent?.kind === 'coursework' || personalIntent?.kind === 'today-priority');
+    const schoolStudySelection = studySelection?.target.source === 'tronclass';
     const followthroughRead =
       taskProfile === 'student' &&
       !tronClass &&
@@ -1997,7 +1998,7 @@ function V2Conversation({
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
-    if (tronClass || localSchoolRead) tronClassAskRequest.current = pendingAsk;
+    if (tronClass || localSchoolRead || schoolStudySelection) tronClassAskRequest.current = pendingAsk;
     const scopeSignal = controller.current!.signal;
     const abortForScope = () => pendingAsk.abort();
     if (scopeSignal.aborted) pendingAsk.abort();

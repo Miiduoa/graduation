@@ -20,7 +20,6 @@ import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
-import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
@@ -106,13 +105,6 @@ export default function HomePage() {
   }
 
   const refreshSchoolSession = useCallback(() => { void refreshSession(); }, [refreshSession]);
-  const schoolCoursework = useTodayCoursework({
-    session: platformSession,
-    schoolId: schoolCourseworkCampusId,
-    paused: blocked || sessionLoading,
-    loginRevision: platformSession?.courseworkRevision,
-    onSessionInvalidated: refreshSchoolSession,
-  });
   const schoolTasks = useMemo(
     () => platformSession && schoolCourseworkCampusId === 'pu' && !blocked && !sessionLoading
       ? tronClassTodayAgentTasks(schoolCoursework.view, now?.getTime() ?? NaN) : [],
@@ -150,22 +142,40 @@ export default function HomePage() {
   // Each to-do keeps the source it was read from, so Today can label it when
   // sources are mixed. Removed to-dos leave through the list's own exit animation.
   const nuniTasks = rows.nuni?.data?.tasks;
-  const schoolLmsTasks = rows.tronclass?.data?.tasks;
   const todos = useMemo<TodayWorkItem[]>(() => {
-    const existing = sources.flatMap(source =>
-      todayTodosFromHomeTasks(rows[source]?.data?.tasks ?? []).map(todo => ({
-        ...todo,
-        source,
-      })),
+    const planningByWork = new Map(
+      schoolTasks.map((task) => [`${task.courseId}:${task.id}`, task.href] as const),
+    );
+    const existing = sources.flatMap((source) =>
+      (rows[source]?.data?.tasks ?? []).flatMap((task) =>
+        todayTodosFromHomeTasks([task]).map((todo) => {
+          const planningHref = planningByWork.get(`${task.courseId}:${task.id}`);
+          return {
+            ...todo,
+            kind: task.kind ?? 'assignment',
+            acceptsLate: task.acceptsLate,
+            source,
+            ...(planningHref && planningHref !== todo.href ? { planningHref } : {}),
+          };
+        }),
+      ),
     );
     // Student-role school work already arrives through the tronclass source row
     // (native classroom destination); only add school tasks it does not carry.
-    const carried = new Set((rows.tronclass?.data?.tasks ?? []).map(task => `${task.courseId}:${task.id}`));
-    return [...existing, ...schoolTasks
-      .filter(task => !carried.has(`${task.courseId}:${task.id}`))
-      .flatMap(task => todayTodosFromHomeTasks([task]).map(todo => ({
-        ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
-      })))];
+    const carried = new Set((rows.tronclass?.data?.tasks ?? []).map((task) => `${task.courseId}:${task.id}`));
+    return [
+      ...existing,
+      ...schoolTasks
+        .filter((task) => !carried.has(`${task.courseId}:${task.id}`))
+        .flatMap((task) =>
+          todayTodosFromHomeTasks([task]).map((todo) => ({
+            ...todo,
+            id: todayAgentTaskKey(task),
+            href: task.href,
+            source: 'school' as const,
+          })),
+        ),
+    ];
   }, [sources, rows, schoolTasks]);
   const agentTasks = useMemo(() => [
     ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
@@ -308,7 +318,7 @@ export default function HomePage() {
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <TronClassTimetable connectWhenDisconnected={false} /> : null}
+            ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework

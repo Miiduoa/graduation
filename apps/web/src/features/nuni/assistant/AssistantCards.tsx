@@ -565,7 +565,6 @@ export function AssistantCardStack({
   onCancel,
   onReconcile,
   allowBatchConfirmation = true,
-  compact = false,
 }: {
   cards: V2Card[];
   states: V2ActionStates;
@@ -576,7 +575,6 @@ export function AssistantCardStack({
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
   allowBatchConfirmation?: boolean;
-  compact?: boolean;
 }) {
   if (!cards.length) return null;
   const open = cards.filter((c) => supportedCard(c) && canConfirmAction(states[c.mutationId]));

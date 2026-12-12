@@ -3,6 +3,7 @@ import { courseHrefFromData, courseWorkHrefFromData, parseCourseWorkHash } from 
 import type { HomeTask } from './homeOverview';
 import { sanitizeInternalPath } from './navigation';
 import { parseSchoolCourseDestination } from './schoolCourseRoutes';
+import { parseTronClassWorkLanding } from './tronClassWorkLanding';
 
 export const TODAY_WORK_TITLE = '今天要交';
 export const TODAY_WORK_UNSIGNED =
@@ -64,6 +65,12 @@ export function courseTaskHref(task: HomeTask): string {
   if (!safe) return fallback;
   try {
     const url = new URL(safe, 'https://campus.local');
+    if (url.pathname === '/tronclass') {
+      const target = parseTronClassWorkLanding(url.searchParams);
+      return target && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment' &&
+        String(target.courseId) === task.courseId && String(target.homeworkId) === task.id
+        ? safe : '/tronclass?campus=pu';
+    }
     const schoolCourse = /^\/classroom\/school\/([^/]+)$/.exec(url.pathname);
     if (schoolCourse && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment') {
       const params: Record<string, string | string[]> = {};

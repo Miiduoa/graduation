@@ -5,7 +5,6 @@ import {
   courseworkStudyTarget,
   assistantCourseworkSourcePath,
   parseAssistantCourseworkTargets,
-  assistantCourseworkSourcePath,
 } from './assistantCoursework';
 
 const now = new Date('2026-11-11T16:30:00Z');

@@ -162,11 +162,12 @@ function TodoFocus({
       ? formatUpcomingDueLine(item)
       : formatTodoDueLine(item, now);
   const detail = assignmentHref(item);
+  const planningHref = item.planningHref && item.planningHref !== detail ? item.planningHref : null;
   // A quiz opens its own form. Never generate an assignment submit anchor for it,
   // or promise a late submission when the course hasn't confirmed that option.
   const quiz = item.kind === 'quiz';
   const reviewOnly = focus.overdue && !!item.kind && item.acceptsLate !== true;
-  const action = quiz || reviewOnly ? detail : assignmentSubmitHref(item);
+  const action = planningHref ?? (quiz || reviewOnly ? detail : assignmentSubmitHref(item));
   const singleLink = !!item.kind && detail === action;
   const label = quiz
     ? '查看測驗'

@@ -8,7 +8,6 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { TronClassCourseworkOptions, TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
-import { useTronClassCoursework, type TronClassCourseworkOptions, type TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { FirebaseError } from 'firebase/app';
@@ -77,16 +76,13 @@ vi.mock('@/components/AppHeader', () => ({
 }));
 vi.mock('@/components/SiteFooter', () => ({ SiteFooter: () => null }));
 vi.mock('@/features/nuni/TodayAgent', () => ({ TodayAgent: vi.fn(() => null) }));
-vi.mock('@/lib/useTodayCoursework', () => ({ useTodayCoursework: () => state.coursework }));
+vi.mock('@/lib/useTodayCoursework', () => ({
+  useTodayCoursework: vi.fn((options: TronClassCourseworkOptions) =>
+    options.session && options.schoolId === 'pu' && !options.paused ? state.coursework
+      : { view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false }, load: state.coursework.load }),
+}));
 vi.mock('@/components/today/TodaySchoolCoursework', () => ({
   TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
-}));
-vi.mock('@/lib/useTronClassCoursework', () => ({
-  useTronClassCoursework: vi.fn((options: TronClassCourseworkOptions) => ({
-    view: options.session && options.schoolId === 'pu' && !options.paused ? state.coursework.view
-      : { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false },
-    load: state.coursework.load,
-  })),
 }));
 vi.mock('@/lib/usePersonalTodayRecords', () => ({
   usePersonalTodayRecords: () => state.timetable,
@@ -287,7 +283,7 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(screen.getAllByText('校方期末報告')).toHaveLength(1);
   expect(screen.queryByRole('region', { name: '靜宜玩課雲待辦' })).toBeNull();
   expect(await screen.findByRole('region', { name: '測試校方作業來源' })).toBeTruthy();
-  const courseworkProps = vi.mocked(useTronClassCoursework).mock.calls.at(-1)![0];
+  const courseworkProps = vi.mocked(useTodayCoursework).mock.calls.at(-1)![0];
   expect(courseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
   expect(courseworkProps.schoolId).toBe('pu');
   expect(courseworkProps.onSessionInvalidated).toBeTypeOf('function');

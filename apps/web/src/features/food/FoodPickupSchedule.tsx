@@ -17,10 +17,12 @@ type Props = {
   now: number;
   disabled: boolean;
   onSelect(value: string): void;
+  initiallyExpanded?: boolean;
+  onBack?(): void;
 };
 
 export function FoodPickupSchedule(props: Props) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(props.initiallyExpanded ?? false);
   const regionId = useId();
   return (
     <div className={styles.panel}>
@@ -28,7 +30,10 @@ export function FoodPickupSchedule(props: Props) {
         disabled={props.disabled}
         aria-expanded={expanded}
         aria-controls={regionId}
-        onClick={() => setExpanded((value) => !value)}
+        onClick={() => {
+          if (expanded && props.onBack) props.onBack();
+          else setExpanded((value) => !value);
+        }}
       >
         {expanded ? '收起取餐空檔' : '依課表找取餐時間'}
       </Button>

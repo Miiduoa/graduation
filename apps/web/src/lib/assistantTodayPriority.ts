@@ -8,7 +8,10 @@ import type { LocalAssistantResult } from './assistantLocalActions';
 import type { AssistantSchoolCoursework, AssistantSchoolTask } from './assistantSchoolCoursework';
 
 const taskKey = (task: NuniStudyTask) => JSON.stringify([task.courseId, task.kind, task.id]);
-const schoolTaskKey = (task: AssistantSchoolTask) => JSON.stringify(['tronclass', task.source.workspaceId, task.source.taskId]);
+const schoolTaskKey = (task: AssistantSchoolTask) =>
+  'workspaceId' in task.source
+    ? JSON.stringify(['tronclass', task.source.workspaceId, task.source.taskId])
+    : JSON.stringify(['tronclass', task.source.courseId, task.source.homeworkId]);
 
 type SourceStatus = 'partial' | 'missing' | 'ready';
 
@@ -40,7 +43,7 @@ export function assistantTodayPriority({
     const dueAt = task.dueAt && validClassDate(task.dueAt.slice(0, 10)) ? parseTaipeiInstant(task.dueAt) : null;
     if (dueAt === null) { undated = true; continue; }
     todos.push({ id: schoolTaskKey(task), title: task.source.title, courseName: task.source.courseTitle,
-      courseId: task.source.workspaceId, dueAt });
+      courseId: 'workspaceId' in task.source ? task.source.workspaceId : String(task.source.courseId), dueAt });
   }
   const priority = pickTodayPriority(classes, todos, now);
   const lines = priority ? [priority.title, priority.reason]

@@ -1,7 +1,7 @@
 import type { TronClassLocalDraft } from '@/features/tronclass/tronClassLocalDraft';
 import { isTronClassDraftHandoffId } from './tronClassWorkLanding';
 
-/** A handoff carries local editing data, never permission or a submission receipt. */
+/** Local editing data only; no upload state, permission or submission receipt. */
 export type TronClassDraftHandoffScope = {
   owner: string;
   context: string;
@@ -16,16 +16,12 @@ const MAX_HANDOFFS = 5;
 const MAX_FILES = 4;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
-type Handoff = {
-  scope: string;
-  createdAt: number;
-  draft: TronClassLocalDraft;
-  timer: number;
-};
+type Handoff = { scope: string; createdAt: number; draft: TronClassLocalDraft; timer: number; sourceKey?: string };
 
-// Kept in this browser document only. Navigating with the App Router retains File
-// handles; a reload or a different tab has no handoff to restore.
+// App Router navigation keeps this document's File handles. A reload or a new
+// tab has a fresh module, so an opaque URL cannot recover private draft data.
 const handoffs = new Map<string, Handoff>();
+const preparationSources = new Map<string, string>();
 
 function scopeKey(scope: TronClassDraftHandoffScope): string | null {
   if (!scope || scope.campus !== 'pu' || typeof scope.owner !== 'string' ||
@@ -40,6 +36,12 @@ function scopeKey(scope: TronClassDraftHandoffScope): string | null {
 
 function copyDraft(draft: TronClassLocalDraft): TronClassLocalDraft {
   return { courseId: draft.courseId, homeworkId: draft.homeworkId, content: draft.content, files: [...draft.files] };
+}
+
+export function sameTronClassLocalDraft(left: TronClassLocalDraft, right: TronClassLocalDraft): boolean {
+  return left.courseId === right.courseId && left.homeworkId === right.homeworkId &&
+    left.content === right.content && left.files.length === right.files.length &&
+    left.files.every((file, index) => file === right.files[index]);
 }
 
 function checkedDraft(scope: TronClassDraftHandoffScope, draft: TronClassLocalDraft): TronClassLocalDraft {
@@ -58,7 +60,13 @@ export function discardTronClassDraftHandoff(id: string): void {
   const entry = handoffs.get(id);
   if (!entry) return;
   if (typeof window !== 'undefined') window.clearTimeout(entry.timer);
+  if (entry.sourceKey && preparationSources.get(entry.sourceKey) === id) preparationSources.delete(entry.sourceKey);
   handoffs.delete(id);
+}
+
+/** Authentication boundaries retire pending transfers even while both pages are unmounted. */
+export function clearTronClassDraftHandoffs(): void {
+  for (const id of handoffs.keys()) discardTronClassDraftHandoff(id);
 }
 
 function prune(now: number): void {
@@ -68,10 +76,10 @@ function prune(now: number): void {
   }
 }
 
-/** Called only by an explicit continue action in the local preparation editor. */
-export function createTronClassDraftHandoff(scope: TronClassDraftHandoffScope, draft: TronClassLocalDraft): string {
+/** Called only by the explicit continue action in the preparation editor. */
+export function createTronClassDraftHandoff(scope: TronClassDraftHandoffScope, draft: TronClassLocalDraft, sourceId?: string): string {
   const key = scopeKey(scope);
-  if (typeof window === 'undefined' || !key)
+  if (typeof window === 'undefined' || !key || (sourceId !== undefined && !/^[A-Za-z0-9_-]{16,80}$/.test(sourceId)))
     throw new Error('目前的學校帳號尚未核對，請重新開啟作業。');
   const copied = checkedDraft(scope, draft);
   const now = Date.now();
@@ -84,11 +92,23 @@ export function createTronClassDraftHandoff(scope: TronClassDraftHandoffScope, d
   if (!isTronClassDraftHandoffId(id) || handoffs.has(id))
     throw new Error('目前無法建立草稿接續，請再試一次。');
   const timer = window.setTimeout(() => discardTronClassDraftHandoff(id), LIFETIME_MS);
-  handoffs.set(id, { scope: key, createdAt: now, draft: copied, timer });
+  const sourceKey = sourceId ? JSON.stringify([key, sourceId]) : undefined;
+  handoffs.set(id, { scope: key, createdAt: now, draft: copied, timer, sourceKey });
+  if (sourceKey) preparationSources.set(sourceKey, id);
   return id;
 }
 
-/** The destination supplies its freshly verified identity; URL values never grant access. */
+/** Back from a conflict remounts the same preparation with the original File handles. */
+export function readTronClassPreparationHandoff(scope: TronClassDraftHandoffScope, sourceId: string): { id: string; draft: TronClassLocalDraft } | null {
+  const key = scopeKey(scope);
+  if (!key || !/^[A-Za-z0-9_-]{16,80}$/.test(sourceId)) return null;
+  const id = preparationSources.get(JSON.stringify([key, sourceId]));
+  if (!id) return null;
+  const draft = readTronClassDraftHandoff(id, scope);
+  return draft ? { id, draft } : null;
+}
+
+/** The destination supplies its freshly verified identity, never URL identity. */
 export function readTronClassDraftHandoff(id: string, scope: TronClassDraftHandoffScope): TronClassLocalDraft | null {
   prune(Date.now());
   if (!isTronClassDraftHandoffId(id)) return null;
@@ -102,7 +122,7 @@ export function readTronClassDraftHandoff(id: string, scope: TronClassDraftHando
   return copyDraft(entry.draft);
 }
 
-/** Consume only after a fresh prepare has accepted and restored the local draft. */
+/** Consume only after a fresh prepare accepts this exact draft and identity. */
 export function acknowledgeTronClassDraftHandoff(id: string, scope: TronClassDraftHandoffScope): boolean {
   if (!readTronClassDraftHandoff(id, scope)) return false;
   discardTronClassDraftHandoff(id);

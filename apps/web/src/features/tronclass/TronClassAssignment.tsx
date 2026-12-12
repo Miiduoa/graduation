@@ -122,6 +122,7 @@ export function TronClassAssignment({
   continueDraftDisabled = false,
   canRestoreDraft,
   onDraftRestored,
+  anchored = false,
 }: {
   client: AssignmentClient;
   revision: string;
@@ -141,9 +142,11 @@ export function TronClassAssignment({
   /** Explicit local handoff only; this never grants Agent submission authority. */
   onContinueDraft?: (draft: TronClassLocalDraft) => void;
   continueDraftDisabled?: boolean;
+  /** The panel owns the homework anchor only when it replaces the homework list. */
+  anchored?: boolean;
   /** Recheck a handoff after the fresh prepare, before exposing its contents. */
   canRestoreDraft?: (draft: TronClassLocalDraft) => boolean;
-  onDraftRestored?: (draft: TronClassLocalDraft) => void;
+  onDraftRestored?: (draft: TronClassLocalDraft) => boolean | void;
 }) {
   const fieldId = useId();
   const [preparation, setPreparation] = useState<TronClassPreparation | null>(null);

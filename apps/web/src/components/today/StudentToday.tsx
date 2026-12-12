@@ -257,6 +257,7 @@ export function StudentToday(props: Props) {
       now={now}
       onRetry={props.onRetryTodos}
       campusSearch={returnSearch}
+      showAllTasks={showAllTasks}
       showSource={showSource}
     />
   );
@@ -514,6 +515,8 @@ function TodayClassList({
 }) {
   // Free-form school times stay as supplied; they do not establish today's meetings.
   const schoolOnly = !!schoolTimetable && (status !== 'ready' || classes.length === 0);
+  const hasRows =
+    events.length > 0 || (status === 'ready' && classes.some((item) => item.id !== hiddenId));
   return (
     <section
       className={styles.section}
@@ -523,7 +526,9 @@ function TodayClassList({
     >
       <div className={styles.sectionHeading}>
         <h2 id="today-class-title" className={styles.sectionTitle}>
-          {schoolOnly ? '課表' : TODAY_FLOW_CLASS_TITLE}
+          {schoolOnly && !events.length
+            ? '課表'
+            : events.length || calendarHref ? '今天的時間' : TODAY_FLOW_CLASS_TITLE}
         </h2>
         {status === 'ready' && showTimetableLink && (
           <Link className={styles.sectionLink} href={timetableHref}>
@@ -536,6 +541,16 @@ function TodayClassList({
           </Link>
         )}
       </div>
+      {hasRows && (
+        <TodayClassRows
+          classes={status === 'ready' ? classes : []}
+          events={events}
+          hiddenId={hiddenId}
+          now={now}
+          timetableHref={timetableHref}
+          timetableSchoolId={timetableSchoolId}
+        />
+      )}
       {schoolOnly ? schoolTimetable : status === 'loading' ? (
         <SkeletonRows count={2} />
       ) : status === 'error' ? (
@@ -572,12 +587,6 @@ function TodayClassList({
           <button type="button" className={styles.retry} onClick={onRetry}>重新讀取個人課表</button>
         </div>
       )}
-      {schoolOnly && status === 'error' && (
-        <div className={styles.stateRow}>
-          <p role="alert">個人課表暫時無法讀取。</p>
-          <button type="button" className={styles.retry} onClick={onRetry}>重新讀取個人課表</button>
-        </div>
-      )}
       {status === 'ready' && unplacedCount > 0 && (
         <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
       )}
@@ -600,6 +609,7 @@ function TodoList({
   now,
   onRetry,
   campusSearch,
+  showAllTasks,
   showSource,
 }: {
   todos: TodayWorkItem[];
@@ -611,6 +621,7 @@ function TodoList({
   now: Date;
   onRetry: () => void;
   campusSearch: string;
+  showAllTasks: boolean;
   showSource: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -647,7 +658,7 @@ function TodoList({
     <section className={styles.section} aria-labelledby="today-todo-title" data-testid="today-work">
       <div className={styles.sectionHeading}>
         <h2 id="today-todo-title" className={styles.sectionTitle}>
-          {TODAY_FLOW_WORK_TITLE}
+          {showAllTasks ? '待處理' : TODAY_FLOW_WORK_TITLE}
         </h2>
         {showAllTasks ? (
           <Link
@@ -751,9 +762,11 @@ function WorkRow({
     !overdue && item.dueAt !== null && !isSameTaipeiDay(item.dueAt, now.getTime())
       ? formatUpcomingDueLine(item)
       : formatTodoDueLine(item, now);
+  const workHref = assignmentHref(item);
+  const planningHref = item.planningHref && item.planningHref !== workHref ? item.planningHref : null;
   const row = (
     <Link
-      href={assignmentHref(item)}
+      href={workHref}
       className={`${styles.row} ${overdue ? styles.overdue : soon ? styles.dueSoon : ''}`}
       transitionTypes={forward}
     >
@@ -801,6 +814,11 @@ function WorkRow({
       style={firstAppearance ? ({ '--i': index } as CSSProperties) : undefined}
     >
       {row}
+      {planningHref ? (
+        <Link className={styles.srOnly} href={planningHref} aria-label="開啟玩課雲作業頁">
+          開啟玩課雲作業頁
+        </Link>
+      ) : null}
     </li>
   );
 }

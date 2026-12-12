@@ -4,6 +4,7 @@ import { NextRequest, type NextResponse } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createCampusAccountLoginRoutes, CAMPUS_ACCOUNT_PAGE, CAMPUS_LOGIN_COOKIE } from './campusAccountLogin';
 import { COURSEWORK_SESSION_COOKIE, openCookie, readSession, sealCookie, SESSION_COOKIE, sessionContext, type PlatformSession } from './server';
+import { POLICY_VERSION } from '../legal';
 import { LoginRateLimitError, LoginRateStoreError } from '../server/loginRateLimit';
 import type { TronClassCampusSignInResult } from '../server/tronClassCampusSignIn';
 

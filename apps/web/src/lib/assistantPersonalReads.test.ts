@@ -7,7 +7,6 @@ import { readPersonalTimetableOnDevice } from './timetable/store';
 import { classMeetingKey } from '@campus/shared/src/timetable/classExceptions';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
-import { readAssistantSchoolCoursework } from './assistantSchoolCoursework';
 import { assistantCourseworkSourcePath } from './assistantCoursework';
 
 vi.mock('@/features/nuni/Session', () => ({ browserRequest: vi.fn() }));
@@ -282,7 +281,7 @@ describe('authenticated coursework reads', () => {
     expect(result?.content).toContain('校方期末報告');
     expect(result?.content).toContain('共 2 項');
     expect(result?.sourceCoursework).toBeUndefined();
-    expect(result?.courseworkTargets?.map(task => task.workspaceId)).toEqual([workspaceId]);
+    expect(result?.courseworkTargets?.flatMap(task => 'workspaceId' in task ? [task.workspaceId] : [])).toEqual([workspaceId]);
     expect(result?.courseworkSources?.map(assistantCourseworkSourcePath)).toEqual([
       '/classroom/school/12?campus=pu&homework=51',
       `/classroom/course/${workspaceId}#assignment-${assignment(1).id}`,

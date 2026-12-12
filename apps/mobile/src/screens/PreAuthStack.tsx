@@ -158,6 +158,9 @@ export function PreAuthStack({
       />
       <Stack.Screen name="PublicTodayHome" component={PublicTodayHomeScreen} options={{ headerShown: false, title: '今天' }} />
       <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
+      <Stack.Screen name="CampusDirectory" options={{ headerShown: false, title: '校園' }}>
+        {(props) => <CampusDirectoryScreen {...props} guest />}
+      </Stack.Screen>
       <Stack.Screen name="DeviceSettings" getComponent={() => require('./DeviceSettingsScreen').DeviceSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="LanguageSettings" getComponent={() => require('./LanguageSettingsScreen').LanguageSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen

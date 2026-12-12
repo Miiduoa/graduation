@@ -493,27 +493,6 @@ export default function StudentTodayScreen() {
               : undefined
           }
         />
-        <AgentNoticedCard
-          placement="today"
-          nav="school"
-          onOpenSettings={() => rootNavigateNested('我的', 'AgentPerceptionSettings')}
-          onAsk={(question) =>
-            safeNavigate(navigation, 'AIChat', { prompt: question }, { fallbackMessage: null })
-          }
-        />
-        <CampusSessionGoogleLink schoolId={schoolId} />
-        <CampusTimetable schoolId={schoolId} />
-        <QuickCampusEntry
-          key={scope}
-          uid={uid}
-          schoolId={schoolId}
-          presentation="workspace"
-          greeting={todayGreeting(now)}
-          navigation={navigation}
-          onOpen={openQuickAction}
-          onOpenAssistantRoute={(route) => safeNavigate(navigation, route)}
-          onExplore={() => safeNavigate(navigation, 'Explore', { workContext: 'student' })}
-        />
         {showHero && reminder?.task && updatedAt ? (
           <FadeIn delay={stagger(0).delay} disabled={!heroFirst}>
             <View style={s.reminder} testID="today-next-up">

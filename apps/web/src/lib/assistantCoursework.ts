@@ -3,25 +3,43 @@ import type { AssistantCourseworkIdentity } from '@campus/shared/src/assistantCo
 import { courseworkWorkloadIdentity, courseworkWorkloadKey } from '@campus/shared/src/courseworkWorkload';
 import { courseWorkHrefFromData } from './courseWorkLanding';
 import { schoolCourseHref } from './schoolCourseRoutes';
+import { buildTronClassWorkHref } from './tronClassWorkLanding';
 
 /** A selection hint, never proof of current course access or permission to write. */
-export type AssistantCourseworkTarget = {
+export type AssistantCourseworkIdentitySource = AssistantCourseworkIdentity & { title: string; courseTitle: string };
+export type AssistantCourseworkTarget = AssistantCourseworkIdentitySource & { dueAt: string };
+
+type CourseworkSource = {
   workspaceId: string;
   taskId: string;
   kind: 'assignment' | 'quiz';
   title: string;
   courseTitle: string;
-  dueAt: string;
 };
-
-type CourseworkSource = Omit<AssistantCourseworkTarget, 'dueAt'>;
 export type AssistantNuniCourseworkSource = CourseworkSource & { source?: 'nuni' };
-export type AssistantSchoolCourseworkSource = CourseworkSource & {
+export type AssistantSchoolDisplaySource = CourseworkSource & {
   source: 'tronclass';
   schoolId: 'pu';
   revision: string;
 };
-export type AssistantCourseworkSource = AssistantNuniCourseworkSource | AssistantSchoolCourseworkSource;
+export type AssistantSchoolIdentitySource = Extract<AssistantCourseworkIdentity, { source: 'tronclass' }> & {
+  title: string;
+  courseTitle: string;
+};
+export type AssistantSchoolCourseworkSource = AssistantSchoolDisplaySource | AssistantSchoolIdentitySource;
+export type AssistantCourseworkSource =
+  | AssistantNuniCourseworkSource
+  | AssistantSchoolCourseworkSource
+  | AssistantCourseworkIdentitySource;
+
+export function assistantCourseworkKey(
+  value: AssistantCourseworkIdentity | AssistantCourseworkSource,
+): string {
+  if (value.source === 'tronclass' && 'workspaceId' in value && !('courseId' in value)) {
+    return JSON.stringify(['tronclass', value.revision, Number(value.workspaceId), 'assignment', Number(value.taskId)]);
+  }
+  return courseworkWorkloadKey(value as AssistantCourseworkIdentity);
+}
 
 export function assistantCourseworkSource(task: NuniStudyTask): AssistantNuniCourseworkSource {
   return { workspaceId: task.courseId, taskId: task.id, title: task.title, courseTitle: task.courseTitle, kind: task.kind };
@@ -32,10 +50,14 @@ export function assistantCourseworkSourcePath(source?: AssistantCourseworkSource
   if (!source || !plainLabel(source.title) || !plainLabel(source.courseTitle) ||
     (source.kind !== 'assignment' && source.kind !== 'quiz')) return null;
   if (source.source === 'tronclass') {
-    if (source.schoolId !== 'pu' || source.kind !== 'assignment' || !/^[a-f0-9]{32}$/.test(source.revision) ||
-      !/^[1-9]\d*$/.test(source.workspaceId) || !/^[1-9]\d*$/.test(source.taskId) ||
-      !Number.isSafeInteger(Number(source.workspaceId)) || !Number.isSafeInteger(Number(source.taskId))) return null;
-    return schoolCourseHref(Number(source.workspaceId), { homeworkId: Number(source.taskId) });
+    if ('schoolId' in source && 'workspaceId' in source) {
+      if (source.schoolId !== 'pu' || source.kind !== 'assignment' || !/^[a-f0-9]{32}$/.test(source.revision) ||
+        !/^[1-9]\d*$/.test(source.workspaceId) || !/^[1-9]\d*$/.test(source.taskId) ||
+        !Number.isSafeInteger(Number(source.workspaceId)) || !Number.isSafeInteger(Number(source.taskId))) return null;
+      return schoolCourseHref(Number(source.workspaceId), { homeworkId: Number(source.taskId) });
+    }
+    if (!('courseId' in source)) return null;
+    return source.kind === 'assignment' ? buildTronClassWorkHref(source) : null;
   }
   if (source.source !== undefined && source.source !== 'nuni') return null;
   const path = courseWorkHrefFromData({
@@ -59,16 +81,7 @@ export function parseAssistantCourseworkTargets(value: unknown): AssistantCourse
   for (const raw of value) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
     const row = raw as Record<string, unknown>;
-    if (
-      (row.source !== undefined && row.source !== 'nuni') ||
-      typeof row.workspaceId !== 'string' ||
-      !identifier.test(row.workspaceId) ||
-      typeof row.taskId !== 'string' ||
-      !identifier.test(row.taskId) ||
-      (row.kind !== 'assignment' && row.kind !== 'quiz') ||
-      !plainLabel(row.title) ||
-      !plainLabel(row.courseTitle) ||
-      typeof row.dueAt !== 'string' ||
+    if (!plainLabel(row.title) || !plainLabel(row.courseTitle) || typeof row.dueAt !== 'string' ||
       row.dueAt.length > 40 ||
       !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(row.dueAt) ||
       !Number.isFinite(Date.parse(row.dueAt))) return [];
