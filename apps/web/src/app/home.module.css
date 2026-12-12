@@ -34,14 +34,20 @@
   outline-offset: 2px;
 }
 .skip {
-  position: absolute;
-  top: -80px;
-  z-index: 100;
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 300;
+  max-width: calc(100% - 24px);
   background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
   padding: 12px;
+  transform: translateY(calc(-100% - 24px - env(safe-area-inset-top, 0px)));
 }
 .skip:focus {
-  top: 8px;
+  transform: translateY(0);
 }
 .main {
   max-width: var(--page-width);
@@ -714,7 +720,7 @@
   margin-top: clamp(40px, 6vw, 72px);
   padding-top: 12px;
   color: var(--soft);
-  font-size: 12px;
+  font-size: var(--font-body-sm-size);
 }
 .footerBrand {
   display: inline-flex;
@@ -733,16 +739,23 @@
 .footer nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 4px 24px;
+  min-width: 0;
+  max-width: 100%;
 }
 .footer a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--control-border);
+  text-underline-offset: 4px;
 }
 .footer a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--text);
+  text-decoration-color: currentColor;
 }
 @media (max-width: 1050px) {
   .columns {
@@ -800,7 +813,7 @@
   }
   .footer {
     flex-wrap: wrap;
-    font-size: 12px;
+    font-size: var(--font-body-sm-size);
     gap: 10px;
   }
   .course {

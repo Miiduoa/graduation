@@ -82,6 +82,7 @@ export default function RootLayout({
         <AppearancePreferences />
         <ServiceWorkerRegistration />
         <PWAInstallObserver />
+        <CookieConsentNotice />
         <AuthProvider>
           <ToastProvider position="top-center">
             <SchoolLmsReadonlyProvider
