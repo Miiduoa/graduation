@@ -209,6 +209,12 @@ textarea::placeholder {
   }
 }
 
+/* A custom accent (set inline with the tinted page tones) also colors page
+   titles. :where() keeps module title colors first. */
+:where(:root[data-accent='custom']) main h1 {
+  color: var(--brand);
+}
+
 img[src='/icons/mark.svg'],
 img[data-nuni-design-icon] {
   filter: var(--nuni-mark-filter);

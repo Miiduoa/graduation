@@ -1248,10 +1248,24 @@ function SettingsContent({
                 />
               </label>
             </div>
-            <div className={styles.preview}>
+            <div className={styles.preview} data-testid="accent-preview">
               <span className={styles.previewLabel}>{t('色彩預覽', 'Color preview')}</span>
-              <strong>nuni</strong>
-              <span className={styles.previewAccent}>你的校園日常</span>
+              <div className={styles.previewApp} aria-hidden="true">
+                <div className={styles.previewRail}>
+                  <strong>nuni</strong>
+                  <span className={styles.previewActive}>今天</span>
+                  <span>課務</span>
+                  <span>校園</span>
+                </div>
+                <div className={styles.previewBody}>
+                  <span className={styles.previewTitle}>今天</span>
+                  <div className={styles.previewCard}>
+                    <span className={styles.previewTag}>10:10</span>
+                    <b>資料結構</b>
+                    <span className={styles.previewAccent}>開啟課程</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>

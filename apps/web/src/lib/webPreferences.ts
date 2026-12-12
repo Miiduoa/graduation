@@ -172,17 +172,54 @@ export function colorContrast(first: string, second: string): number {
 }
 
 /**
+ * Page tones a custom accent tints, as [token, light base, dark base, light
+ * weight, dark weight]. The base is the shared nuni tone; the weight is how far
+ * it moves toward the chosen color, so a pick shows on the page background,
+ * the header and rail, panels, cards and borders, not only on buttons.
+ */
+export const accentTones = [
+  ['bg', '#F5F6F1', '#171F1B', 0.1, 0.12],
+  ['bgSoft', '#EEF1EC', '#1C2821', 0.16, 0.18],
+  ['panel', '#EEF1EC', '#181916', 0.16, 0.14],
+  ['panel2', '#E4E9E3', '#24251F', 0.2, 0.2],
+  ['surface', '#FFFFFF', '#202B24', 0.04, 0.08],
+  ['border', '#DCE3DC', '#34362F', 0.3, 0.32],
+] as const;
+
+/** CSS custom properties a custom accent writes inline, in writing order. */
+export const accentTokens = [
+  ['--brand', 'brand'],
+  ['--brand2', 'brand2'],
+  ['--on-brand', 'onBrand'],
+  ['--accent-soft', 'accentSoft'],
+  ['--bg', 'bg'],
+  ['--bg-soft', 'bgSoft'],
+  ['--panel', 'panel'],
+  ['--panel2', 'panel2'],
+  ['--surface', 'surface'],
+  ['--border', 'border'],
+  ['--muted', 'muted'],
+] as const;
+
+export type AccentPalette = Record<(typeof accentTokens)[number][1], string>;
+
+/**
  * The same calculation as resolveAccentPalette, as a self-contained ES5
  * function for the pre-paint bootstrap script. Expects a normalized `#RRGGBB`.
  * webPreferences.test.ts keeps both versions in step.
  */
 export const accentPaletteSource = `function (color, dark) {
+  var tones = ${JSON.stringify(accentTones)};
   function rgb(hex) { return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]; }
   function hex(channels) {
     return ('#' + channels.map(function (value) {
       var text = Math.max(0, Math.min(255, Math.round(value))).toString(16);
       return text.length < 2 ? '0' + text : text;
     }).join('')).toUpperCase();
+  }
+  function mix(base, toward, weight) {
+    var a = rgb(base), b = rgb(toward);
+    return hex(a.map(function (channel, index) { return channel + (b[index] - channel) * weight; }));
   }
   function luminance(value) {
     var c = rgb(value).map(function (channel) {
@@ -195,32 +232,92 @@ export const accentPaletteSource = `function (color, dark) {
     var a = luminance(first), b = luminance(second);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   }
-  var background = dark ? '#232323' : '#FFFFFF';
+  var palette = {};
+  tones.forEach(function (tone) { palette[tone[0]] = mix(dark ? tone[2] : tone[1], color, dark ? tone[4] : tone[3]); });
+  var backgrounds = [dark ? '#232323' : '#FFFFFF', palette.bg, palette.bgSoft, palette.panel, palette.panel2, palette.surface];
+  var softBase = dark ? '#202B24' : '#FFFFFF';
+  var softWeight = dark ? 0.24 : 0.16;
   var target = dark ? 255 : 0;
   var source = rgb(color);
   var brand = color;
+  function readable(value) {
+    var soft = mix(softBase, value, softWeight);
+    return backgrounds.concat(soft).every(function (background) { return contrast(value, background) >= 4.5; });
+  }
   function toward(step) { return hex(source.map(function (channel) { return channel + ((target - channel) * step) / 100; })); }
-  for (var step = 1; contrast(brand, background) < 4.5 && step <= 100; step++) brand = toward(step);
+  for (var step = 1; !readable(brand) && step <= 100; step++) brand = toward(step);
   var onBrand = contrast(brand, '#0B140E') >= contrast(brand, '#FFFFFF') ? '#0B140E' : '#FFFFFF';
   var secondary = hex(rgb(brand).map(function (channel) { return channel + (255 - channel) * 0.32; }));
-  return { brand: brand, brand2: contrast(secondary, onBrand) >= 4.5 ? secondary : brand, onBrand: onBrand };
+  palette.brand = brand;
+  palette.brand2 = contrast(secondary, onBrand) >= 4.5 ? secondary : brand;
+  palette.onBrand = onBrand;
+  palette.accentSoft = mix(softBase, brand, softWeight);
+  var muted = dark ? '#B3B4AA' : '#52615A';
+  var text = dark ? '#F2F0E8' : '#202124';
+  var greyed = muted;
+  function legible(value) { return backgrounds.concat(palette.accentSoft).every(function (background) { return contrast(value, background) >= 4.5; }); }
+  for (var shade = 1; !legible(greyed) && shade <= 100; shade++) greyed = mix(muted, text, shade / 100);
+  palette.muted = greyed;
+  return palette;
 }`;
 
-// An accent is also used for text links. Keep it readable on the page and
-// choose its button foreground independently from the selected color scheme.
-export function resolveAccentPalette(color: string, dark: boolean) {
-  const background = dark ? '#232323' : '#FFFFFF';
-  const source = hexToRgb(color);
-  let brand = normalizeHexColor(color);
-  for (let step = 1; colorContrast(brand, background) < 4.5 && step <= 100; step++) {
+function mixToward(base: string, toward: string, weight: number): string {
+  const a = hexToRgb(base);
+  const b = hexToRgb(toward);
+  const mix = (from: number, to: number) => from + (to - from) * weight;
+  return `#${toHex(mix(a.r, b.r))}${toHex(mix(a.g, b.g))}${toHex(mix(a.b, b.b))}`.toUpperCase();
+}
+
+// An accent is also used for text links and titles. Keep it readable on every
+// tinted surface and choose its button foreground independently from the
+// selected color scheme.
+export function resolveAccentPalette(color: string, dark: boolean): AccentPalette {
+  const source = normalizeHexColor(color);
+  const tones = Object.fromEntries(
+    accentTones.map(([name, light, darkBase, lightWeight, darkWeight]) => [
+      name,
+      mixToward(dark ? darkBase : light, source, dark ? darkWeight : lightWeight),
+    ]),
+  ) as Record<(typeof accentTones)[number][0], string>;
+  const backgrounds = [
+    dark ? '#232323' : '#FFFFFF',
+    tones.bg,
+    tones.bgSoft,
+    tones.panel,
+    tones.panel2,
+    tones.surface,
+  ];
+  const softBase = dark ? '#202B24' : '#FFFFFF';
+  const softWeight = dark ? 0.24 : 0.16;
+  const readable = (value: string) =>
+    [...backgrounds, mixToward(softBase, value, softWeight)].every(
+      (background) => colorContrast(value, background) >= 4.5,
+    );
+  const rgb = hexToRgb(source);
+  let brand = source;
+  for (let step = 1; !readable(brand) && step <= 100; step++) {
     const mix = (channel: number) => channel + (((dark ? 255 : 0) - channel) * step) / 100;
-    brand = `#${toHex(mix(source.r))}${toHex(mix(source.g))}${toHex(mix(source.b))}`.toUpperCase();
+    brand = `#${toHex(mix(rgb.r))}${toHex(mix(rgb.g))}${toHex(mix(rgb.b))}`.toUpperCase();
   }
   const onBrand =
     colorContrast(brand, '#0B140E') >= colorContrast(brand, '#FFFFFF') ? '#0B140E' : '#FFFFFF';
   const secondary = deriveSecondaryThemeColor(brand);
-  const brand2 = colorContrast(secondary, onBrand) >= 4.5 ? secondary : brand;
-  return { brand, brand2, onBrand };
+  const accentSoft = mixToward(softBase, brand, softWeight);
+  // Grey secondary text moves toward the body text until it reads on every tone.
+  const mutedBase = dark ? '#B3B4AA' : '#52615A';
+  const text = dark ? '#F2F0E8' : '#202124';
+  const legible = (value: string) =>
+    [...backgrounds, accentSoft].every((background) => colorContrast(value, background) >= 4.5);
+  let muted = mutedBase;
+  for (let shade = 1; !legible(muted) && shade <= 100; shade++) muted = mixToward(mutedBase, text, shade / 100);
+  return {
+    ...tones,
+    brand,
+    brand2: colorContrast(secondary, onBrand) >= 4.5 ? secondary : brand,
+    onBrand,
+    accentSoft,
+    muted,
+  };
 }
 
 export function resolveStoredWebPreferences(value: unknown): StoredWebPreferences {
@@ -309,12 +406,12 @@ export function applyWebAppearancePreferences(
   root.setAttribute('data-reduced-motion', appearance.animations ? 'false' : 'true');
   if (themeColor === defaultThemeColor) {
     // Let the shared light/dark stylesheet own the nuni palette.
-    for (const token of ['--brand', '--brand2', '--on-brand']) root.style.removeProperty(token);
+    for (const [token] of accentTokens) root.style.removeProperty(token);
+    root.removeAttribute('data-accent');
   } else {
     const palette = resolveAccentPalette(themeColor, dark);
-    root.style.setProperty('--brand', palette.brand);
-    root.style.setProperty('--brand2', palette.brand2);
-    root.style.setProperty('--on-brand', palette.onBrand);
+    for (const [token, key] of accentTokens) root.style.setProperty(token, palette[key]);
+    root.setAttribute('data-accent', 'custom');
   }
   root.style.setProperty('--font-body-size', fontScale.body);
   root.style.setProperty('--font-body-sm-size', fontScale.bodySm);
