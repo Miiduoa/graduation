@@ -650,3 +650,110 @@ it('looks up the same campus places from translated follow-up buttons', async ()
   expect(cards(english).length).toBeGreaterThan(0);
   expect(cards(english).map((place) => place.id)).toEqual(cards(chinese).map((place) => place.id));
 });
+
+it('answers a question that only names a campus shop with its place and hours', async () => {
+  const ctx = context();
+  const family = await answerGuideQuestion('全家有開嗎', ctx);
+  expect(texts(family)).toBe('全家便利商店在至善樓 1F，沒有公告營業時間，去之前先確認。');
+  expect(cards(family).map((card) => card.title)).toEqual(['全家便利商店']);
+  expect(cards(family)[0].link).toEqual({ label: '看店家資訊', href: '/cafeteria/family?schoolId=pu&campus=pu' });
+  // The question and the answer share one read of the catalogue.
+  expect(ctx.loaders.cafeterias).toHaveBeenCalledTimes(1);
+
+  const hill = await answerGuideQuestion('早安山丘幾點開', context());
+  expect(texts(hill)).toBe('早安山丘在宜園 B1，公告營業時間 06:00–13:30，現在在營業時段內。');
+  expect(cards(hill)[0].tags).toEqual(['營業時段內']);
+
+  // A question another topic answers does not read the shop list to look for names.
+  const device = context();
+  await answerGuideQuestion('今天有什麼課', device);
+  await answerGuideQuestion('教室在哪裡？', device);
+  await answerGuideQuestion('Borrow a book; where are the classrooms?', device);
+  expect(device.loaders.cafeterias).not.toHaveBeenCalled();
+});
+
+it('does not read a shop name as a request for what the name says', async () => {
+  // "咖啡" and "早午餐" are part of the names, not an order for coffee or brunch.
+  const louisa = await answerGuideQuestion('路易莎咖啡幾點開', context());
+  expect(cards(louisa).map((card) => card.title)).toEqual(['路易莎咖啡']);
+  const brunch = await answerGuideQuestion('好好日子早午餐有開嗎', context());
+  expect(cards(brunch).map((card) => card.title)).toEqual(['好好日子早午餐']);
+  expect(texts(brunch)).not.toContain('早午餐時段');
+  // Names are read without spaces and in any letter case.
+  const yami = await answerGuideQuestion('yami 有開嗎', context({}, {
+    cafeterias: vi.fn(async () => ({ cafeterias: [{ id: 'yami', name: 'YAMI快餐', location: '至善樓 1F' }], menus: [] })),
+  }));
+  expect(cards(yami).map((card) => card.title)).toEqual(['YAMI快餐']);
+});
+
+it('answers a named shop for another day or meal without claiming it is open now', async () => {
+  const tomorrow = await answerGuideQuestion('早安山丘明天有開嗎', context());
+  expect(texts(tomorrow)).toBe('早安山丘在宜園 B1，公告營業時間 06:00–13:30。');
+  expect(cards(tomorrow)[0].tags).toEqual([]);
+  const dinner = await answerGuideQuestion('早安山丘晚餐有開嗎', context());
+  expect(texts(dinner)).toContain('不含晚餐時段');
+  const breakfast = await answerGuideQuestion('早安山丘早餐有開嗎', context());
+  expect(texts(breakfast)).toBe('早安山丘在宜園 B1，公告營業時間 06:00–13:30，早餐時段有開。');
+  // Hours carry no weekdays: for another day the answer only says what the published hours cover.
+  const sunday = await answerGuideQuestion('早安山丘週日早餐有開嗎', context());
+  expect(texts(sunday)).toBe('早安山丘在宜園 B1，公告營業時間 06:00–13:30，涵蓋早餐時段。');
+  expect(cards(sunday)[0].tags).toEqual([]);
+});
+
+it('answers where a shop is from the shop list instead of a map that has no shops', async () => {
+  const answer = await answerGuideQuestion('全家在哪', context());
+  expect(texts(answer)).toContain('全家便利商店在至善樓 1F');
+  expect(texts(answer)).not.toContain('地圖資料裡沒有');
+});
+
+it('falls back as before when the shop list cannot be read', async () => {
+  const answer = await answerGuideQuestion('全家有開嗎', context({}, {
+    cafeterias: vi.fn(async () => { throw new Error('offline'); }),
+  }));
+  expect(texts(answer)).toContain('這題我還答不了');
+});
+
+it('names the cheapest priced item and says which shops publish no menu', async () => {
+  expect(detectGuideTopics('最便宜的是什麼', 'pu')).toEqual(['dining']);
+  expect(detectGuideTopics('哪個最便宜？', 'pu')).toEqual(['dining']);
+  // Cheapness alone is not about food.
+  expect(detectGuideTopics('最便宜怎麼去台中', 'pu')).toEqual(['bus']);
+
+  const answer = await answerGuideQuestion('最便宜的是什麼', context());
+  // "加蛋" is an add-on, not something to order by itself.
+  expect(texts(answer)).toBe('校內菜單上最便宜的是好好日子早午餐的奶茶，$25。另外 3 家沒有公開菜單，沒有算進來。');
+  expect(cards(answer).map((card) => card.title)).toEqual(['好好日子早午餐']);
+  expect(cards(answer)[0].lines?.slice(0, 3)).toEqual(['奶茶　$25', '火腿蛋餅　$40', '鐵板麵套餐　$100']);
+
+  const food = await answerGuideQuestion('最便宜的吃的是什麼', context());
+  expect(texts(food)).toContain('好好日子早午餐的火腿蛋餅，$40');
+
+  const shop = await answerGuideQuestion('好好日子最便宜的是什麼', context());
+  expect(texts(shop)).toContain('最便宜的是奶茶，$25');
+
+  const unpriced = await answerGuideQuestion('最便宜的是什麼', context({}, {
+    cafeterias: vi.fn(async () => ({ cafeterias: shops, menus: [{ name: '鐵板麵套餐', cafeteriaId: 'brunch' }] })),
+  }));
+  expect(texts(unpriced)).toContain('菜單都沒有標價格');
+});
+
+it('sends a lost student card to the school instead of asking to sign in', async () => {
+  expect(detectGuideTopics('學生證不見了怎麼辦', 'pu')).toEqual(['school']);
+  expect(detectGuideTopics('補辦學生證要去哪', 'pu')).toEqual(['school']);
+  // The digital card itself is still behind sign-in.
+  expect(detectGuideTopics('我的學生證', 'pu')).toEqual(['private']);
+
+  const answer = await answerGuideQuestion('學生證不見了怎麼辦', context());
+  expect(kinds(answer)).not.toContain('signin');
+  expect(texts(answer)).toContain('申請補發');
+  expect(links(answer).map((item) => item.label)).toEqual(
+    expect.arrayContaining(['學校官網', expect.stringMatching(/^撥打 /)]),
+  );
+});
+
+it('treats course selection as a school date', async () => {
+  expect(detectGuideTopics('選課什麼時候', 'pu')).toEqual(['announcements']);
+  const answer = await answerGuideQuestion('選課什麼時候', context());
+  expect(texts(answer)).toContain('選課、考試週');
+  expect(links(answer).map((item) => item.label)).toContain('學校官網');
+});
