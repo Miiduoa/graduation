@@ -1,199 +1,374 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
+import Link from 'next/link';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { RichTextEditor } from '@/components/RichTextEditor';
+import { Button } from '@/components/ui/Button';
+import { Input, Select, Textarea } from '@/components/ui/Input';
+import { StateCard, type StateCardRow } from '@/components/ui/StateCard';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import styles from './notify.module.css';
+
+type Mode = 'notification' | 'announcement';
+type Scope = 'course' | 'group' | 'role';
+/**
+ * editing → confirm (我已核對內容) → submitting → done (server receipt) | failed (definite
+ * refusal, form kept) | unknown (no reply; never resent automatically).
+ */
+type Step = 'edit' | 'confirm' | 'submitting' | 'done' | 'failed' | 'unknown';
+
+const LOGS_HREF = '/lms-admin/push-logs';
+const HOME_HREF = '/lms-admin';
+const SCOPE_LABEL: Record<Scope, string> = {
+  course: '全課程',
+  group: '指定小組',
+  role: '指定角色',
+};
+const KEEP_DRAFT = '資料未確認儲存，已保留本次填寫內容。';
 
 export default function AdminNotifyPage() {
-  const [mode, setMode] = useState<'notification' | 'announcement'>('notification');
+  const [mode, setMode] = useState<Mode>('notification');
   const [courseId, setCourseId] = useState('');
   const [title, setTitle] = useState('');
   const [bodyText, setBodyText] = useState('');
   const [bodyHtml, setBodyHtml] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
-  const [scope, setScope] = useState<'course' | 'group' | 'role'>('course');
+  const [scope, setScope] = useState<Scope>('course');
   const [scopeTargetId, setScopeTargetId] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step>('edit');
+  const [checked, setChecked] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ count: number | null; scheduled: string | null } | null>(
+    null,
+  );
+  const [failure, setFailure] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setMsg(null);
-    setError(null);
-    const cid = courseId.trim();
-    const ttl = title.trim();
-    if (!cid || !ttl) {
-      setError('請輸入課程 UUID 與標題');
+  const notice = mode === 'notification';
+  const noun = notice ? '課程通知' : '課程公告';
+  const body = notice ? bodyText.trim() : stripHtml(bodyHtml);
+  const scheduledLabel = scheduledAt ? formatLocal(scheduledAt) : '—';
+
+  const summary: StateCardRow[] = [
+    { label: '課程', value: courseId.trim() },
+    { label: '標題', value: title.trim() },
+    { label: notice ? '內文' : '公告內容', value: body || '—' },
+    ...(notice
+      ? []
+      : [
+          { label: '排程發布', value: scheduledLabel },
+          {
+            label: '對象範圍',
+            value:
+              scope === 'group' && scopeTargetId.trim()
+                ? `${SCOPE_LABEL.group} · ${scopeTargetId.trim()}`
+                : SCOPE_LABEL[scope],
+          },
+        ]),
+  ];
+
+  function switchMode(next: Mode) {
+    if (step !== 'edit') return;
+    setMode(next);
+    setFieldError(null);
+  }
+
+  function review(event: FormEvent) {
+    event.preventDefault();
+    if (!courseId.trim() || !title.trim()) {
+      setFieldError('請輸入課程與標題');
       return;
     }
+    if (!notice && scope === 'role') return;
+    if (!notice && scope === 'group' && !scopeTargetId.trim()) {
+      setFieldError('請輸入指定小組');
+      return;
+    }
+    setFieldError(null);
+    setChecked(false);
+    setStep('confirm');
+  }
 
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-
-    if (mode === 'notification') {
-      const { data, error: rpcErr } = await supabase.rpc('notify_course_members', {
-        p_course_id: cid,
-        p_title: ttl,
-        p_body: bodyText.trim() || stripHtml(bodyHtml),
-      });
-      setBusy(false);
-      if (rpcErr) {
-        setError(rpcErr.message);
+  async function send() {
+    if (inFlight.current || !checked) return;
+    inFlight.current = true;
+    setStep('submitting');
+    setFailure(null);
+    try {
+      const supabase = getBrowserSupabase();
+      if (notice) {
+        const { data, error } = await supabase.rpc('notify_course_members', {
+          p_course_id: courseId.trim(),
+          p_title: title.trim(),
+          p_body: body,
+        });
+        if (error) {
+          setFailure(error.message);
+          setStep('failed');
+          return;
+        }
+        setReceipt({ count: typeof data === 'number' ? data : null, scheduled: null });
+        setStep('done');
         return;
       }
-      setMsg(`已寫入 notifications：${typeof data === 'number' ? `${data} 筆` : 'OK'}`);
-      return;
+      // RLS announcements_insert still checks the capability.
+      const payload: Record<string, unknown> = {
+        course_id: courseId.trim(),
+        title: title.trim(),
+        body,
+        body_html: bodyHtml,
+        visibility_scope: scope,
+      };
+      if (scope === 'group' && scopeTargetId.trim()) {
+        payload.visibility_target_id = scopeTargetId.trim();
+      }
+      if (scheduledAt) payload.scheduled_at = new Date(scheduledAt).toISOString();
+      const { error } = await supabase.from('announcements').insert({
+        ...payload,
+        author_id: (await supabase.auth.getUser()).data.user?.id,
+      });
+      if (error) {
+        setFailure(error.message);
+        setStep('failed');
+        return;
+      }
+      setReceipt({ count: null, scheduled: scheduledAt || null });
+      setStep('done');
+    } catch {
+      // No reply from the server: the write may or may not have landed. Never resend on our own.
+      setStep('unknown');
+    } finally {
+      inFlight.current = false;
     }
+  }
 
-    // announcement 模式：直接 INSERT（RLS announcements_insert 仍會檢查 capability）
-    const payload: Record<string, unknown> = {
-      course_id: cid,
-      title: ttl,
-      body: bodyText.trim() || stripHtml(bodyHtml),
-      body_html: bodyHtml,
-      visibility_scope: scope,
-    };
-    if (scope === 'group' && scopeTargetId.trim()) {
-      payload.visibility_target_id = scopeTargetId.trim();
-    }
-    if (scheduledAt) {
-      payload.scheduled_at = new Date(scheduledAt).toISOString();
-    }
-    const { error: insErr } = await supabase.from('announcements').insert({
-      ...payload,
-      author_id: (await supabase.auth.getUser()).data.user?.id,
-    });
-    setBusy(false);
-    if (insErr) {
-      setError(insErr.message);
-      return;
-    }
-    setMsg(scheduledAt ? '公告已排程' : '公告已發布');
+  function backToEdit() {
+    setChecked(false);
+    setStep('edit');
+  }
+
+  function startOver() {
+    setTitle('');
+    setBodyText('');
+    setBodyHtml('');
+    setScheduledAt('');
+    setReceipt(null);
+    setFailure(null);
+    setChecked(false);
+    setStep('edit');
   }
 
   return (
     <RequireAdmin>
-      <h2>發送站內通知 / 公告</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>站內通知僅支援純文字，公告可設定發布時間與對象。</p>
+      <h2>{notice ? '發送課程通知' : '發布課程公告'}</h2>
 
-      <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
-        {(['notification', 'announcement'] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              border: '1px solid var(--border-strong)',
-              background: mode === m ? 'var(--brand)' : 'var(--surface)',
-              color: mode === m ? 'var(--on-brand)' : 'var(--text)',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}>
-            {m === 'notification' ? '站內通知' : '公告（含富文本＋排程）'}
-          </button>
-        ))}
-      </div>
+      {step === 'edit' ? (
+        <div className={styles.modes} role="group" aria-label="發送類型">
+          {(['notification', 'announcement'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={styles.mode}
+              aria-pressed={mode === value}
+              onClick={() => switchMode(value)}
+            >
+              {value === 'notification' ? '課程通知' : '課程公告'}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-      <form onSubmit={submit} style={formStyle}>
-        <label style={fieldStyle}>
-          <span>課程 UUID</span>
-          <input style={inputStyle} value={courseId} onChange={(ev) => setCourseId(ev.target.value)} />
-        </label>
-        <label style={fieldStyle}>
-          <span>標題</span>
-          <input style={inputStyle} value={title} onChange={(ev) => setTitle(ev.target.value)} />
-        </label>
+      {step === 'failed' ? (
+        <StateCard
+          kind="error"
+          title={`${notice ? '發送課程通知' : '發布課程公告'}未完成`}
+          message={failure || '這次變更未完成，請核對內容與目前狀態。'}
+          rows={[...summary, { label: '處理狀態', value: KEEP_DRAFT }]}
+          primaryAction={{ label: '返回修改', onClick: backToEdit }}
+          secondaryAction={{ label: '查詢目前狀態', href: LOGS_HREF }}
+        />
+      ) : null}
 
-        {mode === 'announcement' ? (
-          <>
-            <div style={fieldStyle}>
-              <span>內文（富文本）</span>
-              <RichTextEditor value={bodyHtml} onChange={setBodyHtml} placeholder="輸入公告內容…" />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <label style={fieldStyle}>
-                <span>排程發布（選填）</span>
-                <input
-                  type="datetime-local"
-                  style={inputStyle}
-                  value={scheduledAt}
-                  onChange={(ev) => setScheduledAt(ev.target.value)}
-                />
-              </label>
-              <label style={fieldStyle}>
-                <span>對象範圍</span>
-                <select style={inputStyle} value={scope} onChange={(ev) => setScope(ev.target.value as 'course' | 'group' | 'role')}>
-                  <option value="course">全課程</option>
-                  <option value="group">指定 group</option>
-                  <option value="role">指定角色（後續擴充）</option>
-                </select>
-              </label>
-            </div>
-            {scope === 'group' ? (
-              <label style={fieldStyle}>
-                <span>group UUID</span>
-                <input style={inputStyle} value={scopeTargetId} onChange={(ev) => setScopeTargetId(ev.target.value)} />
-              </label>
-            ) : null}
-          </>
+      {step === 'unknown' ? (
+        <StateCard
+          kind="unknown"
+          title={`${noun}結果待確認`}
+          rows={[...summary, { label: '處理狀態', value: '結果尚未確認' }]}
+          primaryAction={{ label: '查詢目前狀態', href: LOGS_HREF }}
+          secondaryAction={{ label: '返回工作台', href: HOME_HREF }}
+        />
+      ) : null}
+
+      {step === 'done' && receipt ? (
+        receipt.scheduled ? (
+          <StateCard
+            kind="done"
+            status="已排程"
+            title="公告已排程"
+            rows={[
+              { label: '課程', value: courseId.trim() },
+              { label: '公告', value: title.trim() },
+              { label: '發布時間', value: formatLocal(receipt.scheduled) },
+              { label: '對象', value: summary.at(-1)?.value },
+            ]}
+            primaryAction={{ label: '返回教學管理', href: HOME_HREF }}
+            secondaryAction={{ label: '查看推播紀錄', href: LOGS_HREF }}
+          />
         ) : (
-          <label style={fieldStyle}>
-            <span>內文</span>
-            <textarea
-              style={{ ...inputStyle, minHeight: 120 }}
-              value={bodyText}
-              onChange={(ev) => setBodyText(ev.target.value)}
-            />
-          </label>
-        )}
+          <StateCard
+            kind="done"
+            title={notice ? '通知已建立' : '課程公告已建立'}
+            rows={[
+              ...summary,
+              ...(receipt.count !== null
+                ? [{ label: '通知人數', value: `${receipt.count} 人` }]
+                : []),
+              { label: '處理狀態', value: notice ? '通知已建立' : '課程公告已建立' },
+            ]}
+            primaryAction={{ label: '查看紀錄', href: LOGS_HREF }}
+            secondaryAction={{ label: '再寫一則', onClick: startOver }}
+          />
+        )
+      ) : null}
 
-        {error ? <p style={{ color: 'var(--danger)', margin: 0 }}>{error}</p> : null}
-        {msg ? <p style={{ color: 'var(--success)', margin: 0 }}>{msg}</p> : null}
-        <button type="submit" disabled={busy} style={submitBtn}>
-          {busy ? '送出中…' : '送出'}
-        </button>
-      </form>
+      {step === 'confirm' || step === 'submitting' ? (
+        <StateCard
+          kind={step === 'submitting' ? 'pending' : 'confirm'}
+          title={`確認${notice ? '發送課程通知' : '發布課程公告'}`}
+          rows={summary}
+          primaryAction={{
+            label: step === 'submitting' ? '送出中…' : notice ? '發送通知' : '確認發布公告',
+            onClick: () => void send(),
+            disabled: !checked || step === 'submitting',
+          }}
+          secondaryAction={{
+            label: '返回修改',
+            onClick: backToEdit,
+            disabled: step === 'submitting',
+          }}
+        >
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={step === 'submitting'}
+              onChange={(event) => setChecked(event.target.checked)}
+            />
+            我已核對內容
+          </label>
+        </StateCard>
+      ) : null}
+
+      {step === 'edit' || step === 'failed' ? (
+        <form
+          onSubmit={review}
+          className={styles.form}
+          aria-label={noun}
+          hidden={step === 'failed'}
+        >
+          <Input
+            label="課程"
+            required
+            inputSize="lg"
+            value={courseId}
+            onChange={(event) => setCourseId(event.target.value)}
+            autoComplete="off"
+          />
+          <Input
+            label="標題"
+            required
+            inputSize="lg"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+          {notice ? (
+            <Textarea
+              label="內文"
+              value={bodyText}
+              rows={5}
+              onChange={(event) => setBodyText(event.target.value)}
+            />
+          ) : (
+            <>
+              <div className={styles.field}>
+                <span>公告內容</span>
+                <RichTextEditor
+                  value={bodyHtml}
+                  onChange={setBodyHtml}
+                  placeholder="輸入公告內容…"
+                />
+              </div>
+              <div className={styles.pair}>
+                <Input
+                  label="排程發布"
+                  type="datetime-local"
+                  inputSize="lg"
+                  value={scheduledAt}
+                  onChange={(event) => setScheduledAt(event.target.value)}
+                />
+                <Select
+                  label="對象範圍"
+                  inputSize="lg"
+                  value={scope}
+                  onChange={(event) => setScope(event.target.value as Scope)}
+                  options={[
+                    { value: 'course', label: SCOPE_LABEL.course },
+                    { value: 'group', label: SCOPE_LABEL.group },
+                    { value: 'role', label: SCOPE_LABEL.role },
+                  ]}
+                />
+              </div>
+              {scope === 'group' ? (
+                <Input
+                  label="指定小組"
+                  inputSize="lg"
+                  value={scopeTargetId}
+                  onChange={(event) => setScopeTargetId(event.target.value)}
+                />
+              ) : null}
+              {scope === 'role' ? (
+                <StateCard
+                  kind="unavailable"
+                  headingLevel={3}
+                  title="指定角色發布尚未開放"
+                  rows={[{ label: '服務狀態', value: '目前可選全課程或指定小組' }]}
+                  primaryAction={{ label: '改為全課程', onClick: () => setScope('course') }}
+                  secondaryAction={{ label: '返回工作台', href: HOME_HREF }}
+                />
+              ) : null}
+            </>
+          )}
+          {fieldError ? (
+            <p role="alert" className={styles.error}>
+              {fieldError}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            <Link className="btn" href={HOME_HREF}>
+              取消
+            </Link>
+            <Button type="submit" variant="primary" disabled={!notice && scope === 'role'}>
+              確認內容
+            </Button>
+          </div>
+        </form>
+      ) : null}
     </RequireAdmin>
   );
 }
 
 function stripHtml(s: string): string {
-  return s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return s
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-const formStyle: React.CSSProperties = {
-  marginTop: 16,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-  maxWidth: 720,
-  background: 'var(--surface)',
-  padding: 16,
-  borderRadius: 12,
-  border: '1px solid var(--border)',
-};
-const fieldStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-};
-const inputStyle: React.CSSProperties = {
-  padding: 10,
-  borderRadius: 8,
-  border: '1px solid var(--border-strong)',
-  fontSize: 14,
-};
-const submitBtn: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: 10,
-  border: 'none',
-  background: 'var(--text)',
-  color: 'var(--on-brand)',
-  fontWeight: 700,
-  cursor: 'pointer',
-};
+function formatLocal(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

@@ -34,3 +34,6 @@ export type { SkeletonProps } from './Skeleton';
 
 export { Input, Textarea, Select } from './Input';
 export type { InputProps, TextareaProps, SelectProps, SelectOption } from './Input';
+
+export { StateCard } from './StateCard';
+export type { StateCardKind, StateCardAction, StateCardRow } from './StateCard';

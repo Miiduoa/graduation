@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
 import { theme } from '../ui/theme';
+import { StateCard } from '../ui/StateCard';
 import { callClubPortal } from '../services/clubPortal';
 import { clubRoleLabel } from '../services/clubSummary';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
@@ -46,7 +47,9 @@ export function ClubPortal({
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
-    [confirmLeave, setConfirmLeave] = useState(false);
+    [confirmLeave, setConfirmLeave] = useState(false),
+    // R593: the server refused an officer action. Management closes until access is rechecked.
+    [officerDenied, setOfficerDenied] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({}),
     [clock, setClock] = useState(Date.now());
   const generation = useRef(0),
@@ -66,6 +69,7 @@ export function ClubPortal({
     lock.current = false;
     setError('');
     setManage(false);
+    setOfficerDenied(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
@@ -225,8 +229,13 @@ export function ClubPortal({
         );
       }
     } catch (err) {
-      if (generation.current === current)
-        setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
+      if (generation.current !== current) return;
+      if (manage && (err as { code?: unknown } | null)?.code === 'PERMISSION_DENIED') {
+        setManage(false);
+        setOfficerDenied(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -289,6 +298,22 @@ export function ClubPortal({
       ) : null}
       {view?.eventCursor ? (
         <Button text="載入更多活動" disabled={busy} onPress={() => void loadMore('event')} />
+      ) : null}
+      {officerDenied ? (
+        <StateCard
+          kind="denied"
+          title="尚未取得幹部管理權"
+          rows={[['存取狀態', '目前僅能檢視社員可見內容，無法管理名冊、公告或活動。']]}
+          primary={{
+            label: '重新確認權限',
+            disabled: busy,
+            onPress: () => {
+              setOfficerDenied(false);
+              setRevision((n) => n + 1);
+            },
+          }}
+          secondary={onBack ? { label: '返回工作台', onPress: onBack } : undefined}
+        />
       ) : null}
       {error ? <Text accessibilityRole="alert">{error}</Text> : null}
       {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}

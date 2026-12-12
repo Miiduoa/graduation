@@ -101,7 +101,11 @@ test('signed-out direct routes remain readable and never fetch private records',
   await overview.findByText('無法讀取學業資料，請確認登入狀態與網路後重試。');
   overview.unmount();
   const achievements = render(<AchievementsAiFirstScreen />);
-  await achievements.findByText('無法讀取成就紀錄，請確認登入狀態與網路後重試。');
+  await achievements.findByText('登入後查看個人成就');
+  expect(achievements.getByLabelText('目前帳號與學校：尚未登入')).toBeTruthy();
+  fireEvent.press(achievements.getByText('登入 nuni'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'SSOLogin', { returnTo: '/achievements' });
+  expect(achievements.queryByText('成就紀錄暫時無法讀取')).toBeNull();
   expect(firebaseSource.listGrades).not.toHaveBeenCalled();
   expect(firebaseSource.getUserAchievements).not.toHaveBeenCalled();
   expect(loadStudentHome).not.toHaveBeenCalled();
@@ -238,10 +242,30 @@ test('achievement progress alone never becomes a completed badge', async () => {
 test('an empty achievement account stays empty and keeps a real course task entry', async () => {
   jest.mocked(firebaseSource.getUserAchievements).mockResolvedValue([]);
   const view = render(<AchievementsAiFirstScreen />);
-  await view.findByText('目前沒有可顯示的成就紀錄。課程與待辦仍可正常使用。');
+  await view.findByText('目前沒有可顯示的成就紀錄');
+  expect(view.queryByText(/課程與待辦仍可正常使用/)).toBeNull();
   expect(view.queryByText(/初登入|七日連登|已解鎖/)).toBeNull();
-  fireEvent.press(view.getByText('課程與待辦'));
+  fireEvent.press(view.getByText('繼續課程與待辦'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'LearnHome');
+});
+
+test('achievements show a loading state before records arrive', async () => {
+  const pending = deferred<UserAchievement[]>();
+  jest.mocked(firebaseSource.getUserAchievements).mockReturnValueOnce(pending.promise);
+  const view = render(<AchievementsAiFirstScreen />);
+  expect(await view.findByText('正在讀取成就紀錄')).toBeTruthy();
+  expect(view.queryByText('目前沒有可顯示的成就紀錄')).toBeNull();
+  await act(async () => pending.resolve([achievement()]));
+  expect(view.getByText('已記錄的成就')).toBeTruthy();
+});
+
+test('a signed-in account without a school never reads records', async () => {
+  mockAuth = { user: { uid: 'user-a' }, profile: { uid: 'user-a', schoolId: undefined, role: 'student' } } as unknown as typeof mockAuth;
+  const view = render(<AchievementsAiFirstScreen />);
+  await view.findByText('登入後查看個人成就');
+  expect(view.getByLabelText('目前帳號與學校：尚未確認學校')).toBeTruthy();
+  expect(view.queryByText('登入 nuni')).toBeNull();
+  expect(firebaseSource.getUserAchievements).not.toHaveBeenCalled();
 });
 
 test('achievement data disappears on school change and old pending responses cannot replace it', async () => {
@@ -298,7 +322,7 @@ test.each([
       jest
         .mocked(firebaseSource.getUserAchievements)
         .mockRejectedValueOnce(new Error('permission-denied')),
-    message: '無法讀取成就紀錄，請確認登入狀態與網路後重試。',
+    message: '成就紀錄暫時無法讀取',
     restored: '已記錄的成就',
   },
 ])(

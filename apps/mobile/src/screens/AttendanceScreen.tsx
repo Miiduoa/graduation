@@ -34,6 +34,7 @@ import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { useAuth } from '../state/auth';
+import { StateCard } from '../ui/StateCard';
 import { usePermissions } from '../hooks/usePermissions';
 import { earnXP } from '../services/gamificationEngine';
 import {
@@ -195,6 +196,8 @@ export function AttendanceScreen(props: any) {
   const [overallRate, setOverallRate] = useState(0);
   const [riskStudents, setRiskStudents] = useState<HighRiskStudent[]>([]);
   const [adminAnalytics, setAdminAnalytics] = useState<AdminAnalytics | null>(null);
+  // R824: a failed read is shown, never left looking like an empty summary.
+  const [loadError, setLoadError] = useState(false);
 
   // ── Role detection: combine permissions + course data ──
   const routeIsTeacher = props?.route?.params?.isTeacher as boolean | undefined;
@@ -253,8 +256,10 @@ export function AttendanceScreen(props: any) {
       setCompletedSessions(
         all.filter((s) => s.status === 'completed').sort((a, b) => b.startTime - a.startTime),
       );
+      setLoadError(false);
     } catch (e) {
       console.error('AttendanceScreen loadData:', e);
+      setLoadError(true);
     }
   }, [auth.user?.uid, isTeacher]);
 
@@ -455,6 +460,21 @@ export function AttendanceScreen(props: any) {
               </Text>
             </View>
           </View>
+
+          {loadError ? (
+            <View style={{ marginHorizontal: theme.space.lg, marginBottom: 12 }}>
+              <StateCard
+                kind="error"
+                title="出席摘要尚未更新"
+                message="目前沒有新的出席結果，請稍後再試。"
+                primary={{
+                  label: '重新讀取',
+                  onPress: () => void onRefresh(),
+                  disabled: refreshing,
+                }}
+              />
+            </View>
+          ) : null}
 
           {/* 從正式課堂工作台進入，避免以外部課號或假場次發起簽到。 */}
           <Pressable
@@ -899,23 +919,22 @@ export function AttendanceScreen(props: any) {
         {!isTeacher && (
           <>
             <SectionHeader title="各課程出席" />
-            <GroupedCard>
-              {studentCourses.length === 0 ? (
-                <View style={{ padding: 32, alignItems: 'center' }}>
-                  <Ionicons name="book-outline" size={40} color={theme.colors.muted} />
-                  <Text
-                    style={{
-                      color: theme.colors.muted,
-                      marginTop: 12,
-                      fontSize: 14,
-                      textAlign: 'center',
-                    }}
-                  >
-                    尚未取得課程資料{'\n'}請先登入 E 校園帳號
-                  </Text>
-                </View>
-              ) : (
-                studentCourses.map((course, idx) => {
+            {studentCourses.length === 0 && !loadError ? (
+              <View style={{ marginHorizontal: theme.space.lg }}>
+                <StateCard
+                  title="尚未取得出席資料"
+                  rows={[['出席率', '—']]}
+                  primary={{
+                    label: '返回課務',
+                    onPress: () => nav?.navigate?.('LearnHome'),
+                    accessibilityHint: '完成學校帳號連結並取得修課資料後，再查看出席摘要',
+                  }}
+                />
+              </View>
+            ) : null}
+            {studentCourses.length > 0 ? (
+              <GroupedCard>
+                {studentCourses.map((course, idx) => {
                   const rc = rateTone(course.rate, 85, 70);
                   return (
                     <View
@@ -986,9 +1005,9 @@ export function AttendanceScreen(props: any) {
                       </View>
                     </View>
                   );
-                })
-              )}
-            </GroupedCard>
+                })}
+              </GroupedCard>
+            ) : null}
 
             {/* Student: Quick leave + My requests */}
             <SectionHeader title="請假" />

@@ -621,3 +621,28 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
 });
+
+test('幹部操作被拒時關閉管理並顯示尚未取得幹部管理權', async () => {
+  const officerView = {
+    ...profile,
+    status: 'active' as const,
+    role: 'admin' as const,
+    requests: [{ id: 'applicant', name: '申請人' }],
+  };
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  const onBack = jest.fn();
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" onBack={onBack} />);
+  fireEvent.press(await screen.findByText('管理'));
+  jest
+    .mocked(callClubPortal)
+    .mockRejectedValueOnce(Object.assign(new Error('沒有權限'), { code: 'PERMISSION_DENIED' }));
+  fireEvent.press(screen.getByText('通過'));
+  expect(await screen.findByText('尚未取得幹部管理權')).toBeTruthy();
+  expect(screen.queryByText('新增活動')).toBeNull();
+  expect(screen.queryByText('沒有權限')).toBeNull();
+  fireEvent.press(screen.getByText('返回工作台'));
+  expect(onBack).toHaveBeenCalled();
+  jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, role: 'member' });
+  fireEvent.press(screen.getByText('重新確認權限'));
+  await waitFor(() => expect(screen.queryByText('尚未取得幹部管理權')).toBeNull());
+});

@@ -398,3 +398,23 @@
     width: 100%;
   }
 }
+
+.confirmCheck {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.confirmCheck input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+
+.startStates {
+  display: grid;
+  gap: 16px;
+}

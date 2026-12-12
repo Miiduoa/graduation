@@ -550,3 +550,29 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
 });
+
+test('幹部操作被伺服器拒絕時關閉管理並顯示尚未取得幹部管理權', async () => {
+  const officerView = {
+    ...profile,
+    role: 'admin',
+    status: 'active',
+    requests: [{ id: 'applicant', name: '申請人' }],
+  };
+  vi.mocked(callClubPortal).mockResolvedValue(officerView);
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" listHref="/clubs?schoolId=pu" />);
+  fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+  vi.mocked(callClubPortal).mockRejectedValueOnce(
+    Object.assign(new Error('沒有權限'), { code: 'PERMISSION_DENIED' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '通過' }));
+  await screen.findByRole('heading', { name: '尚未取得幹部管理權' });
+  expect(screen.queryByText('編輯社團介紹')).toBeNull();
+  expect(screen.queryByText('沒有權限')).toBeNull();
+  expect(screen.getByRole('link', { name: '返回工作台' }).getAttribute('href')).toBe('/clubs?schoolId=pu');
+  vi.mocked(callClubPortal).mockResolvedValue({ ...officerView, role: 'member' });
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('heading', { name: '尚未取得幹部管理權' })).toBeNull(),
+  );
+  expect(screen.queryByRole('button', { name: '管理' })).toBeNull();
+});
