@@ -90,6 +90,14 @@ export function AssistantWorkspaceEntry({
   const signals = useTodayAssistantSignals();
   // The conversation opens right here, under this heading, not in a panel over Today.
   const answering = workspace.open && workspace.presentation === 'inline';
+  // The inline answer area registers itself with the workspace once mounted.
+  const inlineHostRef = useRef<HTMLDivElement>(null);
+  const registerInlineHost = workspace.registerInlineHost;
+  useLayoutEffect(() => {
+    if (!registerInlineHost) return;
+    registerInlineHost(inlineHostRef.current);
+    return () => registerInlineHost(null);
+  }, [registerInlineHost]);
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
   const placeholder = workspace.guest
@@ -174,7 +182,7 @@ export function AssistantWorkspaceEntry({
       <h2 id={`${id}-title`} className={styles.entryTitle}>
         {t('問 nuni', 'Ask Nuni')}
       </h2>
-      <div ref={workspace.registerInlineHost} className={styles.inlineHost} />
+      <div ref={inlineHostRef} className={styles.inlineHost} />
       <form
         hidden={answering}
         className={styles.composer}
