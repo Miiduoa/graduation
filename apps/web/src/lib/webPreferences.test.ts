@@ -7,7 +7,6 @@ import {
   applyWebAppearancePreferences,
   defaultThemeColor,
   defaultWebPreferences,
-  deriveSecondaryThemeColor,
   resolveStoredWebPreferences,
   colorContrast,
   resolveAccentPalette,
@@ -52,9 +51,10 @@ describe('webPreferences', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(document.documentElement.getAttribute('data-density')).toBe('compact');
     expect(document.documentElement.getAttribute('data-reduced-motion')).toBe('true');
-    expect(document.documentElement.style.getPropertyValue('--brand')).toBe('#FF6B35');
+    const palette = resolveAccentPalette('#FF6B35', true);
+    expect(document.documentElement.style.getPropertyValue('--brand')).toBe(palette.brand);
     expect(document.documentElement.style.getPropertyValue('--brand2')).toBe(
-      deriveSecondaryThemeColor('#FF6B35'),
+      palette.brand2,
     );
     expect(document.documentElement.style.getPropertyValue('--font-h1-size')).toBe('1.625rem');
     expect(document.documentElement.style.getPropertyValue('--font-body-size')).toBe('1.125rem');
@@ -146,6 +146,41 @@ describe('accent readability', () => {
       }
     }
   });
+  it('tints the page with a custom accent while text stays readable on every surface', () => {
+    for (const dark of [false, true]) {
+      const text = dark ? '#F2F0E8' : '#202124';
+      for (const color of ['#41646A', '#8B631E', '#983F32', '#665770', '#FFD60A', '#32ADE6', '#000000', '#FFFFFF']) {
+        const palette = resolveAccentPalette(color, dark);
+        const surfaces = [palette.bg, palette.bgSoft, palette.panel, palette.panel2, palette.surface];
+        for (const surface of surfaces) {
+          expect(colorContrast(text, surface), `${color} text`).toBeGreaterThanOrEqual(7);
+          expect(colorContrast(palette.muted, surface), `${color} muted`).toBeGreaterThanOrEqual(4.5);
+          expect(colorContrast(palette.brand, surface), `${color} accent`).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(colorContrast(palette.brand, palette.accentSoft)).toBeGreaterThanOrEqual(4.5);
+      }
+      // The page visibly changes: the background moves away from the shared tone.
+      const red = resolveAccentPalette('#983F32', dark).bg;
+      const blue = resolveAccentPalette('#41646A', dark).bg;
+      expect(red).not.toBe(blue);
+      expect(red).not.toBe(dark ? '#18191A' : '#F6F6F4');
+    }
+  });
+
+  it('marks the page while a custom accent is active and writes every tinted tone', () => {
+    applyWebAppearancePreferences(document, {
+      ...defaultWebPreferences.appearance,
+      themeColor: '#983F32',
+    });
+    const root = document.documentElement;
+    expect(root.dataset.accent).toBe('custom');
+    for (const token of ['--bg', '--bg-soft', '--panel', '--surface', '--border', '--accent-soft'])
+      expect(root.style.getPropertyValue(token)).toMatch(/^#[0-9A-F]{6}$/);
+    applyWebAppearancePreferences(document, defaultWebPreferences.appearance);
+    expect(root.hasAttribute('data-accent')).toBe(false);
+    expect(root.style.getPropertyValue('--bg')).toBe('');
+  });
+
   it('restores the shared palette after resetting a custom accent', () => {
     applyWebAppearancePreferences(document, {
       ...defaultWebPreferences.appearance,
