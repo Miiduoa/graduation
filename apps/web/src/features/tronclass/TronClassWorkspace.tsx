@@ -1385,9 +1385,11 @@ function ConnectedWorkspace({
     }
     // The URL carries only an opaque handle. Read its private draft only after
     // this exact homework and the complete current course read have succeeded.
-    const draft = readTronClassDraftHandoff(landingDraftHandoff(landing), scope);
+    const handoffId = landingDraftHandoff(landing);
+    if (!handoffId) { incomingUnavailable(); return; }
+    const draft = readTronClassDraftHandoff(handoffId, scope);
     if (!draft) { incomingUnavailable(); return; }
-    const incoming = { id: landingDraftHandoff(landing), scope, draft, homework: item, generation: request,
+    const incoming = { id: handoffId, scope, draft, homework: item, generation: request,
       isSourceCurrent: captureTronClassSnapshotGuard(snapshotScope) };
     if (existing && !sameLocalDraft(existing, draft)) setDraftChoice(incoming);
     else restoreIncomingDraft(incoming);

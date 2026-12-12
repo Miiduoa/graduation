@@ -7,13 +7,11 @@ import { readPersonalTimetableOnDevice } from './timetable/store';
 import { classMeetingKey } from '@campus/shared/src/timetable/classExceptions';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
-import { readAssistantSchoolCoursework } from './assistantSchoolCoursework';
 import { assistantCourseworkSourcePath } from './assistantCoursework';
 
 vi.mock('@/features/nuni/Session', () => ({ browserRequest: vi.fn() }));
 vi.mock('./assistantSchoolCoursework', () => ({ readAssistantSchoolCoursework: vi.fn() }));
 vi.mock('./timetable/store', () => ({ readPersonalTimetableOnDevice: vi.fn() }));
-vi.mock('./assistantSchoolCoursework', () => ({ readAssistantSchoolCoursework: vi.fn() }));
 const accountId = 'pa_22222222-2222-4222-8222-222222222222';
 const workspaceId = 'cw_11111111-1111-4111-8111-111111111111';
 const scope = { owner: 'platform:' + accountId, schoolId: 'pu' };
@@ -221,10 +219,11 @@ describe('direct personal reads', () => {
 describe('authenticated coursework reads', () => {
   const schoolWork = () => ({ courseCount: 1, error: null,
     binding: { revision: 'a'.repeat(32), grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() },
-    tasks: [{ source: { source: 'tronclass' as const, schoolId: 'pu' as const, revision: 'a'.repeat(32),
-      workspaceId: '12', taskId: '51', kind: 'assignment' as const, title: '校方期末報告', courseTitle: '校方資料庫' },
+    tasks: [{ source: { source: 'tronclass' as const, courseId: 12, homeworkId: 51, revision: 'a'.repeat(32),
+      kind: 'assignment' as const, title: '校方期末報告', courseTitle: '校方資料庫' },
     dueAt: '2026-11-12T09:50:00+08:00', submitted: false }],
   });
+  const schoolHref = `/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${'a'.repeat(32)}`;
   const assignment = (id: number, submitted = false) => ({
     id: `cwa_00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, workspaceId,
     title: submitted ? '已完成題目' : '資料庫期末實作', instructions: '不應回傳的作業全文',
@@ -254,9 +253,10 @@ describe('authenticated coursework reads', () => {
     expect(result?.content).toContain('校方期末報告');
     expect(result?.content).toContain('共 2 項');
     expect(result?.sourceCoursework).toBeUndefined();
-    expect(result?.courseworkTargets?.map(task => task.workspaceId)).toEqual([workspaceId]);
+    expect(result?.courseworkTargets?.[0]).toMatchObject({ source: 'tronclass', courseId: 12, homeworkId: 51 });
+    expect(result?.courseworkTargets?.some(task => task.source !== 'tronclass' && task.workspaceId === workspaceId)).toBe(true);
     expect(result?.courseworkSources?.map(assistantCourseworkSourcePath)).toEqual([
-      '/classroom/school/12?campus=pu&homework=51',
+      schoolHref,
       `/classroom/course/${workspaceId}#assignment-${assignment(1).id}`,
     ]);
     expect(readAssistantSchoolCoursework).toHaveBeenCalledWith(scope, expect.objectContaining({ context: options().context }));
@@ -269,9 +269,13 @@ describe('authenticated coursework reads', () => {
     const result = await answer('今天先做什麼？', scope, options());
     expect(result?.content).toContain('校方期末報告');
     expect(result?.content).toContain('09:50');
-    expect(result?.sourceCoursework).toMatchObject({ source: 'tronclass', workspaceId: '12', taskId: '51' });
-    expect(assistantCourseworkSourcePath(result?.sourceCoursework)).toBe('/classroom/school/12?campus=pu&homework=51');
-    expect(result?.courseworkTargets).toEqual([]);
+    expect(result?.sourceCoursework).toMatchObject({ source: 'tronclass', courseId: 12, homeworkId: 51 });
+    expect(assistantCourseworkSourcePath(result?.sourceCoursework)).toBe(schoolHref);
+    expect(result?.courseworkTargets).toEqual([{
+      source: 'tronclass', courseId: 12, homeworkId: 51, revision: 'a'.repeat(32),
+      kind: 'assignment', title: '校方期末報告', courseTitle: '校方資料庫', dueAt: '2026-11-12T09:50:00+08:00',
+    }]);
+    expect(result?.courseworkTargets?.[0]).not.toHaveProperty('workspaceId');
   });
 
   it.each(['我有哪些未交作業？', '今天先做什麼？'])('keeps an unavailable school source unresolved for %s', async question => {
@@ -291,7 +295,11 @@ describe('authenticated coursework reads', () => {
     const result = await answer('我有哪些未交作業？', scope, { ...options(), fallbackOnMissing: true });
     expect(result?.content).toContain('校方期末報告');
     expect(result?.content).toContain('部分課程的來源尚未查完整');
-    expect(result?.courseworkTargets).toEqual([]);
+    expect(result?.courseworkTargets).toEqual([{
+      source: 'tronclass', courseId: 12, homeworkId: 51, revision: 'a'.repeat(32),
+      kind: 'assignment', title: '校方期末報告', courseTitle: '校方資料庫', dueAt: '2026-11-12T09:50:00+08:00',
+    }]);
+    expect(result?.courseworkTargets?.[0]).not.toHaveProperty('workspaceId');
   });
 
   it('does not treat a confirmed submitted school assignment as pending', async () => {

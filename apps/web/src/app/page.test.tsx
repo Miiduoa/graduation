@@ -1556,7 +1556,7 @@ it.each([false, true])('keeps school student work in the unified home when platf
   expect(task).toMatchObject({ schoolId: 'pu', id: '51', courseId: '12', title: '校方期末報告',
     studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' } });
   expect(task.href).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
-  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].coursework.view).toBe(state.coursework.view);
+  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)?.[0]?.coursework?.view).toBe(state.coursework.view);
   expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/classroom/school/12?');
   expect(state.coursework.load).not.toHaveBeenCalled();
   expect(screen.queryByTestId('teacher-today')).toBeNull();
