@@ -700,6 +700,28 @@ it('a Today handoff cannot open a colliding event id after an account switch', a
   expect((await loadPersonalImports(scope)).records).toEqual([row]);
 });
 
+it('an event opened from another screen leaves cleanly on back without the unsaved prompt', async () => {
+  const scope = mockScope!;
+  const row = {
+    id: 'study-handoff', batchId: 'events', importedAt: '2026-10-19T01:00:00Z',
+    kind: 'events', schoolId: 'pu', academicYear: '', semester: '', title: '準備：期末報告',
+    allDay: false, date: '2026-10-20', startTime: '15:00', endTime: '16:00',
+    source: { type: 'paste', line: 1, rawText: '' },
+  };
+  await AsyncStorage.setItem(personalImportStorageKey(scope), JSON.stringify({ version: 1, records: [row], batches: [] }));
+  mockFocusParams = { eventId: row.id, eventScope: JSON.stringify(scope) };
+  const screen = renderCalendar();
+  await screen.findByDisplayValue('準備：期末報告');
+  expect(screen.queryByText(/此裝置/)).toBeNull();
+  const preventDefault = jest.fn();
+  act(() => {
+    mockBeforeRemove?.({ preventDefault, data: { action: { type: 'GO_BACK' } } });
+  });
+  expect(preventDefault).not.toHaveBeenCalled();
+  expect(screen.queryByText('保留未儲存的行程')).toBeNull();
+  mockFocusParams = undefined;
+});
+
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   let reject!: (error: unknown) => void;
