@@ -1125,7 +1125,7 @@ function ImportWorkspace({
             throw new Error('PDF／Excel 上限 8 MiB，請拆成較小的檔案。');
         }
         if (!documents.current) throw new Error('文件讀取程式尚未就緒，請改用 CSV 或截圖。');
-        setNotice('正在讀取文件，可隨時取消。不會上傳網路。');
+        setNotice('正在讀取文件，可隨時取消。不會上傳網路。'); // ui-copy-allow: privacy notice for local document reading
         abort.current = new AbortController();
         const source = { uri: asset.uri, name, size: asset.size };
         const document = await documents.current.read(source, abort.current.signal);
@@ -1619,8 +1619,8 @@ function ImportWorkspace({
                   {session
                     ? cloudImageConsent
                       ? '已選雲端看圖：圖片將直接送至 Cloudflare 視覺模型；請先裁掉姓名、學號等個資。'
-                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端整理；原圖不會上傳。'
-                    : '未登入時由手機 OCR 或本機模型處理，不會上傳原圖。'}
+                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端整理；原圖不會上傳。' /* ui-copy-allow: privacy notice for cloud image consent */
+                    : '未登入時由手機 OCR 或本機模型處理，不會上傳原圖。' /* ui-copy-allow: privacy notice for on-device processing */}
                   {rows.some((row) => !row.academicYear || !row.semester)
                     ? '請在下方補上這批課程的學年度與學期。'
                     : ''}

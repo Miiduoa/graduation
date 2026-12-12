@@ -169,7 +169,7 @@ function cachedMessageLabel(item: Msg): string {
   return '';
 }
 
-const REACTION_LABEL: Record<string, string> = { '👍': '讚', '❤️': '愛心' };
+const REACTION_LABEL: Record<string, string> = { '👍': '讚', '❤️': '愛心' }; // ui-copy-allow: reaction values stored in data, labels shown as text
 
 // ═══════ Main Component ═══════
 
@@ -1443,8 +1443,8 @@ export function ChatScreen(props: any) {
           cancelLabel="返回對話"
           onClose={() => setActionTarget(null)}
           items={actionTarget && convoKey && myUid ? [
-            { label: '讚', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '👍')) },
-            { label: '愛心', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '❤️')) },
+            { label: '讚', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '👍')) }, // ui-copy-allow: reaction value stored in data, label shown as text
+            { label: '愛心', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '❤️')) }, // ui-copy-allow: reaction value stored in data, label shown as text
             ...((actionTarget.content ?? actionTarget.text)
               ? [{ label: '複製文字', onPress: () => {
                   const value = String(actionTarget.content ?? actionTarget.text ?? '');
