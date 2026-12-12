@@ -179,7 +179,9 @@ function ClubsContent(props: any) {
                   label="查看活動"
                   variant="secondary"
                   accessibilityLabel={`查看活動：${club.name}`}
-                  onPress={() => openClub(club.groupId)}
+                  onPress={() => {
+                    openClub(club.groupId);
+                  }}
                 />
               </View>
             ))}

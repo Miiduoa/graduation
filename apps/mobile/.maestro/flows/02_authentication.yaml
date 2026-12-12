@@ -52,9 +52,22 @@ tags: [smoke, auth]
 - tapOn:
     id: tab-我的
 - extendedWaitUntil:
-    visible: '目前登入帳號'
+    visible: '校園身分已確認'
     timeout: 15000
 - assertVisible: '測試學生甲'
+# 個人資料 and sign-out live in 設定 (M47).
+- scrollUntilVisible:
+    element:
+      id: me-open-settings
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: me-open-settings
+- extendedWaitUntil:
+    visible:
+      id: settings-screen
+    timeout: 15000
 - scrollUntilVisible:
     element:
       text: '^個人資料$'
@@ -69,16 +82,16 @@ tags: [smoke, auth]
 - tapOn: '返回'
 - scrollUntilVisible:
     element:
-      id: me-school-sign-out
+      id: settings-sign-out
     direction: DOWN
     centerElement: true
     timeout: 20000
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:
-    id: me-school-sign-out
+    id: settings-sign-out
     enabled: true
 - extendedWaitUntil:
-    visible: '確定要登出學校帳號嗎？Google 帳號會保留登入。'
+    visible: '確定要登出學校帳號嗎？不會登出 Google 帳號。'
     timeout: 10000
 - tapOn:
     text: '^確定登出$'

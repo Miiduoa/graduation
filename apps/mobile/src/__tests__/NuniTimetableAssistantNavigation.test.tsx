@@ -87,14 +87,15 @@ jest.mock('../app/rootNavigation', () => ({
   ...jest.requireActual('../app/rootNavigation'),
   rootNavigateNested: jest.fn(),
 }));
-jest.mock('../state/school', () => ({
-  useSchool: () => ({
+jest.mock('../state/school', () => {
+  const value = () => ({
     school: mockSchool,
     schoolId: mockSchool.id,
     selection: { code: 'PU', schoolId: mockSchool.id },
     selectionReady: mockSchoolSelectionReady,
-  }),
-}));
+  });
+  return { useSchool: value, useOptionalSchool: value };
+});
 jest.mock('../state/theme', () => ({
   useThemeMode: () => ({ mode: 'light' }),
   useTheme: () => require('../ui/theme').getCurrentTheme(),
@@ -1919,7 +1920,14 @@ test('campus me stack opens the same verified timetable assistant', async () => 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByText('開啟課表助理'));
+  // 我的 (M45) no longer lists the timetable assistant; it is reached via 問 nuni and the
+  // account workspace's top-bar action.
+  await screen.findByTestId('me-home');
+  expect(screen.queryByText('開啟課表助理')).toBeNull();
+  act(() => navigation.navigate('NuniWorkspace' as never, { tab: 'account' } as never));
+  fireEvent.press(
+    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', { name: '問課表' }),
+  );
   await screen.findByText('資料庫管理');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
 });
@@ -1934,7 +1942,9 @@ test('campus me stack account connection opens the assistant and returns to the 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: /Google 帳號與連線/ }));
+  await screen.findByTestId('me-home');
+  // The account connection moved to 設定 › 隱私與資料 › 管理學校連線 (M48).
+  act(() => navigation.navigate('NuniWorkspace' as never, { tab: 'account' } as never));
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'NuniWorkspace',
     params: { tab: 'account' },
@@ -1956,7 +1966,7 @@ test('campus me stack account connection opens the assistant and returns to the 
   expect(await topBarAction()).toBeTruthy();
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
-  expect(screen.getByRole('button', { name: /Google 帳號與連線/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
 });
 
 test('campus me stack requires a verified nuni session for the timetable assistant', async () => {
@@ -1970,7 +1980,7 @@ test('campus me stack requires a verified nuni session for the timetable assista
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await screen.findByRole('button', { name: /Google 帳號與連線/ });
+  await screen.findByTestId('me-home');
   expect(screen.queryByText('開啟課表助理')).toBeNull();
   act(() => navigation.navigate('NuniTimetableAssistant' as never));
   await screen.findByRole('button', { name: '前往 nuni 帳號' });

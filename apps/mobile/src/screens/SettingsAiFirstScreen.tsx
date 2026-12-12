@@ -174,6 +174,14 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
               onPress={go('LoginMethods')}
             />
           ) : null}
+          {uid ? (
+            <EntryRow
+              testID="settings-profile"
+              icon="person-outline"
+              name="個人資料"
+              onPress={go('ProfileEdit')}
+            />
+          ) : null}
           <EntryRow
             testID="settings-school-info"
             icon="school-outline"

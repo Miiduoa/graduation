@@ -1,5 +1,4 @@
 import React from 'react';
-import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 let mockUnifiedSchool = false;
 jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
   ...jest.requireActual('@campus/shared/src/tronClassSchoolSession'),
@@ -8,7 +7,7 @@ jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
 const mockUnifiedFoodCleanup = jest.fn().mockResolvedValue(undefined);
 jest.mock('../state/foodPersistence', () => ({ clearAllFoodPendingForAccount: (...args: unknown[]) => mockUnifiedFoodCleanup(...args) }));
 
-import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert, ScrollView, Share, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import LearnAiFirstScreen from '../screens/LearnAiFirstScreen';

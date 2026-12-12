@@ -22,13 +22,13 @@ export type WorkspaceId =
   | 'lms';
 
 export const WORKSPACE_LABELS: Record<WorkspaceId, string> = {
-  student: '學生空間',
-  teacher: '教師空間',
-  merchant: '店家空間',
-  school: '校方空間',
-  platform: '平台營運',
-  dorm: '住宿職員',
-  lms: '教學管理員',
+  student: '學生',
+  teacher: '教師工作台',
+  merchant: '門市接單',
+  school: '校方工作台',
+  platform: '平台管理',
+  dorm: '宿舍服務台',
+  lms: '教學管理',
 };
 
 export const WORKSPACE_HOME: Record<WorkspaceId, string> = {

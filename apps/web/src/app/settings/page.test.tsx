@@ -651,7 +651,7 @@ it('provides an accessible sign-out button and prevents duplicate requests while
   const signOut = screen.getByRole('button', { name: '登出帳號' }) as HTMLButtonElement;
   expect(signOut.type).toBe('button');
   fireEvent.click(signOut);
-  expect(screen.getByRole('status').textContent).toContain('正在登出帳號');
+  expect(screen.getByRole('status').textContent).toContain('正在登出');
   expect(screen.queryByRole('button', { name: '儲存資料' })).toBeNull();
   expect(screen.queryByDisplayValue('A private name')).toBeNull();
   fireEvent.click(signOut);
@@ -785,7 +785,7 @@ it('ends both mixed-account sessions and hides data before either logout finishe
   expect(screen.queryByDisplayValue('A private name')).toBeNull();
   expect(screen.queryByRole('link', { name: /平台管理/ })).toBeNull();
   await act(async () => finishSchool());
-  expect(screen.getByRole('status').textContent).toContain('正在登出帳號');
+  expect(screen.getByRole('status').textContent).toContain('正在登出');
   await act(async () => {
     state.user = null;
     state.nuni.session = null;

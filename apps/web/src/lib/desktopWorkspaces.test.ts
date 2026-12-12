@@ -49,7 +49,7 @@ it('keeps the selected store when switching between orders and the store', () =>
 it('only offers role spaces the session confirmed', () => {
   expect(
     workspaceChoices({ current: 'student', hasSchoolRole: false, isPlatformOperator: false }),
-  ).toEqual([{ id: 'student', label: '學生空間', href: '/' }]);
+  ).toEqual([{ id: 'student', label: '學生', href: '/' }]);
   expect(
     workspaceChoices({ current: 'teacher', hasSchoolRole: true, isPlatformOperator: true }).map(
       (choice) => choice.id,

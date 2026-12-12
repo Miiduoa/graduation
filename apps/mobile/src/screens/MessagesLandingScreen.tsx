@@ -71,7 +71,9 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  const compose = () => safeNavigate(navigation, 'PostCompose');
+  const compose = () => {
+    safeNavigate(navigation, 'PostCompose');
+  };
   const uid = auth.user?.uid ?? null;
   const schoolId = school?.id ?? null;
 
@@ -116,7 +118,9 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
             <ActionButton
               label="訊息"
               variant="secondary"
-              onPress={() => safeNavigate(navigation, 'Dms')}
+              onPress={() => {
+                safeNavigate(navigation, 'Dms');
+              }}
               accessibilityLabel={unread > 0 ? `訊息，${unread} 則未讀` : '訊息'}
               testID="community-messages"
             />
@@ -133,7 +137,7 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
         <SegmentedTabs
           tabs={TABS}
           selected={tab}
-          onSelect={setTab}
+          onSelect={(id) => setTab(id as CommunityTab)}
           accessibilityLabel="交流分類"
           testID="community-tabs"
         />

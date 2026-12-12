@@ -124,6 +124,8 @@ test('settings follows the Figma order: 帳號, 偏好 values, then 查看通知
   expect(navigation.navigate).toHaveBeenLastCalledWith('SchoolInfo');
   fireEvent.press(view.getByText('登入方式'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('LoginMethods');
+  fireEvent.press(view.getByText('個人資料'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('ProfileEdit');
   mockMode = 'dark';
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
   expect(view.getByLabelText('外觀，深色')).toBeTruthy();
