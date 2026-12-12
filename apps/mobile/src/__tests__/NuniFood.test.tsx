@@ -1400,6 +1400,10 @@ test('denied camera permission does not mount camera or submit', async () => {
   fireEvent.press(view.getByRole('button', { name: '開啟相機掃描' }));
   await view.findByText(/尚未取得相機權限/);
   expect(mockPermission).toHaveBeenCalledTimes(1);
+  expect(view.getAllByText('無法使用取餐掃描器').length).toBeGreaterThan(0);
+  expect(view.getByText('A001')).toBeTruthy();
+  expect(view.getByRole('button', { name: '重試掃描' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '手動輸入憑證' })).toBeTruthy();
   expect(view.queryByTestId('food-pickup-camera')).toBeNull();
   expect(writes()).toHaveLength(0);
 });

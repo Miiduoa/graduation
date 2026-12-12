@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { NuniMerchantApplicationInput } from '@campus/shared/src/nuniMerchant';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
+import { SummaryList } from '@/components/ui/Summary';
+import kit from '@/components/ui/Kit.module.css';
+import { WriteConfirmPanel, WriteResultPanel } from '@/components/writeFlow/WriteFlow';
+import { WRITE_FLOW_COPY, writeFlowFailedTitle } from '@campus/shared/src/writeFlow';
 import { adminError, parseSchools } from './api';
 import { useAdminMutation, useAdminResource } from './hooks';
 import { parseMerchantOnboarding } from './operationsApi';
@@ -59,6 +63,10 @@ export function AdminMerchantOnBehalf({
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [notice, setNotice] = useState('');
   const [responseError, setResponseError] = useState('');
+  // 送出前先核對（R285D）；伺服器回傳申請後才顯示「正式申請已代送」（R286D）。
+  const [reviewing, setReviewing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [receipt, setReceipt] = useState<Array<{ label: string; value: string }> | null>(null);
   const schools = useAdminResource('schools', context, parseSchools, open);
   const options = useMemo(
     () =>
@@ -112,6 +120,7 @@ export function AdminMerchantOnBehalf({
     if (!ready || mutation.busy) return;
     setNotice('');
     setResponseError('');
+    setFailed(false);
     const optional = (value: string | undefined) => {
       const trimmed = (value ?? '').trim();
       return trimmed ? trimmed : undefined;
@@ -136,10 +145,16 @@ export function AdminMerchantOnBehalf({
         ? { foodBusinessRegistrationNumber: optional(draft.foodBusinessRegistrationNumber) }
         : {}),
     });
-    if (result === undefined) return;
+    if (result === undefined) {
+      setReviewing(false);
+      setFailed(true);
+      return;
+    }
     try {
       const filed = parseOversightMerchantApplication(result);
       if (filed.tenantId !== draft.tenantId) throw new Error('Unexpected application response');
+      setReceipt(summaryOf(draft));
+      setReviewing(false);
       setNotice(
         `已替「${filed.brandName}／${filed.locationName}」送出申請。請在上方「待審店家」核准；核准後店家用 ${draft.applicantEmail.trim()} 登入「店家」頁就能開始設定。`,
       );
@@ -147,30 +162,80 @@ export function AdminMerchantOnBehalf({
       setOpen(false);
       onFiled();
     } catch (failure) {
+      setReviewing(false);
+      setFailed(true);
       setResponseError(adminError(failure));
     }
+  }
+
+  function summaryOf(value: Draft) {
+    const school = options.find((item) => item.tenantId === value.tenantId);
+    const campus = campuses.find((item) => item.id === value.campusId);
+    return [
+      { label: '店家登入信箱', value: value.applicantEmail.trim() },
+      {
+        label: '學校與門市',
+        value: [school?.name, value.brandName.trim(), value.locationName.trim()]
+          .filter(Boolean)
+          .join(' · ') || campus?.name || '—',
+      },
+      {
+        label: '聯絡人',
+        value: [value.contactName.trim(), value.contactEmail.trim()].filter(Boolean).join(' · ') || '—',
+      },
+      {
+        label: '服務方式',
+        value: value.serviceModes
+          .map((mode) => serviceModes.find((item) => item.value === mode)?.label ?? mode)
+          .join('、'),
+      },
+    ];
   }
 
   return (
     <section className={styles.panel} aria-labelledby="merchant-on-behalf-heading">
       <div className={styles.stack}>
         <div className={styles.sectionIntro}>
-          <h3 id="merchant-on-behalf-heading">代店家送出申請</h3>
-          <p className={styles.muted}>
+          <h3 id="merchant-on-behalf-heading" aria-describedby="merchant-on-behalf-hint">
+            代店家送出申請
+          </h3>
+          <span id="merchant-on-behalf-hint" className={kit.srOnly}>
             店家不方便自己填寫時，你可以替他送出申請。申請會歸在店家自己的 Google
             帳號名下，所以店家要先用那個帳號登入 nuni 一次；核准後由店家自己登入管理門市。
-          </p>
+          </span>
         </div>
-        {notice && (
+        {notice && receipt ? (
+          <WriteResultPanel
+            phase="done"
+            headingLevel={3}
+            action="代送正式申請"
+            title="正式申請已代送"
+            items={receipt}
+            actions={[]}
+            extra={<p className={styles.success}>{notice}</p>}
+          />
+        ) : notice ? (
           <p role="status" className={styles.success}>
             {notice}
           </p>
-        )}
-        {!open ? (
+        ) : null}
+        {open && reviewing ? (
+          <WriteConfirmPanel
+            headingLevel={3}
+            title="確認代店家申請：聯絡與服務"
+            items={summaryOf(draft)}
+            confirmLabel="代送正式申請"
+            busy={mutation.busy}
+            onBack={() => setReviewing(false)}
+            onConfirm={() => void submit()}
+          />
+        ) : !open ? (
           <div className={styles.actions}>
             <Button
               onClick={() => {
                 setNotice('');
+                setReceipt(null);
+                setFailed(false);
                 setOpen(true);
               }}
             >
@@ -182,9 +247,24 @@ export function AdminMerchantOnBehalf({
             className={styles.form}
             onSubmit={(event) => {
               event.preventDefault();
-              void submit();
+              if (!ready || mutation.busy) return;
+              setReviewing(true);
             }}
           >
+            {failed ? (
+              <>
+                <h4>{writeFlowFailedTitle('代店家申請：聯絡與服務')}</h4>
+                <SummaryList
+                  items={[
+                    {
+                      label: WRITE_FLOW_COPY.statusLabel,
+                      value: WRITE_FLOW_COPY.failedStatus,
+                      tone: 'danger',
+                    },
+                  ]}
+                />
+              </>
+            ) : null}
             {mutation.error || responseError ? (
               <p role="alert" className={styles.error}>
                 {mutation.error || responseError}
@@ -374,7 +454,7 @@ export function AdminMerchantOnBehalf({
             </fieldset>
             <div className={styles.actions}>
               <Button type="submit" variant="primary" disabled={!ready || mutation.busy}>
-                替店家送出申請
+                {WRITE_FLOW_COPY.reviewContent}
               </Button>
               <Button
                 type="button"

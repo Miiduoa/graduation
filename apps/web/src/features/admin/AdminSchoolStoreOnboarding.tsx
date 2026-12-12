@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Input';
+import { SummaryList } from '@/components/ui/Summary';
+import kit from '@/components/ui/Kit.module.css';
+import { WriteConfirmPanel } from '@/components/writeFlow/WriteFlow';
+import { WRITE_FLOW_COPY, writeFlowFailedTitle } from '@campus/shared/src/writeFlow';
 import { adminError } from './api';
 import { MERCHANT_APPLY_PATH } from './AdminMerchantGuide';
 import { useAdminMutation, useAdminResource } from './hooks';
@@ -51,6 +55,9 @@ export function AdminSchoolStoreOnboarding({
   const dirty = !!current && note !== current.note;
   const [notice, setNotice] = useState('');
   const [responseError, setResponseError] = useState('');
+  // 送出前核對（R317D）；伺服器回覆後才顯示已儲存（R318D），失敗顯示未完成（R319D）。
+  const [pending, setPending] = useState<{ open: boolean } | null>(null);
+  const [outcome, setOutcome] = useState<'done' | 'failed' | null>(null);
   useEffect(() => {
     onDraftChange?.(dirty);
     return () => onDraftChange?.(false);
@@ -60,13 +67,19 @@ export function AdminSchoolStoreOnboarding({
     if (!current || !canEdit || mutation.busy) return;
     setNotice('');
     setResponseError('');
+    setOutcome(null);
     const result = await mutation.run(path, { open, note: note.trim() });
-    if (result === undefined) return;
+    setPending(null);
+    if (result === undefined) {
+      setOutcome('failed');
+      return;
+    }
     try {
       const updated = parseMerchantOnboarding(result, tenantId);
       if (updated.open !== open) throw new Error('Unexpected onboarding response');
       setSaved({ base: resource.value, value: updated });
       setDraft(null);
+      setOutcome('done');
       setNotice(
         open
           ? current.open
@@ -75,6 +88,7 @@ export function AdminSchoolStoreOnboarding({
           : `已停止接受店家申請。已經送出的申請不受影響。`,
       );
     } catch (failure) {
+      setOutcome('failed');
       setResponseError(adminError(failure));
       resource.reload();
     }
@@ -84,12 +98,25 @@ export function AdminSchoolStoreOnboarding({
   return (
     <section className={styles.hubSection} aria-labelledby="school-stores-heading">
       <div className={styles.sectionIntro}>
-        <h3 id="school-stores-heading">店家進駐</h3>
-        <p className={styles.muted}>
-          開放之後，店家才能在進駐頁（<code>{MERCHANT_APPLY_PATH}</code>
+        <h3 id="school-stores-heading" aria-describedby="school-stores-hint">
+          {outcome === 'done'
+            ? '店家進駐設定已儲存'
+            : outcome === 'failed'
+              ? writeFlowFailedTitle('學校店家進駐設定')
+              : '店家進駐'}
+        </h3>
+        <span id="school-stores-hint" className={kit.srOnly}>
+          開放之後，店家才能在進駐頁（{MERCHANT_APPLY_PATH}
           ）選這所學校送出申請；申請仍要在「店家申請」核准才會成為店家。
-        </p>
+        </span>
       </div>
+      {outcome === 'failed' && (
+        <SummaryList
+          items={[
+            { label: WRITE_FLOW_COPY.statusLabel, value: WRITE_FLOW_COPY.failedStatus, tone: 'danger' },
+          ]}
+        />
+      )}
       {resource.loading && !current && <p role="status">正在確認店家進駐設定…</p>}
       {resource.error && (
         <div className={styles.actions}>
@@ -111,12 +138,28 @@ export function AdminSchoolStoreOnboarding({
           {notice}
         </p>
       )}
-      {current && !resource.error && (
+      {current && !resource.error && pending && (
+        <WriteConfirmPanel
+          headingLevel={3}
+          title="確認學校店家進駐設定"
+          items={[
+            { label: '學校', value: schoolName },
+            { label: '學校代號', value: tenantId },
+            { label: '開放店家申請', value: pending.open ? '開啟' : '關閉' },
+            { label: '給店家的說明', value: note.trim() || '—' },
+          ]}
+          confirmLabel="儲存進駐設定"
+          busy={mutation.busy}
+          onBack={() => setPending(null)}
+          onConfirm={() => void save(pending.open)}
+        />
+      )}
+      {current && !resource.error && !pending && (
         <form
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();
-            void save(true);
+            if (canEdit) setPending({ open: true });
           }}
         >
           <p>
@@ -135,7 +178,7 @@ export function AdminSchoolStoreOnboarding({
           <fieldset disabled={!canEdit || mutation.busy || disabled}>
             <Textarea
               label="給店家的說明"
-              hint="會顯示在店家的進駐頁，例如招商對象或聯絡窗口。可以留白。"
+              aria-description="會顯示在店家的進駐頁，例如招商對象或聯絡窗口。可以留白。"
               maxLength={400}
               value={note}
               onChange={(event) => setDraft({ base: current.base, note: event.target.value })}
@@ -146,7 +189,7 @@ export function AdminSchoolStoreOnboarding({
                   <Button type="submit" disabled={!dirty}>
                     儲存給店家的說明
                   </Button>
-                  <Button type="button" variant="danger" onClick={() => void save(false)}>
+                  <Button type="button" variant="danger" onClick={() => setPending({ open: false })}>
                     停止接受店家申請
                   </Button>
                 </>

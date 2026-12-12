@@ -2,20 +2,26 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { PageTitle, StatePanel, StatusPill, SummaryCard } from '../../ui/kit';
 import { FoodButton, FoodText } from './NuniFoodUi';
 
 /** Scanning only fills the current order's credential; fulfillment is a separate confirmation. */
 export function NuniPickupScanner({
   onToken,
   onCancel,
+  pickupCode,
 }: {
   onToken(token: string): void;
   onCancel(): void;
+  /** 待核對訂單的取餐號碼（R165）。 */
+  pickupCode?: string;
 }) {
   const navigation = useContext(NavigationContext);
   const [permission, requestPermission] = useCameraPermissions();
   const [active, setActive] = useState(false);
   const [error, setError] = useState('');
+  // 相機權限被拒或相機打不開時，改顯示「無法使用取餐掃描器」（R166）。
+  const [cameraBlocked, setCameraBlocked] = useState(false);
   const mounted = useRef(false);
   const scanned = useRef(false);
   const opening = useRef(false);
@@ -46,21 +52,50 @@ export function NuniPickupScanner({
       const result = permission?.granted ? permission : await requestPermission();
       if (!mounted.current || navigation?.isFocused() === false) return;
       if (!result.granted) {
+        setCameraBlocked(true);
         setError('尚未取得相機權限。請在裝置設定開啟，或返回改用貼上憑證。');
         return;
       }
       scanned.current = false;
+      setCameraBlocked(false);
       setActive(true);
     } catch {
-      if (mounted.current) setError('相機暫時無法開啟，請重試或返回。');
+      if (mounted.current) {
+        setCameraBlocked(true);
+        setError('相機暫時無法開啟，請重試或返回。');
+      }
     } finally {
       opening.current = false;
     }
   };
   return (
     <View style={{ gap: 12 }}>
-      <FoodText title>掃描顧客的取餐 QR 碼</FoodText>
-      <FoodText>掃描後仍需核對餐點並確認交付，不會自動完成取餐。</FoodText>
+      <PageTitle title={cameraBlocked ? '無法使用取餐掃描器' : '掃描顧客取餐憑證'} />
+      {cameraBlocked ? (
+        <StatePanel
+          testID="pickup-scanner-blocked"
+          kind="unavailable"
+          title="無法使用取餐掃描器"
+          rows={[
+            ...(pickupCode ? [{ label: '待核對訂單', value: pickupCode }] : []),
+            { label: '相機狀態', value: <StatusPill status="error" label="無法使用" /> },
+          ]}
+        />
+      ) : (
+        <SummaryCard
+          rows={[
+            ...(pickupCode ? [{ label: '待核對訂單', value: pickupCode }] : []),
+            {
+              label: '相機狀態',
+              value: active ? (
+                <StatusPill status="processing" label="掃描中" />
+              ) : (
+                <StatusPill status="pending" label="尚未開啟" />
+              ),
+            },
+          ]}
+        />
+      )}
       {error ? <FoodText alert>{error}</FoodText> : null}
       {active && permission?.granted ? (
         <CameraView
@@ -85,7 +120,13 @@ export function NuniPickupScanner({
           }}
         />
       ) : (
-        <FoodButton onPress={() => void start()}>開啟相機掃描</FoodButton>
+        <FoodButton
+          variant="primary"
+          accessibilityLabel={cameraBlocked ? '重試掃描' : undefined}
+          onPress={() => void start()}
+        >
+          開啟相機掃描
+        </FoodButton>
       )}
       <FoodButton
         onPress={() => {
@@ -94,7 +135,7 @@ export function NuniPickupScanner({
           onCancel();
         }}
       >
-        取消掃描
+        {cameraBlocked ? '手動輸入憑證' : '取消掃描'}
       </FoodButton>
     </View>
   );

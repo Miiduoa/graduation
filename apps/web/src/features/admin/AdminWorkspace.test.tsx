@@ -921,6 +921,8 @@ it('offers store applications per school only when the service can open them', a
   render(<AdminWorkspace />);
   expect(await screen.findByRole('heading', { name: '店家進駐' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '開放店家申請' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '儲存進駐設定' }));
   expect(
     await screen.findByText('已開放店家申請。店家現在可以在進駐頁選擇第一學校。'),
   ).toBeTruthy();
