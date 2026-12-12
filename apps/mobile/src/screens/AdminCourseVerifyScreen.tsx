@@ -471,8 +471,7 @@ export function AdminCourseVerifyScreen() {
 
           {/* Course List */}
           <AnimatedCard
-            title={`${getStatusLabel(filterStatus === 'all' ? undefined : filterStatus === 'pending' ? 'unverified' : filterStatus === 'verified' ? 'verified_teacher' : 'rejected')}課程`}
-            subtitle={searchQuery.trim() ? `找到 ${filteredItems.length} 門` : undefined}
+            title={`${getStatusLabel(filterStatus === 'all' ? undefined : filterStatus === 'pending' ? 'unverified' : filterStatus === 'verified' ? 'verified_teacher' : 'rejected')}課程${searchQuery.trim() ? ` · 找到 ${filteredItems.length} 門` : ''}`}
             delay={100}
           >
             <View style={{ gap: 12 }}>
