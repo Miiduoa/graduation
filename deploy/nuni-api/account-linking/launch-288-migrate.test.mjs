@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
   DEFAULT_CHILD,
   LAUNCHER_PATH,
+  MIGRATE_JS,
   NODE_GID,
   NODE_UID,
   PRINT_DROPPED_IDENTITY_FLAG,
@@ -21,12 +23,15 @@ import {
   assertUnreadable,
   dropAndExec,
   formatIdentity,
+  loadReadDatabaseRuntimeConfig,
   main,
   protectPreloads,
   reasonCode,
+  relativeImportPaths,
   resolveBinary,
   runTlsPreflight,
   sealSecretFiles,
+  sourceExportsParser,
 } from './launch-288-migrate.mjs';
 import { readDatabaseRuntimeConfig } from './database-runtime-config.fixture.mjs';
 import { assertVerifiersNotWritable } from './fly-migrate-288.mjs';
@@ -91,6 +96,9 @@ test('protected dest is a root-owned dir, not the Fly 1000:1000 file-local paths
   const source = readFileSync(new URL('./launch-288-migrate.mjs', import.meta.url), 'utf8');
   assert.equal(source.includes("from './inject-owner-url.mjs'"), false);
   assert.equal(source.includes("import('./inject-owner-url.mjs')"), true);
+  assert.equal(MIGRATE_JS, '/app/apps/api/dist/migrate.js');
+  assert.equal(source.includes('/app/apps/api/dist/database-runtime-config.js'), false);
+  assert.equal(source.includes('API_RUNTIME_CONFIG_MODULE'), false);
 });
 
 test('protectPreloads copies uid-1000 file-local files then chown root:root chmod 0444', () => {
@@ -467,6 +475,63 @@ test('launcher strips sslmode before Node-drop and refuses unverified TLS', asyn
   assert.equal(refused.err.includes('placeholder'), false);
 });
 
+test('API Dockerfile and tsup emit migrate.js plus ESM chunks, not database-runtime-config.js', async () => {
+  const dockerfile = readFileSync(new URL('./testdata/apps-api-Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /COPY --from=build \/app\/apps\/api\/dist \.\/apps\/api\/dist/);
+  assert.match(dockerfile, /CMD \["node", "apps\/api\/dist\/index\.js"\]/);
+  assert.equal(dockerfile.includes('database-runtime-config'), false);
+  assert.match(dockerfile, /WORKDIR \/app/);
+
+  const tsup = readFileSync(new URL('./testdata/apps-api-tsup.config.ts', import.meta.url), 'utf8');
+  assert.match(tsup, /src\/migrate\.ts/);
+  assert.match(tsup, /format:\s*\["esm"\]/);
+  assert.match(tsup, /outDir:\s*"dist"/);
+  assert.equal(tsup.includes('database-runtime-config'), false);
+
+  const migrateSource = readFileSync(new URL('./testdata/api-dist-split/migrate.js', import.meta.url), 'utf8');
+  const chunkUrl = new URL('./testdata/api-dist-split/chunk-4S45VAVE.js', import.meta.url);
+  const chunkSource = readFileSync(chunkUrl, 'utf8');
+  const migrateJs = fileURLToPath(new URL('./testdata/api-dist-split/migrate.js', import.meta.url));
+  const chunkJs = fileURLToPath(chunkUrl);
+  assert.equal(sourceExportsParser(migrateSource), false);
+  assert.equal(sourceExportsParser(chunkSource), true);
+  assert.deepEqual(relativeImportPaths(migrateSource, migrateJs), [chunkJs]);
+
+  const imported = [];
+  const read = await loadReadDatabaseRuntimeConfig({
+    migrateJs,
+    importModule: async (href) => {
+      imported.push(href);
+      return import(href);
+    },
+  });
+  assert.equal(typeof read, 'function');
+  assert.equal(imported.some((href) => href.includes('migrate.js')), false);
+  assert.equal(imported.some((href) => href.includes('chunk-4S45VAVE.js')), true);
+  const accepted = read({
+    DATABASE_URL: 'postgresql://neondb_owner:x@ep-direct.neon.tech/nuni_database',
+    DATABASE_TLS_MODE: 'verify-full',
+  }, { isProduction: true, component: 'migrate' });
+  assert.equal(accepted.tlsMode, 'verify-full');
+  assert.equal(accepted.pool.ssl.rejectUnauthorized, true);
+
+  await runTlsPreflight({ migrateJs });
+
+  await assert.rejects(
+    () => loadReadDatabaseRuntimeConfig({
+      migrateJs: join(dirname(migrateJs), 'missing-migrate.js'),
+    }),
+    { message: 'tls-config-parser-unavailable' },
+  );
+  await assert.rejects(
+    () => loadReadDatabaseRuntimeConfig({
+      migrateJs,
+      importModule: async () => ({}),
+    }),
+    { message: 'tls-config-parser-unavailable' },
+  );
+});
+
 test('probe-root preflight runs the API parser dry and fails closed on sslmode acceptance', async () => {
   const { code, err, out } = await captureMain(
     [PRINT_DROPPED_IDENTITY_FLAG, PREFLIGHT_TLS_FLAG],
@@ -506,6 +571,35 @@ test('probe-root preflight runs the API parser dry and fails closed on sslmode a
     }),
     /tls-config-accepted-sslmode/,
   );
+});
+
+test('probe-root keeps child tls-config-parser-unavailable and does not re-wrap as privilege-drop-failed', async () => {
+  const { code, err, out } = await captureMain([PROBE_ROOT_FLAG], alpineIo({
+    spawn: () => ({ status: 1 }),
+  }));
+  assert.equal(code, 1);
+  assert.equal(err.includes('privilege-drop-failed'), false);
+  assert.equal(err.includes('precondition_failed'), false);
+  assert.match(out, /probe\.root uid=0 gid=0/);
+  assert.equal(out.includes('placeholder'), false);
+
+  const child = await captureMain(
+    [PRINT_DROPPED_IDENTITY_FLAG, PREFLIGHT_TLS_FLAG],
+    {
+      getuid: () => NODE_UID,
+      getgid: () => NODE_GID,
+      getgroups: () => [],
+      loadConfig: async () => { throw new Error('Cannot find module'); },
+    },
+  );
+  assert.equal(child.code, 1);
+  assert.equal(child.err, JSON.stringify({
+    event: 'migration.job.precondition_failed',
+    reason: 'tls-config-parser-unavailable',
+  }));
+  assert.equal(child.err.includes('Cannot find module'), false);
+  assert.equal(child.err.includes('privilege-drop-failed'), false);
+  assert.match(child.out, /probe\.dropped uid=1000 gid=1000/);
 });
 
 test('reason codes never echo paths or URIs', () => {

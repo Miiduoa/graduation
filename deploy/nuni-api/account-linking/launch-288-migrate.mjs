@@ -9,8 +9,9 @@
  * external helper. Drop with setgroups([]) then spawn Node as uid 1000 / gid 1000.
  * The child self-checks before any DB connection.
  */
-import { accessSync, chmodSync, chownSync, constants, copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { accessSync, chmodSync, chownSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { dirname, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const SOURCE_OWNER = '/opt/release/verify-288-owner.mjs';
@@ -28,8 +29,10 @@ export const SECRET_PATHS = [OWNER_URL_PATH, TOKEN_PATH];
 export const PROBE_ROOT_FLAG = '--probe-root';
 export const PRINT_DROPPED_IDENTITY_FLAG = '--print-dropped-identity';
 export const PREFLIGHT_TLS_FLAG = '--preflight-tls';
-export const API_RUNTIME_CONFIG_MODULE = '/app/apps/api/dist/database-runtime-config.js';
+export const MIGRATE_JS = '/app/apps/api/dist/migrate.js';
 const PREFLIGHT_DUMMY_URL = 'postgresql://neondb_owner:x@ep-direct.neon.tech/nuni_database';
+const RELATIVE_IMPORT_RE = /(?:from|import)\s*["'](\.[^"']+)["']/g;
+const MAX_PARSER_MODULES = 64;
 
 const SAFE_REASONS = new Set([
   'launcher-not-root',
@@ -159,18 +162,80 @@ function failClosed(call) {
   }
 }
 
-export async function runTlsPreflight({
-  loadConfig,
-} = {}) {
-  const load = loadConfig ?? (async () => import(API_RUNTIME_CONFIG_MODULE));
-  let module;
-  try {
-    module = await load();
-  } catch {
-    throw new Error('tls-config-parser-unavailable');
+export function relativeImportPaths(source, fromFile) {
+  const dir = dirname(fromFile);
+  const out = [];
+  for (const match of String(source).matchAll(RELATIVE_IMPORT_RE)) {
+    out.push(resolvePath(dir, match[1]));
   }
+  return out;
+}
+
+function exportedParser(module) {
   const read = module?.readDatabaseRuntimeConfig
     ?? module?.default?.readDatabaseRuntimeConfig;
+  return typeof read === 'function' ? read : null;
+}
+
+export function sourceExportsParser(source) {
+  const text = String(source);
+  return /export\s+(?:async\s+)?function\s+readDatabaseRuntimeConfig\b/.test(text)
+    || /export\s+(?:const|let|var)\s+readDatabaseRuntimeConfig\b/.test(text)
+    || /export\s*\{[^}]*\breadDatabaseRuntimeConfig\b/.test(text);
+}
+
+export async function loadReadDatabaseRuntimeConfig({
+  migrateJs = MIGRATE_JS,
+  readFile = readFileSync,
+  exists = existsSync,
+  importModule,
+} = {}) {
+  const load = importModule ?? ((href) => import(href));
+  if (!exists(migrateJs)) throw new Error('tls-config-parser-unavailable');
+  const visited = new Set();
+  const queue = [migrateJs];
+  while (queue.length) {
+    if (visited.size >= MAX_PARSER_MODULES) break;
+    const file = queue.shift();
+    if (!file || visited.has(file)) continue;
+    visited.add(file);
+    let source = '';
+    try {
+      source = readFile(file, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const next of relativeImportPaths(source, file)) {
+      if (!visited.has(next)) queue.push(next);
+    }
+    if (!sourceExportsParser(source)) continue;
+    let module;
+    try {
+      module = await load(pathToFileURL(file).href);
+    } catch {
+      continue;
+    }
+    const read = exportedParser(module);
+    if (read) return read;
+  }
+  throw new Error('tls-config-parser-unavailable');
+}
+
+export async function runTlsPreflight(io = {}) {
+  let read;
+  if (io.loadConfig) {
+    let module;
+    try {
+      module = await io.loadConfig();
+    } catch {
+      throw new Error('tls-config-parser-unavailable');
+    }
+    read = exportedParser(module);
+  } else if (typeof io.readDatabaseRuntimeConfig === 'function') {
+    read = io.readDatabaseRuntimeConfig;
+  } else {
+    read = await loadReadDatabaseRuntimeConfig(io);
+  }
   if (typeof read !== 'function') throw new Error('tls-config-parser-unavailable');
 
   const options = { isProduction: true, component: 'migrate', allowEmbedded: false };
@@ -283,7 +348,8 @@ export async function main(argv = process.argv.slice(2), io = {}) {
         io,
       );
       code = result.status;
-      if (code !== 0) throw new Error('privilege-drop-failed');
+      // Child already logged its inner safe reason (tls-config-*, privilege-drop-failed).
+      // Do not re-wrap a successful drop's non-zero exit as privilege-drop-failed.
     } else {
       protectPreloads(io);
       // Dynamic import: probe-root / --print-dropped-identity file-local only this
