@@ -6,12 +6,16 @@
 
 nuni-web（Fly）要有：
 
+- `FOOD_COUNTER_ENABLED=true`（必須是字面 `true`，沒設就是關）
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
-沒設定時，店家頁維持原本的菜單展示，不會出現點餐。
+`FOOD_COUNTER_ENABLED` 是功能開關，與 `SUPABASE_URL`／`SUPABASE_SERVICE_ROLE_KEY` 是否存在無關，也不動 `ONLINE_ORDERING_ENABLED`。伺服器在 layout 把開關傳給畫面，不要用 `NEXT_PUBLIC_`。
+
+旗標關閉時：`/api/nuni/food-counter/*` 與 `/api/platform-admin/store-staff*` 回 404；Google 登入不呼叫 bindStaff／bindEmail；店家頁不掛載點餐面板；餐廳列表不標接單中的店；`/merchant/counter` 與訂單頁的到店取餐號都不出現。
 
 資料表與函式：`supabase/migrations/20261212152358_food_counter_ordering.sql`。
+信箱唯一：`supabase/migrations/20261212204100_food_counter_account_email_unique.sql`（尚未套用至任何資料庫）。
 SQL 測試：`supabase/tests/food_counter_ordering.test.sql`（結尾 rollback）。
 
 ## 流程

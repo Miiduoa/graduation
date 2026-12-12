@@ -159,6 +159,7 @@ beforeEach(() => {
 
 it('我的訂單（網頁）：讀伺服器上學生自己的訂單，號碼、待給號碼兩行、店家取消都照實顯示', () => {
   render(<OrdersPage />);
+  expect(screen.queryByRole('heading', { name: '到店取餐' })).toBeNull();
   expect(state.paths).toEqual(['users/alice/schools/pu/orders']);
   expect(screen.getByText('取餐號碼 7')).toBeTruthy();
   expect(screen.getByText('號碼還沒拿到，請到櫃台確認。')).toBeTruthy();

@@ -1,6 +1,7 @@
 -- 到店付款點餐的資料庫回歸：在可丟棄的 PostgreSQL 執行
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/food_counter_ordering.test.sql
--- 需要已套用 20261212152358_food_counter_ordering.sql。任一檢查失敗即中止。
+-- 需要已套用 20261212152358_food_counter_ordering.sql 與
+-- 20261212204100_food_counter_account_email_unique.sql。任一檢查失敗即中止。
 
 begin;
 
@@ -28,6 +29,19 @@ select public.food_counter_bind_email('pa_11111111-1111-1111-1111-111111111111',
 do $$ begin
   if not public.food_counter_is_staff('pu', 'pu-yami', 'pa_11111111-1111-1111-1111-111111111111') then
     raise exception 'sign-in must bind the invite';
+  end if;
+end $$;
+
+-- 同一信箱再綁到別的帳號時，只留下最新的帳號。
+select public.food_counter_bind_email('pa_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'shared@example.com');
+select public.food_counter_bind_email('pa_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'shared@example.com');
+do $$ begin
+  if (select count(*) from food_counter_account_emails where email = 'shared@example.com') <> 1 then
+    raise exception 'email must be unique';
+  end if;
+  if (select platform_account_id from food_counter_account_emails where email = 'shared@example.com')
+       <> 'pa_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' then
+    raise exception 'newest binding must win';
   end if;
 end $$;
 

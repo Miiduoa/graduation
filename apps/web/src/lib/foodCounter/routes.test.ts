@@ -1,7 +1,9 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
+import { handleNuni } from '@/lib/nuni/api';
+import { handlePlatformAdmin } from '@/lib/platform-gateway';
 import { createFoodCounterAdminHandler, createFoodCounterHandler } from './routes';
 import type { FoodCounterRepository } from './store';
 
@@ -40,6 +42,8 @@ let signedIn: ReturnType<typeof vi.fn>;
 let handler: ReturnType<typeof createFoodCounterHandler>;
 
 beforeEach(() => {
+  vi.stubEnv('FOOD_COUNTER_ENABLED', 'true');
+  vi.stubEnv('CAMPUS_BACKEND', 'nuni');
   store = fakeStore();
   signedIn = vi.fn(async () => account);
   handler = createFoodCounterHandler({
@@ -47,6 +51,9 @@ beforeEach(() => {
     account: signedIn as never,
     now: () => Date.parse('2026-12-12T03:00:00Z'),
   });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 function call(path: string, init: { method?: string; body?: unknown } = {}) {
@@ -134,3 +141,25 @@ it('lets the platform admin invite by email and rejects stores outside the catal
   await expect(post('store-staff/invite', { tenantId: 'pu', locationId: 'pu-unknown', email: 'a@b.co' })).rejects.toMatchObject({ code: 'STORE_NOT_FOUND' });
   await expect(post('store-staff/invite', { tenantId: 'pu', locationId: 'pu-louisa', email: 'nope' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
 });
+
+it.each(['', 'false', 'TRUE', '1', 'yes', 'unset'])(
+  'returns 404 for food-counter and store-staff routes when the flag is %s',
+  async (value) => {
+    if (value === 'unset') delete process.env.FOOD_COUNTER_ENABLED;
+    else vi.stubEnv('FOOD_COUNTER_ENABLED', value);
+    const list = await call('food-counter/stores?schoolId=pu');
+    expect(list.status).toBe(404);
+    expect(await list.json()).toEqual({ error: 'NOT_FOUND' });
+    expect(store.listStores).not.toHaveBeenCalled();
+    const dispatched = await handleNuni(
+      new NextRequest('https://nuni.tw/api/nuni/food-counter/stores?schoolId=pu'),
+      ['food-counter', 'stores'],
+    );
+    expect(dispatched.status).toBe(404);
+    const admin = await handlePlatformAdmin(
+      new NextRequest('https://nuni.tw/api/platform-admin/store-staff?tenantId=pu'),
+      ['store-staff'],
+    );
+    expect(admin.status).toBe(404);
+  },
+);
