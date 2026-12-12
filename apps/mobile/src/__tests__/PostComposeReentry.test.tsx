@@ -72,31 +72,40 @@ test('跨分頁從個人頁發文以署名發布，返回一般入口仍保留�
     </NavigationContainer>,
   );
   fireEvent.press(screen.getByText('一般發文'));
-  await screen.findByPlaceholderText('一句話描述你的貼文');
+  await screen.findByLabelText('標題');
+  await screen.findByText('選擇看板');
+  fireEvent.press(screen.getByTestId('compose-board'));
   fireEvent.press(await screen.findByText('綜合'));
-  fireEvent.changeText(screen.getByPlaceholderText('一句話描述你的貼文'), '原匿名草稿');
-  fireEvent.changeText(screen.getByPlaceholderText('想分享什麼？'), '保留原草稿內文');
+  fireEvent.changeText(screen.getByLabelText('標題'), '原匿名草稿');
+  fireEvent.changeText(screen.getByLabelText('內容'), '保留原草稿內文');
   expect(screen.UNSAFE_getByType(Switch).props.value).toBe(true);
+  // Removed standing copy stays absent.
+  expect(screen.queryByText('一句話描述你的貼文')).toBeNull();
+  expect(screen.queryByText('從上方點選看板，或直接輸入看板 ID')).toBeNull();
 
   act(() => rootNavigationRef.navigate('我的'));
   fireEvent.press(await screen.findByText('發表貼文'));
-  await screen.findByText('這篇將以你的帳號署名發表，並顯示在你的個人作品中。');
-  expect(screen.getByPlaceholderText('一句話描述你的貼文').props.value).toBe('');
+  await waitFor(() => expect(screen.UNSAFE_getAllByType(Switch)).toHaveLength(2));
+  expect(screen.queryByText('這篇將以你的帳號署名發表，並顯示在你的個人作品中。')).toBeNull();
+  expect(screen.getAllByLabelText('標題').at(-1)!.props.value).toBe('');
   expect(screen.UNSAFE_getAllByType(Switch).map((node) => node.props.value)).toEqual([true, false]);
-  fireEvent.press(await screen.findByText('綜合'));
+  await screen.findByText('選擇看板');
+  fireEvent.press(screen.getAllByTestId('compose-board').at(-1)!);
+  fireEvent.press((await screen.findAllByText('綜合')).at(-1)!);
   expect(screen.UNSAFE_getAllByType(Switch).map((node) => node.props.value)).toEqual([true, false]);
-  fireEvent.changeText(screen.getByPlaceholderText('一句話描述你的貼文'), '個人作品');
-  fireEvent.changeText(screen.getByPlaceholderText('想分享什麼？'), '署名內文');
-  fireEvent.press(screen.getByText('發布'));
+  fireEvent.changeText(screen.getAllByLabelText('標題').at(-1)!, '個人作品');
+  fireEvent.changeText(screen.getAllByLabelText('內容').at(-1)!, '署名內文');
+  fireEvent.press(screen.getAllByTestId('compose-submit').at(-1)!);
   await waitFor(() => expect(createCampusPost).toHaveBeenCalledWith(expect.objectContaining({
     title: '個人作品', anonymous: false, authorUid: 'alice',
   })));
+  expect(await screen.findByText('貼文已發布')).toBeTruthy();
 
   // Pop only the independent creator route: the original compose instance is still mounted.
   act(() => rootNavigationRef.goBack());
   await screen.findByDisplayValue('原匿名草稿');
   expect(screen.getByDisplayValue('保留原草稿內文')).toBeTruthy();
-  expect(screen.getByDisplayValue('general')).toBeTruthy();
+  expect(screen.getByText('綜合')).toBeTruthy();
   expect(screen.UNSAFE_getByType(Switch).props.value).toBe(true);
   jest.restoreAllMocks();
 });

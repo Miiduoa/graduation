@@ -1292,7 +1292,7 @@ test('Map has a dedicated dormitory workspace route', async () => {
   act(() => navigation.navigate('Dormitory'));
   expect(navigation.getCurrentRoute()?.name).toBe('Dormitory');
   expect(view.queryByText(/宿舍包裹查詢與線上報修尚未開放/)).toBeNull();
-  expect(await view.findByText('住得安心，事情好處理')).toBeTruthy();
+  expect(await view.findByText('我的住宿')).toBeTruthy();
 });
 
 test('opening a resident parcel notice keeps the current dorm draft on the back stack', async () => {

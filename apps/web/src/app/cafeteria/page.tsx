@@ -53,7 +53,7 @@ export default function CafeteriaPage(props: {
   const context = useCampusBrowseContext(searchParams);
   if (context.status !== 'ready' || !context.schoolId) {
     return (
-      <SiteShell title="餐廳" compactHeading>
+      <SiteShell title="附近餐廳" compactHeading>
         <section className={styles.empty} role="status">
           <CampusIcon name="cafeteria" size={28} />
           <h2>
@@ -150,22 +150,15 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
 
   return (
     <SiteShell
-      title="餐廳"
+      title="附近餐廳"
       schoolName={schoolName}
       compactHeading
     >
       <div className={styles.page}>
         <div className={styles.topline}>
-          <p>
-            {catalog ? (
-              <>
-                <strong>{allSections.length}</strong> 間餐廳{' '}
-                <span>· {catalog.menus.length} 道餐點</span>
-              </>
-            ) : (
-              '校園餐廳與菜單'
-            )}
-          </p>
+          <Link href="/food" className={styles.ordersLink}>
+            <CampusIcon name="cafeteria" size={17} /> 線上點餐
+          </Link>
           <Link
             href={`/orders?schoolId=${encodeURIComponent(schoolId)}`}
             className={styles.ordersLink}
@@ -287,20 +280,17 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
         ) : (
           <>
             <div className={styles.results} aria-live="polite" aria-atomic="true">
-              <h2>{filtered ? '符合條件的餐廳' : '校園餐廳'}</h2>
-              <span>
-                {sections.length} 間{filtered ? ` · ${matches} 道符合餐點` : ''}
-              </span>
+              <h2>{filtered ? '符合條件的餐廳' : '附近餐廳'}</h2>
+              {filtered ? (
+                <span>
+                  {sections.length} 間 · {matches} 道符合餐點
+                </span>
+              ) : null}
             </div>
             {sections.length === 0 ? (
               <section className={styles.empty} role="status">
                 <CampusIcon name={filtered ? 'search' : 'cafeteria'} size={28} />
-                <h2>{filtered ? '找不到符合的餐廳或菜單' : CAFETERIA_EMPTY_SCHOOL_TEXT}</h2>
-                <p>
-                  {filtered
-                    ? '換個關鍵字、放寬預算，或清除篩選看看其他選擇。'
-                    : '店家資料上架後會顯示在這裡。你也可以從上方切換校園。'}
-                </p>
+                <h2>{filtered ? '沒有符合的餐廳' : CAFETERIA_EMPTY_SCHOOL_TEXT}</h2>
               </section>
             ) : (
               <div className={styles.grid}>
@@ -454,9 +444,7 @@ function RestaurantCard({
             {SHOWCASE_ORDER_BUTTON_TEXT}
             <span aria-hidden="true">↗</span>
           </Link>
-        ) : (
-          <span className={styles.footerNote}>查看完整菜單與店家資訊</span>
-        )}
+        ) : null}
       </footer>
     </section>
   );

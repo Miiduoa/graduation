@@ -530,7 +530,7 @@ test.each(['cold', 'warm'])(
       await view.findByRole('link', { name: '登入後可申請校內工讀與查看實習學分' }),
     ).toBeTruthy();
     expect(navigation.getCurrentRoute()?.name).toBe('Career');
-    expect(view.getByText('生活 › 職涯 · 國立清華大學')).toBeTruthy();
+    expect(view.queryByText('生活 › 職涯 · 國立清華大學')).toBeNull();
     expect(view.queryByTestId('school-login-form')).toBeNull();
     expect(mockBrowsingSchoolId).toBe('nthu');
     expect(mockSchoolAuth).toMatchObject({ user: null, profile: null });

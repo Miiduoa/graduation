@@ -12,6 +12,11 @@ import { IndoorFloorMapScreen } from './IndoorFloorMapScreen';
 import { TransportHubScreen } from './TransportHubScreen';
 import CafeteriaAiFirstScreen from './CafeteriaAiFirstScreen';
 import MyOrdersScreen from './MyOrdersScreen';
+import {
+  NuniFoodMenuScreen,
+  NuniFoodOrderScreen,
+  NuniFoodPickupTicketScreen,
+} from './nuni/NuniFood';
 import PoiDetailAiFirstScreen from './PoiDetailAiFirstScreen';
 import BusAiFirstScreen from './BusAiFirstScreen';
 import MenuDetailAiFirstScreen from './MenuDetailAiFirstScreen';
@@ -112,12 +117,33 @@ export function MapStack() {
       <Stack.Screen
         name="餐廳總覽"
         component={CafeteriaAiFirstScreen}
-        options={{ title: '餐廳', headerShown: false }}
+        options={{ title: '附近餐廳', headerShown: false }}
       />
       <Stack.Screen
         name="Cafeteria"
         component={CafeteriaAiFirstScreen}
-        options={{ title: '餐廳', headerShown: false }}
+        options={{ title: '附近餐廳', headerShown: false }}
+      />
+      {/* g09 附近餐廳 flow: M29 list → M30/M31 menu and checkout → M32 progress → M33 ticket. */}
+      <Stack.Screen
+        name="FoodNearby"
+        component={CafeteriaAiFirstScreen}
+        options={{ title: '附近餐廳', headerShown: false }}
+      />
+      <Stack.Screen
+        name="FoodMenu"
+        component={NuniFoodMenuScreen}
+        options={{ title: '餐點選擇', headerShown: false }}
+      />
+      <Stack.Screen
+        name="FoodOrder"
+        component={NuniFoodOrderScreen}
+        options={{ title: '訂單進度', headerShown: false }}
+      />
+      <Stack.Screen
+        name="FoodPickupTicket"
+        component={NuniFoodPickupTicketScreen}
+        options={{ title: '取餐憑證', headerShown: false }}
       />
       <Stack.Screen
         name="MenuDetail"

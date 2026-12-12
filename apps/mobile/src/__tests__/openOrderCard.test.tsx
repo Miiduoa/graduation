@@ -25,17 +25,20 @@ test('有還沒取餐的單：首頁顯示取餐號碼，點了開我的訂單',
   const view = render(<OpenOrderCard navigation={{}} />);
   expect(mockWatch.mock.calls.at(-1)?.[0]).toEqual({ userId: 'alice', schoolId: 'pu' });
   act(() => mockEmit([{ ...base, id: 'co_aaaaaa111111', status: 'confirmed', queueNumber: 7 }]));
+  expect(view.getByText('有一筆餐點等你領取')).toBeTruthy();
   expect(view.getByText('取餐號碼 7')).toBeTruthy();
-  expect(view.getByText('訂單末 6 碼 111111 · 看我的訂單')).toBeTruthy();
-  fireEvent.press(view.getByText('取餐號碼 7'));
+  expect(view.getByText('校園餐廳')).toBeTruthy();
+  expect(view.queryByText(/看我的訂單|訂單末 6 碼/)).toBeNull();
+  fireEvent.press(view.getByText('查看訂單'));
   expect(mockNavigate).toHaveBeenCalledWith('StudentOrders');
 });
 
-test('還沒號碼：寫待給號碼兩行', () => {
+test('還沒號碼：標題寫訂單尚待店家給號', () => {
   const view = render(<OpenOrderCard />);
   act(() => mockEmit([{ ...base, id: 'co_bbbbbb222222', status: 'pending', queueNumber: null }]));
-  expect(view.getByText('號碼還沒拿到，請到櫃台確認。')).toBeTruthy();
-  expect(view.getByText('狀態：待給號碼')).toBeTruthy();
+  expect(view.getByText('訂單尚待店家給號')).toBeTruthy();
+  expect(view.queryByText(/取餐號碼 \d/)).toBeNull();
+  expect(view.queryByText('狀態：待給號碼')).toBeNull();
 });
 
 test('沒有還沒取餐的單（已取餐、已取消）：整張不出現', () => {
@@ -44,7 +47,7 @@ test('沒有還沒取餐的單（已取餐、已取消）：整張不出現', ()
     { ...base, id: 'co_c1', status: 'completed', queueNumber: 3 },
     { ...base, id: 'co_c2', status: 'cancelled', queueNumber: null },
   ]));
-  expect(view.queryByText(/取餐號碼|號碼還沒拿到/)).toBeNull();
+  expect(view.queryByText(/取餐號碼|號碼還沒拿到|等你領取|尚待店家給號/)).toBeNull();
   expect(latestOpenOrder([])).toBeNull();
 });
 

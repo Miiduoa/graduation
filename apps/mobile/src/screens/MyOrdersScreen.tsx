@@ -2,13 +2,22 @@
  * 我的訂單（學生）
  *
  * 讀學生自己的訂單副本（伺服器上的 users/{uid}/schools/{schoolId}/orders），由新到舊、即時更新。
- * 每筆最上面是取餐號碼；沒號碼寫「號碼還沒拿到，請到櫃台確認。」和「下單時間・品項」，
+ * M32 我的訂單（SV021–SV024）：狀態分頁、每筆一張卡（店名＋狀態膠囊），最上面是取餐號碼；沒號碼寫「號碼還沒拿到，請到櫃台確認。」和「下單時間・品項」，
  * 店家取消的單寫「這張單店家取消了」，不再顯示號碼。App 關掉重開一樣從伺服器讀，不靠手機本機存的訂單。
  */
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { Screen } from '../ui/components';
+import {
+  PageTitle,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  kitType,
+  type StatusPillTone,
+} from '../ui/kit';
 import { toPublicSchoolId } from '../data/schoolIds';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
@@ -16,7 +25,9 @@ import { watchMyOrder, watchMyOrders, type MyOrder } from '../features/dining';
 import {
   describePickupNumber,
   formatShortOrderCode,
+  formatTaipeiOrderTime,
 } from '@campus/shared/src/ordering/pickupNumber';
+import { safeNavigate } from '../utils/safeNavigate';
 import { ORDER_FOCUS_MISSING, parseOrderFocusId } from './orderDeepLink';
 
 export const MY_ORDER_STATUS_LABELS: Record<string, string> = {
@@ -28,8 +39,23 @@ export const MY_ORDER_STATUS_LABELS: Record<string, string> = {
   cancelled: '訂單已取消',
 };
 
+const STATUS_TONES: Record<string, StatusPillTone> = {
+  pending: 'warning',
+  confirmed: 'brand',
+  preparing: 'brand',
+  ready: 'success',
+  completed: 'neutral',
+  cancelled: 'neutral',
+};
+const ENDED = new Set(['completed', 'cancelled']);
+type Filter = 'all' | 'open' | 'ended';
+
+type Navigation = {
+  goBack?: () => void;
+  navigate?: (route: string, params?: Record<string, unknown>) => void;
+};
 type Props = {
-  navigation?: { goBack?: () => void };
+  navigation?: Navigation;
   route?: { params?: { orderId?: string; schoolId?: string } };
 };
 
@@ -43,46 +69,62 @@ export function MyOrderCard({
   fromCache?: boolean;
 }) {
   const pickup = describePickupNumber(order);
+  const c = theme.colors;
+  const meta = [
+    order.createdAt && pickup.state !== 'pending' ? formatTaipeiOrderTime(order.createdAt) : '',
+    order.total != null ? `到店付款 NT$${order.total}` : '',
+  ]
+    .filter(Boolean)
+    .join('・');
   return (
-    <AICard
-      title={MY_ORDER_STATUS_LABELS[order.status] ?? '訂單紀錄'}
-      source={order.shop}
-      badge={focused ? (fromCache ? '通知訂單・上次同步' : '通知訂單') : undefined}
-      style={
-        focused
-          ? { borderWidth: 2, borderColor: aiTokens.ai }
-          : undefined
+    <SummaryCard
+      title={order.shop}
+      titleAccessory={
+        <StatusPill
+          label={MY_ORDER_STATUS_LABELS[order.status] ?? '待確認'}
+          tone={STATUS_TONES[order.status] ?? 'warning'}
+          icon={null}
+        />
       }
+      style={focused ? { borderWidth: 2, borderColor: c.accent } : undefined}
     >
-      <View style={{ gap: 6 }} accessibilityLabel={focused ? `目前通知訂單 ${formatShortOrderCode(order.id)}` : undefined}>
+      <View
+        style={styles.gap}
+        accessibilityLabel={focused ? `目前通知訂單 ${formatShortOrderCode(order.id)}` : undefined}
+      >
+        {focused ? (
+          <StatusPill label={fromCache ? '通知訂單・上次同步' : '通知訂單'} tone="brand" icon={null} />
+        ) : null}
         {pickup.state === 'assigned' ? (
           <Text
             accessibilityLabel={pickup.text}
-            style={{ color: aiTokens.text, fontSize: 22, fontWeight: '700' }}
+            style={[kitType.heading, { color: c.text, fontVariant: ['tabular-nums'] }]}
           >
             {pickup.text}
           </Text>
         ) : pickup.state === 'cancelled' ? (
-          <Text style={{ color: aiTokens.danger, fontWeight: '700' }}>{pickup.text}</Text>
+          <Text style={[kitType.label, { color: c.danger }]}>{pickup.text}</Text>
         ) : (
           <>
-            <Text style={{ color: aiTokens.text, fontWeight: '700' }}>{pickup.text}</Text>
+            <Text style={[kitType.label, { color: c.text }]}>{pickup.text}</Text>
             {pickup.detail ? (
-              <Text selectable style={{ color: aiTokens.text }}>
+              <Text selectable style={[kitType.small, { color: c.text }]}>
                 {pickup.detail}
               </Text>
             ) : null}
-            <Text style={{ color: aiTokens.muted }}>狀態：{pickup.label}</Text>
+            <Text style={[kitType.small, { color: c.textSecondary }]}>狀態：{pickup.label}</Text>
           </>
         )}
-        {order.total != null ? (
-          <Text style={{ color: aiTokens.muted }}>到店付款 NT${order.total}</Text>
+        {meta ? (
+          <Text style={[kitType.small, { color: c.textSecondary, fontVariant: ['tabular-nums'] }]}>
+            {meta}
+          </Text>
         ) : null}
-        <Text selectable style={{ color: aiTokens.muted }}>
+        <Text selectable style={[kitType.small, { color: c.textSecondary }]}>
           {formatShortOrderCode(order.id)}
         </Text>
       </View>
-    </AICard>
+    </SummaryCard>
   );
 }
 
@@ -95,24 +137,16 @@ export default function MyOrdersScreen({ navigation, route }: Props) {
   // 帳號停權、刪除等限制仍由 Firestore 的 isSelf / isSignedIn 驗證。
   let content;
   if (auth.loading || auth.profileLoading || selectionReady === false) {
-    content = <ActivityIndicator accessibilityLabel="確認帳號與學校" color={aiTokens.ai} />;
+    content = <StatePanel kind="loading" title="確認帳號與學校" />;
   } else if (
     !auth.user ||
     auth.tokenExpired ||
     !auth.profile ||
     auth.profile.uid !== auth.user.uid
   ) {
-    content = (
-      <AICard title="登入後查看訂單">
-        <Text style={{ color: aiTokens.muted }}>請重新登入後查看本人的訂單。</Text>
-      </AICard>
-    );
+    content = <StatePanel kind="unavailable" title="登入後查看訂單" />;
   } else if (sourceSchool && toPublicSchoolId(sourceSchool) !== toPublicSchoolId(school.id)) {
-    content = (
-      <AICard title="這筆訂單屬於其他學校">
-        <Text style={{ color: aiTokens.muted }}>請切換到下單時的學校，再開啟通知。</Text>
-      </AICard>
-    );
+    content = <StatePanel kind="unavailable" title="這筆訂單屬於其他學校" />;
   } else {
     content = (
       <OrderList
@@ -120,31 +154,36 @@ export default function MyOrdersScreen({ navigation, route }: Props) {
         userId={auth.user.uid}
         schoolId={school.id}
         focusOrderId={parseOrderFocusId(route?.params?.orderId)}
+        navigation={navigation}
       />
     );
   }
   return (
-    <AIDetailScreen
-      title="我的訂單"
-      subtitle="取餐號碼和訂單狀態以店家那邊為準，會自動更新。"
-      onBack={navigation?.goBack}
-    >
-      {content}
-    </AIDetailScreen>
+    <Screen noPadding>
+      <ScrollView contentContainerStyle={styles.content}>
+        <PageTitle title="我的訂單" />
+        {content}
+      </ScrollView>
+    </Screen>
   );
 }
 
 function OrderList({
-  userId, schoolId, focusOrderId,
+  userId,
+  schoolId,
+  focusOrderId,
+  navigation,
 }: {
   userId: string;
   schoolId: string;
   focusOrderId: string | null;
+  navigation?: Navigation;
 }) {
   const [result, setResult] = useState<
     { orders: MyOrder[]; fromCache: boolean } | 'loading' | 'failed'
   >('loading');
   const [attempt, setAttempt] = useState(0);
+  const [filter, setFilter] = useState<Filter>('all');
   useEffect(() => {
     let active = true;
     const stop = watchMyOrders(
@@ -164,54 +203,93 @@ function OrderList({
 
   if (result === 'failed') {
     return (
-      <AICard title="訂單讀不到">
-        <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-          請確認網路連線後再試一次。
-        </Text>
-        <AIButton
-          label="重新讀取訂單"
-          onPress={() => {
+      <StatePanel
+        kind="error"
+        title="訂單讀取失敗"
+        message="請確認網路連線後再試一次。"
+        primaryAction={{
+          label: '重新讀取訂單',
+          onPress: () => {
             setResult('loading');
             setAttempt((value) => value + 1);
-          }}
-        />
-      </AICard>
+          },
+        }}
+      />
     );
   }
   if (result === 'loading') {
-    return <ActivityIndicator accessibilityLabel="讀取訂單" color={aiTokens.ai} />;
+    return <StatePanel kind="loading" title="讀取訂單" />;
   }
   const { orders, fromCache } = result;
   const selected = orders.find((order) => order.id === focusOrderId);
+  const visible = orders.filter(
+    (order) =>
+      order !== selected &&
+      (filter === 'all' || (filter === 'ended') === ENDED.has(order.status)),
+  );
   return (
     <>
+      {orders.length ? (
+        <SegmentedTabs<Filter>
+          testID="order-status-filter"
+          accessibilityLabel="狀態"
+          tabs={[
+            { id: 'all', label: '全部' },
+            { id: 'open', label: '進行中' },
+            { id: 'ended', label: '已結束' },
+          ]}
+          selected={filter}
+          onSelect={setFilter}
+        />
+      ) : null}
       {focusOrderId && !selected ? (
-        <NotificationOrder key={focusOrderId} userId={userId} schoolId={schoolId} orderId={focusOrderId} />
+        <NotificationOrder
+          key={focusOrderId}
+          userId={userId}
+          schoolId={schoolId}
+          orderId={focusOrderId}
+        />
       ) : null}
       {fromCache ? (
-        <AICard title={orders.length ? '上次同步的訂單' : '等待訂單同步'}>
-          <Text style={{ color: aiTokens.muted }}>
-            {orders.length
-              ? '連上伺服器後會更新取餐號碼與店家進度。'
-              : '裝置尚未儲存近期的訂單，連上伺服器後會自動更新。'}
-          </Text>
-        </AICard>
+        <StatePanel kind="pending" title={orders.length ? '上次同步的訂單' : '等待訂單同步'} />
       ) : null}
       {selected ? <MyOrderCard order={selected} focused /> : null}
-      {orders.filter((order) => order !== selected).map((order) => (
+      {visible.map((order) => (
         <MyOrderCard key={order.id} order={order} />
       ))}
+      {orders.length && !visible.length && !selected ? (
+        <StatePanel
+          kind="empty"
+          title="沒有符合的訂單"
+          primaryAction={{ label: '清除篩選', onPress: () => setFilter('all') }}
+        />
+      ) : null}
       {!orders.length && !fromCache && !focusOrderId ? (
-        <AICard title="還沒有訂單">
-          <Text style={{ color: aiTokens.muted }}>這個帳號在目前學校還沒有訂單紀錄。</Text>
-        </AICard>
+        <StatePanel
+          kind="empty"
+          title="還沒有訂單"
+          primaryAction={
+            navigation?.navigate
+              ? {
+                  label: '查看餐廳菜單',
+                  onPress: () => {
+                    safeNavigate(navigation, 'Cafeteria');
+                  },
+                }
+              : undefined
+          }
+        />
       ) : null}
     </>
   );
 }
 
 // 通知可能指向近期 30 筆以外的訂單，單獨讀取，不中斷清單的即時更新。
-function NotificationOrder({ userId, schoolId, orderId }: {
+function NotificationOrder({
+  userId,
+  schoolId,
+  orderId,
+}: {
   userId: string;
   schoolId: string;
   orderId: string;
@@ -223,7 +301,8 @@ function NotificationOrder({ userId, schoolId, orderId }: {
   useEffect(() => {
     let active = true;
     const stop = watchMyOrder(
-      { userId, schoolId }, orderId,
+      { userId, schoolId },
+      orderId,
       (order, fromCache) => {
         if (active) setResult({ order, fromCache });
       },
@@ -238,26 +317,37 @@ function NotificationOrder({ userId, schoolId, orderId }: {
   }, [userId, schoolId, orderId, attempt]);
   if (result === 'failed') {
     return (
-      <AICard title="通知訂單讀不到">
-        <AIButton
-          label="重試這筆訂單"
-          onPress={() => {
+      <StatePanel
+        kind="error"
+        title="通知訂單讀不到"
+        primaryAction={{
+          label: '重試這筆訂單',
+          onPress: () => {
             setResult('loading');
             setAttempt((value) => value + 1);
-          }}
-        />
-      </AICard>
+          },
+        }}
+      />
     );
   }
   if (result === 'loading' || (!result.order && result.fromCache)) {
-    return <ActivityIndicator accessibilityLabel="正在確認通知訂單" color={aiTokens.ai} />;
+    return <StatePanel kind="loading" title="正在確認通知訂單" />;
   }
   if (!result.order) {
-    return (
-      <AICard title="通知訂單">
-        <Text style={{ color: aiTokens.muted }}>{ORDER_FOCUS_MISSING}</Text>
-      </AICard>
-    );
+    return <StatePanel kind="empty" title="找不到指定訂單" message={ORDER_FOCUS_MISSING} />;
   }
   return <MyOrderCard order={result.order} focused fromCache={result.fromCache} />;
 }
+
+const styles = StyleSheet.create({
+  content: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 40,
+    gap: 16,
+  },
+  gap: { gap: 6 },
+});

@@ -182,7 +182,7 @@ test('the life club route reuses the authorized directory without loading or pre
     getState: () => ({ routeNames: ['Clubs', 'ClubDetail'] }),
   };
   const view = render(<GroupsScreen navigation={navigation} route={{ name: 'Clubs' }} />);
-  const search = await view.findByLabelText('搜尋學校社團');
+  const search = await view.findByLabelText('搜尋社團');
   expect(view.queryByText('建立課程')).toBeNull();
   expect(view.queryByLabelText('群組加入碼')).toBeNull();
   expect(view.queryByText('我加入的課程')).toBeNull();
@@ -216,8 +216,8 @@ test('the life club directory withdraws old-school data while a new browsing sch
   mockSelectionReady = false;
   view.rerender(<GroupsScreen route={{ name: 'Clubs' }} />);
   expect(view.queryByText('查看社團：原校社團')).toBeNull();
-  expect(view.queryByLabelText('搜尋學校社團')).toBeNull();
-  expect(view.getByText('請先確認瀏覽校園，再查看該校社團。')).toBeTruthy();
+  expect(view.queryByLabelText('搜尋社團')).toBeNull();
+  expect(view.getByText('請先確認瀏覽校園')).toBeTruthy();
   await act(async () => {});
   expect(getDocs).not.toHaveBeenCalled();
   expect(callClubPortal).not.toHaveBeenCalled();
@@ -243,7 +243,7 @@ test('returning from a club refreshes memberships without resetting the director
     },
   };
   const view = render(<GroupsScreen navigation={navigation} route={{ name: 'Clubs' }} />);
-  fireEvent.changeText(await view.findByLabelText('搜尋學校社團'), '攝影');
+  fireEvent.changeText(await view.findByLabelText('搜尋社團'), '攝影');
   act(() => listeners.get('blur')?.());
   (getDocs as jest.Mock).mockResolvedValueOnce({
     docs: [
@@ -260,19 +260,21 @@ test('returning from a club refreshes memberships without resetting the director
     ],
   });
   await act(async () => listeners.get('focus')?.());
-  expect(view.getByLabelText('搜尋學校社團').props.value).toBe('攝影');
-  fireEvent.press(view.getByRole('button', { name: '我的社團' }));
-  expect(view.getByRole('button', { name: '查看社團：攝影社' })).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '查看社團：攝影社' }));
+  expect(view.getByLabelText('搜尋社團').props.value).toBe('攝影');
+  fireEvent.press(view.getByRole('tab', { name: '已加入' }));
+  expect(view.getByRole('button', { name: '查看活動：攝影社' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '查看活動：攝影社' }));
   act(() => listeners.get('blur')?.());
   (getDocs as jest.Mock).mockRejectedValueOnce(new Error('offline'));
   await act(async () => listeners.get('focus')?.());
-  expect(view.getByText('暫時無法確認最新入社狀態，目前顯示上次讀取的名單。')).toBeTruthy();
-  expect(view.getByRole('button', { name: '查看社團：攝影社' })).toBeTruthy();
-  (getDocs as jest.Mock).mockResolvedValueOnce({ docs: [] });
-  await act(async () => fireEvent.press(view.getByRole('button', { name: '重新整理我的社團' })));
+  expect(view.getByText('社團名單尚未更新')).toBeTruthy();
   expect(view.queryByText('暫時無法確認最新入社狀態，目前顯示上次讀取的名單。')).toBeNull();
-  expect(view.getByText('還沒加入社團，可以到「找社團」看看。')).toBeTruthy();
+  expect(view.getByRole('button', { name: '查看活動：攝影社' })).toBeTruthy();
+  (getDocs as jest.Mock).mockResolvedValueOnce({ docs: [] });
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '重新讀取社團資料' })));
+  expect(view.queryByText('社團名單尚未更新')).toBeNull();
+  expect(view.getByText('還沒有加入社團')).toBeTruthy();
+  expect(view.queryByText('還沒加入社團，可以到「找社團」看看。')).toBeNull();
 });
 
 test('discussion controls retain contrast across themes and identify automated replies', async () => {

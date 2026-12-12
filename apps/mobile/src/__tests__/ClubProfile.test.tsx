@@ -83,7 +83,9 @@ test('我的社團可搜尋並開啟既有 GroupDetail，找社團不冒充正�
 });
 test('沒有社團時呈現鎖定空態', () => {
   render(<ClubDirectory clubs={[]} onOpen={jest.fn()} />);
-  expect(screen.getByText('還沒加入社團，可以到「找社團」看看。')).toBeTruthy();
+  expect(screen.getByText('還沒有加入社團')).toBeTruthy();
+  expect(screen.queryByText('還沒加入社團，可以到「找社團」看看。')).toBeNull();
+  expect(screen.queryByText(/以課外組名單為準/)).toBeNull();
 });
 test('社團頁呈現真實公告、介紹與活動空態，沒有寫入按鈕', async () => {
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);

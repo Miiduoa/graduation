@@ -343,7 +343,7 @@ export function MerchantOrderDesk({
   return (
     <section className={styles.panel} aria-label="門市訂單工作台">
       <div className={styles.bar}>
-        <h2>收款、備餐與取餐</h2>
+        <h2>門市接單</h2>
         <Button
           disabled={task.busy || data.loading}
           onClick={() => {
@@ -356,7 +356,6 @@ export function MerchantOrderDesk({
           更新工作台
         </Button>
       </div>
-      <p>暫停接單後，已收到的餐點仍會留在這裡。每個動作依目前訂單與你的門市權限提供。</p>
       {data.loading && <p role="status">正在核對訂單與班別…</p>}
       {data.error && (
         <div>
@@ -558,7 +557,6 @@ export function MerchantOrderDesk({
               </summary>
               {data.data.shift.allowedActions.includes('handover') ? (
                 <div className={styles.fields}>
-                  <p>交班會結束這一班的收銀紀錄。未完成餐點仍在原班別，線上付款不計入抽屜現金。</p>
                   <Input
                     label="交班實點現金（元）"
                     type="number"
@@ -648,9 +646,7 @@ export function MerchantOrderDesk({
                     確認交班
                   </Button>
                 </div>
-              ) : (
-                <p className={styles.muted}>這一班目前沒有交班操作。</p>
-              )}
+              ) : null}
             </details>
           ) : null}
           {selected && chosen && form && (
@@ -659,15 +655,8 @@ export function MerchantOrderDesk({
                 {actionLabels[selected.action]} · 取餐 {chosen.pickupDisplayCode}
               </h3>
               {chosen.viewerScope === 'cash-register' && <p>金額 {foodMoney(chosen.total)}</p>}
-              {selected.action === 'record-counter-payment' && (
-                <p>只在實際收到這筆款項後確認。此操作登記現場收款，不會替顧客刷卡。</p>
-              )}
-              {selected.action === 'confirm-counter-refund' && (
-                <p>請先實際把款項退給顧客，才確認退款紀錄。</p>
-              )}
               {selected.action === 'fulfill-pickup' && (
                 <>
-                  <p>請核對顧客出示的一次性憑證。單靠取餐號碼不能交付餐點。</p>
                   <PickupScanner
                     key={selected.orderId}
                     disabled={locked}

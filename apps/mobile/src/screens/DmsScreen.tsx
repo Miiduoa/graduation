@@ -1,28 +1,22 @@
 /* eslint-disable */
 /**
- * DmsScreen — 商業級對話列表
+ * DmsScreen — 訊息 (Figma M41) conversation list
  * ═══════════════════════════════════════════════
- * 功能：即時對話列表 / 在線狀態 / 未讀計數 / 搜尋
- *       最後訊息預覽 / 滑動操作 / 新對話建立
+ * Live school-scoped DM list, search, 全部 | 未讀, 建立對話.
  */
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import {
-  FlatList,
-  Text,
-  View,
-  Pressable,
-  TextInput,
-  RefreshControl,
-  StyleSheet,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { FlatList, Text, View, RefreshControl, StyleSheet } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import {
-  Screen,
-  Button,
-  LoadingState,
-} from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  FieldInput,
+  SegmentedTabs,
+  StatePanel,
+} from '../ui/kit';
+import { ConversationCard } from '../ui/social';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
@@ -278,317 +272,145 @@ export function DmsScreen(props: any) {
   // ── 未登入 ──
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
     return (
-      <Screen>
-        <View style={s.emptyContainer}>
-          <Ionicons name="chatbubbles-outline" size={36} color={theme.colors.textSecondary} />
-          <Text accessibilityRole="header" style={s.emptyTitle}>尚未登入</Text>
-          <Text style={s.emptySubtitle}>登入後即可使用私訊功能</Text>
-          <Button text="前往登入" kind="primary" onPress={() => nav?.navigate?.('我的')} />
+      <View style={s.page}>
+        <View style={s.pad}>
+          <StatePanel
+            kind="unavailable"
+            title="登入學校以使用校園訊息"
+            primaryAction={{ label: '連結學校帳號', onPress: () => nav?.navigate?.('我的') }}
+          />
         </View>
-      </Screen>
+      </View>
     );
   }
 
-  // ── 渲染對話行 ──
   const renderItem = ({ item }: { item: ConvoRow }) => {
     const peerId = item.memberIds.find((id) => id !== myUid) ?? '';
-    const initials = item.peerName.slice(0, 1).toUpperCase();
     const unread = isUnread(item);
-    const preview = item.peerTyping
-      ? '正在輸入⋯'
-      : conversationListPreview(item, myUid);
-
+    const preview = item.peerTyping ? '正在輸入⋯' : conversationListPreview(item, myUid);
     return (
-      <Pressable
-        accessibilityRole="button"
+      <ConversationCard
+        name={item.peerName}
+        time={item.timeLabel}
+        preview={preview}
+        unread={unread}
         accessibilityLabel={`${item.peerName}${unread ? '，未讀訊息' : ''}${item.peerOnline ? '，在線' : ''}，${preview}`}
         onPress={() => nav?.navigate?.('Chat', { peerId, conversationId: item.id })}
-        style={({ pressed }) => [s.row, pressed && s.rowPressed]}
-      >
-        {/* 頭像 */}
-        <View style={s.avatarBox}>
-          <View style={s.avatar}>
-            <Text style={s.avatarText} maxFontSizeMultiplier={1.3}>{initials}</Text>
-          </View>
-          {item.peerOnline && <View style={s.onlineDot} />}
-        </View>
-
-        {/* 內容 */}
-        <View style={s.rowContent}>
-          <View style={s.rowTop}>
-            <Text style={[s.rowName, unread && s.unreadName]} numberOfLines={1}>
-              {item.peerName}
-            </Text>
-            {unread && <View style={s.unreadDot} accessibilityLabel="未讀" />}
-            <Text style={s.rowTime} maxFontSizeMultiplier={1.3}>{item.timeLabel}</Text>
-          </View>
-          <Text
-            style={[s.rowPreview, unread && s.unreadPreview, item.peerTyping && s.typingPreview]}
-            numberOfLines={1}
-          >
-            {preview}
-          </Text>
-        </View>
-      </Pressable>
+      />
     );
   };
 
-  return (
-    <Screen>
-      <View style={{ flex: 1 }}>
-        {/* 搜尋列 */}
-        <View style={s.searchBar}>
-          <View style={s.searchBox}>
-            <Ionicons name="search" size={18} color={theme.colors.textSecondary} />
-            <TextInput
-              accessibilityLabel="搜尋對話"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="搜尋對話（暱稱或內文）"
-              placeholderTextColor={theme.colors.textSecondary}
-              returnKeyType="search"
-              autoCorrect={false}
-              style={s.searchInput}
-            />
-            {searchQuery.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="清除搜尋"
-                onPress={() => setSearchQuery('')}
-                style={s.iconButton}
-              >
-                <Ionicons name="close-circle" size={18} color={theme.colors.textSecondary} />
-              </Pressable>
-            )}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="好友與邀請"
-            onPress={() => nav?.navigate?.('FriendsManage')}
-            style={({ pressed }) => [s.iconButton, pressed && s.rowPressed]}
-          >
-            <Ionicons name="people-outline" size={22} color={theme.colors.text} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="搜尋聯絡人並加好友"
-            onPress={() => nav?.navigate?.('FriendSearch')}
-            style={({ pressed }) => [s.iconButton, pressed && s.rowPressed]}
-          >
-            <Ionicons name="person-add-outline" size={22} color={theme.colors.accent} />
-          </Pressable>
-        </View>
+  const newConversation = () => nav?.navigate?.('DmNew');
+  const header = (
+    <View style={s.header}>
+      <FieldInput
+        label="搜尋對話"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        placeholder="搜尋姓名或訊息"
+        returnKeyType="search"
+        autoCorrect={false}
+        testID="dms-search"
+      />
+      <SegmentedTabs
+        tabs={[
+          { id: 'all', label: '全部' },
+          { id: 'unread', label: '未讀' },
+        ]}
+        selected={onlyUnread ? 'unread' : 'all'}
+        onSelect={(id) => setOnlyUnread(id === 'unread')}
+        accessibilityLabel="對話篩選"
+      />
+      {searchQuery.trim() ? (
+        <Text accessibilityLiveRegion="polite" style={s.count}>{`符合 ${filteredRows.length} 則對話`}</Text>
+      ) : null}
+    </View>
+  );
+  const footer = (
+    <View style={s.footer}>
+      <ActionButton label="建立對話" onPress={newConversation} testID="dms-new" />
+      <EntryGroup>
+        <EntryRow name="群組" icon="chatbubbles-outline" onPress={() => nav?.navigate?.('Groups')} />
+      </EntryGroup>
+    </View>
+  );
 
-        <View style={s.filterRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: !onlyUnread }}
-            onPress={() => setOnlyUnread(false)}
-            style={s.filterChip}
-          >
-            <Text
-              maxFontSizeMultiplier={1.4}
-              style={[s.filterText, !onlyUnread && s.filterTextActive, !onlyUnread && s.filterUnderline]}
-            >
-              全部 {rows.length}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: onlyUnread }}
-            onPress={() => setOnlyUnread(true)}
-            style={s.filterChip}
-          >
-            <Text
-              maxFontSizeMultiplier={1.4}
-              style={[s.filterText, onlyUnread && s.filterTextActive, onlyUnread && s.filterUnderline]}
-            >
-              未讀 {unreadCount}
-            </Text>
-          </Pressable>
-        </View>
-        {loadError && loadedScope === scope ? (
-          <View style={s.emptyContainer}>
-            <Ionicons name="cloud-offline-outline" size={32} color={theme.colors.textSecondary} />
-            <Text accessibilityRole="header" style={s.emptyTitle}>無法載入對話</Text>
-            <Text style={s.emptySubtitle}>{loadError}</Text>
-            <Button text="重新連線" kind="primary" onPress={() => setRefreshKey((value) => value + 1)} />
-          </View>
-        ) : loading || loadedScope !== scope ? (
-          <LoadingState title="對話" subtitle="正在同步本校訊息…" rows={4} />
-        ) : (
-          <FlatList
-            data={filteredRows}
-            keyExtractor={(c) => c.id}
-            renderItem={renderItem}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            contentContainerStyle={{
-              paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
-            }}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => {
-                  setRefreshing(true);
-                  setRefreshKey((value) => value + 1);
-                }}
-                tintColor={theme.colors.accent}
-              />
-            }
-            ItemSeparatorComponent={() => (
-              <View style={s.separator} />
-            )}
-            ListEmptyComponent={
-              <View style={s.emptyContainer}>
-                <Ionicons name="chatbubble-ellipses-outline" size={36} color={theme.colors.textSecondary} />
-                <Text accessibilityRole="header" style={s.emptyTitle}>
-                  {searchQuery ? '找不到符合的對話' : onlyUnread ? '目前沒有未讀訊息' : '尚未開始對話'}
-                </Text>
-                <Text style={s.emptySubtitle}>
-                  {searchQuery
-                    ? '試著調整搜尋內容。'
-                    : onlyUnread
-                      ? '新訊息會自動出現在這裡。'
-                      : '搜尋同校同學，或從群組成員開始私訊。'}
-                </Text>
-                {(searchQuery || onlyUnread) && (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setSearchQuery('');
-                      setOnlyUnread(false);
-                    }}
-                    style={s.resetButton}
-                  >
-                    <Text style={s.resetText}>查看全部對話</Text>
-                  </Pressable>
-                )}
-              </View>
-            }
+  const failed = !!loadError && loadedScope === scope;
+  const busy = !failed && (loading || loadedScope !== scope);
+
+  return (
+    <View style={s.page}>
+      {failed ? (
+        <View style={s.pad}>
+          {header}
+          <StatePanel
+            kind="error"
+            title="對話清單讀取失敗"
+            message={loadError}
+            secondaryAction={{ label: '重新讀取', onPress: () => setRefreshKey((value) => value + 1) }}
           />
-        )}
-      </View>
-    </Screen>
+        </View>
+      ) : busy ? (
+        <View style={s.pad}>
+          {header}
+          <StatePanel kind="loading" title="正在讀取對話" />
+        </View>
+      ) : (
+        <FlatList
+          data={filteredRows}
+          keyExtractor={(c) => c.id}
+          renderItem={renderItem}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListHeaderComponent={header}
+          ListFooterComponent={filteredRows.length > 0 ? footer : null}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+          contentContainerStyle={s.list}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                setRefreshKey((value) => value + 1);
+              }}
+              tintColor={theme.colors.accent}
+            />
+          }
+          ListEmptyComponent={
+            searchQuery.trim() ? (
+              <StatePanel
+                kind="empty"
+                title="找不到符合的對話"
+                secondaryAction={{ label: '清除搜尋', onPress: () => setSearchQuery('') }}
+              />
+            ) : onlyUnread ? (
+              <StatePanel
+                kind="empty"
+                title="目前沒有未讀訊息"
+                secondaryAction={{ label: '查看全部對話', onPress: () => setOnlyUnread(false) }}
+              />
+            ) : (
+              <StatePanel
+                kind="empty"
+                title="尚未開始對話"
+                primaryAction={{ label: '建立對話', onPress: newConversation }}
+              />
+            )
+          }
+        />
+      )}
+    </View>
   );
 }
 
-// ═══════ Styles ═══════
-
 const createStyles = () => StyleSheet.create({
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingLeft: 16,
-    paddingRight: 8,
-    paddingTop: 4,
-    backgroundColor: theme.colors.bg,
+  page: { flex: 1, backgroundColor: theme.colors.bg },
+  pad: { padding: theme.layout.screenHorizontalPadding, gap: 16 },
+  header: { gap: 16, paddingBottom: 16 },
+  footer: { gap: 16, paddingTop: 16 },
+  count: { fontSize: 14, lineHeight: 22, color: theme.colors.textSecondary },
+  list: {
+    padding: theme.layout.screenHorizontalPadding,
+    paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
   },
-  searchBox: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 44,
-    gap: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 44,
-    color: theme.colors.text,
-    fontSize: 16,
-    paddingVertical: 0,
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 20,
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-  },
-  filterChip: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  filterText: { color: theme.colors.textSecondary, fontWeight: '600', fontSize: 14, lineHeight: 20 },
-  filterTextActive: { color: theme.colors.accent, fontWeight: '800' },
-  filterUnderline: {
-    textDecorationLine: 'underline',
-    textDecorationColor: theme.colors.accent,
-  },
-  unreadName: { fontWeight: '800' },
-  unreadPreview: { color: theme.colors.text, fontWeight: '600' },
-  typingPreview: { color: theme.colors.accent, fontWeight: '600' },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent, marginLeft: 6 },
-  resetButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginTop: 4 },
-  resetText: {
-    color: theme.colors.accent,
-    fontWeight: '700',
-    fontSize: 15,
-    textDecorationLine: 'underline',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 64,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 12,
-  },
-  rowPressed: { backgroundColor: theme.colors.surface2 },
-  avatarBox: { position: 'relative' },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: theme.colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: theme.colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  onlineDot: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: theme.colors.success,
-    borderWidth: 2,
-    borderColor: theme.colors.bg,
-  },
-  rowContent: { flex: 1, minWidth: 0 },
-  rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
-  rowName: { color: theme.colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', flex: 1 },
-  rowTime: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 16, marginLeft: 8 },
-  rowPreview: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 20 },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: theme.colors.border,
-    marginLeft: 72,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 32,
-    paddingTop: 56,
-    gap: 10,
-  },
-  emptyTitle: { color: theme.colors.text, fontSize: 20, lineHeight: 26, fontWeight: '800', textAlign: 'center' },
-  emptySubtitle: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' },
 });

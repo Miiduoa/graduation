@@ -1,5 +1,9 @@
 'use client';
 
+import { StatusPill } from '@/components/ui/StatusPill';
+import { SummaryCard } from '@/components/ui/Summary';
+import { OrderProgressSteps, foodKitStyles, type FoodPill, type OrderStep } from './FoodKit';
+import type { NuniFoodCustomerOrderDetail } from '@campus/shared/src/nuniFoodTypes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import QRCode from 'qrcode';
@@ -15,7 +19,8 @@ import type {
   NuniFoodOrderState,
 } from '@campus/shared/src/nuniFood';
 import { NuniNextStep } from '@/components/NuniNextStep';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClassName } from '@/components/ui/Button';
+import Link from 'next/link';
 import { Select, Textarea } from '@/components/ui/Input';
 import type { FoodClient } from './FoodWorkspace';
 import {
@@ -361,8 +366,14 @@ export function FoodOrderDetail({
       </Button>
       {visibleToken === token.token && (
         <>
-          <p>請只交給這間店的店員。取餐號碼不能取代這份一次性憑證。</p>
-          <code className={styles.token} aria-label="一次性取餐憑證">
+          <span id={`${receipt?.id ?? 'order'}-token-hint`} className={foodKitStyles.srOnly}>
+            請只交給這間店的店員。取餐號碼不能取代這份一次性憑證。
+          </span>
+          <code
+            className={styles.token}
+            aria-label="一次性取餐憑證"
+            aria-describedby={`${receipt?.id ?? 'order'}-token-hint`}
+          >
             {token.token}
           </code>
           <PickupQr token={token.token} />
@@ -378,7 +389,7 @@ export function FoodOrderDetail({
           {receipt ? (
             <p className={styles.eyebrow}>{inProgress ? '進行中的訂單' : '已結束的訂單'}</p>
           ) : null}
-          <h2>這次的訂單</h2>
+          <h2>訂單進度</h2>
         </div>
         <div className={styles.barActions}>
           <Button disabled={task.busy} onClick={onBack}>
@@ -399,9 +410,12 @@ export function FoodOrderDetail({
             </div>
           )}
           <div>
-            <h3>
-              {receipt.locationName} · {foodStateLabels[receipt.state]}
-            </h3>
+            <div className={styles.bar}>
+              <h3>
+                {receipt.locationName} · {foodStateLabels[receipt.state]}
+              </h3>
+              <StatusPill {...customerOrderPill(receipt.state)} />
+            </div>
             <details>
               <summary>訂單編號</summary>
               <p>{receipt.id}</p>
@@ -410,11 +424,20 @@ export function FoodOrderDetail({
               預計取餐 {foodTime(receipt.requestedPickupAt)} · 取餐號碼 {receipt.pickup.displayCode}
             </p>
           </div>
+          <OrderProgressSteps steps={customerOrderSteps(receipt)} />
           {suggestReadyPickup && (
             <NuniNextStep reason={token
               ? `「${receipt.locationName}」的餐點已備妥，請在櫃檯出示取餐憑證。`
               : `「${receipt.locationName}」的餐點已備妥，請更新這筆訂單，重新確認取餐憑證。`}>
               {credential || refreshButton}
+              {token ? (
+                <Link
+                  href={`/orders/${encodeURIComponent(receipt.id)}/pickup?tenant=${encodeURIComponent(tenantId)}`}
+                  className={buttonClassName({ variant: 'secondary', size: 'action' })}
+                >
+                  查看取餐憑證
+                </Link>
+              ) : null}
             </NuniNextStep>
           )}
           {context && (
@@ -435,7 +458,17 @@ export function FoodOrderDetail({
             !(
               payment &&
               (payment.progress === 'authorized-awaiting-settlement' || payment.progress === 'paid')
-            ) && <p>付款尚未完成。請到櫃檯向店員確認付款方式；店員收到款項後才會更新訂單。</p>}
+            ) && (
+              <SummaryCard
+                title="等待現場付款"
+                headingLevel={3}
+                items={[
+                  { label: '門市', value: receipt.locationName },
+                  { label: '應付金額', value: foodMoney(receipt.total) },
+                  { label: '取餐時間', value: foodTime(receipt.requestedPickupAt) },
+                ]}
+              />
+            )}
           {receipt.allowedActions.includes('create-payment-session') &&
             !(
               payment &&
@@ -596,7 +629,6 @@ function PaymentActions({
   const methods = useFoodRead(load);
   return (
     <div>
-      <p>完成線上結帳後，請更新訂單確認入帳。</p>
       {methods.loading && <p role="status">正在確認可用付款方式…</p>}
       {methods.error && (
         <>
@@ -630,7 +662,7 @@ function PaymentActions({
   );
 }
 
-function PickupQr({ token }: { token: string }) {
+export function PickupQr({ token }: { token: string }) {
   const [image, setImage] = useState<{ token: string; data: string } | null>(null);
   useEffect(() => {
     let active = true;
@@ -652,4 +684,50 @@ function PickupQr({ token }: { token: string }) {
       alt="讓店員核對的一次性取餐 QR Code"
     />
   ) : null;
+}
+
+type OrderPillInput = Parameters<typeof customerOrderSteps>[0]['state'];
+/** Status pill for a customer order: 待付款 / 已接單 / 準備中 / 可取餐 / 已取餐 / 已取消. */
+export function customerOrderPill(state: OrderPillInput): FoodPill {
+  switch (state) {
+    case 'payment-pending':
+      return { label: '待付款', tone: 'warning' };
+    case 'paid':
+      return { label: '待接單', tone: 'warning' };
+    case 'accepted':
+      return { label: '已接單', tone: 'brand' };
+    case 'preparing':
+      return { label: '準備中', tone: 'brand' };
+    case 'ready':
+      return { label: '可取餐', tone: 'success' };
+    case 'fulfilled':
+      return { label: '已取餐', tone: 'neutral' };
+    case 'cancellation-pending-refund':
+    case 'rejection-pending-refund':
+      return { label: '退款處理中', tone: 'warning' };
+    case 'rejected':
+      return { label: '店家未接單', tone: 'danger' };
+    case 'payment-expired':
+      return { label: '付款已到期', tone: 'danger' };
+    default:
+      return { label: '已取消', tone: 'neutral' };
+  }
+}
+
+/** 已接單 → 餐點準備中 → 可取餐. A time only when the order data has one. */
+export function customerOrderSteps(order: NuniFoodCustomerOrderDetail): OrderStep[] {
+  const rank: Record<string, number> = { accepted: 1, preparing: 2, ready: 3, fulfilled: 4 };
+  const at = rank[order.state] ?? 0;
+  const step = (index: number): OrderStep['state'] =>
+    at > index ? 'done' : at === index ? 'current' : 'pending';
+  return [
+    { label: '已接單', glyph: 'check', state: at >= 1 ? 'done' : 'pending' },
+    { label: '餐點準備中', glyph: 'clock', state: at >= 3 ? 'done' : step(2) },
+    {
+      label: '可取餐',
+      glyph: 'bag',
+      state: at >= 4 ? 'done' : step(3),
+      time: order.pickup.readyAt ? foodTime(order.pickup.readyAt) : undefined,
+    },
+  ];
 }

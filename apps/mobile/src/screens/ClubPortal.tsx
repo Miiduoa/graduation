@@ -221,7 +221,7 @@ export function ClubPortal({
             ? '已取消入社申請'
             : next.status === 'pending'
               ? ''
-              : '已由伺服器確認',
+              : '社團操作已收到回覆',
         );
       }
     } catch (err) {
@@ -343,7 +343,6 @@ export function ClubPortal({
             <>
               {field('groupId', '待核可社團群組 ID')}
               <Button text="查閱並核可" onPress={() => setSelected(values.groupId || '')} />
-              <Text style={style}>場地借用請到 E 校園申請。經費與評鑑等第以課外組資料為準。</Text>
             </>
           ) : null}
         </>
@@ -366,7 +365,6 @@ export function ClubPortal({
           {officer && !normalizeClubProfileText(club.meetingTime) ? (
             <Button text="填寫社課時間" onPress={() => setManage(true)} />
           ) : null}
-          {club.approval === 'approved' ? <Text style={style}>本校社團（課外組核可）</Text> : null}
           {officer ? <Button text="管理" onPress={() => setManage(!manage)} /> : null}
           {view.status === 'active' ? (
             <>
@@ -403,7 +401,7 @@ export function ClubPortal({
               {club.approval === 'approved' ? (
                 button(club.joinPolicy === 'review' ? '申請加入' : '加入', { action: 'join' })
               ) : (
-                <Text style={style}>未經課外組核可；可使用原有邀請碼加入。</Text>
+                <Text style={style}>目前無法直接加入</Text>
               )}
             </>
           )}
@@ -615,7 +613,6 @@ export function ClubPortal({
                   }))
                 }
               />
-              <Text style={style}>這是社團內部活動；不會自動發布到校園活動。</Text>
               <Button
                 text="建立活動"
                 disabled={busy}

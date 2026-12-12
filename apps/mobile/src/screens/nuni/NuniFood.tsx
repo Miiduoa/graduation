@@ -20,6 +20,25 @@ import type {
   NuniFoodQuoteLine,
 } from '@campus/shared/src/nuniFoodTypes';
 import { useNuniSession } from '../../state/nuniSession';
+import {
+  ActionButton,
+  PageTitle,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  SummaryRow,
+  kitType,
+  type StatusPillTone,
+} from '../../ui/kit';
+import {
+  OrderProgressSteps,
+  PickupTicketCard,
+  RestaurantCard,
+  type OrderStep,
+} from '../../ui/food/FoodKit';
+import { theme } from '../../ui/theme';
+import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { safeNavigate } from '../../utils/safeNavigate';
 import { useNuniDraftState } from '../../state/nuniDrafts';
 import {
   FoodButton,
@@ -37,8 +56,7 @@ import {
   useFoodMutation,
   type FoodClient,
 } from './NuniFoodUi';
-import { foodPageIntro } from '@campus/shared/src/foodPageCopy';
-import { isMobileOnlineOrderingEnabled } from '../../utils/onlineOrdering';
+import { isMobileOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from '../../utils/onlineOrdering';
 
 import { PickupTimePicker } from './PickupTimePicker';
 import { FoodQuickAdd } from './FoodQuickAdd';
@@ -75,7 +93,7 @@ function FoodAccount({ context }: { context: string }) {
   return (
     <ScrollView contentContainerStyle={page}>
       <FoodText title>點餐與取餐</FoodText>
-      <FoodText>{foodPageIntro(orderingOn)}</FoodText>
+      {!orderingOn ? <StatePanel kind="unavailable" title={ONLINE_ORDERING_OFF_TEXT} /> : null}
       {orderingOn ? <DiningRealms client={client} onSelect={select} /> : null}
       <OrderRealms client={client} onSelect={select} />
     </ScrollView>
@@ -106,7 +124,6 @@ function OrderRealms({ client, onSelect }: RealmChoicesProps) {
   return (
     <>
       <FoodText title>我的訂單</FoodText>
-      <FoodText>店家暫停接新單時，仍可從這裡查看原有訂單。</FoodText>
       <FoodReadState resource={resource} reloadLabel="重新讀取訂單校區" />
       {resource.data?.map((realm) => (
         <FoodButton key={realm.tenantId} onPress={() => onSelect({ ...realm, mode: 'orders' })}>
@@ -371,7 +388,7 @@ function FoodMenu({
   context: string;
   tenantId: string;
   locationId: string;
-  onBack(): void;
+  onBack?(): void;
   onOrder(id: string): void;
 }) {
   const client = useFoodClient(context);
@@ -435,7 +452,7 @@ function FoodMenu({
   function orderProblem(currentQuote: NuniFoodQuoteProjection, at: number) {
     if (!currentMenu) return '請重新讀取門市菜單，再確認這份報價。';
     if (!acceptingOrders) return '門市目前未開放點餐，請返回選擇其他門市或稍後重新讀取。';
-    if (currentQuote.locationId !== locationId) return '報價門市不符，請返回購物籃重新確認金額。';
+    if (currentQuote.locationId !== locationId) return '報價門市不符，請返回購物車重新確認金額。';
     return foodQuoteProblem(currentQuote, currentMenu.menuVersion, at);
   }
   const quoteNotice = quote ? orderProblem(quote, now) : '';
@@ -596,12 +613,8 @@ function FoodMenu({
     return (
       <FoodCard key={item.id}>
         <FoodText title>{item.name}</FoodText>
-        {item.description ? <FoodText subdued>{item.description}</FoodText> : null}
         <FoodText>{money(item.basePrice)}</FoodText>
-        {item.allergenTags.length ? (
-          <FoodText subdued>{`過敏原：${item.allergenTags.join('、')}`}</FoodText>
-        ) : null}
-        {!item.available ? <FoodText status>目前售完</FoodText> : null}
+        {!item.available ? <StatusPill label="已售完" tone="neutral" icon={null} /> : null}
         {inCart ? (
           <>
             <FoodText status>{`已選 ${qty} 份 · ${describeOptions(item, line)}`}</FoodText>
@@ -617,8 +630,6 @@ function FoodMenu({
           >
             {inCart ? `調整：${item.name}` : `選擇：${item.name}`}
           </FoodButton>
-        ) : item.available ? (
-          <FoodText subdued>這道餐點目前不能線上點。</FoodText>
         ) : null}
       </FoodCard>
     );
@@ -636,7 +647,7 @@ function FoodMenu({
         {focusItem.description ? <FoodText subdued>{focusItem.description}</FoodText> : null}
         <FoodText>{money(focusItem.basePrice)}</FoodText>
         {focusItem.allergenTags.length ? (
-          <FoodText subdued>{`過敏原：${focusItem.allergenTags.join('、')}`}</FoodText>
+          <SummaryRow label="過敏原" value={focusItem.allergenTags.join('、')} />
         ) : null}
         <FoodQuantityStepper
           label={`${focusItem.name}數量`}
@@ -676,7 +687,7 @@ function FoodMenu({
           onChange={(note) => updateCustomize({ note })}
         />
         <FoodButton variant="primary" disabled={disabled} onPress={saveCustomize}>
-          放入購物籃
+          放入購物車
         </FoodButton>
         <FoodButton
           disabled={locked}
@@ -705,7 +716,7 @@ function FoodMenu({
         </FoodButton>
         {selected.some(([id]) => id === focusItem.id) ? (
           <FoodButton disabled={locked} onPress={() => removeLine(focusItem.id)}>
-            {`從購物籃移除：${focusItem.name}`}
+            {`從購物車移除：${focusItem.name}`}
           </FoodButton>
         ) : null}
       </FoodCard>
@@ -713,9 +724,19 @@ function FoodMenu({
   };
   const renderBasket = () => (
     <>
-      <FoodText title>確認購物籃</FoodText>
-      <FoodText subdued>{`共 ${selected.length} 道 · ${cartCount} 份`}</FoodText>
-      {!selected.length ? <FoodText>購物籃還是空的，請先選餐。</FoodText> : null}
+      {!selected.length ? (
+        <StatePanel
+          kind="empty"
+          title="購物車是空的"
+          primaryAction={{
+            label: '選擇餐點',
+            onPress: () => {
+              setStage('menu');
+              setError('');
+            },
+          }}
+        />
+      ) : null}
       {selected.map(([id, line]) => {
         const item = catalog.find((candidate) => candidate.id === id);
         if (!item)
@@ -832,24 +853,21 @@ function FoodMenu({
   );
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={page}>
-      <FoodButton onPress={onBack}>返回門市列表</FoodButton>
-      <FoodText title>{resource.data?.location.name ?? '選擇餐點'}</FoodText>
-      <FoodText status>
-        {stage === 'customize'
-          ? '調整這道餐點'
-          : stage === 'basket'
-            ? '檢查購物籃與取餐時間'
-            : '選餐後再確認購物籃'}
-      </FoodText>
+      {onBack ? <FoodButton onPress={onBack}>返回門市列表</FoodButton> : null}
+      <PageTitle title={quote ? '確認訂單' : stage === 'basket' ? '購物車' : '餐點選擇'} />
+      {resource.data ? <FoodText>{resource.data.location.name}</FoodText> : null}
       <FoodReadState resource={resource} disabled={mutation.busy} />
       {!quote && stage === 'menu' && currentMenu && !acceptingOrders ? (
-        <FoodText status>門市目前未開放點餐，可以返回門市列表或稍後重新讀取。</FoodText>
+        <StatePanel
+          kind="unavailable"
+          title={currentMenu.location.state === 'closed' ? '門市休息中' : '門市暫停接單'}
+          primaryAction={onBack ? { label: '選擇其他餐廳', onPress: onBack } : undefined}
+        />
       ) : null}
       {mutation.error ? <FoodText alert>{mutation.error}</FoodText> : null}
       <FoodStorageRecovery mutation={mutation} />
       {mutation.pending ? (
         <>
-          <FoodText>這次送出內容已保留。返回後仍會使用同一次操作確認。</FoodText>
           {mutation.pending.kind === 'quote' && stage !== 'basket' ? (
             <FoodText
               status
@@ -873,21 +891,24 @@ function FoodMenu({
       {error ? <FoodText alert>{error}</FoodText> : null}
       {quote ? (
         <FoodCard>
-          <FoodText title>確認這次訂單</FoodText>
           {currentMenu ? (
             <>
-              <FoodText>{`取餐門市：${currentMenu.location.name}`}</FoodText>
+              <FoodText title>{currentMenu.location.name}</FoodText>
               <OrderLines lines={quote.lines} />
-              <FoodText>{`小計 ${money(quote.subtotal)}`}</FoodText>
+              <SummaryRow label="小計" value={money(quote.subtotal)} />
               {quote.fees.map((fee) => (
-                <FoodText key={fee.code}>{`${fee.label}：${money(fee.amount)}`}</FoodText>
+                <SummaryRow key={fee.code} label={fee.label} value={money(fee.amount)} />
               ))}
-              <FoodText>{`應付總額 ${money(quote.total)}`}</FoodText>
               <FoodText
                 status
               >{`預計取餐 ${formatPickupTime(quote.requestedPickupAt)}（台灣時間）`}</FoodText>
-              <FoodText subdued>{`金額與庫存保留至 ${foodTime(quote.expiresAt)}`}</FoodText>
-              <FoodText>送出後請到店付款。這個步驟不會線上扣款。</FoodText>
+              <SummaryRow label="付款方式" value="現場付款" />
+              <SummaryRow
+                label="報價有效至"
+                value={foodTime(quote.expiresAt)}
+                tone={quoteNotice ? 'danger' : 'default'}
+              />
+              <FoodTotal amount={money(quote.total)} />
             </>
           ) : null}
           {quoteNotice ? <FoodText alert>{quoteNotice}</FoodText> : null}
@@ -906,7 +927,7 @@ function FoodMenu({
               });
             }}
           >
-            確認送出訂單，到店付款
+            確認下單
           </FoodButton>
           <FoodButton
             disabled={mutation.locked}
@@ -916,7 +937,7 @@ function FoodMenu({
               setStage('basket');
             }}
           >
-            返回修改餐點與取餐時間
+            返回修改
           </FoodButton>
         </FoodCard>
       ) : resource.data ? (
@@ -926,14 +947,14 @@ function FoodMenu({
               variant={stage === 'basket' ? 'secondary' : 'primary'}
               disabled={locked || !selected.length}
               accessibilityLabel={
-                selected.length ? `查看購物籃，已選 ${cartCount} 份` : '購物籃還是空的'
+                selected.length ? `查看購物車，已選 ${cartCount} 份` : '購物車還是空的'
               }
               onPress={() => {
                 setStage('basket');
                 setError('');
               }}
             >
-              {selected.length ? `查看購物籃（${cartCount} 份）` : '購物籃（尚無餐點）'}
+              {selected.length ? `查看購物車（${cartCount} 份）` : '購物車（尚無餐點）'}
             </FoodButton>
           ) : null}
           {stage === 'menu' && acceptingOrders && (
@@ -998,11 +1019,14 @@ function FoodOrder({
   tenantId,
   orderId,
   onBack,
+  onOpenTicket,
 }: {
   context: string;
   tenantId: string;
   orderId: string;
-  onBack(): void;
+  onBack?(): void;
+  /** Stack mode: the token lives on its own 取餐憑證 page. */
+  onOpenTicket?(): void;
 }) {
   const client = useFoodClient(context);
   const loader = useCallback(() => client.getOrder(tenantId, orderId), [client, tenantId, orderId]);
@@ -1047,8 +1071,8 @@ function FoodOrder({
       : null;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={page}>
-      <FoodButton onPress={onBack}>返回訂單紀錄</FoodButton>
-      <FoodText title>訂單進度</FoodText>
+      {onBack ? <FoodButton onPress={onBack}>返回訂單紀錄</FoodButton> : null}
+      <PageTitle title="訂單進度" />
       {resource.loading ? <FoodText status>正在更新訂單…</FoodText> : null}
       {resource.error ? (
         <FoodText
@@ -1077,8 +1101,18 @@ function FoodOrder({
       ) : null}
       {order ? (
         <>
-          <FoodText title>{order.locationName}</FoodText>
-          <FoodText>{orderState[order.state]}</FoodText>
+          <SummaryCard
+            variant="soft"
+            title={order.locationName}
+            titleAccessory={
+              <StatusPill
+                label={orderState[order.state] ?? '待確認'}
+                tone={customerOrderPill(order).tone}
+              />
+            }
+          >
+            <FoodText>{`預計 ${clock(order.requestedPickupAt)} 取餐`}</FoodText>
+          </SummaryCard>
           <FoodText>{`現在該做什麼：${
             !current
               ? '請先更新訂單，再確認付款或取餐'
@@ -1089,7 +1123,6 @@ function FoodOrder({
                 })
           }`}</FoodText>
           <FoodText>{`最後更新時間 ${foodTime(order.updatedAt)}（訂單資料時間）`}</FoodText>
-          {!current ? <FoodText>目前顯示上次讀到的狀態，更新後再確認付款或取餐。</FoodText> : null}
           <FoodButton
             expanded={showOrderNumber}
             onPress={() => setShowOrderNumber((visible) => !visible)}
@@ -1099,30 +1132,28 @@ function FoodOrder({
           {showOrderNumber ? <FoodText>{`訂單 ${order.id}`}</FoodText> : null}
           <FoodText>{`取餐號碼 ${order.pickup.displayCode}`}</FoodText>
           <FoodText>{`預計取餐 ${foodTime(order.requestedPickupAt)}`}</FoodText>
+          <OrderProgressSteps steps={customerOrderSteps(order)} />
           <OrderLines lines={order.lines} />
-          <FoodText>{`應付總額 ${money(order.total)}`}</FoodText>
+          <FoodTotal amount={money(order.total)} />
           {order.refund ? (
             <FoodText>
               {order.refund.state === 'completed' ? '退款已完成。' : '退款仍在處理，尚未完成。'}
             </FoodText>
           ) : null}
-          {token ? (
+          {token && onOpenTicket ? (
+            <ActionButton label="查看取餐憑證" onPress={onOpenTicket} />
+          ) : token ? (
             <FoodCard>
               <FoodText title>出示給店家取餐</FoodText>
-              <FoodText>這組憑證只能使用一次；請勿轉傳給他人。</FoodText>
-              <View
-                accessibilityLabel="取餐 QR 碼"
-                style={{ padding: 16, backgroundColor: '#fff', alignSelf: 'flex-start' }}
-              >
-                <QRCode value={token.token} size={200} color="#111111" backgroundColor="#ffffff" />
-              </View>
-              <Text selectable accessibilityLabel="一次性取餐憑證">
-                {token.token}
-              </Text>
-              <FoodText>{`有效至 ${foodTime(token.expiresAt)}`}</FoodText>
+              <PickupQr token={token.token} />
+              <SummaryRow label="有效期限" value={foodTime(token.expiresAt)} />
             </FoodCard>
           ) : order.state === 'ready' ? (
-            <FoodText>請重新讀取有效取餐憑證。取餐號碼不能代替憑證核銷。</FoodText>
+            <StatePanel
+              kind="error"
+              title="取餐憑證已到期"
+              primaryAction={{ label: '更新憑證', onPress: () => void resource.load() }}
+            />
           ) : null}
           {current && order.allowedActions.includes('cancel') ? (
             <FoodCard>
@@ -1162,7 +1193,6 @@ function FoodOrder({
                 </FoodButton>
               ) : (
                 <>
-                  <FoodText>確定取消這張訂單？若已付款，退款進度會另外顯示。</FoodText>
                   <FoodButton
                     disabled={mutation.locked}
                     onPress={() =>
@@ -1184,6 +1214,484 @@ function FoodOrder({
           ) : null}
         </>
       ) : null}
+    </ScrollView>
+  );
+}
+
+/* ───────────────────────── g09 redesign helpers and stack screens ───────────────────────── */
+
+const clock = (value: string) =>
+  new Date(value).toLocaleTimeString('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+/** 「合計」 row: label left, amount 22/30 bold. One text node so it reads 「合計 180 元」. */
+function FoodTotal({ amount }: { amount: string }) {
+  useThemeVersion();
+  return (
+    <Text accessibilityRole="text" style={[kitType.label, { color: theme.colors.text }]}>
+      {'合計 '}
+      <Text style={[kitType.heading, { color: theme.colors.text }]}>{amount}</Text>
+    </Text>
+  );
+}
+
+/** QR from the one-time token, with the text token as fallback (SV045). */
+function PickupQr({ token }: { token: string }) {
+  const [qrFailed, setQrFailed] = useState(false);
+  return (
+    <View style={{ alignItems: 'center', gap: 8, alignSelf: 'stretch' }}>
+      {!qrFailed ? (
+        <View
+          accessibilityLabel="取餐 QR 碼"
+          accessibilityHint="這組憑證只能使用一次；請勿轉傳給他人。"
+          // The QR quiet zone must stay white in dark mode for scanners.
+          style={{ padding: 16, backgroundColor: '#ffffff', borderRadius: 16 }}
+        >
+          <QRCode
+            value={token}
+            size={200}
+            color="#111111"
+            backgroundColor="#ffffff"
+            onError={() => setQrFailed(true)}
+          />
+        </View>
+      ) : null}
+      <Text
+        selectable
+        accessibilityLabel="一次性取餐憑證"
+        accessibilityHint="這組憑證只能使用一次；請勿轉傳給他人。"
+        style={[kitType.small, { color: theme.colors.text }]}
+      >
+        {token}
+      </Text>
+    </View>
+  );
+}
+
+type OrderPill = { label: string; tone: StatusPillTone };
+export function customerOrderPill(order: Pick<NuniFoodCustomerOrderDetail, 'state'>): OrderPill {
+  switch (order.state) {
+    case 'payment-pending':
+      return { label: '待付款', tone: 'warning' };
+    case 'paid':
+      return { label: '待接單', tone: 'warning' };
+    case 'accepted':
+      return { label: '已接單', tone: 'brand' };
+    case 'preparing':
+      return { label: '準備中', tone: 'brand' };
+    case 'ready':
+      return { label: '可取餐', tone: 'success' };
+    case 'fulfilled':
+      return { label: '已取餐', tone: 'neutral' };
+    case 'cancellation-pending-refund':
+    case 'rejection-pending-refund':
+      return { label: '退款處理中', tone: 'warning' };
+    case 'rejected':
+      return { label: '店家未接單', tone: 'danger' };
+    case 'payment-expired':
+      return { label: '付款已到期', tone: 'danger' };
+    default:
+      return { label: '已取消', tone: 'neutral' };
+  }
+}
+
+/** 已接單 → 餐點準備中 → 可取餐. Times only when the order data has them. */
+export function customerOrderSteps(
+  order: Pick<NuniFoodCustomerOrderDetail, 'state' | 'pickup'>,
+): OrderStep[] {
+  const rank: Record<string, number> = { accepted: 1, preparing: 2, ready: 3, fulfilled: 4 };
+  const at = rank[order.state] ?? 0;
+  const state = (step: number): OrderStep['state'] =>
+    at > step ? 'done' : at === step ? 'current' : 'pending';
+  return [
+    { label: '已接單', icon: 'checkmark-circle-outline', state: at >= 1 ? 'done' : 'pending' },
+    { label: '餐點準備中', icon: 'time-outline', state: at >= 3 ? 'done' : state(2) },
+    {
+      label: '可取餐',
+      icon: 'bag-handle-outline',
+      state: at >= 4 ? 'done' : state(3),
+      time: order.pickup.readyAt ? clock(order.pickup.readyAt) : undefined,
+    },
+  ];
+}
+
+type StackNavigation = {
+  navigate?: (route: string, params?: Record<string, unknown>) => void;
+  goBack?: () => void;
+  canGoBack?: () => boolean;
+};
+
+function useFoodSessionContext(): string | null {
+  const auth = useNuniSession();
+  if (auth.loading || auth.pendingLogout || auth.error || !auth.session) return null;
+  return auth.session.context;
+}
+
+function SignedOutFood({ navigation }: { navigation?: StackNavigation }) {
+  return (
+    <ScrollView contentContainerStyle={page}>
+      <StatePanel
+        kind="unavailable"
+        title="登入後查看訂餐"
+        primaryAction={{
+          label: '登入',
+          onPress: () => {
+            safeNavigate(navigation as never, 'NuniWorkspace', { tab: 'food' });
+          },
+        }}
+      />
+    </ScrollView>
+  );
+}
+
+const locationWindow = (location: {
+  earliestPickupAt?: string;
+  latestPickupAt?: string;
+}) =>
+  location.earliestPickupAt && location.latestPickupAt
+    ? `${clock(location.earliestPickupAt)}–${clock(location.latestPickupAt)}`
+    : undefined;
+
+function locationStatus(location: {
+  state: 'open' | 'paused' | 'closed';
+  merchantMode: string;
+}): OrderPill {
+  if (location.merchantMode !== 'full') return { label: '僅供瀏覽', tone: 'neutral' };
+  if (location.state === 'paused') return { label: '暫停接單', tone: 'warning' };
+  if (location.state === 'closed') return { label: '休息中', tone: 'neutral' };
+  return { label: '可取餐', tone: 'success' };
+}
+
+/**
+ * nuni food platform locations inside 附近餐廳 (M29). Rendered only when online
+ * ordering is on; a signed-out or unavailable session renders nothing here.
+ */
+export function NuniFoodLocationCards({
+  navigation,
+  keyword,
+  segment,
+}: {
+  navigation?: StackNavigation;
+  keyword: string;
+  segment: 'all' | 'open';
+}) {
+  const context = useFoodSessionContext();
+  if (!context) return null;
+  return (
+    <NuniLocationCardsLoaded
+      key={context}
+      context={context}
+      navigation={navigation}
+      keyword={keyword}
+      segment={segment}
+    />
+  );
+}
+
+function NuniLocationCardsLoaded({
+  context,
+  navigation,
+  keyword,
+  segment,
+}: {
+  context: string;
+  navigation?: StackNavigation;
+  keyword: string;
+  segment: 'all' | 'open';
+}) {
+  const client = useFoodClient(context);
+  const loader = useCallback(async () => {
+    const realms = (await client.listRealms()).filter((realm) => realm.services.includes('food'));
+    const pages = await Promise.all(
+      realms.map(async (realm) => ({
+        realm,
+        page: await client.listLocations(realm.tenantId, { limit: 20 }),
+      })),
+    );
+    return pages.flatMap(({ realm, page }) =>
+      page.locations.map((location) => ({ tenantId: realm.tenantId, location })),
+    );
+  }, [client]);
+  const resource = useFoodLoad(loader);
+  if (resource.loading && !resource.data) return null;
+  if (resource.error && !resource.data)
+    return (
+      <StatePanel
+        kind="error"
+        title="餐廳資料暫時無法讀取"
+        message={resource.error}
+        primaryAction={{ label: '重新整理', onPress: () => void resource.load() }}
+      />
+    );
+  const rows = (resource.data ?? []).filter(({ location }) => {
+    if (segment === 'open' && !(location.state === 'open' && location.merchantMode === 'full'))
+      return false;
+    if (!keyword) return true;
+    return `${location.name} ${location.zoneLabel}`
+      .normalize('NFKC')
+      .toLocaleLowerCase('zh-TW')
+      .includes(keyword);
+  });
+  return (
+    <>
+      {rows.map(({ tenantId, location }) => {
+        const window = location.state === 'open' && location.merchantMode === 'full'
+          ? locationWindow(location)
+          : undefined;
+        return (
+          <RestaurantCard
+            key={`${tenantId}:${location.id}`}
+            testID={`nuni-location-${location.id}`}
+            name={location.name}
+            place={location.zoneLabel || undefined}
+            window={window}
+            status={window ? undefined : locationStatus(location)}
+            onPress={() =>
+              safeNavigate(navigation as never, 'FoodMenu', { tenantId, locationId: location.id })
+            }
+          />
+        );
+      })}
+    </>
+  );
+}
+
+type RouteProps<P> = { navigation?: StackNavigation; route?: { params?: P } };
+
+/** M30 餐點選擇 → M31 確認訂單 as a pushed page (back chevron from the top bar). */
+export function NuniFoodMenuScreen({
+  navigation,
+  route,
+}: RouteProps<{ tenantId?: string; locationId?: string }>) {
+  const context = useFoodSessionContext();
+  const tenantId = route?.params?.tenantId;
+  const locationId = route?.params?.locationId;
+  if (!context) return <SignedOutFood navigation={navigation} />;
+  if (!tenantId || !locationId)
+    return (
+      <ScrollView contentContainerStyle={page}>
+        <StatePanel kind="error" title="找不到這間餐廳" />
+      </ScrollView>
+    );
+  return (
+    <FoodMenu
+      key={`${context}:${tenantId}:${locationId}`}
+      context={context}
+      tenantId={tenantId}
+      locationId={locationId}
+      onBack={navigation?.goBack ? () => navigation.goBack?.() : undefined}
+      onOrder={(orderId) => safeNavigate(navigation as never, 'FoodOrder', { tenantId, orderId })}
+    />
+  );
+}
+
+/** M32 訂單進度 as a pushed page. */
+export function NuniFoodOrderScreen({
+  navigation,
+  route,
+}: RouteProps<{ tenantId?: string; orderId?: string }>) {
+  const context = useFoodSessionContext();
+  const tenantId = route?.params?.tenantId;
+  const orderId = route?.params?.orderId;
+  if (!context) return <SignedOutFood navigation={navigation} />;
+  if (!tenantId || !orderId)
+    return (
+      <ScrollView contentContainerStyle={page}>
+        <StatePanel kind="error" title="找不到指定訂單" />
+      </ScrollView>
+    );
+  return (
+    <FoodOrder
+      key={`${context}:${tenantId}:${orderId}`}
+      context={context}
+      tenantId={tenantId}
+      orderId={orderId}
+      onOpenTicket={() =>
+        safeNavigate(navigation as never, 'FoodPickupTicket', { tenantId, orderId })
+      }
+    />
+  );
+}
+
+/** M33 取餐憑證: the one-time token is hidden until the student shows it. */
+export function NuniFoodPickupTicketScreen({
+  navigation,
+  route,
+}: RouteProps<{ tenantId?: string; orderId?: string }>) {
+  const context = useFoodSessionContext();
+  const tenantId = route?.params?.tenantId;
+  const orderId = route?.params?.orderId;
+  if (!context) return <SignedOutFood navigation={navigation} />;
+  if (!tenantId || !orderId)
+    return (
+      <ScrollView contentContainerStyle={page}>
+        <StatePanel kind="error" title="找不到指定訂單" />
+      </ScrollView>
+    );
+  return (
+    <PickupTicket
+      key={`${context}:${tenantId}:${orderId}`}
+      context={context}
+      tenantId={tenantId}
+      orderId={orderId}
+      navigation={navigation}
+    />
+  );
+}
+
+function PickupTicket({
+  context,
+  tenantId,
+  orderId,
+  navigation,
+}: {
+  context: string;
+  tenantId: string;
+  orderId: string;
+  navigation?: StackNavigation;
+}) {
+  const client = useFoodClient(context);
+  const loader = useCallback(() => client.getOrder(tenantId, orderId), [client, tenantId, orderId]);
+  const resource = useFoodLoad(loader, {
+    pollMs: FOOD_POLL_MS,
+    shouldPoll: (data) => !data || isFoodOrderInProgress(data.state),
+  });
+  const [shown, setShown] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const order = resource.data;
+  const current = !!order && !resource.error && !resource.loading;
+  const back = () => (navigation?.goBack ? navigation.goBack() : undefined);
+  const footer = (
+    <View style={{ gap: 12 }}>
+      <ActionButton label="返回訂單" onPress={back} />
+      <ActionButton
+        variant="secondary"
+        label="回到今天"
+        onPress={() => {
+            safeNavigate(navigation as never, 'Today');
+          }}
+      />
+    </View>
+  );
+  if (!order)
+    return (
+      <ScrollView contentContainerStyle={page}>
+        <PageTitle title="取餐憑證" />
+        {resource.error ? (
+          <StatePanel
+            kind="error"
+            title="訂單讀取失敗"
+            message={resource.error}
+            primaryAction={{ label: '重新讀取訂單', onPress: () => void resource.load() }}
+          />
+        ) : (
+          <StatePanel kind="loading" title="正在讀取取餐憑證…" />
+        )}
+        {footer}
+      </ScrollView>
+    );
+  const pill = customerOrderPill(order);
+  const lineRows = order.lines.map((line, index) => ({
+    label: `${line.nameSnapshot} · ${line.quantity} 份`,
+    value: money(line.lineTotal),
+    testID: `ticket-line-${index}`,
+  }));
+  const token =
+    current && order.state === 'ready' && canShowPickupCredential(order, now)
+      ? order.pickup.credential
+      : null;
+  if (order.state === 'fulfilled')
+    return (
+      <ScrollView contentContainerStyle={page}>
+        <PageTitle title="取餐憑證" />
+        <StatePanel
+          kind="done"
+          title="已取餐"
+          rows={[
+            ...(order.pickup.fulfilledAt
+              ? [{ label: '核銷時間', value: foodTime(order.pickup.fulfilledAt) }]
+              : []),
+            { label: '訂單狀態', value: '已交付' },
+          ]}
+          primaryAction={{ label: '返回訂單紀錄', onPress: back }}
+        />
+      </ScrollView>
+    );
+  const ready = order.state === 'ready';
+  const ticketPill: OrderPill = ready
+    ? { label: '待取餐', tone: 'success' }
+    : isFoodOrderInProgress(order.state)
+      ? { label: '製作中', tone: 'brand' }
+      : pill;
+  return (
+    <ScrollView contentContainerStyle={page}>
+      <PageTitle title="取餐憑證" />
+      {resource.error ? (
+        <Text accessibilityRole="alert" style={[kitType.small, { color: theme.colors.danger }]}>
+          {resource.error}
+        </Text>
+      ) : null}
+      <PickupTicketCard
+        testID="pickup-ticket"
+        status={ticketPill}
+        store={order.locationName}
+        code={order.pickup.displayCode}
+        time={
+          ready && order.pickup.readyAt
+            ? `${clock(order.pickup.readyAt)} 可取餐`
+            : `預計 ${clock(order.requestedPickupAt)} 取餐`
+        }
+        rows={[...lineRows, { label: '現場付款', value: money(order.total) }]}
+        orderLine={`訂單 ${order.id}`}
+      >
+        {ready && shown && token ? (
+          <>
+            <PickupQr token={token.token} />
+            <SummaryRow label="有效期限" value={foodTime(token.expiresAt)} />
+          </>
+        ) : null}
+      </PickupTicketCard>
+      {ready && token ? (
+        shown ? (
+          <>
+            <ActionButton variant="secondary" label="收起憑證" onPress={() => setShown(false)} />
+            <ActionButton
+              variant="ghost"
+              label="重新取得憑證"
+              disabled={resource.loading}
+              onPress={() => void resource.load()}
+            />
+          </>
+        ) : (
+          <ActionButton label="出示取餐憑證" onPress={() => setShown(true)} />
+        )
+      ) : ready ? (
+        <StatePanel
+          kind="error"
+          title="取餐憑證已到期"
+          primaryAction={{ label: '更新憑證', onPress: () => void resource.load() }}
+        />
+      ) : isFoodOrderInProgress(order.state) ? (
+        <StatePanel
+          kind="pending"
+          title="餐點製作中"
+          rows={[
+            { label: '門市', value: order.locationName },
+            { label: '預計取餐', value: clock(order.requestedPickupAt) },
+            { label: '訂單狀態', value: pill.label },
+          ]}
+          primaryAction={{ label: '更新訂單', onPress: () => void resource.load() }}
+        />
+      ) : null}
+      {footer}
     </ScrollView>
   );
 }
