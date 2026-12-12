@@ -105,6 +105,51 @@ def flyctl_v04118_status_table(machine_id, exit_code=0):
     )
 
 
+def flyctl_v04118_log_line(machine_id, payload, timestamp='2026-12-12T10:54:52Z'):
+    body = json.dumps(payload, separators=(',', ':'))
+    faint, green, blue, reset = '\x1b[2m', '\x1b[32m', '\x1b[34m', '\x1b[0m'
+    return (
+        f'{faint}{timestamp}{reset} app[{machine_id}] {green}nrt{reset} '
+        f'[{blue}info{reset}]{body}'
+    )
+
+
+def flyctl_v04118_log_json(machine_id, payload, timestamp='2026-12-12T10:54:52Z'):
+    return json.dumps({
+        'level': 'info',
+        'instance': machine_id,
+        'region': 'nrt',
+        'timestamp': timestamp,
+        'message': json.dumps(payload, separators=(',', ':')),
+        'meta': {'instance': machine_id, 'Event': {'Provider': 'app'}},
+    }, separators=(',', ':'))
+
+
+def wrap_logs_for_flyctl(text, machine_id, json_output=False):
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        payload = None
+        if stripped.startswith('{'):
+            try:
+                parsed = json.loads(stripped)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, dict) and parsed.get('event'):
+                payload = parsed
+        if payload is None:
+            lines.append(line)
+            continue
+        rendered = (
+            flyctl_v04118_log_json(machine_id, payload)
+            if json_output else flyctl_v04118_log_line(machine_id, payload)
+        )
+        lines.append(rendered)
+    return '\n'.join(lines) + ('\n' if lines else '')
+
+
 def flyctl_v04118_status_display_config(machine_id):
     return json.dumps({
         'init': {'cmd': ['node', '/opt/release/inject-owner-url.mjs']},
@@ -173,7 +218,10 @@ class FakeFly:
             )
         if argv[:2] == ['fly', 'logs']:
             mode = self._mode_from_last_run()
-            return SimpleNamespace(returncode=0, stdout=self.logs_by_mode[mode], stderr='')
+            machine = argv[argv.index('--machine') + 1] if '--machine' in argv else self._last_machine
+            raw = self.logs_by_mode[mode]
+            stdout = wrap_logs_for_flyctl(raw, machine, json_output='--json' in argv)
+            return SimpleNamespace(returncode=0, stdout=stdout, stderr='')
         if argv[:3] == ['fly', 'machine', 'destroy']:
             return SimpleNamespace(returncode=0, stdout='', stderr='')
         return SimpleNamespace(returncode=1, stdout='', stderr='unexpected')
@@ -510,6 +558,82 @@ class Oneoff288Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'machine-exit-nonzero'):
             oneoff.evaluate_job('migrate', json.dumps({'event': 'migration.job.exit', 'code': 0}), 1)
 
+    def test_fly_logs_prefixed_and_json_parse_only_the_oneoff_machine(self):
+        oneoff_id = 'aaaaaaaaaaaa01'
+        other = SERVING_ID
+        precheck_ok = {'event': 'grants.precheck_completed', 'duplicateAccounts': 0}
+        precheck_fail = {'event': 'grants.failed', 'code': 'other-machine'}
+        readonly_ok = {
+            'event': 'migration.288.readonly_completed',
+            'registered': False, 'checksum': None, 'matchesExpected': False,
+        }
+        readonly_noise = {
+            'event': 'migration.288.readonly_completed',
+            'registered': True, 'checksum': 'deadbeef', 'matchesExpected': False,
+        }
+        migrate_ok = {'event': 'migration.job.exit', 'code': 0}
+        migrate_fail = {'event': 'migration.job.exit', 'code': 1}
+        grants_ok = {'event': 'grants.completed', 'section': 'B'}
+        grants_fail = {'event': 'grants.failed', 'code': 'other-machine'}
+
+        prefixed = '\n'.join((
+            flyctl_v04118_log_line(other, precheck_fail),
+            flyctl_v04118_log_line(oneoff_id, precheck_ok),
+            f'2026-12-12T10:54:52Z app[{other}] nrt [info]kernel: boot',
+        ))
+        self.assertIn('\x1b[', prefixed)
+        self.assertEqual(
+            oneoff.parse_precheck_logs(prefixed, machine_id=oneoff_id)['duplicateAccounts'], 0)
+        with self.assertRaisesRegex(ValueError, 'precheck-unconfirmed'):
+            oneoff.parse_precheck_logs(
+                flyctl_v04118_log_line(other, precheck_ok), machine_id=oneoff_id)
+        with self.assertRaisesRegex(ValueError, 'precheck-unconfirmed'):
+            oneoff.parse_precheck_logs(json.dumps(precheck_ok) + '\n', machine_id=oneoff_id)
+
+        readonly_text = '\n'.join((
+            flyctl_v04118_log_line(other, readonly_noise),
+            flyctl_v04118_log_line(oneoff_id, readonly_ok),
+        ))
+        self.assertEqual(
+            oneoff.parse_readonly_logs(readonly_text, machine_id=oneoff_id)['registered'], False)
+
+        migrate_text = '\n'.join((
+            flyctl_v04118_log_line(other, migrate_fail),
+            flyctl_v04118_log_line(oneoff_id, migrate_ok),
+        ))
+        self.assertEqual(oneoff.parse_migrate_logs(migrate_text, machine_id=oneoff_id), {'jobExit': 0})
+
+        grants_text = '\n'.join((
+            flyctl_v04118_log_line(other, grants_fail),
+            flyctl_v04118_log_line(oneoff_id, grants_ok),
+        ))
+        self.assertEqual(oneoff.parse_grants_logs(grants_text, machine_id=oneoff_id), {'completed': True})
+        with self.assertRaisesRegex(ValueError, 'grants-unconfirmed'):
+            oneoff.parse_grants_logs(
+                flyctl_v04118_log_line(other, grants_ok), machine_id=oneoff_id)
+
+        json_logs = '\n'.join((
+            flyctl_v04118_log_json(other, precheck_fail),
+            flyctl_v04118_log_json(oneoff_id, precheck_ok),
+        ))
+        self.assertEqual(
+            oneoff.parse_precheck_logs(json_logs, machine_id=oneoff_id)['duplicateAccounts'], 0)
+        self.assertEqual(
+            oneoff.parse_readonly_logs(
+                flyctl_v04118_log_json(oneoff_id, readonly_ok), machine_id=oneoff_id)['registered'],
+            False,
+        )
+        self.assertEqual(
+            oneoff.parse_migrate_logs(
+                flyctl_v04118_log_json(oneoff_id, migrate_ok), machine_id=oneoff_id),
+            {'jobExit': 0},
+        )
+        self.assertEqual(
+            oneoff.parse_grants_logs(
+                flyctl_v04118_log_json(oneoff_id, grants_ok), machine_id=oneoff_id),
+            {'completed': True},
+        )
+
     def test_parse_machine_exit_reads_v04118_list_json_last_exit_and_ignores_other_machines(self):
         oneoff_id = 'aaaaaaaaaaaa01'
         listed = flyctl_v04118_list_json(oneoff_id, exit_code=0)
@@ -832,6 +956,9 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(prefixes[1], ('fly', 'machine', 'wait'))
             self.assertEqual(fly.calls[2], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
             self.assertEqual(prefixes[3][:2], ('fly', 'logs'))
+            self.assertIn('--no-tail', fly.calls[3])
+            self.assertIn('--json', fly.calls[3])
+            self.assertIn('--machine', fly.calls[3])
             self.assertEqual(prefixes[4], ('fly', 'machine', 'destroy'))
             self.assertFalse(any(call[:3] == ['fly', 'machine', 'status'] for call in fly.calls))
 
@@ -899,6 +1026,9 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('v0.4.118', readme)
         self.assertIn('unknown flag', readme)
         self.assertIn('fly-unknown-flag', readme)
+        self.assertIn('app[<id>]', readme)
+        self.assertIn('fly logs --no-tail', readme)
+        self.assertIn('precheck-unconfirmed', readme)
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
         self.assertIn('1–64', readme)

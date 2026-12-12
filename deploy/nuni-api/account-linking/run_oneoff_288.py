@@ -13,7 +13,9 @@ machines. --dry-run prints the planned fly commands only.
 `fly machine wait` is not success. Logs must show migration.job.exit code 0
 (migrate) or grants.completed without grants.failed (grantsB), and the machine
 exit code must be 0 (from `fly machines list --json` on flyctl v0.4.118, which
-has no `machine status --json`). Redacted logs are saved to --record-dir before destroy.
+has no `machine status --json`). `fly logs` lines may be prefixed and ANSI-colored;
+events are parsed from the first `{` or from `--json` `message`, and only from the
+one-off machine id. Redacted logs are saved to --record-dir before destroy.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
@@ -65,6 +67,8 @@ UNKNOWN_FLAG_RE = re.compile(
 )
 EXIT_CODE_FIELD_RE = re.compile(r'exit_code=(-?\d+)')
 EXIT_CODE_LABEL_RE = re.compile(r'(?im)^Exit Code:\s*(-?\d+)\s*$')
+ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+LOG_INSTANCE_RE = re.compile(r'(?i)(?:app|runner|proxy)\[([a-f0-9]{14})\]')
 
 
 def redact(value):
@@ -359,26 +363,88 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file'):
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', '300s'],
             'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
-            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail'],
+            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail', '--json'],
             'destroy': ['fly', 'machine', 'destroy', '<one-off-id>', '-a', APP, '--force'],
         })
     return jobs
 
 
-def iter_events(text):
+def strip_ansi(text):
+    return ANSI_RE.sub('', str(text))
+
+
+def decode_json_object(text):
+    text = strip_ansi(text)
+    start = text.find('{')
+    if start == -1:
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def record_instance(record, line=''):
+    if isinstance(record, dict):
+        for key in ('instance', 'machine', 'machine_id'):
+            value = record.get(key)
+            if value:
+                return str(value)
+        meta = record.get('meta') or {}
+        if isinstance(meta, dict) and meta.get('instance'):
+            return str(meta['instance'])
+        fly = record.get('fly') or {}
+        app = fly.get('app') if isinstance(fly, dict) else None
+        if isinstance(app, dict) and app.get('instance'):
+            return str(app['instance'])
+    match = LOG_INSTANCE_RE.search(strip_ansi(line))
+    if match:
+        return match.group(1)
+    return None
+
+
+def payload_from_record(record):
+    if not isinstance(record, dict):
+        return None
+    if record.get('event'):
+        return record
+    message = record.get('message')
+    if isinstance(message, dict) and message.get('event'):
+        return message
+    if isinstance(message, str):
+        inner = decode_json_object(message)
+        if isinstance(inner, dict) and inner.get('event'):
+            return inner
+        nested = payload_from_record(inner) if isinstance(inner, dict) else None
+        if nested:
+            return nested
+    return None
+
+
+def iter_events(text, machine_id=None):
+    wanted = str(machine_id) if machine_id else None
     for line in redact(text).splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
+        cleaned = strip_ansi(line).strip()
+        if not cleaned:
             continue
-        if isinstance(event, dict):
-            yield event
+        envelope = decode_json_object(cleaned)
+        instance = record_instance(envelope, cleaned)
+        payload = payload_from_record(envelope) if envelope else decode_json_object(cleaned)
+        if isinstance(payload, dict) and payload is envelope and not payload.get('event'):
+            payload = None
+        if not isinstance(payload, dict) or not payload.get('event'):
+            continue
+        if wanted:
+            if instance != wanted:
+                continue
+        yield payload
 
 
-def parse_precheck_logs(text):
+def parse_precheck_logs(text, machine_id=None):
     duplicates = None
     failed = False
-    for event in iter_events(text):
+    for event in iter_events(text, machine_id=machine_id):
         name = event.get('event')
         if name == 'grants.precheck_completed':
             duplicates = int(event.get('duplicateAccounts', 0))
@@ -393,10 +459,10 @@ def parse_precheck_logs(text):
     return {'duplicateAccounts': duplicates}
 
 
-def parse_readonly_logs(text):
+def parse_readonly_logs(text, machine_id=None):
     report = None
     failed = False
-    for event in iter_events(text):
+    for event in iter_events(text, machine_id=machine_id):
         name = event.get('event')
         if name in {'migration.288.readonly', 'migration.288.readonly_completed'}:
             report = {
@@ -414,9 +480,9 @@ def parse_readonly_logs(text):
     return report
 
 
-def parse_migrate_logs(text):
+def parse_migrate_logs(text, machine_id=None):
     job_exit = None
-    for event in iter_events(text):
+    for event in iter_events(text, machine_id=machine_id):
         if event.get('event') == 'migration.job.precondition_failed':
             raise ValueError('migrate-precondition-failed')
         if event.get('event') == 'migration.job.exit':
@@ -428,10 +494,10 @@ def parse_migrate_logs(text):
     return {'jobExit': 0}
 
 
-def parse_grants_logs(text):
+def parse_grants_logs(text, machine_id=None):
     completed = False
     failed = False
-    for event in iter_events(text):
+    for event in iter_events(text, machine_id=machine_id):
         if event.get('event') == 'grants.completed':
             completed = True
         if event.get('event') == 'grants.failed':
@@ -554,17 +620,17 @@ def parse_machine_exit(text, machine_id=None):
     raise ValueError('machine-exit-unconfirmed')
 
 
-def evaluate_job(mode, logs, machine_exit):
+def evaluate_job(mode, logs, machine_exit, machine_id=None):
     if machine_exit != 0:
         raise ValueError('machine-exit-nonzero')
     if mode == 'migrate':
-        return parse_migrate_logs(logs)
+        return parse_migrate_logs(logs, machine_id=machine_id)
     if mode == 'grantsB':
-        return parse_grants_logs(logs)
+        return parse_grants_logs(logs, machine_id=machine_id)
     if mode == 'precheck':
-        return parse_precheck_logs(logs)
+        return parse_precheck_logs(logs, machine_id=machine_id)
     if mode == 'readonly':
-        return parse_readonly_logs(logs)
+        return parse_readonly_logs(logs, machine_id=machine_id)
     raise ValueError('unknown-mode')
 
 
@@ -658,6 +724,22 @@ def machine_status_argv(machine):
     return ['fly', 'machine', 'status', machine, '-a', APP]
 
 
+def machine_logs_argv(machine, json_output=True):
+    argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
+    if json_output:
+        argv.append('--json')
+    return argv
+
+
+def read_machine_logs(machine, runner):
+    try:
+        return run_fly(machine_logs_argv(machine, True), runner, allow_failure=True)
+    except ValueError as error:
+        if str(error) != 'fly-unknown-flag':
+            raise
+        return run_fly(machine_logs_argv(machine, False), runner, allow_failure=True)
+
+
 def read_machine_status(machine, runner):
     listed_out, listed_err = run_fly(machine_list_argv(), runner, allow_failure=True)
     listed = listed_out + '\n' + listed_err
@@ -685,15 +767,15 @@ def execute_job(job, runner, wait_timeout, record_dir):
         wait_ok = False
         log_event('oneoff.288.wait_unsuccessful', {'mode': job['mode']})
     status_out, status_err = read_machine_status(machine, runner)
-    logs_argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
-    logs, _logs_err = run_fly(logs_argv, runner, allow_failure=True)
+    logs_out, logs_err = read_machine_logs(machine, runner)
+    logs = logs_out + '\n' + logs_err
     save_record(record_dir, job['mode'], machine, stdout + stderr, status_out + status_err, logs)
     destroy = ['fly', 'machine', 'destroy', machine, '-a', APP, '--force']
     run_fly(destroy, runner, allow_failure=True)
     if not wait_ok:
         raise ValueError('wait-unsuccessful')
     machine_exit = parse_machine_exit(status_out + '\n' + status_err, machine_id=machine)
-    evaluation = evaluate_job(job['mode'], logs, machine_exit)
+    evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
     return {
         'id': machine,
         'logs': logs,

@@ -131,6 +131,8 @@ The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). 
 
 flyctl v0.4.118 的 `fly machine status` **沒有** `--json`（unknown flag）。runner 用 `fly machines list -a nuni-api --json` 依本次 one-off id 過濾，讀最後一次 exit event 的 `exit_code`（fly-go `omitempty` 時 0 會省略，視為 0）。讀不到再解析 `fly machine status <id>` 的 Event Logs 表（`exit_code=N`）。`status -d` 只印 config、沒有 exit。無法判定則 fail closed（`machine-exit-unconfirmed`）。若 flyctl 回 unknown flag，事件為 `oneoff.288.fly_unknown_flag`／`fly-unknown-flag`。
 
+`fly logs --no-tail` 行有時間戳、`app[<id>]`、region、`[info]` 前綴，且可能帶 ANSI。runner 先剝 CSI 色碼（`ESC [ … m`），再從該行第一個 `{` 解析 JSON；若帶 `--json`，讀每筆 `message`。只接受本次 one-off machine id 的事件，其他機器的列忽略。讀不到對應事件則 fail closed（`precheck-unconfirmed`／`readonly-unconfirmed`／`migrate-exit-unconfirmed`／`grants-unconfirmed`）。
+
 | Mode | What it does |
 | --- | --- |
 | `precheck` | `inject-owner-url.mjs` then `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |
