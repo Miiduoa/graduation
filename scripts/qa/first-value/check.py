@@ -249,10 +249,10 @@ async def check_journey(page, config, report):
     await expect(welcome).to_have_count(0)
     work = page.get_by_test_id('next-action')
     await expect(work).to_contain_text('alpha 的 ntu 合成作業')
-    submit = work.get_by_role("link", name=link_name('去繳交'))
+    submit = work.get_by_role("link", name=link_name('繼續準備作業：alpha 的 ntu 合成作業'))
     await expect(submit).to_have_attribute('href', '/classroom/course/qa-alpha-ntu#assignment-qa-work')
     # The known assignment is the 「下一件事」 card, the planner's first block.
-    assert await page.get_by_test_id('today-unified-flow').evaluate("node => node.firstElementChild?.getAttribute('data-testid') === 'next-action'")
+    assert await page.get_by_test_id('today-unified-flow').evaluate("node => node.firstElementChild?.querySelector('[data-testid=\"next-action\"]') !== null")
     await expect(draft).to_have_value('合成草稿：等等再整理明天的安排。')
     await shortcuts(page, 'ntu', report)
     await geometry(page, report, 'known-work-first')
@@ -262,14 +262,14 @@ async def check_journey(page, config, report):
     await scenario(page, '已有作業背景更新')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
-    await expect(product.get_by_role("link", name=link_name('去繳交'))).to_be_visible()
+    await expect(product.get_by_role("link", name=link_name('繼續準備作業：alpha 的 ntu 合成作業'))).to_be_visible()
     await expect(product.get_by_text('正在確認作業與期限…', exact=True)).to_have_count(0)
     await geometry(page, report, 'known-work-refresh')
     await scenario(page, '部分作業讀取失敗')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('today-work').get_by_role('alert')).to_be_visible()
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
-    await expect(product.get_by_role("link", name=link_name('去繳交'))).to_be_visible()
+    await expect(product.get_by_role("link", name=link_name('繼續準備作業：alpha 的 ntu 合成作業'))).to_be_visible()
     await geometry(page, report, 'known-work-partial-error')
     report['checks'].append('Known work remains actionable during background refresh and partial errors')
 
@@ -466,7 +466,7 @@ async def check_coursework_hierarchy(page, home_url, config, report):
     finally:
         await original_draft.dispose()
 
-    submit = page.get_by_test_id('next-action').get_by_role("link", name=link_name('去繳交'))
+    submit = page.get_by_test_id('next-action').get_by_role("link", name=link_name('繼續準備作業：alpha 的 ntu 合成作業'))
     await submit.focus()
     await page.keyboard.press('Enter')
     await page.wait_for_url('**/classroom/course/qa-alpha-ntu#assignment-qa-work')

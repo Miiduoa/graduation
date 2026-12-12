@@ -171,10 +171,15 @@ async def check_deadline_reminder(page):
     # in 下一件事 (and is not repeated in the list); the other stays in the list.
     # The hero and the reminder must point at the same, exact assignment.
     hero = page.get_by_test_id('next-action')
-    work = page.get_by_role('region', name='課程待辦')
+    work = page.get_by_role('region', name='待處理')
     await expect(hero.get_by_text('資料處理練習', exact=True)).to_have_count(1)
     await expect(hero).to_contain_text('大數據分析')
-    await expect(hero.get_by_role('link').first).to_have_attribute('href', re.compile(r'^/course/fixture-d(?:\?[^#]*)?#assignment-work-b$'))
+    # The hero action opens the submission form for that exact assignment;
+    # the secondary link opens its detail page.
+    await expect(hero.get_by_role('link', name='繼續準備作業：資料處理練習', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/course/fixture-d(?:\?[^#]*)?#assignment-work-b-submit$'))
+    await expect(hero.get_by_role('link', name='查看作業要求', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/course/fixture-d(?:\?[^#]*)?#assignment-work-b$'))
     await expect(work.get_by_text('資料處理練習', exact=True)).to_have_count(1)
     await expect(work).to_contain_text('系統分析與設計')
     await expect(work.get_by_text('大數據分析', exact=True)).to_have_count(0)

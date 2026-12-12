@@ -539,7 +539,10 @@ async def nav(page, title):
     if NAV_GROUPS[title] != title:
         tab = page.get_by_role("group", name=NAV_GROUPS[title], exact=True).get_by_role(
             "button", name=title, exact=True)
-        await tab.click()
+        # Clicking the group already opens its first section; re-clicking that
+        # tab is not a navigation and would move focus off the heading.
+        if await tab.get_attribute("aria-pressed") != "true":
+            await tab.click()
         await expect(tab).to_have_attribute("aria-pressed", "true")
     await expect(page.locator("h1")).to_be_focused()
 
@@ -1062,7 +1065,7 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/school/admin?role=member")
-    await expect(page.get_by_role("heading", name="這個帳號還沒有加入任何學校", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", name="目前無法使用校方管理", exact=True)).to_be_visible()
     await capture(page, report, "school-admin-no-role-390-light.png")
     report["checks"].append("Signed-out visitors are asked to sign in; accounts without a school role are told who can add them")
     await page.close()
