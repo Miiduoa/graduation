@@ -181,13 +181,45 @@ def flyctl_v04118_status_display_config(machine_id):
     }, indent=1) + '\n'
 
 
+def flyctl_v04118_text_log_line(machine_id, message, timestamp='2026-12-12T10:54:52Z'):
+    faint, green, blue, reset = '\x1b[2m', '\x1b[32m', '\x1b[34m', '\x1b[0m'
+    return (
+        f'{faint}{timestamp}{reset} app[{machine_id}] {green}nrt{reset} '
+        f'[{blue}info{reset}]{message}'
+    )
+
+
+def prefix_text_logs(text, machine_id):
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if 'app[' in stripped or 'runner[' in stripped or stripped.startswith('{'):
+            lines.append(line)
+            continue
+        lines.append(flyctl_v04118_text_log_line(machine_id, stripped))
+    return '\n'.join(lines) + ('\n' if lines else '')
+
+
+PROBE_ROOT_OK_LOGS = (
+    'uid=0(root) gid=0(root) groups=0(root)\n'
+    'getgroups=0\n'
+    'Main child exited normally with code: 0\n'
+)
+
+
 class FakeFly:
-    def __init__(self, logs_by_mode, exit_code=0, wait_ok=True, status_payload=None, list_payload=None):
+    def __init__(
+        self, logs_by_mode, exit_code=0, wait_ok=True, status_payload=None, list_payload=None,
+        destroyed_before_wait=False,
+    ):
         self.logs_by_mode = logs_by_mode
         self.exit_code = exit_code
         self.wait_ok = wait_ok
         self.status_payload = status_payload
         self.list_payload = list_payload
+        self.destroyed_before_wait = destroyed_before_wait
         self.calls = []
         self._next_id = 0
         self._last_machine = None
@@ -218,8 +250,26 @@ class FakeFly:
             self._last_machine = machine
             return SimpleNamespace(returncode=0, stdout=f'Machine {machine} started\n', stderr='')
         if argv[:3] == ['fly', 'machine', 'wait']:
+            if self.destroyed_before_wait:
+                return SimpleNamespace(
+                    returncode=1, stdout='',
+                    stderr='Error: could not wait for machine: not found\n')
             return SimpleNamespace(returncode=0 if self.wait_ok else 1, stdout='', stderr='')
         if argv[:3] in (['fly', 'machines', 'list'], ['fly', 'machine', 'list']):
+            if self.destroyed_before_wait:
+                gone = json.dumps([
+                    {
+                        'id': SERVING_ID, 'name': 'nuni-api', 'state': 'started', 'region': 'nrt',
+                        'events': [{'type': 'start', 'status': 'started', 'source': 'flyd',
+                                    'timestamp': 1700000000000}],
+                    },
+                    {
+                        'id': DO_NOT_TOUCH_ID, 'name': 'nuni-api-parked', 'state': 'stopped',
+                        'region': 'nrt',
+                        'events': [flyctl_v04118_exit_event(1, 1600000000000)],
+                    },
+                ])
+                return SimpleNamespace(returncode=0, stdout=gone, stderr='')
             if self.list_payload is not None:
                 return SimpleNamespace(returncode=0, stdout=self.list_payload, stderr='')
             machine = self._last_machine or f'{self._next_id:014x}'
@@ -232,6 +282,9 @@ class FakeFly:
             if '--json' in argv:
                 return SimpleNamespace(
                     returncode=1, stdout='', stderr=flyctl_v04118_unknown_json_flag())
+            if self.destroyed_before_wait:
+                return SimpleNamespace(
+                    returncode=1, stdout='', stderr='Error: machine could not be found\n')
             machine = argv[3] if len(argv) > 3 else (self._last_machine or '0' * 14)
             if self.status_payload is not None:
                 return SimpleNamespace(returncode=0, stdout=self.status_payload, stderr='')
@@ -244,6 +297,8 @@ class FakeFly:
             mode = self._mode_from_last_run()
             machine = argv[argv.index('--machine') + 1] if '--machine' in argv else self._last_machine
             raw = self.logs_by_mode[mode]
+            if self.destroyed_before_wait:
+                raw = prefix_text_logs(raw, machine)
             stdout = wrap_logs_for_flyctl(raw, machine, json_output='--json' in argv)
             return SimpleNamespace(returncode=0, stdout=stdout, stderr='')
         if argv[:3] == ['fly', 'machine', 'destroy']:
@@ -570,7 +625,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(job['config']['processes'][0]['exec'], job['config']['init']['exec'])
         self.assertEqual(job['config']['services'], [])
         self.assertEqual(job['config']['env'], {})
-        self.assertTrue(job['config']['auto_destroy'])
+        self.assertNotIn('auto_destroy', job['config'])
         argv = ' '.join(job['argv'])
         self.assertNotIn('--file-local', argv)
         self.assertNotIn('owner-database-url', argv)
@@ -578,6 +633,52 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('DATABASE_', json.dumps(job['config']))
         self.assertIn('id', cmd[0] if len(cmd) == 1 else cmd[-1])
         self.assertIn('getgroups', cmd[-1] if cmd else '')
+
+    def test_parse_gone_machine_exit_requires_this_machine_main_child_and_root(self):
+        machine = 'aaaaaaaaaaaa01'
+        other = SERVING_ID
+        ok = '\n'.join((
+            flyctl_v04118_text_log_line(machine, 'uid=0(root) gid=0(root) groups=0(root)'),
+            flyctl_v04118_text_log_line(machine, 'getgroups=0'),
+            flyctl_v04118_text_log_line(machine, 'Main child exited normally with code: 0'),
+        )) + '\n'
+        self.assertEqual(oneoff.parse_gone_machine_exit('probe-root', ok, machine), 0)
+        json_ok = ''.join(
+            json.dumps({
+                'timestamp': '2026-12-12T10:54:52Z',
+                'message': msg,
+                'level': 'info',
+                'instance': machine,
+                'region': 'nrt',
+                'meta': {'Instance': machine},
+            }, indent=1, ensure_ascii=False) + '\n'
+            for msg in (
+                'uid=0(root) gid=0(root) groups=0(root)',
+                'getgroups=0',
+                'Main child exited normally with code: 0',
+            )
+        )
+        self.assertEqual(oneoff.parse_gone_machine_exit('probe-root', json_ok, machine), 0)
+        with self.assertRaisesRegex(ValueError, 'probe-root-not-root'):
+            oneoff.parse_gone_machine_exit('probe-root', '\n'.join((
+                flyctl_v04118_text_log_line(machine, 'uid=1000(node) gid=1000(node) groups=1000(node)'),
+                flyctl_v04118_text_log_line(machine, 'getgroups=1000'),
+                flyctl_v04118_text_log_line(machine, 'Main child exited normally with code: 0'),
+            )) + '\n', machine)
+        self.assertIsNone(oneoff.parse_gone_machine_exit(
+            'probe-root',
+            flyctl_v04118_text_log_line(machine, 'uid=0(root) gid=0(root) groups=0(root)')
+            + '\n' + flyctl_v04118_text_log_line(machine, 'getgroups=0') + '\n',
+            machine,
+        ))
+        stolen = '\n'.join((
+            flyctl_v04118_text_log_line(other, 'uid=0(root) gid=0(root) groups=0(root)'),
+            flyctl_v04118_text_log_line(other, 'getgroups=0'),
+            flyctl_v04118_text_log_line(other, 'Main child exited normally with code: 0'),
+        )) + '\n'
+        self.assertIsNone(oneoff.parse_gone_machine_exit('probe-root', stolen, machine))
+        for mode in ('precheck', 'readonly', 'migrate', 'grantsB'):
+            self.assertIsNone(oneoff.parse_gone_machine_exit(mode, ok, machine), mode)
 
     def test_parse_probe_root_logs_accepts_uid0_rejects_uid1000(self):
         ok = 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n'
@@ -618,7 +719,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(plan['processExec'], plan['initExec'])
         self.assertEqual(plan['processCount'], 1)
         self.assertEqual(plan['envKeys'], [])
-        self.assertTrue(plan['autoDestroy'])
+        self.assertFalse(plan.get('autoDestroy'))
         self.assertNotIn('owner-database-url', output)
         self.assertNotIn('placeholder', output)
 
@@ -1252,6 +1353,17 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('probe-root-image-mismatch', output)
         self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
 
+    def test_no_oneoff_mode_sets_auto_destroy(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
+        files = {'url': Path('/tmp/owner-url'), 'token': None, 'request': None}
+        for mode in oneoff.MODES:
+            jobs = oneoff.planned_jobs(
+                mode, image, files=None if mode == 'probe-root' else files)
+            for job in jobs:
+                self.assertNotIn('auto_destroy', job['config'], job['mode'])
+                self.assertIn('destroy', job)
+                self.assertEqual(job['destroy'][:3], ['fly', 'machine', 'destroy'])
+
     def test_live_probe_root_writes_record_for_matching_digest(self):
         image = 'registry.fly.io/nuni-api@sha256:' + '77' * 32
         fly = FakeFly({
@@ -1266,6 +1378,7 @@ class Oneoff288Tests(unittest.TestCase):
             )
             self.assertEqual(code, 0, output)
             self.assertIn('probe_root_completed', output)
+            self.assertNotIn('"code": "wait-unsuccessful"', output)
             saved = json.loads((record / oneoff.PROBE_RECORD_NAME).read_text())
             self.assertEqual(saved['ok'], True)
             self.assertEqual(saved['digest'], oneoff.image_digest(image))
@@ -1273,6 +1386,12 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(saved['gid'], 0)
             self.assertNotIn('--file-local', ' '.join(fly.calls[0]))
             self.assertTrue(any('probe' in part for part in fly.calls[0]))
+            prefixes = [tuple(call[:3]) for call in fly.calls]
+            self.assertEqual(prefixes[0], ('fly', 'machine', 'run'))
+            self.assertEqual(prefixes[1], ('fly', 'machine', 'wait'))
+            self.assertEqual(fly.calls[2], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
+            self.assertEqual(prefixes[3][:2], ('fly', 'logs'))
+            self.assertEqual(prefixes[4], ('fly', 'machine', 'destroy'))
             rejected = FakeFly({
                 'probe-root': 'uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=1000\n',
             })
@@ -1285,6 +1404,107 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(code, 1, output)
             self.assertIn('probe-root-not-root', output)
             self.assertFalse((bad / oneoff.PROBE_RECORD_NAME).is_file())
+
+    def test_live_probe_root_destroyed_before_wait_recovers_from_logs(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + '88' * 32
+        fly = FakeFly({'probe-root': PROBE_ROOT_OK_LOGS}, destroyed_before_wait=True)
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn('probe_root_completed', output)
+            self.assertNotIn('"code": "wait-unsuccessful"', output)
+            self.assertNotIn('"code": "fly-failed"', output)
+            saved = json.loads((record / oneoff.PROBE_RECORD_NAME).read_text())
+            self.assertEqual(saved['ok'], True)
+            self.assertEqual(saved['uid'], 0)
+            self.assertEqual(saved['gid'], 0)
+            self.assertTrue((record / 'probe-root.log').is_file())
+            self.assertIn('uid=0', (record / 'probe-root.log').read_text())
+            self.assertIn('Main child exited normally with code: 0',
+                          (record / 'probe-root.log').read_text())
+            self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
+            self.assertTrue(any(
+                call[:3] == ['fly', 'machines', 'list'] and '--json' in call for call in fly.calls))
+
+    def test_live_probe_root_destroyed_before_wait_fails_without_main_child_or_root(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + '99' * 32
+        missing_child = FakeFly({
+            'probe-root': 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n',
+        }, destroyed_before_wait=True)
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / 'missing-child'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={record}'],
+                runner=missing_child,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('wait-unsuccessful', output)
+            self.assertNotIn('probe_root_completed', output)
+            self.assertFalse((record / oneoff.PROBE_RECORD_NAME).is_file())
+
+            not_root = FakeFly({
+                'probe-root': (
+                    'uid=1000(node) gid=1000(node) groups=1000(node)\n'
+                    'getgroups=1000\n'
+                    'Main child exited normally with code: 0\n'
+                ),
+            }, destroyed_before_wait=True)
+            bad = Path(directory) / 'not-root'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={bad}'],
+                runner=not_root,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('probe-root-not-root', output)
+            self.assertNotIn('probe_root_completed', output)
+            self.assertFalse((bad / oneoff.PROBE_RECORD_NAME).is_file())
+
+            other_id = 'bbbbbbbbbbbb02'
+            crossed = FakeFly({
+                'probe-root': (
+                    flyctl_v04118_text_log_line(other_id, 'uid=0(root) gid=0(root) groups=0(root)')
+                    + '\n' + flyctl_v04118_text_log_line(other_id, 'getgroups=0')
+                    + '\n' + flyctl_v04118_text_log_line(
+                        other_id, 'Main child exited normally with code: 0') + '\n'
+                ),
+            }, destroyed_before_wait=True)
+            stolen = Path(directory) / 'stolen'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={stolen}'],
+                runner=crossed,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('wait-unsuccessful', output)
+            self.assertFalse((stolen / oneoff.PROBE_RECORD_NAME).is_file())
+
+    def test_live_precheck_destroyed_before_wait_stays_fail_closed(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0})
+            + '\nMain child exited normally with code: 0\n',
+        }
+        fly = FakeFly(logs, destroyed_before_wait=True)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('wait-unsuccessful', output)
+            self.assertFalse(any(
+                row.get('event') == 'oneoff.288.precheck' for row in self.events(output)))
+            self.assertTrue((record / 'precheck.log').is_file())
+            self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
 
     def test_live_grants_b_requires_completed_and_fails_on_grants_failed(self):
         image_unused = oneoff.PRODUCTION_IMAGE
@@ -1417,6 +1637,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('getgroups', readme)
         self.assertIn('uid=0', readme)
         self.assertIn('probe-root-required', readme)
+        self.assertIn('Do **not** set `auto_destroy`', readme)
+        self.assertIn('Main child exited normally with code: 0', readme)
         self.assertIn('chmod 000', readme)
         self.assertNotIn('su-exec', (HERE / 'launch-288-migrate.mjs').read_text())
         self.assertIn('--owner-url-file', readme)

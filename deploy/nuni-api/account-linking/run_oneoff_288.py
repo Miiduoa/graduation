@@ -3,8 +3,9 @@
 Modes:
   precheck   — 288 duplicate precheck (must return 0 rows). Read-only.
   readonly   — report whether 288 is registered and its checksum (ee03d488…). Read-only.
-  probe-root — throwaway candidate-image machine with the same root exec wiring as
-               migrate, but exec=['id'] (and getgroups). No secrets, owner URL, or DB env.
+  probe-root — candidate-image machine with the same root exec wiring as migrate,
+               but exec=['id'] (and getgroups). No secrets, owner URL, or DB env.
+               No auto_destroy: record logs and exit, then destroy like other modes.
   migrate    — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
                Refuses unless a successful probe-root record for the same image digest exists.
   grantsB    — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
@@ -28,6 +29,10 @@ has no `machine status --json`). `fly logs --json` on v0.4.118 is pretty-printed
 concatenated JSON, not NDJSON; events come from each record's `message`, filtered
 by instance / meta.Instance. Prefixed text logs remain a fallback. Only the
 one-off machine id counts. Redacted logs are saved to --record-dir before destroy.
+No mode sets auto_destroy: a sub-second probe-root `id` would otherwise vanish
+before wait. If the machine is already gone after a successful start, probe-root
+accepts only that exact id's `Main child exited normally with code: 0` plus
+uid=0/gid=0; otherwise fail closed.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
@@ -85,6 +90,7 @@ UNKNOWN_FLAG_RE = re.compile(
 )
 EXIT_CODE_FIELD_RE = re.compile(r'exit_code=(-?\d+)')
 EXIT_CODE_LABEL_RE = re.compile(r'(?im)^Exit Code:\s*(-?\d+)\s*$')
+MAIN_CHILD_EXIT_RE = re.compile(r'Main child exited normally with code:\s*(-?\d+)')
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
 LOG_INSTANCE_RE = re.compile(r'(?i)(?:app|runner|proxy)\[([a-f0-9]{14})\]')
 
@@ -391,7 +397,7 @@ def file_locals(mode, files=None):
     return rows
 
 
-def root_exec_config(cmd, env, *, ignore_app_secrets=False, auto_destroy=False):
+def root_exec_config(cmd, env, *, ignore_app_secrets=False):
     exec_cmd = list(cmd)
     process = {'user': 'root', 'exec': exec_cmd}
     if ignore_app_secrets:
@@ -404,8 +410,6 @@ def root_exec_config(cmd, env, *, ignore_app_secrets=False, auto_destroy=False):
         'restart': {'policy': 'no'},
         'env': env,
     }
-    if auto_destroy:
-        config['auto_destroy'] = True
     if len(config['processes']) != 1:
         raise ValueError('extra-process-forbidden')
     if config['init']['exec'] != config['processes'][0]['exec']:
@@ -419,11 +423,12 @@ def machine_config(mode, inject=True):
         # flyctl v0.4.118 MachineInit has no user field. processes[].user must
         # sit on the same process that has the full exec override. Empty
         # entrypoint/cmd so the image default CMD cannot run as a second process.
+        # Never auto_destroy: probe-root's id is sub-second and would be gone
+        # before wait. Destroy explicitly after logs, same as other modes.
         config = root_exec_config(
             cmd,
             machine_env(mode),
             ignore_app_secrets=(mode == 'probe-root'),
-            auto_destroy=(mode == 'probe-root'),
         )
     else:
         config = {
@@ -797,30 +802,42 @@ def machine_from_list(data, machine_id):
     return None
 
 
-def parse_machine_exit(text, machine_id=None):
+def load_machines_payload(text):
     text = redact(text)
     flag = unknown_flag_error(text)
     if flag:
         raise ValueError('fly-unknown-flag')
-    data = None
     try:
-        data = json.loads(text)
+        return json.loads(text)
     except json.JSONDecodeError:
-        start = text.find('[')
-        end = text.rfind(']')
-        if start != -1 and end > start:
-            try:
-                data = json.loads(text[start:end + 1])
-            except json.JSONDecodeError:
-                data = None
-        if data is None:
-            start = text.find('{')
-            end = text.rfind('}')
-            if start != -1 and end > start:
-                try:
-                    data = json.loads(text[start:end + 1])
-                except json.JSONDecodeError:
-                    data = None
+        pass
+    start = text.find('[')
+    end = text.rfind(']')
+    if start != -1 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    start = text.find('{')
+    end = text.rfind('}')
+    if start != -1 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
+def listed_machine(text, machine_id=None):
+    data = load_machines_payload(text)
+    if data is None:
+        return None
+    return machine_from_list(data, machine_id)
+
+
+def parse_machine_exit(text, machine_id=None):
+    text = redact(text)
+    data = load_machines_payload(text)
     if data is not None:
         machine = machine_from_list(data, machine_id)
         if isinstance(machine, dict):
@@ -842,6 +859,57 @@ def parse_machine_exit(text, machine_id=None):
     if labeled:
         return int(labeled.group(1))
     raise ValueError('machine-exit-unconfirmed')
+
+
+def messages_for_machine(text, machine_id):
+    wanted = str(machine_id)
+    fly_records = [record for record in iter_concatenated_json(text) if is_fly_log_record(record)]
+    if fly_records:
+        parts = []
+        for record in fly_records:
+            if record_instance(record) != wanted:
+                continue
+            message = record.get('message')
+            if isinstance(message, str):
+                parts.append(strip_ansi(message))
+            elif message is not None:
+                parts.append(strip_ansi(json.dumps(message, ensure_ascii=False)))
+        return '\n'.join(parts)
+    parts = []
+    for line in strip_ansi(redact(text)).splitlines():
+        if record_instance(None, line) != wanted:
+            continue
+        parts.append(line)
+    return '\n'.join(parts)
+
+
+def parse_main_child_exit(text, machine_id):
+    scoped = messages_for_machine(text, machine_id)
+    if not scoped:
+        return None
+    matches = MAIN_CHILD_EXIT_RE.findall(scoped)
+    if not matches:
+        return None
+    return int(matches[-1])
+
+
+def parse_gone_machine_exit(mode, logs, machine_id):
+    """Exit code when the one-off is already gone from machines list.
+
+    Fail closed. Probe-root may recover only with that exact machine id's
+    `Main child exited normally with code: 0` and uid=0/gid=0. Other modes
+    have no auto_destroy race and do not guess from logs.
+    """
+    if mode != 'probe-root':
+        return None
+    scoped = messages_for_machine(logs, machine_id)
+    if not scoped:
+        return None
+    code = parse_main_child_exit(logs, machine_id)
+    if code is None:
+        return None
+    parse_probe_root_logs(scoped)
+    return code
 
 
 def evaluate_job(mode, logs, machine_exit, machine_id=None):
@@ -998,6 +1066,23 @@ def read_machine_status(machine, runner):
     return listed_out + '\n' + human_out, listed_err + '\n' + human_err
 
 
+def resolve_machine_exit(mode, status_blob, logs, machine, wait_ok):
+    listed = listed_machine(status_blob, machine)
+    if not wait_ok and listed is not None:
+        raise ValueError('wait-unsuccessful')
+    try:
+        return parse_machine_exit(status_blob, machine_id=machine)
+    except ValueError as error:
+        if str(error) == 'fly-unknown-flag':
+            raise
+        if listed is not None:
+            raise
+        gone_exit = parse_gone_machine_exit(mode, logs, machine)
+        if gone_exit is not None:
+            return gone_exit
+        raise ValueError('wait-unsuccessful' if not wait_ok else 'machine-exit-unconfirmed')
+
+
 def execute_job(job, runner, wait_timeout, record_dir):
     config_path = Path(f"/tmp/nuni-288-{job['mode']}-machine.json")
     write_config(config_path, job['config'])
@@ -1017,9 +1102,8 @@ def execute_job(job, runner, wait_timeout, record_dir):
     save_record(record_dir, job['mode'], machine, stdout + stderr, status_out + status_err, logs)
     destroy = ['fly', 'machine', 'destroy', machine, '-a', APP, '--force']
     run_fly(destroy, runner, allow_failure=True)
-    if not wait_ok:
-        raise ValueError('wait-unsuccessful')
-    machine_exit = parse_machine_exit(status_out + '\n' + status_err, machine_id=machine)
+    status_blob = status_out + '\n' + status_err
+    machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine, wait_ok)
     evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
     return {
         'id': machine,
