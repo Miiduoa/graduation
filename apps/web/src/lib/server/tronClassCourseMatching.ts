@@ -112,7 +112,8 @@ export type RecordCourseMatchInput = {
   bindingRevision: string;
   tronClassUserId: number;
   result: TronClassCourseMatchResult;
-  now?: Date;
+  /** Reads the current time. Tests inject a controllable clock; production uses the system clock. */
+  clock?: () => Date;
 };
 
 /**
@@ -125,7 +126,7 @@ export async function recordTronClassCourseMatches(
   input: RecordCourseMatchInput,
 ): Promise<{ status: 'recorded' | 'incomplete' | 'stale'; teaching: number[]; studying: number[] }> {
   const { uid, grantId, issuanceId, bindingRevision, tronClassUserId, result } = input;
-  const now = input.now ?? new Date();
+  const clock = input.clock ?? (() => new Date());
   const teaching = result.matches.filter((match) => match.role === 'teacher').map((match) => match.courseId);
   const studying = result.matches.filter((match) => match.role === 'student').map((match) => match.courseId);
   if (!result.complete) return { status: 'incomplete', teaching: [], studying: [] };
@@ -136,6 +137,10 @@ export async function recordTronClassCourseMatches(
     const [binding, grant, state] = await Promise.all([tx.get(bindingRef), tx.get(grantRef), tx.get(stateRef)]);
     const bound = binding.exists ? binding.data() ?? {} : {};
     const granted = grant.exists ? grant.data() ?? {} : {};
+    // Read the clock only after this attempt's reads return, and again on every
+    // retry: a slow read or a retried transaction must not check expiry against
+    // a time taken before the binding or grant could have lapsed.
+    const now = clock();
     const current = bound.schoolId === 'pu' && bound.state === 'connected' && bound.revision === bindingRevision &&
       bound.userId === tronClassUserId && millis(bound.expiresAt) > now.getTime() &&
       granted.state === 'active' && granted.uid === uid && granted.issuanceId === issuanceId &&
