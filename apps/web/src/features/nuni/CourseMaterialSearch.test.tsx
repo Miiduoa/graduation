@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError, type NuniMaterial } from '@campus/shared/src/nuni';
 import { CourseMaterialSearch } from './CourseMaterialSearch';
+import type { TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 
 const state = vi.hoisted(() => ({ context: 'session-a', request: vi.fn() }));
 vi.mock('./Session', () => ({
@@ -34,6 +35,13 @@ const olderMaterial: NuniMaterial = {
   createdAt: '2026-09-01T08:00:00.000Z',
 };
 
+const schoolSnapshot: TronClassSnapshot = {
+  revision: 'a'.repeat(32), fetchedAt: '2026-12-11T00:00:00.000Z', partial: false, errors: [], homework: [], announcements: [],
+  courses: [{ id: 12, name: '學校資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student', href: '' }],
+  materials: [{ id: 51, courseId: 12, courseName: '學校資料庫', title: '學校主鍵講義', type: 'file', href: 'https://untrusted.invalid',
+    files: [{ name: '主鍵教材.pdf', allowDownload: false, downloadHref: null }] }],
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.context = 'session-a';
@@ -63,6 +71,47 @@ it('does not read courses until the student types a query', async () => {
   );
   expect(link.textContent).toContain('資料庫系統');
   expect(link.textContent).toContain('第 03 週｜資料模型');
+});
+
+it('searches school and nuni materials together without another school fetch or an external link', async () => {
+  render(<CourseMaterialSearch schoolCoursework={{ phase: 'ready', snapshot: schoolSnapshot }} />);
+  expect(state.request).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  const school = screen.getByRole('link', { name: /學校主鍵講義/ });
+  expect(school.getAttribute('href')).toBe('/classroom/school/12?campus=pu&tab=materials');
+  expect(school.getAttribute('target')).toBeNull();
+  expect(screen.getAllByRole('list')).toHaveLength(1);
+  expect(state.request.mock.calls.every(([path]) => !String(path).includes('tronclass'))).toBe(true);
+});
+
+it('keeps verified school materials searchable when the independent nuni catalogue fails', async () => {
+  state.request.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<CourseMaterialSearch schoolCoursework={{ phase: 'ready', snapshot: schoolSnapshot }} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('alert');
+  expect(screen.getByRole('link', { name: /學校主鍵講義/ })).toBeTruthy();
+  expect(screen.queryByText(/還沒搜到任何課的教材/)).toBeNull();
+});
+
+it('immediately removes school hits when the verified source is revoked while retaining nuni results', async () => {
+  const view = render(<CourseMaterialSearch schoolCoursework={{ phase: 'ready', snapshot: schoolSnapshot }} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  expect(screen.getByRole('link', { name: /學校主鍵講義/ })).toBeTruthy();
+  view.rerender(<CourseMaterialSearch schoolCoursework={{ phase: 'disconnected', snapshot: null }} />);
+  expect(screen.queryByRole('link', { name: /學校主鍵講義/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /關聯與主鍵/ })).toBeTruthy();
+  expect(screen.getByText(/部分學校教材尚未納入搜尋/)).toBeTruthy();
+});
+
+it('does not report a complete empty search while school materials are still loading', async () => {
+  state.request.mockResolvedValue({ workspaces: [] });
+  render(<CourseMaterialSearch schoolCoursework={{ phase: 'reading', snapshot: null }} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '其他教材' } });
+  await waitFor(() => expect(state.request).toHaveBeenCalled());
+  expect(screen.getByText('正在更新學校教材…')).toBeTruthy();
+  expect(screen.queryByText(/找不到符合/)).toBeNull();
 });
 
 it('keeps a typed query working after a one-character typo', async () => {

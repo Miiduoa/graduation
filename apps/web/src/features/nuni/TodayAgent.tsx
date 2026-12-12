@@ -9,6 +9,7 @@ import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowt
 import { parseAssistantCalendarEvent, parseAssistantCalendarExecutionResult } from '@campus/shared/src/assistantExecution';
 import { parseAssistantCourseworkFollowup, type AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { COURSEWORK_PREVIEW_WINDOW_MS, TodayAgentPanel, todayAgentTaskKey, recoverableTodayArrangement } from '@/components/today/TodayAgentPanel';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import type { HomeTask } from '@/lib/homeOverview';
@@ -31,6 +32,8 @@ type Props = {
   context: string;
   accountId: string;
   tasks: HomeTask[];
+  /** Read-only deadlines from the unified home. These IDs never enter the nuni action contract. */
+  schoolCoursework?: { source: 'tronclass'; tasks: readonly HomeTask[]; loading: boolean; error?: string };
   now: Date | null;
   loading?: boolean;
   error?: string;
@@ -482,13 +485,20 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
       .map((task) => ({ task, due: task.dueAt ? parseTaipeiInstant(task.dueAt) : null }))
       .filter((row): row is { task: HomeTask; due: number } => row.due !== null && row.due > now && row.due - now <= COURSEWORK_PREVIEW_WINDOW_MS && !trackedTask(row.task))
       .sort((left, right) => left.due - right.due || todayAgentTaskKey(left.task).localeCompare(todayAgentTaskKey(right.task)))[0];
+    const school = props.schoolCoursework;
+    // Automatic selection must not skip an unread or more urgent school source.
+    // A user may still explicitly choose an independently verified nuni task.
+    if (school && (school.loading || school.error || (candidate && school.tasks.some(task => {
+      const due = task.dueAt ? parseTaipeiInstant(task.dueAt) : null;
+      return due === null || due <= candidate.due;
+    })))) return;
     if (candidate) {
       autoPrepared.current = true;
       if (claimAutomaticPreview(scope)) void plan(candidate.task);
     }
     // Re-entering Today shares a short cooldown; it cannot consume the chat request budget on every navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.ready, state.trackingReady, state.pending, state.error, state.trackingError, state.reply, props.loading, props.error, props.partialError, props.tasks, props.now]);
+  }, [state.ready, state.trackingReady, state.pending, state.error, state.trackingError, state.reply, props.loading, props.error, props.partialError, props.tasks, props.schoolCoursework, props.now]);
 
   useEffect(() => {
     const run = lifetime.current;
@@ -639,6 +649,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     ? { ...state.reply, answer: '這筆行事曆操作已送出，可查看原本的處理結果。', steps: [] }
     : state.reply;
   return <TodayAgentPanel compact={props.compact} tasks={state.ready ? props.tasks : []} now={props.now}
+    schoolCoursework={props.schoolCoursework}
     loading={props.loading || (!state.ready && !state.error)} error={[props.error, props.partialError, !hideDraft && state.error, state.trackingError].filter(Boolean).join(' ')}
     selectedTaskId={sourceCurrent && selected ? todayAgentTaskKey(selected) : undefined}
     reply={reply} states={hideDraft ? {} : state.states} pending={state.pending}
@@ -710,5 +721,6 @@ export function TodayAgent(props: Props) {
       !/^[A-Za-z0-9_-]{43}$/.test(props.context) || !/^[A-Za-z0-9_-]{1,128}$/.test(props.accountId)) return null;
   const scope = { context: props.context, accountId: props.accountId, schoolId: campus.schoolId };
   const Agent = props.compact ? ReviewedHomeAgent : ScopedTodayAgent;
-  return <Agent key={JSON.stringify(scope)} scope={scope} {...props} />;
+  return <Agent key={JSON.stringify(scope)} scope={scope} {...props}
+    schoolCoursework={isProvidenceSchoolId(scope.schoolId) ? props.schoolCoursework : undefined} />;
 }

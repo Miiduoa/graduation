@@ -16,12 +16,20 @@ export function SchoolCourseWorkspace({ destination }: { destination: SchoolCour
       return;
     }
     router.replace(schoolCourseHref(target.courseId, {
-      tab: target.view === 'school' ? 'activities' : target.view ?? 'homework',
+      tab: target.view === 'school'
+        ? (destination.tab === 'grades' ? 'grades' : 'activities')
+        : target.view ?? 'homework',
       homeworkId: target.homeworkId,
     }), { scroll: false });
   }, [router]);
   const view = destination.tab === 'homework' ? undefined
     : destination.tab === 'activities' || destination.tab === 'grades' ? 'school' : destination.tab;
-  return <TronClassWorkspace fixedDestination onNavigate={navigate}
-    destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }} />;
+  return (
+    <TronClassWorkspace
+      key={`${destination.courseId}:${destination.tab}:${destination.homeworkId ?? ''}`}
+      fixedDestination
+      onNavigate={navigate}
+      destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }}
+    />
+  );
 }

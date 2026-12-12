@@ -77,6 +77,7 @@ it('removes invalidated school data immediately while retaining the independent 
   result.rerender(<WorkspaceList schoolCoursework={{ view: cleared, load: state.load }} />);
   expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
   expect(screen.getByRole('link', { name: /平台程式設計/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新登入學校帳號' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '重新連接學校帳號' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '先加入你的第一門課' })).toBeNull();
 });

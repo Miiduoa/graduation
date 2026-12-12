@@ -26,6 +26,9 @@ export type LocalAssistantResult = {
   lectureWatchEdit?: LectureWatchEdit;
   assignmentWatchRequested?: true;
   sourceCoursework?: import('./assistantCoursework').AssistantCourseworkSource;
+  courseworkSources?: import('./assistantCoursework').AssistantCourseworkSource[];
+  schoolCoursework?: { revision: string; grantVersion: string; fetchedAt: string };
+  schoolCourseworkUnavailable?: true;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
 };
 
