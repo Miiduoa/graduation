@@ -1,6 +1,6 @@
 import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
-import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 /**
  * On each TronClass sign-in, record only the signed-in user's own membership:
@@ -59,22 +59,24 @@ export function matchTronClassCourses(raw: unknown, tronClassUserId: number): Tr
     if (!courseId || !name) return { matches: [], complete: false };
     if (seen.has(courseId)) continue;
     seen.add(courseId);
-    const people = Array.isArray(row.instructors) ? row.instructors : Array.isArray(row.teachers) ? row.teachers : [];
-    const instructorIds = [...new Set(people.slice(0, 30).map((person) => positiveId(record(person).id))
-      .filter((id): id is number => id !== null))];
-    const explicit = ['role', 'enroll_role'].some((key) => Object.hasOwn(row, key));
-    const courseRole = parseTronClassCourseRole(row);
-    const instructor = instructorIds.includes(tronClassUserId);
+    // The same evidence rule as the course reader: both instructor aliases, checked in full.
+    const evidence = tronClassCourseRoleEvidence(row, tronClassUserId);
+    // An instructor list we cannot read in full cannot rule out teaching: never guess.
+    if (!evidence.complete) return { matches: [], complete: false };
     let role: TronClassCourseMatch['role'] | null;
-    // An instructor id that conflicts with an explicit non-teacher role is left unmatched.
-    if (instructor) role = !explicit || courseRole === 'teacher' ? 'teacher' : null;
-    else if (courseRole === 'teacher') role = 'teacher';
+    if (evidence.role === 'teacher') role = 'teacher';
+    // An instructor id beside an explicit student, TA or conflicting role is left unmatched.
+    else if (evidence.instructor) role = null;
     // With no role field (PU today), a course in the user's own list that they do not
     // teach is a course they take. An explicit role other than student or teacher (a TA
     // or a conflict) is left unmatched so it is never counted as a student.
-    else if (!explicit || courseRole === 'student') role = 'student';
+    else if (!evidence.explicit || evidence.role === 'student') role = 'student';
     else role = null;
     if (!role) continue;
+    // Stored for display only; it grants nothing.
+    const instructorIds = [...new Set(['instructors', 'teachers'].flatMap((key) =>
+      Array.isArray(row[key]) ? (row[key] as unknown[]).map((person) => positiveId(record(person).id)) : []))]
+      .filter((id): id is number => id !== null).slice(0, 30);
     if (matches.length >= MAX_COURSES) return { matches: [], complete: false };
     const semester = text(row.semester, 100) || text(record(row.semester).name, 100) || null;
     matches.push({ courseId, name, code: text(row.course_code, 100), semester, instructorIds, role });

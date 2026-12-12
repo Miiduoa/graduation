@@ -107,6 +107,17 @@ describe('matchTronClassCourses', () => {
     ]);
   });
 
+  it('checks both instructor aliases in full and treats an unreadable list as incomplete', () => {
+    const others = (count: number) => Array.from({ length: count }, (_, index) => ({ id: 900 + index }));
+    expect(roles([course(1, { instructors: [], teachers: [{ id: TEACHER_ID }] })], TEACHER_ID))
+      .toEqual([{ courseId: 1, role: 'teacher' }]);
+    expect(roles([course(1, { instructors: others(30).concat({ id: TEACHER_ID }) })], TEACHER_ID))
+      .toEqual([{ courseId: 1, role: 'teacher' }]);
+    expect(roles([course(1, { role: 'student', instructors: [], teachers: [{ id: TEACHER_ID }] })], TEACHER_ID)).toEqual([]);
+    expect(matchTronClassCourses([course(1, { instructors: others(201) })], STUDENT_ID)).toEqual({ matches: [], complete: false });
+    expect(matchTronClassCourses([course(1, { teachers: 'unreadable' })], STUDENT_ID)).toEqual({ matches: [], complete: false });
+  });
+
   it('keeps courses with the same name in different semesters apart', () => {
     const rows = [
       course(11, { name: '資料庫', semester: { name: '114-2' } }),

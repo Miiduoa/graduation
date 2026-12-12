@@ -2,7 +2,7 @@ import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCo
 import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
-import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -85,22 +85,13 @@ function parseCourses(
     const name = text(row.name);
     if (!id || !name || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
     seen.add(id);
-    let courseRole = parseTronClassCourseRole(row);
-    const explicitRole = ['role', 'enroll_role'].some(key => Object.hasOwn(row, key));
-    // Keep denial evidence private to this read. A missing legacy role can be
-    // checked against the course HTML; an explicit unknown/conflicting role cannot.
-    if (courseRole !== 'student' && explicitRole) {
-      deniedStudentRoles.add(id);
-    }
-    const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
-    // Some schools (PU) send no role field. The bound, verified TronClass user id in the
-    // course's own instructor list marks a teaching course. A teacher is never treated as
-    // the student of that course, and a conflict with an explicit student role stays unknown.
-    if (boundUserId !== undefined && teachers.slice(0, 30).some(person => positiveId(record(person).id) === boundUserId)) {
-      deniedStudentRoles.add(id);
-      if (courseRole === 'student') courseRole = 'unknown';
-      else if (!explicitRole) courseRole = 'teacher';
-    }
+    // Some schools (PU) send no role field. The same evidence rule as sign-in matching
+    // checks both instructor aliases for the bound, verified TronClass user id. Keep
+    // denial evidence private to this read.
+    const { role: courseRole, denyStudent } = tronClassCourseRoleEvidence(row, boundUserId);
+    if (denyStudent) deniedStudentRoles.add(id);
+    const teachers = Array.isArray(row.teachers) && row.teachers.length ? row.teachers
+      : Array.isArray(row.instructors) ? row.instructors : [];
     const semester = record(row.semester);
     const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
       ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)

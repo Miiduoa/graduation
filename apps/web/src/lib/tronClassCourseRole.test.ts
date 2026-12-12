@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
-import { isTronClassCourseRole, parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { isTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 describe('TronClass course context', () => {
   it.each(['student', 'teacher'] as const)('keeps an explicit %s role scoped to its course', role => {
@@ -19,6 +19,15 @@ describe('TronClass course context', () => {
     { role: { value: 'teacher' } }, null, [], 'teacher',
   ])('keeps absent, ambiguous or undocumented source roles unknown: %j', row => {
     expect(parseTronClassCourseRole(row)).toBe('unknown');
+  });
+
+  it('reads instructor evidence only for a verified user id, from either alias, never by name', () => {
+    const row = { instructors: [{ id: '12', name: '同學甲' }], teachers: [] };
+    expect(tronClassCourseRoleEvidence(row)).toEqual({ role: 'unknown', instructor: false, explicit: false, denyStudent: false, complete: true });
+    expect(tronClassCourseRoleEvidence(row, 12)).toMatchObject({ role: 'teacher', instructor: true, denyStudent: true });
+    expect(tronClassCourseRoleEvidence({ teachers: [{ name: '同學甲' }] }, 12)).toMatchObject({ role: 'unknown', instructor: false });
+    expect(tronClassCourseRoleEvidence(row, 0)).toMatchObject({ role: 'unknown', denyStudent: true, complete: false });
+    expect(tronClassCourseRoleEvidence({ role: 'student', teachers: null }, 12)).toMatchObject({ role: 'student', denyStudent: false, complete: true });
   });
 
   it('does not accept inherited profile authority', () => {
