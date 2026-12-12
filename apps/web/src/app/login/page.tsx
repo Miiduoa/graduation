@@ -31,7 +31,7 @@ import {
 import loginStyles from './login.module.css';
 import { NuniSignIn } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
+import { campusLoginDestination, isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
@@ -108,6 +108,7 @@ function LoginForm({
   const [platformBusy, setPlatformBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [teacherForm, setTeacherForm] = useState(false);
   const previousSchoolId = useRef(selectedSchoolId);
   const schoolTask = reconnect || platformDestination(destination) !== destination;
   const schoolAvailable = options.studentId;
@@ -115,11 +116,9 @@ function LoginForm({
   const puStudentPaused = schoolAvailable && (!selectedSchoolId || selectedSchoolId === 'pu') &&
     !isPuEcampusDataFetchEnabled();
   const acceptsAccount = !puStudentPaused || isPuTeacherAccount(studentId.trim());
-  const schoolRequired = schoolTask && schoolAvailable;
   const hasSchoolIdentity = Boolean(
     user?.uid.startsWith('pu-') && (!selectedSchoolId || selectedSchoolId === 'pu'),
   );
-  const schoolUnavailable = schoolTask && !options.loading && !options.error && !schoolAvailable;
   // School destinations stay school-only; Google must not appear to fulfill them.
   const hideGoogle = schoolTask;
   const taskPath = new URL(destination, 'https://campus.local').pathname;
@@ -131,6 +130,13 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
+  // A TronClass sign-in is the school account: it signs in to nuni, connects the
+  // coursework and the session bridge restores the school identity from it.
+  const campusSchool = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+    !options.loading && !options.error && isStudentLoginDestination(taskPath);
+  const campusTask = schoolTask && campusSchool;
+  const schoolRequired = schoolTask && (schoolAvailable || campusTask);
+  const schoolUnavailable = schoolTask && !options.loading && !options.error && !schoolAvailable && !campusTask;
   const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
     !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
     !platformAuth.session && platformDestination(destination) === destination &&
@@ -270,7 +276,7 @@ function LoginForm({
       issue={issue}
       disabled={busy}
       showFacts={false}
-      campusLoginAvailable={selectedSchoolId ? Boolean(campusSignIn) : undefined}
+      campusLoginAvailable={campusSchool ? false : selectedSchoolId ? Boolean(campusSignIn) : undefined}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -306,7 +312,7 @@ function LoginForm({
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
-  const nuniWorkspaceLink = workspaceAvailable ? (
+  const nuniWorkspaceLink = workspaceAvailable && !campusSchool ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
       {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
     </Link>
@@ -324,7 +330,7 @@ function LoginForm({
     </div>
   ) : null;
   const courseEntry =
-    !schoolTask && (nuniWorkspaceLink || schoolPortals) ? (
+    !schoolTask && !campusSchool && (nuniWorkspaceLink || schoolPortals) ? (
       <section className={loginStyles.courseEntry} aria-labelledby="school-course-title">
         <h2 id="school-course-title" className={loginStyles.sectionTitle}>
           我的學校課程
@@ -342,6 +348,99 @@ function LoginForm({
       匯入課表或成績
     </Link>
   );
+  const studentIdForm = schoolAvailable ? (
+    <form className={loginStyles.form} onSubmit={login} aria-busy={busy}>
+      {puStudentPaused && !campusSchool && (
+        <p role="status" className={loginStyles.statusRow}>
+          靜宜學生 E 校園登入暫停
+        </p>
+      )}
+      <Input
+        id="student-id"
+        name="studentId"
+        label={puStudentPaused ? '教師帳號' : '帳號'}
+        placeholder="輸入學號或教職員帳號"
+        inputSize="xl"
+        value={studentId}
+        onChange={(e) => {
+          setStudentId(e.target.value);
+          if (puStudentPaused && !isPuTeacherAccount(e.target.value.trim())) setPassword('');
+          setError('');
+        }}
+        maxLength={64}
+        required
+        autoComplete="username"
+        autoCapitalize="characters"
+        spellCheck={false}
+        disabled={locked}
+      />
+      <Input
+        id="password"
+        name="password"
+        label="密碼"
+        type="password"
+        placeholder="輸入密碼"
+        inputSize="xl"
+        value={password}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setError('');
+        }}
+        required
+        autoComplete="current-password"
+        disabled={locked || !acceptsAccount}
+        error={error && !localEmulator ? error : undefined}
+      />
+      <AccountConsent disabled={locked} onChange={setConsented} />
+      {busy && (
+        <div role="status" className={loginStyles.progress}>
+          <strong>正在確認身分</strong>
+          <span>{puStudentPaused ? '正在確認教師帳號…' : '正在確認校園帳號…'}</span>
+        </div>
+      )}
+      <Button
+        variant="primary"
+        size="action"
+        type="submit"
+        fullWidth
+        loading={busy}
+        disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
+      >
+        {schoolLoading
+          ? '正在確認學校帳號…'
+          : busy
+            ? '登入中…'
+            : puStudentPaused
+              ? '使用教師帳號登入'
+              : reconnect
+                ? '登入並回到原頁面'
+                : '登入'}
+      </Button>
+      {puStudentPaused && importAction}
+    </form>
+  ) : null;
+  const campusReturn = `/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(destination) })}`;
+  const campusEntry = platformAuth.loading || schoolLoading ? (
+    <StatusView kind="loading" size="inline" title="正在確認學校帳號…" />
+  ) : !platformAuth.session ? (
+    <Link
+      className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
+      href={campusReturn}
+    >
+      使用靜宜 TronClass 登入
+    </Link>
+  ) : (
+    <div className={loginStyles.actions}>
+      {schoolTask && hasSchoolIdentity && (
+        <Link className="btn primary" href={destination}>
+          返回原頁面
+        </Link>
+      )}
+      <Link className={hasSchoolIdentity ? 'btn' : 'btn primary'} href="/tronclass?campus=pu">
+        {hasSchoolIdentity ? '重新連接 TronClass' : '連接 TronClass'}
+      </Link>
+    </div>
+  );
   let schoolState;
   if (options.loading) {
     schoolState = <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
@@ -357,78 +456,19 @@ function LoginForm({
         onRetry={options.retry}
       />
     );
-  } else if (schoolAvailable) {
+  } else if (campusSchool) {
     schoolState = (
-      <form className={loginStyles.form} onSubmit={login} aria-busy={busy}>
-        {puStudentPaused && (
-          <p role="status" className={loginStyles.statusRow}>
-            靜宜學生 E 校園登入暫停
-          </p>
-        )}
-        <Input
-          id="student-id"
-          name="studentId"
-          label={puStudentPaused ? '教師帳號' : '帳號'}
-          placeholder="輸入學號或教職員帳號"
-          inputSize="xl"
-          value={studentId}
-          onChange={(e) => {
-            setStudentId(e.target.value);
-            if (puStudentPaused && !isPuTeacherAccount(e.target.value.trim())) setPassword('');
-            setError('');
-          }}
-          maxLength={64}
-          required
-          autoComplete="username"
-          autoCapitalize="characters"
-          spellCheck={false}
-          disabled={locked}
-        />
-        <Input
-          id="password"
-          name="password"
-          label="密碼"
-          type="password"
-          placeholder="輸入密碼"
-          inputSize="xl"
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            setError('');
-          }}
-          required
-          autoComplete="current-password"
-          disabled={locked || !acceptsAccount}
-          error={error && !localEmulator ? error : undefined}
-        />
-        <AccountConsent disabled={locked} onChange={setConsented} />
-        {busy && (
-          <div role="status" className={loginStyles.progress}>
-            <strong>正在確認身分</strong>
-            <span>{puStudentPaused ? '正在確認教師帳號…' : '正在確認校園帳號…'}</span>
-          </div>
-        )}
-        <Button
-          variant="primary"
-          size="action"
-          type="submit"
-          fullWidth
-          loading={busy}
-          disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
-        >
-          {schoolLoading
-            ? '正在確認學校帳號…'
-            : busy
-              ? '登入中…'
-              : puStudentPaused
-                ? '使用教師帳號登入'
-                : reconnect
-                  ? '登入並回到原頁面'
-                  : '登入'}
-        </Button>
-        {puStudentPaused && importAction}
-      </form>
+      <>
+        {campusEntry}
+        {studentIdForm && (teacherForm ? studentIdForm : (
+          <Button type="button" size="action" fullWidth disabled={locked} onClick={() => setTeacherForm(true)}>
+            {puStudentPaused ? '使用教師帳號登入' : '使用學號登入'}
+          </Button>
+        ))}
+      </>
     );
+  } else if (schoolAvailable) {
+    schoolState = studentIdForm;
   } else if (schoolUnavailable) {
     schoolState = (
       <div role="status">

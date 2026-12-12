@@ -1530,15 +1530,26 @@ it('keeps the development emulator fixture usable while actual PU student login 
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/tronclass'));
 });
 
+function tronClassLoginReturn(): string | null {
+  const link = screen.getByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const href = new URL(link.getAttribute('href')!, 'https://campus.local');
+  expect(href.pathname).toBe('/auth/platform/campus');
+  return href.searchParams.get('returnUrl');
+}
+
 it('offers TronClass as the first login method when campus sign-in is available', () => {
   state.params = new URLSearchParams({ campus: 'pu', returnUrl: '/student-card?campus=pu' });
   state.selectedSchoolId = 'pu';
   state.campusAccountLogin = true;
   state.user = null;
   render(<LoginPage />);
+  // TronClass is the school account, so it sits in the school section; Google stays for everyone else.
+  expect(tronClassLoginReturn()).toBe('/student-card?campus=pu');
   const entry = screen.getByTestId('platform-sign-in');
-  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-campus-login')).not.toBe('true');
   expect(entry.getAttribute('data-return-url')).toBe('/student-card?campus=pu');
+  expect(screen.queryByRole('heading', { name: '我的學校課程' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
 });
 
 it('opens campus login with the home destination when the login URL has no returnUrl', () => {
@@ -1547,9 +1558,8 @@ it('opens campus login with the home destination when the login URL has no retur
   state.campusAccountLogin = true;
   state.user = null;
   render(<LoginPage />);
-  const entry = screen.getByTestId('platform-sign-in');
-  expect(entry.getAttribute('data-campus-login')).toBe('true');
-  expect(entry.getAttribute('data-return-url')).toBe('/');
+  expect(tronClassLoginReturn()).toBe('/');
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/');
 });
 
 it.each(['all', 'personal'])('does not offer Providence login for an explicitly cleared %s campus even when the capability is available', campus => {
@@ -1581,10 +1591,26 @@ it.each([
   state.selectedSchoolId = 'pu';
   state.campusAccountLogin = true;
   render(<LoginPage />);
+  expect(tronClassLoginReturn()).toBe(destination);
   const entry = screen.getByTestId('platform-sign-in');
-  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-campus-login')).not.toBe('true');
   expect(entry.getAttribute('data-return-url')).toBe(destination);
   expect(screen.queryByRole('heading', { name: '確認你的學校帳號' })).toBeNull();
+});
+
+it('keeps the teacher account form one step behind TronClass sign-in', () => {
+  vi.mocked(isPuEcampusDataFetchEnabled).mockReturnValue(false);
+  state.studentId = true;
+  state.user = null;
+  state.params = new URLSearchParams({ campus: 'pu', returnUrl: '/timetable?campus=pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(tronClassLoginReturn()).toBe('/timetable?campus=pu');
+  expect(screen.queryByLabelText('教師帳號')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '使用教師帳號登入' }));
+  expect(screen.getByLabelText('教師帳號')).toBeTruthy();
+  expect(screen.queryByText('靜宜學生 E 校園登入暫停')).toBeNull();
 });
 
 it.each(['/admin', '/school/admin', '/merchant'])('retains the existing account entry for %s', (destination) => {

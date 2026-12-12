@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
 import { campusLoginDestination } from '@/lib/accountDestination';
+import { loginHref } from '@/lib/navigation';
 import { POLICY_VERSION } from '@/lib/legal';
 import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
   BrowserCoordinationFailure, readAccountLoginBrowserFlow as readBrowserFlow } from '@/lib/accountLoginCoordination';
@@ -373,7 +374,7 @@ function CampusAccountForm({
           )}
           {outcome?.status === 'conflict' ? (
             <div className={entryStyles.actions}>
-              <Link href={`/auth/account?${new URLSearchParams({ returnUrl })}`} className="btn primary">
+              <Link href={loginHref(returnUrl)} className="btn primary">
                 返回登入
               </Link>
               <Link href="/support" className="btn">聯絡支援</Link>
@@ -479,7 +480,7 @@ export function CampusAccountEntry({
     capability.available === true &&
     capability.schoolId === 'pu' &&
     capability.provider === 'tronclass';
-  const otherLogin = `/auth/account?${new URLSearchParams({ returnUrl: destination })}`;
+  const otherLogin = loginHref(destination);
   return (
     <section className={`${styles.stateCard} ${entryStyles.card}`} aria-label="靜宜校園帳號">
       {!available ? (
