@@ -8,6 +8,7 @@ export type AdminSection =
   | 'reports'
   | 'schools'
   | 'merchant-directory'
+  | 'store-staff'
   | 'boards'
   | 'audit';
 
@@ -46,6 +47,7 @@ export const sectionMeta: Record<AdminSection, { label: string; heading: string 
   reports: { label: '社群檢舉', heading: '社群檢舉' },
   schools: { label: '學校', heading: '學校' },
   'merchant-directory': { label: '店家目錄', heading: '店家目錄' },
+  'store-staff': { label: '店員', heading: '店員' },
   boards: { label: '公開看板', heading: '公開看板' },
   audit: { label: '稽核紀錄', heading: '稽核紀錄' },
 };
@@ -57,7 +59,7 @@ export const sectionMeta: Record<AdminSection, { label: string; heading: string 
 export const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
   { label: '營運總覽', sections: ['overview'] },
   { label: '資格審核', sections: ['school-review', 'merchants', 'affiliation'] },
-  { label: '學校與成員', sections: ['schools', 'merchant-directory'] },
+  { label: '學校與成員', sections: ['schools', 'merchant-directory', 'store-staff'] },
   { label: '內容與檢舉', sections: ['reports', 'boards'] },
   { label: '稽核紀錄', sections: ['audit'] },
 ];
