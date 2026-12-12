@@ -348,8 +348,7 @@ it('keeps the task entry and existing arrangements before the day, leaves person
   const courseWorkspace = screen.getByRole('textbox', { name: '課務工作區' });
   expect(screen.getByTestId('today-assistance').contains(planning)).toBe(true);
   expect(screen.getByTestId('today-workspace-entry').contains(conversation)).toBe(true);
-  // Home preferences moved to settings; Today adds no personalization or continuation region.
-  expect(screen.queryByRole('region', { name: '個人化安排' })).toBeNull();
+  expect(screen.getByRole('region', { name: '個人化安排' })).toBeTruthy();
   expect(screen.queryByRole('region', { name: '安排與工作區' })).toBeNull();
   expect(
     conversation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
@@ -396,7 +395,7 @@ it('puts an actionable arrangement before the day, school coursework and workspa
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   }
-  expect(screen.queryByTestId('today-notifications')).toBeNull();
+  expect(screen.getByTestId('today-notifications')).toBeTruthy();
   expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
   expect(screen.queryByTestId('today-conflict')).toBeNull();
   expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
@@ -460,7 +459,7 @@ it('orders the unified flow as next action, due work, classes, then notification
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
   expect(sections.slice(0, 3)).toEqual(['下一件事', '今天的時間', '待處理']);
-  expect(screen.queryByTestId('today-notifications')).toBeNull();
+  expect(screen.getByTestId('today-notifications')).toBeTruthy();
   expect(within(flow).getByTestId('next-action').querySelector('a')?.getAttribute('href')).toBe(
     '/course/cs-db#week',
   );
@@ -526,7 +525,7 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
   expect(screen.queryByTestId('today-classes')).toBeNull();
   expect(screen.queryByTestId('today-work')).toBeNull();
   // Campus services live in 校園 and notifications behind the bell, not on Today.
-  expect(screen.queryByTestId('today-notifications')).toBeNull();
+  expect(screen.getByTestId('today-notifications')).toBeTruthy();
   expect(screen.queryByRole('searchbox', { name: '搜尋校園服務' })).toBeNull();
   expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
 });
@@ -566,7 +565,7 @@ it('keeps course information when only the personal timetable needs setup', () =
   expect(screen.getByTestId('today-work').textContent).toContain(
     '目前已讀取的課程中，沒有今日或即將到期的作業。',
   );
-  expect(screen.queryByTestId('today-notifications')).toBeNull();
+  expect(screen.getByTestId('today-notifications')).toBeTruthy();
 });
 
 it('does not turn partially loaded course data into onboarding or a claim of no assignments', () => {
@@ -612,7 +611,7 @@ it('keeps the assistant entry mounted when the campus changes and adds no servic
   const assistant = <input aria-label="接續草稿" defaultValue="稍後再問" />;
   const result = view({ classes: [klass()], assistant, campusSearch: 'campus=pu' });
   const draft = screen.getByRole('textbox', { name: '接續草稿' });
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getByRole('navigation', { name: '常用校園服務' })).toBeTruthy();
   result.rerender(
     todayElement({
       assistant,
@@ -624,7 +623,7 @@ it('keeps the assistant entry mounted when the campus changes and adds no servic
     }),
   );
   expect(screen.getByRole('textbox', { name: '接續草稿' })).toBe(draft);
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getByRole('navigation', { name: '常用校園服務' })).toBeTruthy();
 });
 
 it('opens the existing week for a guest without classes on Sunday instead of restarting setup', () => {

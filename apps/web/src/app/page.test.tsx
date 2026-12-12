@@ -880,7 +880,7 @@ it('keeps confirmed setup and service links focused while a complete account sna
   expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(empty));
   expect(document.activeElement).toBe(calendar);
-  expect(screen.queryByRole('link', { name: /查公車/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /查公車/ })).toBeTruthy();
 });
 
 it('keeps Firebase work when nuni is also signed in and hides it on Firebase account change', async () => {

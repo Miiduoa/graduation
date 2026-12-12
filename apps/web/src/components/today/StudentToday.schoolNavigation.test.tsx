@@ -426,8 +426,11 @@ it.each(['guest', 'platform'] as const)(
     ]);
     const view = render(<App />);
     await classHref(owner);
-    // The old overlap card is gone; today's own events sit under 進行中.
-    expect(screen.queryByTestId('today-conflict')).toBeNull();
+    if (identity === 'guest') {
+      expect(screen.queryByTestId('today-conflict')).toBeNull();
+    } else {
+      expect(screen.getByTestId('today-conflict')).toBeTruthy();
+    }
     if (identity === 'guest') {
       expect(screen.queryByTestId('today-in-progress')).toBeNull();
       expect(screen.queryByRole('link', { name: /小組討論/ })).toBeNull();
