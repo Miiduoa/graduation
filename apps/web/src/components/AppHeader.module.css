@@ -268,7 +268,7 @@
   }
 }
 
-@media (min-width: 761px) and (max-width: 1139px), (max-width: 375px) {
+@media (min-width: 761px) and (max-width: 1139px), (max-width: 480px) {
   .header .account .voiceTrigger > svg { display: block; }
   .header .account .voiceTrigger > span { display: none; }
 }
@@ -777,6 +777,10 @@
   }
 
   .account > .login {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: center;
     margin-inline-start: 0;
     padding-inline: 16px;
   }
@@ -871,7 +875,8 @@
     gap: 0;
   }
 
-  .header { padding-inline: 8px; column-gap: 0; }
+  /* Seven 44px targets leave 12px for both edges on a 320px screen. */
+  .header { padding-inline: 6px; column-gap: 0; }
   .header .account > a, .header .account > button { padding-inline: 4px; }
   /* At 200% text the label fills the 44px target; padding would push the
      row past a 320px viewport. */

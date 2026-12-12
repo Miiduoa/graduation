@@ -626,6 +626,12 @@ async def check_full_service_search_journey(page, results):
             await page.set_viewport_size({'width': width, 'height': 844})
             await check_oled(page)
             await no_overflow(page)
+            # A result can fit the viewport yet still be squeezed into a single-character column.
+            title = library.get_by_role('heading', name='圖書館', exact=True)
+            await expect(title).to_be_visible()
+            assert await title.evaluate('''node =>
+                node.getBoundingClientRect().width >= 3 * parseFloat(getComputedStyle(node).fontSize)
+            '''), 'The library title must have room for all three characters'
             await search.press('Enter')
             await expect(result_title).to_be_focused()
             await expect(result_title).to_be_in_viewport(ratio=1)
@@ -2302,7 +2308,7 @@ async def main():
             results.append('home titles, copy and actions grow with the large-text preference at 320/768/1440px')
             await expect(page.locator('html')).to_have_attribute('data-reduced-motion', 'true')
             assert await page.locator('body').evaluate(
-                'el => getComputedStyle(el).backgroundColor === "rgb(247, 248, 244)"'
+                'el => getComputedStyle(el).backgroundColor === "rgb(245, 246, 241)"'
             ), 'Explicit light theme must remain light'
             await no_overflow(page)
             await page.screenshot(path=str(OUT / 'home-large-text.png'), full_page=True, animations='disabled')
@@ -2648,7 +2654,7 @@ async def main():
                     await expect(shot.get_by_role('heading', name='所有學校', exact=True)).to_be_visible()
                     await expect(shot).to_have_url(BASE + '/admin#schools')
                     await shot.get_by_role('button', name='回工作總覽', exact=True).click()
-                    await expect(shot.get_by_role('heading', name='工作總覽', exact=True)).to_be_visible()
+                    await expect(shot.get_by_role('heading', level=1, name='平台管理', exact=True)).to_be_visible()
                     await expect(shot).to_have_url(BASE + '/admin#overview')
                     await expect(shot.get_by_role('button', name='查看學校申請：待審學校', exact=True)).to_be_visible()
                     for label, old_message in [

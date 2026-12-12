@@ -387,7 +387,7 @@
 
 .service {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto 1.125rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 14px;
   min-width: 0;
@@ -399,16 +399,7 @@
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
-.icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  color: var(--text);
-}
-
-.serviceBody {
+.service > div {
   min-width: 0;
 }
 
@@ -420,22 +411,12 @@
   overflow-wrap: anywhere;
 }
 
-.service > .access {
-  justify-self: end;
-  max-width: 12rem;
-  font-size: var(--font-label-sm-size);
-  line-height: 1.6;
-  text-align: end;
-}
-
-.service > svg {
-  flex-shrink: 0;
+.service > span[aria-hidden] {
   color: var(--muted);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .secondaryService {
-  grid-template-columns: minmax(0, 1fr) auto 1.125rem;
   min-height: 52px;
   padding-block: 10px;
   padding-inline-start: 18px;
@@ -493,7 +474,7 @@
     background: var(--accent-soft);
   }
 
-  .service:hover > svg {
+  .service:hover > span[aria-hidden] {
     transform: translateX(3px);
   }
 
@@ -545,42 +526,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 窄螢幕或放大字級時，使用條件移到服務名稱下方，名稱保有整列寬度。 */
   .service {
-    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
-    grid-template-areas:
-      'icon body go'
-      'icon access go';
     column-gap: 12px;
-    row-gap: 2px;
-  }
-
-  .secondaryService {
-    grid-template-columns: minmax(0, 1fr) 1.125rem;
-    grid-template-areas:
-      'body go'
-      'access go';
-  }
-
-  .icon {
-    grid-area: icon;
-    width: 1.75rem;
-    height: 1.75rem;
-  }
-
-  .serviceBody {
-    grid-area: body;
-  }
-
-  .service > .access {
-    grid-area: access;
-    justify-self: start;
-    max-width: none;
-    text-align: start;
-  }
-
-  .service > svg {
-    grid-area: go;
   }
 }
 
@@ -600,7 +547,7 @@
   transition: none;
 }
 
-:global([data-reduced-motion='true']) .service:hover > svg {
+:global([data-reduced-motion='true']) .service:hover > span[aria-hidden] {
   transform: none;
 }
 
@@ -610,7 +557,7 @@
     transition: none;
   }
 
-  .service:hover > svg {
+  .service:hover > span[aria-hidden] {
     transform: none;
   }
 }
