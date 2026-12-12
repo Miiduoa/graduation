@@ -25,7 +25,7 @@ import styles from './Food.module.css';
 export function FoodPickupTicket({ tenantId, orderId }: { tenantId: string; orderId: string }) {
   const auth = useNuniSession();
   const orderHref = `/food?tenant=${encodeURIComponent(tenantId)}&order=${encodeURIComponent(orderId)}`;
-  if (auth.loading) return <StatusView kind="loading" description="正在確認帳號…" />;
+  if (auth.loading) return <StatusView kind="loading" description="正在確認帳號…" />; // ui-gate: allow-helper-copy: loading status text, not an entry caption
   if (!auth.session || auth.pendingLogout)
     return <NuniSignIn returnUrl={`/orders/${encodeURIComponent(orderId)}/pickup?tenant=${encodeURIComponent(tenantId)}`} />;
   return (
@@ -91,7 +91,7 @@ function Ticket({
             retryLabel="重新讀取訂單"
           />
         ) : (
-          <StatusView kind="loading" description="正在讀取取餐憑證…" />
+          <StatusView kind="loading" description="正在讀取取餐憑證…" />{/* ui-gate: allow-helper-copy: loading status text, not an entry caption */}
         )}
         {actions}
       </div>

@@ -155,7 +155,7 @@ function LibraryContent({
               accessibilityHint={[
                 verifiedSearch || library.catalogSearch === 'pu-webpac'
                   ? '依書名、作者或 ISBN 查詢'
-                  : '館藏網站不會自動帶入關鍵字，送出時會先複製關鍵字',
+                  : '館藏網站不會自動帶入關鍵字，送出時會先複製關鍵字', // ui-copy-allow: external catalog limitation the student must act on
                 library.catalogQueryMaxLength ? `上限 ${library.catalogQueryMaxLength} 字` : '',
               ].filter(Boolean).join('，')}
               placeholder="書名、作者或 ISBN"

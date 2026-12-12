@@ -37,6 +37,10 @@ const services = [
     summary: '從已加入的課班查看教材、作業、測驗與繳交紀錄。', mobileRoute: 'CoursesHome',
   },
   {
+    id: 'assignments', label: '作業', href: '/assignments', category: 'study', access: 'personal',
+    summary: '查看自己的作業、截止時間與繳交狀態。',
+  },
+  {
     id: 'tronclass', label: '玩課雲課程', href: '/tronclass', category: 'study', access: 'personal',
     summary: '登入 nuni 並連接自己的靜宜玩課雲帳號後，可從課程清單選擇要讀取的資料。',
   },
@@ -135,6 +139,10 @@ const services = [
   {
     id: 'leave', label: '請假', href: '/leave', category: 'life', access: 'school',
     summary: '從課表選課、填寫假單並追蹤站內核閱結果；送出需自行確認，正式核准依校方規定。',
+  },
+  {
+    id: 'requests', label: '申請進度', href: '/requests', category: 'life', access: 'school',
+    summary: '查看請假、外宿與課務申訴的申請進度與處理狀態。',
   },
   {
     id: 'leave-review', label: '請假核閱', href: '/leave/review', category: 'study', access: 'school',
@@ -342,7 +350,8 @@ export function assistantServiceHref(
 const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   today: ['今天', '今日', '今天首頁', '今日首頁', '首頁', 'today', 'home'],
   timetable: ['課表', '我的課表', '個人課表', 'timetable', 'my timetable', 'schedule'],
-  classroom: ['課程', '我的課程', '課程與作業', '課程作業', '作業', '教材', '測驗', 'classroom', 'courses', 'assignments', 'quizzes', 'materials'],
+  classroom: ['課程', '我的課程', '課程與作業', '課程作業', '教材', '測驗', 'classroom', 'courses', 'quizzes', 'materials'],
+  assignments: ['作業', '我的作業', '作業清單', 'assignments', 'my assignments'],
   tronclass: ['玩課雲課程', '連接 TronClass', '連接靜宜玩課雲', '在 nuni 連接靜宜玩課雲', 'connect tronclass'],
   'tronclass-attendance': ['TronClass 點名', 'TronClass 簽到', '玩課雲點名', '玩課雲簽到', 'WOW Class 點名', 'WOW Class 簽到', 'tronclass attendance', 'tronclass check-in'],
   'material-bookmarks': ['教材收藏', '我的教材收藏', '課程教材收藏', '教材書籤', '收藏教材', 'material bookmarks', 'saved materials'],
@@ -368,6 +377,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'app-orders': ['App 餐廳訂單', 'App 訂單', '我的 App 訂單', '我的 App 餐廳訂單', 'App 訂餐紀錄', '學校帳號餐廳訂單', 'app orders', 'my app orders', 'app restaurant orders'],
   dormitory: ['宿舍', '宿舍服務', '住宿服務', '報修備忘', '宿舍報修', 'dormitory', 'dorm'],
   leave: ['請假', '請假申請', '請假紀錄', 'leave', 'leave requests'],
+  requests: ['申請進度', '我的申請進度', '請假與申請進度', 'requests', 'request progress', 'application progress'],
   'leave-review': ['請假核閱', '請假審核', '教師請假核閱', 'leave review'],
   appeals: ['課程申訴', '我的申訴', '課務申訴', 'appeals', 'course appeals'],
   teacher: ['課務申訴審核', '申訴審核', '教師申訴審核', '老師工作台', 'teacher review'],

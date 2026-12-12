@@ -163,7 +163,7 @@ function SchoolInfoContent({
             ) : null}
             <EntryRow name="複製學校總機" onClick={() => void copyTelephone()} srHint={info.telephone} />
           </EntryGroup>
-          {copyMessage ? <p className={styles.note} role="status">{copyMessage}</p> : null}
+          {copyMessage ? <p className={styles.note} role="status">{copyMessage}</p> : null}{/* ui-gate: allow-helper-copy: copy result status */}
           {copyError ? <p role="alert" className={styles.copyError}>{copyError}</p> : null}
         </section>
 

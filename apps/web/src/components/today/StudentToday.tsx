@@ -37,8 +37,9 @@ import { loginHref } from '@/lib/navigation';
 import { assignmentHref, todayClassesFromSchedule } from '@/lib/todayScreen';
 import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './StudentToday.module.css';
+import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
-import { TodayWelcome } from './TodayWelcome';
+import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
 import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
 import {
@@ -51,7 +52,12 @@ import {
 } from './todayTimeline';
 import { usePresence } from './usePresence';
 import { useFirstAppearance } from './useFirstAppearance';
-import type { TodayClassCalendarConflictItem } from './TodayClassCalendarConflict';
+import {
+  TodayClassCalendarConflict,
+  type TodayClassCalendarConflictItem,
+} from './TodayClassCalendarConflict';
+import { CampusPersonalizationSection } from './CampusPersonalizationSection';
+import { nextClassCalendarOverlap } from '@campus/shared/src/classCalendarOverlap';
 import { buttonClassName } from '@/components/ui/Button';
 import { StatusPill } from '@/components/ui/StatusPill';
 import {
@@ -160,6 +166,9 @@ export function StudentToday(props: Props) {
           (props.timetableStatus === 'ready' && focus.kind !== 'class' && !props.nextDay))));
   const showPlanner =
     !props.unsigned || !['empty', 'unsigned-scope'].includes(props.timetableStatus);
+  // A guest's first visit is one step (choose a school), then a campus overview
+  // that carries its own services; the page adds no second copy of either.
+  const guestFirstUse = showWelcome && !showPlanner;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const setupAction = useRef<HTMLElement>(null);
   const chosenCampus = useRef<string | null>(null);
@@ -306,6 +315,9 @@ export function StudentToday(props: Props) {
         </div>
         <p className={styles.date}>{props.now ? formatTodayTitleDate(props.now) : ''}</p>
       </header>
+      {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
+        <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
+      ) : null}
       {/* The header's 問 nuni opens this collapsed entry; it adds no visible block of its own. */}
       <div className={styles.taskEntry} data-testid="today-workspace-entry">
         <TodayAssistantContext.Provider value={signals}>
@@ -332,6 +344,10 @@ export function StudentToday(props: Props) {
           />
         </div>
       )}
+      {/* Setup keeps public services next to its actions, in reading and Tab order. */}
+      {showWelcome && !guestFirstUse ? (
+        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
+      ) : null}
       {props.agent && (
         <div className={styles.assistance} data-testid="today-assistance">
           {props.agent}
@@ -375,7 +391,14 @@ export function StudentToday(props: Props) {
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>
         </p>
       ) : null}
+      {!props.skeleton && showPlanner && !props.unsigned && (
+        <TodayUnreadNotifications unsigned={false} />
+      )}
       {props.workspaces ? <div className={styles.workspaces}>{props.workspaces}</div> : null}
+      {!props.skeleton && !showWelcome ? (
+        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
+      ) : null}
+      {props.personalization}
     </div>
   );
 }
@@ -847,6 +870,19 @@ export function StudentTodayPage(props: BoundProps) {
   const personalEvents = calendarReady
     ? todayPersonalEvents(records.imported.records, schoolId, now)
     : [];
+  let conflict: TodayClassCalendarConflictItem | null = null;
+  if (calendarReady && timetableStatus === 'ready') {
+    const overlap = nextClassCalendarOverlap(
+      timetableRecords,
+      records.imported.records,
+      schoolId,
+      now,
+    );
+    if (overlap) {
+      const query = new URLSearchParams({ campus: schoolId, eventId: overlap.eventId });
+      conflict = { ...overlap, href: `/calendar?${query}` };
+    }
+  }
   const nextDay =
     props.now && !props.skeleton && timetableStatus === 'ready' && records.imported.ready
       ? nextTimetableDay(timetableRecords, { schoolId, now }, schedule)
@@ -882,6 +918,21 @@ export function StudentTodayPage(props: BoundProps) {
           />
         ) : null
       }
+      personalization={
+        // Home preferences belong to a chosen campus; before that they are noise.
+        !scope.loading && props.now && scope.scope.schoolId !== 'personal' ? (
+          <CampusPersonalizationSection
+            key={scope.scopeKey}
+            scope={scope.scope}
+            now={props.now}
+            events={records.imported.records}
+            eventsReady={records.imported.ready}
+            eventsError={records.imported.error}
+            schoolName={scope.schoolName}
+          />
+        ) : null
+      }
+      conflict={conflict}
       scopeKey={records.scopeKey}
       timetableSchoolId={schoolId}
       timetableTermKey={schedule.termKey}
